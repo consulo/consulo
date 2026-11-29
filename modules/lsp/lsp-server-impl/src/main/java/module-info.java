@@ -15,6 +15,7 @@ module consulo.lsp.server.impl {
     requires consulo.module.content.api;
     requires consulo.code.editor.api;
     requires consulo.color.scheme.api;
+    requires consulo.file.editor.api;
     requires consulo.document.api;
     requires consulo.virtual.file.system.api;
     requires consulo.language.api;

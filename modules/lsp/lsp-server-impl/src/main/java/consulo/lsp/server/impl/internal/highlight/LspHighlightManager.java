@@ -17,16 +17,14 @@ package consulo.lsp.server.impl.internal.highlight;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.concurrent.coroutine.ReadLock;
-import consulo.application.progress.ProgressManager;
-import consulo.application.util.concurrent.AppExecutorUtil;
-import consulo.component.ProcessCanceledException;
 import consulo.document.Document;
 import consulo.document.FileDocumentManager;
+import consulo.fileEditor.FileEditor;
+import consulo.language.editor.DaemonCodeAnalyzer;
+import consulo.language.editor.DaemonListener;
 import consulo.language.editor.annotation.HighlightSeverity;
 import consulo.language.editor.internal.DaemonCodeAnalyzerInternal;
-import consulo.language.editor.internal.DaemonProgressIndicator;
 import consulo.language.editor.rawHighlight.HighlightInfo;
-import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiManager;
 import consulo.logging.Logger;
@@ -37,20 +35,20 @@ import consulo.lsp.server.impl.internal.document.LspPositions;
 import consulo.lsp.server.impl.internal.protocol.Diagnostic;
 import consulo.lsp.server.impl.internal.protocol.PublishDiagnosticsParams;
 import consulo.project.Project;
-import consulo.ui.UIAction;
 import consulo.util.concurrent.coroutine.Coroutine;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletionException;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
 
 /**
- * Analyses a document shortly after it was opened or changed, and tells the client what was found: problems as
- * diagnostics, and that the colours of the document are worth asking for again.
+ * Follows the code analysis of the projects of the open documents. Whenever a round of it finishes, what it left on
+ * a document is told to the client: problems as diagnostics, and that the colours are worth asking for again.
  *
  * @author VISTALL
  * @since 2026-11-29
@@ -58,12 +56,10 @@ import java.util.concurrent.TimeUnit;
 public class LspHighlightManager {
     private static final Logger LOG = Logger.getInstance(LspHighlightManager.class);
 
-    private static final long DELAY_MILLIS = 300;
-    private static final int MAX_ATTEMPTS = 50;
-
     private final LspClient myClient;
     private final Map<String, LspHighlightResult> myResults = new ConcurrentHashMap<>();
-    private final Map<String, ScheduledFuture<?>> myScheduled = new ConcurrentHashMap<>();
+    private final Map<String, LspOpenDocument> myDocuments = new ConcurrentHashMap<>();
+    private final Set<Project> mySubscribed = ConcurrentHashMap.newKeySet();
 
     public LspHighlightManager(LspClient client) {
         myClient = client;
@@ -73,16 +69,27 @@ public class LspHighlightManager {
         return myResults.get(uri);
     }
 
-    public void schedule(LspOpenDocument openDocument) {
-        schedule(openDocument, 1);
+    /**
+     * Starts following the analysis of the project of the document. Called for every opened document; the project
+     * is subscribed to once.
+     */
+    public void watch(LspOpenDocument openDocument) {
+        myDocuments.put(openDocument.getUri(), openDocument);
+
+        Project project = openDocument.getProject();
+        if (mySubscribed.add(project)) {
+            project.getMessageBus().connect().subscribe(DaemonListener.class, new DaemonListener() {
+                @Override
+                public void daemonFinished(Collection<FileEditor> fileEditors) {
+                    collect(project);
+                }
+            });
+        }
     }
 
     public void forget(LspOpenDocument openDocument) {
         String uri = openDocument.getUri();
-        ScheduledFuture<?> scheduled = myScheduled.remove(uri);
-        if (scheduled != null) {
-            scheduled.cancel(false);
-        }
+        myDocuments.remove(uri);
         myResults.remove(uri);
 
         PublishDiagnosticsParams params = new PublishDiagnosticsParams();
@@ -91,72 +98,61 @@ public class LspHighlightManager {
         myClient.notify("textDocument/publishDiagnostics", params);
     }
 
-    private void schedule(LspOpenDocument openDocument, int attempt) {
-        ScheduledFuture<?> scheduled = AppExecutorUtil.getAppScheduledExecutorService()
-            .schedule(() -> analyze(openDocument, attempt), DELAY_MILLIS, TimeUnit.MILLISECONDS);
-
-        ScheduledFuture<?> previous = myScheduled.put(openDocument.getUri(), scheduled);
-        if (previous != null) {
-            previous.cancel(false);
-        }
-    }
-
-    private void analyze(LspOpenDocument openDocument, int attempt) {
-        Project project = openDocument.getProject();
+    private void collect(Project project) {
         if (project.isDisposed()) {
             return;
         }
 
-        int version = openDocument.getVersion();
-        LspActions.run(
-            project,
-            Coroutine.first(UIAction.<Object, Boolean>apply(ignored -> commit(openDocument)))
-                .then(ReadLock.<Boolean, List<HighlightInfo>>apply(committed -> committed ? runPasses(openDocument) : List.of()))
-        ).whenComplete((infos, error) -> {
-            if (error != null) {
-                Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
-                if (cause instanceof ProcessCanceledException) {
-                    if (attempt < MAX_ATTEMPTS) {
-                        schedule(openDocument, attempt + 1);
+        for (LspOpenDocument openDocument : myDocuments.values()) {
+            if (openDocument.getProject() != project) {
+                continue;
+            }
+
+            int version = openDocument.getVersion();
+            LspHighlightResult previous = myResults.get(openDocument.getUri());
+            LspActions.run(project, Coroutine.first(ReadLock.<Object, Optional<List<HighlightInfo>>>apply(ignored -> read(openDocument))))
+                .whenComplete((infos, error) -> {
+                    if (error != null) {
+                        LOG.error("Reading the analysis of " + openDocument.getUri() + " failed", error);
+                        return;
                     }
-                }
-                else {
-                    LOG.error("Analysis of " + openDocument.getUri() + " failed", cause);
-                }
-                return;
-            }
 
-            if (openDocument.getVersion() != version) {
-                return;
-            }
+                    if (infos.isEmpty() || openDocument.getVersion() != version) {
+                        return;
+                    }
 
-            myResults.put(openDocument.getUri(), new LspHighlightResult(version, infos));
-            publish(openDocument, version, infos);
-            myClient.request("workspace/semanticTokens/refresh", null);
-        });
-    }
+                    List<HighlightInfo> found = infos.get();
+                    if (previous != null && previous.getVersion() == version && previous.getInfos().equals(found)) {
+                        return;
+                    }
 
-    private static Boolean commit(LspOpenDocument openDocument) {
-        Document document = FileDocumentManager.getInstance().getDocument(openDocument.getFile());
-        if (document == null) {
-            return Boolean.FALSE;
+                    myResults.put(openDocument.getUri(), new LspHighlightResult(version, found));
+                    publish(openDocument, version, found);
+                    myClient.request("workspace/semanticTokens/refresh", null);
+                });
         }
-        PsiDocumentManager.getInstance(openDocument.getProject()).commitDocument(document);
-        return Boolean.TRUE;
     }
 
     @RequiredReadAction
-    private static List<HighlightInfo> runPasses(LspOpenDocument openDocument) {
+    private static Optional<List<HighlightInfo>> read(LspOpenDocument openDocument) {
         Project project = openDocument.getProject();
         Document document = FileDocumentManager.getInstance().getCachedDocument(openDocument.getFile());
         PsiFile psiFile = PsiManager.getInstance(project).findFile(openDocument.getFile());
         if (document == null || psiFile == null) {
-            return List.of();
+            return Optional.empty();
         }
 
-        DaemonProgressIndicator indicator = new DaemonProgressIndicator();
-        return ProgressManager.getInstance()
-            .runProcess(() -> DaemonCodeAnalyzerInternal.getInstanceEx(project).runMainPasses(psiFile, document, indicator), indicator);
+        DaemonCodeAnalyzerInternal daemon = DaemonCodeAnalyzerInternal.getInstanceEx(project);
+        if (!daemon.isErrorAnalyzingFinished(psiFile)) {
+            return Optional.empty();
+        }
+
+        List<HighlightInfo> infos = new ArrayList<>(daemon.getFileLevelHighlights(project, psiFile));
+        DaemonCodeAnalyzer.processHighlights(document, project, null, 0, document.getTextLength(), info -> {
+            infos.add(info);
+            return true;
+        });
+        return Optional.of(infos);
     }
 
     private void publish(LspOpenDocument openDocument, int version, List<HighlightInfo> infos) {

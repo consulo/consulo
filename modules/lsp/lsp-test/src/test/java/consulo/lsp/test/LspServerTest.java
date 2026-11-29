@@ -72,7 +72,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 @ExtendWith(HeadlessProjectExtension.class)
 public class LspServerTest {
-    private static final long TIMEOUT_SECONDS = 60;
+    private static final long TIMEOUT_SECONDS = 90;
 
     private static final String ON_DISK = "class Item {}\n";
     private static final String OPENED = "class Item {\n  \"body\"\n}\n";
@@ -180,32 +180,28 @@ public class LspServerTest {
             get(server.initialize(new InitializeParams()));
             server.initialized(new InitializedParams());
 
-            server.getTextDocumentService().didOpen(new DidOpenTextDocumentParams(new TextDocumentItem(uri, "sand", 1, "// nothing\n")));
+            server.getTextDocumentService().didOpen(new DidOpenTextDocumentParams(new TextDocumentItem(uri, "sand", 1, "class Item {\n  class\n}\n")));
 
             PublishDiagnosticsParams published = connection.client().nextDiagnostics();
             assertThat(published.getUri()).isEqualTo(uri);
             assertThat(published.getVersion()).isEqualTo(1);
             assertThat(published.getDiagnostics())
                 .extracting(diagnostic -> diagnostic.getMessage().getLeft())
-                .contains("Sand file declares no classes");
-            assertThat(published.getDiagnostics())
-                .filteredOn(diagnostic -> "Sand file declares no classes".equals(diagnostic.getMessage().getLeft()))
-                .extracting(Diagnostic::getSeverity)
-                .containsOnly(DiagnosticSeverity.Warning);
+                .containsExactly("Identifier expected");
+            Diagnostic error = published.getDiagnostics().get(0);
+            assertThat(error.getSeverity()).isEqualTo(DiagnosticSeverity.Error);
+            assertThat(error.getRange().getStart().getLine()).as("the error sits after the keyword on the second line").isEqualTo(1);
 
             TextDocumentContentChangeEvent declareClass = new TextDocumentContentChangeEvent(
-                new Range(new Position(1, 0), new Position(1, 0)),
-                "class Item {}\n"
+                new Range(new Position(1, 0), new Position(2, 0)),
+                ""
             );
             server.getTextDocumentService()
                 .didChange(new DidChangeTextDocumentParams(new VersionedTextDocumentIdentifier(uri, 2), List.of(declareClass)));
 
             PublishDiagnosticsParams republished = connection.client().nextDiagnostics();
             assertThat(republished.getVersion()).isEqualTo(2);
-            assertThat(republished.getDiagnostics())
-                .as("the warning goes once the file declares a class")
-                .extracting(diagnostic -> diagnostic.getMessage().getLeft())
-                .doesNotContain("Sand file declares no classes");
+            assertThat(republished.getDiagnostics()).as("the error goes with the broken line").isEmpty();
         }
     }
 

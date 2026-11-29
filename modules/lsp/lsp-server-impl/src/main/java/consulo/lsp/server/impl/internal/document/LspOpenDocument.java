@@ -15,8 +15,10 @@
  */
 package consulo.lsp.server.impl.internal.document;
 
+import consulo.codeEditor.Editor;
 import consulo.project.Project;
 import consulo.virtualFileSystem.VirtualFile;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A document the client has open: from the open notification on the client owns its text.
@@ -30,6 +32,7 @@ public class LspOpenDocument {
     private final Project myProject;
 
     private volatile int myVersion;
+    private volatile @Nullable Editor myEditor;
 
     public LspOpenDocument(String uri, VirtualFile file, Project project, int version) {
         myUri = uri;
@@ -56,5 +59,13 @@ public class LspOpenDocument {
 
     public void setVersion(int version) {
         myVersion = version;
+    }
+
+    public @Nullable Editor getEditor() {
+        return myEditor;
+    }
+
+    public void setEditor(@Nullable Editor editor) {
+        myEditor = editor;
     }
 }

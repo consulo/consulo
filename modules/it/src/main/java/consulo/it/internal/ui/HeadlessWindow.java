@@ -28,7 +28,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.function.Consumer;
 
 /**
- * Dummy-but-creatable headless {@link Window}.
+ * Dummy-but-creatable headless {@link Window}. Its content counts as sitting in this window.
  *
  * @author VISTALL
  */
@@ -53,6 +53,9 @@ public class HeadlessWindow extends HeadlessComponentBase implements Window {
     @Override
     public void setContent(Component content) {
         myContent = content;
+        if (content instanceof HeadlessComponentBase child) {
+            child.setParentComponent(this);
+        }
     }
 
     public @Nullable Component getContent() {

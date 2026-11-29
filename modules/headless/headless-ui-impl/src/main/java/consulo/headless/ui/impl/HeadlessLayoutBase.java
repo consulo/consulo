@@ -15,6 +15,7 @@
  */
 package consulo.headless.ui.impl;
 
+import consulo.ui.util.TraverseUtil;
 import consulo.ui.Component;
 import consulo.ui.layout.Layout;
 import consulo.ui.layout.LayoutConstraint;
@@ -42,6 +43,9 @@ public abstract class HeadlessLayoutBase<C extends LayoutConstraint> extends Hea
         myChildren.add(component);
         if (component instanceof HeadlessComponentBase child) {
             child.setParentComponent(this);
+            if (TraverseUtil.getWindowAncestor(this) != null) {
+                child.fireAttached();
+            }
         }
     }
 

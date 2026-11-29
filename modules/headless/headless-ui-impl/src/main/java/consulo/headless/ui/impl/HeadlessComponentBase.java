@@ -17,6 +17,7 @@ package consulo.headless.ui.impl;
 
 import consulo.disposer.Disposable;
 import consulo.localize.LocalizeValue;
+import consulo.ui.event.AttachEvent;
 import consulo.ui.*;
 import consulo.ui.impl.BorderBuilderImpl;
 import consulo.ui.impl.PaddingBuilderImpl;
@@ -51,8 +52,16 @@ public abstract class HeadlessComponentBase implements Component, HasSize {
     private @Nullable ColorValue myBackgroundColor;
     private @Nullable Cursor myCursor;
 
-    protected void setParentComponent(@Nullable Component parent) {
+    public void setParentComponent(@Nullable Component parent) {
         myParent = parent;
+    }
+
+    /**
+     * Tells the listeners of this component it now sits in a window. There is no screen to attach to, so being
+     * reachable from a window is all that attaching means here.
+     */
+    public void fireAttached() {
+        getListenerDispatcher(AttachEvent.class).onEvent(new AttachEvent(this));
     }
 
     @Override

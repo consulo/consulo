@@ -242,11 +242,15 @@ public class LspSession implements LspClient {
     }
 
     private CompletableFuture<?> didOpen(DidOpenTextDocumentParams params) {
-        return myDocumentManager.didOpen(params).thenRun(() -> scheduleAnalysis(params.textDocument.uri));
+        LspOpenDocument registered = myDocumentManager.register(params);
+        if (registered != null) {
+            myHighlightManager.watch(registered);
+        }
+        return myDocumentManager.didOpen(params);
     }
 
     private CompletableFuture<?> didChange(DidChangeTextDocumentParams params) {
-        return myDocumentManager.didChange(params).thenRun(() -> scheduleAnalysis(params.textDocument.uri));
+        return myDocumentManager.didChange(params);
     }
 
     private CompletableFuture<?> didClose(DidCloseTextDocumentParams params) {
@@ -255,13 +259,6 @@ public class LspSession implements LspClient {
             myHighlightManager.forget(openDocument);
         }
         return myDocumentManager.didClose(params);
-    }
-
-    private void scheduleAnalysis(String uri) {
-        LspOpenDocument openDocument = myDocumentManager.getDocument(uri);
-        if (openDocument != null) {
-            myHighlightManager.schedule(openDocument);
-        }
     }
 
     private CompletableFuture<InitializeResult> initialize(InitializeParams params) {

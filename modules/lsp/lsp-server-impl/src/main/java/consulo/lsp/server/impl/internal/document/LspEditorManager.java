@@ -1,0 +1,117 @@
+/*
+ * Copyright 2013-2026 consulo.io
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package consulo.lsp.server.impl.internal.document;
+
+import consulo.codeEditor.Editor;
+import consulo.codeEditor.EditorFactory;
+import consulo.document.Document;
+import consulo.fileEditor.FileEditor;
+import consulo.fileEditor.FileEditorManager;
+import consulo.fileEditor.TextEditor;
+import consulo.project.Project;
+import consulo.ui.Component;
+import consulo.ui.Window;
+import consulo.ui.WindowOptions;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.layout.VerticalLayout;
+import consulo.ui.util.TraverseUtil;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Opens every document the client has open in an editor on the server, through the file editor manager where that
+ * opens one and directly otherwise. An editor that ends up in no window is put
+ * into one that is never shown: being in a window is what makes an editor active, and an active editor is what the
+ * code analysis runs for.
+ *
+ * @author VISTALL
+ * @since 2026-11-29
+ */
+public class LspEditorManager {
+    private final Map<Project, VerticalLayout> myLayouts = new HashMap<>();
+    private final Map<Project, Window> myWindows = new HashMap<>();
+    private final Set<Editor> myOwnEditors = new HashSet<>();
+
+    @RequiredUIAccess
+    public void open(LspOpenDocument openDocument, Document document) {
+        if (openDocument.getEditor() != null) {
+            return;
+        }
+
+        Project project = openDocument.getProject();
+
+        Editor editor = null;
+        for (FileEditor fileEditor : FileEditorManager.getInstance(project).openFile(openDocument.getFile(), false)) {
+            if (fileEditor instanceof TextEditor textEditor) {
+                editor = textEditor.getEditor();
+                break;
+            }
+        }
+
+        if (editor == null) {
+            editor = EditorFactory.getInstance().createEditor(document, project, openDocument.getFile(), false);
+            myOwnEditors.add(editor);
+        }
+        openDocument.setEditor(editor);
+
+        Component component = editor.getContentUIComponent();
+        if (TraverseUtil.getWindowAncestor(component) == null) {
+            layout(project).add(component);
+        }
+    }
+
+    @RequiredUIAccess
+    public void close(LspOpenDocument openDocument) {
+        Editor editor = openDocument.getEditor();
+        if (editor == null) {
+            return;
+        }
+        openDocument.setEditor(null);
+
+        Project project = openDocument.getProject();
+        VerticalLayout layout = myLayouts.get(project);
+        if (layout != null) {
+            layout.remove(editor.getContentUIComponent());
+        }
+
+        if (myOwnEditors.remove(editor)) {
+            if (!editor.isDisposed()) {
+                EditorFactory.getInstance().releaseEditor(editor);
+            }
+        }
+        else {
+            FileEditorManager.getInstance(project).closeFile(openDocument.getFile());
+        }
+    }
+
+    @RequiredUIAccess
+    private VerticalLayout layout(Project project) {
+        VerticalLayout layout = myLayouts.get(project);
+        if (layout == null) {
+            layout = VerticalLayout.create();
+
+            Window window = Window.create(project.getName(), WindowOptions.builder().build());
+            window.setContent(layout);
+
+            myLayouts.put(project, layout);
+            myWindows.put(project, window);
+        }
+        return layout;
+    }
+}

@@ -55,6 +55,7 @@ public class LspDocumentManager {
 
     private final Application myApplication;
     private final Map<String, LspOpenDocument> myDocuments = new ConcurrentHashMap<>();
+    private final LspEditorManager myEditorManager = new LspEditorManager();
 
     public LspDocumentManager(Application application) {
         myApplication = application;
@@ -64,30 +65,52 @@ public class LspDocumentManager {
         return myDocuments.get(uri);
     }
 
-    public CompletableFuture<?> didOpen(DidOpenTextDocumentParams params) {
+    /**
+     * Makes the document known as open before its text is applied, so whatever follows it can already find it.
+     */
+    public @Nullable LspOpenDocument register(DidOpenTextDocumentParams params) {
         TextDocumentItem item = params.textDocument;
 
         VirtualFile file = findFile(item.uri);
         if (file == null) {
             LOG.warn("No file for " + item.uri);
-            return CompletableFuture.completedFuture(null);
+            return null;
         }
 
         Project project = ProjectLocator.getInstance().guessProjectForFile(file);
         if (project == null) {
             LOG.warn("No project for " + item.uri);
-            return CompletableFuture.completedFuture(null);
+            return null;
         }
 
         LspOpenDocument openDocument = new LspOpenDocument(item.uri, file, project, item.version);
         myDocuments.put(item.uri, openDocument);
+        return openDocument;
+    }
+
+    public CompletableFuture<?> didOpen(DidOpenTextDocumentParams params) {
+        TextDocumentItem item = params.textDocument;
+
+        LspOpenDocument openDocument = myDocuments.get(item.uri);
+        if (openDocument == null) {
+            return CompletableFuture.completedFuture(null);
+        }
+
+        Project project = openDocument.getProject();
+        VirtualFile file = openDocument.getFile();
 
         String text = StringUtil.convertLineSeparators(item.text);
         return change(openDocument, document -> {
             if (!StringUtil.equals(document.getCharsSequence(), text)) {
                 document.setText(text);
             }
-        });
+        }).thenCompose(ignored -> LspActions.run(project, Coroutine.first(UIAction.<Object, Boolean>apply(input -> {
+            Document document = FileDocumentManager.getInstance().getDocument(file);
+            if (document != null) {
+                myEditorManager.open(openDocument, document);
+            }
+            return Boolean.TRUE;
+        }))));
     }
 
     public CompletableFuture<?> didChange(DidChangeTextDocumentParams params) {
@@ -122,6 +145,7 @@ public class LspDocumentManager {
         }
 
         return LspActions.run(openDocument.getProject(), Coroutine.first(UIAction.<Object, Boolean>apply(ignored -> {
+            myEditorManager.close(openDocument);
             reloadFromDisk(openDocument);
             return Boolean.TRUE;
         })));

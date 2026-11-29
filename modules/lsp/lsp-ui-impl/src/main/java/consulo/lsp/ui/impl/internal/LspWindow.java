@@ -55,6 +55,9 @@ public class LspWindow extends HeadlessComponentBase implements Window {
     @Override
     public void setContent(Component content) {
         myContent = content;
+        if (content instanceof HeadlessComponentBase child) {
+            child.setParentComponent(this);
+        }
     }
 
     public @Nullable Component getContent() {
