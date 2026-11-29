@@ -25,6 +25,7 @@ public final class CompletionItem {
     public String label = "";
     public @Nullable Integer kind;
     public @Nullable String consuloIcon;
+    public @Nullable Integer insertTextFormat;
     public @Nullable String detail;
     public @Nullable String documentation;
     public @Nullable String sortText;

@@ -44,6 +44,7 @@ public final class LspIconKinds {
     private static final int ENUM = 13;
     public static final int TEXT = 1;
     public static final int KEYWORD = 14;
+    public static final int SNIPPET = 15;
     public static final int COLOR = 16;
     private static final int FILE = 17;
     private static final int FOLDER = 19;

@@ -23,6 +23,9 @@ import consulo.language.editor.completion.lookup.LookupElement;
 import consulo.language.editor.completion.lookup.LookupElementPresentation;
 import consulo.language.editor.completion.lookup.LookupEx;
 import consulo.language.editor.completion.lookup.LookupManager;
+import consulo.language.editor.template.LiveTemplateLookupElement;
+import consulo.language.editor.template.Template;
+import consulo.language.editor.template.TemplateSettings;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.lsp.server.impl.internal.LspActions;
 import consulo.lsp.server.impl.internal.LspImageExporter;
@@ -59,6 +62,7 @@ import java.util.concurrent.TimeUnit;
  */
 public class LspCompletionHandler {
     private static final String PLACE = "LSP";
+    private static final int SNIPPET_FORMAT = 2;
     private static final long POLL_MILLIS = 25;
     private static final int MAX_POLLS = 200;
     private static final int POLLS_WITHOUT_LOOKUP = 40;
@@ -145,6 +149,16 @@ public class LspCompletionHandler {
     }
 
     @RequiredUIAccess
+    private static @Nullable Template findTemplate(String key) {
+        for (Template template : TemplateSettings.getInstance().getTemplates(key)) {
+            if (!template.isDeactivated()) {
+                return template;
+            }
+        }
+        return null;
+    }
+
+    @RequiredUIAccess
     private Optional<CompletionList> collect(LspOpenDocument openDocument, int attempt) {
         Editor editor = openDocument.getEditor();
         if (editor == null || editor.isDisposed()) {
@@ -172,6 +186,7 @@ public class LspCompletionHandler {
             element.renderElement(presentation);
 
             String lookupString = element.getLookupString();
+            String snippet = null;
             String itemText = presentation.getItemText();
 
             CompletionItem item = new CompletionItem();
@@ -198,12 +213,23 @@ public class LspCompletionHandler {
                 item.kind = LspIconKinds.KEYWORD;
             }
 
+            Template template = element instanceof LiveTemplateLookupElement ? findTemplate(lookupString) : null;
+            if (template != null) {
+                item.kind = LspIconKinds.SNIPPET;
+                item.insertTextFormat = SNIPPET_FORMAT;
+                snippet = LspSnippets.toSnippet(template);
+                String description = template.getDescription();
+                if (description != null && !description.isEmpty()) {
+                    item.detail = description;
+                }
+            }
+
             if (item.kind == null) {
                 item.kind = LspIconKinds.TEXT;
             }
             item.sortText = String.format("%05d", index++);
             item.filterText = lookupString;
-            item.textEdit = new TextEdit(range, lookupString);
+            item.textEdit = new TextEdit(range, snippet != null ? snippet : lookupString);
             list.items.add(item);
         }
 
