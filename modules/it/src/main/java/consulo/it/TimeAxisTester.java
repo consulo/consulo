@@ -15,7 +15,7 @@
  */
 package consulo.it;
 
-import consulo.it.internal.ui.HeadlessTimeSeriesChart;
+import consulo.headless.ui.impl.HeadlessTimeSeriesChart;
 import consulo.ui.chart.StateRow;
 import consulo.ui.chart.TimeAxis;
 import consulo.ui.chart.TimeSeriesChart;

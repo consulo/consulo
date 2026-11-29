@@ -19,7 +19,7 @@ import consulo.it.FlameGraphTester;
 import consulo.it.HeadlessApplicationExtension;
 import consulo.it.HeadlessUIThread;
 import consulo.it.TimeAxisTester;
-import consulo.it.internal.ui.HeadlessTimeSeriesChart;
+import consulo.headless.ui.impl.HeadlessTimeSeriesChart;
 import consulo.localize.LocalizeValue;
 import consulo.ui.chart.ChartUnit;
 import consulo.ui.chart.FlameGraph;

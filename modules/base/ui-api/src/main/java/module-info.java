@@ -54,6 +54,7 @@ module consulo.ui.api {
         consulo.diff.impl,
         consulo.external.service.impl,
         consulo.ide.impl,
+        consulo.headless.ui.impl,
         consulo.it,
         consulo.language.editor.impl,
         consulo.test.impl,
@@ -66,6 +67,8 @@ module consulo.ui.api {
         consulo.project.ui.api,
         consulo.project.ui.impl,
         consulo.review.impl,
+        consulo.lsp.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl,
         consulo.welcome.screen.impl;

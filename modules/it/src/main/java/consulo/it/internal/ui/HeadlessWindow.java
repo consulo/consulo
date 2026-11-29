@@ -15,6 +15,7 @@
  */
 package consulo.it.internal.ui;
 
+import consulo.headless.ui.impl.HeadlessComponentBase;
 import consulo.it.HeadlessAnswers;
 import consulo.it.internal.HeadlessUIAccess;
 import consulo.ui.Component;

@@ -1,0 +1,60 @@
+/*
+ * Copyright 2013-2026 consulo.io
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package consulo.lsp.server.impl.internal.document;
+
+import consulo.project.Project;
+import consulo.virtualFileSystem.VirtualFile;
+
+/**
+ * A document the client has open: from the open notification on the client owns its text.
+ *
+ * @author VISTALL
+ * @since 2026-11-29
+ */
+public class LspOpenDocument {
+    private final String myUri;
+    private final VirtualFile myFile;
+    private final Project myProject;
+
+    private volatile int myVersion;
+
+    public LspOpenDocument(String uri, VirtualFile file, Project project, int version) {
+        myUri = uri;
+        myFile = file;
+        myProject = project;
+        myVersion = version;
+    }
+
+    public String getUri() {
+        return myUri;
+    }
+
+    public VirtualFile getFile() {
+        return myFile;
+    }
+
+    public Project getProject() {
+        return myProject;
+    }
+
+    public int getVersion() {
+        return myVersion;
+    }
+
+    public void setVersion(int version) {
+        myVersion = version;
+    }
+}

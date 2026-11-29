@@ -28,5 +28,6 @@ module consulo.external.service.api {
         consulo.desktop.qt.ide.impl,
         consulo.external.service.impl,
         consulo.ide.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide;
 }

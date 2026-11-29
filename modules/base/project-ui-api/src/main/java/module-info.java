@@ -38,6 +38,8 @@ module consulo.project.ui.api {
         consulo.file.editor.api,
         consulo.file.editor.impl,
         consulo.ide.impl,
+        consulo.headless.ui.impl,
+        consulo.headless.ide.impl,
         consulo.it,
         consulo.language.editor.impl,
         consulo.execution.impl,
@@ -47,6 +49,8 @@ module consulo.project.ui.api {
         consulo.version.control.system.log.impl,
         consulo.version.control.system.impl,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl;
 }

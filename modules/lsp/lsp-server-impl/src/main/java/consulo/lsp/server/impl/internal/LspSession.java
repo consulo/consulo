@@ -1,0 +1,350 @@
+/*
+ * Copyright 2013-2026 consulo.io
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package consulo.lsp.server.impl.internal;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonSyntaxException;
+import consulo.application.Application;
+import consulo.logging.Logger;
+import consulo.lsp.server.impl.internal.document.LspDocumentManager;
+import consulo.lsp.server.impl.internal.document.LspOpenDocument;
+import consulo.lsp.server.impl.internal.highlight.LspHighlightManager;
+import consulo.lsp.server.impl.internal.feature.LspFoldingRangeHandler;
+import consulo.lsp.server.impl.internal.feature.LspSemanticTokenTypes;
+import consulo.lsp.server.impl.internal.feature.LspSemanticTokensHandler;
+import consulo.lsp.server.impl.internal.protocol.DidChangeTextDocumentParams;
+import consulo.lsp.server.impl.internal.protocol.DidCloseTextDocumentParams;
+import consulo.lsp.server.impl.internal.protocol.DidOpenTextDocumentParams;
+import consulo.lsp.server.impl.internal.protocol.FoldingRangeParams;
+import consulo.lsp.server.impl.internal.protocol.InitializeParams;
+import consulo.lsp.server.impl.internal.protocol.InitializeResult;
+import consulo.lsp.server.impl.internal.protocol.SemanticTokensParams;
+import consulo.lsp.server.impl.internal.protocol.WorkspaceFolder;
+import consulo.ui.UIAccess;
+import consulo.util.jsonRpc.JsonRpcError;
+import consulo.util.jsonRpc.JsonRpcErrorCodes;
+import consulo.util.jsonRpc.JsonRpcRequest;
+import consulo.util.jsonRpc.JsonRpcResponse;
+import org.jspecify.annotations.Nullable;
+
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+
+/**
+ * One connected client. Notifications are applied strictly in the order they arrived; a request starts once every
+ * notification received before it has been applied, and does not hold back the ones after it.
+ *
+ * @author VISTALL
+ * @since 2026-11-29
+ */
+public class LspSession implements LspClient {
+    private static final Logger LOG = Logger.getInstance(LspSession.class);
+
+    private static final String INITIALIZE = "initialize";
+    private static final String EXIT = "exit";
+
+    private final Gson myGson = new GsonBuilder().create();
+    private final Gson myEnvelopeGson = new GsonBuilder().serializeNulls().create();
+    private final Map<String, LspMethodHandler> myHandlers = new HashMap<>();
+    private final Consumer<String> myOutput;
+    private final Runnable myCloser;
+    private final LspDocumentManager myDocumentManager;
+    private final LspWorkspaceManager myWorkspaceManager;
+    private final LspHighlightManager myHighlightManager;
+    private final Map<String, CompletableFuture<@Nullable JsonElement>> myPendingRequests = new ConcurrentHashMap<>();
+    private final AtomicInteger myNextRequestId = new AtomicInteger();
+
+    private LspSessionState myState = LspSessionState.CREATED;
+    private CompletableFuture<?> myTail = CompletableFuture.completedFuture(null);
+
+    public LspSession(Application application, UIAccess uiAccess, Consumer<String> output, Runnable closer) {
+        myOutput = output;
+        myCloser = closer;
+        myWorkspaceManager = new LspWorkspaceManager(application, uiAccess);
+        myDocumentManager = new LspDocumentManager(application);
+        myHighlightManager = new LspHighlightManager(this);
+
+        LspFoldingRangeHandler foldingRangeHandler = new LspFoldingRangeHandler(myDocumentManager);
+
+        LspSemanticTokensHandler semanticTokensHandler = new LspSemanticTokensHandler(myDocumentManager, myHighlightManager);
+
+        myHandlers.put(INITIALIZE, params -> initialize(parse(params, InitializeParams.class)));
+        myHandlers.put("initialized", params -> CompletableFuture.completedFuture(null));
+        myHandlers.put("shutdown", params -> CompletableFuture.completedFuture(shutdown()));
+        myHandlers.put(
+            "textDocument/didOpen",
+            params -> didOpen(parse(params, DidOpenTextDocumentParams.class))
+        );
+        myHandlers.put(
+            "textDocument/didChange",
+            params -> didChange(parse(params, DidChangeTextDocumentParams.class))
+        );
+        myHandlers.put(
+            "textDocument/didClose",
+            params -> didClose(parse(params, DidCloseTextDocumentParams.class))
+        );
+        myHandlers.put(
+            "textDocument/semanticTokens/full",
+            params -> semanticTokensHandler.handle(parse(params, SemanticTokensParams.class))
+        );
+        myHandlers.put(
+            "textDocument/foldingRange",
+            params -> foldingRangeHandler.handle(parse(params, FoldingRangeParams.class))
+        );
+    }
+
+    public synchronized void handle(String message) {
+        JsonRpcRequest request;
+        try {
+            JsonElement element = JsonParser.parseString(message);
+            if (element.isJsonObject() && !element.getAsJsonObject().has("method")) {
+                handleResponse(element.getAsJsonObject());
+                return;
+            }
+            request = myGson.fromJson(element, JsonRpcRequest.class);
+        }
+        catch (JsonSyntaxException e) {
+            send(JsonRpcResponse.error(null, JsonRpcErrorCodes.PARSE_ERROR, String.valueOf(e.getMessage())));
+            return;
+        }
+
+        if (request == null) {
+            send(JsonRpcResponse.error(null, JsonRpcErrorCodes.INVALID_REQUEST, "Empty message"));
+            return;
+        }
+
+        String method = request.method;
+        if (method == null) {
+            return;
+        }
+
+        boolean notification = request.isNotification();
+        JsonElement id = request.id;
+
+        if (EXIT.equals(method)) {
+            myCloser.run();
+            return;
+        }
+
+        if (myState != LspSessionState.INITIALIZED && !INITIALIZE.equals(method)) {
+            if (!notification) {
+                int code = myState == LspSessionState.CREATED ? LspErrorCodes.SERVER_NOT_INITIALIZED : JsonRpcErrorCodes.INVALID_REQUEST;
+                send(JsonRpcResponse.error(id, code, "Server is not initialized"));
+            }
+            return;
+        }
+
+        LspMethodHandler handler = myHandlers.get(method);
+        if (handler == null) {
+            if (!notification) {
+                send(JsonRpcResponse.error(id, JsonRpcErrorCodes.METHOD_NOT_FOUND, "Method not found: " + method));
+            }
+            return;
+        }
+
+        JsonElement params = request.params;
+        CompletableFuture<?> result = myTail.handle((value, error) -> null).thenCompose(ignored -> invoke(handler, params));
+
+        if (notification) {
+            myTail = result.whenComplete((value, error) -> {
+                if (error != null) {
+                    LOG.error("LSP notification failed: " + method, unwrap(error));
+                }
+            });
+        }
+        else {
+            if (INITIALIZE.equals(method)) {
+                myTail = result;
+            }
+
+            result.whenComplete((value, error) -> {
+                if (error == null) {
+                    send(JsonRpcResponse.success(id, value));
+                }
+                else {
+                    send(toErrorResponse(id, method, unwrap(error)));
+                }
+            });
+        }
+    }
+
+    @Override
+    public void notify(String method, Object params) {
+        JsonObject message = new JsonObject();
+        message.addProperty("jsonrpc", JsonRpcResponse.VERSION);
+        message.addProperty("method", method);
+        message.add("params", myGson.toJsonTree(params));
+        myOutput.accept(myGson.toJson(message));
+    }
+
+    @Override
+    public CompletableFuture<@Nullable JsonElement> request(String method, @Nullable Object params) {
+        String id = "consulo-" + myNextRequestId.incrementAndGet();
+        CompletableFuture<@Nullable JsonElement> future = new CompletableFuture<>();
+        myPendingRequests.put(id, future);
+
+        JsonObject message = new JsonObject();
+        message.addProperty("jsonrpc", JsonRpcResponse.VERSION);
+        message.addProperty("id", id);
+        message.addProperty("method", method);
+        if (params != null) {
+            message.add("params", myGson.toJsonTree(params));
+        }
+        myOutput.accept(myGson.toJson(message));
+        return future;
+    }
+
+    private void handleResponse(JsonObject response) {
+        JsonElement id = response.get("id");
+        if (id == null || !id.isJsonPrimitive()) {
+            return;
+        }
+
+        CompletableFuture<@Nullable JsonElement> future = myPendingRequests.remove(id.getAsString());
+        if (future == null) {
+            return;
+        }
+
+        JsonElement error = response.get("error");
+        if (error != null && error.isJsonObject()) {
+            JsonRpcError rpcError = myGson.fromJson(error, JsonRpcError.class);
+            future.completeExceptionally(new LspResponseException(rpcError.code, rpcError.message));
+        }
+        else {
+            future.complete(response.get("result"));
+        }
+    }
+
+    private CompletableFuture<?> didOpen(DidOpenTextDocumentParams params) {
+        return myDocumentManager.didOpen(params).thenRun(() -> scheduleAnalysis(params.textDocument.uri));
+    }
+
+    private CompletableFuture<?> didChange(DidChangeTextDocumentParams params) {
+        return myDocumentManager.didChange(params).thenRun(() -> scheduleAnalysis(params.textDocument.uri));
+    }
+
+    private CompletableFuture<?> didClose(DidCloseTextDocumentParams params) {
+        LspOpenDocument openDocument = myDocumentManager.getDocument(params.textDocument.uri);
+        if (openDocument != null) {
+            myHighlightManager.forget(openDocument);
+        }
+        return myDocumentManager.didClose(params);
+    }
+
+    private void scheduleAnalysis(String uri) {
+        LspOpenDocument openDocument = myDocumentManager.getDocument(uri);
+        if (openDocument != null) {
+            myHighlightManager.schedule(openDocument);
+        }
+    }
+
+    private CompletableFuture<InitializeResult> initialize(InitializeParams params) {
+        myState = LspSessionState.INITIALIZED;
+
+        Set<String> folderUris = new LinkedHashSet<>();
+        List<WorkspaceFolder> workspaceFolders = params.workspaceFolders;
+        if (workspaceFolders != null) {
+            for (WorkspaceFolder workspaceFolder : workspaceFolders) {
+                folderUris.add(workspaceFolder.uri);
+            }
+        }
+
+        String rootUri = params.rootUri;
+        if (folderUris.isEmpty() && rootUri != null) {
+            folderUris.add(rootUri);
+        }
+
+        InitializeResult result = new InitializeResult();
+        result.capabilities.semanticTokensProvider.legend.tokenTypes = LspSemanticTokenTypes.getTypes();
+
+        return myWorkspaceManager.open(folderUris).thenApply(ignored -> result);
+    }
+
+    private @Nullable Object shutdown() {
+        myState = LspSessionState.SHUTDOWN;
+        return null;
+    }
+
+    private <T> T parse(@Nullable JsonElement params, Class<T> type) {
+        T value;
+        try {
+            value = myGson.fromJson(params, type);
+        }
+        catch (JsonSyntaxException e) {
+            throw new LspResponseException(JsonRpcErrorCodes.INVALID_PARAMS, String.valueOf(e.getMessage()));
+        }
+
+        if (value == null) {
+            throw new LspResponseException(JsonRpcErrorCodes.INVALID_PARAMS, "Missing params");
+        }
+        return value;
+    }
+
+    private static CompletableFuture<?> invoke(LspMethodHandler handler, @Nullable JsonElement params) {
+        try {
+            return handler.handle(params);
+        }
+        catch (Throwable e) {
+            return CompletableFuture.failedFuture(e);
+        }
+    }
+
+    private static JsonRpcResponse toErrorResponse(@Nullable JsonElement id, String method, Throwable error) {
+        if (error instanceof LspResponseException responseException) {
+            return JsonRpcResponse.error(id, responseException.getCode(), String.valueOf(responseException.getMessage()));
+        }
+
+        LOG.error("LSP request failed: " + method, error);
+        return JsonRpcResponse.error(id, JsonRpcErrorCodes.INTERNAL_ERROR, String.valueOf(error.getMessage()));
+    }
+
+    private static Throwable unwrap(Throwable error) {
+        Throwable cause = error.getCause();
+        return error instanceof CompletionException && cause != null ? cause : error;
+    }
+
+    private void send(JsonRpcResponse response) {
+        JsonObject message = new JsonObject();
+        message.addProperty("jsonrpc", JsonRpcResponse.VERSION);
+
+        JsonElement id = response.id;
+        message.add("id", id == null ? JsonNull.INSTANCE : id);
+
+        JsonRpcError error = response.error;
+        if (error != null) {
+            message.add("error", myGson.toJsonTree(error));
+        }
+        else {
+            Object result = response.result;
+            message.add("result", result == null ? JsonNull.INSTANCE : myGson.toJsonTree(result));
+        }
+
+        myOutput.accept(myEnvelopeGson.toJson(message));
+    }
+}

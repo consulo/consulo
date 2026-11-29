@@ -68,6 +68,9 @@ module consulo.component.api {
         consulo.ui.ex.impl,
         consulo.virtual.file.system.api,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.headless.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl;
 

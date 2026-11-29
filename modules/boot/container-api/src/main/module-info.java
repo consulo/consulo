@@ -30,6 +30,7 @@ module consulo.container.api {
         consulo.project.impl,
         consulo.desktop.awt.bootstrap,
         consulo.desktop.qt.bootstrap,
+        consulo.lsp.bootstrap,
         consulo.web.bootstrap,
         consulo.desktop.qt.ide.impl,
         consulo.desktop.awt.ide.impl,
@@ -52,6 +53,7 @@ module consulo.container.api {
         consulo.component.api,
         consulo.desktop.awt.bootstrap,
         consulo.desktop.qt.bootstrap,
+        consulo.lsp.bootstrap,
         consulo.web.bootstrap,
         consulo.proxy;
 

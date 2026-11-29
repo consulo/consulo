@@ -1,0 +1,119 @@
+/*
+ * Copyright 2013-2026 consulo.io
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package consulo.lsp.server.impl.internal;
+
+import consulo.annotation.access.RequiredWriteAction;
+import consulo.application.Application;
+import consulo.application.concurrent.coroutine.WriteLock;
+import consulo.logging.Logger;
+import consulo.module.ModifiableModuleModel;
+import consulo.module.Module;
+import consulo.module.ModuleManager;
+import consulo.module.content.ModuleRootManager;
+import consulo.module.content.layer.ModifiableRootModel;
+import consulo.project.Project;
+import consulo.project.ProjectManager;
+import consulo.project.ProjectOpenContext;
+import consulo.ui.UIAccess;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.virtualFileSystem.LocalFileSystem;
+import consulo.virtualFileSystem.VirtualFile;
+
+import java.net.URI;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+
+/**
+ * Opens a project for every folder of the workspace of the client. A folder that has no module yet gets one whose
+ * content root is the folder, so its files belong to the project.
+ *
+ * @author VISTALL
+ * @since 2026-11-29
+ */
+public class LspWorkspaceManager {
+    private static final Logger LOG = Logger.getInstance(LspWorkspaceManager.class);
+
+    private final Application myApplication;
+    private final UIAccess myUIAccess;
+
+    public LspWorkspaceManager(Application application, UIAccess uiAccess) {
+        myApplication = application;
+        myUIAccess = uiAccess;
+    }
+
+    public CompletableFuture<?> open(Collection<String> folderUris) {
+        List<CompletableFuture<?>> futures = new ArrayList<>(folderUris.size());
+        for (String folderUri : folderUris) {
+            futures.add(open(folderUri));
+        }
+        return CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new));
+    }
+
+    private CompletableFuture<?> open(String folderUri) {
+        Path path;
+        try {
+            path = Path.of(URI.create(folderUri));
+        }
+        catch (RuntimeException e) {
+            LOG.warn("Not a local folder: " + folderUri);
+            return CompletableFuture.completedFuture(Boolean.FALSE);
+        }
+
+        for (Project project : myApplication.getInstance(ProjectManager.class).getOpenProjects()) {
+            String basePath = project.getBasePath();
+            if (basePath != null && path.equals(Path.of(basePath))) {
+                return CompletableFuture.completedFuture(Boolean.TRUE);
+            }
+        }
+
+        return myApplication.getInstance(ProjectManager.class)
+            .openProjectAsync(path, myUIAccess, new ProjectOpenContext())
+            .thenCompose(project -> ensureModule(project, path))
+            .exceptionally(error -> {
+                LOG.error("Failed to open " + folderUri, error);
+                return Boolean.FALSE;
+            });
+    }
+
+    private static CompletableFuture<Boolean> ensureModule(Project project, Path path) {
+        return LspActions.run(project, Coroutine.first(WriteLock.<Object, Boolean>apply(ignored -> createModuleIfNone(project, path))));
+    }
+
+    @RequiredWriteAction
+    private static Boolean createModuleIfNone(Project project, Path path) {
+        ModuleManager moduleManager = ModuleManager.getInstance(project);
+        if (moduleManager.getModules().length > 0) {
+            return Boolean.TRUE;
+        }
+
+        VirtualFile root = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path);
+        if (root == null) {
+            return Boolean.FALSE;
+        }
+
+        ModifiableModuleModel moduleModel = moduleManager.getModifiableModel();
+        Module module = moduleModel.newModule(root.getName(), path.toString());
+        moduleModel.commit();
+
+        ModifiableRootModel rootModel = ModuleRootManager.getInstance(module).getModifiableModel();
+        rootModel.addContentEntry(root);
+        rootModel.commit();
+        return Boolean.TRUE;
+    }
+}

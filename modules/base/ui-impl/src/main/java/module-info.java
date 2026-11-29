@@ -37,11 +37,14 @@ module consulo.ui.impl {
         consulo.desktop.qt.editor.impl,
         consulo.desktop.qt.ide.impl,
         consulo.desktop.qt.ui.impl,
+        consulo.headless.ui.impl,
         consulo.it,
         consulo.ide.impl,
         consulo.test.impl,
         consulo.ui.ex.impl,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl;
 
@@ -54,8 +57,11 @@ module consulo.ui.impl {
         consulo.desktop.qt.ui.impl,
         consulo.file.editor.impl,
         consulo.ide.impl,
+        consulo.headless.ui.impl,
         consulo.it,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl;
 
@@ -67,13 +73,18 @@ module consulo.ui.impl {
         consulo.desktop.qt.ide.impl,
         consulo.desktop.qt.ui.impl,
         consulo.ide.impl,
+        consulo.headless.ui.impl,
         consulo.it,
         consulo.language.editor.impl,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl;
 
     exports consulo.ui.impl.font.file to
+        consulo.lsp.ui.impl,
+        consulo.headless.ui.impl,
         consulo.web.ui.impl;
 
     exports consulo.ui.impl.image to
@@ -84,8 +95,11 @@ module consulo.ui.impl {
         consulo.desktop.qt.editor.impl,
         consulo.desktop.qt.ide.impl,
         consulo.desktop.qt.ui.impl,
+        consulo.headless.ui.impl,
         consulo.it,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl;
 
@@ -97,80 +111,107 @@ module consulo.ui.impl {
         consulo.desktop.qt.ide.impl,
         consulo.desktop.qt.ui.impl,
         consulo.ide.impl,
+        consulo.headless.ui.impl,
         consulo.it,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl;
 
     exports consulo.ui.impl.chart to
         consulo.desktop.awt.ui.impl,
         consulo.desktop.qt.ui.impl,
+        consulo.headless.ui.impl,
         consulo.it,
+        consulo.lsp.ui.impl,
         consulo.web.ui.impl;
 
     exports consulo.ui.impl.chart.model to
         consulo.desktop.awt.ui.impl,
         consulo.desktop.qt.ui.impl,
+        consulo.headless.ui.impl,
         consulo.it,
+        consulo.lsp.ui.impl,
         consulo.web.ui.impl;
 
     exports consulo.ui.impl.chart.model.axis to
         consulo.desktop.awt.ui.impl,
         consulo.desktop.qt.ui.impl,
+        consulo.headless.ui.impl,
         consulo.it,
+        consulo.lsp.ui.impl,
         consulo.web.ui.impl;
 
     exports consulo.ui.impl.chart.model.formatter to
         consulo.desktop.awt.ui.impl,
         consulo.desktop.qt.ui.impl,
+        consulo.headless.ui.impl,
         consulo.it,
+        consulo.lsp.ui.impl,
         consulo.web.ui.impl;
 
     exports consulo.ui.impl.chart.model.legend to
         consulo.desktop.awt.ui.impl,
         consulo.desktop.qt.ui.impl,
+        consulo.headless.ui.impl,
         consulo.it,
+        consulo.lsp.ui.impl,
         consulo.web.ui.impl;
 
     exports consulo.ui.impl.chart.model.updater to
         consulo.desktop.awt.ui.impl,
         consulo.desktop.qt.ui.impl,
+        consulo.headless.ui.impl,
         consulo.it,
+        consulo.lsp.ui.impl,
         consulo.web.ui.impl;
 
     exports consulo.ui.impl.messageList to
         consulo.desktop.awt.ui.impl,
         consulo.desktop.qt.ui.impl,
+        consulo.headless.ui.impl,
         consulo.it,
+        consulo.lsp.ui.impl,
         consulo.web.ui.impl;
 
     exports consulo.ui.impl.avatar to
         consulo.desktop.awt.ui.impl,
         consulo.desktop.qt.ui.impl,
+        consulo.headless.ui.impl,
         consulo.it,
+        consulo.lsp.ui.impl,
         consulo.web.ui.impl;
 
     exports consulo.ui.impl.graph to
         consulo.desktop.awt.ui.impl,
         consulo.desktop.qt.ui.impl,
+        consulo.lsp.ui.impl,
+        consulo.headless.ui.impl,
         consulo.web.ui.impl;
 
     exports consulo.ui.impl.image.viewer to
         consulo.desktop.awt.ui.impl,
         consulo.desktop.qt.ui.impl,
+        consulo.headless.ui.impl,
         consulo.it,
+        consulo.lsp.ui.impl,
         consulo.web.ui.impl;
 
     exports consulo.ui.impl.tree to
         consulo.desktop.awt.ui.impl,
         consulo.desktop.qt.ui.impl,
+        consulo.headless.ui.impl,
         consulo.it,
+        consulo.lsp.ui.impl,
         consulo.web.ui.impl;
 
     exports consulo.ui.impl.table to
         consulo.desktop.awt.ui.impl,
         consulo.desktop.qt.ui.impl,
+        consulo.headless.ui.impl,
         consulo.it,
+        consulo.lsp.ui.impl,
         consulo.web.ui.impl;
 
     exports consulo.ui.impl.style to
@@ -182,9 +223,12 @@ module consulo.ui.impl {
         consulo.desktop.qt.ui.impl,
         consulo.file.editor.impl,
         consulo.ide.impl,
+        consulo.headless.ui.impl,
         consulo.it,
         consulo.project.ui.impl,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl,
         consulo.welcome.screen.impl;

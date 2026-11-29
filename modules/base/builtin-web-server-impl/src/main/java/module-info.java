@@ -31,8 +31,8 @@ module consulo.builtin.web.server.impl {
 
     exports consulo.builtinWebServer.impl to consulo.ide.impl;
     exports consulo.builtinWebServer.impl.http to consulo.desktop.ide.impl;
-    exports consulo.builtinWebServer.impl.webServer to consulo.web.ide;
-    exports consulo.builtinWebServer.impl.webServer.liveReload to consulo.web.ide;
+    exports consulo.builtinWebServer.impl.webServer to consulo.lsp.ide.impl, consulo.web.ide;
+    exports consulo.builtinWebServer.impl.webServer.liveReload to consulo.lsp.ide.impl, consulo.web.ide;
 
     opens consulo.builtinWebServer.impl.json to com.google.gson;
     opens consulo.builtinWebServer.impl to consulo.util.xml.serializer;

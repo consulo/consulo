@@ -90,12 +90,17 @@ module consulo.language.editor.api {
         consulo.file.editor.impl,
         consulo.ide.api,
         consulo.ide.impl,
+        consulo.headless.ide.impl,
         consulo.it,
         consulo.language.editor.impl,
         consulo.language.editor.ui.api,
         consulo.language.index.impl,
         consulo.version.control.system.impl,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.headless.ui.impl,
+        consulo.lsp.server.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl;
 
@@ -117,6 +122,7 @@ module consulo.language.editor.api {
         consulo.it,
         consulo.test.impl,
         consulo.language.editor.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide;
 
     exports consulo.language.editor.internal.inlay to
@@ -138,8 +144,12 @@ module consulo.language.editor.api {
         consulo.ide.impl,
         consulo.language.editor.impl,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.headless.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl,
+        consulo.headless.ide.impl,
         consulo.it;
     
     exports consulo.language.editor.internal.postfixTemplate to

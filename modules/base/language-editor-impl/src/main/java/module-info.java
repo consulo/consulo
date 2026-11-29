@@ -86,8 +86,12 @@ module consulo.language.editor.impl {
         consulo.ide.impl,
         consulo.version.control.system.impl,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.headless.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl,
+        consulo.headless.ide.impl,
         consulo.it;
     exports consulo.language.editor.impl.internal.hint to
         consulo.desktop.awt.editor.impl,

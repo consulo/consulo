@@ -24,7 +24,7 @@ import consulo.fileEditor.highlight.BackgroundEditorHighlighter;
 import consulo.fileEditor.text.TextEditorProvider;
 import consulo.it.CodeInsightTestFixture;
 import consulo.it.HeadlessProjectExtension;
-import consulo.it.internal.editor.HeadlessEditor;
+import consulo.headless.ide.impl.editor.HeadlessEditor;
 import consulo.project.Project;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

@@ -38,6 +38,7 @@ module consulo.application.impl {
         consulo.desktop.qt.ide.impl,
         consulo.desktop.qt.ui.impl,
         consulo.ide.impl,
+        consulo.headless.ui.impl,
         consulo.it,
         consulo.language.impl,
         consulo.language.index.impl,
@@ -51,6 +52,8 @@ module consulo.application.impl {
         consulo.test.impl,
         consulo.ui.ex.impl,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl;
 
@@ -88,6 +91,9 @@ module consulo.application.impl {
         consulo.proxy,
         consulo.ui.ex.impl,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.headless.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl;
 
@@ -113,6 +119,9 @@ module consulo.application.impl {
         consulo.language.index.impl,
         consulo.logging.logback.impl,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.headless.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl;
 

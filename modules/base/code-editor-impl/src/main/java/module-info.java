@@ -28,11 +28,15 @@ module consulo.code.editor.impl {
         consulo.execution.debug.impl,
         consulo.file.editor.impl,
         consulo.ide.impl,
+        consulo.headless.ide.impl,
         consulo.it,
         consulo.language.editor.impl,
         consulo.language.inject.impl,
         consulo.util.xml.serializer,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.headless.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl;
 
@@ -65,8 +69,12 @@ module consulo.code.editor.impl {
         consulo.desktop.qt.ui.impl,
         consulo.ide.impl,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.headless.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl,
+        consulo.headless.ide.impl,
         consulo.it;
 
     exports consulo.codeEditor.impl.softwrap.mapping to
@@ -78,8 +86,12 @@ module consulo.code.editor.impl {
         consulo.desktop.qt.ui.impl,
         consulo.ide.impl,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.headless.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl,
+        consulo.headless.ide.impl,
         consulo.it;
 
     exports consulo.codeEditor.impl.util to

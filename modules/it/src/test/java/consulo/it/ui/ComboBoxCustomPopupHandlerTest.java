@@ -17,7 +17,7 @@ package consulo.it.ui;
 
 import consulo.it.HeadlessApplicationExtension;
 import consulo.it.HeadlessUIThread;
-import consulo.it.internal.ui.HeadlessComboBoxWithCustomPopup;
+import consulo.headless.ui.impl.HeadlessComboBoxWithCustomPopup;
 import consulo.ui.ex.ComboBoxWithCustomPopup;
 import consulo.ui.ex.popup.JBPopup;
 import consulo.ui.model.FlatDataModel;

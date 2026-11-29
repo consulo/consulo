@@ -15,7 +15,7 @@
  */
 package consulo.it;
 
-import consulo.it.internal.ui.HeadlessFlameGraph;
+import consulo.headless.ui.impl.HeadlessFlameGraph;
 import consulo.ui.Point2D;
 import consulo.ui.chart.FlameGraph;
 import consulo.ui.event.details.InputDetails;

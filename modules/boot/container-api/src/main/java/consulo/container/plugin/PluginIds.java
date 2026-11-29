@@ -32,6 +32,8 @@ public final class PluginIds {
 
   public static final PluginId CONSULO_WEB = PluginId.getId("consulo.web");
 
+  public static final PluginId CONSULO_LSP = PluginId.getId("consulo.lsp");
+
   /**
    * ID of repo analyzer, since it's running without AWT/Qt/Web dependencies
    */
@@ -42,7 +44,7 @@ public final class PluginIds {
                                         PluginId.getId("consulo.presentationAssistant")));
 
   private static final Set<PluginId> ourPlatformIds =
-    new HashSet<PluginId>(Arrays.asList(CONSULO_DESKTOP_AWT, CONSULO_DESKTOP_QT, CONSULO_WEB, CONSULO_REPO_ANALYZER));
+    new HashSet<PluginId>(Arrays.asList(CONSULO_DESKTOP_AWT, CONSULO_DESKTOP_QT, CONSULO_WEB, CONSULO_LSP, CONSULO_REPO_ANALYZER));
 
   public static boolean isPlatformImplementationPlugin(PluginId pluginId) {
     return ourPlatformIds.contains(pluginId);
