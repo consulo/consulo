@@ -16,6 +16,11 @@ module consulo.lsp.server.impl {
     requires consulo.code.editor.api;
     requires consulo.color.scheme.api;
     requires consulo.file.editor.api;
+    requires consulo.ui.ex.api;
+    requires consulo.datacontext.api;
+    requires consulo.language.code.style.api;
+    requires consulo.navigation.api;
+    requires consulo.disposer.api;
     requires consulo.document.api;
     requires consulo.virtual.file.system.api;
     requires consulo.language.api;
@@ -23,6 +28,7 @@ module consulo.lsp.server.impl {
     requires consulo.undo.redo.api;
     requires consulo.ui.api;
 
+    exports consulo.lsp.server.impl.internal to consulo.lsp.ide.impl;
     exports consulo.lsp.server.impl.internal.transport to consulo.lsp.ide.impl;
 
     opens consulo.lsp.server.impl.internal.protocol to com.google.gson;

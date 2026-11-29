@@ -15,16 +15,17 @@
  */
 package consulo.it.daemon;
 
-import consulo.codeEditor.markup.RangeHighlighter;
 import consulo.codeEditor.markup.GutterMark;
+import consulo.codeEditor.markup.RangeHighlighter;
 import consulo.colorScheme.EditorColorsScheme;
 import consulo.colorScheme.TextAttributes;
+import consulo.colorScheme.TextAttributesKey;
 import consulo.document.util.TextRange;
 import consulo.language.editor.annotation.HighlightSeverity;
 import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.editor.rawHighlight.HighlightInfo;
 import consulo.language.editor.rawHighlight.HighlightInfoType;
-import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.psi.PsiElement;
 import consulo.localize.LocalizeValue;
 import org.jspecify.annotations.Nullable;
@@ -111,6 +112,11 @@ final class FakeHighlightInfo implements HighlightInfo {
     @Override
     public HighlightInfoType getType() {
         throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public @Nullable TextAttributesKey getForcedTextAttributesKey() {
+        return null;
     }
 
     @Override

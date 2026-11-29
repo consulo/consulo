@@ -101,7 +101,8 @@ public final class LspSemanticTokenTypes {
         register(
             "property",
             DefaultLanguageHighlighterColors.INSTANCE_FIELD,
-            DefaultLanguageHighlighterColors.STATIC_FIELD
+            DefaultLanguageHighlighterColors.STATIC_FIELD,
+            DefaultLanguageHighlighterColors.MARKUP_ATTRIBUTE
         );
         register(
             "macro",
@@ -110,6 +111,11 @@ public final class LspSemanticTokenTypes {
         register(
             "decorator",
             DefaultLanguageHighlighterColors.METADATA
+        );
+        register(
+            "enumMember",
+            DefaultLanguageHighlighterColors.MARKUP_ENTITY,
+            DefaultLanguageHighlighterColors.PREDEFINED_SYMBOL
         );
     }
 

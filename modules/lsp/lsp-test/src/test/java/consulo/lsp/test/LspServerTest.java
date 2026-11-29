@@ -72,7 +72,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 @ExtendWith(HeadlessProjectExtension.class)
 public class LspServerTest {
-    private static final long TIMEOUT_SECONDS = 90;
+    private static final long TIMEOUT_SECONDS = 80;
 
     private static final String ON_DISK = "class Item {}\n";
     private static final String OPENED = "class Item {\n  \"body\"\n}\n";
@@ -230,7 +230,7 @@ public class LspServerTest {
     )
         implements AutoCloseable {
         static Connection open(Project project) throws Exception {
-            LspSocketServer socketServer = new LspSocketServer(project.getApplication(), project.getUIAccess());
+            LspSocketServer socketServer = new LspSocketServer(project.getApplication(), project.getUIAccess(), null);
             int port = socketServer.start(0);
 
             Socket socket = new Socket(InetAddress.getLoopbackAddress(), port);

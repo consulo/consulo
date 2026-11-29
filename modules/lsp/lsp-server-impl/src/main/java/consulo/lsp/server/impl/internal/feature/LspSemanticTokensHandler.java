@@ -93,7 +93,9 @@ public class LspSemanticTokensHandler {
         LspHighlightResult analysis = myHighlightManager.getResult(openDocument.getUri());
         if (analysis != null && analysis.getVersion() == openDocument.getVersion()) {
             for (HighlightInfo info : analysis.getInfos()) {
-                int type = LspSemanticTokenTypes.find(new TextAttributesKey[]{info.getType().getAttributesKey()});
+                TextAttributesKey forcedKey = info.getForcedTextAttributesKey();
+                TextAttributesKey key = forcedKey != null ? forcedKey : info.getType().getAttributesKey();
+                int type = LspSemanticTokenTypes.find(new TextAttributesKey[]{key});
                 if (type != LspSemanticTokenTypes.NONE) {
                     int start = Math.min(info.getActualStartOffset(), textLength);
                     int end = Math.min(info.getActualEndOffset(), textLength);

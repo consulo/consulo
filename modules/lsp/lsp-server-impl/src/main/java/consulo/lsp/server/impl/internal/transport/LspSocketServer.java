@@ -16,6 +16,7 @@
 package consulo.lsp.server.impl.internal.transport;
 
 import consulo.application.Application;
+import consulo.lsp.server.impl.internal.LspImageExporter;
 import consulo.ui.UIAccess;
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.channel.Channel;
@@ -38,13 +39,15 @@ import java.net.InetSocketAddress;
 public class LspSocketServer {
     private final Application myApplication;
     private final UIAccess myUIAccess;
+    private final @Nullable LspImageExporter myImageExporter;
 
     private @Nullable EventLoopGroup myEventLoopGroup;
     private @Nullable Channel myChannel;
 
-    public LspSocketServer(Application application, UIAccess uiAccess) {
+    public LspSocketServer(Application application, UIAccess uiAccess, @Nullable LspImageExporter imageExporter) {
         myApplication = application;
         myUIAccess = uiAccess;
+        myImageExporter = imageExporter;
     }
 
     /**
@@ -63,7 +66,7 @@ public class LspSocketServer {
             .childHandler(new ChannelInitializer<SocketChannel>() {
                 @Override
                 protected void initChannel(SocketChannel channel) {
-                    channel.pipeline().addLast(new LspFrameDecoder(), new LspFrameEncoder(), new LspChannelHandler(myApplication, myUIAccess));
+                    channel.pipeline().addLast(new LspFrameDecoder(), new LspFrameEncoder(), new LspChannelHandler(myApplication, myUIAccess, myImageExporter));
                 }
             });
 

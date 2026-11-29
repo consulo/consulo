@@ -23,5 +23,7 @@ public final class ServerCapabilities {
     public String positionEncoding = "utf-16";
     public TextDocumentSyncOptions textDocumentSync = new TextDocumentSyncOptions();
     public boolean foldingRangeProvider = true;
+    public boolean documentFormattingProvider = true;
+    public CompletionOptions completionProvider = new CompletionOptions();
     public SemanticTokensOptions semanticTokensProvider = new SemanticTokensOptions();
 }

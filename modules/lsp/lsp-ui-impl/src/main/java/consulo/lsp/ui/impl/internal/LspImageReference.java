@@ -38,4 +38,8 @@ public class LspImageReference implements ImageReference {
     public boolean isSVG() {
         return mySVG;
     }
+
+    public byte[] getData() {
+        return myX1Data;
+    }
 }

@@ -16,6 +16,7 @@
 package consulo.lsp.server.impl.internal.highlight;
 
 import consulo.language.editor.rawHighlight.HighlightInfo;
+import consulo.lsp.server.impl.internal.protocol.Diagnostic;
 
 import java.util.List;
 
@@ -28,10 +29,16 @@ import java.util.List;
 public class LspHighlightResult {
     private final int myVersion;
     private final List<HighlightInfo> myInfos;
+    private final List<Diagnostic> myDiagnostics;
 
-    public LspHighlightResult(int version, List<HighlightInfo> infos) {
+    public LspHighlightResult(int version, List<HighlightInfo> infos, List<Diagnostic> diagnostics) {
         myVersion = version;
         myInfos = infos;
+        myDiagnostics = diagnostics;
+    }
+
+    public List<Diagnostic> getDiagnostics() {
+        return myDiagnostics;
     }
 
     public int getVersion() {

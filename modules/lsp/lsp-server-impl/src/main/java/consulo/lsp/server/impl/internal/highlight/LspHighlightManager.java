@@ -110,7 +110,7 @@ public class LspHighlightManager {
 
             int version = openDocument.getVersion();
             LspHighlightResult previous = myResults.get(openDocument.getUri());
-            LspActions.run(project, Coroutine.first(ReadLock.<Object, Optional<List<HighlightInfo>>>apply(ignored -> read(openDocument))))
+            LspActions.run(project, Coroutine.first(ReadLock.<Object, Optional<LspHighlightResult>>apply(ignored -> read(openDocument, version))))
                 .whenComplete((infos, error) -> {
                     if (error != null) {
                         LOG.error("Reading the analysis of " + openDocument.getUri() + " failed", error);
@@ -121,20 +121,26 @@ public class LspHighlightManager {
                         return;
                     }
 
-                    List<HighlightInfo> found = infos.get();
-                    if (previous != null && previous.getVersion() == version && previous.getInfos().equals(found)) {
+                    LspHighlightResult found = infos.get();
+                    if (previous != null && previous.getVersion() == version && previous.getInfos().equals(found.getInfos())) {
                         return;
                     }
 
-                    myResults.put(openDocument.getUri(), new LspHighlightResult(version, found));
-                    publish(openDocument, version, found);
+                    myResults.put(openDocument.getUri(), found);
+
+                    PublishDiagnosticsParams params = new PublishDiagnosticsParams();
+                    params.uri = openDocument.getUri();
+                    params.version = version;
+                    params.diagnostics = found.getDiagnostics();
+                    myClient.notify("textDocument/publishDiagnostics", params);
+
                     myClient.request("workspace/semanticTokens/refresh", null);
                 });
         }
     }
 
     @RequiredReadAction
-    private static Optional<List<HighlightInfo>> read(LspOpenDocument openDocument) {
+    private static Optional<LspHighlightResult> read(LspOpenDocument openDocument, int version) {
         Project project = openDocument.getProject();
         Document document = FileDocumentManager.getInstance().getCachedDocument(openDocument.getFile());
         PsiFile psiFile = PsiManager.getInstance(project).findFile(openDocument.getFile());
@@ -152,18 +158,12 @@ public class LspHighlightManager {
             infos.add(info);
             return true;
         });
-        return Optional.of(infos);
+        return Optional.of(new LspHighlightResult(version, infos, toDiagnostics(document, infos)));
     }
 
-    private void publish(LspOpenDocument openDocument, int version, List<HighlightInfo> infos) {
-        Document document = FileDocumentManager.getInstance().getCachedDocument(openDocument.getFile());
-        if (document == null) {
-            return;
-        }
-
-        PublishDiagnosticsParams params = new PublishDiagnosticsParams();
-        params.uri = openDocument.getUri();
-        params.version = version;
+    @RequiredReadAction
+    private static List<Diagnostic> toDiagnostics(Document document, List<HighlightInfo> infos) {
+        List<Diagnostic> diagnostics = new ArrayList<>();
 
         int textLength = document.getTextLength();
         for (HighlightInfo info : infos) {
@@ -180,10 +180,9 @@ public class LspHighlightManager {
                 diagnostic.range.start = LspPositions.toPosition(document, Math.min(info.getActualStartOffset(), textLength));
                 diagnostic.range.end = LspPositions.toPosition(document, Math.min(info.getActualEndOffset(), textLength));
             }
-            params.diagnostics.add(diagnostic);
+            diagnostics.add(diagnostic);
         }
-
-        myClient.notify("textDocument/publishDiagnostics", params);
+        return diagnostics;
     }
 
     private static int toSeverity(HighlightSeverity severity) {

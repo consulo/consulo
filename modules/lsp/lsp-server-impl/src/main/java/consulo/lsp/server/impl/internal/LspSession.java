@@ -23,20 +23,29 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonSyntaxException;
 import consulo.application.Application;
+import consulo.component.ProcessCanceledException;
 import consulo.logging.Logger;
 import consulo.lsp.server.impl.internal.document.LspDocumentManager;
 import consulo.lsp.server.impl.internal.document.LspOpenDocument;
 import consulo.lsp.server.impl.internal.highlight.LspHighlightManager;
+import consulo.lsp.server.impl.internal.feature.LspCompletionHandler;
+import consulo.lsp.server.impl.internal.feature.LspFileTypesHandler;
 import consulo.lsp.server.impl.internal.feature.LspFoldingRangeHandler;
+import consulo.lsp.server.impl.internal.feature.LspFormattingHandler;
 import consulo.lsp.server.impl.internal.feature.LspSemanticTokenTypes;
+import consulo.lsp.server.impl.internal.feature.LspStructureHandler;
 import consulo.lsp.server.impl.internal.feature.LspSemanticTokensHandler;
+import consulo.lsp.server.impl.internal.protocol.CompletionParams;
 import consulo.lsp.server.impl.internal.protocol.DidChangeTextDocumentParams;
 import consulo.lsp.server.impl.internal.protocol.DidCloseTextDocumentParams;
 import consulo.lsp.server.impl.internal.protocol.DidOpenTextDocumentParams;
+import consulo.lsp.server.impl.internal.protocol.DocumentFormattingParams;
 import consulo.lsp.server.impl.internal.protocol.FoldingRangeParams;
+import consulo.lsp.server.impl.internal.protocol.IconsParams;
 import consulo.lsp.server.impl.internal.protocol.InitializeParams;
 import consulo.lsp.server.impl.internal.protocol.InitializeResult;
 import consulo.lsp.server.impl.internal.protocol.SemanticTokensParams;
+import consulo.lsp.server.impl.internal.protocol.StructureParams;
 import consulo.lsp.server.impl.internal.protocol.WorkspaceFolder;
 import consulo.ui.UIAccess;
 import consulo.util.jsonRpc.JsonRpcError;
@@ -53,6 +62,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
@@ -68,6 +78,8 @@ public class LspSession implements LspClient {
 
     private static final String INITIALIZE = "initialize";
     private static final String EXIT = "exit";
+    private static final int MAX_ATTEMPTS = 40;
+    private static final long RESTART_DELAY_MILLIS = 25;
 
     private final Gson myGson = new GsonBuilder().create();
     private final Gson myEnvelopeGson = new GsonBuilder().serializeNulls().create();
@@ -83,7 +95,13 @@ public class LspSession implements LspClient {
     private LspSessionState myState = LspSessionState.CREATED;
     private CompletableFuture<?> myTail = CompletableFuture.completedFuture(null);
 
-    public LspSession(Application application, UIAccess uiAccess, Consumer<String> output, Runnable closer) {
+    public LspSession(
+        Application application,
+        UIAccess uiAccess,
+        @Nullable LspImageExporter imageExporter,
+        Consumer<String> output,
+        Runnable closer
+    ) {
         myOutput = output;
         myCloser = closer;
         myWorkspaceManager = new LspWorkspaceManager(application, uiAccess);
@@ -93,6 +111,12 @@ public class LspSession implements LspClient {
         LspFoldingRangeHandler foldingRangeHandler = new LspFoldingRangeHandler(myDocumentManager);
 
         LspSemanticTokensHandler semanticTokensHandler = new LspSemanticTokensHandler(myDocumentManager, myHighlightManager);
+
+        LspFormattingHandler formattingHandler = new LspFormattingHandler(myDocumentManager);
+        LspCompletionHandler completionHandler = new LspCompletionHandler(myDocumentManager, imageExporter);
+
+        LspFileTypesHandler fileTypesHandler = new LspFileTypesHandler(imageExporter);
+        LspStructureHandler structureHandler = new LspStructureHandler(myDocumentManager, imageExporter);
 
         myHandlers.put(INITIALIZE, params -> initialize(parse(params, InitializeParams.class)));
         myHandlers.put("initialized", params -> CompletableFuture.completedFuture(null));
@@ -112,6 +136,17 @@ public class LspSession implements LspClient {
         myHandlers.put(
             "textDocument/semanticTokens/full",
             params -> semanticTokensHandler.handle(parse(params, SemanticTokensParams.class))
+        );
+        myHandlers.put("consulo/fileTypes", params -> fileTypesHandler.handle());
+        myHandlers.put("consulo/structure", params -> structureHandler.handle(parse(params, StructureParams.class)));
+        myHandlers.put("consulo/icons", params -> fileTypesHandler.icons(parse(params, IconsParams.class)));
+        myHandlers.put(
+            "textDocument/formatting",
+            params -> formattingHandler.handle(parse(params, DocumentFormattingParams.class))
+        );
+        myHandlers.put(
+            "textDocument/completion",
+            params -> completionHandler.handle(parse(params, CompletionParams.class))
         );
         myHandlers.put(
             "textDocument/foldingRange",
@@ -169,7 +204,8 @@ public class LspSession implements LspClient {
         }
 
         JsonElement params = request.params;
-        CompletableFuture<?> result = myTail.handle((value, error) -> null).thenCompose(ignored -> invoke(handler, params));
+        CompletableFuture<?> result = myTail.handle((value, error) -> null)
+            .thenCompose(ignored -> invokeRestartable(handler, params, notification ? MAX_ATTEMPTS : 1));
 
         if (notification) {
             myTail = result.whenComplete((value, error) -> {
@@ -303,6 +339,38 @@ public class LspSession implements LspClient {
         return value;
     }
 
+    /**
+     * A request only reads, so when a write interrupts it, it is simply asked again once the write is through. A
+     * notification changes something and is never repeated: it starts at its last attempt.
+     */
+    private static CompletableFuture<@Nullable Object> invokeRestartable(
+        LspMethodHandler handler,
+        @Nullable JsonElement params,
+        int attempt
+    ) {
+        CompletableFuture<@Nullable Object> result = new CompletableFuture<>();
+        invoke(handler, params).whenComplete((value, error) -> {
+            if (error == null) {
+                result.complete(value);
+            }
+            else if (unwrap(error) instanceof ProcessCanceledException && attempt < MAX_ATTEMPTS) {
+                CompletableFuture.delayedExecutor(RESTART_DELAY_MILLIS, TimeUnit.MILLISECONDS)
+                    .execute(() -> invokeRestartable(handler, params, attempt + 1).whenComplete((retried, retryError) -> {
+                        if (retryError == null) {
+                            result.complete(retried);
+                        }
+                        else {
+                            result.completeExceptionally(retryError);
+                        }
+                    }));
+            }
+            else {
+                result.completeExceptionally(error);
+            }
+        });
+        return result;
+    }
+
     private static CompletableFuture<?> invoke(LspMethodHandler handler, @Nullable JsonElement params) {
         try {
             return handler.handle(params);
@@ -315,6 +383,10 @@ public class LspSession implements LspClient {
     private static JsonRpcResponse toErrorResponse(@Nullable JsonElement id, String method, Throwable error) {
         if (error instanceof LspResponseException responseException) {
             return JsonRpcResponse.error(id, responseException.getCode(), String.valueOf(responseException.getMessage()));
+        }
+
+        if (error instanceof ProcessCanceledException) {
+            return JsonRpcResponse.error(id, LspErrorCodes.CONTENT_MODIFIED, "The request was interrupted by a change");
         }
 
         LOG.error("LSP request failed: " + method, error);
