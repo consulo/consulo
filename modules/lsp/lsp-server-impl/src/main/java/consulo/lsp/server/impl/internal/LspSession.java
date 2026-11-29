@@ -32,6 +32,7 @@ import consulo.lsp.server.impl.internal.feature.LspCompletionHandler;
 import consulo.lsp.server.impl.internal.feature.LspFileTypesHandler;
 import consulo.lsp.server.impl.internal.feature.LspFoldingRangeHandler;
 import consulo.lsp.server.impl.internal.feature.LspFormattingHandler;
+import consulo.lsp.server.impl.internal.feature.LspIconKinds;
 import consulo.lsp.server.impl.internal.feature.LspSemanticTokenTypes;
 import consulo.lsp.server.impl.internal.feature.LspStructureHandler;
 import consulo.lsp.server.impl.internal.feature.LspSemanticTokensHandler;
@@ -139,6 +140,8 @@ public class LspSession implements LspClient {
         );
         myHandlers.put("consulo/fileTypes", params -> fileTypesHandler.handle());
         myHandlers.put("consulo/structure", params -> structureHandler.handle(parse(params, StructureParams.class)));
+        myHandlers.put("consulo/iconKeys", params -> fileTypesHandler.iconKeys());
+        myHandlers.put("consulo/symbolIcons", params -> CompletableFuture.completedFuture(LspIconKinds.getSymbolIcons()));
         myHandlers.put("consulo/icons", params -> fileTypesHandler.icons(parse(params, IconsParams.class)));
         myHandlers.put(
             "textDocument/formatting",

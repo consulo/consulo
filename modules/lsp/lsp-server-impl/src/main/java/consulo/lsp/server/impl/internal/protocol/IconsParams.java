@@ -24,4 +24,6 @@ import java.util.List;
  */
 public final class IconsParams {
     public List<String> keys = new ArrayList<>();
+    public int pngSize;
+    public boolean pngOnly;
 }

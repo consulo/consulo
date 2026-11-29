@@ -407,7 +407,7 @@ public abstract class HeadlessUIInternalBase extends UIInternal implements UIInt
 
     @Override
     public Image _ImageEffects_canvas(int width, int height, Consumer<Canvas2D> consumer) {
-        return new HeadlessImage(width, height);
+        return new HeadlessCanvasImage(width, height, consumer);
     }
 
     @Override

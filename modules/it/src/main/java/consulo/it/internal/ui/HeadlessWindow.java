@@ -28,7 +28,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.function.Consumer;
 
 /**
- * Dummy-but-creatable headless {@link Window}. Its content counts as sitting in this window.
+ * Dummy-but-creatable headless {@link Window}; its content counts as sitting in this window.
  *
  * @author VISTALL
  */

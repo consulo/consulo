@@ -85,6 +85,11 @@ public class LspFileTypesHandler {
         return CompletableFuture.completedFuture(result);
     }
 
+    public CompletableFuture<List<String>> iconKeys() {
+        LspImageExporter imageExporter = myImageExporter;
+        return CompletableFuture.completedFuture(imageExporter == null ? List.of() : imageExporter.listKeys());
+    }
+
     public CompletableFuture<List<IconInfo>> icons(IconsParams params) {
         List<IconInfo> result = new ArrayList<>();
 
@@ -93,8 +98,14 @@ public class LspFileTypesHandler {
             for (String key : params.keys) {
                 IconInfo info = new IconInfo();
                 info.key = key;
-                info.light = imageExporter.toSvg(key, false);
-                info.dark = imageExporter.toSvg(key, true);
+                if (!params.pngOnly) {
+                    info.light = imageExporter.toSvg(key, false);
+                    info.dark = imageExporter.toSvg(key, true);
+                }
+                if (params.pngSize > 0) {
+                    info.lightPng = imageExporter.toPng(key, false, params.pngSize);
+                    info.darkPng = imageExporter.toPng(key, true, params.pngSize);
+                }
                 result.add(info);
             }
         }

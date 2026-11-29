@@ -26,6 +26,7 @@ public final class CompletionItem {
     public @Nullable Integer kind;
     public @Nullable String consuloIcon;
     public @Nullable String detail;
+    public @Nullable String documentation;
     public @Nullable String sortText;
     public @Nullable String filterText;
     public @Nullable TextEdit textEdit;

@@ -18,6 +18,8 @@ package consulo.lsp.server.impl.internal;
 import consulo.ui.image.Image;
 import org.jspecify.annotations.Nullable;
 
+import java.util.List;
+
 /**
  * Turns an image of the platform into something that can be sent to the client. How an image is kept is up to the
  * frontend, so the frontend supplies this.
@@ -38,8 +40,24 @@ public interface LspImageExporter {
     @Nullable String toKey(Image image);
 
     /**
+     * @return the colour as {@code #rrggbb} when the image is nothing but a swatch of one colour, null otherwise
+     */
+    @Nullable String toColor(Image image);
+
+    /**
+     * @return the keys of all icons of the icon libraries, sorted
+     */
+    List<String> listKeys();
+
+    /**
      * @param key the group and the id of an icon, joined by {@code @}
      * @return the icon as SVG text, or null when there is no such icon or it cannot be given in that form
      */
     @Nullable String toSvg(String key, boolean dark);
+
+    /**
+     * @param size the width and the height of the picture, in pixels
+     * @return the icon drawn as a PNG picture and encoded as Base64, or null when it cannot be drawn
+     */
+    @Nullable String toPng(String key, boolean dark, int size);
 }

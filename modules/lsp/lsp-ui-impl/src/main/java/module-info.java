@@ -12,6 +12,9 @@ module consulo.lsp.ui.impl {
     requires transitive consulo.ui.api;
     requires consulo.ui.ex.api;
     requires consulo.ui.impl;
+    requires consulo.logging.api;
+    requires com.github.weisj.jsvg;
+    requires java.desktop;
 
     exports consulo.lsp.ui.impl.internal to
         consulo.lsp.ide.impl,

@@ -15,9 +15,12 @@
  */
 package consulo.lsp.server.impl.internal.feature;
 
+import consulo.lsp.server.impl.internal.protocol.SymbolIconInfo;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -39,7 +42,9 @@ public final class LspIconKinds {
     private static final int MODULE = 9;
     private static final int PROPERTY = 10;
     private static final int ENUM = 13;
+    public static final int TEXT = 1;
     public static final int KEYWORD = 14;
+    public static final int COLOR = 16;
     private static final int FILE = 17;
     private static final int FOLDER = 19;
     private static final int ENUM_MEMBER = 20;
@@ -47,7 +52,10 @@ public final class LspIconKinds {
     private static final int STRUCT = 22;
     private static final int TYPE_PARAMETER = 25;
 
+    private static final String PLATFORM_GROUP = "consulo.platform.base.PlatformIconGroup";
+
     private static final Map<String, Integer> NAME_TO_KIND = new LinkedHashMap<>();
+    private static final Map<String, String> SYMBOL_TO_ICON = new LinkedHashMap<>();
 
     static {
         NAME_TO_KIND.put("constructor", CONSTRUCTOR);
@@ -77,6 +85,25 @@ public final class LspIconKinds {
         NAME_TO_KIND.put("folder", FOLDER);
         NAME_TO_KIND.put("directory", FOLDER);
         NAME_TO_KIND.put("file", FILE);
+
+        SYMBOL_TO_ICON.put("symbol-method", "method");
+        SYMBOL_TO_ICON.put("symbol-function", "function");
+        SYMBOL_TO_ICON.put("symbol-constructor", "method");
+        SYMBOL_TO_ICON.put("symbol-field", "field");
+        SYMBOL_TO_ICON.put("symbol-variable", "variable");
+        SYMBOL_TO_ICON.put("symbol-class", "class");
+        SYMBOL_TO_ICON.put("symbol-interface", "interface");
+        SYMBOL_TO_ICON.put("symbol-module", "module");
+        SYMBOL_TO_ICON.put("symbol-namespace", "namespace");
+        SYMBOL_TO_ICON.put("symbol-package", "package");
+        SYMBOL_TO_ICON.put("symbol-property", "property");
+        SYMBOL_TO_ICON.put("symbol-enum", "enum");
+        SYMBOL_TO_ICON.put("symbol-enum-member", "field");
+        SYMBOL_TO_ICON.put("symbol-constant", "constant");
+        SYMBOL_TO_ICON.put("symbol-struct", "struct");
+        SYMBOL_TO_ICON.put("symbol-event", "event");
+        SYMBOL_TO_ICON.put("symbol-parameter", "parameter");
+        SYMBOL_TO_ICON.put("symbol-type-parameter", "type");
     }
 
     /**
@@ -95,6 +122,17 @@ public final class LspIconKinds {
             }
         }
         return null;
+    }
+
+    /**
+     * @return the symbol kinds of the client, each with the key of the platform icon for that kind of element
+     */
+    public static List<SymbolIconInfo> getSymbolIcons() {
+        List<SymbolIconInfo> result = new ArrayList<>(SYMBOL_TO_ICON.size());
+        for (Map.Entry<String, String> entry : SYMBOL_TO_ICON.entrySet()) {
+            result.add(new SymbolIconInfo(entry.getKey(), PLATFORM_GROUP + "@nodes." + entry.getValue()));
+        }
+        return result;
     }
 
     private LspIconKinds() {

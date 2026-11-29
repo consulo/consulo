@@ -72,7 +72,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 @ExtendWith(HeadlessProjectExtension.class)
 public class LspServerTest {
-    private static final long TIMEOUT_SECONDS = 80;
+    private static final long TIMEOUT_SECONDS = 60;
 
     private static final String ON_DISK = "class Item {}\n";
     private static final String OPENED = "class Item {\n  \"body\"\n}\n";

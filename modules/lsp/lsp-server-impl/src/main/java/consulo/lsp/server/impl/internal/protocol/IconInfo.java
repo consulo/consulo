@@ -25,4 +25,6 @@ public final class IconInfo {
     public String key = "";
     public @Nullable String light;
     public @Nullable String dark;
+    public @Nullable String lightPng;
+    public @Nullable String darkPng;
 }

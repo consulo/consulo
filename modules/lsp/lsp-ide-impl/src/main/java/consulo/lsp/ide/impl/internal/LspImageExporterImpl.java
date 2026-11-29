@@ -20,6 +20,8 @@ import consulo.lsp.ui.impl.internal.LspImageSvg;
 import consulo.ui.image.Image;
 import org.jspecify.annotations.Nullable;
 
+import java.util.List;
+
 /**
  * @author VISTALL
  * @since 2026-11-29
@@ -33,6 +35,21 @@ public class LspImageExporterImpl implements LspImageExporter {
     @Override
     public @Nullable String toKey(Image image) {
         return LspImageSvg.toKey(image);
+    }
+
+    @Override
+    public @Nullable String toPng(String key, boolean dark, int size) {
+        return LspImageSvg.toPng(key, dark, size);
+    }
+
+    @Override
+    public @Nullable String toColor(Image image) {
+        return LspImageSvg.toColor(image);
+    }
+
+    @Override
+    public List<String> listKeys() {
+        return LspImageSvg.listKeys();
     }
 
     @Override

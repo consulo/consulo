@@ -178,12 +178,28 @@ public class LspCompletionHandler {
             item.label = itemText == null || itemText.isEmpty() ? lookupString : itemText;
             item.detail = presentation.getTypeText();
             Image icon = presentation.getIcon();
-            if (icon != null && myImageExporter != null) {
-                item.consuloIcon = myImageExporter.toKey(icon);
+            LspImageExporter imageExporter = myImageExporter;
+            String color = null;
+            if (icon != null && imageExporter != null) {
+                item.consuloIcon = imageExporter.toKey(icon);
+                if (item.consuloIcon == null) {
+                    color = imageExporter.toColor(icon);
+                }
+            }
+
+            if (item.consuloIcon != null) {
                 item.kind = LspIconKinds.toKind(item.consuloIcon);
             }
-            if (icon == null && presentation.isItemTextBold()) {
+            else if (color != null) {
+                item.kind = LspIconKinds.COLOR;
+                item.documentation = color;
+            }
+            else if (presentation.isItemTextBold()) {
                 item.kind = LspIconKinds.KEYWORD;
+            }
+
+            if (item.kind == null) {
+                item.kind = LspIconKinds.TEXT;
             }
             item.sortText = String.format("%05d", index++);
             item.filterText = lookupString;
