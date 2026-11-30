@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -55,7 +56,7 @@ public class StampedRWLockTest {
     private final AtomicInteger myRelocks = new AtomicInteger();
     private volatile @Nullable Thread myUIThread;
 
-    private final StampedRWLock myLock = new StampedRWLock(new StampedRWLockEnvironment() {
+    private final StampedRWLockEnvironment myEnvironment = new StampedRWLockEnvironment() {
         @Override
         public boolean isReadWaitCancelled() {
             return myReadWaitCancelled.get();
@@ -75,7 +76,9 @@ public class StampedRWLockTest {
         public void beforeWriteRelock() {
             myRelocks.incrementAndGet();
         }
-    });
+    };
+
+    private final StampedRWLock myLock = new StampedRWLock(myEnvironment);
 
     private final ExecutorService myWriter = Executors.newSingleThreadExecutor();
     private final ExecutorService myThreads = Executors.newCachedThreadPool();
@@ -579,6 +582,169 @@ public class StampedRWLockTest {
             myLock.writeIntentUnlock();
         });
         get(uiWrite);
+    }
+
+    @Test
+    public void uiThreadWritesInsideItsReadAction() throws Exception {
+        get(myUI.submit(() -> {
+            RWLock.ReadToken token = Objects.requireNonNull(myLock.startRead());
+
+            myLock.writeIntentLock();
+            assertThat(myLock.isReadLockedByThisThread()).isFalse();
+            myLock.writeLock();
+            assertThat(myLock.isWriteLocked()).isTrue();
+            myLock.writeUnlock();
+            myLock.writeIntentUnlock();
+
+            assertThat(myLock.isWriteThread()).isFalse();
+            assertThat(myLock.isReadLockedByThisThread()).isTrue();
+            myLock.endRead(token);
+            assertThat(myLock.isReadLockedByThisThread()).isFalse();
+        }));
+
+        onWriter(() -> {
+            myLock.writeIntentLock();
+            myLock.writeLock();
+            myLock.writeUnlock();
+            myLock.writeIntentUnlock();
+        });
+    }
+
+    @Test
+    public void uiThreadWriteInsideReadLetsWaitingWriterGoFirst() throws Exception {
+        List<String> order = new CopyOnWriteArrayList<>();
+        CountDownLatch inRead = new CountDownLatch(1);
+        CountDownLatch write = new CountDownLatch(1);
+
+        Future<?> ui = myUI.submit(() -> {
+            RWLock.ReadToken token = Objects.requireNonNull(myLock.startRead());
+            inRead.countDown();
+            await(write);
+
+            myLock.writeIntentLock();
+            myLock.writeLock();
+            order.add("ui");
+            myLock.writeUnlock();
+            myLock.writeIntentUnlock();
+
+            assertThat(myLock.isReadLockedByThisThread()).isTrue();
+            myLock.endRead(token);
+        });
+        await(inRead);
+
+        Future<?> writer = myWriter.submit(() -> {
+            myLock.writeIntentLock();
+            myLock.writeLock();
+            order.add("writer");
+            myLock.writeUnlock();
+            myLock.writeIntentUnlock();
+        });
+        waitUntil(myLock::isWriteRequested);
+        assertBlocked(writer);
+
+        write.countDown();
+        get(writer);
+        get(ui);
+        assertThat(order).containsExactly("writer", "ui");
+    }
+
+    @Test
+    public void suspendedReadLetsWriterInAndIsTakenBackAfterIt() throws Exception {
+        assertThat(myLock.suspendRead()).isFalse();
+
+        CountDownLatch suspended = new CountDownLatch(1);
+        CountDownLatch resume = new CountDownLatch(1);
+        AtomicBoolean writeSeenAfterResume = new AtomicBoolean(true);
+        Future<?> ui = myUI.submit(() -> {
+            RWLock.ReadToken token = Objects.requireNonNull(myLock.startRead());
+            assertThat(myLock.suspendRead()).isTrue();
+            assertThat(myLock.isReadLockedByThisThread()).isFalse();
+            suspended.countDown();
+            await(resume);
+
+            myLock.resumeRead();
+            writeSeenAfterResume.set(myLock.isWriteLocked());
+            assertThat(myLock.isReadLockedByThisThread()).isTrue();
+            myLock.endRead(token);
+        });
+        await(suspended);
+
+        onWriter(() -> {
+            myLock.writeIntentLock();
+            myLock.writeLock();
+        });
+        resume.countDown();
+        assertBlocked(ui);
+
+        onWriter(() -> {
+            myLock.writeUnlock();
+            myLock.writeIntentUnlock();
+        });
+        get(ui);
+        assertThat(writeSeenAfterResume).isFalse();
+    }
+
+    @Test
+    public void threadTakingItsReadBackRunsTransferredWriteAction() throws Exception {
+        CountDownLatch suspended = new CountDownLatch(1);
+        CountDownLatch resume = new CountDownLatch(1);
+        FutureTask<Void> uiRead = new FutureTask<>(() -> {
+            RWLock.ReadToken token = Objects.requireNonNull(myLock.startRead());
+            myLock.suspendRead();
+            suspended.countDown();
+            await(resume);
+            myLock.resumeRead();
+            myLock.endRead(token);
+        }, null);
+        Thread ui = new Thread(uiRead, "Test UI Thread");
+        myUIThread = ui;
+        ui.start();
+        await(suspended);
+
+        onWriter(() -> {
+            myLock.writeIntentLock();
+            myLock.writeLock();
+        });
+        resume.countDown();
+        waitUntil(() -> ui.getState() == Thread.State.TIMED_WAITING);
+
+        AtomicReference<@Nullable Thread> ranOn = new AtomicReference<>();
+        onWriter(() -> myLock.transferWriteAction(true, () -> ranOn.set(Thread.currentThread()), runnable -> {
+        }));
+        assertThat(ranOn.get()).isSameAs(ui);
+        assertThat(uiRead.isDone()).isFalse();
+
+        onWriter(() -> {
+            myLock.writeUnlock();
+            myLock.writeIntentUnlock();
+        });
+        get(uiRead);
+    }
+
+    @Test
+    public void backgroundWriterYieldsToInputForLimitedTime() throws Exception {
+        long maxYieldMillis = 500;
+        StampedRWLock lock = new StampedRWLock(myEnvironment, TimeUnit.MILLISECONDS.toNanos(maxYieldMillis));
+
+        // the lease is renewed with every key, so input which never pauses keeps it up
+        get(myUI.submit(() -> {
+            assertThat(lock.tryStartInput(TimeUnit.SECONDS.toNanos(60))).isTrue();
+            lock.writeIntentUnlock();
+        }));
+        assertThat(lock.isInputPriority()).isTrue();
+
+        long start = System.nanoTime();
+        Future<?> background = myWriter.submit(() -> {
+            lock.writeIntentLock();
+            lock.writeIntentUnlock();
+        });
+        Thread.sleep(maxYieldMillis / 2);
+        assertThat(background.isDone()).as("yields to input first").isFalse();
+
+        get(background);
+        long waitedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        assertThat(waitedMillis).isBetween(maxYieldMillis - 50, TIMEOUT_SECONDS * 1000 / 2);
+        assertThat(lock.isInputPriority()).isTrue();
     }
 
     @Test

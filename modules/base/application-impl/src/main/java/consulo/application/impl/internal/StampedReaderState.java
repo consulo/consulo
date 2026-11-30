@@ -25,6 +25,10 @@ package consulo.application.impl.internal;
 final class StampedReaderState implements RWLock.ReadToken {
     int myStripe;
     long myStamp;
+    /**
+     * The read lock was let go for a write action of the same thread, and is taken back when its write-intent is released.
+     */
+    boolean myResumeAfterWrite;
 
     @Override
     public boolean readRequested() {

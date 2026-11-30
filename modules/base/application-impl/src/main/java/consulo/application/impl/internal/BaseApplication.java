@@ -101,19 +101,6 @@ import java.util.function.Supplier;
  * @since 2018-05-12
  */
 public abstract class BaseApplication extends PlatformComponentManagerImpl implements ApplicationEx, ApplicationWithIntentWriteLock, StorableComponent {
-    private class ReadAccessToken extends AccessToken {
-        private final RWLock.ReadToken myReader;
-
-        private ReadAccessToken() {
-            myReader = myLock.startRead();
-        }
-
-        @Override
-        public void finish() {
-            myLock.endRead(myReader);
-        }
-    }
-
     private class WriteAccessToken extends AccessToken {
 
         private final Class<?> clazz;
@@ -602,11 +589,6 @@ public abstract class BaseApplication extends PlatformComponentManagerImpl imple
 
     @Override
     public void runReadAction(Runnable action) {
-        if (isReadAccessAllowed() && !isWriteAccessAllowed()) {
-            action.run();
-            return;
-        }
-
         RWLock.ReadToken status = myLock.startRead();
         try {
             action.run();
@@ -620,10 +602,6 @@ public abstract class BaseApplication extends PlatformComponentManagerImpl imple
 
     @Override
     public <T> T runReadAction(Supplier<T> computation) {
-        if (isReadAccessAllowed() && !isWriteAccessAllowed()) {
-            return computation.get();
-        }
-
         RWLock.ReadToken status = myLock.startRead();
         try {
             return computation.get();
@@ -637,10 +615,6 @@ public abstract class BaseApplication extends PlatformComponentManagerImpl imple
 
     @Override
     public <T, E extends Throwable> T runReadAction(ThrowableSupplier<T, E> computation) throws E {
-        if (isReadAccessAllowed() && !isWriteAccessAllowed()) {
-            return computation.get();
-        }
-
         RWLock.ReadToken status = myLock.startRead();
         try {
             return computation.get();
@@ -1221,7 +1195,20 @@ public abstract class BaseApplication extends PlatformComponentManagerImpl imple
 
     @Override
     public <T, E extends Throwable> T runUnlockingIntendedWrite(ThrowableSupplier<T, E> action) throws E {
-        if (!myLock.isWriteThread() || myLock.isWriteLocked()) {
+        if (!myLock.isWriteThread()) {
+            // a UI thread waiting inside its read action - a nested event loop, a modal progress - lets the read lock go
+            // meanwhile: the task it waits for may need a write action
+            if (!isDispatchThread() || !myLock.suspendRead()) {
+                return action.get();
+            }
+            try {
+                return action.get();
+            }
+            finally {
+                myLock.resumeRead();
+            }
+        }
+        if (myLock.isWriteLocked()) {
             return action.get();
         }
 
@@ -1230,12 +1217,17 @@ public abstract class BaseApplication extends PlatformComponentManagerImpl imple
             myLock.writeIntentUnlock();
             holds++;
         }
+        // write-intent taken inside a read action of a UI thread gives the read lock back when released: it is let go as well
+        boolean readSuspended = isDispatchThread() && myLock.suspendRead();
         myLock.suspendInputPriority();
         try {
             return action.get();
         }
         finally {
             myLock.resumeInputPriority();
+            if (readSuspended) {
+                myLock.resumeRead();
+            }
             for (int i = 0; i < holds; i++) {
                 myLock.writeIntentLock();
             }

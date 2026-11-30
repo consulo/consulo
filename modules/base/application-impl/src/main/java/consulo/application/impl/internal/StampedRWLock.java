@@ -47,12 +47,16 @@ import java.util.function.Supplier;
  * A requested write has priority: from {@link #requestWrite()} until {@link #writeUnlock()} no new read lock is granted, readers
  * wait for the write to finish. A thread waiting for a read lock or for write-intent runs a write action transferred to it.
  * <p>
+ * A UI thread takes the read lock like any other thread. Code on it always could start a write action inside its read action,
+ * so its read lock is let go for the write and taken back after it - any other thread is refused.
+ * <p>
  * A reader switches to write-intent without letting a write action in between only when write-intent is free at that moment
  * ({@link #tryUpgradeToWriteIntent()}) - waiting for it inside a read would deadlock with the write-intent holder waiting for
  * the readers.
  * <p>
  * Input on a UI thread has priority over background writers: while input keeps coming ({@link #tryStartInput(long)} renews a
- * lease) or queued input has not run yet ({@link #queueInput}), threads other than UI threads don't take write-intent.
+ * lease) or queued input has not run yet ({@link #queueInput}), threads other than UI threads don't take write-intent - each
+ * of them for a limited time, input which never pauses does not hold a write action back forever.
  *
  * @author VISTALL
  * @since 2025-03-10
@@ -68,6 +72,9 @@ public final class StampedRWLock implements RWLock {
 
     private static final long MAX_INPUT_WAIT_NANOS = TimeUnit.SECONDS.toNanos(30);
 
+    private static final long MAX_INPUT_YIELD_NANOS = TimeUnit.SECONDS.toNanos(10);
+
+    private final long myMaxInputYieldNanos;
     private final StampedLockStripe[] myStripes;
     private final long[] myWriteStamps;
     private final Semaphore myWriteIntent = new Semaphore(1, true);
@@ -94,7 +101,15 @@ public final class StampedRWLock implements RWLock {
     }
 
     StampedRWLock(StampedRWLockEnvironment environment) {
+        this(environment, MAX_INPUT_YIELD_NANOS);
+    }
+
+    /**
+     * @param maxInputYieldNanos how long a thread waits for write-intent while input on a UI thread has priority
+     */
+    StampedRWLock(StampedRWLockEnvironment environment, long maxInputYieldNanos) {
         myEnvironment = environment;
+        myMaxInputYieldNanos = maxInputYieldNanos;
         myTransfer = new WriteActionTransfer(thread -> myWriteThread = thread, environment::isUIThread);
 
         int processors = Runtime.getRuntime().availableProcessors();
@@ -191,10 +206,60 @@ public final class StampedRWLock implements RWLock {
 
     @Override
     public void endRead(ReadToken read) {
-        StampedReaderState reader = (StampedReaderState) read;
+        releaseRead((StampedReaderState) read);
+    }
+
+    private void releaseRead(StampedReaderState reader) {
         long stamp = reader.myStamp;
         reader.myStamp = 0;
         myStripes[reader.myStripe].unlockRead(stamp);
+    }
+
+    @Override
+    public boolean suspendRead() {
+        StampedReaderState reader = myReader.get();
+        if (reader.myStamp == 0) {
+            return false;
+        }
+        releaseRead(reader);
+        return true;
+    }
+
+    @Override
+    public void resumeRead() {
+        acquireReadUninterruptibly(myReader.get());
+    }
+
+    /**
+     * Takes a read lock which was let go for a while back: the caller is in the middle of its read action, so the wait can't be
+     * cancelled.
+     */
+    private void acquireReadUninterruptibly(StampedReaderState reader) {
+        boolean interrupted = false;
+        while (true) {
+            CompletableFuture<Void> gate = myWriteGate;
+            if (gate == null) {
+                if (tryAcquireRead(reader)) {
+                    break;
+                }
+                Thread.onSpinWait();
+                continue;
+            }
+
+            myTransfer.poll();
+            try {
+                gate.get(WAIT_MILLIS, TimeUnit.MILLISECONDS);
+            }
+            catch (InterruptedException e) {
+                interrupted = true;
+            }
+            catch (TimeoutException | ExecutionException ignored) {
+            }
+        }
+
+        if (interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     @Override
@@ -228,11 +293,24 @@ public final class StampedRWLock implements RWLock {
             return;
         }
 
-        checkNoReadLock("Write-intent");
+        StampedReaderState reader = myReader.get();
+        boolean resumeRead = false;
+        if (reader.myStamp != 0) {
+            if (!myEnvironment.isUIThread()) {
+                throw new IllegalStateException("Write-intent lock can't be acquired inside a read action: " + current);
+            }
+            // waiting with the read lock held would never end: the write-intent holder waits for this read lock itself
+            releaseRead(reader);
+            resumeRead = true;
+        }
 
         boolean yieldsToInput = yieldsToInput();
+        long yieldStart = System.nanoTime();
         boolean interrupted = false;
         while (true) {
+            if (yieldsToInput && System.nanoTime() - yieldStart - myMaxInputYieldNanos > 0) {
+                yieldsToInput = false;
+            }
             if (yieldsToInput && isInputPriority()) {
                 myTransfer.poll();
                 LockSupport.parkNanos(this, TimeUnit.MILLISECONDS.toNanos(WAIT_MILLIS));
@@ -254,6 +332,7 @@ public final class StampedRWLock implements RWLock {
 
         myWriteThread = current;
         myWriteIntentHolds = 1;
+        reader.myResumeAfterWrite = resumeRead;
 
         if (interrupted) {
             current.interrupt();
@@ -279,6 +358,12 @@ public final class StampedRWLock implements RWLock {
         CompletableFuture<Void> free = myWriteIntentFree.getAndSet(null);
         if (free != null) {
             free.complete(null);
+        }
+
+        StampedReaderState reader = myReader.get();
+        if (reader.myResumeAfterWrite) {
+            reader.myResumeAfterWrite = false;
+            acquireReadUninterruptibly(reader);
         }
 
         if (leakedWrite) {

@@ -44,6 +44,20 @@ public interface RWLock {
 
     boolean isReadLockedByThisThread();
 
+    /**
+     * Lets the read lock of the calling thread go until {@link #resumeRead()} - a UI thread which waits inside its read action,
+     * in a nested event loop or for a task, must not hold back the write action that task may need.
+     *
+     * @return false when the calling thread holds no read lock
+     */
+    boolean suspendRead();
+
+    /**
+     * Takes the read lock let go by {@link #suspendRead()} back, waiting for a write action to finish; a write action
+     * transferred to the calling thread runs meanwhile.
+     */
+    void resumeRead();
+
     boolean isWriteThread();
 
     @Nullable Thread getWriteThread();

@@ -258,8 +258,9 @@ class SearchForUsagesRunnable implements Runnable {
         int usageCount = myUsageCountWithoutDefinition.get();
         if (usageCount >= 2 || usageCount == 1 && myProcessPresentation.isShowPanelIfOnlyOneUsage()) {
             usageView = myUsageViewManager.newUsageView(myPresentation, mySearchFor, mySearcherFactory);
-            usageView.associateProgress(indicator);
             if (myUsageViewRef.compareAndSet(null, usageView)) {
+                // associate progress only if created successfully, otherwise Dispose will cancel the actual progress, see IDEA-195542
+                usageView.associateProgress(indicator);
                 openView(usageView);
                 Usage firstUsage = myFirstUsage.get();
                 if (firstUsage != null) {
@@ -302,8 +303,11 @@ class SearchForUsagesRunnable implements Runnable {
     }
 
     private void searchUsages(AtomicBoolean findStartedBalloonShown) {
-        ProgressIndicator indicator = ProgressWrapper.unwrap(ProgressManager.getInstance().getProgressIndicator());
-        assert indicator != null : "must run find usages under progress";
+        ProgressIndicator current = ProgressManager.getInstance().getProgressIndicator();
+        if (current == null) {
+            throw new IllegalStateException("must run find usages under progress");
+        }
+        ProgressIndicator indicator = ProgressWrapper.unwrapAll(current);
         TooManyUsagesStatus.createFor(indicator);
         Alarm findUsagesStartedBalloon = new Alarm();
         findUsagesStartedBalloon.addRequest(
@@ -320,11 +324,12 @@ class SearchForUsagesRunnable implements Runnable {
 
         Application application = myProject.getApplication();
         usageSearcher.generate(usage -> {
-            ProgressIndicator indicator1 = ProgressWrapper.unwrap(ProgressManager.getInstance().getProgressIndicator());
-            assert indicator1 != null : "must run find usages under progress";
-            if (indicator1.isCanceled()) {
-                return false;
+            ProgressIndicator currentIndicator = ProgressManager.getInstance().getProgressIndicator();
+            if (currentIndicator == null) {
+                throw new IllegalStateException("must run find usages under progress");
             }
+            ProgressIndicator originalIndicator = ProgressWrapper.unwrapAll(current);
+            ProgressManager.checkCanceled();
 
             if (!UsageViewManagerImpl.isInScope(usage, mySearchScopeToWarnOfFallingOutOf)) {
                 myOutOfScopeUsages.incrementAndGet();
@@ -339,14 +344,14 @@ class SearchForUsagesRunnable implements Runnable {
                     myFirstUsage.compareAndSet(null, usage);
                 }
 
-                UsageViewInternal usageView = getUsageView(indicator1);
+                UsageViewInternal usageView = getUsageView(originalIndicator);
 
-                TooManyUsagesStatus tooManyUsagesStatus = TooManyUsagesStatus.getFrom(indicator1);
+                TooManyUsagesStatus tooManyUsagesStatus = TooManyUsagesStatus.getFrom(originalIndicator);
                 if (usageCount > UsageLimitUtil.USAGES_LIMIT && tooManyUsagesStatus.switchTooManyUsagesStatus()) {
                     UsageViewManagerImpl.showTooManyUsagesWarningLater(
                         myProject,
                         tooManyUsagesStatus,
-                        indicator1,
+                        originalIndicator,
                         myPresentation,
                         usageCount,
                         usageView
@@ -357,7 +362,7 @@ class SearchForUsagesRunnable implements Runnable {
                     application.runReadAction(() -> usageView.appendUsage(usage));
                 }
             }
-            return !indicator1.isCanceled();
+            return true;
         });
         if (getUsageView(indicator) != null) {
             application.invokeLater(() -> myUsageViewManager.showToolWindow(true), myProject.getDisposed());

@@ -16,8 +16,11 @@
 package consulo.language.impl.internal.psi.search;
 
 import consulo.annotation.access.RequiredReadAction;
+import consulo.annotation.component.ServiceImpl;
 import consulo.application.ReadAction;
 import consulo.application.dumb.IndexNotReadyException;
+import consulo.application.internal.ApplicationEx;
+import consulo.application.internal.ConcurrentProcessingDespiteWriteActions;
 import consulo.application.internal.TooManyUsagesStatus;
 import consulo.application.progress.EmptyProgressIndicator;
 import consulo.application.progress.ProgressIndicator;
@@ -53,10 +56,12 @@ import consulo.util.collection.MultiMap;
 import consulo.util.concurrent.AsyncFuture;
 import consulo.util.concurrent.AsyncUtil;
 import consulo.util.lang.Comparing;
+import consulo.util.lang.EmptyRunnable;
 import consulo.util.lang.StringUtil;
 import consulo.util.lang.ref.SimpleReference;
 import consulo.virtualFileSystem.VirtualFile;
 import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
 import org.jspecify.annotations.Nullable;
 
 import java.util.*;
@@ -65,6 +70,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+@Singleton
+@ServiceImpl
 public class PsiSearchHelperImpl implements PsiSearchHelperEx {
   private static final Logger LOG = Logger.getInstance(PsiSearchHelperImpl.class);
   private final PsiManagerEx myManager;
@@ -344,13 +351,24 @@ public class PsiSearchHelperImpl implements PsiSearchHelperEx {
     }
   }
 
+  // Tries to run {@code localProcessor} for each file in {@code files} concurrently on ForkJoinPool.
+  // When encounters write action request, stops all threads, waits for write action to finish and re-starts all threads again.
+  // {@code localProcessor} must be as idempotent as possible.
   @Override
   public boolean processFilesConcurrentlyDespiteWriteActions(Project project,
                                                              List<? extends VirtualFile> files,
                                                              ProgressIndicator progress,
                                                              AtomicBoolean stopped,
                                                              Predicate<? super VirtualFile> localProcessor) {
-    return ContainerUtil.process(files, localProcessor);
+    return ConcurrentProcessingDespiteWriteActions.process(
+      (ApplicationEx)project.getApplication(),
+      files,
+      progress,
+      stopped,
+      localProcessor,
+      // a read action in the calling thread waits for the write action to complete
+      () -> DumbService.getInstance(project).runReadActionInSmartMode(EmptyRunnable.getInstance())
+    );
   }
 
   private void processVirtualFile(VirtualFile vfile,

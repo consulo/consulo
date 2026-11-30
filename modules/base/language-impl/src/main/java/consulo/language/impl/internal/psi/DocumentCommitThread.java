@@ -130,7 +130,9 @@ public final class DocumentCommitThread implements Disposable, DocumentCommitPro
                     return finish;
                 },
                 (finish, c) -> {
-                    if (finish != null) {
+                    // a document without events - a copy - is committed inside a read action, with no write action this commit
+                    // would notice: the reparse made before it must not be applied over it
+                    if (finish != null && !expired.getAsBoolean()) {
                         finish.run();
                     }
                     return null;
