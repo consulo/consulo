@@ -22,16 +22,12 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Lets the annotated test take the write lock from the UI thread, which by default fails the test.
- * <p>
- * Taking the write lock on the UI thread parks it until every reader releases the read lock - the shape of a
- * real freeze - so it is rejected everywhere unless a test opts back in. Opting in is for flows which are not
- * free of it yet; new tests should not need this annotation.
- * <p>
- * Handled by {@link HeadlessApplicationExtension}, and can be placed on a test class or a single test method.
+ * Has no effect: a write action on the UI thread of an integration test is not rejected any more, the application lock runs a
+ * write action transferred to a waiting UI thread. Kept for the tests of plugins which still carry it.
  *
  * @author VISTALL
  */
+@Deprecated
 @Inherited
 @Retention(RetentionPolicy.RUNTIME)
 @Target({ElementType.TYPE, ElementType.METHOD})
