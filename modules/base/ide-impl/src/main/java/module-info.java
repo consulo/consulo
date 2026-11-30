@@ -333,7 +333,6 @@ open module consulo.ide.impl {
     exports consulo.ide.impl.idea.internal.tree;
     exports consulo.ide.impl.idea.internal.validation;
     exports consulo.ide.impl.idea.lang.customFolding;
-    exports consulo.ide.impl.idea.model.search.impl;
     exports consulo.ide.impl.idea.moduleDependencies;
     exports consulo.ide.impl.idea.navigation;
     exports consulo.ide.impl.idea.notification.impl.actions;

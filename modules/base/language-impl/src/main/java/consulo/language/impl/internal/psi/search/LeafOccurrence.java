@@ -1,4 +1,4 @@
-package consulo.ide.impl.psi.impl.search;
+package consulo.language.impl.internal.psi.search;
 
 import consulo.language.psi.PsiElement;
 import org.jspecify.annotations.Nullable;

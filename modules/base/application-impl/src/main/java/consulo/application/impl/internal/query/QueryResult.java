@@ -1,5 +1,7 @@
-package consulo.ide.impl.idea.model.search.impl;
+package consulo.application.impl.internal.query;
 
+import consulo.application.internal.query.XResult;
+import consulo.application.internal.query.XTransformation;
 import consulo.application.util.query.Query;
 
 import java.util.Collection;

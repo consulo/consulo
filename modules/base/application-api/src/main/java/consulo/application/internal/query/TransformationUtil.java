@@ -1,6 +1,5 @@
-package consulo.ide.impl.idea.model.search.impl;
+package consulo.application.internal.query;
 
-import consulo.application.util.query.Query;
 import consulo.util.collection.ContainerUtil;
 
 import java.util.ArrayList;
@@ -9,7 +8,7 @@ import java.util.List;
 import java.util.function.Function;
 
 // from kotlin
-public final class TransformationKt {
+public final class TransformationUtil {
     
     @SuppressWarnings("unchecked")
     public static <R> XTransformation<? super R, ? extends R> idTransform() {
@@ -21,10 +20,6 @@ public final class TransformationKt {
         return (baseValue) -> ContainerUtil.map(transformation.apply(baseValue), ValueResult::new);
     }
 
-    
-    public static <B, R> XTransformation<? super B, ? extends R> xQueryTransform(Function<? super B, ? extends Collection<Query<? extends R>>> subQueries) {
-        return (baseValue) -> ContainerUtil.map(subQueries.apply(baseValue), QueryResult::new);
-    }
 
     /**
      * (>=>) :: (b -> x i) -> (i -> x r) -> (b -> x r)
@@ -47,7 +42,7 @@ public final class TransformationKt {
                 List<? extends XResult<? extends R>> results = new ArrayList<>();
 
                 for (XResult result : intermediateResults) {
-                    Collection apply = (Collection) ((XTransformation) next).apply(result);
+                    Collection apply = result.transform((XTransformation) next);
 
                     results.addAll(apply);
                 }

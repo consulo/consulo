@@ -1,4 +1,4 @@
-package consulo.ide.impl.idea.model.search.impl;
+package consulo.application.internal.query;
 
 import java.util.Collection;
 import java.util.function.Predicate;

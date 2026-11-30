@@ -1,5 +1,6 @@
-package consulo.ide.impl.idea.model.search.impl;
+package consulo.language.impl.internal.model.search;
 
+import consulo.application.internal.query.XTransformation;
 import consulo.project.util.query.SearchParameters;
 
 // from kotlin

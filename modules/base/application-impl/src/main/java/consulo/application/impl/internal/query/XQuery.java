@@ -1,11 +1,15 @@
-package consulo.ide.impl.idea.model.search.impl;
+package consulo.application.impl.internal.query;
 
+import consulo.application.internal.query.TransformedQuery;
+import consulo.application.internal.query.XResult;
+import consulo.application.internal.query.XTransformation;
+import consulo.application.util.query.AbstractQuery;
 import consulo.application.util.query.Query;
 
 import java.util.function.Predicate;
 
 // from kotlin
-public final class XQuery<B, R> extends AbstractDecomposableQuery<R> {
+public final class XQuery<B, R> extends AbstractQuery<R> implements TransformedQuery<B, R> {
     private Query<? extends B> baseQuery;
 
     private XTransformation<? super B, ? extends R> transformation;
@@ -29,9 +33,13 @@ public final class XQuery<B, R> extends AbstractDecomposableQuery<R> {
         });
     }
 
-    
     @Override
-    public Requests<R> decompose() {
-        return RequestsKt.andThen(RequestsKt.decompose(baseQuery), transformation);
+    public Query<? extends B> getBaseQuery() {
+        return baseQuery;
+    }
+
+    @Override
+    public XTransformation<? super B, ? extends R> getTransformation() {
+        return transformation;
     }
 }

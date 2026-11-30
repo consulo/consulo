@@ -111,6 +111,10 @@ module consulo.application.api {
         consulo.web.ide,
         consulo.web.ui.impl;
 
+    exports consulo.application.internal.query to
+        consulo.application.impl,
+        consulo.language.impl;
+
     exports consulo.application.internal.plugin to
         consulo.application.impl,
         consulo.desktop.awt.editor.impl,

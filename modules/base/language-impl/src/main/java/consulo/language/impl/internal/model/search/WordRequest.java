@@ -1,7 +1,8 @@
-package consulo.ide.impl.idea.model.search.impl;
+package consulo.language.impl.internal.model.search;
 
-import consulo.ide.impl.psi.impl.search.LeafOccurrence;
-import consulo.ide.impl.psi.impl.search.WordRequestInfoImpl;
+import consulo.application.internal.query.XTransformation;
+import consulo.language.impl.internal.psi.search.LeafOccurrence;
+import consulo.language.impl.internal.psi.search.WordRequestInfoImpl;
 
 // from kotlin
 public final class WordRequest<R> {
