@@ -27,6 +27,7 @@ public final class ServerCapabilities {
     public boolean documentHighlightProvider = true;
     public boolean inlayHintProvider = true;
     public boolean referencesProvider = true;
+    public boolean hoverProvider = true;
     public boolean definitionProvider = true;
     public boolean typeDefinitionProvider = true;
     public boolean implementationProvider = true;

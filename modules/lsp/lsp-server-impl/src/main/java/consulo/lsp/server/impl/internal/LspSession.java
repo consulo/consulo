@@ -34,6 +34,7 @@ import consulo.lsp.server.impl.internal.feature.LspFileTypesHandler;
 import consulo.lsp.server.impl.internal.feature.LspCodeLensHandler;
 import consulo.lsp.server.impl.internal.feature.LspDocumentHighlightHandler;
 import consulo.lsp.server.impl.internal.feature.LspFoldingRangeHandler;
+import consulo.lsp.server.impl.internal.feature.LspHoverHandler;
 import consulo.lsp.server.impl.internal.feature.LspInlayHintHandler;
 import consulo.lsp.server.impl.internal.feature.LspFormattingHandler;
 import consulo.lsp.server.impl.internal.feature.LspIconKinds;
@@ -57,6 +58,7 @@ import consulo.lsp.server.impl.internal.protocol.FoldingRangeParams;
 import consulo.lsp.server.impl.internal.protocol.IconsParams;
 import consulo.lsp.server.impl.internal.protocol.InitializeParams;
 import consulo.lsp.server.impl.internal.protocol.InitializeResult;
+import consulo.lsp.server.impl.internal.protocol.DocumentationLinkParams;
 import consulo.lsp.server.impl.internal.protocol.FileContentParams;
 import consulo.lsp.server.impl.internal.protocol.ReferenceParams;
 import consulo.lsp.server.impl.internal.protocol.TextDocumentPositionParams;
@@ -201,6 +203,15 @@ public class LspSession implements LspClient {
         myHandlers.put(
             "textDocument/implementation",
             params -> navigationHandler.handle(parse(params, TextDocumentPositionParams.class), LspNavigationKind.IMPLEMENTATION)
+        );
+        LspHoverHandler hoverHandler = new LspHoverHandler(myDocumentManager);
+        myHandlers.put(
+            "textDocument/hover",
+            params -> hoverHandler.handle(parse(params, TextDocumentPositionParams.class)).thenApply(hover -> hover.orElse(null))
+        );
+        myHandlers.put(
+            "consulo/documentationLink",
+            params -> hoverHandler.resolveLink(parse(params, DocumentationLinkParams.class))
         );
         LspFileContentHandler fileContentHandler = new LspFileContentHandler();
         myHandlers.put("consulo/fileContent", params -> fileContentHandler.handle(parse(params, FileContentParams.class)));
