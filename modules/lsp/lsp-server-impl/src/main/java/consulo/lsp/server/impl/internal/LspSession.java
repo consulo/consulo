@@ -43,6 +43,7 @@ import consulo.lsp.server.impl.internal.feature.LspNavigationHandler;
 import consulo.lsp.server.impl.internal.feature.LspNavigationKind;
 import consulo.lsp.server.impl.internal.feature.LspReferencesHandler;
 import consulo.lsp.server.impl.internal.feature.LspSemanticTokenTypes;
+import consulo.lsp.server.impl.internal.feature.LspSignatureHelpHandler;
 import consulo.lsp.server.impl.internal.feature.LspStructureHandler;
 import consulo.lsp.server.impl.internal.feature.LspSemanticTokensHandler;
 import consulo.lsp.server.impl.internal.protocol.CompletionParams;
@@ -119,15 +120,14 @@ public class LspSession implements LspClient {
     public LspSession(
         Application application,
         UIAccess uiAccess,
-        @Nullable LspImageExporter imageExporter,
-        @Nullable LspUsageHighlighter usageHighlighter,
-        @Nullable LspProgressSource progressSource,
+        LspFrontendServices frontendServices,
         Consumer<String> output,
         Runnable closer
     ) {
         myOutput = output;
         myCloser = closer;
-        myProgressSource = progressSource;
+        myProgressSource = frontendServices.progressSource();
+        LspImageExporter imageExporter = frontendServices.imageExporter();
         myWorkspaceManager = new LspWorkspaceManager(application, uiAccess);
         myDocumentManager = new LspDocumentManager(application);
         myHighlightManager = new LspHighlightManager(this);
@@ -179,7 +179,7 @@ public class LspSession implements LspClient {
             "textDocument/completion",
             params -> completionHandler.handle(parse(params, CompletionParams.class))
         );
-        LspDocumentHighlightHandler documentHighlightHandler = new LspDocumentHighlightHandler(myDocumentManager, usageHighlighter);
+        LspDocumentHighlightHandler documentHighlightHandler = new LspDocumentHighlightHandler(myDocumentManager, frontendServices.usageHighlighter());
         LspInlayHintHandler inlayHintHandler = new LspInlayHintHandler(myDocumentManager);
         myHandlers.put(
             "textDocument/documentHighlight",
@@ -208,6 +208,11 @@ public class LspSession implements LspClient {
         myHandlers.put(
             "textDocument/hover",
             params -> hoverHandler.handle(parse(params, TextDocumentPositionParams.class)).thenApply(hover -> hover.orElse(null))
+        );
+        LspSignatureHelpHandler signatureHelpHandler = new LspSignatureHelpHandler(myDocumentManager, frontendServices.signatureHelper());
+        myHandlers.put(
+            "textDocument/signatureHelp",
+            params -> signatureHelpHandler.handle(parse(params, TextDocumentPositionParams.class)).thenApply(help -> help.orElse(null))
         );
         myHandlers.put(
             "consulo/documentationLink",

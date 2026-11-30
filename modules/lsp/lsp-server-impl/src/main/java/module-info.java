@@ -30,6 +30,7 @@ module consulo.lsp.server.impl {
 
     exports consulo.lsp.server.impl.internal to consulo.lsp.ide.impl;
     exports consulo.lsp.server.impl.internal.transport to consulo.lsp.ide.impl;
+    exports consulo.lsp.server.impl.internal.protocol to consulo.lsp.ide.impl;
 
     opens consulo.lsp.server.impl.internal.protocol to com.google.gson;
 }

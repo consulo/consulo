@@ -108,6 +108,7 @@ module consulo.language.editor.api {
         consulo.desktop.awt.ide.impl,
         consulo.ide.impl,
         consulo.language.editor.impl,
+        consulo.lsp.ide.impl,
         consulo.test.impl;
 
     exports consulo.language.editor.internal.action to
