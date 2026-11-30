@@ -103,6 +103,9 @@ public class LspServerTest {
             assertThat(result.getCapabilities().getPositionEncoding()).isEqualTo("utf-16");
             assertThat(result.getCapabilities().getTextDocumentSync().getRight().getChange()).isEqualTo(TextDocumentSyncKind.Incremental);
             assertThat(result.getCapabilities().getFoldingRangeProvider().getLeft()).isTrue();
+            assertThat(String.valueOf(result.getCapabilities().getExperimental()))
+                .as("the methods contributed by extensions are announced")
+                .contains("consulo/runFromContext", "consulo/run/input", "consulo/run/stop");
             server.initialized(new InitializedParams());
 
             server.getTextDocumentService().didOpen(new DidOpenTextDocumentParams(new TextDocumentItem(uri, "sand", 1, OPENED)));

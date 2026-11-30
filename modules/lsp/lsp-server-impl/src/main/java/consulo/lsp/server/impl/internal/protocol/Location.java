@@ -15,6 +15,8 @@
  */
 package consulo.lsp.server.impl.internal.protocol;
 
+import consulo.lsp.server.protocol.Range;
+
 public final class Location {
     public String uri = "";
     public Range range = new Range();

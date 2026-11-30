@@ -13,12 +13,24 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.lsp.server.impl.internal.protocol;
+package consulo.lsp.server;
+
+import consulo.project.Project;
+import consulo.virtualFileSystem.VirtualFile;
 
 /**
+ * A document the client has open.
+ *
  * @author VISTALL
- * @since 2026-11-29
+ * @since 2026-11-30
  */
-public final class TextDocumentIdentifier {
-    public String uri = "";
+public interface LspDocument {
+    /**
+     * @return the uri the client knows the document by
+     */
+    String getUri();
+
+    VirtualFile getFile();
+
+    Project getProject();
 }

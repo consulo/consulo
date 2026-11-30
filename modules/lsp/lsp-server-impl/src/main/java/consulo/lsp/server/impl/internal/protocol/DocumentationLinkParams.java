@@ -15,6 +15,9 @@
  */
 package consulo.lsp.server.impl.internal.protocol;
 
+import consulo.lsp.server.protocol.Position;
+import consulo.lsp.server.protocol.TextDocumentIdentifier;
+
 public final class DocumentationLinkParams {
     public TextDocumentIdentifier textDocument = new TextDocumentIdentifier();
     public Position position = new Position();

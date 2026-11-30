@@ -15,28 +15,18 @@
  */
 package consulo.lsp.server.impl.internal;
 
-import consulo.project.Project;
-import consulo.util.concurrent.coroutine.Coroutine;
-import consulo.util.concurrent.coroutine.CoroutineScope;
+import com.google.gson.JsonElement;
 import org.jspecify.annotations.Nullable;
 
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Runs a handler body in the coroutine context of its project. A handler is called on a transport thread, which
- * holds no lock and is not the UI thread.
+ * Handles one protocol method. For a request the value of the future is the result; for a notification it is ignored.
  *
  * @author VISTALL
  * @since 2026-11-29
  */
-public final class LspActions {
-    private static final Object NO_INPUT = new Object();
-
-    public static <T extends @Nullable Object> CompletableFuture<T> run(Project project, Coroutine<Object, T> coroutine) {
-        CoroutineScope scope = CoroutineScope.of(project.coroutineContext());
-        return coroutine.runAsync(scope, NO_INPUT).toFuture();
-    }
-
-    private LspActions() {
-    }
+@FunctionalInterface
+public interface LspMethod {
+    CompletableFuture<?> handle(@Nullable JsonElement params);
 }

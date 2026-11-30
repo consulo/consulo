@@ -5,6 +5,7 @@
 @SuppressWarnings("module")
 module consulo.execution.impl {
     requires consulo.mcp.server.api;
+    requires consulo.lsp.server.api;
     requires consulo.execution.api;
     requires consulo.configuration.editor.api;
     requires static consulo.task.api;
@@ -65,4 +66,5 @@ module consulo.execution.impl {
 
     opens consulo.execution.impl.internal to consulo.util.xml.serializer;
     opens consulo.execution.impl.internal.compound to consulo.util.xml.serializer, consulo.execution.api;
+    opens consulo.execution.impl.internal.lsp to com.google.gson;
 }

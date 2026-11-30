@@ -16,6 +16,7 @@
 package consulo.lsp.server.impl.internal.document;
 
 import consulo.codeEditor.Editor;
+import consulo.lsp.server.LspDocument;
 import consulo.project.Project;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
@@ -26,7 +27,7 @@ import org.jspecify.annotations.Nullable;
  * @author VISTALL
  * @since 2026-11-29
  */
-public class LspOpenDocument {
+public class LspOpenDocument implements LspDocument {
     private final String myUri;
     private final VirtualFile myFile;
     private final Project myProject;
@@ -41,14 +42,17 @@ public class LspOpenDocument {
         myVersion = version;
     }
 
+    @Override
     public String getUri() {
         return myUri;
     }
 
+    @Override
     public VirtualFile getFile() {
         return myFile;
     }
 
+    @Override
     public Project getProject() {
         return myProject;
     }

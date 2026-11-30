@@ -13,15 +13,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.lsp.server.impl.internal.run;
+package consulo.execution.impl.internal.lsp;
 
 import consulo.logging.Logger;
-import consulo.lsp.server.impl.internal.LspClient;
-import consulo.lsp.server.impl.internal.protocol.RunInputParams;
-import consulo.lsp.server.impl.internal.protocol.RunOutput;
-import consulo.lsp.server.impl.internal.protocol.RunStarted;
-import consulo.lsp.server.impl.internal.protocol.RunStopParams;
-import consulo.lsp.server.impl.internal.protocol.RunTerminated;
+import consulo.disposer.Disposer;
+import consulo.lsp.server.LspRequestContext;
 import consulo.process.ProcessHandler;
 import consulo.process.ProcessOutputType;
 import consulo.process.ProcessOutputTypes;
@@ -49,12 +45,34 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class LspRuns {
     private static final Logger LOG = Logger.getInstance(LspRuns.class);
 
-    private final LspClient myClient;
+    private static final Key<LspRuns> KEY = Key.create(LspRuns.class);
+    private static final Object LOCK = new Object();
+
+    private final LspRequestContext myClient;
     private final Map<Integer, ProcessHandler> myProcesses = new ConcurrentHashMap<>();
     private final AtomicInteger myNextId = new AtomicInteger();
 
-    public LspRuns(LspClient client) {
+    private LspRuns(LspRequestContext client) {
         myClient = client;
+    }
+
+    /**
+     * @return the processes the client of the session started, stopped when the client goes away
+     */
+    public static LspRuns of(LspRequestContext context) {
+        LspRuns runs = context.getUserData(KEY);
+        if (runs != null) {
+            return runs;
+        }
+        synchronized (LOCK) {
+            runs = context.getUserData(KEY);
+            if (runs == null) {
+                runs = new LspRuns(context);
+                Disposer.register(context.getDisposable(), runs::dispose);
+                context.putUserData(KEY, runs);
+            }
+            return runs;
+        }
     }
 
     public RunStarted follow(String name, ProcessHandler processHandler) {
@@ -115,7 +133,7 @@ public class LspRuns {
     /**
      * The client is gone: what it started is stopped.
      */
-    public void dispose() {
+    private void dispose() {
         for (ProcessHandler processHandler : List.copyOf(myProcesses.values())) {
             if (!processHandler.isProcessTerminated()) {
                 processHandler.destroyProcess();

@@ -13,10 +13,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.lsp.server.impl.internal.document;
+package consulo.lsp.server;
 
 import consulo.document.Document;
-import consulo.lsp.server.impl.internal.protocol.Position;
+import consulo.lsp.server.protocol.Position;
 
 /**
  * Converts between protocol positions and document offsets. A position counts UTF-16 code units, as a document does,

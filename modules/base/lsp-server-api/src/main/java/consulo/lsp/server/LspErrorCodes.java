@@ -13,20 +13,20 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.lsp.server.impl.internal;
-
-import com.google.gson.JsonElement;
-import org.jspecify.annotations.Nullable;
-
-import java.util.concurrent.CompletableFuture;
+package consulo.lsp.server;
 
 /**
- * Handles one protocol method. For a request the value of the future is the result; for a notification it is ignored.
+ * Error codes the protocol adds on top of the JSON-RPC ones.
  *
  * @author VISTALL
  * @since 2026-11-29
  */
-@FunctionalInterface
-public interface LspMethodHandler {
-    CompletableFuture<?> handle(@Nullable JsonElement params);
+public final class LspErrorCodes {
+    public static final int SERVER_NOT_INITIALIZED = -32002;
+    public static final int REQUEST_FAILED = -32803;
+    public static final int CONTENT_MODIFIED = -32801;
+    public static final int REQUEST_CANCELLED = -32800;
+
+    private LspErrorCodes() {
+    }
 }

@@ -13,20 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.lsp.server.impl.internal;
+package consulo.lsp.server.protocol;
 
 /**
- * Error codes the protocol adds on top of the JSON-RPC ones.
- *
  * @author VISTALL
  * @since 2026-11-29
  */
-public final class LspErrorCodes {
-    public static final int SERVER_NOT_INITIALIZED = -32002;
-    public static final int REQUEST_FAILED = -32803;
-    public static final int CONTENT_MODIFIED = -32801;
-    public static final int REQUEST_CANCELLED = -32800;
-
-    private LspErrorCodes() {
-    }
+public final class TextDocumentIdentifier {
+    public String uri = "";
 }

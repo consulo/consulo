@@ -7,6 +7,7 @@ import org.jspecify.annotations.NullMarked;
 @NullMarked
 @SuppressWarnings("module")
 module consulo.lsp.server.impl {
+    requires consulo.lsp.server.api;
     requires consulo.util.json.rpc;
     requires consulo.util.netty;
     requires consulo.application.api;
@@ -27,9 +28,6 @@ module consulo.lsp.server.impl {
     requires consulo.language.editor.api;
     requires consulo.undo.redo.api;
     requires consulo.ui.api;
-    requires consulo.compiler.api;
-    requires consulo.execution.api;
-    requires consulo.process.api;
 
     exports consulo.lsp.server.impl.internal to consulo.lsp.ide.impl;
     exports consulo.lsp.server.impl.internal.transport to consulo.lsp.ide.impl;

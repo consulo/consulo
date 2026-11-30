@@ -15,6 +15,8 @@
  */
 package consulo.lsp.server.impl.internal.protocol;
 
+import consulo.lsp.server.protocol.Position;
+
 public final class InlayHint {
     public Position position = new Position();
     public String label = "";

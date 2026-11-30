@@ -13,9 +13,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.lsp.server.impl.internal.run;
+package consulo.compiler.impl.internal.lsp;
 
-import consulo.application.Application;
+import consulo.annotation.component.ExtensionImpl;
 import consulo.application.ReadAction;
 import consulo.compiler.CompileContext;
 import consulo.compiler.CompileStatusNotification;
@@ -23,21 +23,16 @@ import consulo.compiler.CompilerManager;
 import consulo.compiler.CompilerMessage;
 import consulo.compiler.CompilerMessageCategory;
 import consulo.language.util.ModuleUtilCore;
-import consulo.lsp.server.impl.internal.LspActions;
-import consulo.lsp.server.impl.internal.LspErrorCodes;
-import consulo.lsp.server.impl.internal.LspResponseException;
-import consulo.lsp.server.impl.internal.document.LspDocumentManager;
-import consulo.lsp.server.impl.internal.document.LspOpenDocument;
-import consulo.lsp.server.impl.internal.protocol.BuildMessage;
-import consulo.lsp.server.impl.internal.protocol.BuildParams;
-import consulo.lsp.server.impl.internal.protocol.BuildResult;
-import consulo.lsp.server.impl.internal.protocol.Diagnostic;
+import consulo.lsp.server.LspActions;
+import consulo.lsp.server.LspDocument;
+import consulo.lsp.server.LspErrorCodes;
+import consulo.lsp.server.LspMethodHandler;
+import consulo.lsp.server.LspRequestContext;
+import consulo.lsp.server.LspResponseException;
 import consulo.module.Module;
 import consulo.project.Project;
-import consulo.project.ProjectManager;
 import consulo.ui.UIAction;
 import consulo.util.concurrent.coroutine.Coroutine;
-import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
@@ -49,19 +44,23 @@ import java.util.concurrent.CompletableFuture;
  * @author VISTALL
  * @since 2026-11-30
  */
-public class LspBuildHandler {
-    private final Application myApplication;
-    private final LspDocumentManager myDocumentManager;
-
-    public LspBuildHandler(Application application, LspDocumentManager documentManager) {
-        myApplication = application;
-        myDocumentManager = documentManager;
+@ExtensionImpl
+public class LspBuildHandler implements LspMethodHandler<BuildParams> {
+    @Override
+    public String getMethod() {
+        return "consulo/build";
     }
 
-    public CompletableFuture<BuildResult> handle(BuildParams params) {
+    @Override
+    public Class<BuildParams> getParamsClass() {
+        return BuildParams.class;
+    }
+
+    @Override
+    public CompletableFuture<BuildResult> handle(LspRequestContext context, BuildParams params) {
         String uri = params.uri;
-        LspOpenDocument openDocument = uri == null ? null : myDocumentManager.getDocument(uri);
-        Project project = openDocument != null ? openDocument.getProject() : firstProject();
+        LspDocument openDocument = uri == null ? null : context.findDocument(uri);
+        Project project = context.findProject(uri);
         if (project == null) {
             return CompletableFuture.failedFuture(new LspResponseException(LspErrorCodes.REQUEST_FAILED, "No project is open"));
         }
@@ -94,24 +93,17 @@ public class LspBuildHandler {
         return result;
     }
 
-    private @Nullable Project firstProject() {
-        Project[] projects = myApplication.getInstance(ProjectManager.class).getOpenProjects();
-        return projects.length == 0 ? null : projects[0];
-    }
-
     private static BuildResult toResult(boolean aborted, int errors, int warnings, CompileContext compileContext) {
         BuildResult result = new BuildResult();
         result.aborted = aborted;
         result.errors = errors;
         result.warnings = warnings;
-
         for (CompilerMessage problem : compileContext.getProblems()) {
             BuildMessage message = new BuildMessage();
             Path file = problem.getFile();
             message.uri = file == null ? "" : file.toUri().toString();
-            message.severity = problem.getCategory() == CompilerMessageCategory.ERROR ? Diagnostic.ERROR : Diagnostic.WARNING;
+            message.severity = problem.getCategory() == CompilerMessageCategory.ERROR ? BuildMessage.ERROR : BuildMessage.WARNING;
             message.message = problem.getMessage().get();
-
             int line = Math.max(0, problem.getLine() - 1);
             int column = Math.max(0, problem.getColumn() - 1);
             message.range.start.line = line;

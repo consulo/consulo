@@ -13,14 +13,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.lsp.server.impl.internal.protocol;
+package consulo.execution.impl.internal.lsp;
 
-import java.util.ArrayList;
-import java.util.List;
-
-public final class BuildResult {
-    public boolean aborted;
-    public int errors;
-    public int warnings;
-    public List<BuildMessage> messages = new ArrayList<>();
+public final class RunInputParams {
+    public int id;
+    public String text = "";
 }

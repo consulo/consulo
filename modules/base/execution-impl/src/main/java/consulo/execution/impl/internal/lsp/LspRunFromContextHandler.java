@@ -13,8 +13,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.lsp.server.impl.internal.run;
+package consulo.execution.impl.internal.lsp;
 
+import consulo.annotation.component.ExtensionImpl;
 import consulo.application.concurrent.coroutine.ReadLock;
 import consulo.document.Document;
 import consulo.document.FileDocumentManager;
@@ -27,14 +28,14 @@ import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiManager;
-import consulo.lsp.server.impl.internal.LspActions;
-import consulo.lsp.server.impl.internal.LspErrorCodes;
-import consulo.lsp.server.impl.internal.LspResponseException;
-import consulo.lsp.server.impl.internal.document.LspDocumentManager;
-import consulo.lsp.server.impl.internal.document.LspOpenDocument;
-import consulo.lsp.server.impl.internal.document.LspPositions;
-import consulo.lsp.server.impl.internal.protocol.RunStarted;
-import consulo.lsp.server.impl.internal.protocol.TextDocumentPositionParams;
+import consulo.lsp.server.LspActions;
+import consulo.lsp.server.LspDocument;
+import consulo.lsp.server.LspErrorCodes;
+import consulo.lsp.server.LspMethodHandler;
+import consulo.lsp.server.LspPositions;
+import consulo.lsp.server.LspRequestContext;
+import consulo.lsp.server.LspResponseException;
+import consulo.lsp.server.protocol.TextDocumentPositionParams;
 import consulo.project.Project;
 import consulo.ui.UIAction;
 import consulo.util.concurrent.coroutine.Coroutine;
@@ -51,21 +52,26 @@ import java.util.concurrent.CompletableFuture;
  * @author VISTALL
  * @since 2026-11-30
  */
-public class LspRunHandler {
-    private final LspDocumentManager myDocumentManager;
-    private final LspRuns myRuns;
-
-    public LspRunHandler(LspDocumentManager documentManager, LspRuns runs) {
-        myDocumentManager = documentManager;
-        myRuns = runs;
+@ExtensionImpl
+public class LspRunFromContextHandler implements LspMethodHandler<TextDocumentPositionParams> {
+    @Override
+    public String getMethod() {
+        return "consulo/runFromContext";
     }
 
-    public CompletableFuture<RunStarted> runFromContext(TextDocumentPositionParams params) {
-        LspOpenDocument openDocument = myDocumentManager.getDocument(params.textDocument.uri);
+    @Override
+    public Class<TextDocumentPositionParams> getParamsClass() {
+        return TextDocumentPositionParams.class;
+    }
+
+    @Override
+    public CompletableFuture<RunStarted> handle(LspRequestContext context, TextDocumentPositionParams params) {
+        LspDocument openDocument = context.findDocument(params.textDocument.uri);
         if (openDocument == null) {
             return CompletableFuture.failedFuture(new LspResponseException(LspErrorCodes.REQUEST_FAILED, "The document is not open"));
         }
 
+        LspRuns runs = LspRuns.of(context);
         Project project = openDocument.getProject();
         return LspActions.run(
             project,
@@ -74,7 +80,6 @@ public class LspRunHandler {
                     if (document == null) {
                         return -1;
                     }
-
                     PsiDocumentManager.getInstance(project).commitDocument(document);
                     return LspPositions.toOffset(document, params.position);
                 }))
@@ -88,13 +93,13 @@ public class LspRunHandler {
                         () -> new LspResponseException(LspErrorCodes.REQUEST_FAILED, "Nothing can be run there")
                     ));
                     return ProgramRunnerUtil.startProcess(project, settings, DefaultRunExecutor.getRunExecutorInstance())
-                        .thenApply(processHandler -> myRuns.follow(settings.getName(), processHandler));
+                        .thenApply(processHandler -> runs.follow(settings.getName(), processHandler));
                 }))
                 .then(CompletableFutureStep.<CompletableFuture<RunStarted>, RunStarted>await(started -> started))
         );
     }
 
-    private static @Nullable PsiFile psiFile(LspOpenDocument openDocument) {
+    private static @Nullable PsiFile psiFile(LspDocument openDocument) {
         return PsiManager.getInstance(openDocument.getProject()).findFile(openDocument.getFile());
     }
 }

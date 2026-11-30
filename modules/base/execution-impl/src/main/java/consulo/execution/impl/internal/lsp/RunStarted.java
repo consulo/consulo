@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.lsp.server.impl.internal.protocol;
+package consulo.execution.impl.internal.lsp;
 
 public final class RunStarted {
     public int id;

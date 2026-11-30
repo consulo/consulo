@@ -13,8 +13,15 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.lsp.server.impl.internal.protocol;
+package consulo.compiler.impl.internal.lsp;
 
-public final class RunStopParams {
-    public int id;
+import org.jspecify.annotations.Nullable;
+
+public final class BuildParams {
+    /**
+     * A file of the project to build, its module when the build is not of the whole project; null for the first project
+     */
+    public @Nullable String uri;
+    public boolean module;
+    public boolean rebuild;
 }

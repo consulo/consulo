@@ -13,9 +13,15 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.lsp.server.impl.internal.protocol;
+package consulo.lsp.server.protocol;
 
-public final class RunInputParams {
-    public int id;
-    public String text = "";
+import org.jspecify.annotations.Nullable;
+
+import java.util.List;
+
+public final class Command {
+    public String title = "";
+    public String command = "";
+    public @Nullable String tooltip;
+    public @Nullable List<Object> arguments;
 }

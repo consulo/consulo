@@ -13,14 +13,21 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.lsp.server.impl.internal.protocol;
+import org.jspecify.annotations.NullMarked;
 
-public final class RunOutput {
-    public static final String STDOUT = "stdout";
-    public static final String STDERR = "stderr";
-    public static final String SYSTEM = "system";
+/**
+ * @author VISTALL
+ * @since 2026-11-30
+ */
+@NullMarked
+module consulo.lsp.server.api {
+    requires transitive consulo.project.api;
+    requires transitive consulo.document.api;
+    requires transitive consulo.language.api;
+    requires com.google.gson;
 
-    public int id;
-    public String text = "";
-    public String kind = STDOUT;
+    exports consulo.lsp.server;
+    exports consulo.lsp.server.protocol;
+
+    opens consulo.lsp.server.protocol to com.google.gson;
 }

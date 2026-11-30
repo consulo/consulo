@@ -69,6 +69,7 @@
     <module>modules/base/ai-acp-api</module>
     <module>modules/base/mcp-api</module>
     <module>modules/base/mcp-server-api</module>
+    <module>modules/base/lsp-server-api</module>
     <module>modules/base/mcp-server-impl</module>
     <module>modules/base/base-localize-library</module>
     <module>modules/base/base-icon-library</module>

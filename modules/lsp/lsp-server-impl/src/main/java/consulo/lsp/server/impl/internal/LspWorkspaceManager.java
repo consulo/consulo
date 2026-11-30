@@ -19,6 +19,7 @@ import consulo.annotation.access.RequiredWriteAction;
 import consulo.application.Application;
 import consulo.application.concurrent.coroutine.WriteLock;
 import consulo.logging.Logger;
+import consulo.lsp.server.LspActions;
 import consulo.module.ModifiableModuleModel;
 import consulo.module.Module;
 import consulo.module.ModuleManager;

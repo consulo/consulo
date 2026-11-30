@@ -13,15 +13,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.lsp.server.impl.internal.protocol;
+package consulo.compiler.impl.internal.lsp;
 
-import org.jspecify.annotations.Nullable;
-
+import java.util.ArrayList;
 import java.util.List;
 
-public final class Command {
-    public String title = "";
-    public String command = "";
-    public @Nullable String tooltip;
-    public @Nullable List<Object> arguments;
+public final class BuildResult {
+    public boolean aborted;
+    public int errors;
+    public int warnings;
+    public List<BuildMessage> messages = new ArrayList<>();
 }

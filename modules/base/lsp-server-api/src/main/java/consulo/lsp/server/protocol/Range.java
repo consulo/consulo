@@ -13,21 +13,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.lsp.server.impl.internal.protocol;
+package consulo.lsp.server.protocol;
 
 /**
  * @author VISTALL
  * @since 2026-11-29
  */
-public final class Position {
-    public int line;
-    public int character;
-
-    public Position() {
-    }
-
-    public Position(int line, int character) {
-        this.line = line;
-        this.character = character;
-    }
+public final class Range {
+    public Position start = new Position();
+    public Position end = new Position();
 }

@@ -15,6 +15,7 @@
  */
 package consulo.lsp.server.impl.internal.protocol;
 
+import consulo.lsp.server.protocol.Range;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;

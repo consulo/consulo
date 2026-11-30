@@ -15,6 +15,8 @@
  */
 package consulo.lsp.server.impl.internal.protocol;
 
+import consulo.lsp.server.protocol.Range;
+
 public final class DocumentHighlight {
     public static final int READ = 2;
     public static final int WRITE = 3;

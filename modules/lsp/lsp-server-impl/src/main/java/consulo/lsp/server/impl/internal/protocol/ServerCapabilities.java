@@ -15,6 +15,10 @@
  */
 package consulo.lsp.server.impl.internal.protocol;
 
+import org.jspecify.annotations.Nullable;
+
+import java.util.Map;
+
 /**
  * @author VISTALL
  * @since 2026-11-29
@@ -35,4 +39,5 @@ public final class ServerCapabilities {
     public CodeLensOptions codeLensProvider = new CodeLensOptions();
     public CompletionOptions completionProvider = new CompletionOptions();
     public SemanticTokensOptions semanticTokensProvider = new SemanticTokensOptions();
+    public @Nullable Map<String, Object> experimental;
 }

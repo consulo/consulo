@@ -13,23 +13,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.lsp.server.impl.internal;
+package consulo.execution.impl.internal.lsp;
 
-/**
- * Thrown by a handler to answer a request with a specific error.
- *
- * @author VISTALL
- * @since 2026-11-29
- */
-public class LspResponseException extends RuntimeException {
-    private final int myCode;
-
-    public LspResponseException(int code, String message) {
-        super(message);
-        myCode = code;
-    }
-
-    public int getCode() {
-        return myCode;
-    }
+public final class RunTerminated {
+    public int id;
+    public int exitCode;
 }

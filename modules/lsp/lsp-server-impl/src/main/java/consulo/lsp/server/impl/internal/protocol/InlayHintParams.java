@@ -15,6 +15,9 @@
  */
 package consulo.lsp.server.impl.internal.protocol;
 
+import consulo.lsp.server.protocol.Range;
+import consulo.lsp.server.protocol.TextDocumentIdentifier;
+
 public final class InlayHintParams {
     public TextDocumentIdentifier textDocument = new TextDocumentIdentifier();
     public Range range = new Range();

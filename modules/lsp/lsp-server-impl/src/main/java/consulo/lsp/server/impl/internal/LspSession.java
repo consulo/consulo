@@ -25,64 +25,67 @@ import com.google.gson.JsonSyntaxException;
 import consulo.application.Application;
 import consulo.application.dumb.IndexNotReadyException;
 import consulo.component.ProcessCanceledException;
+import consulo.disposer.Disposable;
+import consulo.disposer.Disposer;
 import consulo.logging.Logger;
+import consulo.lsp.server.LspDocument;
+import consulo.lsp.server.LspErrorCodes;
+import consulo.lsp.server.LspMethodHandler;
+import consulo.lsp.server.LspRequestContext;
+import consulo.lsp.server.LspResponseException;
 import consulo.lsp.server.impl.internal.document.LspDocumentManager;
-import consulo.lsp.server.impl.internal.document.LspWatchedFilesHandler;
 import consulo.lsp.server.impl.internal.document.LspOpenDocument;
-import consulo.lsp.server.impl.internal.highlight.LspHighlightManager;
-import consulo.lsp.server.impl.internal.feature.LspCompletionHandler;
-import consulo.lsp.server.impl.internal.feature.LspFileTypesHandler;
+import consulo.lsp.server.impl.internal.document.LspWatchedFilesHandler;
 import consulo.lsp.server.impl.internal.feature.LspCodeLensHandler;
+import consulo.lsp.server.impl.internal.feature.LspCompletionHandler;
 import consulo.lsp.server.impl.internal.feature.LspDocumentHighlightHandler;
-import consulo.lsp.server.impl.internal.feature.LspFoldingRangeHandler;
-import consulo.lsp.server.impl.internal.feature.LspHoverHandler;
-import consulo.lsp.server.impl.internal.feature.LspInlayHintHandler;
-import consulo.lsp.server.impl.internal.feature.LspFormattingHandler;
-import consulo.lsp.server.impl.internal.feature.LspIconKinds;
 import consulo.lsp.server.impl.internal.feature.LspFileContentHandler;
+import consulo.lsp.server.impl.internal.feature.LspFileTypesHandler;
+import consulo.lsp.server.impl.internal.feature.LspFoldingRangeHandler;
+import consulo.lsp.server.impl.internal.feature.LspFormattingHandler;
+import consulo.lsp.server.impl.internal.feature.LspHoverHandler;
+import consulo.lsp.server.impl.internal.feature.LspIconKinds;
+import consulo.lsp.server.impl.internal.feature.LspInlayHintHandler;
 import consulo.lsp.server.impl.internal.feature.LspNavigationHandler;
 import consulo.lsp.server.impl.internal.feature.LspNavigationKind;
 import consulo.lsp.server.impl.internal.feature.LspReferencesHandler;
 import consulo.lsp.server.impl.internal.feature.LspSemanticTokenTypes;
+import consulo.lsp.server.impl.internal.feature.LspSemanticTokensHandler;
 import consulo.lsp.server.impl.internal.feature.LspSignatureHelpHandler;
 import consulo.lsp.server.impl.internal.feature.LspStructureHandler;
-import consulo.lsp.server.impl.internal.feature.LspSemanticTokensHandler;
-import consulo.lsp.server.impl.internal.protocol.CompletionParams;
+import consulo.lsp.server.impl.internal.highlight.LspHighlightManager;
 import consulo.lsp.server.impl.internal.protocol.CodeLensParams;
+import consulo.lsp.server.impl.internal.protocol.CompletionParams;
 import consulo.lsp.server.impl.internal.protocol.DidChangeTextDocumentParams;
 import consulo.lsp.server.impl.internal.protocol.DidChangeWatchedFilesParams;
 import consulo.lsp.server.impl.internal.protocol.DidCloseTextDocumentParams;
 import consulo.lsp.server.impl.internal.protocol.DidOpenTextDocumentParams;
 import consulo.lsp.server.impl.internal.protocol.DocumentFormattingParams;
 import consulo.lsp.server.impl.internal.protocol.DocumentHighlightParams;
-import consulo.lsp.server.impl.internal.protocol.InlayHintParams;
+import consulo.lsp.server.impl.internal.protocol.DocumentationLinkParams;
+import consulo.lsp.server.impl.internal.protocol.FileContentParams;
 import consulo.lsp.server.impl.internal.protocol.FoldingRangeParams;
 import consulo.lsp.server.impl.internal.protocol.IconsParams;
 import consulo.lsp.server.impl.internal.protocol.InitializeParams;
 import consulo.lsp.server.impl.internal.protocol.InitializeResult;
-import consulo.lsp.server.impl.internal.protocol.DocumentationLinkParams;
-import consulo.lsp.server.impl.internal.protocol.FileContentParams;
+import consulo.lsp.server.impl.internal.protocol.InlayHintParams;
 import consulo.lsp.server.impl.internal.protocol.ReferenceParams;
-import consulo.lsp.server.impl.internal.run.LspBuildHandler;
-import consulo.lsp.server.impl.internal.run.LspRunHandler;
-import consulo.lsp.server.impl.internal.run.LspRuns;
-import consulo.lsp.server.impl.internal.protocol.BuildParams;
-import consulo.lsp.server.impl.internal.protocol.RunInputParams;
-import consulo.lsp.server.impl.internal.protocol.RunStopParams;
-import consulo.lsp.server.impl.internal.protocol.TextDocumentPositionParams;
 import consulo.lsp.server.impl.internal.protocol.SemanticTokensParams;
 import consulo.lsp.server.impl.internal.protocol.StructureParams;
 import consulo.lsp.server.impl.internal.protocol.WorkspaceFolder;
+import consulo.lsp.server.protocol.TextDocumentPositionParams;
 import consulo.project.DumbService;
 import consulo.project.Project;
 import consulo.project.ProjectManager;
 import consulo.ui.UIAccess;
+import consulo.util.dataholder.UserDataHolderBase;
 import consulo.util.jsonRpc.JsonRpcError;
 import consulo.util.jsonRpc.JsonRpcErrorCodes;
 import consulo.util.jsonRpc.JsonRpcRequest;
 import consulo.util.jsonRpc.JsonRpcResponse;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -102,7 +105,7 @@ import java.util.function.Consumer;
  * @author VISTALL
  * @since 2026-11-29
  */
-public class LspSession implements LspClient {
+public class LspSession extends UserDataHolderBase implements LspClient, LspRequestContext {
     private static final Logger LOG = Logger.getInstance(LspSession.class);
 
     private static final String INITIALIZE = "initialize";
@@ -112,12 +115,13 @@ public class LspSession implements LspClient {
 
     private final Gson myGson = new GsonBuilder().create();
     private final Gson myEnvelopeGson = new GsonBuilder().serializeNulls().create();
-    private final Map<String, LspMethodHandler> myHandlers = new HashMap<>();
+    private final Map<String, LspMethod> myHandlers = new HashMap<>();
     private final Consumer<String> myOutput;
     private final Runnable myCloser;
     private final LspDocumentManager myDocumentManager;
     private final Application myApplication;
-    private final LspRuns myRuns;
+    private final List<String> myContributedMethods = new ArrayList<>();
+    private final Disposable myDisposable = Disposable.newDisposable("LspSession");
     private final LspWorkspaceManager myWorkspaceManager;
     private final LspHighlightManager myHighlightManager;
     private final Map<String, CompletableFuture<@Nullable JsonElement>> myPendingRequests = new ConcurrentHashMap<>();
@@ -198,7 +202,7 @@ public class LspSession implements LspClient {
             "textDocument/documentHighlight",
             params -> documentHighlightHandler.handle(parse(params, DocumentHighlightParams.class))
         );
-        LspCodeLensHandler codeLensHandler = new LspCodeLensHandler(myDocumentManager);
+        LspCodeLensHandler codeLensHandler = new LspCodeLensHandler(application, myDocumentManager);
         LspReferencesHandler referencesHandler = new LspReferencesHandler(myDocumentManager);
         myHandlers.put(
             "textDocument/references",
@@ -227,16 +231,6 @@ public class LspSession implements LspClient {
             "textDocument/signatureHelp",
             params -> signatureHelpHandler.handle(parse(params, TextDocumentPositionParams.class)).thenApply(help -> help.orElse(null))
         );
-        myRuns = new LspRuns(this);
-        LspBuildHandler buildHandler = new LspBuildHandler(application, myDocumentManager);
-        LspRunHandler runHandler = new LspRunHandler(myDocumentManager, myRuns);
-        myHandlers.put("consulo/build", params -> buildHandler.handle(parse(params, BuildParams.class)));
-        myHandlers.put(
-            "consulo/runFromContext",
-            params -> runHandler.runFromContext(parse(params, TextDocumentPositionParams.class))
-        );
-        myHandlers.put("consulo/run/input", params -> myRuns.input(parse(params, RunInputParams.class)));
-        myHandlers.put("consulo/run/stop", params -> myRuns.stop(parse(params, RunStopParams.class)));
         myHandlers.put(
             "consulo/documentationLink",
             params -> hoverHandler.resolveLink(parse(params, DocumentationLinkParams.class))
@@ -255,6 +249,18 @@ public class LspSession implements LspClient {
             "textDocument/foldingRange",
             params -> foldingRangeHandler.handle(parse(params, FoldingRangeParams.class))
         );
+
+        application.getExtensionPoint(LspMethodHandler.class).forEach(this::register);
+    }
+
+    private <P> void register(LspMethodHandler<P> handler) {
+        String method = handler.getMethod();
+        if (myHandlers.containsKey(method)) {
+            LOG.error("The method " + method + " of " + handler.getClass().getName() + " is answered by the server itself");
+            return;
+        }
+        myHandlers.put(method, params -> handler.handle(this, parse(params, handler.getParamsClass())));
+        myContributedMethods.add(method);
     }
 
     public synchronized void handle(String message) {
@@ -298,7 +304,7 @@ public class LspSession implements LspClient {
             return;
         }
 
-        LspMethodHandler handler = myHandlers.get(method);
+        LspMethod handler = myHandlers.get(method);
         if (handler == null) {
             if (!notification) {
                 send(JsonRpcResponse.error(id, JsonRpcErrorCodes.METHOD_NOT_FOUND, "Method not found: " + method));
@@ -423,6 +429,7 @@ public class LspSession implements LspClient {
 
         InitializeResult result = new InitializeResult();
         result.capabilities.semanticTokensProvider.legend.tokenTypes = LspSemanticTokenTypes.getTypes();
+        result.capabilities.experimental = Map.of("consulo", Map.of("methods", List.copyOf(myContributedMethods)));
 
         return myWorkspaceManager.open(folderUris).thenApply(ignored -> result);
     }
@@ -431,12 +438,32 @@ public class LspSession implements LspClient {
      * The connection is gone, nothing can be told to the client anymore.
      */
     public synchronized void dispose() {
-        myRuns.dispose();
+        Disposer.dispose(myDisposable);
         Runnable remover = myProgressRemover;
         myProgressRemover = null;
         if (remover != null) {
             remover.run();
         }
+    }
+
+    @Override
+    public @Nullable LspDocument findDocument(String uri) {
+        return myDocumentManager.getDocument(uri);
+    }
+
+    @Override
+    public @Nullable Project findProject(@Nullable String uri) {
+        LspOpenDocument openDocument = uri == null ? null : myDocumentManager.getDocument(uri);
+        if (openDocument != null) {
+            return openDocument.getProject();
+        }
+        Project[] projects = myApplication.getInstance(ProjectManager.class).getOpenProjects();
+        return projects.length == 0 ? null : projects[0];
+    }
+
+    @Override
+    public Disposable getDisposable() {
+        return myDisposable;
     }
 
     private @Nullable Object shutdown() {
@@ -465,7 +492,7 @@ public class LspSession implements LspClient {
      * repeated: it starts at its last attempt.
      */
     private CompletableFuture<@Nullable Object> invokeRestartable(
-        LspMethodHandler handler,
+        LspMethod handler,
         @Nullable JsonElement params,
         int attempt
     ) {
@@ -512,7 +539,7 @@ public class LspSession implements LspClient {
         return CompletableFuture.allOf(waits);
     }
 
-    private static CompletableFuture<?> invoke(LspMethodHandler handler, @Nullable JsonElement params) {
+    private static CompletableFuture<?> invoke(LspMethod handler, @Nullable JsonElement params) {
         try {
             return handler.handle(params);
         }

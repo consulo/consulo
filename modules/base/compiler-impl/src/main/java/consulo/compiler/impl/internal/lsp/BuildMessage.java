@@ -13,13 +13,19 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.lsp.server.impl.internal.protocol;
+package consulo.compiler.impl.internal.lsp;
 
-/**
- * @author VISTALL
- * @since 2026-11-29
- */
-public final class Range {
-    public Position start = new Position();
-    public Position end = new Position();
+import consulo.lsp.server.protocol.Range;
+
+public final class BuildMessage {
+    /**
+     * The severities of the protocol, the ones a diagnostic has.
+     */
+    public static final int ERROR = 1;
+    public static final int WARNING = 2;
+
+    public String uri = "";
+    public Range range = new Range();
+    public int severity = ERROR;
+    public String message = "";
 }

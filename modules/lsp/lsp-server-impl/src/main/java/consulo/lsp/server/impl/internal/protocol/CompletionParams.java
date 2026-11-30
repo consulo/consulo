@@ -15,6 +15,9 @@
  */
 package consulo.lsp.server.impl.internal.protocol;
 
+import consulo.lsp.server.protocol.Position;
+import consulo.lsp.server.protocol.TextDocumentIdentifier;
+
 /**
  * @author VISTALL
  * @since 2026-11-29

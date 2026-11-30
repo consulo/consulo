@@ -15,6 +15,8 @@
  */
 package consulo.lsp.server.impl.internal.protocol;
 
+import consulo.lsp.server.protocol.TextDocumentIdentifier;
+
 public final class CodeLensParams {
     public TextDocumentIdentifier textDocument = new TextDocumentIdentifier();
 }
