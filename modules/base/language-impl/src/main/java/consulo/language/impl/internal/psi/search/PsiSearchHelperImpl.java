@@ -16,6 +16,7 @@
 package consulo.language.impl.internal.psi.search;
 
 import consulo.annotation.access.RequiredReadAction;
+import consulo.annotation.component.ComponentProfiles;
 import consulo.annotation.component.ServiceImpl;
 import consulo.application.ReadAction;
 import consulo.application.dumb.IndexNotReadyException;
@@ -71,7 +72,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 @Singleton
-@ServiceImpl
+@ServiceImpl(profiles = ComponentProfiles.PRODUCTION)
 public class PsiSearchHelperImpl implements PsiSearchHelperEx {
   private static final Logger LOG = Logger.getInstance(PsiSearchHelperImpl.class);
   private final PsiManagerEx myManager;
