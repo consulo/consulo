@@ -23,6 +23,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonSyntaxException;
 import consulo.application.Application;
+import consulo.application.dumb.IndexNotReadyException;
 import consulo.component.ProcessCanceledException;
 import consulo.logging.Logger;
 import consulo.lsp.server.impl.internal.document.LspDocumentManager;
@@ -66,6 +67,9 @@ import consulo.lsp.server.impl.internal.protocol.TextDocumentPositionParams;
 import consulo.lsp.server.impl.internal.protocol.SemanticTokensParams;
 import consulo.lsp.server.impl.internal.protocol.StructureParams;
 import consulo.lsp.server.impl.internal.protocol.WorkspaceFolder;
+import consulo.project.DumbService;
+import consulo.project.Project;
+import consulo.project.ProjectManager;
 import consulo.ui.UIAccess;
 import consulo.util.jsonRpc.JsonRpcError;
 import consulo.util.jsonRpc.JsonRpcErrorCodes;
@@ -106,6 +110,7 @@ public class LspSession implements LspClient {
     private final Consumer<String> myOutput;
     private final Runnable myCloser;
     private final LspDocumentManager myDocumentManager;
+    private final Application myApplication;
     private final LspWorkspaceManager myWorkspaceManager;
     private final LspHighlightManager myHighlightManager;
     private final Map<String, CompletableFuture<@Nullable JsonElement>> myPendingRequests = new ConcurrentHashMap<>();
@@ -124,6 +129,7 @@ public class LspSession implements LspClient {
         Consumer<String> output,
         Runnable closer
     ) {
+        myApplication = application;
         myOutput = output;
         myCloser = closer;
         myProgressSource = frontendServices.progressSource();
@@ -436,10 +442,11 @@ public class LspSession implements LspClient {
     }
 
     /**
-     * A request only reads, so when a write interrupts it, it is simply asked again once the write is through. A
-     * notification changes something and is never repeated: it starts at its last attempt.
+     * A request only reads, so when a write interrupts it, it is simply asked again once the write is through, and
+     * when it needs indexes which are being built, once they are. A notification changes something and is never
+     * repeated: it starts at its last attempt.
      */
-    private static CompletableFuture<@Nullable Object> invokeRestartable(
+    private CompletableFuture<@Nullable Object> invokeRestartable(
         LspMethodHandler handler,
         @Nullable JsonElement params,
         int attempt
@@ -448,23 +455,43 @@ public class LspSession implements LspClient {
         invoke(handler, params).whenComplete((value, error) -> {
             if (error == null) {
                 result.complete(value);
+                return;
             }
-            else if (unwrap(error) instanceof ProcessCanceledException && attempt < MAX_ATTEMPTS) {
-                CompletableFuture.delayedExecutor(RESTART_DELAY_MILLIS, TimeUnit.MILLISECONDS)
-                    .execute(() -> invokeRestartable(handler, params, attempt + 1).whenComplete((retried, retryError) -> {
-                        if (retryError == null) {
-                            result.complete(retried);
-                        }
-                        else {
-                            result.completeExceptionally(retryError);
-                        }
-                    }));
-            }
-            else {
+
+            Throwable cause = unwrap(error);
+            if (attempt >= MAX_ATTEMPTS || !(cause instanceof ProcessCanceledException || cause instanceof IndexNotReadyException)) {
                 result.completeExceptionally(error);
+                return;
             }
+
+            CompletableFuture<?> ready = cause instanceof IndexNotReadyException
+                ? whenSmart()
+                : CompletableFuture.runAsync(() -> {
+                }, CompletableFuture.delayedExecutor(RESTART_DELAY_MILLIS, TimeUnit.MILLISECONDS));
+            ready.thenCompose(ignored -> invokeRestartable(handler, params, attempt + 1)).whenComplete((retried, retryError) -> {
+                if (retryError == null) {
+                    result.complete(retried);
+                }
+                else {
+                    result.completeExceptionally(retryError);
+                }
+            });
         });
         return result;
+    }
+
+    /**
+     * @return what completes once no open project is building its indexes
+     */
+    private CompletableFuture<?> whenSmart() {
+        Project[] projects = myApplication.getInstance(ProjectManager.class).getOpenProjects();
+        CompletableFuture<?>[] waits = new CompletableFuture<?>[projects.length];
+        for (int i = 0; i < projects.length; i++) {
+            CompletableFuture<Boolean> smart = new CompletableFuture<>();
+            DumbService.getInstance(projects[i]).runWhenSmart(() -> smart.complete(Boolean.TRUE));
+            waits[i] = smart;
+        }
+        return CompletableFuture.allOf(waits);
     }
 
     private static CompletableFuture<?> invoke(LspMethodHandler handler, @Nullable JsonElement params) {

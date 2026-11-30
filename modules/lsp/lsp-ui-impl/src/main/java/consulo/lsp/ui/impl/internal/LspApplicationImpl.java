@@ -74,11 +74,6 @@ public class LspApplicationImpl extends UnifiedApplication {
     }
 
     @Override
-    public boolean isHeadlessEnvironment() {
-        return true;
-    }
-
-    @Override
     public void exit() {
         exit(false, true);
     }

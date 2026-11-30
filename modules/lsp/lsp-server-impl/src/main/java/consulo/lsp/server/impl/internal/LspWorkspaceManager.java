@@ -83,12 +83,23 @@ public class LspWorkspaceManager {
         }
 
         return myApplication.getInstance(ProjectManager.class)
-            .openProjectAsync(path, myUIAccess, new ProjectOpenContext())
+            .openProjectAsync(path, myUIAccess, openContext())
             .thenCompose(project -> ensureModule(project, path))
             .exceptionally(error -> {
                 LOG.error("Failed to open " + folderUri, error);
                 return Boolean.FALSE;
             });
+    }
+
+    /**
+     * The client cannot answer what an opening asks, and every folder of its workspace is a project of its own, kept
+     * open beside the others. A folder of a build system is imported the way the import starts out.
+     */
+    private static ProjectOpenContext openContext() {
+        ProjectOpenContext context = new ProjectOpenContext();
+        context.putUserData(ProjectOpenContext.NON_INTERACTIVE, Boolean.TRUE);
+        context.putUserData(ProjectOpenContext.FORCE_OPEN_IN_NEW_FRAME, Boolean.TRUE);
+        return context;
     }
 
     private static CompletableFuture<Boolean> ensureModule(Project project, Path path) {
