@@ -16,7 +16,11 @@
 package consulo.lsp.ide.impl.internal.service;
 
 import consulo.annotation.component.ServiceImpl;
+import consulo.headless.ide.impl.HeadlessIdeFrame;
 import consulo.headless.ide.impl.HeadlessWindowManagerImpl;
+import consulo.lsp.ide.impl.internal.LspBackgroundProgress;
+import consulo.project.Project;
+import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 
 /**
@@ -25,4 +29,15 @@ import jakarta.inject.Singleton;
 @Singleton
 @ServiceImpl
 public class LspWindowManagerImpl extends HeadlessWindowManagerImpl {
+    private final LspBackgroundProgress myBackgroundProgress;
+
+    @Inject
+    public LspWindowManagerImpl(LspBackgroundProgress backgroundProgress) {
+        myBackgroundProgress = backgroundProgress;
+    }
+
+    @Override
+    protected HeadlessIdeFrame createFrame(Project project) {
+        return new HeadlessIdeFrame(project, new LspStatusBar(project, myBackgroundProgress));
+    }
 }

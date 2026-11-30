@@ -25,7 +25,9 @@ import consulo.container.util.StatCollector;
 import consulo.ide.impl.idea.diagnostic.DefaultIdeaErrorLogger;
 import consulo.logging.Logger;
 import consulo.logging.internal.FatalErrorReporter;
+import consulo.lsp.ide.impl.internal.LspBackgroundProgress;
 import consulo.lsp.ide.impl.internal.LspImageExporterImpl;
+import consulo.lsp.ide.impl.internal.LspUsageHighlighterImpl;
 import consulo.lsp.server.impl.internal.transport.LspSocketServer;
 import consulo.lsp.ui.impl.internal.LspApplicationImpl;
 import consulo.lsp.ui.impl.internal.LspUIAccess;
@@ -65,7 +67,13 @@ public class LspApplicationStarter extends ApplicationStarter {
     protected void main(StatCollector stat, Runnable appInitializeMark, ApplicationEx app, boolean newConfigFolder, CommandLineArgs args) {
         appInitializeMark.run();
 
-        LspSocketServer server = new LspSocketServer(app, LspUIAccess.INSTANCE, new LspImageExporterImpl());
+        LspSocketServer server = new LspSocketServer(
+            app,
+            LspUIAccess.INSTANCE,
+            new LspImageExporterImpl(),
+            new LspUsageHighlighterImpl(),
+            app.getInstance(LspBackgroundProgress.class)
+        );
         try {
             int port = server.start(Integer.getInteger(PORT_PROPERTY, 0));
             LOG.info("LSP server is listening on 127.0.0.1:" + port);

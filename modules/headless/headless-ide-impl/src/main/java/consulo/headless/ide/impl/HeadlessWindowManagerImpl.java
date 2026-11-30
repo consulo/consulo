@@ -130,10 +130,14 @@ public class HeadlessWindowManagerImpl extends WindowManagerEx {
     public IdeFrameEx allocateFrame(Project project, @Nullable IdeFrameState state) {
         UIAccess.assertIsUIThread();
 
-        HeadlessIdeFrame frame = new HeadlessIdeFrame(project);
+        HeadlessIdeFrame frame = createFrame(project);
         myProject2Frame.put(project, frame);
 
         return frame;
+    }
+
+    protected HeadlessIdeFrame createFrame(Project project) {
+        return new HeadlessIdeFrame(project);
     }
 
     @Override
@@ -159,7 +163,7 @@ public class HeadlessWindowManagerImpl extends WindowManagerEx {
     @RequiredUIAccess
     @Override
     public IdeFrame findFrameFor(@Nullable Project project) {
-        return null;
+        return project == null ? null : myProject2Frame.get(project);
     }
 
     @Override

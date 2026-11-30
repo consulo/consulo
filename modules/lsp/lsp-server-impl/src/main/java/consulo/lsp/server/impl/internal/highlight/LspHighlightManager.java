@@ -121,6 +121,9 @@ public class LspHighlightManager {
                         return;
                     }
 
+                    myClient.request("workspace/inlayHint/refresh", null);
+                    myClient.request("workspace/codeLens/refresh", null);
+
                     LspHighlightResult found = infos.get();
                     if (previous != null && previous.getVersion() == version && previous.getInfos().equals(found.getInfos())) {
                         return;

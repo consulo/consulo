@@ -18,6 +18,8 @@ package consulo.lsp.server.impl.internal.transport;
 import consulo.application.Application;
 import consulo.logging.Logger;
 import consulo.lsp.server.impl.internal.LspImageExporter;
+import consulo.lsp.server.impl.internal.LspProgressSource;
+import consulo.lsp.server.impl.internal.LspUsageHighlighter;
 import consulo.lsp.server.impl.internal.LspSession;
 import consulo.ui.UIAccess;
 import io.netty.channel.ChannelHandlerContext;
@@ -36,18 +38,36 @@ public class LspChannelHandler extends SimpleChannelInboundHandler<String> {
     private final Application myApplication;
     private final UIAccess myUIAccess;
     private final @Nullable LspImageExporter myImageExporter;
+    private final @Nullable LspUsageHighlighter myUsageHighlighter;
+    private final @Nullable LspProgressSource myProgressSource;
 
     private @Nullable LspSession mySession;
 
-    public LspChannelHandler(Application application, UIAccess uiAccess, @Nullable LspImageExporter imageExporter) {
+    public LspChannelHandler(
+        Application application,
+        UIAccess uiAccess,
+        @Nullable LspImageExporter imageExporter,
+        @Nullable LspUsageHighlighter usageHighlighter,
+        @Nullable LspProgressSource progressSource
+    ) {
         myApplication = application;
         myUIAccess = uiAccess;
         myImageExporter = imageExporter;
+        myUsageHighlighter = usageHighlighter;
+        myProgressSource = progressSource;
     }
 
     @Override
     public void channelActive(ChannelHandlerContext context) throws Exception {
-        mySession = new LspSession(myApplication, myUIAccess, myImageExporter, context::writeAndFlush, context::close);
+        mySession = new LspSession(
+            myApplication,
+            myUIAccess,
+            myImageExporter,
+            myUsageHighlighter,
+            myProgressSource,
+            context::writeAndFlush,
+            context::close
+        );
         super.channelActive(context);
     }
 
@@ -61,6 +81,10 @@ public class LspChannelHandler extends SimpleChannelInboundHandler<String> {
 
     @Override
     public void channelInactive(ChannelHandlerContext context) throws Exception {
+        LspSession session = mySession;
+        if (session != null) {
+            session.dispose();
+        }
         mySession = null;
         super.channelInactive(context);
     }

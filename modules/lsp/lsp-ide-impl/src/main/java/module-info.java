@@ -22,6 +22,12 @@ module consulo.lsp.ide.impl {
     requires consulo.util.concurrent;
     requires consulo.util.lang;
     requires consulo.ide.impl;
+    requires consulo.project.api;
+    requires consulo.project.ui.api;
+    requires consulo.code.editor.api;
+    requires consulo.document.api;
+    requires consulo.language.api;
+    requires consulo.language.editor.api;
 
     provides consulo.container.boot.ContainerStartup with consulo.lsp.ide.impl.internal.startup.LspContainerStartup;
     provides consulo.platform.internal.PlatformInternal with consulo.lsp.ide.impl.internal.platform.LspPlatformInternalImpl;

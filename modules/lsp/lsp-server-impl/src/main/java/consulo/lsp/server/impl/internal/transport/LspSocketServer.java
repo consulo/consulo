@@ -17,6 +17,8 @@ package consulo.lsp.server.impl.internal.transport;
 
 import consulo.application.Application;
 import consulo.lsp.server.impl.internal.LspImageExporter;
+import consulo.lsp.server.impl.internal.LspProgressSource;
+import consulo.lsp.server.impl.internal.LspUsageHighlighter;
 import consulo.ui.UIAccess;
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.channel.Channel;
@@ -40,14 +42,24 @@ public class LspSocketServer {
     private final Application myApplication;
     private final UIAccess myUIAccess;
     private final @Nullable LspImageExporter myImageExporter;
+    private final @Nullable LspUsageHighlighter myUsageHighlighter;
+    private final @Nullable LspProgressSource myProgressSource;
 
     private @Nullable EventLoopGroup myEventLoopGroup;
     private @Nullable Channel myChannel;
 
-    public LspSocketServer(Application application, UIAccess uiAccess, @Nullable LspImageExporter imageExporter) {
+    public LspSocketServer(
+        Application application,
+        UIAccess uiAccess,
+        @Nullable LspImageExporter imageExporter,
+        @Nullable LspUsageHighlighter usageHighlighter,
+        @Nullable LspProgressSource progressSource
+    ) {
         myApplication = application;
         myUIAccess = uiAccess;
         myImageExporter = imageExporter;
+        myUsageHighlighter = usageHighlighter;
+        myProgressSource = progressSource;
     }
 
     /**
@@ -66,7 +78,11 @@ public class LspSocketServer {
             .childHandler(new ChannelInitializer<SocketChannel>() {
                 @Override
                 protected void initChannel(SocketChannel channel) {
-                    channel.pipeline().addLast(new LspFrameDecoder(), new LspFrameEncoder(), new LspChannelHandler(myApplication, myUIAccess, myImageExporter));
+                    channel.pipeline().addLast(
+                        new LspFrameDecoder(),
+                        new LspFrameEncoder(),
+                        new LspChannelHandler(myApplication, myUIAccess, myImageExporter, myUsageHighlighter, myProgressSource)
+                    );
                 }
             });
 

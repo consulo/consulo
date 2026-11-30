@@ -38,8 +38,12 @@ public class HeadlessIdeFrame implements IdeFrameEx {
     private final StatusBarEx myStatusBar;
 
     public HeadlessIdeFrame(Project project) {
+        this(project, new HeadlessStatusBar(project));
+    }
+
+    public HeadlessIdeFrame(Project project, StatusBarEx statusBar) {
         myProject = project;
-        myStatusBar = new HeadlessStatusBar(project);
+        myStatusBar = statusBar;
     }
 
     @Override

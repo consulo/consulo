@@ -24,6 +24,10 @@ public final class ServerCapabilities {
     public TextDocumentSyncOptions textDocumentSync = new TextDocumentSyncOptions();
     public boolean foldingRangeProvider = true;
     public boolean documentFormattingProvider = true;
+    public boolean documentHighlightProvider = true;
+    public boolean inlayHintProvider = true;
+    public boolean referencesProvider = true;
+    public CodeLensOptions codeLensProvider = new CodeLensOptions();
     public CompletionOptions completionProvider = new CompletionOptions();
     public SemanticTokensOptions semanticTokensProvider = new SemanticTokensOptions();
 }

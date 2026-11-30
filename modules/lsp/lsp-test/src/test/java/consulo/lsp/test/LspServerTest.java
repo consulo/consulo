@@ -230,7 +230,7 @@ public class LspServerTest {
     )
         implements AutoCloseable {
         static Connection open(Project project) throws Exception {
-            LspSocketServer socketServer = new LspSocketServer(project.getApplication(), project.getUIAccess(), null);
+            LspSocketServer socketServer = new LspSocketServer(project.getApplication(), project.getUIAccess(), null, null, null);
             int port = socketServer.start(0);
 
             Socket socket = new Socket(InetAddress.getLoopbackAddress(), port);

@@ -26,25 +26,35 @@ import consulo.application.Application;
 import consulo.component.ProcessCanceledException;
 import consulo.logging.Logger;
 import consulo.lsp.server.impl.internal.document.LspDocumentManager;
+import consulo.lsp.server.impl.internal.document.LspWatchedFilesHandler;
 import consulo.lsp.server.impl.internal.document.LspOpenDocument;
 import consulo.lsp.server.impl.internal.highlight.LspHighlightManager;
 import consulo.lsp.server.impl.internal.feature.LspCompletionHandler;
 import consulo.lsp.server.impl.internal.feature.LspFileTypesHandler;
+import consulo.lsp.server.impl.internal.feature.LspCodeLensHandler;
+import consulo.lsp.server.impl.internal.feature.LspDocumentHighlightHandler;
 import consulo.lsp.server.impl.internal.feature.LspFoldingRangeHandler;
+import consulo.lsp.server.impl.internal.feature.LspInlayHintHandler;
 import consulo.lsp.server.impl.internal.feature.LspFormattingHandler;
 import consulo.lsp.server.impl.internal.feature.LspIconKinds;
+import consulo.lsp.server.impl.internal.feature.LspReferencesHandler;
 import consulo.lsp.server.impl.internal.feature.LspSemanticTokenTypes;
 import consulo.lsp.server.impl.internal.feature.LspStructureHandler;
 import consulo.lsp.server.impl.internal.feature.LspSemanticTokensHandler;
 import consulo.lsp.server.impl.internal.protocol.CompletionParams;
+import consulo.lsp.server.impl.internal.protocol.CodeLensParams;
 import consulo.lsp.server.impl.internal.protocol.DidChangeTextDocumentParams;
+import consulo.lsp.server.impl.internal.protocol.DidChangeWatchedFilesParams;
 import consulo.lsp.server.impl.internal.protocol.DidCloseTextDocumentParams;
 import consulo.lsp.server.impl.internal.protocol.DidOpenTextDocumentParams;
 import consulo.lsp.server.impl.internal.protocol.DocumentFormattingParams;
+import consulo.lsp.server.impl.internal.protocol.DocumentHighlightParams;
+import consulo.lsp.server.impl.internal.protocol.InlayHintParams;
 import consulo.lsp.server.impl.internal.protocol.FoldingRangeParams;
 import consulo.lsp.server.impl.internal.protocol.IconsParams;
 import consulo.lsp.server.impl.internal.protocol.InitializeParams;
 import consulo.lsp.server.impl.internal.protocol.InitializeResult;
+import consulo.lsp.server.impl.internal.protocol.ReferenceParams;
 import consulo.lsp.server.impl.internal.protocol.SemanticTokensParams;
 import consulo.lsp.server.impl.internal.protocol.StructureParams;
 import consulo.lsp.server.impl.internal.protocol.WorkspaceFolder;
@@ -93,6 +103,9 @@ public class LspSession implements LspClient {
     private final Map<String, CompletableFuture<@Nullable JsonElement>> myPendingRequests = new ConcurrentHashMap<>();
     private final AtomicInteger myNextRequestId = new AtomicInteger();
 
+    private final @Nullable LspProgressSource myProgressSource;
+    private @Nullable Runnable myProgressRemover;
+
     private LspSessionState myState = LspSessionState.CREATED;
     private CompletableFuture<?> myTail = CompletableFuture.completedFuture(null);
 
@@ -100,11 +113,14 @@ public class LspSession implements LspClient {
         Application application,
         UIAccess uiAccess,
         @Nullable LspImageExporter imageExporter,
+        @Nullable LspUsageHighlighter usageHighlighter,
+        @Nullable LspProgressSource progressSource,
         Consumer<String> output,
         Runnable closer
     ) {
         myOutput = output;
         myCloser = closer;
+        myProgressSource = progressSource;
         myWorkspaceManager = new LspWorkspaceManager(application, uiAccess);
         myDocumentManager = new LspDocumentManager(application);
         myHighlightManager = new LspHighlightManager(this);
@@ -130,6 +146,11 @@ public class LspSession implements LspClient {
             "textDocument/didChange",
             params -> didChange(parse(params, DidChangeTextDocumentParams.class))
         );
+        LspWatchedFilesHandler watchedFilesHandler = new LspWatchedFilesHandler();
+        myHandlers.put(
+            "workspace/didChangeWatchedFiles",
+            params -> watchedFilesHandler.handle(parse(params, DidChangeWatchedFilesParams.class))
+        );
         myHandlers.put(
             "textDocument/didClose",
             params -> didClose(parse(params, DidCloseTextDocumentParams.class))
@@ -150,6 +171,26 @@ public class LspSession implements LspClient {
         myHandlers.put(
             "textDocument/completion",
             params -> completionHandler.handle(parse(params, CompletionParams.class))
+        );
+        LspDocumentHighlightHandler documentHighlightHandler = new LspDocumentHighlightHandler(myDocumentManager, usageHighlighter);
+        LspInlayHintHandler inlayHintHandler = new LspInlayHintHandler(myDocumentManager);
+        myHandlers.put(
+            "textDocument/documentHighlight",
+            params -> documentHighlightHandler.handle(parse(params, DocumentHighlightParams.class))
+        );
+        LspCodeLensHandler codeLensHandler = new LspCodeLensHandler(myDocumentManager);
+        LspReferencesHandler referencesHandler = new LspReferencesHandler(myDocumentManager);
+        myHandlers.put(
+            "textDocument/references",
+            params -> referencesHandler.handle(parse(params, ReferenceParams.class))
+        );
+        myHandlers.put(
+            "textDocument/codeLens",
+            params -> codeLensHandler.handle(parse(params, CodeLensParams.class))
+        );
+        myHandlers.put(
+            "textDocument/inlayHint",
+            params -> inlayHintHandler.handle(parse(params, InlayHintParams.class))
         );
         myHandlers.put(
             "textDocument/foldingRange",
@@ -316,10 +357,26 @@ public class LspSession implements LspClient {
             folderUris.add(rootUri);
         }
 
+        LspProgressSource progressSource = myProgressSource;
+        if (progressSource != null && myProgressRemover == null) {
+            myProgressRemover = progressSource.addListener(new LspProgressReporter(this));
+        }
+
         InitializeResult result = new InitializeResult();
         result.capabilities.semanticTokensProvider.legend.tokenTypes = LspSemanticTokenTypes.getTypes();
 
         return myWorkspaceManager.open(folderUris).thenApply(ignored -> result);
+    }
+
+    /**
+     * The connection is gone, nothing can be told to the client anymore.
+     */
+    public synchronized void dispose() {
+        Runnable remover = myProgressRemover;
+        myProgressRemover = null;
+        if (remover != null) {
+            remover.run();
+        }
     }
 
     private @Nullable Object shutdown() {
