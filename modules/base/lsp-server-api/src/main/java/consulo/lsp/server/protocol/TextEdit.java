@@ -13,9 +13,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.lsp.server.impl.internal.protocol;
+package consulo.lsp.server.protocol;
 
-import consulo.lsp.server.protocol.Range;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author VISTALL
@@ -24,6 +24,7 @@ import consulo.lsp.server.protocol.Range;
 public final class TextEdit {
     public Range range = new Range();
     public String newText = "";
+    public @Nullable String annotationId;
 
     public TextEdit() {
     }

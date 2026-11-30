@@ -39,5 +39,6 @@ public final class ServerCapabilities {
     public CodeLensOptions codeLensProvider = new CodeLensOptions();
     public CompletionOptions completionProvider = new CompletionOptions();
     public SemanticTokensOptions semanticTokensProvider = new SemanticTokensOptions();
+    public @Nullable CodeActionOptions codeActionProvider;
     public @Nullable Map<String, Object> experimental;
 }

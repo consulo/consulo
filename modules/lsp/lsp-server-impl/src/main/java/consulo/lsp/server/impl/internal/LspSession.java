@@ -67,6 +67,7 @@ import consulo.lsp.server.impl.internal.protocol.FileContentParams;
 import consulo.lsp.server.impl.internal.protocol.FoldingRangeParams;
 import consulo.lsp.server.impl.internal.protocol.IconsParams;
 import consulo.lsp.server.impl.internal.protocol.InitializeParams;
+import consulo.lsp.server.impl.internal.protocol.CodeActionOptions;
 import consulo.lsp.server.impl.internal.protocol.InitializeResult;
 import consulo.lsp.server.impl.internal.protocol.InlayHintParams;
 import consulo.lsp.server.impl.internal.protocol.ReferenceParams;
@@ -79,6 +80,7 @@ import consulo.project.Project;
 import consulo.project.ProjectManager;
 import consulo.ui.UIAccess;
 import consulo.util.dataholder.UserDataHolderBase;
+import consulo.virtualFileSystem.VirtualFile;
 import consulo.util.jsonRpc.JsonRpcError;
 import consulo.util.jsonRpc.JsonRpcErrorCodes;
 import consulo.util.jsonRpc.JsonRpcRequest;
@@ -107,6 +109,9 @@ import java.util.function.Consumer;
  */
 public class LspSession extends UserDataHolderBase implements LspClient, LspRequestContext {
     private static final Logger LOG = Logger.getInstance(LspSession.class);
+
+    private static final String CODE_ACTION = "textDocument/codeAction";
+    private static final String CODE_ACTION_RESOLVE = "codeAction/resolve";
 
     private static final String INITIALIZE = "initialize";
     private static final String EXIT = "exit";
@@ -146,7 +151,7 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
         myProgressSource = frontendServices.progressSource();
         LspImageExporter imageExporter = frontendServices.imageExporter();
         myWorkspaceManager = new LspWorkspaceManager(application, uiAccess);
-        myDocumentManager = new LspDocumentManager(application);
+        myDocumentManager = new LspDocumentManager(application, uiAccess, this, myDisposable);
         myHighlightManager = new LspHighlightManager(this);
 
         LspFoldingRangeHandler foldingRangeHandler = new LspFoldingRangeHandler(myDocumentManager);
@@ -429,7 +434,13 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
 
         InitializeResult result = new InitializeResult();
         result.capabilities.semanticTokensProvider.legend.tokenTypes = LspSemanticTokenTypes.getTypes();
-        result.capabilities.experimental = Map.of("consulo", Map.of("methods", List.copyOf(myContributedMethods)));
+        if (myContributedMethods.contains(CODE_ACTION)) {
+            CodeActionOptions codeActionOptions = new CodeActionOptions();
+            codeActionOptions.resolveProvider = myContributedMethods.contains(CODE_ACTION_RESOLVE);
+            result.capabilities.codeActionProvider = codeActionOptions;
+        }
+        List<String> customMethods = myContributedMethods.stream().filter(method -> method.startsWith("consulo/")).toList();
+        result.capabilities.experimental = Map.of("consulo", Map.of("methods", customMethods));
 
         return myWorkspaceManager.open(folderUris).thenApply(ignored -> result);
     }
@@ -449,6 +460,11 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
     @Override
     public @Nullable LspDocument findDocument(String uri) {
         return myDocumentManager.getDocument(uri);
+    }
+
+    @Override
+    public @Nullable LspDocument findDocument(VirtualFile file) {
+        return myDocumentManager.getDocument(file);
     }
 
     @Override

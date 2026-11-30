@@ -18,6 +18,7 @@ package consulo.lsp.server;
 import consulo.disposer.Disposable;
 import consulo.project.Project;
 import consulo.util.dataholder.UserDataHolder;
+import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -32,6 +33,11 @@ public interface LspRequestContext extends UserDataHolder {
      * @return the open document of the uri, or null when the client has not opened it
      */
     @Nullable LspDocument findDocument(String uri);
+
+    /**
+     * @return the open document of the file, or null when the client has not opened it
+     */
+    @Nullable LspDocument findDocument(VirtualFile file);
 
     /**
      * @return the project of the document of the uri, otherwise the first project the client works in, or null when it

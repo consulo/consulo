@@ -46,6 +46,54 @@ public final class LspPositions {
         return new Position(line, offset - document.getLineStartOffset(line));
     }
 
+    /**
+     * @param text a text with {@code \n} as its only line separator
+     */
+    public static int toOffset(CharSequence text, Position position) {
+        if (position.line < 0) {
+            return 0;
+        }
+
+        int lineStart = 0;
+        for (int line = 0; line < position.line; line++) {
+            int separator = indexOf(text, '\n', lineStart);
+            if (separator < 0) {
+                return text.length();
+            }
+            lineStart = separator + 1;
+        }
+
+        int lineEnd = indexOf(text, '\n', lineStart);
+        if (lineEnd < 0) {
+            lineEnd = text.length();
+        }
+        return Math.min(lineStart + Math.max(position.character, 0), lineEnd);
+    }
+
+    /**
+     * @param text a text with {@code \n} as its only line separator
+     */
+    public static Position toPosition(CharSequence text, int offset) {
+        int line = 0;
+        int lineStart = 0;
+        for (int i = 0; i < offset && i < text.length(); i++) {
+            if (text.charAt(i) == '\n') {
+                line++;
+                lineStart = i + 1;
+            }
+        }
+        return new Position(line, offset - lineStart);
+    }
+
+    private static int indexOf(CharSequence text, char c, int from) {
+        for (int i = from; i < text.length(); i++) {
+            if (text.charAt(i) == c) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     private LspPositions() {
     }
 }

@@ -16,11 +16,15 @@
 package consulo.lsp.test;
 
 import consulo.application.ReadAction;
+import consulo.document.Document;
 import consulo.it.CodeInsightTestFixture;
 import consulo.it.HeadlessProjectExtension;
 import consulo.lsp.server.impl.internal.LspFrontendServices;
 import consulo.lsp.server.impl.internal.transport.LspSocketServer;
 import consulo.project.Project;
+import consulo.undoRedo.CommandProcessor;
+import org.eclipse.lsp4j.ApplyWorkspaceEditParams;
+import org.eclipse.lsp4j.ApplyWorkspaceEditResponse;
 import org.eclipse.lsp4j.Diagnostic;
 import org.eclipse.lsp4j.DiagnosticSeverity;
 import org.eclipse.lsp4j.DidChangeTextDocumentParams;
@@ -43,6 +47,7 @@ import org.eclipse.lsp4j.TextDocumentContentChangeEvent;
 import org.eclipse.lsp4j.TextDocumentIdentifier;
 import org.eclipse.lsp4j.TextDocumentItem;
 import org.eclipse.lsp4j.TextDocumentSyncKind;
+import org.eclipse.lsp4j.TextEdit;
 import org.eclipse.lsp4j.VersionedTextDocumentIdentifier;
 import org.eclipse.lsp4j.jsonrpc.Launcher;
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
@@ -209,6 +214,48 @@ public class LspServerTest {
         }
     }
 
+    @Test
+    public void serverChangesArePushedToTheClient(CodeInsightTestFixture fixture) throws Exception {
+        fixture.configureByText("some.sand", ON_DISK);
+        String uri = uri(fixture);
+        Project project = fixture.getProject();
+
+        try (Connection connection = Connection.open(project)) {
+            LanguageServer server = connection.server();
+            get(server.initialize(new InitializeParams()));
+            server.initialized(new InitializedParams());
+
+            server.getTextDocumentService().didOpen(new DidOpenTextDocumentParams(new TextDocumentItem(uri, "sand", 1, OPENED)));
+            foldingRanges(server, uri);
+
+            Document document = fixture.getDocument();
+            get(CompletableFuture.runAsync(
+                () -> CommandProcessor.getInstance()
+                    .newCommand()
+                    .project(project)
+                    .inWriteAction()
+                    .run(() -> document.insertString(0, "\"head\"\n")),
+                project.getUIAccess()
+            ));
+
+            ApplyWorkspaceEditParams pushed = connection.client().nextEdit();
+            List<TextEdit> edits = pushed.getEdit().getChanges().get(uri);
+            assertThat(edits).as("the change of the server goes to the client as an edit of its text").hasSize(1);
+            TextEdit edit = edits.get(0);
+            assertThat(edit.getRange()).isEqualTo(new Range(new Position(0, 0), new Position(0, 0)));
+            assertThat(edit.getNewText()).isEqualTo("\"head\"\n");
+
+            TextDocumentContentChangeEvent echo = new TextDocumentContentChangeEvent(edit.getRange(), edit.getNewText());
+            server.getTextDocumentService()
+                .didChange(new DidChangeTextDocumentParams(new VersionedTextDocumentIdentifier(uri, 2), List.of(echo)));
+            foldingRanges(server, uri);
+
+            assertThat(documentText(fixture))
+                .as("the client sending the pushed edit back as its change does not apply it twice")
+                .isEqualTo("\"head\"\n" + OPENED);
+        }
+    }
+
     private static List<FoldingRange> foldingRanges(LanguageServer server, String uri) throws Exception {
         return get(server.getTextDocumentService().foldingRange(new FoldingRangeRequestParams(new TextDocumentIdentifier(uri))));
     }
@@ -254,6 +301,19 @@ public class LspServerTest {
 
     private static class RecordingClient implements LanguageClient {
         private final BlockingQueue<PublishDiagnosticsParams> myDiagnostics = new LinkedBlockingQueue<>();
+        private final BlockingQueue<ApplyWorkspaceEditParams> myEdits = new LinkedBlockingQueue<>();
+
+        ApplyWorkspaceEditParams nextEdit() throws InterruptedException {
+            ApplyWorkspaceEditParams params = myEdits.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            assertThat(params).as("an edit was pushed").isNotNull();
+            return params;
+        }
+
+        @Override
+        public CompletableFuture<ApplyWorkspaceEditResponse> applyEdit(ApplyWorkspaceEditParams params) {
+            myEdits.add(params);
+            return CompletableFuture.completedFuture(new ApplyWorkspaceEditResponse(true));
+        }
 
         PublishDiagnosticsParams nextDiagnostics() throws InterruptedException {
             PublishDiagnosticsParams params = myDiagnostics.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);

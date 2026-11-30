@@ -22,12 +22,11 @@ import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiManager;
 import consulo.lsp.server.LspActions;
-import consulo.lsp.server.LspPositions;
+import consulo.lsp.server.LspTextDiff;
 import consulo.lsp.server.impl.internal.document.LspDocumentManager;
 import consulo.lsp.server.impl.internal.document.LspOpenDocument;
 import consulo.lsp.server.impl.internal.protocol.DocumentFormattingParams;
-import consulo.lsp.server.impl.internal.protocol.TextEdit;
-import consulo.lsp.server.protocol.Range;
+import consulo.lsp.server.protocol.TextEdit;
 import consulo.project.Project;
 import consulo.ui.UIAction;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -84,27 +83,7 @@ public class LspFormattingHandler {
             .inWriteAction()
             .run(() -> CodeStyleManager.getInstance(project).reformat(copy));
 
-        String oldText = document.getText();
-        String newText = copy.getText();
-        if (oldText.equals(newText)) {
-            return List.of();
-        }
-
-        int prefix = 0;
-        int limit = Math.min(oldText.length(), newText.length());
-        while (prefix < limit && oldText.charAt(prefix) == newText.charAt(prefix)) {
-            prefix++;
-        }
-
-        int suffix = 0;
-        while (suffix < limit - prefix
-            && oldText.charAt(oldText.length() - 1 - suffix) == newText.charAt(newText.length() - 1 - suffix)) {
-            suffix++;
-        }
-
-        Range range = new Range();
-        range.start = LspPositions.toPosition(document, prefix);
-        range.end = LspPositions.toPosition(document, oldText.length() - suffix);
-        return List.of(new TextEdit(range, newText.substring(prefix, newText.length() - suffix)));
+        LspTextDiff diff = LspTextDiff.of(document.getText(), copy.getText());
+        return diff == null ? List.of() : List.of(diff.toEdit(document));
     }
 }

@@ -21,8 +21,9 @@ import consulo.annotation.component.ExtensionAPI;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Answers a method of the protocol the server does not answer itself, conventionally one under the {@code consulo/}
- * prefix. The client learns the methods of the server from the {@code experimental.consulo.methods} capability.
+ * Answers a method of the protocol the server does not answer itself. A method of the protocol with a capability, such as
+ * {@code textDocument/codeAction}, is announced through that capability; any other is conventionally one under the
+ * {@code consulo/} prefix, and the client learns of it from the {@code experimental.consulo.methods} capability.
  * <p>
  * A failure of the returned future with {@link LspResponseException} answers the request with its code.
  *

@@ -35,7 +35,7 @@ import consulo.lsp.server.impl.internal.document.LspOpenDocument;
 import consulo.lsp.server.impl.internal.protocol.CompletionItem;
 import consulo.lsp.server.impl.internal.protocol.CompletionList;
 import consulo.lsp.server.impl.internal.protocol.CompletionParams;
-import consulo.lsp.server.impl.internal.protocol.TextEdit;
+import consulo.lsp.server.protocol.TextEdit;
 import consulo.lsp.server.protocol.Range;
 import consulo.project.Project;
 import consulo.ui.UIAction;

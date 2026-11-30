@@ -15,8 +15,10 @@
  */
 package consulo.lsp.server;
 
+import consulo.codeEditor.Editor;
 import consulo.project.Project;
 import consulo.virtualFileSystem.VirtualFile;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A document the client has open.
@@ -33,4 +35,14 @@ public interface LspDocument {
     VirtualFile getFile();
 
     Project getProject();
+
+    /**
+     * @return the version of the text the client last sent
+     */
+    int getVersion();
+
+    /**
+     * @return the editor the document is shown in on the server, which analysis and actions of the caret work with
+     */
+    @Nullable Editor getEditor();
 }

@@ -16,13 +16,15 @@
 package consulo.lsp.server.impl.internal.document;
 
 import consulo.codeEditor.Editor;
+import consulo.disposer.Disposable;
 import consulo.lsp.server.LspDocument;
 import consulo.project.Project;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A document the client has open: from the open notification on the client owns its text.
+ * A document the client has open: from the open notification on the client owns its text, and what the server changes in
+ * it on its own is pushed to the client.
  *
  * @author VISTALL
  * @since 2026-11-29
@@ -34,6 +36,10 @@ public class LspOpenDocument implements LspDocument {
 
     private volatile int myVersion;
     private volatile @Nullable Editor myEditor;
+
+    private final Disposable myDisposable = Disposable.newDisposable("LspOpenDocument");
+
+    private @Nullable String myClientText;
 
     public LspOpenDocument(String uri, VirtualFile file, Project project, int version) {
         myUri = uri;
@@ -57,6 +63,7 @@ public class LspOpenDocument implements LspDocument {
         return myProject;
     }
 
+    @Override
     public int getVersion() {
         return myVersion;
     }
@@ -65,11 +72,30 @@ public class LspOpenDocument implements LspDocument {
         myVersion = version;
     }
 
+    @Override
     public @Nullable Editor getEditor() {
         return myEditor;
     }
 
     public void setEditor(@Nullable Editor editor) {
         myEditor = editor;
+    }
+
+    /**
+     * @return what is disposed when the client closes the document
+     */
+    public Disposable getDisposable() {
+        return myDisposable;
+    }
+
+    /**
+     * @return the text the client has, as far as the server knows, or null when the server does not follow it
+     */
+    public @Nullable String getClientText() {
+        return myClientText;
+    }
+
+    public void setClientText(@Nullable String clientText) {
+        myClientText = clientText;
     }
 }

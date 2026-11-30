@@ -16,20 +16,34 @@
 package consulo.lsp.server.impl.internal.document;
 
 import consulo.application.Application;
+import consulo.codeEditor.EditorFactory;
+import consulo.disposer.Disposable;
+import consulo.disposer.Disposer;
 import consulo.document.Document;
 import consulo.document.FileDocumentManager;
+import consulo.document.event.DocumentEvent;
+import consulo.document.event.DocumentListener;
+import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.lsp.server.LspActions;
 import consulo.lsp.server.LspPositions;
+import consulo.lsp.server.LspTextDiff;
+import consulo.lsp.server.impl.internal.LspClient;
+import consulo.lsp.server.impl.internal.protocol.ApplyWorkspaceEditParams;
 import consulo.lsp.server.impl.internal.protocol.DidChangeTextDocumentParams;
 import consulo.lsp.server.impl.internal.protocol.DidCloseTextDocumentParams;
 import consulo.lsp.server.impl.internal.protocol.DidOpenTextDocumentParams;
 import consulo.lsp.server.impl.internal.protocol.TextDocumentContentChangeEvent;
 import consulo.lsp.server.impl.internal.protocol.TextDocumentItem;
+import consulo.lsp.server.protocol.ChangeAnnotation;
 import consulo.lsp.server.protocol.Range;
+import consulo.lsp.server.protocol.TextDocumentEdit;
+import consulo.lsp.server.protocol.TextEdit;
+import consulo.lsp.server.protocol.WorkspaceEdit;
 import consulo.project.Project;
 import consulo.project.ProjectLocator;
 import consulo.project.ProjectManager;
+import consulo.ui.UIAccess;
 import consulo.ui.UIAction;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.undoRedo.CommandProcessor;
@@ -41,13 +55,21 @@ import org.jspecify.annotations.Nullable;
 
 import java.net.URI;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Keeps the documents of the server equal to what the client has in its editors.
+ * Keeps the documents of the server equal to what the client has in its editors. What the server changes in them on its
+ * own, a quick fix or a refactoring, is pushed to the client, which applies it and sends it back as its own change; a
+ * document the client does not have open is saved instead. A refactoring the user confirms pushes all it changes, the
+ * documents the client does not have open too, as edits the user confirms; once the client answers, the server takes its
+ * text, so what the user rejected is undone on the server as well.
  *
  * @author VISTALL
  * @since 2026-11-29
@@ -55,12 +77,48 @@ import java.util.concurrent.ConcurrentHashMap;
 public class LspDocumentManager {
     private static final Logger LOG = Logger.getInstance(LspDocumentManager.class);
 
+    private static final String CONFIRMATION_ID = "consulo.refactoring";
+
     private final Application myApplication;
+    private final UIAccess myUIAccess;
+    private final LspClient myClient;
     private final Map<String, LspOpenDocument> myDocuments = new ConcurrentHashMap<>();
     private final LspEditorManager myEditorManager = new LspEditorManager();
+    private final Set<Document> myUnsavedDocuments = new LinkedHashSet<>();
 
-    public LspDocumentManager(Application application) {
+    private final Set<LspOpenDocument> myChangedDocuments = new LinkedHashSet<>();
+    private final Map<Document, String> myConfirmedElsewhere = new LinkedHashMap<>();
+    private @Nullable LocalizeValue myConfirmation;
+    private boolean myPushScheduled;
+    private boolean myPushing;
+    private boolean myChangedWhilePushing;
+
+    private boolean mySyncing;
+
+    public LspDocumentManager(Application application, UIAccess uiAccess, LspClient client, Disposable disposable) {
         myApplication = application;
+        myUIAccess = uiAccess;
+        myClient = client;
+        application.getInstance(EditorFactory.class).getEventMulticaster().addDocumentListener(new DocumentListener() {
+            @Override
+            public void beforeDocumentChange(DocumentEvent event) {
+                changingElsewhere(event.getDocument());
+            }
+
+            @Override
+            public void documentChanged(DocumentEvent event) {
+                changedElsewhere(event.getDocument());
+            }
+        }, disposable);
+    }
+
+    public @Nullable LspOpenDocument getDocument(VirtualFile file) {
+        for (LspOpenDocument openDocument : myDocuments.values()) {
+            if (openDocument.getFile().equals(file)) {
+                return openDocument;
+            }
+        }
+        return null;
     }
 
     public @Nullable LspOpenDocument getDocument(String uri) {
@@ -121,6 +179,9 @@ public class LspDocumentManager {
             Document document = FileDocumentManager.getInstance().getDocument(file);
             if (document != null) {
                 myEditorManager.open(openDocument, document);
+                if (text != null) {
+                    follow(openDocument, document);
+                }
             }
             return Boolean.TRUE;
         }))));
@@ -134,21 +195,37 @@ public class LspDocumentManager {
 
         int version = params.textDocument.version;
         List<TextDocumentContentChangeEvent> changes = params.contentChanges;
-        return change(openDocument, document -> {
+        return LspActions.run(openDocument.getProject(), Coroutine.first(UIAction.<Object, Boolean>apply(ignored -> {
+            Document document = FileDocumentManager.getInstance().getDocument(openDocument.getFile());
+            if (document == null) {
+                return Boolean.TRUE;
+            }
+
+            String clientText = openDocument.getClientText();
+            if (clientText == null) {
+                clientText = document.getText();
+            }
             for (TextDocumentContentChangeEvent change : changes) {
                 String text = StringUtil.convertLineSeparators(change.text);
                 Range range = change.range;
                 if (range == null) {
-                    document.setText(text);
+                    clientText = text;
                 }
                 else {
-                    int start = LspPositions.toOffset(document, range.start);
-                    int end = LspPositions.toOffset(document, range.end);
-                    document.replaceString(Math.min(start, end), Math.max(start, end), text);
+                    int start = LspPositions.toOffset(clientText, range.start);
+                    int end = LspPositions.toOffset(clientText, range.end);
+                    clientText = clientText.substring(0, Math.min(start, end)) + text + clientText.substring(Math.max(start, end));
                 }
             }
+            openDocument.setClientText(clientText);
             openDocument.setVersion(version);
-        });
+
+            // while the client applies what was pushed, its changes may not have it yet: they are taken once it answers
+            if (!myPushing) {
+                takeClientText(openDocument, document);
+            }
+            return Boolean.TRUE;
+        })));
     }
 
     public CompletableFuture<?> didClose(DidCloseTextDocumentParams params) {
@@ -158,6 +235,7 @@ public class LspDocumentManager {
         }
 
         return LspActions.run(openDocument.getProject(), Coroutine.first(UIAction.<Object, Boolean>apply(ignored -> {
+            Disposer.dispose(openDocument.getDisposable());
             myEditorManager.close(openDocument);
             reloadFromDisk(openDocument);
             return Boolean.TRUE;
@@ -178,10 +256,242 @@ public class LspDocumentManager {
         return LspActions.run(project, Coroutine.first(UIAction.<Object, Boolean>apply(ignored -> {
             Document document = FileDocumentManager.getInstance().getDocument(openDocument.getFile());
             if (document != null) {
-                CommandProcessor.getInstance().newCommand().project(project).inWriteAction().run(() -> change.apply(document));
+                sync(project, () -> change.apply(document));
             }
             return Boolean.TRUE;
         })));
+    }
+
+    /**
+     * Applies a change of the client, which is not pushed back to it.
+     */
+    @RequiredUIAccess
+    private void sync(Project project, Runnable change) {
+        mySyncing = true;
+        try {
+            CommandProcessor.getInstance().newCommand().project(project).inWriteAction().run(change);
+        }
+        finally {
+            mySyncing = false;
+        }
+    }
+
+    @RequiredUIAccess
+    private void takeClientText(LspOpenDocument openDocument, Document document) {
+        String clientText = openDocument.getClientText();
+        LspTextDiff diff = clientText == null ? null : LspTextDiff.of(document.getText(), clientText);
+        if (diff != null) {
+            sync(openDocument.getProject(), () -> document.replaceString(diff.start(), diff.oldEnd(), diff.newFragment()));
+        }
+    }
+
+    @RequiredUIAccess
+    private void follow(LspOpenDocument openDocument, Document document) {
+        openDocument.setClientText(document.getText());
+        document.addDocumentListener(new DocumentListener() {
+            @Override
+            public void documentChanged(DocumentEvent event) {
+                if (mySyncing) {
+                    return;
+                }
+                takeConfirmation();
+                myChangedDocuments.add(openDocument);
+                schedulePush();
+            }
+        }, openDocument.getDisposable());
+    }
+
+    /**
+     * A refactoring the user confirms is running: what it changes is pushed for confirmation.
+     */
+    @RequiredUIAccess
+    private void takeConfirmation() {
+        LocalizeValue confirmation = myApplication.getUserData(LspRefactoringPreviewHandler.CONFIRMATION);
+        if (confirmation != null) {
+            myConfirmation = confirmation;
+        }
+    }
+
+    @RequiredUIAccess
+    private void schedulePush() {
+        if (myPushing) {
+            myChangedWhilePushing = true;
+        }
+        else if (!myPushScheduled) {
+            myPushScheduled = true;
+            myUIAccess.execute(this::push);
+        }
+    }
+
+    /**
+     * Sends the client, in one edit, what the server changed in the documents since it last took their texts from the
+     * client.
+     */
+    @RequiredUIAccess
+    private void push() {
+        myPushScheduled = false;
+        if (myPushing) {
+            myChangedWhilePushing = true;
+            return;
+        }
+
+        LocalizeValue confirmation = myConfirmation;
+        myConfirmation = null;
+        List<LspOpenDocument> openDocuments = List.copyOf(myChangedDocuments);
+        myChangedDocuments.clear();
+        Map<Document, String> elsewhere = new LinkedHashMap<>(myConfirmedElsewhere);
+        myConfirmedElsewhere.clear();
+
+        Map<String, List<TextEdit>> edits = new LinkedHashMap<>();
+        FileDocumentManager fileDocumentManager = FileDocumentManager.getInstance();
+        for (LspOpenDocument openDocument : openDocuments) {
+            String clientText = openDocument.getClientText();
+            Document document = fileDocumentManager.getCachedDocument(openDocument.getFile());
+            if (clientText != null && document != null && isOpen(openDocument)) {
+                List<TextEdit> documentEdits = LspTextDiff.edits(clientText, document.getText());
+                if (!documentEdits.isEmpty()) {
+                    edits.put(openDocument.getUri(), documentEdits);
+                }
+            }
+        }
+        for (Map.Entry<Document, String> entry : elsewhere.entrySet()) {
+            VirtualFile file = fileDocumentManager.getFile(entry.getKey());
+            if (file == null) {
+                continue;
+            }
+            List<TextEdit> documentEdits = LspTextDiff.edits(entry.getValue(), entry.getKey().getText());
+            if (!documentEdits.isEmpty()) {
+                edits.put(file.toNioPath().toUri().toString(), documentEdits);
+            }
+        }
+        if (edits.isEmpty()) {
+            return;
+        }
+
+        ApplyWorkspaceEditParams params = new ApplyWorkspaceEditParams();
+        if (confirmation == null) {
+            params.edit.changes = edits;
+        }
+        else {
+            params.label = confirmation.get();
+            params.edit = confirmedEdit(confirmation, edits);
+        }
+
+        myPushing = true;
+        myChangedWhilePushing = false;
+        myClient.request("workspace/applyEdit", params)
+            .whenCompleteAsync((result, error) -> pushed(openDocuments, elsewhere.keySet(), error), myUIAccess);
+    }
+
+    private static WorkspaceEdit confirmedEdit(LocalizeValue confirmation, Map<String, List<TextEdit>> edits) {
+        ChangeAnnotation annotation = new ChangeAnnotation();
+        annotation.label = confirmation.get();
+        annotation.needsConfirmation = true;
+
+        WorkspaceEdit edit = new WorkspaceEdit();
+        edit.changes = null;
+        edit.changeAnnotations = Map.of(CONFIRMATION_ID, annotation);
+        edit.documentChanges = new ArrayList<>();
+        edits.forEach((uri, textEdits) -> {
+            TextDocumentEdit documentEdit = new TextDocumentEdit();
+            documentEdit.textDocument.uri = uri;
+            for (TextEdit textEdit : textEdits) {
+                textEdit.annotationId = CONFIRMATION_ID;
+                documentEdit.edits.add(textEdit);
+            }
+            edit.documentChanges.add(documentEdit);
+        });
+        return edit;
+    }
+
+    /**
+     * The client applied what was pushed, all of it or what the user kept: the server takes the texts of the client.
+     */
+    @RequiredUIAccess
+    private void pushed(List<LspOpenDocument> openDocuments, Set<Document> elsewhere, @Nullable Throwable error) {
+        myPushing = false;
+        if (error != null) {
+            LOG.warn("The client did not apply the changes", error);
+        }
+
+        FileDocumentManager fileDocumentManager = FileDocumentManager.getInstance();
+        for (LspOpenDocument openDocument : openDocuments) {
+            Document document = fileDocumentManager.getCachedDocument(openDocument.getFile());
+            if (document != null && isOpen(openDocument) && !myChangedDocuments.contains(openDocument)) {
+                takeClientText(openDocument, document);
+            }
+        }
+        for (Document document : elsewhere) {
+            VirtualFile file = fileDocumentManager.getFile(document);
+            // a document the client took an edit for is open there now, and its text came with the open notification
+            if (file != null && getDocument(file) == null && fileDocumentManager.isDocumentUnsaved(document)) {
+                mySyncing = true;
+                try {
+                    fileDocumentManager.reloadFromDisk(document);
+                }
+                finally {
+                    mySyncing = false;
+                }
+            }
+        }
+
+        if (myChangedWhilePushing) {
+            schedulePush();
+        }
+    }
+
+    private boolean isOpen(LspOpenDocument openDocument) {
+        return myDocuments.get(openDocument.getUri()) == openDocument;
+    }
+
+    @RequiredUIAccess
+    private void changingElsewhere(Document document) {
+        if (mySyncing || myApplication.getUserData(LspRefactoringPreviewHandler.CONFIRMATION) == null || !isElsewhere(document)) {
+            return;
+        }
+        myConfirmedElsewhere.putIfAbsent(document, document.getText());
+    }
+
+    /**
+     * A document the client does not have open is saved when the server changes it, so the client sees the change on disk;
+     * unless the user confirms the change, in which case it goes to the client as an edit.
+     */
+    private void changedElsewhere(Document document) {
+        if (mySyncing || !isElsewhere(document)) {
+            return;
+        }
+
+        if (myConfirmedElsewhere.containsKey(document)) {
+            takeConfirmation();
+            schedulePush();
+            return;
+        }
+
+        synchronized (myUnsavedDocuments) {
+            if (myUnsavedDocuments.add(document) && myUnsavedDocuments.size() == 1) {
+                myUIAccess.execute(this::saveChangedElsewhere);
+            }
+        }
+    }
+
+    private boolean isElsewhere(Document document) {
+        VirtualFile file = FileDocumentManager.getInstance().getFile(document);
+        return file != null && file.isInLocalFileSystem() && getDocument(file) == null;
+    }
+
+    @RequiredUIAccess
+    private void saveChangedElsewhere() {
+        List<Document> documents;
+        synchronized (myUnsavedDocuments) {
+            documents = List.copyOf(myUnsavedDocuments);
+            myUnsavedDocuments.clear();
+        }
+        FileDocumentManager fileDocumentManager = FileDocumentManager.getInstance();
+        for (Document document : documents) {
+            if (!myConfirmedElsewhere.containsKey(document) && fileDocumentManager.isDocumentUnsaved(document)) {
+                fileDocumentManager.saveDocument(document);
+            }
+        }
     }
 
     private @Nullable VirtualFile findFile(String uri) {

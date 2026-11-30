@@ -23,6 +23,7 @@ import org.jspecify.annotations.NullMarked;
 module consulo.lsp.server.api {
     requires transitive consulo.project.api;
     requires transitive consulo.document.api;
+    requires transitive consulo.code.editor.api;
     requires transitive consulo.language.api;
     requires com.google.gson;
 

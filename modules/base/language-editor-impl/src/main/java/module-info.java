@@ -5,6 +5,7 @@
 @SuppressWarnings("module")
 module consulo.language.editor.impl {
     requires consulo.mcp.server.api;
+    requires consulo.lsp.server.api;
     // TODO remove this dependency in future
     requires java.desktop;
     requires forms.rt;
@@ -128,4 +129,5 @@ module consulo.language.editor.impl {
         consulo.util.xml.serializer;
     // listener calls via message-bus
     opens consulo.language.editor.impl.internal.rawHighlight to consulo.compiler.impl;
+    opens consulo.language.editor.impl.internal.lsp to com.google.gson;
 }
