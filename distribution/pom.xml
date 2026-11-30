@@ -168,7 +168,7 @@
                                     ${project.build.directory}/consulo-bundle-${project.version}-lsp/Consulo/platform/buildSNAPSHOT/modules/consulo
                                 </pluginRoot>
                                 <pluginRoot>
-                                    ${project.build.directory}/consulo-bundle-${project.version}-lsp/Consulo/platform/buildSNAPSHOT/modules/consulo.lsp
+                                    ${project.build.directory}/consulo-bundle-${project.version}-lsp/Consulo/platform/buildSNAPSHOT/modules/consulo.lsp.server
                                 </pluginRoot>
                             </pluginRoots>
                         </configuration>

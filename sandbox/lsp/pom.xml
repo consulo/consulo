@@ -80,7 +80,7 @@
                                     ${project.build.directory}/consulo-sandbox-lsp-${project.version}-main/Consulo/platform/buildSNAPSHOT/modules/consulo
                                 </pluginRoot>
                                 <pluginRoot>
-                                    ${project.build.directory}/consulo-sandbox-lsp-${project.version}-main/Consulo/platform/buildSNAPSHOT/modules/consulo.lsp
+                                    ${project.build.directory}/consulo-sandbox-lsp-${project.version}-main/Consulo/platform/buildSNAPSHOT/modules/consulo.lsp.server
                                 </pluginRoot>
                                 <pluginRoot>
                                     ${project.build.directory}/consulo-sandbox-lsp-${project.version}-main/Consulo/platform/buildSNAPSHOT/plugins/consulo.sandbox.plugin

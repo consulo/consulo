@@ -17,7 +17,7 @@
   <dependencySets>
     <dependencySet>
       <useStrictFiltering>true</useStrictFiltering>
-      <outputDirectory>Consulo/platform/buildSNAPSHOT/modules/consulo.lsp/lib</outputDirectory>
+      <outputDirectory>Consulo/platform/buildSNAPSHOT/modules/consulo.lsp.server/lib</outputDirectory>
       <unpack>false</unpack>
       <includes>
         <include>consulo:consulo-headless-ui-impl</include>

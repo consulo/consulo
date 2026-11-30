@@ -22,34 +22,26 @@ import org.jspecify.annotations.Nullable;
 import java.io.File;
 
 /**
- * The paths a launcher may point somewhere else, under the same property names the desktop manager answers to.
- * Without them every instance shares one config directory next to the working directory, and a launcher which
- * asks for its own is quietly ignored.
+ * The paths are chosen by the client which starts the server: each is read from a system property, under the same names
+ * the desktop manager answers to, or else from an environment variable, which is what most editors can set for a language
+ * server. There is no default for the home, config and system paths: a server started without them stops, instead of
+ * writing into its installation or the home of the user.
  *
  * @author VISTALL
  * @since 2026-11-29
  */
 class LspContainerPathManager extends ContainerPathManager {
-    public static final String CONSULO_PLUGINS_PATHS = "consulo.plugins.paths";
-
-    private static final String[] PROPERTY_CONFIG_PATH = {"consulo.config.path", "idea.config.path"};
-    private static final String[] PROPERTY_SYSTEM_PATH = {"consulo.system.path", "idea.system.path"};
-    private static final String[] PROPERTY_SCRATCH_PATH = {"consulo.scratch.path", "idea.scratch.path"};
-    private static final String[] PROPERTY_LOG_PATH = {"consulo.log.path", "idea.log.path"};
-
-    private static final String CONSULO_INSTALL_PLUGINS_PATH = "consulo.install.plugins.path";
+    private static final PathOption HOME_PATH = new PathOption("CONSULO_HOME_PATH", "consulo.home.path", "idea.home.path");
+    private static final PathOption CONFIG_PATH = new PathOption("CONSULO_CONFIG_PATH", "consulo.config.path", "idea.config.path");
+    private static final PathOption SYSTEM_PATH = new PathOption("CONSULO_SYSTEM_PATH", "consulo.system.path", "idea.system.path");
+    private static final PathOption SCRATCH_PATH = new PathOption("CONSULO_SCRATCH_PATH", "consulo.scratch.path", "idea.scratch.path");
+    private static final PathOption LOG_PATH = new PathOption("CONSULO_LOG_PATH", "consulo.log.path", "idea.log.path");
+    private static final PathOption PLUGINS_PATHS = new PathOption("CONSULO_PLUGINS_PATHS", "consulo.plugins.paths");
+    private static final PathOption INSTALL_PLUGINS_PATH = new PathOption("CONSULO_INSTALL_PLUGINS_PATH", "consulo.install.plugins.path");
 
     @Override
     public String getHomePath() {
-        String homePath = System.getProperty("consulo.home.path");
-        if (homePath != null) {
-            return homePath;
-        }
-        homePath = System.getProperty("idea.home.path");
-        if (homePath != null) {
-            return homePath;
-        }
-        throw new IllegalArgumentException("HomePath is not set");
+        return HOME_PATH.require();
     }
 
     @Override
@@ -59,38 +51,24 @@ class LspContainerPathManager extends ContainerPathManager {
 
     @Override
     public String getConfigPath() {
-        String propertyValue = selectPropertyValue(PROPERTY_CONFIG_PATH);
-        if (propertyValue != null) {
-            return getAbsolutePath(propertyValue);
-        }
-        return new File(getAppHomeDirectory(), "/.sandbox/config").getPath();
+        return getAbsolutePath(CONFIG_PATH.require());
     }
 
     @Override
     public String getSystemPath() {
-        String propertyValue = selectPropertyValue(PROPERTY_SYSTEM_PATH);
-        if (propertyValue != null) {
-            return getAbsolutePath(propertyValue);
-        }
-        return new File(getAppHomeDirectory(), "/.sandbox/system").getPath();
+        return getAbsolutePath(SYSTEM_PATH.require());
     }
 
     @Override
     public String getScratchPath() {
-        String propertyValue = selectPropertyValue(PROPERTY_SCRATCH_PATH);
-        if (propertyValue != null) {
-            return getAbsolutePath(propertyValue);
-        }
-        return super.getScratchPath();
+        String value = SCRATCH_PATH.select();
+        return value != null ? getAbsolutePath(value) : super.getScratchPath();
     }
 
     @Override
     public File getLogPath() {
-        String propertyValue = selectPropertyValue(PROPERTY_LOG_PATH);
-        if (propertyValue != null) {
-            return new File(getAbsolutePath(propertyValue));
-        }
-        return super.getLogPath();
+        String value = LOG_PATH.select();
+        return value != null ? new File(getAbsolutePath(value)) : super.getLogPath();
     }
 
     @Override
@@ -100,25 +78,22 @@ class LspContainerPathManager extends ContainerPathManager {
 
     @Override
     public String getInstallPluginsPath() {
-        String propertyValue = System.getProperty(CONSULO_INSTALL_PLUGINS_PATH);
-        if (propertyValue != null) {
-            return getAbsolutePath(propertyValue);
-        }
-        return super.getInstallPluginsPath();
+        String value = INSTALL_PLUGINS_PATH.select();
+        return value != null ? getAbsolutePath(value) : super.getInstallPluginsPath();
     }
 
     @Override
     public String[] getPluginsPaths() {
-        String pluginsPath = selectPropertyValue(CONSULO_PLUGINS_PATHS);
-        if (pluginsPath != null) {
-            String[] splitPaths = pluginsPath.split(File.pathSeparator);
-            for (int i = 0; i < splitPaths.length; i++) {
-                splitPaths[i] = getAbsolutePath(splitPaths[i]);
-            }
-            return splitPaths;
+        String value = PLUGINS_PATHS.select();
+        if (value == null) {
+            return super.getPluginsPaths();
         }
-        // the base answers the plugins of the config directory, which is what an overridden config path wants
-        return super.getPluginsPaths();
+
+        String[] paths = value.split(File.pathSeparator);
+        for (int i = 0; i < paths.length; i++) {
+            paths[i] = getAbsolutePath(paths[i]);
+        }
+        return paths;
     }
 
     private static String getAbsolutePath(String path) {
@@ -136,13 +111,31 @@ class LspContainerPathManager extends ContainerPathManager {
         return path;
     }
 
-    private static @Nullable String selectPropertyValue(String... properties) {
-        for (String property : properties) {
-            String propertyValue = System.getProperty(property);
-            if (propertyValue != null && !propertyValue.isEmpty()) {
-                return propertyValue;
+    /**
+     * A path the client sets, by one of the system properties or else by the environment variable.
+     */
+    private record PathOption(String environmentVariable, String... properties) {
+        @Nullable String select() {
+            for (String property : properties) {
+                String value = System.getProperty(property);
+                if (value != null && !value.isEmpty()) {
+                    return value;
+                }
             }
+
+            String value = System.getenv(environmentVariable);
+            return value != null && !value.isEmpty() ? value : null;
         }
-        return null;
+
+        String require() {
+            String value = select();
+            if (value == null) {
+                throw new IllegalStateException(
+                    "The path is not set: pass the system property -D" + properties[0] +
+                        " or the environment variable " + environmentVariable
+                );
+            }
+            return value;
+        }
     }
 }

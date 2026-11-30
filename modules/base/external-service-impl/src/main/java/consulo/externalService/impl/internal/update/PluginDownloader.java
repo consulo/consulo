@@ -380,6 +380,13 @@ public class PluginDownloader {
         }
     }
 
+    /**
+     * @return the downloaded archive, until it is installed
+     */
+    public @Nullable File getFile() {
+        return myFile;
+    }
+
     public PluginId getPluginId() {
         return myPluginId;
     }
