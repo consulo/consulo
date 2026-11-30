@@ -15,11 +15,14 @@
  */
 package consulo.compiler.impl.internal;
 
+import consulo.compiler.CompilerMessage;
 import consulo.compiler.CompilerMessageCategory;
 import consulo.util.dataholder.Key;
 import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -32,9 +35,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class CompileCounters {
     public static final Key<CompileCounters> KEY = Key.of(CompileCounters.class);
 
+    private static final int MAX_KEPT_PROBLEMS = 500;
+
     private Map<CompilerMessageCategory, AtomicInteger> myCounters = new ConcurrentHashMap<>();
 
     private Set<Path> myErrorFiles = ConcurrentHashMap.newKeySet();
+
+    private final List<CompilerMessage> myProblems = new ArrayList<>();
 
     public void inc(CompilerMessageCategory category) {
         myCounters.computeIfAbsent(category, category1 -> new AtomicInteger()).incrementAndGet();
@@ -59,5 +66,19 @@ public class CompileCounters {
 
     public Set<Path> getErrorFiles() {
         return myErrorFiles;
+    }
+
+    public void addProblem(CompilerMessage message) {
+        synchronized (myProblems) {
+            if (myProblems.size() < MAX_KEPT_PROBLEMS) {
+                myProblems.add(message);
+            }
+        }
+    }
+
+    public List<CompilerMessage> getProblems() {
+        synchronized (myProblems) {
+            return new ArrayList<>(myProblems);
+        }
     }
 }

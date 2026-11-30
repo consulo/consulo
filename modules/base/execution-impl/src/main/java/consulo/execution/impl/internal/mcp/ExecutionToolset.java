@@ -21,17 +21,17 @@ import consulo.document.FileDocumentManager;
 import consulo.execution.CommonProgramRunConfigurationParameters;
 import consulo.execution.RunManager;
 import consulo.execution.RunnerAndConfigurationSettings;
-import consulo.execution.action.ConfigurationContext;
 import consulo.execution.action.ConfigurationFromContext;
 import consulo.execution.configuration.ConfigurationFactory;
 import consulo.execution.configuration.RunConfiguration;
 import consulo.execution.executor.DefaultRunExecutor;
+import consulo.execution.internal.lineMarker.RunPoint;
+import consulo.execution.internal.lineMarker.RunPoints;
 import consulo.execution.lineMarker.RunLineMarkerContributor;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiManager;
-import consulo.language.psi.util.PsiTreeUtil;
 import consulo.mcp.tool.McpParameter;
 import consulo.mcp.tool.McpToolCallResult;
 import consulo.mcpServer.McpProjectPaths;
@@ -143,19 +143,11 @@ public class ExecutionToolset implements McpToolset {
         }
 
         Map<Integer, String> runPoints = new TreeMap<>();
-        for (PsiElement leaf = PsiTreeUtil.firstChild(psiFile); leaf != null; leaf = PsiTreeUtil.nextLeaf(leaf)) {
-            RunLineMarkerContributor.Info info = findInfo(leaf);
-            if (info == null) {
-                continue;
-            }
-            int line = document.getLineNumber(leaf.getTextOffset()) + 1;
-            if (runPoints.containsKey(line)) {
-                continue;
-            }
-            ConfigurationFromContext configuration = findConfigurationFromContext(leaf);
-            if (configuration == null) {
-                continue;
-            }
+        for (RunPoint runPoint : RunPoints.collect(psiFile)) {
+            PsiElement leaf = runPoint.element();
+            RunLineMarkerContributor.Info info = runPoint.info();
+            ConfigurationFromContext configuration = runPoint.configuration();
+            int line = runPoint.line() + 1;
             String tooltip = info.tooltipProvider == null ? null : info.tooltipProvider.apply(leaf);
             String text = StringUtil.first(configuration.getSourceElement().getText().trim().replace('\n', ' '), MAX_ELEMENT_TEXT, true);
             runPoints.put(line, "line " + line + ": " + configuration.getConfigurationSettings().getName()
@@ -167,26 +159,6 @@ public class ExecutionToolset implements McpToolset {
             return McpToolCallResult.text("No run points in " + filePath);
         }
         return McpToolCallResult.text(String.join("\n", runPoints.values()) + "\n");
-    }
-
-    private static RunLineMarkerContributor.@Nullable Info findInfo(PsiElement element) {
-        for (RunLineMarkerContributor contributor : RunLineMarkerContributor.forLanguage(element.getLanguage())) {
-            RunLineMarkerContributor.Info info = contributor.getInfo(element);
-            if (info != null) {
-                return info;
-            }
-        }
-        return null;
-    }
-
-    private static @Nullable ConfigurationFromContext findConfigurationFromContext(PsiElement start) {
-        for (PsiElement element = start; element != null && !(element instanceof PsiFile); element = element.getParent()) {
-            List<ConfigurationFromContext> configurations = new ConfigurationContext(element).getConfigurationsFromContext();
-            if (configurations != null && !configurations.isEmpty()) {
-                return configurations.get(0);
-            }
-        }
-        return null;
     }
 
     private static CompletableFuture<McpToolCallResult> executeRunConfiguration(McpToolCallContext context) {
@@ -256,15 +228,11 @@ public class ExecutionToolset implements McpToolset {
             indent++;
         }
         PsiElement element = psiFile.findElementAt(start + indent);
-        ConfigurationFromContext configuration = element == null ? null : findConfigurationFromContext(element);
+        ConfigurationFromContext configuration = element == null ? null : RunPoints.findConfiguration(element);
         if (configuration == null) {
             return null;
         }
-
-        RunnerAndConfigurationSettings settings = configuration.getConfigurationSettings();
-        settings.setTemporary(true);
-        RunManager.getInstance(project).addConfiguration(settings);
-        return settings;
+        return RunPoints.addTemporary(project, configuration);
     }
 
     private static RunnerAndConfigurationSettings applyOverrides(Project project,

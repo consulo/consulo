@@ -22,5 +22,6 @@ import java.util.List;
 public final class Command {
     public String title = "";
     public String command = "";
+    public @Nullable String tooltip;
     public @Nullable List<Object> arguments;
 }

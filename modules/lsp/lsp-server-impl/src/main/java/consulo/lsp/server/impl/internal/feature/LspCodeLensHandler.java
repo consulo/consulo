@@ -15,15 +15,21 @@
  */
 package consulo.lsp.server.impl.internal.feature;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.application.ReadAction;
+import consulo.application.concurrent.coroutine.ReadLock;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.Inlay;
 import consulo.codeEditor.InlayContent;
 import consulo.codeEditor.InlayContentSegment;
 import consulo.document.Document;
+import consulo.execution.internal.lineMarker.RunPoint;
+import consulo.execution.internal.lineMarker.RunPoints;
+import consulo.execution.lineMarker.RunLineMarkerContributor;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
+import consulo.language.psi.PsiManager;
 import consulo.language.psi.PsiNameIdentifierOwner;
 import consulo.lsp.server.impl.internal.LspActions;
 import consulo.lsp.server.impl.internal.document.LspDocumentManager;
@@ -35,6 +41,7 @@ import consulo.lsp.server.impl.internal.protocol.Position;
 import consulo.ui.UIAction;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -53,6 +60,7 @@ import java.util.concurrent.CompletableFuture;
  */
 public class LspCodeLensHandler {
     private static final String SHOW_REFERENCES = "consulo.showReferences";
+    private static final String RUN = "consulo.run";
 
     private final LspDocumentManager myDocumentManager;
 
@@ -68,8 +76,47 @@ public class LspCodeLensHandler {
 
         return LspActions.run(
             openDocument.getProject(),
-            Coroutine.first(UIAction.<Object, List<CodeLens>>apply(ignored -> build(openDocument)))
+            Coroutine.first(ReadLock.<Object, List<CodeLens>>apply(ignored -> buildRunLenses(openDocument)))
+                .then(UIAction.<List<CodeLens>, List<CodeLens>>apply(runLenses -> {
+                    List<CodeLens> result = new ArrayList<>(runLenses);
+                    result.addAll(build(openDocument));
+                    result.sort(Comparator.comparingInt(lens -> lens.range.start.line));
+                    return result;
+                }))
         );
+    }
+
+    /**
+     * A lens for each run marker of the file, running what the marker runs.
+     */
+    @RequiredReadAction
+    private static List<CodeLens> buildRunLenses(LspOpenDocument openDocument) {
+        PsiFile psiFile = PsiManager.getInstance(openDocument.getProject()).findFile(openDocument.getFile());
+        Document document = psiFile == null ? null : PsiDocumentManager.getInstance(openDocument.getProject()).getDocument(psiFile);
+        if (psiFile == null || document == null || !PsiDocumentManager.getInstance(openDocument.getProject()).isCommitted(document)) {
+            return List.of();
+        }
+
+        List<CodeLens> result = new ArrayList<>();
+        for (RunPoint runPoint : RunPoints.collect(psiFile)) {
+            PsiElement element = runPoint.element();
+            int start = element.getTextRange().getStartOffset();
+            if (start > document.getTextLength()) {
+                continue;
+            }
+
+            CodeLens lens = new CodeLens();
+            lens.range.start = LspPositions.toPosition(document, document.getLineStartOffset(runPoint.line()));
+            lens.range.end = LspPositions.toPosition(document, document.getLineEndOffset(runPoint.line()));
+            lens.command.title = "\u25B6 " + runPoint.configuration().getConfigurationSettings().getName();
+            lens.command.command = RUN;
+            lens.command.arguments = List.of(openDocument.getUri(), LspPositions.toPosition(document, start));
+            RunLineMarkerContributor.Info info = runPoint.info();
+            String tooltip = info.tooltipProvider == null ? null : info.tooltipProvider.apply(element);
+            lens.command.tooltip = tooltip == null ? null : StringUtil.stripHtml(tooltip, false).trim();
+            result.add(lens);
+        }
+        return result;
     }
 
     @RequiredUIAccess

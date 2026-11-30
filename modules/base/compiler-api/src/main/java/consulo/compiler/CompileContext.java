@@ -29,6 +29,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Path;
 import java.util.Collection;
+import java.util.List;
 
 /**
  * An interface allowing access and modification of the data associated with the current compile session.
@@ -78,6 +79,13 @@ public interface CompileContext extends UserDataHolder {
      * @return the number of messages of the specified category
      */
     int getMessageCount(@Nullable CompilerMessageCategory category);
+
+    /**
+     * The errors and the warnings reported so far, in the order they came, up to a limit an implementation sets.
+     */
+    default List<CompilerMessage> getProblems() {
+        return List.of();
+    }
 
     /**
      * Returns the progress indicator of the compilation process.

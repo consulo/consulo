@@ -63,6 +63,12 @@ import consulo.lsp.server.impl.internal.protocol.InitializeResult;
 import consulo.lsp.server.impl.internal.protocol.DocumentationLinkParams;
 import consulo.lsp.server.impl.internal.protocol.FileContentParams;
 import consulo.lsp.server.impl.internal.protocol.ReferenceParams;
+import consulo.lsp.server.impl.internal.run.LspBuildHandler;
+import consulo.lsp.server.impl.internal.run.LspRunHandler;
+import consulo.lsp.server.impl.internal.run.LspRuns;
+import consulo.lsp.server.impl.internal.protocol.BuildParams;
+import consulo.lsp.server.impl.internal.protocol.RunInputParams;
+import consulo.lsp.server.impl.internal.protocol.RunStopParams;
 import consulo.lsp.server.impl.internal.protocol.TextDocumentPositionParams;
 import consulo.lsp.server.impl.internal.protocol.SemanticTokensParams;
 import consulo.lsp.server.impl.internal.protocol.StructureParams;
@@ -111,6 +117,7 @@ public class LspSession implements LspClient {
     private final Runnable myCloser;
     private final LspDocumentManager myDocumentManager;
     private final Application myApplication;
+    private final LspRuns myRuns;
     private final LspWorkspaceManager myWorkspaceManager;
     private final LspHighlightManager myHighlightManager;
     private final Map<String, CompletableFuture<@Nullable JsonElement>> myPendingRequests = new ConcurrentHashMap<>();
@@ -220,6 +227,16 @@ public class LspSession implements LspClient {
             "textDocument/signatureHelp",
             params -> signatureHelpHandler.handle(parse(params, TextDocumentPositionParams.class)).thenApply(help -> help.orElse(null))
         );
+        myRuns = new LspRuns(this);
+        LspBuildHandler buildHandler = new LspBuildHandler(application, myDocumentManager);
+        LspRunHandler runHandler = new LspRunHandler(myDocumentManager, myRuns);
+        myHandlers.put("consulo/build", params -> buildHandler.handle(parse(params, BuildParams.class)));
+        myHandlers.put(
+            "consulo/runFromContext",
+            params -> runHandler.runFromContext(parse(params, TextDocumentPositionParams.class))
+        );
+        myHandlers.put("consulo/run/input", params -> myRuns.input(parse(params, RunInputParams.class)));
+        myHandlers.put("consulo/run/stop", params -> myRuns.stop(parse(params, RunStopParams.class)));
         myHandlers.put(
             "consulo/documentationLink",
             params -> hoverHandler.resolveLink(parse(params, DocumentationLinkParams.class))
@@ -414,6 +431,7 @@ public class LspSession implements LspClient {
      * The connection is gone, nothing can be told to the client anymore.
      */
     public synchronized void dispose() {
+        myRuns.dispose();
         Runnable remover = myProgressRemover;
         myProgressRemover = null;
         if (remover != null) {

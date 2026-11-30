@@ -27,6 +27,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Path;
 import java.util.Collection;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -88,6 +89,11 @@ public class CompileContextExDelegate implements CompileContextEx {
     @Override
     public int getMessageCount(CompilerMessageCategory category) {
         return myDelegate.getMessageCount(category);
+    }
+
+    @Override
+    public List<CompilerMessage> getProblems() {
+        return myDelegate.getProblems();
     }
 
     @Override

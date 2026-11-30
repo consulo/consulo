@@ -19,7 +19,6 @@ import consulo.annotation.component.ExtensionImpl;
 import consulo.compiler.CompilerManager;
 import consulo.compiler.CompilerMessage;
 import consulo.compiler.CompilerMessageCategory;
-import consulo.compiler.impl.internal.CompileContextImpl;
 import consulo.mcp.tool.McpParameter;
 import consulo.mcp.tool.McpToolCallResult;
 import consulo.mcpServer.McpToolActions;
@@ -132,7 +131,7 @@ public class BuildToolset implements McpToolset {
                         + "(missing SDK, output path), it has to be fixed in the IDE first."));
                     return;
                 }
-                List<CompilerMessage> problems = compileContext instanceof CompileContextImpl impl ? impl.getProblems() : List.of();
+                List<CompilerMessage> problems = compileContext.getProblems();
                 String text = "errors: " + errors + "\nwarnings: " + warnings + "\n" + describe(project, problems);
                 result.complete(errors > 0 ? McpToolCallResult.error(text) : McpToolCallResult.text(text));
             });
