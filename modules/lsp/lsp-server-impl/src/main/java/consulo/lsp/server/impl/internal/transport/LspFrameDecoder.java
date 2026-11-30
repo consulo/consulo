@@ -22,7 +22,6 @@ import io.netty.handler.codec.CorruptedFrameException;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Splits the byte stream into messages: a block of headers ended by an empty line, then exactly
@@ -32,16 +31,13 @@ import java.util.Locale;
  * @since 2026-11-29
  */
 public class LspFrameDecoder extends ByteToMessageDecoder {
-    private static final String CONTENT_LENGTH = "content-length";
     private static final int HEADER_END_LENGTH = 4;
-    private static final int NO_LENGTH = -1;
-
-    private int myContentLength = NO_LENGTH;
+    private int myContentLength = LspFrames.NO_LENGTH;
 
     @Override
     protected void decode(ChannelHandlerContext context, ByteBuf in, List<Object> out) {
         while (true) {
-            if (myContentLength == NO_LENGTH) {
+            if (myContentLength == LspFrames.NO_LENGTH) {
                 int headerEnd = findHeaderEnd(in);
                 if (headerEnd < 0) {
                     return;
@@ -49,7 +45,10 @@ public class LspFrameDecoder extends ByteToMessageDecoder {
 
                 String headers = in.toString(in.readerIndex(), headerEnd - in.readerIndex(), StandardCharsets.US_ASCII);
                 in.readerIndex(headerEnd + HEADER_END_LENGTH);
-                myContentLength = parseContentLength(headers);
+                myContentLength = LspFrames.parseContentLength(headers);
+                if (myContentLength == LspFrames.NO_LENGTH) {
+                    throw new CorruptedFrameException("Missing or invalid Content-Length: " + headers);
+                }
             }
 
             if (in.readableBytes() < myContentLength) {
@@ -57,7 +56,7 @@ public class LspFrameDecoder extends ByteToMessageDecoder {
             }
 
             out.add(in.readCharSequence(myContentLength, StandardCharsets.UTF_8).toString());
-            myContentLength = NO_LENGTH;
+            myContentLength = LspFrames.NO_LENGTH;
         }
     }
 
@@ -69,24 +68,5 @@ public class LspFrameDecoder extends ByteToMessageDecoder {
             }
         }
         return -1;
-    }
-
-    private static int parseContentLength(String headers) {
-        for (String header : headers.split("\r\n")) {
-            int separator = header.indexOf(':');
-            if (separator < 0) {
-                continue;
-            }
-
-            if (CONTENT_LENGTH.equals(header.substring(0, separator).trim().toLowerCase(Locale.ROOT))) {
-                try {
-                    return Integer.parseInt(header.substring(separator + 1).trim());
-                }
-                catch (NumberFormatException e) {
-                    throw new CorruptedFrameException("Invalid Content-Length: " + header);
-                }
-            }
-        }
-        throw new CorruptedFrameException("Missing Content-Length header");
     }
 }

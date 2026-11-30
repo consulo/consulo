@@ -43,6 +43,7 @@ import java.util.Locale;
 import java.util.concurrent.ForkJoinPool;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.Supplier;
 import java.util.function.Consumer;
 
 /**
@@ -70,12 +71,20 @@ public class StartupUtil {
     return ourFolderLocker;
   }
 
-  public static void prepareAndStart(String[] args, StatCollector stat, BiFunction<String, String, ImportantFolderLocker> lockFactory, BiConsumer<Boolean, CommandLineArgs> appStarter) {
+  /**
+   * @param argsFactory makes the object the arguments are parsed into: a frontend with options of its own gives its
+   *                    subclass of {@link CommandLineArgs}
+   */
+  public static <A extends CommandLineArgs> void prepareAndStart(String[] args,
+                                                                 StatCollector stat,
+                                                                 BiFunction<String, String, ImportantFolderLocker> lockFactory,
+                                                                 Supplier<A> argsFactory,
+                                                                 BiConsumer<Boolean, A> appStarter) {
     boolean newConfigFolder;
-    CommandLineArgs commandLineArgs = CommandLineArgs.parse(args);
+    A commandLineArgs = CommandLineArgs.parse(args, argsFactory.get());
 
     if (commandLineArgs.isShowHelp()) {
-      CommandLineArgs.printUsage();
+      CommandLineArgs.printUsage(argsFactory.get());
       System.exit(ExitCodes.USAGE_INFO);
     }
 

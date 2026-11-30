@@ -31,6 +31,9 @@ module consulo.lsp.ide.impl {
     requires consulo.language.editor.impl;
     requires consulo.localize.api;
     requires consulo.util.dataholder;
+    requires args4j;
+
+    opens consulo.lsp.ide.impl.internal.startup to args4j;
 
     provides consulo.container.boot.ContainerStartup with consulo.lsp.ide.impl.internal.startup.LspContainerStartup;
     provides consulo.platform.internal.PlatformInternal with consulo.lsp.ide.impl.internal.platform.LspPlatformInternalImpl;

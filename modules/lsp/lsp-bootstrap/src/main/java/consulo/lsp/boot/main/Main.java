@@ -21,6 +21,7 @@ import consulo.container.internal.plugin.classloader.BootstrapClassLoaderUtil;
 import consulo.container.util.StatCollector;
 
 import java.io.File;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -31,6 +32,12 @@ import java.util.Map;
 public class Main {
   public static void main(String[] args) throws Exception {
     System.setProperty("java.awt.headless", "true");
+
+    // over the standard streams the output is the protocol's alone: anything else printed goes to the error stream,
+    // the server writes to the descriptor itself
+    if (Arrays.asList(args).contains("--stdio")) {
+      System.setOut(System.err);
+    }
 
     System.setProperty("idea.use.separate.write.thread", "true");
 

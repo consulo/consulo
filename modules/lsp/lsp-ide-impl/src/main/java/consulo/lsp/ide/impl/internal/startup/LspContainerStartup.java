@@ -65,7 +65,7 @@ public class LspContainerStartup implements ContainerStartup {
 
         Runnable appInitializeMark = stat.mark(StatCollector.APP_INITIALIZE);
 
-        StartupUtil.prepareAndStart(args, stat, LspImportantFolderLocker::new, (newConfigFolder, commandLineArgs) -> {
+        StartupUtil.prepareAndStart(args, stat, LspImportantFolderLocker::new, LspCommandLineArgs::new, (newConfigFolder, commandLineArgs) -> {
             ApplicationStarter starter = new LspApplicationStarter(commandLineArgs, stat);
 
             AppExecutorUtil.getAppExecutorService().execute(() -> starter.run(stat, appInitializeMark, newConfigFolder));

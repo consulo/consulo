@@ -26,6 +26,7 @@ import com.vaadin.flow.server.startup.VaadinInitializerException;
 import consulo.application.Application;
 import consulo.application.ApplicationManager;
 import consulo.application.impl.internal.start.ApplicationStarter;
+import consulo.application.impl.internal.start.CommandLineArgs;
 import consulo.application.impl.internal.start.StartupUtil;
 import consulo.application.internal.start.StartupActionScriptManager;
 import consulo.application.util.concurrent.AppExecutorUtil;
@@ -182,7 +183,7 @@ public class WebContainerStartup implements ContainerStartup {
 
         Runnable appInitializeMark = stat.mark(StatCollector.APP_INITIALIZE);
 
-        StartupUtil.prepareAndStart(args, stat, WebImportantFolderLocker::new, (newConfigFolder, commandLineArgs) -> {
+        StartupUtil.prepareAndStart(args, stat, WebImportantFolderLocker::new, CommandLineArgs::new, (newConfigFolder, commandLineArgs) -> {
             ApplicationStarter starter = new WebApplicationStarter(commandLineArgs, stat);
 
             AppExecutorUtil.getAppExecutorService().execute(() -> starter.run(stat, appInitializeMark, newConfigFolder));

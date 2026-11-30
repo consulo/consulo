@@ -29,7 +29,7 @@ public class LspFrameEncoder extends MessageToByteEncoder<String> {
     @Override
     protected void encode(ChannelHandlerContext context, String message, ByteBuf out) {
         byte[] content = message.getBytes(StandardCharsets.UTF_8);
-        out.writeCharSequence("Content-Length: " + content.length + "\r\n\r\n", StandardCharsets.US_ASCII);
+        out.writeBytes(LspFrames.header(content.length));
         out.writeBytes(content);
     }
 }

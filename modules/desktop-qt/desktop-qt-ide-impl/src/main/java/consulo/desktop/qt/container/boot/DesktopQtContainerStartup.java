@@ -17,6 +17,7 @@ package consulo.desktop.qt.container.boot;
 
 import consulo.application.impl.internal.start.ApplicationStarter;
 import consulo.application.impl.internal.start.StartupAbortedException;
+import consulo.application.impl.internal.start.CommandLineArgs;
 import consulo.application.impl.internal.start.StartupUtil;
 import consulo.application.internal.start.StartupActionScriptManager;
 import consulo.bootstrap.concurrent.IdeaForkJoinWorkerThreadFactory;
@@ -119,7 +120,7 @@ public class DesktopQtContainerStartup implements ContainerStartup {
             return;
         }
 
-        StartupUtil.prepareAndStart(args, stat, DesktopImportantFolderLocker::new, (newConfigFolder, commandLineArgs) -> {
+        StartupUtil.prepareAndStart(args, stat, DesktopImportantFolderLocker::new, CommandLineArgs::new, (newConfigFolder, commandLineArgs) -> {
             ApplicationStarter app = new DesktopQtApplicationStarter(commandLineArgs, stat);
 
             app.run(stat, appInitializeMark, newConfigFolder);
