@@ -17,12 +17,20 @@ package consulo.test.light.impl;
 
 import consulo.annotation.component.ComponentProfiles;
 import consulo.annotation.component.ServiceImpl;
+import consulo.application.progress.ProgressIndicator;
 import consulo.language.cacheBuilder.CacheManager;
 import consulo.language.impl.internal.psi.search.PsiSearchHelperImpl;
 import consulo.language.psi.PsiManager;
 import consulo.project.DumbService;
+import consulo.project.Project;
+import consulo.util.collection.ContainerUtil;
+import consulo.virtualFileSystem.VirtualFile;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
+
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
 
 /**
  * @author VISTALL
@@ -36,5 +44,15 @@ public class LightPsiSearchHelper extends PsiSearchHelperImpl {
                               DumbService dumbService,
                               CacheManager cacheManager) {
     super(manager, dumbService, cacheManager);
+  }
+
+  @Override
+  public boolean processFilesConcurrentlyDespiteWriteActions(Project project,
+                                                             List<? extends VirtualFile> files,
+                                                             ProgressIndicator progress,
+                                                             AtomicBoolean stopped,
+                                                             Predicate<? super VirtualFile> localProcessor) {
+    // no job launcher and no background write actions in a light test
+    return ContainerUtil.process(files, localProcessor);
   }
 }
