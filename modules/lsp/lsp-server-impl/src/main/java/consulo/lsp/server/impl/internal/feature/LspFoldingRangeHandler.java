@@ -23,6 +23,7 @@ import consulo.document.util.TextRange;
 import consulo.language.editor.folding.FoldingBuilder;
 import consulo.language.editor.folding.FoldingDescriptor;
 import consulo.language.editor.folding.LanguageFolding;
+import consulo.language.psi.PsiCompiledFile;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiManager;
@@ -82,10 +83,13 @@ public class LspFoldingRangeHandler {
             return List.of();
         }
 
-        PsiFile psiFile = PsiManager.getInstance(openDocument.getProject()).findFile(openDocument.getFile());
-        if (psiFile == null) {
+        PsiFile foundFile = PsiManager.getInstance(openDocument.getProject()).findFile(openDocument.getFile());
+        if (foundFile == null) {
             return List.of();
         }
+
+        // what is shown of a compiled file is the text read back from it, and that text is what gets folded
+        PsiFile psiFile = foundFile instanceof PsiCompiledFile compiledFile ? compiledFile.getDecompiledPsiFile() : foundFile;
 
         FoldingBuilder builder = FoldingBuilder.forLanguageComposite(psiFile.getLanguage());
         if (builder == null) {

@@ -21,7 +21,6 @@ import consulo.application.progress.EmptyProgressIndicator;
 import consulo.application.progress.ProgressManager;
 import consulo.codeEditor.Editor;
 import consulo.document.Document;
-import consulo.document.FileDocumentManager;
 import consulo.document.util.TextRange;
 import consulo.language.editor.TargetElementUtil;
 import consulo.language.editor.TargetElementUtilExtender;
@@ -34,6 +33,7 @@ import consulo.language.psi.scope.GlobalSearchScope;
 import consulo.language.psi.search.ReferencesSearch;
 import consulo.lsp.server.impl.internal.LspActions;
 import consulo.lsp.server.impl.internal.document.LspDocumentManager;
+import consulo.lsp.server.impl.internal.document.LspLocations;
 import consulo.lsp.server.impl.internal.document.LspOpenDocument;
 import consulo.lsp.server.impl.internal.document.LspPositions;
 import consulo.lsp.server.impl.internal.protocol.Location;
@@ -41,10 +41,8 @@ import consulo.lsp.server.impl.internal.protocol.ReferenceParams;
 import consulo.project.Project;
 import consulo.ui.UIAction;
 import consulo.util.concurrent.coroutine.Coroutine;
-import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -142,24 +140,9 @@ public class LspReferencesHandler {
 
     @RequiredReadAction
     private static void add(List<Location> result, @Nullable PsiFile file, TextRange range) {
-        if (file == null) {
-            return;
+        Location location = LspLocations.toLocation(file, range);
+        if (location != null) {
+            result.add(location);
         }
-
-        VirtualFile virtualFile = file.getVirtualFile();
-        if (virtualFile == null || !virtualFile.isInLocalFileSystem()) {
-            return;
-        }
-
-        Document document = FileDocumentManager.getInstance().getDocument(virtualFile);
-        if (document == null || range.getEndOffset() > document.getTextLength()) {
-            return;
-        }
-
-        Location location = new Location();
-        location.uri = Path.of(virtualFile.getPath()).toUri().toString();
-        location.range.start = LspPositions.toPosition(document, range.getStartOffset());
-        location.range.end = LspPositions.toPosition(document, range.getEndOffset());
-        result.add(location);
     }
 }

@@ -28,6 +28,7 @@ import consulo.lsp.server.impl.internal.protocol.TextDocumentContentChangeEvent;
 import consulo.lsp.server.impl.internal.protocol.TextDocumentItem;
 import consulo.project.Project;
 import consulo.project.ProjectLocator;
+import consulo.project.ProjectManager;
 import consulo.ui.UIAction;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.undoRedo.CommandProcessor;
@@ -78,6 +79,12 @@ public class LspDocumentManager {
         }
 
         Project project = ProjectLocator.getInstance().guessProjectForFile(file);
+        if (project == null && !file.isInLocalFileSystem()) {
+            // a file of a library belongs to no project by itself, it is looked at from one which is open
+            Project[] openProjects = ProjectManager.getInstance().getOpenProjects();
+            project = openProjects.length == 0 ? null : openProjects[0];
+        }
+
         if (project == null) {
             LOG.warn("No project for " + item.uri);
             return null;
@@ -99,8 +106,13 @@ public class LspDocumentManager {
         Project project = openDocument.getProject();
         VirtualFile file = openDocument.getFile();
 
-        String text = StringUtil.convertLineSeparators(item.text);
+        // the text of a file which is not on disk came from here, there is nothing of the client's to take over
+        @Nullable String text = file.isInLocalFileSystem() ? StringUtil.convertLineSeparators(item.text) : null;
         return change(openDocument, document -> {
+            if (text == null) {
+                return;
+            }
+
             if (!StringUtil.equals(document.getCharsSequence(), text)) {
                 document.setText(text);
             }
@@ -115,7 +127,7 @@ public class LspDocumentManager {
 
     public CompletableFuture<?> didChange(DidChangeTextDocumentParams params) {
         LspOpenDocument openDocument = myDocuments.get(params.textDocument.uri);
-        if (openDocument == null) {
+        if (openDocument == null || !openDocument.getFile().isInLocalFileSystem()) {
             return CompletableFuture.completedFuture(null);
         }
 
@@ -172,6 +184,10 @@ public class LspDocumentManager {
     }
 
     private @Nullable VirtualFile findFile(String uri) {
+        if (uri.startsWith(LspLocations.SCHEME + ":")) {
+            return LspLocations.findFile(uri);
+        }
+
         Path path;
         try {
             path = Path.of(URI.create(uri));

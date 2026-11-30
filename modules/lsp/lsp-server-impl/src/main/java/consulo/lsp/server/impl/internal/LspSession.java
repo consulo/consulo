@@ -37,6 +37,9 @@ import consulo.lsp.server.impl.internal.feature.LspFoldingRangeHandler;
 import consulo.lsp.server.impl.internal.feature.LspInlayHintHandler;
 import consulo.lsp.server.impl.internal.feature.LspFormattingHandler;
 import consulo.lsp.server.impl.internal.feature.LspIconKinds;
+import consulo.lsp.server.impl.internal.feature.LspFileContentHandler;
+import consulo.lsp.server.impl.internal.feature.LspNavigationHandler;
+import consulo.lsp.server.impl.internal.feature.LspNavigationKind;
 import consulo.lsp.server.impl.internal.feature.LspReferencesHandler;
 import consulo.lsp.server.impl.internal.feature.LspSemanticTokenTypes;
 import consulo.lsp.server.impl.internal.feature.LspStructureHandler;
@@ -54,7 +57,9 @@ import consulo.lsp.server.impl.internal.protocol.FoldingRangeParams;
 import consulo.lsp.server.impl.internal.protocol.IconsParams;
 import consulo.lsp.server.impl.internal.protocol.InitializeParams;
 import consulo.lsp.server.impl.internal.protocol.InitializeResult;
+import consulo.lsp.server.impl.internal.protocol.FileContentParams;
 import consulo.lsp.server.impl.internal.protocol.ReferenceParams;
+import consulo.lsp.server.impl.internal.protocol.TextDocumentPositionParams;
 import consulo.lsp.server.impl.internal.protocol.SemanticTokensParams;
 import consulo.lsp.server.impl.internal.protocol.StructureParams;
 import consulo.lsp.server.impl.internal.protocol.WorkspaceFolder;
@@ -184,6 +189,21 @@ public class LspSession implements LspClient {
             "textDocument/references",
             params -> referencesHandler.handle(parse(params, ReferenceParams.class))
         );
+        LspNavigationHandler navigationHandler = new LspNavigationHandler(application, myDocumentManager);
+        myHandlers.put(
+            "textDocument/definition",
+            params -> navigationHandler.handle(parse(params, TextDocumentPositionParams.class), LspNavigationKind.DEFINITION)
+        );
+        myHandlers.put(
+            "textDocument/typeDefinition",
+            params -> navigationHandler.handle(parse(params, TextDocumentPositionParams.class), LspNavigationKind.TYPE_DEFINITION)
+        );
+        myHandlers.put(
+            "textDocument/implementation",
+            params -> navigationHandler.handle(parse(params, TextDocumentPositionParams.class), LspNavigationKind.IMPLEMENTATION)
+        );
+        LspFileContentHandler fileContentHandler = new LspFileContentHandler();
+        myHandlers.put("consulo/fileContent", params -> fileContentHandler.handle(parse(params, FileContentParams.class)));
         myHandlers.put(
             "textDocument/codeLens",
             params -> codeLensHandler.handle(parse(params, CodeLensParams.class))

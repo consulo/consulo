@@ -27,6 +27,9 @@ public final class ServerCapabilities {
     public boolean documentHighlightProvider = true;
     public boolean inlayHintProvider = true;
     public boolean referencesProvider = true;
+    public boolean definitionProvider = true;
+    public boolean typeDefinitionProvider = true;
+    public boolean implementationProvider = true;
     public CodeLensOptions codeLensProvider = new CodeLensOptions();
     public CompletionOptions completionProvider = new CompletionOptions();
     public SemanticTokensOptions semanticTokensProvider = new SemanticTokensOptions();
