@@ -37,53 +37,65 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Singleton
 @ServiceImpl
 public class DesktopTipOfDayManager implements TipOfDayManager {
-  private AtomicBoolean myAlreadyShow = new AtomicBoolean();
+    private AtomicBoolean myAlreadyShow = new AtomicBoolean();
 
-  @Override
-  public void scheduleShow(UIAccess uiAccess, Project project) {
-    if (myAlreadyShow.compareAndSet(false, true)) {
-      Future<?> future = AppExecutorUtil.getAppScheduledExecutorService().schedule(() -> {
+    private boolean isEnabled() {
+        return false;
+    }
+
+    @Override
+    public void scheduleShow(UIAccess uiAccess, Project project) {
+        if (!isEnabled()) {
+            return;
+        }
+
+        if (myAlreadyShow.compareAndSet(false, true)) {
+            Future<?> future = AppExecutorUtil.getAppScheduledExecutorService().schedule(() -> {
+                if (project.isDisposed()) {
+                    // revert state if project canceled
+                    myAlreadyShow.compareAndSet(true, false);
+                    return;
+                }
+
+                uiAccess.give(() -> showForProject(project, uiAccess));
+            }, 5, TimeUnit.SECONDS);
+
+            Disposer.register(project, () -> {
+                if (!future.isDone()) {
+                    // task not done - it's mean, it was canceled before - reset state
+                    myAlreadyShow.compareAndSet(true, false);
+                    future.cancel(false);
+                }
+            });
+        }
+    }
+
+    @Override
+    @RequiredUIAccess
+    public void showAsync() {
+        if (!isEnabled()) {
+            return;
+        }
+
+        new TipDialog().showAsync();
+    }
+
+    /**
+     * The tip came with the project, so it leaves with it - the frame of a closed project can stay on screen for
+     * the welcome project, and a tip left over in it would outlive what it was shown for.
+     */
+    @RequiredUIAccess
+    private void showForProject(Project project, UIAccess uiAccess) {
         if (project.isDisposed()) {
-          // revert state if project canceled
-          myAlreadyShow.compareAndSet(true, false);
-          return;
+            return;
         }
 
-        uiAccess.give(() -> showForProject(project, uiAccess));
-      }, 5, TimeUnit.SECONDS);
+        TipDialog dialog = new TipDialog();
 
-      Disposer.register(project, () -> {
-        if (!future.isDone()) {
-          // task not done - it's mean, it was canceled before - reset state
-          myAlreadyShow.compareAndSet(true, false);
-          future.cancel(false);
-        }
-      });
+        Disposable closeWithProject = () -> uiAccess.give(() -> dialog.close(DialogWrapper.CANCEL_EXIT_CODE));
+        Disposer.register(project, closeWithProject);
+        Disposer.register(dialog.getDisposable(), () -> Disposer.dispose(closeWithProject));
+
+        dialog.showAsync();
     }
-  }
-
-  @Override
-  @RequiredUIAccess
-  public void showAsync() {
-    new TipDialog().showAsync();
-  }
-
-  /**
-   * The tip came with the project, so it leaves with it - the frame of a closed project can stay on screen for
-   * the welcome project, and a tip left over in it would outlive what it was shown for.
-   */
-  @RequiredUIAccess
-  private void showForProject(Project project, UIAccess uiAccess) {
-    if (project.isDisposed()) {
-      return;
-    }
-
-    TipDialog dialog = new TipDialog();
-
-    Disposable closeWithProject = () -> uiAccess.give(() -> dialog.close(DialogWrapper.CANCEL_EXIT_CODE));
-    Disposer.register(project, closeWithProject);
-    Disposer.register(dialog.getDisposable(), () -> Disposer.dispose(closeWithProject));
-
-    dialog.showAsync();
-  }
 }

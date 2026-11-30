@@ -17,6 +17,7 @@ package consulo.language.psi;
 
 import consulo.application.Application;
 import consulo.language.ast.IElementType;
+import consulo.logging.Logger;
 
 import java.util.Map;
 import java.util.Set;
@@ -31,7 +32,14 @@ import java.util.function.Predicate;
  */
 public class ElementTypeEntryExtensionCollector<E extends Predicate<IElementType>> {
   
+  private static final Logger LOG = Logger.getInstance(ElementTypeEntryExtensionCollector.class);
+
   private static final Set<ElementTypeEntryExtensionCollector<?>> ourCollectors = ConcurrentHashMap.newKeySet();
+
+  /**
+   * The classes of the element types not registered which a collector was asked about: each is warned about once.
+   */
+  private static final Set<Class<?>> ourWarnedClasses = ConcurrentHashMap.newKeySet();
 
   public static <E extends Predicate<IElementType>> ElementTypeEntryExtensionCollector<E> create(Class<E> clazz) {
     ElementTypeEntryExtensionCollector<E> collector = new ElementTypeEntryExtensionCollector<>(clazz);
@@ -58,12 +66,23 @@ public class ElementTypeEntryExtensionCollector<E extends Predicate<IElementType
 
   
   public E getValue(IElementType elementType) {
-    return myMap.computeIfAbsent(elementType, it -> {
-      E factory = Application.get().getExtensionPoint(myExtensionClass).findFirstSafe(e -> e.test(elementType));
-      if (factory == null) {
-        throw new IllegalArgumentException("ElementType " + it + " is not handled in " + myExtensionClass);
+    if (elementType.getIndex() == -1) {
+      // an element type not registered - created per use, like a ForeignLeafType of every token of an expansion - would
+      // stay in the cache for good, one entry per instance: it is looked up anew instead
+      if (ourWarnedClasses.add(elementType.getClass())) {
+        LOG.warn("Element type " + elementType.getClass().getName() + " is not registered: its " + myExtensionClass.getSimpleName() +
+          " is not cached and is looked up on every use. Register the type, or let it build its node itself");
       }
-      return factory;
-    });
+      return find(elementType);
+    }
+    return myMap.computeIfAbsent(elementType, this::find);
+  }
+
+  private E find(IElementType elementType) {
+    E factory = Application.get().getExtensionPoint(myExtensionClass).findFirstSafe(e -> e.test(elementType));
+    if (factory == null) {
+      throw new IllegalArgumentException("ElementType " + elementType + " is not handled in " + myExtensionClass);
+    }
+    return factory;
   }
 }
