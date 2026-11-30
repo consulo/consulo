@@ -123,6 +123,28 @@ public class ConcurrentProcessingDespiteWriteActionsTest {
         assertThat(stopped).isTrue();
     }
 
+    @Test
+    public void callerWithoutProgressRunsUnderTheGivenOne(Application application) {
+        ApplicationEx applicationEx = (ApplicationEx) application;
+        List<Integer> things = IntStream.range(0, THINGS).boxed().toList();
+        Set<Integer> processed = ConcurrentHashMap.newKeySet();
+
+        assertThat(ProgressManager.getInstance().getProgressIndicator()).isNull();
+        // a logged error fails the test
+        boolean result = ConcurrentProcessingDespiteWriteActions.process(
+            applicationEx,
+            things,
+            new ProgressIndicatorBase(),
+            new AtomicBoolean(),
+            processed::add,
+            () -> application.runReadAction(() -> {
+            })
+        );
+
+        assertThat(result).isTrue();
+        assertThat(processed).hasSize(THINGS);
+    }
+
     /**
      * Like the occurrences of a file: each is given to a consumer inside its own read action, and the consumer answers false
      * when the indicator it runs under is cancelled - as the consumer of the usage view does.

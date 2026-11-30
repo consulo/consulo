@@ -60,7 +60,12 @@ public final class ConcurrentProcessingDespiteWriteActions {
     ) {
         if (!app.isDispatchThread()) {
             ProgressIndicator current = ProgressManager.getInstance().getProgressIndicator();
-            if (current == null || ProgressWrapper.unwrapAll(current) != ProgressWrapper.unwrapAll(progress)) {
+            if (current == null) {
+                // the caller runs under no progress, and the given one was made for this search alone
+                return ProgressManager.getInstance()
+                    .runProcess(() -> process(app, things, progress, stopped, localProcessor, waitForWriteAction), progress);
+            }
+            if (ProgressWrapper.unwrapAll(current) != ProgressWrapper.unwrapAll(progress)) {
                 LOG.error("Must be executed under progress indicator: " + progress + ". Please see e.g. ProgressManager.runProcess()");
             }
         }
