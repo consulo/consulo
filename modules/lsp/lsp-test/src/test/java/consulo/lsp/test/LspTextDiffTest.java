@@ -70,6 +70,31 @@ public class LspTextDiffTest {
         assertThat(LspTextDiff.edits("same\n", "same\n")).isEmpty();
     }
 
+    @Test
+    public void editsApplyToTheNewText() {
+        String oldText = "fn main() {\n    let a = 1;\n    let b = 2;\n    use(a, b);\n}\n";
+        String newText = "fn main() {\n    let first = 1;\n    use(first);\n}\n// end\n";
+
+        assertThat(apply(oldText, LspTextDiff.edits(oldText, newText))).isEqualTo(newText);
+    }
+
+    private static String apply(String text, List<TextEdit> edits) {
+        StringBuilder builder = new StringBuilder(text);
+        for (int i = edits.size() - 1; i >= 0; i--) {
+            TextEdit edit = edits.get(i);
+            builder.replace(offset(text, edit.range.start), offset(text, edit.range.end), edit.newText);
+        }
+        return builder.toString();
+    }
+
+    private static int offset(String text, Position position) {
+        int offset = 0;
+        for (int line = 0; line < position.line; line++) {
+            offset = text.indexOf('\n', offset) + 1;
+        }
+        return offset + position.character;
+    }
+
     private static Range range(int startLine, int startCharacter, int endLine, int endCharacter) {
         Range range = new Range();
         range.start = new Position(startLine, startCharacter);

@@ -108,6 +108,7 @@ module consulo.application.api {
         consulo.lsp.ui.impl,
         consulo.headless.ui.impl,
         consulo.lsp.ide.impl,
+        consulo.lsp.server.impl,
         consulo.web.ide,
         consulo.web.ui.impl;
 

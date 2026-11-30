@@ -15,7 +15,6 @@
  */
 package consulo.lsp.ui.impl.internal;
 
-import consulo.application.impl.internal.ReadMostlyRWLock;
 import consulo.application.impl.internal.UnifiedApplication;
 import consulo.application.internal.StartupProgress;
 import consulo.component.internal.ComponentBinding;
@@ -36,7 +35,6 @@ import java.util.function.BooleanSupplier;
 public class LspApplicationImpl extends UnifiedApplication {
     public LspApplicationImpl(ComponentBinding componentBinding, SimpleReference<? extends StartupProgress> splashRef) {
         super(componentBinding, splashRef);
-        myLock = new ReadMostlyRWLock(null);
     }
 
     @Override

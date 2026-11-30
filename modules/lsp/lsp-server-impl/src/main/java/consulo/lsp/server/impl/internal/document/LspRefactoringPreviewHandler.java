@@ -17,9 +17,11 @@ package consulo.lsp.server.impl.internal.document;
 
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.Application;
+import consulo.application.internal.ApplicationEx;
 import consulo.language.editor.refactoring.internal.RefactoringPreview;
 import consulo.language.editor.refactoring.internal.RefactoringPreviewHandler;
 import consulo.localize.LocalizeValue;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.dataholder.Key;
 import jakarta.inject.Inject;
@@ -45,15 +47,28 @@ public class LspRefactoringPreviewHandler implements RefactoringPreviewHandler {
         myApplication = application;
     }
 
+    /**
+     * The refactoring runs as input, so the command it runs is not queued behind it: it runs while the confirmation is set.
+     */
     @RequiredUIAccess
     @Override
     public void preview(RefactoringPreview preview) {
-        myApplication.putUserData(CONFIRMATION, preview.getCommandName());
-        try {
-            preview.refactor(preview.getUsages());
+        Runnable refactor = () -> {
+            myApplication.putUserData(CONFIRMATION, preview.getCommandName());
+            try {
+                preview.refactor(preview.getUsages());
+            }
+            finally {
+                myApplication.putUserData(CONFIRMATION, null);
+            }
+        };
+
+        ApplicationEx application = (ApplicationEx) myApplication;
+        if (application.isInsideInput()) {
+            refactor.run();
         }
-        finally {
-            myApplication.putUserData(CONFIRMATION, null);
+        else {
+            application.runInput(UIAccess.current(), refactor);
         }
     }
 }
