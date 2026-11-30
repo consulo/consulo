@@ -572,12 +572,17 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
             assert !isInUncommittedSet(document) : "Document :" + document;
         };
         // a document with an event system is committed in a write action; a non-physical copy has none, and it is committed in place,
-        // even inside a read action - its PSI changes need no write lock, and a reader can't take the write lock
+        // even inside a read action - its PSI changes need no write lock, and a reader can't take the write lock. It is committed
+        // under a read lock at least: a background commit of the copy finishes in a write action, which must not change the same
+        // PSI meanwhile - it waits, and then finds the copy committed
         if (isEventSystemEnabled(document) && !Application.get().isWriteAccessAllowed()) {
             Application.get().runWriteAction(commit);
         }
-        else {
+        else if (Application.get().isWriteAccessAllowed()) {
             commit.run();
+        }
+        else {
+            Application.get().runReadAction(commit);
         }
         return true;
     }
