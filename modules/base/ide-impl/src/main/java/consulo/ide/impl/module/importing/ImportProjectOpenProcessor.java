@@ -189,12 +189,15 @@ public class ImportProjectOpenProcessor extends ProjectOpenProcessor {
     }
 
     /**
-     * The import nobody chose: the first provider which can import the file, with the settings it starts out with.
+     * The import nobody chose: the first provider which can import the file, with the context filled the way its steps
+     * would leave it. Runs in the background - the provider may read the files it imports.
      */
     @SuppressWarnings("unchecked")
     private static ImportTarget defaultTarget(ImportRequest request) {
         ModuleImportProvider<ModuleImportContext> provider = request.providers.get(0);
-        return new ImportTarget(provider.createContext(null, request.file), provider);
+        ModuleImportContext context = provider.createContext(null, request.file);
+        provider.initializeSilently(context);
+        return new ImportTarget(context, provider);
     }
 
     private CompletableFuture<ImportTarget> showImportChooser(ImportRequest request, UIAccess uiAccess) {

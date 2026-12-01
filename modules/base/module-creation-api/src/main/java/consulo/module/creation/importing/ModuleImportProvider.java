@@ -65,6 +65,12 @@ public interface ModuleImportProvider<C extends ModuleImportContext> extends Typ
     }
 
     /**
+     * Initialize context without wizard, so we can import in headless env, or without showing explicit import dialog
+     */
+    default void initializeSilently(C context) {
+    }
+
+    /**
      * If return false - this provider will be available from 'Import Module' action from project structure
      */
     default boolean isOnlyForNewImport() {
