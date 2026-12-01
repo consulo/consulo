@@ -31,6 +31,7 @@ import consulo.language.inject.InjectedLanguageManager;
 import consulo.language.internal.InjectedLanguageManagerInternal;
 import consulo.language.psi.PsiFile;
 import consulo.util.lang.ObjectUtil;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author VISTALL
@@ -87,11 +88,15 @@ public class OffsetsInFile {
 
     
     public OffsetsInFile copyWithReplacement(int startOffset, int endOffset, String replacement) {
-        return replaceInCopy((PsiFile) file.copy(), startOffset, endOffset, replacement);
+        return replaceInCopy((PsiFile) file.copy(), startOffset, endOffset, replacement).ensureUpdatedAndGetNewOffsets();
     }
 
-    
-    public OffsetsInFile replaceInCopy(PsiFile fileCopy, int startOffset, int endOffset, String replacement) {
+    /**
+     * Reparses the copy for the text of this file with the replacement.
+     *
+     * @return the task which changes the PSI of the copy
+     */
+    public CopyFileUpdateTask replaceInCopy(PsiFile fileCopy, int startOffset, int endOffset, String replacement) {
         DocumentFactory documentFactory = DocumentFactory.getInstance();
 
         Document tempDocument = documentFactory.createDocument(offsets.getDocument().getImmutableCharSequence(), true);
@@ -100,13 +105,20 @@ public class OffsetsInFile {
 
         tempDocument.replaceString(startOffset, endOffset, replacement);
 
-        reparseFile(fileCopy, tempDocument.getImmutableCharSequence());
-
-        OffsetMap copyOffsets = tempMap.copyOffsets(fileCopy.getViewProvider().getDocument());
-        return new OffsetsInFile(fileCopy, copyOffsets);
+        Document copyDocument = fileCopy.getViewProvider().getDocument();
+        Runnable applyPsiChange = reparseFile(fileCopy, tempDocument.getImmutableCharSequence());
+        return () -> {
+            if (applyPsiChange != null) {
+                applyPsiChange.run();
+            }
+            return new OffsetsInFile(fileCopy, tempMap.copyOffsets(copyDocument));
+        };
     }
 
-    private void reparseFile(PsiFile file, CharSequence newText) {
+    /**
+     * @return the change of the PSI to match the new text, null if there is nothing to change
+     */
+    private static @Nullable Runnable reparseFile(PsiFile file, CharSequence newText) {
         FileElement node = ObjectUtil.tryCast(file.getNode(), FileElement.class);
         if (node == null) {
             throw new IllegalArgumentException(file.getClass() + " " + file.getFileType());
@@ -114,7 +126,7 @@ public class OffsetsInFile {
 
         TextRange range = ChangedPsiRangeUtil.getChangedPsiRange(file, node, newText);
         if (range == null) {
-            return;
+            return null;
         }
 
         ProgressIndicator indicator = ProgressManager.getGlobalProgressIndicator();
@@ -124,6 +136,6 @@ public class OffsetsInFile {
 
         DiffLog log = BlockSupport.getInstance(file.getProject()).reparseRange(file, node, range, newText, indicator, file.getViewProvider().getContents());
 
-        ProgressManager.getInstance().executeNonCancelableSection(() -> log.doActualPsiChange(file));
+        return () -> ProgressManager.getInstance().executeNonCancelableSection(() -> log.doActualPsiChange(file));
     }
 }

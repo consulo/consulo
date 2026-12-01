@@ -13,6 +13,7 @@ import consulo.document.internal.DocumentEx;
 import consulo.util.lang.ref.SoftReference;
 import consulo.language.editor.completion.*;
 import consulo.language.editor.impl.internal.completion.CompletionAssertions;
+import consulo.language.editor.impl.internal.completion.CopyFileUpdateTask;
 import consulo.language.editor.impl.internal.completion.OffsetTranslatorImpl;
 import consulo.language.editor.impl.internal.completion.OffsetsInFile;
 import consulo.language.editor.inject.EditorWindow;
@@ -94,11 +95,17 @@ public class CompletionInitializationUtil {
         return new CompletionParameters(insertedElement, originalFile, initContext.getCompletionType(), offset, initContext.getInvocationCount(), initContext.getEditor(), indicator);
     }
 
-    static OffsetsInFile insertDummyIdentifier(CompletionInitializationContext initContext, CompletionProgressIndicator indicator) {
+    /**
+     * Reparses the copy of the file with the dummy identifier at the caret, in a read action.
+     *
+     * @return the task which changes the PSI of the copy, in a write action of its own
+     */
+    @RequiredReadAction
+    static CopyFileUpdateTask insertDummyIdentifier(CompletionInitializationContext initContext, CompletionProgressIndicator indicator) {
         OffsetsInFile topLevelOffsets = indicator.getHostOffsets();
         CompletionAssertions.checkEditorValid(initContext.getEditor());
         if (initContext.getDummyIdentifier().isEmpty()) {
-            return topLevelOffsets;
+            return () -> topLevelOffsets;
         }
 
         Editor hostEditor = EditorWindow.getTopLevelEditor(initContext.getEditor());
@@ -111,15 +118,19 @@ public class CompletionInitializationUtil {
         int startOffset = hostMap.getOffset(CompletionInitializationContext.START_OFFSET);
         int endOffset = hostMap.getOffset(CompletionInitializationContext.SELECTION_END_OFFSET);
 
-        indicator.registerChildDisposable(() -> new OffsetTranslatorImpl(hostEditor.getDocument(), initContext.getFile(), copyDocument, startOffset, endOffset, dummyIdentifier));
+        // the PSI of the copy is changed, its document follows it: an edit of the document would leave the copy uncommitted,
+        // and nothing commits a non-physical copy in background
+        CopyFileUpdateTask copyFileUpdateTask = topLevelOffsets.replaceInCopy(hostCopy, startOffset, endOffset, dummyIdentifier);
 
-        copyDocument.setText(hostEditor.getDocument().getText());
+        // despite being non-physical, the copy file should only be modified in a write action,
+        // because it's reused in multiple completions, and it can also escape uncontrollably into other threads (e.g., quick doc)
+        return () -> WriteAction.compute(() -> {
+            indicator.registerChildDisposable(() -> new OffsetTranslatorImpl(hostEditor.getDocument(), initContext.getFile(), copyDocument, startOffset, endOffset, dummyIdentifier));
 
-        OffsetMap copyOffsets = topLevelOffsets.getOffsets().copyOffsets(copyDocument);
-        indicator.registerChildDisposable(() -> copyOffsets);
-
-        copyDocument.replaceString(startOffset, endOffset, dummyIdentifier);
-        return new OffsetsInFile(hostCopy, copyOffsets);
+            OffsetsInFile copyOffsets = copyFileUpdateTask.ensureUpdatedAndGetNewOffsets();
+            indicator.registerChildDisposable(copyOffsets::getOffsets);
+            return copyOffsets;
+        });
     }
 
     static OffsetsInFile toInjectedIfAny(PsiFile originalFile, OffsetsInFile hostCopyOffsets) {

@@ -2,11 +2,12 @@
 package consulo.ide.impl.idea.codeInsight.completion;
 
 import consulo.annotation.access.RequiredReadAction;
-import consulo.application.AppUIExecutor;
 import consulo.application.Application;
+import consulo.application.ReadAction;
 import consulo.application.WriteAction;
 import consulo.application.dumb.IndexNotReadyException;
 import consulo.application.internal.ProgressIndicatorUtils;
+import consulo.application.util.concurrent.AppExecutorUtil;
 import consulo.application.util.registry.Registry;
 import consulo.codeEditor.Caret;
 import consulo.codeEditor.Editor;
@@ -276,22 +277,24 @@ public class CodeCompletionHandlerBase {
             lookup
         );
 
-        OffsetsInFile hostCopyOffsets =
-            WriteAction.compute(() -> CompletionInitializationUtil.insertDummyIdentifier(initContext, indicator));
-
-        if (synchronous && isValidContext && commitDocumentsWithTimeout(initContext, startingTime)) {
-            trySynchronousCompletion(initContext, hasModifiers, startingTime, indicator, hostCopyOffsets);
+        if (synchronous && isValidContext) {
+            OffsetsInFile hostCopyOffsets = withTimeout(calcSyncTimeOut(startingTime), () -> {
+                PsiDocumentManager.getInstance(initContext.getProject()).commitAllDocuments();
+                return ReadAction.compute(() -> CompletionInitializationUtil.insertDummyIdentifier(initContext, indicator))
+                    .ensureUpdatedAndGetNewOffsets();
+            });
+            if (hostCopyOffsets != null) {
+                trySynchronousCompletion(initContext, hasModifiers, startingTime, indicator, hostCopyOffsets);
+                return;
+            }
         }
-        else {
-            scheduleContributorsAfterAsyncCommit(initContext, indicator, hostCopyOffsets, hasModifiers);
-        }
+        scheduleContributorsAfterAsyncCommit(initContext, indicator, hasModifiers);
     }
 
     @RequiredUIAccess
     private void scheduleContributorsAfterAsyncCommit(
         CompletionInitializationContextImpl initContext,
         CompletionProgressIndicator indicator,
-        OffsetsInFile hostCopyOffsets,
         boolean hasModifiers
     ) {
         CompletionPhase phase;
@@ -304,20 +307,20 @@ public class CodeCompletionHandlerBase {
         }
         CompletionServiceImpl.setCompletionPhase(phase);
 
-        AppUIExecutor.onUiThread().withDocumentsCommitted(initContext.getProject()).expireWith(phase).execute(() -> {
-            if (phase instanceof CompletionPhase.CommittingDocuments committingDocuments) {
-                committingDocuments.replaced = true;
-            }
-            CompletionServiceImpl.setCompletionPhase(new CompletionPhase.BgCalculation(indicator));
-            startContributorThread(initContext, indicator, hostCopyOffsets, hasModifiers);
-        });
-    }
+        // the copy is reparsed in background once the documents are committed, its PSI is changed on the UI thread
+        ReadAction.nonBlocking(() -> CompletionInitializationUtil.insertDummyIdentifier(initContext, indicator))
+            .expireWith(phase)
+            .withDocumentsCommitted(initContext.getProject())
+            .finishOnUiThread(Application::getDefaultModalityState, applyPsiChanges -> {
+                OffsetsInFile hostCopyOffsets = applyPsiChanges.ensureUpdatedAndGetNewOffsets();
 
-    private boolean commitDocumentsWithTimeout(CompletionInitializationContextImpl initContext, long startingTime) {
-        return withTimeout(calcSyncTimeOut(startingTime), () -> {
-            PsiDocumentManager.getInstance(initContext.getProject()).commitAllDocuments();
-            return true;
-        }) != null;
+                if (phase instanceof CompletionPhase.CommittingDocuments committingDocuments) {
+                    committingDocuments.replaced = true;
+                }
+                CompletionServiceImpl.setCompletionPhase(new CompletionPhase.BgCalculation(indicator));
+                startContributorThread(initContext, indicator, hostCopyOffsets, hasModifiers);
+            })
+            .submit(AppExecutorUtil.getAppExecutorService());
     }
 
     @RequiredUIAccess
