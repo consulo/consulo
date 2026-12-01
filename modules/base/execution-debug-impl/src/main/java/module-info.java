@@ -12,6 +12,8 @@ module consulo.execution.debug.impl {
     requires consulo.virtual.file.system.http.api;
 
     requires consulo.execution.impl;
+    requires consulo.lsp.server.api;
+    requires com.google.gson;
     
     requires consulo.code.editor.impl;
 
@@ -35,6 +37,7 @@ module consulo.execution.debug.impl {
     opens consulo.execution.debug.impl.internal.ui.tree.action to consulo.component.impl;
     opens consulo.execution.debug.impl.internal.setting to consulo.util.xml.serializer;
     opens consulo.execution.debug.impl.internal.breakpoint to consulo.util.xml.serializer;
+    opens consulo.execution.debug.impl.internal.lsp to com.google.gson;
     opens consulo.execution.debug.impl.internal.action.handler to
         consulo.util.xml.serializer,
         consulo.proxy;

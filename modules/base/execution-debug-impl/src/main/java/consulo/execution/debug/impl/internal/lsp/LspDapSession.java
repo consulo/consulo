@@ -1,0 +1,639 @@
+/*
+ * Copyright 2013-2026 consulo.io
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package consulo.execution.debug.impl.internal.lsp;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import consulo.application.concurrent.coroutine.WriteLock;
+import consulo.disposer.Disposable;
+import consulo.disposer.Disposer;
+import consulo.execution.ProgramRunnerUtil;
+import consulo.execution.RunManager;
+import consulo.execution.RunnerAndConfigurationSettings;
+import consulo.execution.debug.DefaultDebugExecutor;
+import consulo.execution.debug.XBreakpointManager;
+import consulo.execution.debug.XDebugProcess;
+import consulo.execution.debug.XDebugSession;
+import consulo.execution.debug.XDebuggerManager;
+import consulo.execution.debug.XSourcePosition;
+import consulo.execution.debug.breakpoint.XBreakpoint;
+import consulo.execution.debug.breakpoint.XBreakpointProperties;
+import consulo.execution.debug.breakpoint.XLineBreakpoint;
+import consulo.execution.debug.breakpoint.XLineBreakpointType;
+import consulo.execution.debug.breakpoint.XLineBreakpointTypeResolver;
+import consulo.execution.debug.event.XDebugSessionListener;
+import consulo.execution.debug.event.XDebuggerManagerListener;
+import consulo.execution.debug.frame.XExecutionStack;
+import consulo.execution.debug.frame.XStackFrame;
+import consulo.execution.debug.frame.XSuspendContext;
+import consulo.execution.debug.frame.XValue;
+import consulo.execution.debug.frame.XValueContainer;
+import consulo.execution.debug.frame.XValuePlace;
+import consulo.execution.impl.internal.lsp.LspRunConfigurations;
+import consulo.logging.Logger;
+import consulo.lsp.server.LspActions;
+import consulo.lsp.server.LspDocument;
+import consulo.lsp.server.LspErrorCodes;
+import consulo.lsp.server.LspRequestContext;
+import consulo.lsp.server.LspResponseException;
+import consulo.lsp.server.protocol.Position;
+import consulo.process.ProcessHandler;
+import consulo.process.ProcessOutputType;
+import consulo.process.ProcessOutputTypes;
+import consulo.process.event.ProcessEvent;
+import consulo.process.event.ProcessListener;
+import consulo.project.Project;
+import consulo.ui.UIAction;
+import consulo.ui.ex.ColoredStringBuilder;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.util.concurrent.coroutine.step.CompletableFutureStep;
+import consulo.util.dataholder.Key;
+import consulo.util.lang.Pair;
+import consulo.virtualFileSystem.LocalFileSystem;
+import consulo.virtualFileSystem.VirtualFile;
+import org.jspecify.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+/**
+ * One debug session of the client: a run configuration started with the debug executor, whose debug session answers
+ * the requests of the Debug Adapter Protocol. Threads, frames and values get numbers the client refers to them by,
+ * valid until the session resumes.
+ *
+ * @author VISTALL
+ * @since 2026-12-01
+ */
+public final class LspDapSession {
+    private static final Logger LOG = Logger.getInstance(LspDapSession.class);
+
+    private static final long TIMEOUT_SECONDS = 10;
+    private static final long VALUE_TIMEOUT_SECONDS = 3;
+    private static final int MAX_FRAMES = 200;
+
+    private final String myId;
+    private final LspRequestContext myContext;
+    private final Runnable myOnDispose;
+    private final Disposable myDisposable = Disposable.newDisposable("LspDapSession");
+
+    private final AtomicInteger myNextReference = new AtomicInteger();
+    private final Map<Integer, XExecutionStack> myThreads = new ConcurrentHashMap<>();
+    private final Map<Integer, XStackFrame> myFrames = new ConcurrentHashMap<>();
+    private final Map<Integer, XValueContainer> myContainers = new ConcurrentHashMap<>();
+    private final AtomicBoolean myTerminated = new AtomicBoolean();
+    private final AtomicBoolean myAttached = new AtomicBoolean();
+    private final Set<String> myBreakpointFiles = ConcurrentHashMap.newKeySet();
+
+    private volatile @Nullable Project myProject;
+    private volatile @Nullable JsonObject myLaunch;
+    private volatile @Nullable XDebugSession mySession;
+    private volatile @Nullable ProcessHandler myProcessHandler;
+    private volatile String myStopReason = "breakpoint";
+
+    LspDapSession(String id, LspRequestContext context, Runnable onDispose) {
+        myId = id;
+        myContext = context;
+        myOnDispose = onDispose;
+    }
+
+    CompletableFuture<?> handle(String command, @Nullable JsonObject arguments) {
+        JsonObject args = arguments == null ? new JsonObject() : arguments;
+        try {
+            return switch (command) {
+                case "initialize" -> done(Map.of("supportsConfigurationDoneRequest", true, "supportsTerminateRequest", true));
+                case "launch" -> launch(args);
+                case "setBreakpoints" -> setBreakpoints(args);
+                case "setExceptionBreakpoints", "setFunctionBreakpoints" -> done(Map.of("breakpoints", List.of()));
+                case "configurationDone" -> start();
+                case "threads" -> threads();
+                case "stackTrace" -> stackTrace(args);
+                case "scopes" -> scopes(args);
+                case "variables" -> variables(args);
+                case "continue" -> control(XDebugSession::resume, "breakpoint").thenApply(ignored -> Map.of("allThreadsContinued", true));
+                case "next" -> control(session -> session.stepOver(false), "step");
+                case "stepIn" -> control(XDebugSession::stepInto, "step");
+                case "stepOut" -> control(XDebugSession::stepOut, "step");
+                case "pause" -> control(XDebugSession::pause, "pause");
+                case "disconnect", "terminate" -> terminate();
+                default -> failed("The request " + command + " is not supported");
+            };
+        }
+        catch (LspResponseException e) {
+            return CompletableFuture.failedFuture(e);
+        }
+    }
+
+    private CompletableFuture<?> launch(JsonObject args) {
+        String uri = string(args, "uri");
+        Project project;
+        if (uri != null) {
+            LspDocument document = myContext.findDocument(uri);
+            if (document == null) {
+                return failed("The document is not open: " + uri);
+            }
+            project = document.getProject();
+        }
+        else {
+            project = myContext.findProject(null);
+        }
+        if (project == null) {
+            return failed("No project is open");
+        }
+        myProject = project;
+        myLaunch = args;
+        return done(Map.of());
+    }
+
+    private CompletableFuture<?> setBreakpoints(JsonObject args) {
+        Project project = project();
+        JsonObject source = args.getAsJsonObject("source");
+        String path = source == null ? null : string(source, "path");
+        List<Integer> lines = new ArrayList<>();
+        if (args.has("breakpoints")) {
+            for (JsonElement breakpoint : args.getAsJsonArray("breakpoints")) {
+                lines.add(breakpoint.getAsJsonObject().get("line").getAsInt() - 1);
+            }
+        }
+
+        VirtualFile file = path == null ? null : LocalFileSystem.getInstance().refreshAndFindFileByPath(path);
+        if (file != null) {
+            myBreakpointFiles.add(file.getUrl());
+        }
+        if (file == null) {
+            List<Map<String, Object>> unverified = new ArrayList<>();
+            for (int line : lines) {
+                unverified.add(Map.of("verified", false, "line", line + 1));
+            }
+            return done(Map.of("breakpoints", unverified));
+        }
+        return LspActions.run(
+            project,
+            Coroutine.first(WriteLock.<Object, List<Map<String, Object>>>apply(ignored -> syncBreakpoints(project, file, lines)))
+        ).thenApply(breakpoints -> Map.of("breakpoints", breakpoints));
+    }
+
+    /**
+     * The line breakpoints of the file become the ones the client has: the others of the file are removed.
+     */
+    private static List<Map<String, Object>> syncBreakpoints(Project project, VirtualFile file, List<Integer> lines) {
+        XBreakpointManager manager = XDebuggerManager.getInstance(project).getBreakpointManager();
+        Map<Integer, XLineBreakpoint<?>> existing = new HashMap<>();
+        for (XBreakpoint<?> breakpoint : manager.getAllBreakpoints()) {
+            if (breakpoint instanceof XLineBreakpoint<?> lineBreakpoint && file.getUrl().equals(lineBreakpoint.getFileUrl())) {
+                if (lines.contains(lineBreakpoint.getLine())) {
+                    existing.put(lineBreakpoint.getLine(), lineBreakpoint);
+                }
+                else {
+                    manager.removeBreakpoint(lineBreakpoint);
+                }
+            }
+        }
+
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (int line : lines) {
+            XLineBreakpoint<?> breakpoint = existing.get(line);
+            if (breakpoint == null) {
+                XLineBreakpointType<?> type = XLineBreakpointTypeResolver.forFile(project, file, line);
+                if (type != null) {
+                    breakpoint = add(manager, type, file, line);
+                    existing.put(line, breakpoint);
+                }
+            }
+            result.add(Map.of("verified", breakpoint != null, "line", line + 1));
+        }
+        return result;
+    }
+
+    /**
+     * The breakpoints are the ones of the client: it reports only the files which have some, so the line breakpoints of
+     * the other files go.
+     */
+    private static Boolean removeOtherBreakpoints(Project project, Set<String> reportedFiles) {
+        XBreakpointManager manager = XDebuggerManager.getInstance(project).getBreakpointManager();
+        for (XBreakpoint<?> breakpoint : manager.getAllBreakpoints()) {
+            if (breakpoint instanceof XLineBreakpoint<?> lineBreakpoint && !reportedFiles.contains(lineBreakpoint.getFileUrl())) {
+                manager.removeBreakpoint(lineBreakpoint);
+            }
+        }
+        return Boolean.TRUE;
+    }
+
+    private static <P extends XBreakpointProperties> XLineBreakpoint<P> add(
+        XBreakpointManager manager,
+        XLineBreakpointType<P> type,
+        VirtualFile file,
+        int line
+    ) {
+        return manager.addLineBreakpoint(type, file.getUrl(), line, type.createBreakpointProperties(file, line));
+    }
+
+    /**
+     * The client set its breakpoints: the configuration starts with the debug executor.
+     */
+    private CompletableFuture<?> start() {
+        Project project = project();
+        JsonObject launch = myLaunch == null ? new JsonObject() : myLaunch;
+
+        CompletableFuture<RunnerAndConfigurationSettings> settings;
+        String uri = string(launch, "uri");
+        if (uri != null) {
+            LspDocument document = myContext.findDocument(uri);
+            if (document == null) {
+                return failed("The document is not open: " + uri);
+            }
+            Position position = new Position(integer(launch, "line"), integer(launch, "character"));
+            settings = LspRunConfigurations.fromContext(document, position);
+        }
+        else {
+            String name = string(launch, "configuration");
+            settings = LspActions.run(project, Coroutine.first(UIAction.<Object, RunnerAndConfigurationSettings>apply(ignored -> {
+                RunnerAndConfigurationSettings found = RunManager.getInstance(project).findConfigurationByName(name);
+                if (found == null) {
+                    throw new LspResponseException(LspErrorCodes.REQUEST_FAILED, "No run configuration " + name);
+                }
+                return found;
+            })));
+        }
+
+        project.getMessageBus().connect(myDisposable).subscribe(XDebuggerManagerListener.class, new XDebuggerManagerListener() {
+            @Override
+            public void processStarted(XDebugProcess debugProcess) {
+                ProcessHandler processHandler = myProcessHandler;
+                if (processHandler != null && debugProcess.getProcessHandler() == processHandler) {
+                    attach(debugProcess.getSession());
+                }
+            }
+
+            @Override
+            public void processStopped(XDebugProcess debugProcess) {
+            }
+        });
+
+        Set<String> breakpointFiles = Set.copyOf(myBreakpointFiles);
+        CompletableFuture<?> breakpoints = LspActions.run(
+            project,
+            Coroutine.first(WriteLock.<Object, Boolean>apply(ignored -> removeOtherBreakpoints(project, breakpointFiles)))
+        );
+        return breakpoints.thenCompose(ignored -> settings).thenCompose(configuration -> LspActions.run(
+                project,
+                Coroutine.first(UIAction.<Object, CompletableFuture<ProcessHandler>>apply(ignored ->
+                        ProgramRunnerUtil.startProcess(project, configuration, DefaultDebugExecutor.getDebugExecutorInstance())
+                    ))
+                    .then(CompletableFutureStep.<CompletableFuture<ProcessHandler>, ProcessHandler>await(started -> started))
+            ))
+            .thenApply(processHandler -> {
+                follow(processHandler);
+                for (XDebugSession session : XDebuggerManager.getInstance(project).getDebugSessions()) {
+                    if (session.getDebugProcess().getProcessHandler() == processHandler) {
+                        attach(session);
+                    }
+                }
+                return Map.of();
+            });
+    }
+
+    private void follow(ProcessHandler processHandler) {
+        myProcessHandler = processHandler;
+        processHandler.addProcessListener(new ProcessListener() {
+            @Override
+            public void onTextAvailable(ProcessEvent event, Key outputType) {
+                event("output", Map.of("category", category(outputType), "output", event.getText()));
+            }
+
+            @Override
+            public void processTerminated(ProcessEvent event) {
+                event("exited", Map.of("exitCode", event.getExitCode()));
+                terminated();
+            }
+        });
+    }
+
+    private void attach(XDebugSession session) {
+        if (!myAttached.compareAndSet(false, true)) {
+            return;
+        }
+        mySession = session;
+        session.addSessionListener(new XDebugSessionListener() {
+            @Override
+            public void sessionPaused() {
+                paused();
+            }
+
+            @Override
+            public void sessionResumed() {
+                clear();
+                event("continued", Map.of("threadId", 1, "allThreadsContinued", true));
+            }
+
+            @Override
+            public void sessionStopped() {
+                terminated();
+            }
+        }, myDisposable);
+        if (session.isSuspended()) {
+            paused();
+        }
+    }
+
+    private void paused() {
+        clear();
+        XDebugSession session = mySession;
+        XSuspendContext suspendContext = session == null ? null : session.getSuspendContext();
+        XExecutionStack active = suspendContext == null ? null : suspendContext.getActiveExecutionStack();
+        String reason = myStopReason;
+        myStopReason = "breakpoint";
+        computeThreads().whenComplete((threads, error) -> {
+            int threadId = 1;
+            if (threads != null && !threads.isEmpty()) {
+                threadId = threads.keySet().iterator().next();
+                for (Map.Entry<Integer, XExecutionStack> entry : threads.entrySet()) {
+                    if (entry.getValue() == active) {
+                        threadId = entry.getKey();
+                        break;
+                    }
+                }
+            }
+            event("stopped", Map.of("reason", reason, "threadId", threadId, "allThreadsStopped", true));
+        });
+    }
+
+    private CompletableFuture<?> threads() {
+        XDebugSession session = mySession;
+        if (session == null || !session.isSuspended()) {
+            return done(Map.of("threads", List.of(Map.of("id", 1, "name", "main"))));
+        }
+        return computeThreads().thenApply(threads -> {
+            List<Map<String, Object>> result = new ArrayList<>();
+            threads.forEach((id, stack) -> result.add(Map.of("id", id, "name", stack.getDisplayName())));
+            return Map.of("threads", result);
+        });
+    }
+
+    /**
+     * @return the threads of the suspended session by their numbers, which stay while it is suspended
+     */
+    private CompletableFuture<Map<Integer, XExecutionStack>> computeThreads() {
+        XDebugSession session = mySession;
+        XSuspendContext suspendContext = session == null ? null : session.getSuspendContext();
+        if (suspendContext == null) {
+            return CompletableFuture.completedFuture(Map.of());
+        }
+        DapStackContainer container = new DapStackContainer();
+        return onUI(() -> {
+            suspendContext.computeExecutionStacks(container);
+            return container.myResult;
+        }).thenCompose(result -> result.orTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)).thenApply(stacks -> {
+            Map<Integer, XExecutionStack> threads = new LinkedHashMap<>();
+            for (XExecutionStack stack : stacks) {
+                Integer id = null;
+                for (Map.Entry<Integer, XExecutionStack> known : myThreads.entrySet()) {
+                    if (known.getValue() == stack) {
+                        id = known.getKey();
+                    }
+                }
+                if (id == null) {
+                    id = myNextReference.incrementAndGet();
+                    myThreads.put(id, stack);
+                }
+                threads.put(id, stack);
+            }
+            return threads;
+        });
+    }
+
+    private CompletableFuture<?> stackTrace(JsonObject args) {
+        XExecutionStack stack = myThreads.get(integer(args, "threadId"));
+        if (stack == null) {
+            return done(Map.of("stackFrames", List.of(), "totalFrames", 0));
+        }
+        DapFrameContainer container = new DapFrameContainer(MAX_FRAMES);
+        return onUI(() -> {
+            stack.computeStackFrames(container);
+            return container.myResult;
+        }).thenCompose(result -> result.orTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)).thenCompose(frames -> onUI(() -> {
+            List<Map<String, Object>> result = new ArrayList<>();
+            for (XStackFrame frame : frames) {
+                int id = myNextReference.incrementAndGet();
+                myFrames.put(id, frame);
+                result.add(frame(id, frame));
+            }
+            return Map.of("stackFrames", result, "totalFrames", result.size());
+        }));
+    }
+
+    private static Map<String, Object> frame(int id, XStackFrame frame) {
+        ColoredStringBuilder name = new ColoredStringBuilder();
+        frame.customizeTextPresentation(name);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("id", id);
+        result.put("name", name.toString().strip());
+        XSourcePosition position = frame.getSourcePosition();
+        VirtualFile file = position == null ? null : position.getFile();
+        if (file != null && file.isInLocalFileSystem()) {
+            result.put("source", Map.of("name", file.getName(), "path", file.getPath()));
+            result.put("line", position.getLine() + 1);
+            result.put("column", 1);
+        }
+        else {
+            result.put("line", 0);
+            result.put("column", 0);
+            result.put("presentationHint", "subtle");
+        }
+        return result;
+    }
+
+    private CompletableFuture<?> scopes(JsonObject args) {
+        XStackFrame frame = myFrames.get(integer(args, "frameId"));
+        if (frame == null) {
+            return done(Map.of("scopes", List.of()));
+        }
+        return done(Map.of("scopes", List.of(Map.of("name", "Locals", "variablesReference", register(frame), "expensive", false))));
+    }
+
+    private CompletableFuture<?> variables(JsonObject args) {
+        XValueContainer container = myContainers.get(integer(args, "variablesReference"));
+        if (container == null) {
+            return done(Map.of("variables", List.of()));
+        }
+        DapCompositeNode node = new DapCompositeNode();
+        return onUI(() -> {
+            container.computeChildren(node);
+            return node.myResult;
+        }).thenCompose(result -> result.orTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)).thenCompose(children -> {
+            List<DapValueNode> nodes = new ArrayList<>();
+            for (Pair<String, XValue> child : children) {
+                nodes.add(new DapValueNode(child.getFirst(), child.getSecond()));
+            }
+            return onUI(() -> {
+                for (DapValueNode valueNode : nodes) {
+                    XValue value = valueNode.getValueContainer();
+                    if (value != null) {
+                        value.computePresentation(valueNode, XValuePlace.TREE);
+                    }
+                }
+                return nodes;
+            });
+        }).thenCompose(nodes -> {
+            List<CompletableFuture<DapValueNode.Presentation>> presentations = new ArrayList<>();
+            for (DapValueNode valueNode : nodes) {
+                presentations.add(valueNode.myResult.completeOnTimeout(
+                    new DapValueNode.Presentation("…", null, false),
+                    VALUE_TIMEOUT_SECONDS,
+                    TimeUnit.SECONDS
+                ));
+            }
+            return CompletableFuture.allOf(presentations.toArray(CompletableFuture[]::new)).thenApply(ignored -> {
+                List<Map<String, Object>> variables = new ArrayList<>();
+                for (int i = 0; i < nodes.size(); i++) {
+                    DapValueNode valueNode = nodes.get(i);
+                    DapValueNode.Presentation presentation = presentations.get(i).join();
+                    XValue value = valueNode.getValueContainer();
+                    Map<String, Object> variable = new LinkedHashMap<>();
+                    variable.put("name", valueNode.getName().get());
+                    variable.put("value", presentation.value());
+                    if (presentation.type() != null) {
+                        variable.put("type", presentation.type());
+                    }
+                    variable.put("variablesReference", presentation.hasChildren() && value != null ? register(value) : 0);
+                    variables.add(variable);
+                }
+                return Map.of("variables", variables);
+            });
+        });
+    }
+
+    private CompletableFuture<?> control(Consumer<XDebugSession> action, String stopReason) {
+        XDebugSession session = mySession;
+        if (session == null) {
+            return failed("The debug session has not started");
+        }
+        myStopReason = stopReason;
+        return onUI(() -> {
+            action.accept(session);
+            return Map.of();
+        });
+    }
+
+    private CompletableFuture<?> terminate() {
+        XDebugSession session = mySession;
+        ProcessHandler processHandler = myProcessHandler;
+        CompletableFuture<?> stopped;
+        if (session != null && myProject != null) {
+            stopped = onUI(() -> {
+                session.stop();
+                return Boolean.TRUE;
+            });
+        }
+        else {
+            if (processHandler != null && !processHandler.isProcessTerminated()) {
+                processHandler.destroyProcess();
+            }
+            stopped = CompletableFuture.completedFuture(Boolean.TRUE);
+        }
+        return stopped.whenComplete((result, error) -> {
+            terminated();
+            dispose();
+        }).thenApply(ignored -> Map.of());
+    }
+
+    void dispose() {
+        ProcessHandler processHandler = myProcessHandler;
+        if (processHandler != null && !processHandler.isProcessTerminated()) {
+            processHandler.destroyProcess();
+        }
+        Disposer.dispose(myDisposable);
+        myOnDispose.run();
+    }
+
+    private void terminated() {
+        if (myTerminated.compareAndSet(false, true)) {
+            event("terminated", Map.of());
+        }
+    }
+
+    private void clear() {
+        myThreads.clear();
+        myFrames.clear();
+        myContainers.clear();
+    }
+
+    private int register(XValueContainer container) {
+        int id = myNextReference.incrementAndGet();
+        myContainers.put(id, container);
+        return id;
+    }
+
+    private void event(String name, Object body) {
+        DapEvent event = new DapEvent();
+        event.session = myId;
+        event.event = name;
+        event.body = body;
+        myContext.notify("consulo/dap/event", event);
+    }
+
+    private <T> CompletableFuture<T> onUI(Supplier<T> action) {
+        return CompletableFuture.supplyAsync(action, project().getUIAccess());
+    }
+
+    private Project project() {
+        Project project = myProject;
+        if (project == null) {
+            throw new LspResponseException(LspErrorCodes.REQUEST_FAILED, "The debug session has not been launched");
+        }
+        return project;
+    }
+
+    private static String category(@Nullable Key outputType) {
+        ProcessOutputType type = outputType instanceof ProcessOutputType processOutputType ? processOutputType.getBaseOutputType() : null;
+        if (type == ProcessOutputType.STDERR || outputType == ProcessOutputTypes.STDERR) {
+            return "stderr";
+        }
+        if (type == ProcessOutputType.SYSTEM || outputType == ProcessOutputTypes.SYSTEM) {
+            return "console";
+        }
+        return "stdout";
+    }
+
+    private static @Nullable String string(JsonObject object, String name) {
+        JsonElement element = object.get(name);
+        return element == null || element.isJsonNull() ? null : element.getAsString();
+    }
+
+    private static int integer(JsonObject object, String name) {
+        JsonElement element = object.get(name);
+        return element == null || element.isJsonNull() ? 0 : element.getAsInt();
+    }
+
+    private static <T> CompletableFuture<T> done(T body) {
+        return CompletableFuture.completedFuture(body);
+    }
+
+    private static <T> CompletableFuture<T> failed(String message) {
+        return CompletableFuture.failedFuture(new LspResponseException(LspErrorCodes.REQUEST_FAILED, message));
+    }
+}

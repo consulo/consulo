@@ -66,5 +66,6 @@ module consulo.execution.impl {
 
     opens consulo.execution.impl.internal to consulo.util.xml.serializer;
     opens consulo.execution.impl.internal.compound to consulo.util.xml.serializer, consulo.execution.api;
+    exports consulo.execution.impl.internal.lsp to consulo.execution.debug.impl;
     opens consulo.execution.impl.internal.lsp to com.google.gson;
 }
