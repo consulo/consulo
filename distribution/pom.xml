@@ -64,7 +64,7 @@
 
                                 <descriptor>${project.basedir}/src/assembly/web.xml</descriptor>
 
-                                <descriptor>${project.basedir}/src/assembly/lsp.xml</descriptor>
+                                <descriptor>${project.basedir}/src/assembly/lsp.server.xml</descriptor>
                             </descriptors>
                         </configuration>
                         <phase>package</phase>

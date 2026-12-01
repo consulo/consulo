@@ -24,7 +24,7 @@
 
     <componentDescriptors>
         <componentDescriptor>${project.basedir}/../../distribution/src/platform.base.xml</componentDescriptor>
-        <componentDescriptor>${project.basedir}/../../distribution/src/platform.lsp.xml</componentDescriptor>
+        <componentDescriptor>${project.basedir}/../../distribution/src/platform.lsp.server.xml</componentDescriptor>
     </componentDescriptors>
 
     <fileSets>
