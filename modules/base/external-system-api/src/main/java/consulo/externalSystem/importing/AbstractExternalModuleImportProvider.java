@@ -77,7 +77,6 @@ import java.util.function.Consumer;
 public abstract class AbstractExternalModuleImportProvider implements ModuleImportProvider<ExternalModuleImportContext> {
     private static final Logger LOG = Logger.getInstance(AbstractExternalModuleImportProvider.class);
 
-    
     private final ProjectDataManager myProjectDataManager;
     
     private final ProjectSystemId myExternalSystemId;
@@ -87,7 +86,6 @@ public abstract class AbstractExternalModuleImportProvider implements ModuleImpo
         myExternalSystemId = externalSystemId;
     }
 
-    
     public ProjectSystemId getExternalSystemId() {
         return myExternalSystemId;
     }
@@ -109,7 +107,11 @@ public abstract class AbstractExternalModuleImportProvider implements ModuleImpo
 
     protected abstract void applyExtraSettings(ExternalModuleImportContext context);
 
-    
+    @Override
+    public String getId() {
+        return myExternalSystemId.getId();
+    }
+
     @Override
     public LocalizeValue getName() {
         return myExternalSystemId.getDisplayName();

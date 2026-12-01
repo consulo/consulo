@@ -49,10 +49,14 @@ import java.util.function.Consumer;
 public class Sand2ModuleImportProvider implements ModuleImportProvider<ModuleImportContext> {
 
     @Override
+    public String getId() {
+        return "sand2";
+    }
+
+    @Override
     public LocalizeValue getName() {
         return LocalizeValue.localizeTODO("sand2");
     }
-
 
     @Override
     public Image getIcon() {

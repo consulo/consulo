@@ -18,6 +18,7 @@ package consulo.module.creation.importing;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ExtensionAPI;
 import consulo.component.extension.ExtensionPointName;
+import consulo.component.extension.TypeExtension;
 import consulo.module.creation.ui.UnifiedProjectOrModuleNameStep;
 import consulo.localize.LocalizeValue;
 import consulo.module.ModifiableModuleModel;
@@ -39,7 +40,7 @@ import java.util.function.Consumer;
  * @since 2017-01-30
  */
 @ExtensionAPI(ComponentScope.APPLICATION)
-public interface ModuleImportProvider<C extends ModuleImportContext> {
+public interface ModuleImportProvider<C extends ModuleImportContext> extends TypeExtension {
     @SuppressWarnings("unchecked")
     
     default C createContext(@Nullable Project project) {
@@ -68,6 +69,11 @@ public interface ModuleImportProvider<C extends ModuleImportContext> {
      */
     default boolean isOnlyForNewImport() {
         return true;
+    }
+
+    @Override
+    default LocalizeValue getDisplayName() {
+        return getName();
     }
 
     abstract LocalizeValue getName();

@@ -32,6 +32,7 @@ import consulo.util.concurrent.coroutine.step.CodeExecution;
 import consulo.virtualFileSystem.util.VirtualFileUtil;
 
 import java.io.File;
+import java.lang.classfile.instruction.DiscontinuedInstruction;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.function.Consumer;
@@ -48,6 +49,10 @@ public class SandModuleImportProvider implements ModuleImportProvider<ModuleImpo
         return LocalizeValue.localizeTODO("sand");
     }
 
+    @Override
+    public String getId() {
+        return "sand";
+    }
 
     @Override
     public Image getIcon() {
