@@ -15,9 +15,12 @@
  */
 package consulo.execution;
 
+import consulo.disposer.Disposable;
+import consulo.disposer.Disposer;
 import consulo.execution.configuration.ConfigurationFactory;
 import consulo.execution.configuration.ConfigurationType;
 import consulo.execution.configuration.RunConfiguration;
+import consulo.execution.event.ExecutionListener;
 import consulo.execution.executor.Executor;
 import consulo.execution.executor.ExecutorRegistry;
 import consulo.execution.runner.ExecutionEnvironment;
@@ -29,12 +32,17 @@ import consulo.externalService.statistic.UsageTrigger;
 import consulo.logging.Logger;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.process.ExecutionException;
+import consulo.process.ProcessHandler;
+import consulo.project.Project;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.awt.Messages;
 import consulo.ui.image.Image;
 import consulo.ui.image.ImageEffects;
 import consulo.util.lang.StringUtil;
 import consulo.util.lang.xml.XmlStringUtil;
 import org.jspecify.annotations.Nullable;
+
+import java.util.concurrent.CompletableFuture;
 
 public class ProgramRunnerUtil {
     private static final Logger LOG = Logger.getInstance(ProgramRunnerUtil.class);
@@ -168,5 +176,59 @@ public class ProgramRunnerUtil {
             return "";
         }
         return StringUtil.truncateWithEllipsis(name, Math.max(10, 20 - toBeAdded));
+    }
+
+    /**
+     * Runs the configuration without asking anything. The process is known as soon as the execution manager is about to
+     * start it, so a listener added when the future completes sees all of its output, or the runner hands its content over,
+     * whichever comes first.
+     *
+     * @return what completes with the process the configuration starts, or exceptionally when it does not start one
+     */
+    @RequiredUIAccess
+    public static CompletableFuture<ProcessHandler> startProcess(Project project, RunnerAndConfigurationSettings settings, Executor executor) {
+        ExecutionEnvironment environment;
+        try {
+            environment = ExecutionEnvironmentBuilder.create(executor, settings).activeTarget().build();
+        }
+        catch (ExecutionException e) {
+            return CompletableFuture.failedFuture(e);
+        }
+
+        CompletableFuture<ProcessHandler> started = new CompletableFuture<>();
+        Disposable listenerDisposable = Disposable.newDisposable("ProgramRunnerUtil.startProcess");
+        project.getMessageBus().connect(listenerDisposable).subscribe(ExecutionListener.class, new ExecutionListener() {
+            @Override
+            public void processStarting(String executorId, ExecutionEnvironment env, ProcessHandler handler) {
+                if (env == environment) {
+                    started.complete(handler);
+                }
+            }
+
+            @Override
+            public void processStarted(String executorId, ExecutionEnvironment env, ProcessHandler handler) {
+                if (env == environment) {
+                    started.complete(handler);
+                }
+            }
+
+            @Override
+            public void processNotStarted(String executorId, ExecutionEnvironment env) {
+                if (env == environment) {
+                    started.completeExceptionally(new ExecutionException("'" + settings.getName() + "' did not start"));
+                }
+            }
+        });
+        environment.setCallback(descriptor -> {
+            ProcessHandler processHandler = descriptor == null ? null : descriptor.getProcessHandler();
+            if (processHandler == null) {
+                started.completeExceptionally(new ExecutionException("The process of '" + settings.getName() + "' has failed to start"));
+            }
+            else {
+                started.complete(processHandler);
+            }
+        });
+        executeConfiguration(environment, false, true);
+        return started.whenComplete((processHandler, error) -> Disposer.dispose(listenerDisposable));
     }
 }

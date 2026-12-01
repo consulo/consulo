@@ -389,7 +389,11 @@ public interface Application extends ComponentManager, CoroutineContextOwner {
      * No UI should be shown when IDE is running in this mode.
      *
      * @return true if IDE is running in UI-less mode, false otherwise
+     * @deprecated whether a UI is there is the frontend's business, not a mode to branch on: work is always asynchronous
+     * and a frontend without windows handles what is shown in its own way
      */
+    @Deprecated
+    @DeprecationInfo("Do not branch on it: work is always asynchronous, showing UI is up to the frontend")
     boolean isHeadlessEnvironment();
 
     /**

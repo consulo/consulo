@@ -80,6 +80,8 @@ module consulo.execution.api {
         consulo.execution.test.sm.api,
         consulo.ide.impl;
 
+    exports consulo.execution.internal.lineMarker to consulo.execution.impl;
+
     exports consulo.execution.internal.layout to
         consulo.desktop.awt.editor.impl,
         consulo.desktop.awt.ide.impl,

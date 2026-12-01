@@ -1,0 +1,40 @@
+import org.jspecify.annotations.NullMarked;
+
+/**
+ * @author VISTALL
+ * @since 2026-11-29
+ */
+@NullMarked
+module consulo.lsp.ide.impl {
+    requires consulo.lsp.ui.impl;
+    requires consulo.headless.ide.impl;
+    requires consulo.lsp.server.impl;
+    requires consulo.annotation;
+    requires jakarta.inject;
+    requires consulo.container.api;
+    requires consulo.application.api;
+    requires consulo.application.impl;
+    requires consulo.component.api;
+    requires consulo.logging.api;
+    requires consulo.platform.api;
+    requires consulo.platform.impl;
+    requires consulo.ui.api;
+    requires consulo.util.concurrent;
+    requires consulo.util.lang;
+    requires consulo.ide.impl;
+    requires consulo.project.api;
+    requires consulo.project.ui.api;
+    requires consulo.code.editor.api;
+    requires consulo.document.api;
+    requires consulo.language.api;
+    requires consulo.language.editor.api;
+    requires consulo.language.editor.impl;
+    requires consulo.localize.api;
+    requires consulo.util.dataholder;
+    requires args4j;
+
+    opens consulo.lsp.ide.impl.internal.startup to args4j;
+
+    provides consulo.container.boot.ContainerStartup with consulo.lsp.ide.impl.internal.startup.LspContainerStartup;
+    provides consulo.platform.internal.PlatformInternal with consulo.lsp.ide.impl.internal.platform.LspPlatformInternalImpl;
+}

@@ -17,6 +17,7 @@ package consulo.desktop.awt.container.impl;
 
 import consulo.application.impl.internal.start.ApplicationStarter;
 import consulo.application.impl.internal.start.StartupAbortedException;
+import consulo.application.impl.internal.start.CommandLineArgs;
 import consulo.application.impl.internal.start.StartupUtil;
 import consulo.application.internal.start.StartupActionScriptManager;
 import consulo.bootstrap.concurrent.IdeaForkJoinWorkerThreadFactory;
@@ -109,7 +110,7 @@ public class DesktopAWTContainerStartupImpl implements ContainerStartup {
         // FIXME [VISTALL] see feac1737-76bf-4952-b770-d3f8d1978e59
         // InternalLoggerFactory.setDefaultFactory(ApplicationInternalLoggerFactory.INSTANCE);
 
-        StartupUtil.prepareAndStart(args, stat, DesktopImportantFolderLocker::new, (newConfigFolder, commandLineArgs) -> {
+        StartupUtil.prepareAndStart(args, stat, DesktopImportantFolderLocker::new, CommandLineArgs::new, (newConfigFolder, commandLineArgs) -> {
             ApplicationStarter app = new DesktopApplicationStarter(commandLineArgs, stat);
 
             app.run(stat, appInitializeMark, newConfigFolder);

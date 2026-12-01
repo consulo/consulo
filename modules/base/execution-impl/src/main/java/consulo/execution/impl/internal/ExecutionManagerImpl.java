@@ -353,6 +353,8 @@ public class ExecutionManagerImpl implements ExecutionManager, Disposable {
                         ProcessHandler processHandler = descriptor.getProcessHandler();
                         if (processHandler != null) {
                             if (!processHandler.isStartNotified()) {
+                                project.getMessageBus().syncPublisher(ExecutionListener.class)
+                                    .processStarting(executor.getId(), environment, processHandler);
                                 processHandler.startNotify();
                             }
 

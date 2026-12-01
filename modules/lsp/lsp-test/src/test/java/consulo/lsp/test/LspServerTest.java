@@ -1,0 +1,351 @@
+/*
+ * Copyright 2013-2026 consulo.io
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package consulo.lsp.test;
+
+import consulo.application.ReadAction;
+import consulo.document.Document;
+import consulo.it.CodeInsightTestFixture;
+import consulo.it.HeadlessProjectExtension;
+import consulo.lsp.server.impl.internal.LspFrontendServices;
+import consulo.lsp.server.impl.internal.transport.LspSocketServer;
+import consulo.project.Project;
+import consulo.undoRedo.CommandProcessor;
+import org.eclipse.lsp4j.ApplyWorkspaceEditParams;
+import org.eclipse.lsp4j.ApplyWorkspaceEditResponse;
+import org.eclipse.lsp4j.Diagnostic;
+import org.eclipse.lsp4j.DiagnosticSeverity;
+import org.eclipse.lsp4j.DidChangeTextDocumentParams;
+import org.eclipse.lsp4j.DidCloseTextDocumentParams;
+import org.eclipse.lsp4j.DidOpenTextDocumentParams;
+import org.eclipse.lsp4j.FoldingRange;
+import org.eclipse.lsp4j.FoldingRangeRequestParams;
+import org.eclipse.lsp4j.InitializeParams;
+import org.eclipse.lsp4j.InitializeResult;
+import org.eclipse.lsp4j.InitializedParams;
+import org.eclipse.lsp4j.MessageActionItem;
+import org.eclipse.lsp4j.MessageParams;
+import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.PublishDiagnosticsParams;
+import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.SemanticTokens;
+import org.eclipse.lsp4j.SemanticTokensParams;
+import org.eclipse.lsp4j.ShowMessageRequestParams;
+import org.eclipse.lsp4j.TextDocumentContentChangeEvent;
+import org.eclipse.lsp4j.TextDocumentIdentifier;
+import org.eclipse.lsp4j.TextDocumentItem;
+import org.eclipse.lsp4j.TextDocumentSyncKind;
+import org.eclipse.lsp4j.TextEdit;
+import org.eclipse.lsp4j.VersionedTextDocumentIdentifier;
+import org.eclipse.lsp4j.jsonrpc.Launcher;
+import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
+import org.eclipse.lsp4j.launch.LSPLauncher;
+import org.eclipse.lsp4j.services.LanguageClient;
+import org.eclipse.lsp4j.services.LanguageServer;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+
+import java.net.InetAddress;
+import java.net.Socket;
+import java.util.List;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * Drives the language server over a real socket with an independent client implementation: handshake, document
+ * synchronisation, and a request answered from the synchronised text.
+ *
+ * @author VISTALL
+ */
+@ExtendWith(HeadlessProjectExtension.class)
+public class LspServerTest {
+    private static final long TIMEOUT_SECONDS = 65;
+
+    private static final String ON_DISK = "class Item {}\n";
+    private static final String OPENED = "class Item {\n  \"body\"\n}\n";
+
+    @Test
+    public void requestBeforeInitializeIsRejected(CodeInsightTestFixture fixture) throws Exception {
+        fixture.configureByText("some.sand", ON_DISK);
+
+        try (Connection connection = Connection.open(fixture.getProject())) {
+            FoldingRangeRequestParams params = new FoldingRangeRequestParams(new TextDocumentIdentifier(uri(fixture)));
+
+            assertThatThrownBy(() -> get(connection.server().getTextDocumentService().foldingRange(params)))
+                .isInstanceOf(ExecutionException.class)
+                .hasCauseInstanceOf(ResponseErrorException.class);
+        }
+    }
+
+    @Test
+    public void documentSyncFeedsRequests(CodeInsightTestFixture fixture) throws Exception {
+        fixture.configureByText("some.sand", ON_DISK);
+        String uri = uri(fixture);
+
+        try (Connection connection = Connection.open(fixture.getProject())) {
+            LanguageServer server = connection.server();
+
+            InitializeResult result = get(server.initialize(new InitializeParams()));
+            assertThat(result.getCapabilities().getPositionEncoding()).isEqualTo("utf-16");
+            assertThat(result.getCapabilities().getTextDocumentSync().getRight().getChange()).isEqualTo(TextDocumentSyncKind.Incremental);
+            assertThat(result.getCapabilities().getFoldingRangeProvider().getLeft()).isTrue();
+            assertThat(String.valueOf(result.getCapabilities().getExperimental()))
+                .as("the methods contributed by extensions are announced")
+                .contains("consulo/runFromContext", "consulo/run/input", "consulo/run/stop");
+            server.initialized(new InitializedParams());
+
+            server.getTextDocumentService().didOpen(new DidOpenTextDocumentParams(new TextDocumentItem(uri, "sand", 1, OPENED)));
+
+            List<FoldingRange> opened = foldingRanges(server, uri);
+            assertThat(documentText(fixture)).as("the text of the client replaces what is on disk").isEqualTo(OPENED);
+            assertThat(opened).hasSize(1);
+            assertThat(opened.get(0).getStartLine()).isEqualTo(0);
+            assertThat(opened.get(0).getEndLine()).isEqualTo(2);
+
+            TextDocumentContentChangeEvent insertLines = new TextDocumentContentChangeEvent(
+                new Range(new Position(1, 8), new Position(1, 8)),
+                "\r\n  \"more\""
+            );
+            server.getTextDocumentService()
+                .didChange(new DidChangeTextDocumentParams(new VersionedTextDocumentIdentifier(uri, 2), List.of(insertLines)));
+
+            List<FoldingRange> changed = foldingRanges(server, uri);
+            assertThat(documentText(fixture))
+                .as("an incremental change lands at its range, with line separators normalised")
+                .isEqualTo("class Item {\n  \"body\"\n  \"more\"\n}\n");
+            assertThat(changed).hasSize(1);
+            assertThat(changed.get(0).getEndLine()).isEqualTo(3);
+
+            TextDocumentContentChangeEvent joinLines = new TextDocumentContentChangeEvent(
+                new Range(new Position(0, 12), new Position(3, 0)),
+                ""
+            );
+            server.getTextDocumentService()
+                .didChange(new DidChangeTextDocumentParams(new VersionedTextDocumentIdentifier(uri, 3), List.of(joinLines)));
+
+            assertThat(foldingRanges(server, uri)).as("a region on one line is not a folding range").isEmpty();
+            assertThat(documentText(fixture)).isEqualTo("class Item {}\n");
+
+            server.getTextDocumentService().didClose(new DidCloseTextDocumentParams(new TextDocumentIdentifier(uri)));
+            assertThat(foldingRanges(server, uri)).as("a closed document is not served").isEmpty();
+
+            get(server.shutdown());
+            server.exit();
+        }
+    }
+
+    @Test
+    public void semanticTokensComeFromTheLexer(CodeInsightTestFixture fixture) throws Exception {
+        fixture.configureByText("some.sand", ON_DISK);
+        String uri = uri(fixture);
+
+        try (Connection connection = Connection.open(fixture.getProject())) {
+            LanguageServer server = connection.server();
+
+            InitializeResult result = get(server.initialize(new InitializeParams()));
+            List<String> tokenTypes = result.getCapabilities().getSemanticTokensProvider().getLegend().getTokenTypes();
+            int keyword = tokenTypes.indexOf("keyword");
+            int string = tokenTypes.indexOf("string");
+            assertThat(keyword).isNotNegative();
+            assertThat(string).isNotNegative();
+            server.initialized(new InitializedParams());
+
+            server.getTextDocumentService().didOpen(new DidOpenTextDocumentParams(new TextDocumentItem(uri, "sand", 1, OPENED)));
+
+            SemanticTokens tokens =
+                get(server.getTextDocumentService().semanticTokensFull(new SemanticTokensParams(new TextDocumentIdentifier(uri))));
+            assertThat(tokens.getData())
+                .as("the keyword on the first line, then the string on the second, each relative to the one before")
+                .containsExactly(0, 0, 5, keyword, 0, 1, 2, 6, string, 0);
+        }
+    }
+
+    @Test
+    public void analysisIsPublishedAsDiagnostics(CodeInsightTestFixture fixture) throws Exception {
+        fixture.configureByText("some.sand", ON_DISK);
+        String uri = uri(fixture);
+
+        try (Connection connection = Connection.open(fixture.getProject())) {
+            LanguageServer server = connection.server();
+            get(server.initialize(new InitializeParams()));
+            server.initialized(new InitializedParams());
+
+            server.getTextDocumentService().didOpen(new DidOpenTextDocumentParams(new TextDocumentItem(uri, "sand", 1, "class Item {\n  class\n}\n")));
+
+            PublishDiagnosticsParams published = connection.client().nextDiagnostics();
+            assertThat(published.getUri()).isEqualTo(uri);
+            assertThat(published.getVersion()).isEqualTo(1);
+            assertThat(published.getDiagnostics())
+                .extracting(diagnostic -> diagnostic.getMessage().getLeft())
+                .containsExactly("Identifier expected");
+            Diagnostic error = published.getDiagnostics().get(0);
+            assertThat(error.getSeverity()).isEqualTo(DiagnosticSeverity.Error);
+            assertThat(error.getRange().getStart().getLine()).as("the error sits after the keyword on the second line").isEqualTo(1);
+
+            TextDocumentContentChangeEvent declareClass = new TextDocumentContentChangeEvent(
+                new Range(new Position(1, 0), new Position(2, 0)),
+                ""
+            );
+            server.getTextDocumentService()
+                .didChange(new DidChangeTextDocumentParams(new VersionedTextDocumentIdentifier(uri, 2), List.of(declareClass)));
+
+            PublishDiagnosticsParams republished = connection.client().nextDiagnostics();
+            assertThat(republished.getVersion()).isEqualTo(2);
+            assertThat(republished.getDiagnostics()).as("the error goes with the broken line").isEmpty();
+        }
+    }
+
+    @Test
+    public void serverChangesArePushedToTheClient(CodeInsightTestFixture fixture) throws Exception {
+        fixture.configureByText("some.sand", ON_DISK);
+        String uri = uri(fixture);
+        Project project = fixture.getProject();
+
+        try (Connection connection = Connection.open(project)) {
+            LanguageServer server = connection.server();
+            get(server.initialize(new InitializeParams()));
+            server.initialized(new InitializedParams());
+
+            server.getTextDocumentService().didOpen(new DidOpenTextDocumentParams(new TextDocumentItem(uri, "sand", 1, OPENED)));
+            foldingRanges(server, uri);
+
+            Document document = fixture.getDocument();
+            get(CompletableFuture.runAsync(
+                () -> CommandProcessor.getInstance()
+                    .newCommand()
+                    .project(project)
+                    .inWriteAction()
+                    .run(() -> document.insertString(0, "\"head\"\n")),
+                project.getUIAccess()
+            ));
+
+            ApplyWorkspaceEditParams pushed = connection.client().nextEdit();
+            List<TextEdit> edits = pushed.getEdit().getChanges().get(uri);
+            assertThat(edits).as("the change of the server goes to the client as an edit of its text").hasSize(1);
+            TextEdit edit = edits.get(0);
+            assertThat(edit.getRange()).isEqualTo(new Range(new Position(0, 0), new Position(0, 0)));
+            assertThat(edit.getNewText()).isEqualTo("\"head\"\n");
+
+            TextDocumentContentChangeEvent echo = new TextDocumentContentChangeEvent(edit.getRange(), edit.getNewText());
+            server.getTextDocumentService()
+                .didChange(new DidChangeTextDocumentParams(new VersionedTextDocumentIdentifier(uri, 2), List.of(echo)));
+            foldingRanges(server, uri);
+
+            assertThat(documentText(fixture))
+                .as("the client sending the pushed edit back as its change does not apply it twice")
+                .isEqualTo("\"head\"\n" + OPENED);
+        }
+    }
+
+    private static List<FoldingRange> foldingRanges(LanguageServer server, String uri) throws Exception {
+        return get(server.getTextDocumentService().foldingRange(new FoldingRangeRequestParams(new TextDocumentIdentifier(uri))));
+    }
+
+    private static String documentText(CodeInsightTestFixture fixture) {
+        return ReadAction.compute(() -> fixture.getDocument().getText());
+    }
+
+    private static String uri(CodeInsightTestFixture fixture) {
+        return fixture.getFile().getVirtualFile().toNioPath().toUri().toString();
+    }
+
+    private static <T> T get(CompletableFuture<T> future) throws Exception {
+        return future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+    }
+
+    private record Connection(
+        LspSocketServer socketServer,
+        Socket socket,
+        Future<Void> listening,
+        LanguageServer server,
+        RecordingClient client
+    )
+        implements AutoCloseable {
+        static Connection open(Project project) throws Exception {
+            LspSocketServer socketServer = new LspSocketServer(project.getApplication(), project.getUIAccess(), LspFrontendServices.NONE);
+            int port = socketServer.start(0);
+
+            Socket socket = new Socket(InetAddress.getLoopbackAddress(), port);
+            RecordingClient client = new RecordingClient();
+            Launcher<LanguageServer> launcher =
+                LSPLauncher.createClientLauncher(client, socket.getInputStream(), socket.getOutputStream());
+            return new Connection(socketServer, socket, launcher.startListening(), launcher.getRemoteProxy(), client);
+        }
+
+        @Override
+        public void close() throws Exception {
+            socket.close();
+            listening.cancel(true);
+            socketServer.stop();
+        }
+    }
+
+    private static class RecordingClient implements LanguageClient {
+        private final BlockingQueue<PublishDiagnosticsParams> myDiagnostics = new LinkedBlockingQueue<>();
+        private final BlockingQueue<ApplyWorkspaceEditParams> myEdits = new LinkedBlockingQueue<>();
+
+        ApplyWorkspaceEditParams nextEdit() throws InterruptedException {
+            ApplyWorkspaceEditParams params = myEdits.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            assertThat(params).as("an edit was pushed").isNotNull();
+            return params;
+        }
+
+        @Override
+        public CompletableFuture<ApplyWorkspaceEditResponse> applyEdit(ApplyWorkspaceEditParams params) {
+            myEdits.add(params);
+            return CompletableFuture.completedFuture(new ApplyWorkspaceEditResponse(true));
+        }
+
+        PublishDiagnosticsParams nextDiagnostics() throws InterruptedException {
+            PublishDiagnosticsParams params = myDiagnostics.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            assertThat(params).as("diagnostics were published").isNotNull();
+            return params;
+        }
+
+        @Override
+        public CompletableFuture<Void> refreshSemanticTokens() {
+            return CompletableFuture.completedFuture(null);
+        }
+
+        @Override
+        public void telemetryEvent(Object object) {
+        }
+
+        @Override
+        public void publishDiagnostics(PublishDiagnosticsParams diagnostics) {
+            myDiagnostics.add(diagnostics);
+        }
+
+        @Override
+        public void showMessage(MessageParams messageParams) {
+        }
+
+        @Override
+        public CompletableFuture<MessageActionItem> showMessageRequest(ShowMessageRequestParams requestParams) {
+            return CompletableFuture.completedFuture(null);
+        }
+
+        @Override
+        public void logMessage(MessageParams message) {
+        }
+    }
+}

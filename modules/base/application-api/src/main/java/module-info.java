@@ -56,6 +56,9 @@ module consulo.application.api {
         consulo.desktop.qt.ide.impl,
         consulo.desktop.qt.ui.impl,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.headless.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl;
 
@@ -102,8 +105,16 @@ module consulo.application.api {
         consulo.file.editor.impl,
         consulo.desktop.awt.os.mac,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.headless.ui.impl,
+        consulo.lsp.ide.impl,
+        consulo.lsp.server.impl,
         consulo.web.ide,
         consulo.web.ui.impl;
+
+    exports consulo.application.internal.query to
+        consulo.application.impl,
+        consulo.language.impl;
 
     exports consulo.application.internal.plugin to
         consulo.application.impl,

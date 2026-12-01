@@ -39,6 +39,15 @@ public interface ExecutionListener extends EventListener {
   default void processNotStarted(String executorId, ExecutionEnvironment env) {
   }
 
+  /**
+   * Called before {@link ProcessHandler#startNotify()}.
+   */
+  default void processStarting(String executorId, ExecutionEnvironment env, ProcessHandler handler) {
+  }
+
+  /**
+   * Called after {@link ProcessHandler#startNotify()}.
+   */
   default void processStarted(String executorId, ExecutionEnvironment env, ProcessHandler handler) {
   }
 

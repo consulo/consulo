@@ -159,6 +159,11 @@ public class HighlightInfoImpl implements HighlightInfo {
         return myType;
     }
 
+    @Override
+    public @Nullable TextAttributesKey getForcedTextAttributesKey() {
+        return myForcedTextAttributesKey;
+    }
+
     public @Nullable String getInspectionToolId() {
         return myInspectionToolId;
     }

@@ -53,8 +53,10 @@ module consulo.web.editor.impl {
     requires jakarta.inject;
 
     exports consulo.web.editor.impl.internal to
+        consulo.lsp.ide.impl,
         consulo.web.ide;
     exports consulo.web.editor.impl.internal.gutter to
+        consulo.lsp.ide.impl,
         consulo.web.ide;
 
     opens consulo.web.editor.impl.internal to

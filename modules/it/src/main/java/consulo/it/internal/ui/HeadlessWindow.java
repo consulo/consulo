@@ -15,6 +15,7 @@
  */
 package consulo.it.internal.ui;
 
+import consulo.headless.ui.impl.HeadlessComponentBase;
 import consulo.it.HeadlessAnswers;
 import consulo.it.internal.HeadlessUIAccess;
 import consulo.ui.Component;
@@ -27,7 +28,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.function.Consumer;
 
 /**
- * Dummy-but-creatable headless {@link Window}.
+ * Dummy-but-creatable headless {@link Window}; its content counts as sitting in this window.
  *
  * @author VISTALL
  */
@@ -52,6 +53,9 @@ public class HeadlessWindow extends HeadlessComponentBase implements Window {
     @Override
     public void setContent(Component content) {
         myContent = content;
+        if (content instanceof HeadlessComponentBase child) {
+            child.setParentComponent(this);
+        }
     }
 
     public @Nullable Component getContent() {

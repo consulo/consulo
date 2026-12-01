@@ -5,6 +5,7 @@
 @SuppressWarnings("module")
 module consulo.language.editor.impl {
     requires consulo.mcp.server.api;
+    requires consulo.lsp.server.api;
     // TODO remove this dependency in future
     requires java.desktop;
     requires forms.rt;
@@ -40,7 +41,7 @@ module consulo.language.editor.impl {
     exports consulo.language.editor.impl.internal.action to consulo.ide.impl;
     exports consulo.language.editor.impl.internal to consulo.ide.impl;
     exports consulo.language.editor.impl.internal.documentation to consulo.desktop.awt.ide.impl, consulo.ide.impl;
-    exports consulo.language.editor.impl.internal.parameterInfo to consulo.desktop.awt.ide.impl, consulo.ide.impl;
+    exports consulo.language.editor.impl.internal.parameterInfo to consulo.desktop.awt.ide.impl, consulo.ide.impl, consulo.lsp.ide.impl;
     exports consulo.language.editor.impl.internal.daemon to
         consulo.desktop.awt.ide.impl,
         consulo.ide.impl,
@@ -86,8 +87,12 @@ module consulo.language.editor.impl {
         consulo.ide.impl,
         consulo.version.control.system.impl,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.headless.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl,
+        consulo.headless.ide.impl,
         consulo.it;
     exports consulo.language.editor.impl.internal.hint to
         consulo.desktop.awt.editor.impl,
@@ -124,4 +129,5 @@ module consulo.language.editor.impl {
         consulo.util.xml.serializer;
     // listener calls via message-bus
     opens consulo.language.editor.impl.internal.rawHighlight to consulo.compiler.impl;
+    opens consulo.language.editor.impl.internal.lsp to com.google.gson;
 }

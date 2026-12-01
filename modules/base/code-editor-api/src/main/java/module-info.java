@@ -61,6 +61,7 @@ module consulo.code.editor.api {
         consulo.file.editor.api,
         consulo.file.editor.impl,
         consulo.ide.impl,
+        consulo.headless.ide.impl,
         consulo.it,
         consulo.language.code.style.ui.api,
         consulo.language.code.style.impl,
@@ -72,6 +73,9 @@ module consulo.code.editor.api {
         consulo.ui.ex.impl,
         consulo.version.control.system.impl,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.headless.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl;
 

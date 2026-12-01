@@ -23,6 +23,9 @@ module consulo.component.store.impl {
         consulo.project.impl,
         consulo.proxy,
         consulo.test.impl,
+        consulo.lsp.ui.impl,
+        consulo.headless.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl,
         consulo.web.editor.impl;

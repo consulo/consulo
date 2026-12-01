@@ -21,6 +21,7 @@ module consulo.logging.api {
         consulo.desktop.awt.ide.impl,
         consulo.desktop.awt.ui.impl,
         consulo.desktop.qt.ide.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.it;
 

@@ -17,7 +17,7 @@ package consulo.it.ui;
 
 import consulo.disposer.Disposer;
 import consulo.it.HeadlessApplicationExtension;
-import consulo.it.internal.ui.HeadlessSpotlight;
+import consulo.headless.ui.impl.HeadlessSpotlight;
 import consulo.localize.LocalizeValue;
 import consulo.ui.CheckBox;
 import consulo.ui.Component;

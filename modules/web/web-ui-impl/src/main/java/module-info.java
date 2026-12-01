@@ -74,24 +74,34 @@ module consulo.web.ui.impl {
     requires tools.jackson.databind;
 
     exports consulo.web.ui.impl.internal to
+        consulo.lsp.ide.impl,
         consulo.web.ide, consulo.web.editor.impl;
     exports consulo.web.ui.impl.internal.action to
+        consulo.lsp.ide.impl,
         consulo.web.ide, consulo.web.editor.impl;
     exports consulo.web.ui.impl.internal.base to
+        consulo.lsp.ide.impl,
         consulo.web.ide, consulo.web.editor.impl;
     exports consulo.web.ui.impl.internal.clipboard to
+        consulo.lsp.ide.impl,
         consulo.web.ide, consulo.web.editor.impl;
     exports consulo.web.ui.impl.internal.htmlView to
+        consulo.lsp.ide.impl,
         consulo.web.ide, consulo.web.editor.impl;
     exports consulo.web.ui.impl.internal.image to
+        consulo.lsp.ide.impl,
         consulo.web.ide, consulo.web.editor.impl;
     exports consulo.web.ui.impl.internal.vaadin to
+        consulo.lsp.ide.impl,
         consulo.web.ide, consulo.web.editor.impl;
     exports consulo.web.ui.impl.internal.vaadin.carousel to
+        consulo.lsp.ide.impl,
         consulo.web.ide, consulo.web.editor.impl;
     exports consulo.web.ui.impl.internal.vaadin.echart to
+        consulo.lsp.ide.impl,
         consulo.web.ide;
     exports consulo.web.ui.impl.internal.vaadin.datagrid to
+        consulo.lsp.ide.impl,
         consulo.web.ide;
 
     provides consulo.ui.internal.UIInternal with consulo.web.ui.impl.internal.WebUIInternalImpl;

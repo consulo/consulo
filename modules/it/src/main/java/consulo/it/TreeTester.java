@@ -15,10 +15,10 @@
  */
 package consulo.it;
 
-import consulo.it.internal.ui.HeadlessCheckableTree;
-import consulo.it.internal.ui.HeadlessTextItemPresentation;
-import consulo.it.internal.ui.HeadlessTree;
-import consulo.it.internal.ui.HeadlessTreeTable;
+import consulo.headless.ui.impl.HeadlessCheckableTree;
+import consulo.headless.ui.impl.HeadlessTextItemPresentation;
+import consulo.headless.ui.impl.HeadlessTree;
+import consulo.headless.ui.impl.HeadlessTreeTable;
 import consulo.localize.LocalizeValue;
 import consulo.ui.CheckBoxTree;
 import consulo.ui.CheckBoxTreeTable;

@@ -247,6 +247,11 @@ public interface HighlightInfo extends Segment {
 
     HighlightInfoType getType();
 
+    /**
+     * @return the key this highlight was explicitly given, which then stands in for the key of its {@link #getType() type}
+     */
+    @Nullable TextAttributesKey getForcedTextAttributesKey();
+
     @Nullable PsiElement getPsiElement();
 
     

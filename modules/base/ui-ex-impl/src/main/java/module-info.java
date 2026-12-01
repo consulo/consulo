@@ -23,13 +23,20 @@ module consulo.ui.ex.impl {
         consulo.desktop.qt.ide.impl,
         consulo.desktop.qt.ui.impl,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.headless.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl;
 
     exports consulo.ui.ex.impl.internal.clipboard to
         consulo.desktop.ide.impl,
+        consulo.headless.ide.impl,
         consulo.it,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.headless.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl;
     exports consulo.ui.ex.impl.internal.util to consulo.ide.impl;
@@ -45,6 +52,9 @@ module consulo.ui.ex.impl {
         consulo.file.editor.impl,
         consulo.ide.impl,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.headless.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl,
         consulo.project.ui.impl,
@@ -69,6 +79,9 @@ module consulo.ui.ex.impl {
         consulo.desktop.qt.ui.impl,
         consulo.ide.impl,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.headless.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.it,
         consulo.web.ui.impl;

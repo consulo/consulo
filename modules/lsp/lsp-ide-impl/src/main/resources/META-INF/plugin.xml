@@ -1,0 +1,4 @@
+<consulo-plugin>
+  <id>consulo.lsp.server</id>
+  <name>Platform: LSP server</name>
+</consulo-plugin>

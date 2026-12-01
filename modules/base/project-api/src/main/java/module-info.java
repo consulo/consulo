@@ -53,6 +53,9 @@ module consulo.project.api {
         consulo.version.control.system.impl,
         consulo.virtual.file.system.impl,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.headless.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl,
         consulo.welcome.screen.impl;

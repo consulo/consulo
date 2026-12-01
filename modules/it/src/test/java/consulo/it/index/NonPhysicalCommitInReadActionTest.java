@@ -25,11 +25,14 @@ import consulo.language.psi.PsiManager;
 import consulo.project.Project;
 import consulo.virtualFileSystem.LocalFileSystem;
 import consulo.virtualFileSystem.VirtualFile;
+import consulo.ui.UIAccess;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -65,5 +68,43 @@ public class NonPhysicalCommitInReadActionTest {
         }));
 
         assertThat(copyText.get(30, TimeUnit.SECONDS)).contains("class Extra");
+    }
+
+    /**
+     * Completion edits a copy on the UI thread and commits it right away, holding no read lock; the edit also asks for a
+     * background commit of the copy, which finishes in a write action. The two must not change the PSI of the copy at once.
+     */
+    @Test
+    public void copyCommittedOnUIThreadRacesNoBackgroundCommit(HeadlessProjects projects) throws Exception {
+        Path directory = Files.createTempDirectory("consulo-it-copy-commit-ui");
+        Path source = directory.resolve("some.sand");
+        Files.writeString(source, "class Item { \"text\" }\n");
+
+        Project project = projects.open(directory);
+        VirtualFile file = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(source);
+        assertThat(file).isNotNull();
+
+        UIAccess uiAccess = project.getUIAccess();
+        List<String> texts = new ArrayList<>();
+        for (int i = 0; i < 30; i++) {
+            int round = i;
+            texts.add(CompletableFuture.supplyAsync(() -> {
+                PsiFile copy = ReadAction.compute(() -> {
+                    PsiFile original = PsiManager.getInstance(project).findFile(file);
+                    assertThat(original).isNotNull();
+                    return (PsiFile) original.copy();
+                });
+                Document document = copy.getViewProvider().getDocument();
+                assertThat(document).isNotNull();
+
+                document.insertString(document.getTextLength(), "class Extra" + round + " {}\n");
+                PsiDocumentManager.getInstance(project).commitDocument(document);
+                return ReadAction.compute(copy::getText);
+            }, uiAccess).get(30, TimeUnit.SECONDS));
+        }
+
+        for (int i = 0; i < texts.size(); i++) {
+            assertThat(texts.get(i)).contains("class Extra" + i);
+        }
     }
 }

@@ -14,6 +14,7 @@ module consulo.external.service.impl {
     requires consulo.configurable.api;
     requires consulo.http.adapter.httpclient4;
     requires consulo.http.api;
+    requires consulo.lsp.server.api;
     requires consulo.virtual.file.status.api;
 
     requires java.prefs;
@@ -75,5 +76,8 @@ module consulo.external.service.impl {
         consulo.util.xml.serializer;
 
     opens consulo.externalService.impl.internal.repository.api to
+        com.google.gson;
+
+    opens consulo.externalService.impl.internal.lsp to
         com.google.gson;
 }

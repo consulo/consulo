@@ -17,6 +17,8 @@ import consulo.language.editor.refactoring.event.RefactoringEventListener;
 import consulo.language.editor.refactoring.event.RefactoringListenerManager;
 import consulo.language.editor.refactoring.internal.RefactoringInternalHelper;
 import consulo.language.editor.refactoring.internal.RefactoringListenerManagerEx;
+import consulo.language.editor.refactoring.internal.RefactoringPreview;
+import consulo.language.editor.refactoring.internal.RefactoringPreviewHandler;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.editor.refactoring.ui.ConflictsDialogDescriptor;
 import consulo.language.editor.refactoring.util.CommonRefactoringUtil;
@@ -363,6 +365,47 @@ public abstract class BaseRefactoringProcessor implements Runnable {
             return;
         }
         UsageViewDescriptor viewDescriptor = createUsageViewDescriptor(usages);
+        RefactoringPreview preview = new RefactoringPreview() {
+            @Override
+            public Project getProject() {
+                return myProject;
+            }
+
+            @Override
+            public LocalizeValue getCommandName() {
+                return BaseRefactoringProcessor.this.getCommandName();
+            }
+
+            @Override
+            public UsageInfo[] getUsages() {
+                return usages;
+            }
+
+            @Override
+            @RequiredUIAccess
+            public void refactor(UsageInfo[] infos) {
+                if (ensureElementsWritable(infos, viewDescriptor)) {
+                    execute(infos);
+                }
+            }
+
+            @Override
+            @RequiredUIAccess
+            public void showUsageView() {
+                showUsageViewPreview(viewDescriptor, usages);
+            }
+        };
+        Boolean shown = myProject.getApplication().getExtensionPoint(RefactoringPreviewHandler.class).computeSafeIfAny(handler -> {
+            handler.preview(preview);
+            return Boolean.TRUE;
+        });
+        if (shown == null) {
+            preview.showUsageView();
+        }
+    }
+
+    @RequiredUIAccess
+    private void showUsageViewPreview(UsageViewDescriptor viewDescriptor, UsageInfo[] usages) {
         PsiElement[] elements = viewDescriptor.getElements();
         PsiElementUsageTarget[] targets = PsiElementUsageTargetFactory.getInstance().create(elements);
         Supplier<UsageSearcher> factory = () -> new UsageInfoSearcherAdapter() {

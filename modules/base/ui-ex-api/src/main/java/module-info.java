@@ -79,6 +79,8 @@ module consulo.ui.ex.api {
         consulo.external.tool.impl,
         consulo.file.editor.impl,
         consulo.ide.impl,
+        consulo.headless.ui.impl,
+        consulo.headless.ide.impl,
         consulo.it,
         consulo.language.editor.api,
         consulo.language.editor.refactoring.impl,
@@ -92,6 +94,8 @@ module consulo.ui.ex.api {
         consulo.version.control.system.distributed.impl,
         consulo.version.control.system.impl,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl;
 
@@ -105,6 +109,9 @@ module consulo.ui.ex.api {
         consulo.ide.impl,
         consulo.ui.ex.impl,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.headless.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl;
 
@@ -116,6 +123,9 @@ module consulo.ui.ex.api {
         consulo.desktop.qt.ide.impl,
         consulo.desktop.qt.ui.impl,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.headless.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.it,
         consulo.web.ui.impl;

@@ -23,6 +23,7 @@
     <module>sandbox/desktop-awt</module>
     <module>sandbox/desktop-qt</module>
     <module>sandbox/web</module>
+    <module>sandbox/lsp</module>
     <module>sandbox/sand-language-plugin</module>
 
     <module>modules/desktop-awt/desktop-awt-hacking</module>
@@ -46,6 +47,15 @@
     <module>modules/web/web-editor-impl</module>
     <module>modules/web/web-flow-ide</module>
 
+    <module>modules/headless/headless-ui-impl</module>
+    <module>modules/headless/headless-ide-impl</module>
+
+    <module>modules/lsp/lsp-bootstrap</module>
+    <module>modules/lsp/lsp-ui-impl</module>
+    <module>modules/lsp/lsp-server-impl</module>
+    <module>modules/lsp/lsp-ide-impl</module>
+    <module>modules/lsp/lsp-test</module>
+
     <module>modules/boot/bootstrap</module>
     <module>modules/boot/container-api</module>
     <module>modules/boot/util-nodep</module>
@@ -59,6 +69,7 @@
     <module>modules/base/ai-acp-api</module>
     <module>modules/base/mcp-api</module>
     <module>modules/base/mcp-server-api</module>
+    <module>modules/base/lsp-server-api</module>
     <module>modules/base/mcp-server-impl</module>
     <module>modules/base/base-localize-library</module>
     <module>modules/base/base-icon-library</module>
@@ -268,6 +279,7 @@
     <module>modules/base/util/util-xml-fast-reader</module>
     <module>modules/base/util/util-socket-connection</module>
     <module>modules/base/util/util-netty</module>
+    <module>modules/base/util/util-json-rpc</module>
 
     <module>modules/base/hacking-java-base</module>
 

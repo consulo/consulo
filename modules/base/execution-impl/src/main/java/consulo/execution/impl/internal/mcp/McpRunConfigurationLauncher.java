@@ -17,15 +17,8 @@ package consulo.execution.impl.internal.mcp;
 
 import consulo.execution.ProgramRunnerUtil;
 import consulo.execution.RunnerAndConfigurationSettings;
-import consulo.execution.event.ExecutionListener;
 import consulo.execution.executor.Executor;
-import consulo.execution.runner.ExecutionEnvironment;
-import consulo.execution.runner.ExecutionEnvironmentBuilder;
-import consulo.execution.ui.RunContentDescriptor;
-import consulo.disposer.Disposable;
-import consulo.disposer.Disposer;
 import consulo.mcp.tool.McpToolCallResult;
-import consulo.process.ExecutionException;
 import consulo.process.ProcessHandler;
 import consulo.process.ProcessOutputTypes;
 import consulo.process.event.ProcessEvent;
@@ -36,6 +29,7 @@ import consulo.util.dataholder.Key;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -50,31 +44,8 @@ final class McpRunConfigurationLauncher {
                                                        Executor executor,
                                                        int timeoutMillis,
                                                        boolean waitForExit) {
-        CompletableFuture<McpRunExecution> started = new CompletableFuture<>();
-        Disposable listenerDisposable = Disposable.newDisposable("McpRunConfigurationLauncher");
-
-        ExecutionEnvironment environment;
-        try {
-            environment = ExecutionEnvironmentBuilder.create(executor, settings).activeTarget().build();
-        }
-        catch (ExecutionException e) {
-            Disposer.dispose(listenerDisposable);
-            return CompletableFuture.completedFuture(McpToolCallResult.error("Cannot start '" + settings.getName() + "': " + e.getMessage()));
-        }
-
-        project.getMessageBus().connect(listenerDisposable).subscribe(ExecutionListener.class, new ExecutionListener() {
-            @Override
-            public void processNotStarted(String executorId, ExecutionEnvironment env) {
-                if (env == environment) {
-                    started.completeExceptionally(new IllegalStateException("The run configuration did not start; see the Run tool window."));
-                }
-            }
-        });
-
-        environment.setCallback(descriptor -> attach(settings.getName(), descriptor, started));
-        ProgramRunnerUtil.executeConfiguration(environment, false, true);
-
-        return started.whenComplete((value, error) -> Disposer.dispose(listenerDisposable))
+        return ProgramRunnerUtil.startProcess(project, settings, executor)
+            .thenApply(processHandler -> attach(settings.getName(), processHandler))
             .thenCompose(execution -> waitForExit
                 ? execution.exitCode().<@Nullable Integer>thenApply(code -> code).completeOnTimeout(null, timeoutMillis, TimeUnit.MILLISECONDS)
                     .thenApply(code -> describe(execution, code))
@@ -82,20 +53,13 @@ final class McpRunConfigurationLauncher {
             .exceptionally(error -> McpToolCallResult.error("Cannot run '" + settings.getName() + "': " + rootMessage(error)));
     }
 
-    private static void attach(String name, @Nullable RunContentDescriptor descriptor, CompletableFuture<McpRunExecution> started) {
-        ProcessHandler processHandler = descriptor == null ? null : descriptor.getProcessHandler();
-        if (processHandler == null) {
-            started.completeExceptionally(new IllegalStateException("The process has failed to start."));
-            return;
-        }
-
+    private static McpRunExecution attach(String name, ProcessHandler processHandler) {
         McpRunOutputCollector collector;
         try {
             collector = new McpRunOutputCollector(name);
         }
         catch (IOException e) {
-            started.completeExceptionally(e);
-            return;
+            throw new UncheckedIOException(e);
         }
 
         CompletableFuture<Integer> exitCode = new CompletableFuture<>();
@@ -113,12 +77,13 @@ final class McpRunConfigurationLauncher {
                 exitCode.complete(event.getExitCode());
             }
         });
+
         if (processHandler.isProcessTerminated()) {
             Integer code = processHandler.getExitCode();
             collector.close();
             exitCode.complete(code == null ? -1 : code);
         }
-        started.complete(new McpRunExecution(collector, exitCode));
+        return new McpRunExecution(collector, exitCode);
     }
 
     private static McpToolCallResult describe(McpRunExecution execution, @Nullable Integer exitCode) {

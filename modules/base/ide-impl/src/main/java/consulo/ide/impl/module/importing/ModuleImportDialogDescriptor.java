@@ -69,15 +69,7 @@ public class ModuleImportDialogDescriptor<C extends ModuleImportContext> extends
     ) {
         super(LocalizeValue.localizeTODO("Import from " + moduleImportProvider.getName()));
 
-        myContext = moduleImportProvider.createContext(project);
-
-        String pathToImport = moduleImportProvider.getPathToBeImported(targetFile);
-        // the target may be a file of a remote platform - the context resolves its paths there
-        myContext.setFileSystem(targetFile.getFileSystem());
-        myContext.setPath(pathToImport);
-        Path fileName = targetFile.getFileSystem().getPath(pathToImport).getFileName();
-        myContext.setName(fileName == null ? pathToImport : fileName.toString());
-        myContext.setFileToImport(targetFile.toString());
+        myContext = moduleImportProvider.createContext(project, targetFile);
 
         List<WizardStep<C>> steps = new ArrayList<>();
         moduleImportProvider.buildSteps(steps::add, myContext);

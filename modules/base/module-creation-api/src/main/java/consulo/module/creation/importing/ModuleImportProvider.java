@@ -47,6 +47,23 @@ public interface ModuleImportProvider<C extends ModuleImportContext> {
     }
 
     /**
+     * A context for importing the given file, filled the way the import starts out before anyone changes it: the
+     * path and the name are those of the directory to be imported.
+     */
+    default C createContext(@Nullable Project project, Path targetFile) {
+        C context = createContext(project);
+
+        String pathToImport = getPathToBeImported(targetFile);
+        // the target may be a file of a remote platform - the context resolves its paths there
+        context.setFileSystem(targetFile.getFileSystem());
+        context.setPath(pathToImport);
+        Path fileName = targetFile.getFileSystem().getPath(pathToImport).getFileName();
+        context.setName(fileName == null ? pathToImport : fileName.toString());
+        context.setFileToImport(targetFile.toString());
+        return context;
+    }
+
+    /**
      * If return false - this provider will be available from 'Import Module' action from project structure
      */
     default boolean isOnlyForNewImport() {

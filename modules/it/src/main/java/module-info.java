@@ -50,6 +50,8 @@ module consulo.it {
     requires consulo.localize.api;
     requires consulo.ui.api;
     requires consulo.ui.impl;
+    requires consulo.headless.ui.impl;
+    requires consulo.headless.ide.impl;
     requires consulo.ui.ex.api;
     requires consulo.ui.ex.impl;
     requires consulo.virtual.file.system.impl;
@@ -70,5 +72,5 @@ module consulo.it {
     provides consulo.logging.attachment.AttachmentFactory with consulo.it.internal.HeadlessAttachmentFactory;
     provides consulo.platform.internal.PlatformInternal with consulo.it.internal.HeadlessPlatformInternal;
     provides consulo.ui.internal.UIInternal with consulo.it.internal.HeadlessUIInternal;
-    provides consulo.ui.ex.awtUnsafe.internal.TargetAWTFacade with consulo.it.internal.HeadlessTargetAWTFacade;
+    provides consulo.ui.ex.awtUnsafe.internal.TargetAWTFacade with consulo.it.internal.HeadlessTestTargetAWTFacade;
 }

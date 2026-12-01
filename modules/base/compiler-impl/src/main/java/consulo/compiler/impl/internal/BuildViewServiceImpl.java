@@ -6,6 +6,7 @@ import consulo.application.internal.ProgressIndicatorEx;
 import consulo.application.progress.ProgressIndicator;
 import consulo.build.ui.*;
 import consulo.build.ui.event.FailureResult;
+import consulo.build.ui.event.FileMessageEvent;
 import consulo.build.ui.event.FinishEvent;
 import consulo.build.ui.event.MessageEvent;
 import consulo.build.ui.impl.internal.event.FileNavigatable;
@@ -33,6 +34,7 @@ import consulo.ui.ex.action.IdeActions;
 import consulo.ui.ex.toolWindow.ToolWindow;
 import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.VirtualFile;
+import consulo.virtualFileSystem.util.VirtualFileUtil;
 import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Path;
@@ -107,6 +109,10 @@ public class BuildViewServiceImpl {
                 counters.inc(category);
 
                 Navigatable navigatable = messageEvent.getNavigatable(project);
+
+                if (category == CompilerMessageCategory.ERROR || category == CompilerMessageCategory.WARNING) {
+                    counters.addProblem(toCompilerMessage(project, category, messageEvent, navigatable));
+                }
                 if (navigatable instanceof OpenFileDescriptor openFileDescriptor) {
                     VirtualFile file = openFileDescriptor.getFile();
 
@@ -132,6 +138,27 @@ public class BuildViewServiceImpl {
 
             toolWindow.activate(null);
         });
+    }
+
+    private static CompilerMessage toCompilerMessage(
+        Project project,
+        CompilerMessageCategory category,
+        MessageEvent event,
+        @Nullable Navigatable navigatable
+    ) {
+        if (event instanceof FileMessageEvent fileEvent) {
+            FilePosition position = fileEvent.getFilePosition();
+            return new CompilerMessageImpl(
+                project,
+                category,
+                event.getMessage(),
+                VirtualFileUtil.pathToUrl(position.getPath().toString()),
+                position.getStartLine() + 1,
+                position.getStartColumn() + 1,
+                navigatable
+            );
+        }
+        return new CompilerMessageImpl(project, category, event.getMessage(), null, -1, -1, navigatable);
     }
 
     private CompilerMessageCategory toCompilerMessageCategory(MessageEvent.Kind kind) {

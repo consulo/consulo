@@ -5,6 +5,7 @@
 @SuppressWarnings("module")
 module consulo.compiler.impl {
     requires consulo.mcp.server.api;
+    requires consulo.lsp.server.api;
     requires transitive consulo.compiler.api;
     requires transitive consulo.compiler.artifact.api;
     requires transitive consulo.project.ui.api;
@@ -28,4 +29,5 @@ module consulo.compiler.impl {
 
     opens consulo.compiler.impl.internal.state to consulo.component.impl;
     opens consulo.compiler.impl.internal.exection to consulo.util.xml.serializer;
+    opens consulo.compiler.impl.internal.lsp to com.google.gson;
 }

@@ -69,6 +69,9 @@ module consulo.version.control.system.api {
         consulo.version.control.system.impl,
         consulo.version.control.system.log.impl,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.headless.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl;
 

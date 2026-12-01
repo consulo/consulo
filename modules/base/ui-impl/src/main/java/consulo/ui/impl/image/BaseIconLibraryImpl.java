@@ -24,6 +24,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
 
 /**
  * @author VISTALL
@@ -99,6 +100,13 @@ public abstract class BaseIconLibraryImpl implements IconLibrary {
 
     protected void registerIcon(String groupId, String imageId, byte[] _1xdata, byte[] _2xdata, boolean isSVG) {
         myRegisteredGroups.computeIfAbsent(groupId, IconGroup::new).registerIcon(imageId, _1xdata, _2xdata, isSVG);
+    }
+
+    /**
+     * Visits every icon registered in this library, with the id of its group and its own id.
+     */
+    public void forEachIcon(BiConsumer<String, String> consumer) {
+        myRegisteredGroups.forEach((groupId, group) -> group.myRegisteredIcons.keySet().forEach(imageId -> consumer.accept(groupId, imageId)));
     }
 
     public void setBaseId(String baseId) {

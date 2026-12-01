@@ -27,8 +27,12 @@ module consulo.project.ui.impl {
         consulo.desktop.awt.editor.impl,
         consulo.desktop.awt.ide.impl,
         consulo.desktop.awt.ui.impl,
+        consulo.headless.ui.impl,
+        consulo.headless.ide.impl,
         consulo.it,
         consulo.web.editor.impl,
+        consulo.lsp.ui.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl;
 
@@ -36,6 +40,7 @@ module consulo.project.ui.impl {
         consulo.ide.impl,
         consulo.desktop.awt.ide.impl,
         consulo.desktop.qt.ide.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide;
 
     exports consulo.project.ui.impl.internal.notification to
@@ -59,6 +64,7 @@ module consulo.project.ui.impl {
         consulo.desktop.qt.ide.impl,
         consulo.file.editor.impl,
         consulo.ide.impl,
+        consulo.lsp.ide.impl,
         consulo.web.ide;
 
     // TODO remove in future

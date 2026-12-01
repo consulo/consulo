@@ -87,7 +87,14 @@ public class CommandLineArgs {
   }
 
   public static CommandLineArgs parse(String[] args) {
-    CommandLineArgs o = new CommandLineArgs();
+    return parse(args, new CommandLineArgs());
+  }
+
+  /**
+   * @param into the arguments to fill: a frontend passes its own subclass, whose options are parsed along with these
+   */
+  public static <A extends CommandLineArgs> A parse(String[] args, A into) {
+    A o = into;
 
     CmdLineParser parser = new CmdLineParser(o);
 
@@ -101,9 +108,9 @@ public class CommandLineArgs {
     return o;
   }
 
-  public static void printUsage() {
+  public static void printUsage(CommandLineArgs prototype) {
     System.out.println("Command line options:");
-    CmdLineParser parser = new CmdLineParser(new CommandLineArgs());
+    CmdLineParser parser = new CmdLineParser(prototype);
     parser.printUsage(System.out);
   }
 

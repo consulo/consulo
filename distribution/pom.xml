@@ -63,6 +63,8 @@
                                 <descriptor>${project.basedir}/src/assembly/desktop-qt-mac-aarch64.xml</descriptor>
 
                                 <descriptor>${project.basedir}/src/assembly/web.xml</descriptor>
+
+                                <descriptor>${project.basedir}/src/assembly/lsp.xml</descriptor>
                             </descriptors>
                         </configuration>
                         <phase>package</phase>
@@ -160,6 +162,13 @@
                                 </pluginRoot>
                                 <pluginRoot>
                                     ${project.build.directory}/consulo-bundle-${project.version}-web/Consulo/platform/buildSNAPSHOT/modules/consulo.web
+                                </pluginRoot>
+                                <!--lsp-->
+                                <pluginRoot>
+                                    ${project.build.directory}/consulo-bundle-${project.version}-lsp/Consulo/platform/buildSNAPSHOT/modules/consulo
+                                </pluginRoot>
+                                <pluginRoot>
+                                    ${project.build.directory}/consulo-bundle-${project.version}-lsp/Consulo/platform/buildSNAPSHOT/modules/consulo.lsp.server
                                 </pluginRoot>
                             </pluginRoots>
                         </configuration>
@@ -538,7 +547,17 @@
         </dependency>
         <dependency>
             <groupId>${project.groupId}</groupId>
+            <artifactId>consulo-util-json-rpc</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>${project.groupId}</groupId>
             <artifactId>consulo-mcp-server-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>consulo-lsp-server-api</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
@@ -744,6 +763,38 @@
         <dependency>
             <groupId>${project.groupId}</groupId>
             <artifactId>consulo-welcome-screen-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <!-- LSP -->
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>consulo-lsp-bootstrap</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>consulo-headless-ui-impl</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>consulo-headless-ide-impl</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>consulo-lsp-ui-impl</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>consulo-lsp-server-impl</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>consulo-lsp-ide-impl</artifactId>
             <version>${project.version}</version>
         </dependency>
 

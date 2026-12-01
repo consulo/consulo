@@ -76,15 +76,16 @@ public class ImportProjectOpenProcessor extends ProjectOpenProcessor {
     public <I> Coroutine<I, VirtualFile> prepareSteps(UIAccess uiAccess,
                                                       ProjectOpenContext openContext,
                                                       Coroutine<I, VirtualFile> in) {
+        boolean interactive = !Boolean.TRUE.equals(openContext.getUserData(ProjectOpenContext.NON_INTERACTIVE));
         return in
             // Build import request (available providers + expected project path)
             .then(CodeExecution.<VirtualFile, ImportRequest>apply(o -> createRequest(o.toNioPath())))
             // Ask "open existing or reimport?" when an existing project is present
-            .then(askOpenOrReimport(uiAccess))
+            .then(askOpenOrReimport(uiAccess, interactive))
             // Reimport -> run import wizard; open existing -> reuse resolved directory
             .then(Condition.doIfElse(
                 ImportRequest::needsImport,
-                runImport(uiAccess),
+                runImport(uiAccess, interactive),
                 CodeExecution.<ImportRequest, VirtualFile>apply(request -> request.openExistingDir)))
             // Cancel check (null means user cancelled)
             .then(CodeExecution.<VirtualFile, VirtualFile>apply((virtualFile, continuation) -> {
@@ -108,10 +109,15 @@ public class ImportProjectOpenProcessor extends ProjectOpenProcessor {
         return new ImportRequest(fileOrDir, providers, expectedProjectPath);
     }
 
-    private CoroutineStep<ImportRequest, ImportRequest> askOpenOrReimport(UIAccess uiAccess) {
+    private CoroutineStep<ImportRequest, ImportRequest> askOpenOrReimport(UIAccess uiAccess, boolean interactive) {
         return CompletableFutureStep.await(request -> {
-
             if (!DefaultProjectOpenProcessor.getInstance().canOpenProject(Path.of(request.expectedProjectPath))) {
+                return CompletableFuture.completedFuture(request);
+            }
+
+            if (!interactive) {
+                // what is there already is kept - a reimport throws away what was set up in it
+                request.openExistingDir = LocalFileSystem.getInstance().refreshAndFindFileByPath(request.expectedProjectPath);
                 return CompletableFuture.completedFuture(request);
             }
 
@@ -159,13 +165,15 @@ public class ImportProjectOpenProcessor extends ProjectOpenProcessor {
         return alert;
     }
 
-    private CoroutineStep<ImportRequest, VirtualFile> runImport(UIAccess uiAccess) {
-        return CallSubroutine.<ImportRequest, VirtualFile>call(continuation -> importCoroutine(uiAccess));
+    private CoroutineStep<ImportRequest, VirtualFile> runImport(UIAccess uiAccess, boolean interactive) {
+        return CallSubroutine.<ImportRequest, VirtualFile>call(continuation -> importCoroutine(uiAccess, interactive));
     }
 
-    private Coroutine<ImportRequest, VirtualFile> importCoroutine(UIAccess uiAccess) {
+    private Coroutine<ImportRequest, VirtualFile> importCoroutine(UIAccess uiAccess, boolean interactive) {
         return Coroutine.<ImportRequest, ImportTarget>first(
-                CompletableFutureStep.await(request -> showImportChooser(request, uiAccess)))
+                CompletableFutureStep.await(request -> interactive
+                    ? showImportChooser(request, uiAccess)
+                    : CompletableFuture.completedFuture(defaultTarget(request))))
             // Stash the chosen target for the import subroutine
             .then(CodeExecution.<ImportTarget, ImportTarget>apply((target, continuation) -> {
                 if (target != null) {
@@ -178,6 +186,15 @@ public class ImportProjectOpenProcessor extends ProjectOpenProcessor {
                 target -> target != null,
                 importProjectStep(uiAccess),
                 CodeExecution.<ImportTarget, VirtualFile>apply(target -> null)));
+    }
+
+    /**
+     * The import nobody chose: the first provider which can import the file, with the settings it starts out with.
+     */
+    @SuppressWarnings("unchecked")
+    private static ImportTarget defaultTarget(ImportRequest request) {
+        ModuleImportProvider<ModuleImportContext> provider = request.providers.get(0);
+        return new ImportTarget(provider.createContext(null, request.file), provider);
     }
 
     private CompletableFuture<ImportTarget> showImportChooser(ImportRequest request, UIAccess uiAccess) {
