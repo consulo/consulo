@@ -31,8 +31,6 @@ import consulo.util.concurrent.coroutine.Coroutine;
 import consulo.util.concurrent.coroutine.step.CodeExecution;
 import consulo.virtualFileSystem.util.VirtualFileUtil;
 
-import java.io.File;
-import java.lang.classfile.instruction.DiscontinuedInstruction;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.function.Consumer;
