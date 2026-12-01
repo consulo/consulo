@@ -261,7 +261,7 @@ public class XDebuggerEvaluationDialog extends DialogWrapper {
         myMode = mode;
 
         if (mode == EvaluationMode.EXPRESSION) {
-            text = new XExpressionImpl(StringUtil.convertLineSeparators(text.getExpression(), " "), text.getLanguage(), text.getCustomInfo());
+            text = new XExpressionImpl(StringUtil.convertLineSeparators(text.getExpression(), " "), text.getLanguageId(), text.getCustomInfo());
         }
 
         myInputComponent = createInputComponent(mode, text);

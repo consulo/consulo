@@ -54,7 +54,7 @@ public class XDebuggerHistoryManagerImpl implements XDebuggerHistoryManager {
             list.removeLast();
         }
 
-        XExpression trimmedExpression = new XExpressionImpl(expression.getExpression().trim(), expression.getLanguage(), expression.getCustomInfo());
+        XExpression trimmedExpression = new XExpressionImpl(expression.getExpression().trim(), expression.getLanguageId(), expression.getCustomInfo());
         list.remove(trimmedExpression);
         list.addFirst(trimmedExpression);
         return true;

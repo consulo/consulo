@@ -23,6 +23,7 @@ import consulo.execution.debug.evaluation.EvaluationMode;
 import consulo.execution.debug.evaluation.XDebuggerEditorsProvider;
 import consulo.execution.debug.ui.XDebuggerExpressionEditor;
 import consulo.language.Language;
+import consulo.language.LanguageRegistry;
 import consulo.language.editor.LangDataKeys;
 import consulo.language.editor.ui.EditorBox;
 import consulo.language.editor.ui.EditorBoxBuilder;
@@ -72,8 +73,13 @@ public class XDebuggerExpressionEditorImpl extends XDebuggerEditorBase implement
         }
         myEditorBox = builder.build();
 
+        LanguageRegistry languageRegistry = LanguageRegistry.getInstance();
         myEditorBox.putUserData(UiDataProvider.KEY, sink -> {
-            sink.set(LangDataKeys.CONTEXT_LANGUAGES, new Language[]{myExpression.getLanguage()});
+            String languageId = myExpression.getLanguageId();
+            Language language = languageId == null ? null : languageRegistry.findLanguage(languageId);
+            if (language != null) {
+                sink.set(LangDataKeys.CONTEXT_LANGUAGES, new Language[]{language});
+            }
             sink.lazy(PsiFile.KEY, () -> PsiDocumentManager.getInstance(getProject()).getPsiFile(myEditorBox.getDocument()));
         });
 
@@ -114,7 +120,7 @@ public class XDebuggerExpressionEditorImpl extends XDebuggerEditorBase implement
 
     @Override
     public XExpression getExpression() {
-        return getEditorsProvider().createExpression(getProject(), myEditorBox.getDocument(), myExpression.getLanguage(), myExpression.getMode());
+        return getEditorsProvider().createExpression(getProject(), myEditorBox.getDocument(), myExpression.getLanguageId(), myExpression.getMode());
     }
 
     @Override

@@ -35,6 +35,7 @@ import consulo.execution.debug.evaluation.XDebuggerEditorsProvider;
 import consulo.execution.debug.evaluation.XDebuggerEditorsProviderBase;
 import consulo.execution.debug.internal.breakpoint.XExpressionImpl;
 import consulo.language.Language;
+import consulo.language.LanguageRegistry;
 import consulo.language.psi.PsiElement;
 import consulo.language.util.LanguageUtil;
 import consulo.localize.LocalizeValue;
@@ -105,7 +106,7 @@ public abstract class XDebuggerEditorBase {
                 @Override
                 public void actionPerformed(AnActionEvent e) {
                     XExpression currentExpression = getExpression();
-                    setExpression(new XExpressionImpl(currentExpression.getExpression(), language, currentExpression.getCustomInfo()));
+                    setExpression(new XExpressionImpl(currentExpression.getExpression(), language.getID(), currentExpression.getCustomInfo()));
                     requestFocusInEditor();
                 }
             });
@@ -139,10 +140,10 @@ public abstract class XDebuggerEditorBase {
             if (expression == null) {
                 return null;
             }
-            return expression.getLanguage();
-        }, this::getSupportedLanguages, language -> {
+            return expression.getLanguageId();
+        }, this::getSupportedLanguages, languageId -> {
             XExpression currentExpression = getExpression();
-            setExpression(new XExpressionImpl(currentExpression.getExpression(), language, currentExpression.getCustomInfo()));
+            setExpression(new XExpressionImpl(currentExpression.getExpression(), languageId, currentExpression.getCustomInfo()));
             requestFocusInEditor();
         });
     }
@@ -195,7 +196,7 @@ public abstract class XDebuggerEditorBase {
             mySourcePosition = sourcePosition;
             XExpression expression = getExpression();
             // for empty expression we reset the language from the source position
-            if (XDebuggerUtil.getInstance().isEmptyExpression(expression) && expression.getLanguage() != null) {
+            if (XDebuggerUtil.getInstance().isEmptyExpression(expression) && expression.getLanguageId() != null) {
                 expression = XExpressionImpl.changeLanguage(expression, null);
             }
             setExpression(expression);
@@ -222,18 +223,20 @@ public abstract class XDebuggerEditorBase {
         if (text == null) {
             text = getMode() == EvaluationMode.EXPRESSION ? XExpression.EMPTY_EXPRESSION : XExpression.EMPTY_CODE_FRAGMENT;
         }
-        Language language = text.getLanguage();
-        if (language == null) {
+        String languageId = text.getLanguageId();
+        if (languageId == null) {
             if (myContext != null) {
-                language = myContext.getLanguage();
+                languageId = myContext.getLanguage().getID();
             }
-            if (language == null && mySourcePosition != null) {
-                language = LanguageUtil.getFileLanguage(mySourcePosition.getFile());
+            if (languageId == null && mySourcePosition != null) {
+                Language fileLanguage = LanguageUtil.getFileLanguage(mySourcePosition.getFile());
+                languageId = fileLanguage == null ? null : fileLanguage.getID();
             }
-            if (language == null) {
-                language = LanguageUtil.getFileTypeLanguage(getEditorsProvider().getFileType());
+            if (languageId == null) {
+                Language fileTypeLanguage = LanguageUtil.getFileTypeLanguage(getEditorsProvider().getFileType());
+                languageId = fileTypeLanguage == null ? null : fileTypeLanguage.getID();
             }
-            text = new XExpressionImpl(text.getExpression(), language, text.getCustomInfo(), text.getMode());
+            text = new XExpressionImpl(text.getExpression(), languageId, text.getCustomInfo(), text.getMode());
         }
 
         doSetText(text);
@@ -277,10 +280,11 @@ public abstract class XDebuggerEditorBase {
             }
         }
     }
-
     
     protected FileType getFileType(XExpression expression) {
-        FileType fileType = LanguageUtil.getLanguageFileType(expression.getLanguage());
+        String languageId = expression.getLanguageId();
+        Language language = languageId == null ? null : LanguageRegistry.getInstance().findLanguage(languageId);
+        FileType fileType = LanguageUtil.getLanguageFileType(language);
         if (fileType != null) {
             return fileType;
         }
@@ -330,6 +334,7 @@ public abstract class XDebuggerEditorBase {
         }
     }
 
+    @RequiredUIAccess
     public void expand() {
         if (myExpandedPopup != null || !getComponent().isEnabled()) {
             return;
@@ -428,6 +433,7 @@ public abstract class XDebuggerEditorBase {
         }
     }
 
+    @RequiredUIAccess
     public void goForward() {
         List<XExpression> expressions = getRecentExpressions();
         if (myHistoryIndex > 0) {

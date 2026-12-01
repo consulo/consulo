@@ -528,10 +528,9 @@ public class XDebuggerUtilImpl extends XDebuggerUtil {
             ? FileEditorManager.getInstance((Project) descriptor.getProject()).openTextEditor(descriptor, false) : null;
     }
 
-    
     @Override
-    public XExpression createExpression(String text, Language language, String custom, EvaluationMode mode) {
-        return new XExpressionImpl(text, language, custom, mode);
+    public XExpression createExpression(String text, String languageId, String custom, EvaluationMode mode) {
+        return new XExpressionImpl(text, languageId, custom, mode);
     }
 
     public static Image getVerifiedIcon(XBreakpoint breakpoint) {

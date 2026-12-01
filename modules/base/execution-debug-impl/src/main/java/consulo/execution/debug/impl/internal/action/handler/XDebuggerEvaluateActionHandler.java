@@ -35,6 +35,7 @@ import consulo.language.psi.PsiFile;
 import consulo.language.util.LanguageUtil;
 import consulo.project.Project;
 import consulo.project.ui.util.AppUIUtil;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
@@ -89,13 +90,14 @@ public class XDebuggerEvaluateActionHandler extends XDebuggerActionHandler {
         showDialog(session, file, editorsProvider, stackFrame, evaluator, expression);
     }
 
+    @RequiredUIAccess
     private static void showDialog(XDebugSession session,
                                    VirtualFile file,
                                    XDebuggerEditorsProvider editorsProvider,
                                    XStackFrame stackFrame,
                                    XDebuggerEvaluator evaluator,
                                    XExpression expression) {
-        if (expression.getLanguage() == null) {
+        if (expression.getLanguageId() == null) {
             Language language = null;
             if (stackFrame != null) {
                 XSourcePosition position = stackFrame.getSourcePosition();
@@ -106,9 +108,9 @@ public class XDebuggerEvaluateActionHandler extends XDebuggerActionHandler {
             if (language == null && file != null) {
                 language = LanguageUtil.getFileTypeLanguage(file.getFileType());
             }
-            expression = new XExpressionImpl(expression.getExpression(), language, expression.getCustomInfo(), expression.getMode());
+            expression = new XExpressionImpl(expression.getExpression(), language == null ? null : language.getID(), expression.getCustomInfo(), expression.getMode());
         }
-        new XDebuggerEvaluationDialog(session, editorsProvider, evaluator, expression, stackFrame == null ? null : stackFrame.getSourcePosition()).show();
+        new XDebuggerEvaluationDialog(session, editorsProvider, evaluator, expression, stackFrame == null ? null : stackFrame.getSourcePosition()).showAsync();
     }
 
     public static @Nullable String getExpressionText(@Nullable XDebuggerEvaluator evaluator, @Nullable Project project, Editor editor) {

@@ -16,7 +16,6 @@
 package consulo.execution.debug.breakpoint;
 
 import consulo.execution.debug.internal.breakpoint.XExpressionImpl;
-import consulo.language.Language;
 import consulo.util.xml.serializer.annotation.Attribute;
 import consulo.util.xml.serializer.annotation.Text;
 
@@ -31,7 +30,7 @@ public class XExpressionState {
   public String myExpression;
 
   @Attribute("language")
-  public String myLanguage;
+  public String myLanguageId;
 
   @Attribute("custom")
   public String myCustomInfo;
@@ -42,15 +41,15 @@ public class XExpressionState {
   public XExpressionState() {
   }
 
-  public XExpressionState(boolean disabled, String expression, String language, String customInfo) {
+  public XExpressionState(boolean disabled, String expression, String languageId, String customInfo) {
     myDisabled = disabled;
     myExpression = expression;
-    myLanguage = language;
+    myLanguageId = languageId;
     myCustomInfo = customInfo;
   }
 
   public XExpressionState(boolean disabled, XExpression expression) {
-    this(disabled, expression.getExpression(), expression.getLanguage() != null ? expression.getLanguage().getID() : null, expression.getCustomInfo());
+    this(disabled, expression.getExpression(), expression.getLanguageId(), expression.getCustomInfo());
   }
 
   public XExpressionState(XExpression expression) {
@@ -66,6 +65,6 @@ public class XExpressionState {
 
   public XExpression toXExpression() {
     checkConverted();
-    return new XExpressionImpl(myExpression, Language.findLanguageByID(myLanguage), myCustomInfo);
+    return new XExpressionImpl(myExpression, myLanguageId, myCustomInfo);
   }
 }

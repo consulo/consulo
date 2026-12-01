@@ -39,12 +39,12 @@ public interface XExpression {
   }
 
   public static XExpression changeMode(XExpression expression, EvaluationMode mode) {
-    return new XExpressionImpl(expression.getExpression(), expression.getLanguage(), expression.getCustomInfo(), mode);
+    return new XExpressionImpl(expression.getExpression(), expression.getLanguageId(), expression.getCustomInfo(), mode);
   }
 
   String getExpression();
 
-  @Nullable Language getLanguage();
+  @Nullable String getLanguageId();
 
   @Nullable String getCustomInfo();
 

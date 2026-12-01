@@ -23,6 +23,7 @@ import consulo.execution.debug.breakpoint.XExpression;
 import consulo.execution.debug.evaluation.EvaluationMode;
 import consulo.execution.debug.evaluation.XDebuggerEditorsProvider;
 import consulo.language.Language;
+import consulo.language.LanguageRegistry;
 import consulo.language.editor.LangDataKeys;
 import consulo.language.editor.ui.EditorBoxBuilderFactory;
 import consulo.language.editor.ui.EditorComboBox;
@@ -66,8 +67,13 @@ public class UnifiedXDebuggerExpressionComboBox extends XDebuggerEditorBase {
             .buildComboBox();
         myComboBox.setMinWidth(MINIMUM_WIDTH);
 
+        LanguageRegistry languageRegistry = LanguageRegistry.getInstance();
         myComboBox.putUserData(UiDataProvider.KEY, sink -> {
-            sink.set(LangDataKeys.CONTEXT_LANGUAGES, new Language[]{myExpression.getLanguage()});
+            String languageId = myExpression.getLanguageId();
+            Language language = languageId == null ? null : languageRegistry.findLanguage(languageId);
+            if (language != null) {
+                sink.set(LangDataKeys.CONTEXT_LANGUAGES, new Language[]{language});
+            }
             sink.lazy(PsiFile.KEY, () -> PsiDocumentManager.getInstance(getProject()).getPsiFile(myComboBox.getDocument()));
         });
 
@@ -142,7 +148,7 @@ public class UnifiedXDebuggerExpressionComboBox extends XDebuggerEditorBase {
 
     @Override
     public XExpression getExpression() {
-        return getEditorsProvider().createExpression(getProject(), myComboBox.getDocument(), myExpression.getLanguage(), myExpression.getMode());
+        return getEditorsProvider().createExpression(getProject(), myComboBox.getDocument(), myExpression.getLanguageId(), myExpression.getMode());
     }
 
     @Override

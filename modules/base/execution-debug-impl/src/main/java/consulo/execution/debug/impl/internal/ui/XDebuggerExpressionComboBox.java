@@ -23,6 +23,8 @@ import consulo.execution.debug.breakpoint.XExpression;
 import consulo.execution.debug.evaluation.EvaluationMode;
 import consulo.execution.debug.evaluation.XDebuggerEditorsProvider;
 import consulo.execution.debug.impl.internal.XDebuggerHistoryManagerImpl;
+import consulo.language.Language;
+import consulo.language.LanguageRegistry;
 import consulo.language.editor.ui.awt.AWTLanguageEditorUtil;
 import consulo.language.editor.ui.awt.EditorComboBoxEditor;
 import consulo.language.editor.ui.awt.EditorComboBoxRenderer;
@@ -212,9 +214,10 @@ public class XDebuggerExpressionComboBox extends XDebuggerEditorBase {
 
         @Override
         public XExpression getItem() {
-            Object document = myDelegate.getItem();
-            if (document instanceof Document) { // sometimes null on Mac
-                return getEditorsProvider().createExpression(getProject(), (Document) document, myExpression.getLanguage(), myExpression.getMode());
+            Object documentObj = myDelegate.getItem();
+            if (documentObj instanceof Document document) {
+                String languageId = myExpression.getLanguageId();
+                return getEditorsProvider().createExpression(getProject(), document, languageId, myExpression.getMode());
             }
             return null;
         }

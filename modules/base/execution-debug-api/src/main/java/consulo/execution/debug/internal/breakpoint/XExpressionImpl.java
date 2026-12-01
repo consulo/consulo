@@ -27,17 +27,17 @@ import java.util.Objects;
  */
 public class XExpressionImpl implements XExpression {
     private final String myExpression;
-    private final Language myLanguage;
+    private final String myLanguageId;
     private final String myCustomInfo;
     private final EvaluationMode myMode;
 
-    public XExpressionImpl(String expression, Language language, String customInfo) {
-        this(expression, language, customInfo, EvaluationMode.EXPRESSION);
+    public XExpressionImpl(String expression, String languageId, String customInfo) {
+        this(expression, languageId, customInfo, EvaluationMode.EXPRESSION);
     }
 
-    public XExpressionImpl(String expression, Language language, String customInfo, EvaluationMode mode) {
+    public XExpressionImpl(String expression, String languageId, String customInfo, EvaluationMode mode) {
         myExpression = expression;
-        myLanguage = language;
+        myLanguageId = languageId;
         myCustomInfo = customInfo;
         myMode = mode;
     }
@@ -48,8 +48,8 @@ public class XExpressionImpl implements XExpression {
     }
 
     @Override
-    public Language getLanguage() {
-        return myLanguage;
+    public String getLanguageId() {
+        return myLanguageId;
     }
 
     @Override
@@ -63,11 +63,16 @@ public class XExpressionImpl implements XExpression {
     }
 
     public static XExpressionImpl changeLanguage(XExpression expression, @Nullable Language language) {
-        return new XExpressionImpl(expression.getExpression(), language, expression.getCustomInfo(), expression.getMode());
+        return new XExpressionImpl(
+            expression.getExpression(),
+            language == null ? null : language.getID(),
+            expression.getCustomInfo(),
+            expression.getMode()
+        );
     }
 
     public static XExpressionImpl changeText(XExpression expression, String newExpression) {
-        return new XExpressionImpl(newExpression, expression.getLanguage(), expression.getCustomInfo(), expression.getMode());
+        return new XExpressionImpl(newExpression, expression.getLanguageId(), expression.getCustomInfo(), expression.getMode());
     }
 
     @Override
@@ -88,14 +93,14 @@ public class XExpressionImpl implements XExpression {
 
         return Objects.equals(myCustomInfo, that.myCustomInfo)
             && myExpression.equals(that.myExpression)
-            && Objects.equals(myLanguage, that.myLanguage)
+            && Objects.equals(myLanguageId, that.myLanguageId)
             && myMode == that.myMode;
     }
 
     @Override
     public int hashCode() {
         int result = myExpression.hashCode();
-        result = 31 * result + Objects.hashCode(myLanguage);
+        result = 31 * result + Objects.hashCode(myLanguageId);
         result = 31 * result + Objects.hashCode(myCustomInfo);
         result = 31 * result + Objects.hashCode(myMode);
         return result;

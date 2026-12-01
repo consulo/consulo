@@ -33,14 +33,12 @@ public abstract class XDebuggerEditorsProvider {
     
     public abstract FileType getFileType();
 
-    
     @RequiredReadAction
     public abstract Document createDocument(Project project,
                                             String text,
                                             @Nullable XSourcePosition sourcePosition,
                                             EvaluationMode mode);
 
-    
     @RequiredReadAction
     public Document createDocument(Project project,
                                    XExpression expression,
@@ -49,7 +47,6 @@ public abstract class XDebuggerEditorsProvider {
         return createDocument(project, expression.getExpression(), sourcePosition, mode);
     }
 
-    
     public Collection<Language> getSupportedLanguages(Project project, @Nullable XSourcePosition sourcePosition) {
         FileType type = getFileType();
         if (type instanceof LanguageFileType) {
@@ -58,12 +55,10 @@ public abstract class XDebuggerEditorsProvider {
         return Collections.emptyList();
     }
 
-    
-    public XExpression createExpression(Project project, Document document, @Nullable Language language, EvaluationMode mode) {
-        return XDebuggerUtil.getInstance().createExpression(document.getText(), language, null, mode);
+    public XExpression createExpression(Project project, Document document, @Nullable String languageId, EvaluationMode mode) {
+        return XDebuggerUtil.getInstance().createExpression(document.getText(), languageId, null, mode);
     }
 
-    
     public InlineDebuggerHelper getInlineDebuggerHelper() {
         return InlineDebuggerHelper.DEFAULT;
     }

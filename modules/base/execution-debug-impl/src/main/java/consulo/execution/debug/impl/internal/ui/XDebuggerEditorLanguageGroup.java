@@ -19,6 +19,7 @@ import consulo.application.ReadAction;
 import consulo.application.dumb.DumbAware;
 import consulo.execution.debug.localize.XDebuggerLocalize;
 import consulo.language.Language;
+import consulo.language.LanguageRegistry;
 import consulo.language.file.LanguageFileType;
 import consulo.localize.LocalizeValue;
 import consulo.platform.base.icon.PlatformIconGroup;
@@ -38,16 +39,16 @@ import java.util.function.Supplier;
  * @since 2025-01-04
  */
 public class XDebuggerEditorLanguageGroup extends ActionGroup implements DumbAware, AnActionWithSyncUpdate {
-    private final Supplier<Language> myLanguageGetter;
+    private final Supplier<String> myLanguageIdGetter;
     private final Supplier<Collection<Language>> myLanguagesGetter;
-    private final Consumer<Language> myLanguageConsumer;
+    private final Consumer<String> myLanguageIdConsumer;
 
-    public XDebuggerEditorLanguageGroup(Supplier<Language> languageGetter,
+    public XDebuggerEditorLanguageGroup(Supplier<String> languageIdGetter,
                                         Supplier<Collection<Language>> languagesGetter,
-                                        Consumer<Language> languageConsumer) {
-        myLanguageGetter = languageGetter;
+                                        @RequiredUIAccess Consumer<String> languageIdConsumer) {
+        myLanguageIdGetter = languageIdGetter;
         myLanguagesGetter = languagesGetter;
-        myLanguageConsumer = languageConsumer;
+        myLanguageIdConsumer = languageIdConsumer;
     }
 
     @Override
@@ -55,7 +56,6 @@ public class XDebuggerEditorLanguageGroup extends ActionGroup implements DumbAwa
         return true;
     }
 
-    
     @Override
     public AnAction[] getChildren(@Nullable AnActionEvent e) {
         Collection<Language> languages = ReadAction.compute(myLanguagesGetter::get);
@@ -70,7 +70,7 @@ public class XDebuggerEditorLanguageGroup extends ActionGroup implements DumbAwa
                 @Override
                 @RequiredUIAccess
                 public void actionPerformed(AnActionEvent e) {
-                    myLanguageConsumer.accept(language);
+                    myLanguageIdConsumer.accept(language.getID());
                 }
             });
         }
@@ -84,7 +84,8 @@ public class XDebuggerEditorLanguageGroup extends ActionGroup implements DumbAwa
 
         presentation.setText(XDebuggerLocalize.xdebuggerEvaluateLanguageHint());
 
-        Language language = myLanguageGetter.get();
+        String languageId = myLanguageIdGetter.get();
+        Language language = languageId == null ? null : LanguageRegistry.getInstance().findLanguage(languageId);
         LanguageFileType associatedFileType = language == null ? null : language.getAssociatedFileType();
         if (associatedFileType == null) {
             presentation.setIcon(PlatformIconGroup.filetypesText());

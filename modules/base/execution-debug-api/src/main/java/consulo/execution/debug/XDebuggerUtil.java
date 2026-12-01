@@ -153,8 +153,7 @@ public abstract class XDebuggerUtil {
         return findContextElement(virtualFile, offset, project);
     }
 
-    
-    public abstract XExpression createExpression(String text, Language language, String custom, EvaluationMode mode);
+    public abstract XExpression createExpression(String text, String languageId, String custom, EvaluationMode mode);
 
     public boolean isEmptyExpression(@Nullable XExpression expression) {
         return expression == null || StringUtil.isEmptyOrSpaces(expression.getExpression());
