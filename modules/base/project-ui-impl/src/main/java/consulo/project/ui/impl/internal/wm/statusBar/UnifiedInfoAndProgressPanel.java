@@ -16,37 +16,19 @@ import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.localize.LocalizeValue;
 import consulo.platform.base.icon.PlatformIconGroup;
-import consulo.ui.Component;
-import consulo.ui.Label;
-import consulo.ui.LabelStyle;
-import consulo.ui.ProgressBar;
-import consulo.ui.ProgressBarStyle;
-import consulo.ui.UIAccess;
+import consulo.ui.*;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.event.details.InputDetails;
-import consulo.ui.ex.action.ActionGroup;
-import consulo.ui.ex.action.ActionManager;
-import consulo.ui.ex.action.ActionPlaces;
-import consulo.ui.ex.action.ActionPopupMenu;
-import consulo.ui.ex.action.AnAction;
-import consulo.ui.ex.action.AnActionEvent;
-import consulo.ui.ex.action.LegacyDumbAwareAction;
-import consulo.ui.layout.DockLayout;
-import consulo.ui.layout.HorizontalLayout;
-import consulo.ui.layout.HorizontalLayoutStyle;
-import consulo.ui.layout.LayoutStyle;
-import consulo.ui.layout.WrappedLayout;
+import consulo.ui.ex.action.*;
+import consulo.ui.layout.*;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.MultiValuesMap;
+import consulo.util.lang.EmptyRunnable;
 import consulo.util.lang.Pair;
 import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
@@ -72,7 +54,7 @@ public class UnifiedInfoAndProgressPanel implements Disposable {
 
     private final List<ProgressIndicatorEx> myOriginals = new ArrayList<>();
     private final List<TaskInfo> myInfos = new ArrayList<>();
-    private final Map<InlineProgressIndicator, ProgressIndicatorEx> myInline2Original = new HashMap<>();
+    private final SequencedMap<InlineProgressIndicator, ProgressIndicatorEx> myInline2Original = new LinkedHashMap<>();
     private final MultiValuesMap<ProgressIndicatorEx, MyInlineProgressIndicator> myOriginal2Inlines =
         new MultiValuesMap<>();
 
@@ -275,12 +257,9 @@ public class UnifiedInfoAndProgressPanel implements Disposable {
         }
 
         myShouldCloseBalloonOnProcessFinish = !myOriginals.isEmpty();
-        if (myShouldCloseBalloonOnProcessFinish) {
-            buildInProcessCount();
-            myMultiProcessLabel.setText(getMultiProgressText(true));
-        }
 
         Component content = mySlotContent;
+
         myBalloon.show(content != null ? content : myProgressSlot, explicit, focus);
     }
 
@@ -294,13 +273,9 @@ public class UnifiedInfoAndProgressPanel implements Disposable {
     }
 
     private LocalizeValue getMultiProgressText() {
-        return getMultiProgressText(myBalloon.isShowing());
-    }
-
-    private LocalizeValue getMultiProgressText(boolean balloonShowing) {
         ProgressIndicatorEx latest = ContainerUtil.getLastItem(myOriginals);
         String latestText = latest == null ? null : latest.getText().getNullIfEmpty();
-        if (StringUtil.isEmptyOrSpaces(latestText) || balloonShowing) {
+        if (StringUtil.isEmptyOrSpaces(latestText)) {
             return LocalizeValue.localizeTODO(
                 myOriginals.size() + pluralizeProcess(myOriginals.size()) + " running…"
             );
