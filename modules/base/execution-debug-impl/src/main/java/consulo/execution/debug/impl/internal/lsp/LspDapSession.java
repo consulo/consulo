@@ -28,6 +28,12 @@ import consulo.execution.debug.XBreakpointManager;
 import consulo.execution.debug.XDebugProcess;
 import consulo.execution.debug.XDebugSession;
 import consulo.execution.debug.XDebuggerManager;
+import consulo.execution.debug.XDebuggerUtil;
+import consulo.execution.debug.breakpoint.XExpression;
+import consulo.execution.debug.evaluation.EvaluationMode;
+import consulo.execution.debug.evaluation.XDebuggerEvaluator;
+import consulo.execution.debug.frame.XValueModifier;
+import consulo.language.file.LanguageFileType;
 import consulo.execution.debug.XSourcePosition;
 import consulo.execution.debug.breakpoint.XBreakpoint;
 import consulo.execution.debug.breakpoint.XBreakpointProperties;
@@ -104,6 +110,7 @@ public final class LspDapSession {
     private final Map<Integer, XExecutionStack> myThreads = new ConcurrentHashMap<>();
     private final Map<Integer, XStackFrame> myFrames = new ConcurrentHashMap<>();
     private final Map<Integer, XValueContainer> myContainers = new ConcurrentHashMap<>();
+    private final Map<Integer, Map<String, XValue>> myChildren = new ConcurrentHashMap<>();
     private final AtomicBoolean myTerminated = new AtomicBoolean();
     private final AtomicBoolean myAttached = new AtomicBoolean();
     private final Set<String> myBreakpointFiles = ConcurrentHashMap.newKeySet();
@@ -124,7 +131,13 @@ public final class LspDapSession {
         JsonObject args = arguments == null ? new JsonObject() : arguments;
         try {
             return switch (command) {
-                case "initialize" -> done(Map.of("supportsConfigurationDoneRequest", true, "supportsTerminateRequest", true));
+                case "initialize" -> done(Map.of(
+                    "supportsConfigurationDoneRequest", true,
+                    "supportsTerminateRequest", true,
+                    "supportsEvaluateForHovers", true,
+                    "supportsConditionalBreakpoints", true,
+                    "supportsSetVariable", true
+                ));
                 case "launch" -> launch(args);
                 case "setBreakpoints" -> setBreakpoints(args);
                 case "setExceptionBreakpoints", "setFunctionBreakpoints" -> done(Map.of("breakpoints", List.of()));
@@ -133,6 +146,8 @@ public final class LspDapSession {
                 case "stackTrace" -> stackTrace(args);
                 case "scopes" -> scopes(args);
                 case "variables" -> variables(args);
+                case "evaluate" -> evaluate(args);
+                case "setVariable" -> setVariable(args);
                 case "continue" -> control(XDebugSession::resume, "breakpoint").thenApply(ignored -> Map.of("allThreadsContinued", true));
                 case "next" -> control(session -> session.stepOver(false), "step");
                 case "stepIn" -> control(XDebugSession::stepInto, "step");
@@ -173,9 +188,16 @@ public final class LspDapSession {
         JsonObject source = args.getAsJsonObject("source");
         String path = source == null ? null : string(source, "path");
         List<Integer> lines = new ArrayList<>();
+        Map<Integer, String> conditions = new HashMap<>();
         if (args.has("breakpoints")) {
-            for (JsonElement breakpoint : args.getAsJsonArray("breakpoints")) {
-                lines.add(breakpoint.getAsJsonObject().get("line").getAsInt() - 1);
+            for (JsonElement element : args.getAsJsonArray("breakpoints")) {
+                JsonObject breakpoint = element.getAsJsonObject();
+                int line = breakpoint.get("line").getAsInt() - 1;
+                lines.add(line);
+                String condition = string(breakpoint, "condition");
+                if (condition != null && !condition.isBlank()) {
+                    conditions.put(line, condition);
+                }
             }
         }
 
@@ -192,14 +214,21 @@ public final class LspDapSession {
         }
         return LspActions.run(
             project,
-            Coroutine.first(WriteLock.<Object, List<Map<String, Object>>>apply(ignored -> syncBreakpoints(project, file, lines)))
+            Coroutine.first(WriteLock.<Object, List<Map<String, Object>>>apply(
+                ignored -> syncBreakpoints(project, file, lines, conditions)
+            ))
         ).thenApply(breakpoints -> Map.of("breakpoints", breakpoints));
     }
 
     /**
      * The line breakpoints of the file become the ones the client has: the others of the file are removed.
      */
-    private static List<Map<String, Object>> syncBreakpoints(Project project, VirtualFile file, List<Integer> lines) {
+    private static List<Map<String, Object>> syncBreakpoints(
+        Project project,
+        VirtualFile file,
+        List<Integer> lines,
+        Map<Integer, String> conditions
+    ) {
         XBreakpointManager manager = XDebuggerManager.getInstance(project).getBreakpointManager();
         Map<Integer, XLineBreakpoint<?>> existing = new HashMap<>();
         for (XBreakpoint<?> breakpoint : manager.getAllBreakpoints()) {
@@ -223,6 +252,10 @@ public final class LspDapSession {
                     existing.put(line, breakpoint);
                 }
             }
+            if (breakpoint != null) {
+                String condition = conditions.get(line);
+                breakpoint.setConditionExpression(condition == null ? null : expression(condition, file));
+            }
             result.add(Map.of("verified", breakpoint != null, "line", line + 1));
         }
         return result;
@@ -240,6 +273,16 @@ public final class LspDapSession {
             }
         }
         return Boolean.TRUE;
+    }
+
+    /**
+     * @return an expression in the language of the file the breakpoint is in
+     */
+    private static XExpression expression(String text, VirtualFile file) {
+        String languageId = file.getFileType() instanceof LanguageFileType languageFileType
+            ? languageFileType.getLanguage().getID()
+            : "";
+        return XDebuggerUtil.getInstance().createExpression(text, languageId, "", EvaluationMode.EXPRESSION);
     }
 
     private static <P extends XBreakpointProperties> XLineBreakpoint<P> add(
@@ -476,7 +519,8 @@ public final class LspDapSession {
     }
 
     private CompletableFuture<?> variables(JsonObject args) {
-        XValueContainer container = myContainers.get(integer(args, "variablesReference"));
+        int reference = integer(args, "variablesReference");
+        XValueContainer container = myContainers.get(reference);
         if (container == null) {
             return done(Map.of("variables", List.of()));
         }
@@ -485,45 +529,102 @@ public final class LspDapSession {
             container.computeChildren(node);
             return node.myResult;
         }).thenCompose(result -> result.orTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)).thenCompose(children -> {
-            List<DapValueNode> nodes = new ArrayList<>();
+            Map<String, XValue> byName = new LinkedHashMap<>();
+            List<CompletableFuture<Map<String, Object>>> variables = new ArrayList<>();
             for (Pair<String, XValue> child : children) {
-                nodes.add(new DapValueNode(child.getFirst(), child.getSecond()));
-            }
-            return onUI(() -> {
-                for (DapValueNode valueNode : nodes) {
-                    XValue value = valueNode.getValueContainer();
-                    if (value != null) {
-                        value.computePresentation(valueNode, XValuePlace.TREE);
-                    }
-                }
-                return nodes;
-            });
-        }).thenCompose(nodes -> {
-            List<CompletableFuture<DapValueNode.Presentation>> presentations = new ArrayList<>();
-            for (DapValueNode valueNode : nodes) {
-                presentations.add(valueNode.myResult.completeOnTimeout(
-                    new DapValueNode.Presentation("…", null, false),
-                    VALUE_TIMEOUT_SECONDS,
-                    TimeUnit.SECONDS
-                ));
-            }
-            return CompletableFuture.allOf(presentations.toArray(CompletableFuture[]::new)).thenApply(ignored -> {
-                List<Map<String, Object>> variables = new ArrayList<>();
-                for (int i = 0; i < nodes.size(); i++) {
-                    DapValueNode valueNode = nodes.get(i);
-                    DapValueNode.Presentation presentation = presentations.get(i).join();
-                    XValue value = valueNode.getValueContainer();
+                byName.put(child.getFirst(), child.getSecond());
+                variables.add(present(child.getFirst(), child.getSecond()).thenApply(presented -> {
                     Map<String, Object> variable = new LinkedHashMap<>();
-                    variable.put("name", valueNode.getName().get());
-                    variable.put("value", presentation.value());
-                    if (presentation.type() != null) {
-                        variable.put("type", presentation.type());
+                    variable.put("name", child.getFirst());
+                    variable.put("value", presented.get("result"));
+                    if (presented.containsKey("type")) {
+                        variable.put("type", presented.get("type"));
                     }
-                    variable.put("variablesReference", presentation.hasChildren() && value != null ? register(value) : 0);
-                    variables.add(variable);
+                    variable.put("variablesReference", presented.get("variablesReference"));
+                    if (child.getSecond().getModifier() == null) {
+                        variable.put("presentationHint", Map.of("attributes", List.of("readOnly")));
+                    }
+                    return variable;
+                }));
+            }
+            myChildren.put(reference, byName);
+            return CompletableFuture.allOf(variables.toArray(CompletableFuture[]::new))
+                .thenApply(ignored -> Map.of("variables", variables.stream().map(CompletableFuture::join).toList()));
+        });
+    }
+
+    /**
+     * Evaluates for a watch, the debug console or a hover, in the selected frame, else in the current one.
+     */
+    private CompletableFuture<?> evaluate(JsonObject args) {
+        String expression = string(args, "expression");
+        XDebugSession session = mySession;
+        if (expression == null || session == null) {
+            return failed("Nothing to evaluate in");
+        }
+        XStackFrame selected = myFrames.get(integer(args, "frameId"));
+        XStackFrame frame = selected != null ? selected : session.getCurrentStackFrame();
+        XDebuggerEvaluator evaluator = frame == null ? null : frame.getEvaluator();
+        if (frame == null || evaluator == null) {
+            return failed("The debugger can not evaluate here");
+        }
+        DapEvaluationCallback callback = new DapEvaluationCallback();
+        return onUI(() -> {
+            evaluator.evaluate(expression, callback, frame.getSourcePosition());
+            return callback.myResult;
+        }).thenCompose(result -> result.orTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+            .thenCompose(value -> present(expression, value));
+    }
+
+    /**
+     * Changes a value the client listed, and answers what it is now.
+     */
+    private CompletableFuture<?> setVariable(JsonObject args) {
+        Map<String, XValue> children = myChildren.get(integer(args, "variablesReference"));
+        String name = string(args, "name");
+        String newValue = string(args, "value");
+        XValue value = children == null || name == null ? null : children.get(name);
+        XValueModifier modifier = value == null ? null : value.getModifier();
+        if (value == null || modifier == null || newValue == null) {
+            return failed("The debugger can not change this value");
+        }
+        DapModificationCallback callback = new DapModificationCallback();
+        return onUI(() -> {
+            modifier.setValue(newValue, callback);
+            return callback.myResult;
+        }).thenCompose(result -> result.orTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+            .thenCompose(ignored -> present(name, value))
+            .thenApply(presented -> {
+                Map<String, Object> body = new LinkedHashMap<>();
+                body.put("value", presented.get("result"));
+                if (presented.containsKey("type")) {
+                    body.put("type", presented.get("type"));
                 }
-                return Map.of("variables", variables);
+                body.put("variablesReference", presented.get("variablesReference"));
+                return body;
             });
+    }
+
+    /**
+     * @return how a value is shown: its text as "result", its type, and a reference to its children when it has some
+     */
+    private CompletableFuture<Map<String, Object>> present(String name, XValue value) {
+        DapValueNode node = new DapValueNode(name, value);
+        return onUI(() -> {
+            value.computePresentation(node, XValuePlace.TREE);
+            return node.myResult;
+        }).thenCompose(result -> result.completeOnTimeout(
+            new DapValueNode.Presentation("…", null, false),
+            VALUE_TIMEOUT_SECONDS,
+            TimeUnit.SECONDS
+        )).thenApply(presentation -> {
+            Map<String, Object> presented = new LinkedHashMap<>();
+            presented.put("result", presentation.value());
+            if (presentation.type() != null) {
+                presented.put("type", presentation.type());
+            }
+            presented.put("variablesReference", presentation.hasChildren() ? register(value) : 0);
+            return presented;
         });
     }
 
@@ -580,6 +681,7 @@ public final class LspDapSession {
         myThreads.clear();
         myFrames.clear();
         myContainers.clear();
+        myChildren.clear();
     }
 
     private int register(XValueContainer container) {
