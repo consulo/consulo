@@ -111,6 +111,16 @@ public final class LspPluginSession {
         }
     }
 
+    /**
+     * The plugins loaded from the repository, and what the last update check found, were for another channel
+     */
+    public void channelChanged() {
+        synchronized (this) {
+            myRepository = null;
+        }
+        checked(Map.of(), null);
+    }
+
     public void installed(Collection<PluginDescriptor> descriptors) {
         for (PluginDescriptor descriptor : descriptors) {
             myInstalled.put(descriptor.getPluginId(), descriptor);
