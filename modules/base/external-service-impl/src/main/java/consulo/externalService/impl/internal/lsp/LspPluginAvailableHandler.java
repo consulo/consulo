@@ -18,7 +18,9 @@ package consulo.externalService.impl.internal.lsp;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.Application;
 import consulo.container.plugin.PluginDescriptor;
+import consulo.container.plugin.PluginIds;
 import consulo.container.plugin.PluginManager;
+import consulo.externalService.impl.internal.update.PlatformOrPluginUpdateChecker;
 import consulo.lsp.server.LspMethodHandler;
 import consulo.lsp.server.LspRequestContext;
 import jakarta.inject.Inject;
@@ -56,6 +58,10 @@ public class LspPluginAvailableHandler implements LspMethodHandler<PluginAvailab
         return session.repository(params.refresh).thenApply(plugins -> {
             PluginListResult result = new PluginListResult();
             for (PluginDescriptor plugin : plugins) {
+                // the distributions of the platform are updated, not installed
+                if (PlatformOrPluginUpdateChecker.isPlatform(plugin.getPluginId()) || PluginIds.isPlatformPlugin(plugin.getPluginId())) {
+                    continue;
+                }
                 PluginInfo info = LspPluginListHandler.toInfo(plugin);
                 info.installed = PluginManager.findPlugin(plugin.getPluginId()) != null || session.isInstalled(plugin.getPluginId());
                 info.loaded = false;
