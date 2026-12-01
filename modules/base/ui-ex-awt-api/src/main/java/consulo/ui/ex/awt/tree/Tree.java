@@ -16,7 +16,6 @@
 package consulo.ui.ex.awt.tree;
 
 import consulo.annotation.DeprecationInfo;
-import consulo.application.AccessRule;
 import consulo.application.util.Queryable;
 import consulo.disposer.Disposer;
 import consulo.platform.Platform;
@@ -335,13 +334,17 @@ public class Tree extends JTree implements ComponentWithEmptyText, ComponentWith
     }
 
     public @Nullable ColorValue getFileColorForPath(@Nullable TreePath path) {
-        if (path != null) {
-            Object node = path.getLastPathComponent();
-            if (node instanceof DefaultMutableTreeNode defMutableTreeNode) {
-                return AccessRule.read(() -> getFileColorFor(defMutableTreeNode.getUserObject()));
+        if (path == null) {
+            return null;
+        }
+        Object component = path.getLastPathComponent();
+        if (component instanceof LoadingNode) {
+            Object[] pathObjects = path.getPath();
+            if (pathObjects.length > 1) {
+                component = pathObjects[pathObjects.length - 2];
             }
         }
-        return null;
+        return getFileColorFor(TreeUtil.getUserObject(component));
     }
 
     public @Nullable ColorValue getFileColorFor(Object object) {

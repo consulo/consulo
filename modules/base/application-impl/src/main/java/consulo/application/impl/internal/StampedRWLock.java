@@ -47,8 +47,9 @@ import java.util.function.Supplier;
  * A requested write has priority: from {@link #requestWrite()} until {@link #writeUnlock()} no new read lock is granted, readers
  * wait for the write to finish. A thread waiting for a read lock or for write-intent runs a write action transferred to it.
  * <p>
- * A UI thread takes the read lock like any other thread. Code on it always could start a write action inside its read action,
- * so its read lock is let go for the write and taken back after it - any other thread is refused.
+ * A UI thread takes the read lock like any other thread, except that it does not wait behind a write which is only requested.
+ * Code on it always could start a write action inside its read action, so its read lock is let go for the write and taken
+ * back after it - any other thread is refused.
  * <p>
  * A reader switches to write-intent without letting a write action in between only when write-intent is free at that moment
  * ({@link #tryUpgradeToWriteIntent()}) - waiting for it inside a read would deadlock with the write-intent holder waiting for
@@ -145,6 +146,9 @@ public final class StampedRWLock implements RWLock {
                     continue;
                 }
 
+                if (tryAcquireReadAheadOfPendingWrite(reader)) {
+                    return reader;
+                }
                 myTransfer.poll();
                 if (myEnvironment.isReadWaitCancelled()) {
                     throw new ProcessCanceledException();
@@ -204,6 +208,27 @@ public final class StampedRWLock implements RWLock {
         return true;
     }
 
+    /**
+     * A UI thread does not wait behind a write which is only requested: that write waits for the readers before it for as
+     * long as they take, and the UI would freeze with it. The writer locks the stripes in order, so until it holds them all
+     * the last one is free - a read lock on it holds the writer back like any other.
+     */
+    private boolean tryAcquireReadAheadOfPendingWrite(StampedReaderState reader) {
+        if (myWriteLocked || !myEnvironment.isUIThread()) {
+            return false;
+        }
+
+        int stripe = myStripes.length - 1;
+        long stamp = myStripes[stripe].tryReadLock();
+        if (stamp == 0) {
+            return false;
+        }
+
+        reader.myStripe = stripe;
+        reader.myStamp = stamp;
+        return true;
+    }
+
     @Override
     public void endRead(ReadToken read) {
         releaseRead((StampedReaderState) read);
@@ -246,6 +271,9 @@ public final class StampedRWLock implements RWLock {
                 continue;
             }
 
+            if (tryAcquireReadAheadOfPendingWrite(reader)) {
+                break;
+            }
             myTransfer.poll();
             try {
                 gate.get(WAIT_MILLIS, TimeUnit.MILLISECONDS);

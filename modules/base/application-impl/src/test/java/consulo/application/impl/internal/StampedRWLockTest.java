@@ -585,6 +585,88 @@ public class StampedRWLockTest {
     }
 
     @Test
+    public void uiThreadReadsWhileWriteWaitsForReaders() throws Exception {
+        CountDownLatch readerInside = new CountDownLatch(1);
+        CountDownLatch releaseReader = new CountDownLatch(1);
+        Future<?> slowReader = async(() -> read(() -> {
+            readerInside.countDown();
+            await(releaseReader);
+        }));
+        await(readerInside);
+
+        onWriter(myLock::writeIntentLock);
+        Future<?> write = myWriter.submit(myLock::writeLock);
+        waitUntil(myLock::isWriteRequested);
+        assertBlocked(write);
+
+        // any other thread waits behind the requested write
+        Future<?> backgroundReader = async(() -> read(() -> {
+        }));
+        assertBlocked(backgroundReader);
+
+        AtomicBoolean writeLockedDuringUIRead = new AtomicBoolean(true);
+        get(myUI.submit(() -> {
+            RWLock.ReadToken token = Objects.requireNonNull(myLock.startRead());
+            writeLockedDuringUIRead.set(myLock.isWriteLocked());
+            assertThat(myLock.isReadLockedByThisThread()).isTrue();
+            myLock.endRead(token);
+        }));
+        assertThat(writeLockedDuringUIRead).isFalse();
+        assertBlocked(write);
+
+        releaseReader.countDown();
+        get(slowReader);
+        get(write);
+
+        // the write is held now: the UI thread waits for it like everyone
+        Future<?> uiRead = myUI.submit(() -> read(() -> assertThat(myLock.isWriteLocked()).isFalse()));
+        assertBlocked(uiRead);
+
+        onWriter(() -> {
+            myLock.writeUnlock();
+            myLock.writeIntentUnlock();
+        });
+        get(uiRead);
+        get(backgroundReader);
+    }
+
+    @Test
+    public void uiThreadReadHoldsBackWriteWhichWaitedForReaders() throws Exception {
+        CountDownLatch readerInside = new CountDownLatch(1);
+        CountDownLatch releaseReader = new CountDownLatch(1);
+        Future<?> slowReader = async(() -> read(() -> {
+            readerInside.countDown();
+            await(releaseReader);
+        }));
+        await(readerInside);
+
+        onWriter(myLock::writeIntentLock);
+        Future<?> write = myWriter.submit(myLock::writeLock);
+        waitUntil(myLock::isWriteRequested);
+
+        CountDownLatch uiInside = new CountDownLatch(1);
+        CountDownLatch releaseUI = new CountDownLatch(1);
+        Future<?> uiRead = myUI.submit(() -> read(() -> {
+            uiInside.countDown();
+            await(releaseUI);
+            assertThat(myLock.isWriteLocked()).isFalse();
+        }));
+        await(uiInside);
+
+        releaseReader.countDown();
+        get(slowReader);
+        assertBlocked(write);
+
+        releaseUI.countDown();
+        get(uiRead);
+        get(write);
+        onWriter(() -> {
+            myLock.writeUnlock();
+            myLock.writeIntentUnlock();
+        });
+    }
+
+    @Test
     public void uiThreadWritesInsideItsReadAction() throws Exception {
         get(myUI.submit(() -> {
             RWLock.ReadToken token = Objects.requireNonNull(myLock.startRead());
