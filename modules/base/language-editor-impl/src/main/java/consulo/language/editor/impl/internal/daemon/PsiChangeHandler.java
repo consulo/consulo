@@ -271,7 +271,7 @@ final class PsiChangeHandler extends PsiTreeChangeAdapter implements Disposable,
         myProject.getApplication().runReadAction((Runnable)() -> {
             // assume changedElements won't change under read action
             boolean needRestart = handleChangedElements();
-            boolean hasUncommittedDocuments = PsiDocumentManager.getInstance(myProject).hasUncommitedDocuments();
+            boolean hasUncommittedDocuments = PsiDocumentManager.getInstance(myProject).hasEventSystemEnabledUncommittedDocuments();
             // when hasUncommittedDocuments=true, daemon will restart again on commit anyway
             if (needRestart && !hasUncommittedDocuments) {
                 DaemonCodeAnalyzerInternal.getInstanceEx(myProject).stopProcess(true, "flushUpdateFileStatusQueue");

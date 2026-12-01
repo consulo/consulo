@@ -35,7 +35,7 @@ public abstract class PsiDocumentManager {
   public static ActionCallback asyncCommitDocuments(Project project) {
     if (project.isDisposed()) return ActionCallback.DONE;
     PsiDocumentManager documentManager = PsiDocumentManager.getInstance(project);
-    if (!documentManager.hasUncommitedDocuments()) {
+    if (!documentManager.hasEventSystemEnabledUncommittedDocuments()) {
       return ActionCallback.DONE;
     }
     ActionCallback callback = new ActionCallback();
@@ -166,6 +166,16 @@ public abstract class PsiDocumentManager {
    * @return true if there are uncommitted documents, false otherwise
    */
   public abstract boolean hasUncommitedDocuments();
+
+  /**
+   * Checks if any modified documents with an event system have not been committed. A document without one - a non-physical
+   * copy of a file - is committed by the code which edits it, nothing else waits for its commit.
+   *
+   * @return true if there are uncommitted documents with an event system, false otherwise
+   */
+  public boolean hasEventSystemEnabledUncommittedDocuments() {
+    return hasUncommitedDocuments();
+  }
 
   /**
    * Commits the documents and runs the specified operation, which does not return a value, in a read action.

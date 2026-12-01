@@ -151,7 +151,7 @@ public class AsyncEditorLoaderImpl implements AsyncEditorLoader {
 
     private boolean worthWaiting() {
         // cannot perform commitAndRunReadAction in parallel to EDT waiting
-        return !PsiDocumentManager.getInstance(myProject).hasUncommitedDocuments() && !ApplicationManager.getApplication().isWriteAccessAllowed() && !FileEditorsSplitters.isOpenedInBulk(myTextEditor.myFile);
+        return !PsiDocumentManager.getInstance(myProject).hasEventSystemEnabledUncommittedDocuments() && !ApplicationManager.getApplication().isWriteAccessAllowed() && !FileEditorsSplitters.isOpenedInBulk(myTextEditor.myFile);
     }
 
     private static <T> T resultInTimeOrNull(Future<T> future) {

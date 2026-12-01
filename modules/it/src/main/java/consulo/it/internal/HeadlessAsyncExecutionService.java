@@ -150,7 +150,7 @@ public class HeadlessAsyncExecutionService extends AsyncExecutionService {
 
         @Override
         public NonBlockingReadAction<T> withDocumentsCommitted(ComponentManager project) {
-            myConstraints.add(() -> !PsiDocumentManager.getInstance((Project) project).hasUncommitedDocuments());
+            myConstraints.add(() -> !PsiDocumentManager.getInstance((Project) project).hasEventSystemEnabledUncommittedDocuments());
             return this;
         }
 

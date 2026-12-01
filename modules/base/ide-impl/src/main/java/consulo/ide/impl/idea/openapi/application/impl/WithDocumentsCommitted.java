@@ -34,7 +34,7 @@ public class WithDocumentsCommitted implements ConstrainedExecution.ContextConst
 
   @Override
   public boolean isCorrectContext() {
-    return !PsiDocumentManager.getInstance(myProject).hasUncommitedDocuments();
+    return !PsiDocumentManager.getInstance(myProject).hasEventSystemEnabledUncommittedDocuments();
   }
 
   @Override

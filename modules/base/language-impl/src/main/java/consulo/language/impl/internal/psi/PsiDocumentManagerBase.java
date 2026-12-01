@@ -248,10 +248,14 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
             Document[] documents = getUncommittedDocuments();
             for (Document document : documents) {
                 if (isCommitted(document)) {
+                    if (!isEventSystemEnabled(document)) {
+                        // another thread has just committed it, everything's fine
+                        continue;
+                    }
                     boolean success = doCommitWithoutReparse(document);
                     LOG.error("Committed document in uncommitted set: " + document + ", force-committed=" + success);
                 }
-                else if (!doCommit(document)) {
+                else if (!doCommit(document) && isEventSystemEnabled(document)) {
                     LOG.error("Couldn't commit " + document);
                 }
             }
@@ -291,7 +295,7 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
     }
 
     private void assertEverythingCommitted() {
-        LOG.assertTrue(!hasUncommitedDocuments(), myUncommittedDocuments);
+        LOG.assertTrue(!hasEventSystemEnabledUncommittedDocuments(), myUncommittedDocuments);
     }
 
     @RequiredUIAccess
@@ -329,7 +333,7 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
             action.run();
             return true;
         }
-        if (myUncommittedDocuments.isEmpty()) {
+        if (!hasEventSystemEnabledUncommittedDocuments()) {
             if (!isCommitInProgress()) {
                 // in case of fireWriteActionFinished() we didn't execute 'actionsWhenAllDocumentsAreCommitted' yet
                 assert actionsWhenAllDocumentsAreCommitted.isEmpty() : actionsWhenAllDocumentsAreCommitted;
@@ -636,7 +640,7 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
 
         while (true) {
             boolean executed = ReadAction.compute(() -> {
-                if (myUncommittedDocuments.isEmpty()) {
+                if (!hasEventSystemEnabledUncommittedDocuments()) {
                     runnable.run();
                     return true;
                 }
@@ -681,7 +685,7 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
         checkWeAreOutsideAfterCommitHandler();
 
         assert !myProject.isDisposed() : "Already disposed: " + myProject;
-        if (myUncommittedDocuments.isEmpty()) {
+        if (!hasEventSystemEnabledUncommittedDocuments()) {
             action.run();
             return true;
         }
@@ -710,7 +714,7 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
     public void performLaterWhenAllCommitted(Runnable runnable, ModalityState modalityState) {
         Runnable whenAllCommitted = () -> Application.get().invokeLater(
             () -> {
-                if (hasUncommitedDocuments()) {
+                if (hasEventSystemEnabledUncommittedDocuments()) {
                     // no luck, will try later
                     performLaterWhenAllCommitted(runnable);
                 }
@@ -761,7 +765,7 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
             }
         }
 
-        if (!hasUncommitedDocuments() && !actionsWhenAllDocumentsAreCommitted.isEmpty()) {
+        if (!isCommitInProgress() && !hasEventSystemEnabledUncommittedDocuments() && !actionsWhenAllDocumentsAreCommitted.isEmpty()) {
             List<Runnable> actions = new ArrayList<>(actionsWhenAllDocumentsAreCommitted.values());
             beforeCommitHandler();
             List<Pair<Runnable, Throwable>> exceptions = new ArrayList<>();
@@ -947,6 +951,25 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
         return !isCommitInProgress() && !myUncommittedDocuments.isEmpty();
     }
 
+    /**
+     * A document without an event system - a non-physical copy of a file - is committed by the code which edits it, right
+     * where it needs the PSI. Nothing waits for such a document, and it is never committed in background.
+     */
+    @Override
+    public boolean hasEventSystemEnabledUncommittedDocuments() {
+        if (myUncommittedDocuments.isEmpty()) {
+            return false;
+        }
+        return ReadAction.compute(() -> {
+            for (Document document : myUncommittedDocuments) {
+                if (isEventSystemEnabled(document)) {
+                    return true;
+                }
+            }
+            return false;
+        });
+    }
+
     @Override
     @RequiredReadAction
     public void beforeDocumentChange(DocumentEvent event) {
@@ -1041,12 +1064,7 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
                 commitDocument(document);
             }
             else if (!document.isInBulkUpdate() && myPerformBackgroundCommit) {
-                myDocumentCommitProcessor.commitAsynchronously(
-                    myProject,
-                    document,
-                    event,
-                    myProject.getApplication().getDefaultModalityState()
-                );
+                retainProviderAndCommitAsync(document, event, myProject.getApplication().getDefaultModalityState());
             }
         }
         else {
@@ -1069,6 +1087,11 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
         Object reason,
         ModalityState modality
     ) {
+        // a background commit of a copy would reparse it in a read action while its synchronous commit, which needs
+        // a read action only, changes the same PSI
+        if (!ReadAction.compute(() -> isEventSystemEnabled(document))) {
+            return;
+        }
         myDocumentCommitProcessor.commitAsynchronously(
             myProject,
             document,

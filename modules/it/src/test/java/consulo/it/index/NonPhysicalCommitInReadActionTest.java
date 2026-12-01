@@ -71,8 +71,8 @@ public class NonPhysicalCommitInReadActionTest {
     }
 
     /**
-     * Completion edits a copy on the UI thread and commits it right away, holding no read lock; the edit also asks for a
-     * background commit of the copy, which finishes in a write action. The two must not change the PSI of the copy at once.
+     * Completion edits a copy on the UI thread and commits it right away, holding no read lock. The edit must not start
+     * a background commit of the copy: its reparse in a read action would run while the commit here changes the same PSI.
      */
     @Test
     public void copyCommittedOnUIThreadRacesNoBackgroundCommit(HeadlessProjects projects) throws Exception {
