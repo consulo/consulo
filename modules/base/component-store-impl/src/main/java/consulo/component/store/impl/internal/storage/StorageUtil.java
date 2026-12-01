@@ -87,36 +87,6 @@ public class StorageUtil {
     }
   }
 
-  
-  public static CompletableFuture<VirtualFile> writeFileAsync(@Nullable File file,
-                                                              Object requestor,
-                                                              @Nullable VirtualFile fileRef,
-                                                              byte[] content,
-                                                              @Nullable LineSeparator lineSeparatorIfPrependXmlProlog) {
-    return AccessRule.writeAsync(() -> {
-      VirtualFile virtualFile = fileRef;
-
-      if (file != null && (virtualFile == null || !virtualFile.isValid())) {
-        virtualFile = getOrCreateVirtualFile(requestor, file);
-      }
-      assert virtualFile != null;
-      try (OutputStream out = virtualFile.getOutputStream(requestor)) {
-        if (lineSeparatorIfPrependXmlProlog != null) {
-          out.write(XML_PROLOG);
-          out.write(lineSeparatorIfPrependXmlProlog.getSeparatorBytes());
-        }
-        out.write(content);
-      }
-      return virtualFile;
-    });
-  }
-
-  public static void deleteFile(File file) throws IOException {
-    if (file.exists()) {
-      FileUtil.delete(file);
-    }
-  }
-
   @Deprecated
   public static byte[] writeToBytes(Parent element, String lineSeparator) throws IOException {
     return writeToBytes(element);
@@ -126,36 +96,6 @@ public class StorageUtil {
     UnsyncByteArrayOutputStream out = new UnsyncByteArrayOutputStream(256);
     JDOMUtil.writeParent(element, out, "\n");
     return out.toByteArray();
-  }
-
-  
-  private static VirtualFile getOrCreateVirtualFile(@Nullable Object requestor, File ioFile) throws IOException {
-    VirtualFile virtualFile = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(ioFile);
-    if (virtualFile == null) {
-      File parentFile = ioFile.getParentFile();
-      // need refresh if the directory has just been created
-      VirtualFile parentVirtualFile = parentFile == null ? null : LocalFileSystem.getInstance().refreshAndFindFileByIoFile(parentFile);
-      if (parentVirtualFile == null) {
-        throw new IOException((parentFile == null ? ioFile.getPath() : parentFile.getPath()) + " not found");
-      }
-      virtualFile = parentVirtualFile.createChildData(requestor, ioFile.getName());
-    }
-    return virtualFile;
-  }
-
-  
-  public static LineSeparator detectLineSeparators(CharSequence chars, @Nullable LineSeparator defaultSeparator) {
-    for (int i = 0, n = chars.length(); i < n; i++) {
-      char c = chars.charAt(i);
-      if (c == '\r') {
-        return LineSeparator.CRLF;
-      }
-      else if (c == '\n') {
-        // if we are here, there was no \r before
-        return LineSeparator.LF;
-      }
-    }
-    return defaultSeparator == null ? Platform.current().os().lineSeparator() : defaultSeparator;
   }
 
   public static byte[] elementToBytes(Parent element, boolean useSystemLineSeparator) throws IOException {

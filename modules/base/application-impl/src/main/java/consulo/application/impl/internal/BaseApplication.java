@@ -1060,7 +1060,6 @@ public abstract class BaseApplication extends PlatformComponentManagerImpl imple
         }
     }
 
-    @RequiredUIAccess
     @Override
     public void runWriteAction(Runnable action) {
         runWriteActionWithClass(action.getClass(), () -> {
@@ -1069,13 +1068,11 @@ public abstract class BaseApplication extends PlatformComponentManagerImpl imple
         });
     }
 
-    @RequiredUIAccess
     @Override
     public <T> T runWriteAction(Supplier<T> computation) {
         return runWriteActionWithClass(computation.getClass(), computation::get);
     }
 
-    @RequiredUIAccess
     @Override
     public <T, E extends Throwable> T runWriteAction(ThrowableSupplier<T, E> computation) throws E {
         return runWriteActionWithClass(computation.getClass(), computation);

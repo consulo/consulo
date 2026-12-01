@@ -16,13 +16,10 @@
 package consulo.application;
 
 import consulo.annotation.access.RequiredReadAction;
-import consulo.annotation.access.RequiredWriteAction;
 import consulo.logging.Logger;
 import consulo.util.lang.function.ThrowableRunnable;
 import consulo.util.lang.function.ThrowableSupplier;
 import org.jspecify.annotations.Nullable;
-
-import java.util.concurrent.CompletableFuture;
 
 /**
  * @author VISTALL
@@ -38,26 +35,5 @@ public final class AccessRule {
 
     public static @Nullable <T, E extends Throwable> T read(@RequiredReadAction ThrowableSupplier<T, E> action) throws E {
         return ReadAction.compute(action);
-    }
-
-    public static CompletableFuture<@Nullable Void> writeAsync(@RequiredWriteAction ThrowableRunnable<Throwable> action) {
-        return writeAsync(() -> {
-            action.run();
-            return null;
-        });
-    }
-
-    public static <T extends @Nullable Object> CompletableFuture<T> writeAsync(@RequiredWriteAction ThrowableSupplier<T, Throwable> action) {
-        CompletableFuture<T> result = new CompletableFuture<>();
-        AppUIExecutor.onUiThread().later().execute(() -> {
-            try {
-                result.complete(WriteAction.compute(action));
-            }
-            catch (Throwable throwable) {
-                LOG.error(throwable);
-                result.completeExceptionally(throwable);
-            }
-        });
-        return result;
     }
 }

@@ -122,7 +122,8 @@ public interface Application extends ComponentManager, CoroutineContextOwner {
      *
      * @param action the action to run
      */
-    @RequiredUIAccess
+    @Deprecated(forRemoval = true)
+    @DeprecationInfo("Please use consulo.application.concurrent.coroutine.WriteLock")
     void runWriteAction(@RequiredWriteAction Runnable action);
 
     /**
@@ -133,7 +134,8 @@ public interface Application extends ComponentManager, CoroutineContextOwner {
      * @param computation the computation to run
      * @return the result returned by the computation.
      */
-    @RequiredUIAccess
+    @Deprecated(forRemoval = true)
+    @DeprecationInfo("Please use consulo.application.concurrent.coroutine.WriteLock")
     <T extends @Nullable Object> T runWriteAction(@RequiredWriteAction Supplier<T> computation);
 
     /**
@@ -145,7 +147,8 @@ public interface Application extends ComponentManager, CoroutineContextOwner {
      * @return the result returned by the computation.
      * @throws E re-frown from ThrowableComputable
      */
-    @RequiredUIAccess
+    @Deprecated(forRemoval = true)
+    @DeprecationInfo("Please use consulo.application.concurrent.coroutine.WriteLock")
     <T extends @Nullable Object, E extends Throwable> T runWriteAction(@RequiredWriteAction ThrowableSupplier<T, E> computation) throws E;
 
     /**

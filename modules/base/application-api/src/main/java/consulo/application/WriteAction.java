@@ -19,14 +19,12 @@ import consulo.annotation.DeprecationInfo;
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.util.lang.ObjectUtil;
 import consulo.util.lang.function.ThrowableRunnable;
 import consulo.util.lang.function.ThrowableSupplier;
-import consulo.util.lang.reflect.ReflectionUtil;
 import org.jspecify.annotations.Nullable;
 
-import java.util.function.Supplier;
-
+@Deprecated(forRemoval = true)
+@DeprecationInfo("Please use consulo.application.concurrent.coroutine.WriteLock. This class run write in UI thread which can block UI")
 public final class WriteAction {
 
     @RequiredUIAccess
@@ -38,18 +36,6 @@ public final class WriteAction {
         else {
             UIAccess uiAccess = application.getLastUIAccess();
             uiAccess.giveAndWaitIfNeed(() -> run(runnable::run));
-        }
-    }
-
-    @RequiredUIAccess
-    public static <T> T computeAndWait(@RequiredUIAccess @RequiredWriteAction Supplier<T> supplier) {
-        Application application = Application.get();
-        if (application.isDispatchThread()) {
-            return compute(supplier::get);
-        }
-        else {
-            UIAccess uiAccess = application.getLastUIAccess();
-            return uiAccess.giveAndWaitIfNeed(() -> compute(supplier::get));
         }
     }
 
