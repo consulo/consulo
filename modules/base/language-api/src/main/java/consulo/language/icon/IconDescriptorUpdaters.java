@@ -59,6 +59,9 @@ public final class IconDescriptorUpdaters {
             myFlags = flags;
         }
 
+        // The pointer is compared by identity: the manager gives the same pointer for the same element.
+        // Its equals() needs a read action - the icon deferrer calls this inside the lock of its cache, which
+        // a write action takes to clear the cache, so waiting for a read lock there is a deadlock.
         @Override
         @SuppressWarnings("SimplifiableIfStatement")
         public boolean equals(@Nullable Object o) {
@@ -67,7 +70,7 @@ public final class IconDescriptorUpdaters {
             }
             return o instanceof ElementIconRequest that
                 && myFlags == that.myFlags
-                && myPointer.equals(that.myPointer);
+                && myPointer == that.myPointer;
         }
 
         @Override
@@ -77,7 +80,7 @@ public final class IconDescriptorUpdaters {
 
         @Override
         public int hashCode() {
-            int result = myPointer.hashCode();
+            int result = System.identityHashCode(myPointer);
             result = 31 * result + myFlags;
             return result;
         }

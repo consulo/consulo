@@ -93,6 +93,7 @@ public class FileWatchServiceImpl implements FileWatchService, Disposable {
     private final FileWatcher myWatcher;
 
     private final Object myLock = new Object();
+    private final Object myDirtyPathsLock = new Object();
     private final Set<WatchRequestImpl> myRootsToWatch = new HashSet<>();
     private @Nullable TreeNode myNormalizedTree;
 
@@ -313,7 +314,11 @@ public class FileWatchServiceImpl implements FileWatchService, Disposable {
 
     private void storeRefreshStatusToFiles() {
         if (myWatcher.isOperational()) {
-            markDirtyPaths(myWatcher.getDirtyPaths());
+            // taking the reported paths empties the watcher: a refresh starting while the periodic update is still marking
+            // them has to wait for it, or it scans with a part of the changes not marked yet
+            synchronized (myDirtyPathsLock) {
+                markDirtyPaths(myWatcher.getDirtyPaths());
+            }
         }
     }
 

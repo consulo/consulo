@@ -90,6 +90,11 @@ public final class RefreshWorker {
     private volatile boolean cancelled;
 
     /**
+     * The directories this scan has queued, see {@link #hasChildMarkedDirtyMeanwhile(VirtualDirectoryImpl)}.
+     */
+    private final Set<NewVirtualFile> scheduled = ConcurrentHashMap.newKeySet();
+
+    /**
      * The files whose file system could not answer in this scan. Their state is unknown, not absent: the worker generates
      * no events for them and keeps them dirty, so a later refresh asks again once the file system can answer. See {@link #scan()}.
      */
@@ -256,6 +261,12 @@ public final class RefreshWorker {
 
                 if (isRecursive) {
                     dir.markClean();
+                    // a cancelled scan marks the directories it did not finish dirty again, and their `markDirty` stops at
+                    // this directory while it is still dirty: cleaned after that, it would cut their chain to the root,
+                    // and the next refresh would not look below it
+                    if (cancelled || hasChildMarkedDirtyMeanwhile(dir)) {
+                        forceMarkDirty(dir);
+                    }
                 }
             }
             catch (FileSystemUnavailableException e) {
@@ -592,6 +603,22 @@ public final class RefreshWorker {
         }
     }
 
+    /**
+     * The file watcher marks files dirty while the scan runs, and {@code markDirty} of a file stops at its directory while
+     * that one is still dirty. If the scan had already looked at the file, cleaning the directory would leave the file dirty
+     * below clean parents, where no refresh looks for it anymore. Called after the directory is clean: a file marked later
+     * than this check sees the clean directory and marks the whole chain itself.
+     */
+    private boolean hasChildMarkedDirtyMeanwhile(VirtualDirectoryImpl dir) {
+        for (VirtualFile child : ReadAction.computeNotNull(dir::getCachedChildren)) {
+            // a dirty directory this scan has queued is on its way, the rest was checked and cleaned before
+            if (((NewVirtualFile) child).isDirty() && !scheduled.contains(child)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static void forceMarkDirty(NewVirtualFile file) {
         file.markClean();  // otherwise, consequent markDirty() won't have any effect
         file.markDirty();
@@ -685,6 +712,7 @@ public final class RefreshWorker {
         else if (enqueue && isRecursive) {
             if (child instanceof VirtualDirectoryImpl) {
                 semaphore.down();
+                scheduled.add(child);
                 refreshQueue.add(child);
             }
             else {
