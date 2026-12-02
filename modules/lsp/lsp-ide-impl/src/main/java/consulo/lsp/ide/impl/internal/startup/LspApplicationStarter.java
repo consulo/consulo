@@ -33,6 +33,7 @@ import consulo.lsp.server.impl.internal.LspFrontendServices;
 import consulo.lsp.server.impl.internal.transport.LspSocketServer;
 import consulo.lsp.server.impl.internal.transport.LspStdioServer;
 import consulo.lsp.ui.impl.internal.LspApplicationImpl;
+import consulo.lsp.ide.impl.internal.notification.LspClientPrompterImpl;
 import consulo.lsp.ui.impl.internal.LspUIAccess;
 import consulo.util.lang.ref.SimpleReference;
 import org.jspecify.annotations.Nullable;
@@ -80,7 +81,12 @@ public class LspApplicationStarter extends ApplicationStarter {
             new LspImageExporterImpl(),
             new LspUsageHighlighterImpl(),
             app.getInstance(LspBackgroundProgress.class),
-            new LspSignatureHelperImpl()
+            new LspSignatureHelperImpl(),
+            client -> {
+                LspClientPrompterImpl prompter = new LspClientPrompterImpl(client);
+                LspUIAccess.INSTANCE.installPrompter(prompter);
+                return () -> LspUIAccess.INSTANCE.removePrompter(prompter);
+            }
         );
         if (myLspArgs.isStdio()) {
             // the standard output belongs to the protocol: the bootstrap has sent what the process prints elsewhere

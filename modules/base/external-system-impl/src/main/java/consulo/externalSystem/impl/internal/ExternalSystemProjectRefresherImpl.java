@@ -22,8 +22,11 @@ import consulo.externalSystem.model.ProjectSystemId;
 import consulo.externalSystem.model.task.ProgressExecutionMode;
 import consulo.externalSystem.service.project.ExternalProjectRefreshCallback;
 import consulo.externalSystem.service.project.ExternalSystemProjectRefresher;
+import consulo.externalSystem.setting.ExternalProjectSettings;
 import consulo.project.Project;
 import jakarta.inject.Singleton;
+
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author VISTALL
@@ -46,5 +49,10 @@ public class ExternalSystemProjectRefresherImpl implements ExternalSystemProject
     @Override
     public void refreshProjects(ImportSpecBuilder specBuilder) {
         ExternalSystemUtil.refreshProjects(specBuilder);
+    }
+
+    @Override
+    public CompletableFuture<?> linkProject(Project project, ProjectSystemId externalSystemId, ExternalProjectSettings projectSettings) {
+        return ExternalSystemUtil.linkExternalProject(externalSystemId, projectSettings, project, ProgressExecutionMode.IN_BACKGROUND_ASYNC);
     }
 }

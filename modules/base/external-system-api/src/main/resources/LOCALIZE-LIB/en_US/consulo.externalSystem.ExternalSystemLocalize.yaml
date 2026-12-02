@@ -161,3 +161,9 @@ tasks.recent.title:
     text: Recent tasks
 tasks.select.task.title:
     text: Select {0} task
+unlinked.project.notification.title:
+    text: '{0} build scripts found'
+unlinked.project.notification.load.action:
+    text: Load {0} Project
+unlinked.project.notification.skip.action:
+    text: Skip

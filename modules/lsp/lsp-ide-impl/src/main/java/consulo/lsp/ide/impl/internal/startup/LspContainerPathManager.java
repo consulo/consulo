@@ -44,6 +44,15 @@ class LspContainerPathManager extends ContainerPathManager {
         return HOME_PATH.require();
     }
 
+    /**
+     * The server has no launcher directory of its own - the client starts it - so the helper processes it runs, such as
+     * the Maven server, work in its home.
+     */
+    @Override
+    public String getBinPath() {
+        return getHomePath();
+    }
+
     @Override
     public File getAppHomeDirectory() {
         return new File(System.getProperty("user.dir"));

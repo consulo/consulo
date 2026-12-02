@@ -48,6 +48,12 @@ public interface ExternalSystemProjectTracker {
     void remove(ExternalSystemProjectId id);
 
     /**
+     * Listens to the reloads of every tracked project: the listener is told after the tracker took the reload into
+     * account, so a project saved when a reload finished keeps the state that makes it up to date.
+     */
+    void subscribe(ExternalSystemProjectListener listener, Disposable parentDisposable);
+
+    /**
      * Marks project settings as dirty.
      */
     void markDirty(ExternalSystemProjectId id);

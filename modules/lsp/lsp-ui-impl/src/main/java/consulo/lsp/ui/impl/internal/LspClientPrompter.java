@@ -32,4 +32,9 @@ public interface LspClientPrompter {
      * @return the chosen action, or null when the user dismissed the question
      */
     CompletableFuture<@Nullable String> showMessageRequest(MessageSeverity severity, String message, List<String> actions);
+
+    /**
+     * Tells the user something, without asking anything.
+     */
+    void showMessage(MessageSeverity severity, String message);
 }

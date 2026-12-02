@@ -94,7 +94,7 @@ public class LspUIInternal extends HeadlessUIInternalBase {
 
     @Override
     public <V> InputBoxBuilder<V, ComboBox<V>> _InputBox_items(Collection<? extends V> items) {
-        return new LspInputBoxBuilder<>();
+        return new LspItemsInputBoxBuilder<>(items);
     }
 
     @Override

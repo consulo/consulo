@@ -47,6 +47,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
@@ -82,6 +83,7 @@ public class AutoImportProjectTracker implements ExternalSystemProjectTracker, D
     private final Map<StateKey, AutoImportProjectDataState> myProjectDataStates = new ConcurrentHashMap<>();
     private final Map<ExternalSystemProjectId, ProjectData> myProjectDataMap = new ConcurrentHashMap<>();
     private final AtomicOperationTrace myProjectChangeOperation = new AtomicOperationTrace("Project change operation");
+    private final List<ExternalSystemProjectListener> myReloadListeners = new CopyOnWriteArrayList<>();
     private final AtomicBoolean myIsProjectLookupActive = new AtomicBoolean(false);
 
     private final ExecutorService myBackgroundExecutor =
@@ -176,6 +178,7 @@ public class AutoImportProjectTracker implements ExternalSystemProjectTracker, D
                 projectData.reloadOperation().traceStart();
                 projectData.status().markSynchronized(Stamp.nextStamp());
                 activate(projectData);
+                myReloadListeners.forEach(ExternalSystemProjectListener::onProjectReloadStart);
             }
 
             @Override
@@ -184,6 +187,7 @@ public class AutoImportProjectTracker implements ExternalSystemProjectTracker, D
                     projectData.status().markBroken(Stamp.nextStamp());
                 }
                 projectData.reloadOperation().traceFinish();
+                myReloadListeners.forEach(listener -> listener.onProjectReloadFinish(status));
             }
         };
     }
@@ -416,6 +420,12 @@ public class AutoImportProjectTracker implements ExternalSystemProjectTracker, D
         Disposer.register(parentDisposable, () -> myNotificationAware.notificationExpire(projectId));
 
         loadState(projectId, projectData);
+    }
+
+    @Override
+    public void subscribe(ExternalSystemProjectListener listener, Disposable parentDisposable) {
+        myReloadListeners.add(listener);
+        Disposer.register(parentDisposable, () -> myReloadListeners.remove(listener));
     }
 
     @Override

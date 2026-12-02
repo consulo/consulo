@@ -21,7 +21,10 @@ import consulo.application.Application;
 import consulo.externalSystem.importing.ImportSpecBuilder;
 import consulo.externalSystem.model.ProjectSystemId;
 import consulo.externalSystem.model.task.ProgressExecutionMode;
+import consulo.externalSystem.setting.ExternalProjectSettings;
 import consulo.project.Project;
+
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author VISTALL
@@ -110,4 +113,11 @@ public interface ExternalSystemProjectRefresher {
     }
 
     void refreshProjects(ImportSpecBuilder specBuilder);
+
+    /**
+     * Links an external project to the given project and imports it, in the background.
+     *
+     * @return completes once the project is imported; fails with the reason when it can't be resolved
+     */
+    CompletableFuture<?> linkProject(Project project, ProjectSystemId externalSystemId, ExternalProjectSettings projectSettings);
 }

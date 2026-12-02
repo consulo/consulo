@@ -24,8 +24,10 @@ import consulo.language.content.ProductionResourceContentFolderTypeProvider;
 import consulo.language.content.TestContentFolderTypeProvider;
 import consulo.language.content.TestResourceContentFolderTypeProvider;
 import consulo.logging.Logger;
+import consulo.module.ModifiableModuleModel;
 import consulo.module.Module;
 import consulo.module.ModuleManager;
+import consulo.module.ModuleWithNameAlreadyExistsException;
 import consulo.module.content.ModuleRootManager;
 import consulo.module.content.layer.ModifiableRootModel;
 import consulo.module.content.layer.orderEntry.LibraryOrderEntry;
@@ -122,6 +124,19 @@ public class ModuleDataService implements ProjectDataService<ModuleData, Module>
             private void importModule(ModuleManager moduleManager, DataNode<ModuleData> module) {
                 ModuleData moduleData = module.getData();
                 Module created = moduleManager.newModule(moduleData.getExternalName(), moduleData.getModuleDirPath());
+                // a module of the directory is there already - one of a project opened as a plain directory: it becomes
+                // the module of the build, under the name the build gives it, which is what the rest of the import finds it by
+                if (!created.getName().equals(moduleData.getExternalName())) {
+                    ModifiableModuleModel modifiableModel = moduleManager.getModifiableModel();
+                    try {
+                        modifiableModel.renameModule(created, moduleData.getExternalName());
+                        modifiableModel.commit();
+                    }
+                    catch (ModuleWithNameAlreadyExistsException e) {
+                        modifiableModel.dispose();
+                        LOG.warn("The module " + created.getName() + " is not renamed to " + moduleData.getExternalName(), e);
+                    }
+                }
 
                 // Ensure that the dependencies are clear (used to be not clear when manually removing the module and importing it via gradle)
                 ModuleRootManager moduleRootManager = ModuleRootManager.getInstance(created);

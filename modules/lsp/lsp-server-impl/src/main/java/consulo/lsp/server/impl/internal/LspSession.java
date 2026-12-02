@@ -149,6 +149,10 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
         myOutput = output;
         myCloser = closer;
         myProgressSource = frontendServices.progressSource();
+        LspClientAttacher clientAttacher = frontendServices.clientAttacher();
+        if (clientAttacher != null) {
+            Disposer.register(myDisposable, clientAttacher.attach(this)::run);
+        }
         LspImageExporter imageExporter = frontendServices.imageExporter();
         myWorkspaceManager = new LspWorkspaceManager(application, uiAccess);
         myDocumentManager = new LspDocumentManager(application, uiAccess, this, myDisposable);

@@ -28,7 +28,8 @@ public record LspFrontendServices(
     @Nullable LspImageExporter imageExporter,
     @Nullable LspUsageHighlighter usageHighlighter,
     @Nullable LspProgressSource progressSource,
-    @Nullable LspSignatureHelper signatureHelper
+    @Nullable LspSignatureHelper signatureHelper,
+    @Nullable LspClientAttacher clientAttacher
 ) {
-    public static final LspFrontendServices NONE = new LspFrontendServices(null, null, null, null);
+    public static final LspFrontendServices NONE = new LspFrontendServices(null, null, null, null, null);
 }

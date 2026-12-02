@@ -20,6 +20,7 @@ import consulo.application.Application;
 import consulo.application.concurrent.coroutine.WriteLock;
 import consulo.logging.Logger;
 import consulo.lsp.server.LspActions;
+import consulo.lsp.server.LspProjectListener;
 import consulo.module.ModifiableModuleModel;
 import consulo.module.Module;
 import consulo.module.ModuleManager;
@@ -85,7 +86,10 @@ public class LspWorkspaceManager {
 
         return myApplication.getInstance(ProjectManager.class)
             .openProjectAsync(path, myUIAccess, openContext())
-            .thenCompose(project -> ensureModule(project, path))
+            .thenCompose(project -> ensureModule(project, path).thenApply(created -> {
+                myApplication.getExtensionPoint(LspProjectListener.class).forEachExtensionSafe(listener -> listener.projectOpened(project));
+                return created;
+            }))
             .exceptionally(error -> {
                 LOG.error("Failed to open " + folderUri, error);
                 return Boolean.FALSE;

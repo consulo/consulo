@@ -86,8 +86,8 @@ import java.awt.*;
 import java.io.File;
 import java.util.List;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.Consumer;
 
 /**
  * @author Denis Zhdanov
@@ -635,46 +635,39 @@ public class ExternalSystemUtil {
     }
 
     /**
-     * Tries to obtain external project info implied by the given settings and link that external project to the given ide project.
+     * Links an external project to the given ide project and imports it: its settings become linked first, so the resolve
+     * runs with them, and the resolved project is imported into the ide project.
      *
-     * @param externalSystemId        target external system
-     * @param projectSettings         settings of the external project to link
-     * @param project                 target ide project to link external project to
-     * @param executionResultCallback it might take a while to resolve external project info, that's why it's possible to provide
-     *                                a callback to be notified on processing result. It receives <code>true</code> if an external
-     *                                project has been successfully linked to the given ide project;
-     *                                <code>false</code> otherwise (note that corresponding notification with error details is expected
-     *                                to be shown to the end-user then)
-     * @param isPreviewMode           flag which identifies if missing external project binaries should be downloaded
-     * @param progressExecutionMode   identifies how progress bar will be represented for the current processing
+     * @param externalSystemId      target external system
+     * @param projectSettings       settings of the external project to link
+     * @param project               target ide project to link external project to
+     * @param progressExecutionMode identifies how progress bar will be represented for the current processing
+     * @return completes once the project is imported; fails with the reason when it can't be resolved
      */
-    @SuppressWarnings("UnusedDeclaration")
-    public static void linkExternalProject(
+    @SuppressWarnings("unchecked")
+    public static CompletableFuture<?> linkExternalProject(
         ProjectSystemId externalSystemId,
         ExternalProjectSettings projectSettings,
         Project project,
-        @Nullable Consumer<Boolean> executionResultCallback,
-        boolean isPreviewMode,
         ProgressExecutionMode progressExecutionMode
     ) {
+        AbstractExternalSystemSettings systemSettings = ExternalSystemApiUtil.getSettings(project, externalSystemId);
+        if (systemSettings.getLinkedProjectSettings(projectSettings.getExternalProjectPath()) == null) {
+            systemSettings.linkProject(projectSettings);
+        }
+
+        CompletableFuture<Object> result = new CompletableFuture<>();
         ExternalProjectRefreshCallback callback = new ExternalProjectRefreshCallback() {
             @Override
-            @RequiredUIAccess
-            @SuppressWarnings("unchecked")
             public void onSuccess(@Nullable DataNode<ProjectData> externalProject) {
                 if (externalProject == null) {
-                    if (executionResultCallback != null) {
-                        executionResultCallback.accept(false);
-                    }
+                    result.completeExceptionally(new IllegalStateException(
+                        "No " + externalSystemId.getReadableName().get() + " project at " + projectSettings.getExternalProjectPath()
+                    ));
                     return;
                 }
-                AbstractExternalSystemSettings systemSettings = ExternalSystemApiUtil.getSettings(project, externalSystemId);
-                Set<ExternalProjectSettings> projects =
-                    new HashSet<>(systemSettings.getLinkedProjectsSettings());
-                projects.add(projectSettings);
-                systemSettings.setLinkedProjectsSettings(projects);
                 ensureToolWindowInitialized(project, externalSystemId);
-                ExternalSystemApiUtil.executeProjectChangeAction(new DisposeAwareProjectChange(project) {
+                ExternalSystemApiUtil.executeProjectChangeAction(true, new DisposeAwareProjectChange(project) {
                     @RequiredUIAccess
                     @Override
                     public void execute() {
@@ -684,19 +677,16 @@ public class ExternalSystemUtil {
                         });
                     }
                 });
-                if (executionResultCallback != null) {
-                    executionResultCallback.accept(true);
-                }
+                result.complete(externalProject);
             }
 
             @Override
             public void onFailure(String errorMessage, @Nullable String errorDetails) {
-                if (executionResultCallback != null) {
-                    executionResultCallback.accept(false);
-                }
+                result.completeExceptionally(new IllegalStateException(errorMessage));
             }
         };
-        refreshProject(project, externalSystemId, projectSettings.getExternalProjectPath(), callback, isPreviewMode, progressExecutionMode);
+        refreshProject(project, externalSystemId, projectSettings.getExternalProjectPath(), callback, false, progressExecutionMode);
+        return result;
     }
 
     @RequiredUIAccess

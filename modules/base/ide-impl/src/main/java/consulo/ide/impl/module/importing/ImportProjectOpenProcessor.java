@@ -82,10 +82,11 @@ public class ImportProjectOpenProcessor extends ProjectOpenProcessor {
             .then(CodeExecution.<VirtualFile, ImportRequest>apply(o -> createRequest(o.toNioPath())))
             // Ask "open existing or reimport?" when an existing project is present
             .then(askOpenOrReimport(uiAccess, interactive))
-            // Reimport -> run import wizard; open existing -> reuse resolved directory
+            // Reimport -> run import wizard, or - nobody to ask - open the directory as it is: what finds unlinked builds
+            // links its build once it is open; open existing -> reuse resolved directory
             .then(Condition.doIfElse(
                 ImportRequest::needsImport,
-                runImport(uiAccess, interactive),
+                interactive ? runImport(uiAccess) : openAsIs(),
                 CodeExecution.<ImportRequest, VirtualFile>apply(request -> request.openExistingDir)))
             // Cancel check (null means user cancelled)
             .then(CodeExecution.<VirtualFile, VirtualFile>apply((virtualFile, continuation) -> {
@@ -165,15 +166,19 @@ public class ImportProjectOpenProcessor extends ProjectOpenProcessor {
         return alert;
     }
 
-    private CoroutineStep<ImportRequest, VirtualFile> runImport(UIAccess uiAccess, boolean interactive) {
-        return CallSubroutine.<ImportRequest, VirtualFile>call(continuation -> importCoroutine(uiAccess, interactive));
+    private static CoroutineStep<ImportRequest, VirtualFile> openAsIs() {
+        return CodeExecution.<ImportRequest, VirtualFile>apply(
+            request -> LocalFileSystem.getInstance().refreshAndFindFileByPath(request.expectedProjectPath)
+        );
     }
 
-    private Coroutine<ImportRequest, VirtualFile> importCoroutine(UIAccess uiAccess, boolean interactive) {
+    private CoroutineStep<ImportRequest, VirtualFile> runImport(UIAccess uiAccess) {
+        return CallSubroutine.<ImportRequest, VirtualFile>call(continuation -> importCoroutine(uiAccess));
+    }
+
+    private Coroutine<ImportRequest, VirtualFile> importCoroutine(UIAccess uiAccess) {
         return Coroutine.<ImportRequest, ImportTarget>first(
-                CompletableFutureStep.await(request -> interactive
-                    ? showImportChooser(request, uiAccess)
-                    : CompletableFuture.completedFuture(defaultTarget(request))))
+                CompletableFutureStep.await(request -> showImportChooser(request, uiAccess)))
             // Stash the chosen target for the import subroutine
             .then(CodeExecution.<ImportTarget, ImportTarget>apply((target, continuation) -> {
                 if (target != null) {
@@ -186,18 +191,6 @@ public class ImportProjectOpenProcessor extends ProjectOpenProcessor {
                 target -> target != null,
                 importProjectStep(uiAccess),
                 CodeExecution.<ImportTarget, VirtualFile>apply(target -> null)));
-    }
-
-    /**
-     * The import nobody chose: the first provider which can import the file, with the context filled the way its steps
-     * would leave it. Runs in the background - the provider may read the files it imports.
-     */
-    @SuppressWarnings("unchecked")
-    private static ImportTarget defaultTarget(ImportRequest request) {
-        ModuleImportProvider<ModuleImportContext> provider = request.providers.get(0);
-        ModuleImportContext context = provider.createContext(null, request.file);
-        provider.initializeSilently(context);
-        return new ImportTarget(context, provider);
     }
 
     private CompletableFuture<ImportTarget> showImportChooser(ImportRequest request, UIAccess uiAccess) {

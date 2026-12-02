@@ -9,6 +9,7 @@ module consulo.lsp.ide.impl {
     requires consulo.lsp.ui.impl;
     requires consulo.headless.ide.impl;
     requires consulo.lsp.server.impl;
+    requires com.google.gson;
     requires consulo.annotation;
     requires jakarta.inject;
     requires consulo.container.api;
@@ -24,6 +25,8 @@ module consulo.lsp.ide.impl {
     requires consulo.ide.impl;
     requires consulo.project.api;
     requires consulo.project.ui.api;
+    requires consulo.ui.ex.api;
+    requires consulo.datacontext.api;
     requires consulo.code.editor.api;
     requires consulo.document.api;
     requires consulo.language.api;
