@@ -42,6 +42,11 @@
                 <version>${maven.assembly.plugin}</version>
                 <dependencies>
                     <dependency>
+                        <groupId>${project.groupId}</groupId>
+                        <artifactId>consulo-undo-redo-impl</artifactId>
+                        <version>${project.version}</version>
+                    </dependency>
+                    <dependency>
                         <groupId>consulo.maven</groupId>
                         <artifactId>maven-consulo-plugin</artifactId>
                         <version>${maven.consulo.plugin}</version>
@@ -602,6 +607,11 @@
         <dependency>
             <groupId>${project.groupId}</groupId>
             <artifactId>consulo-virtual-file-system-impl</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>consulo-virtual-file-system-native-watcher</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>

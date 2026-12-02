@@ -16,7 +16,6 @@
 package consulo.ide.impl.idea.ide.actionMacro;
 
 import consulo.application.ApplicationPropertiesComponent;
-import consulo.ide.impl.idea.ide.util.PropertiesComponent;
 import consulo.ide.localize.IdeLocalize;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.Shortcut;
@@ -217,6 +216,6 @@ public class ActionMacroConfigurationPanel implements Disposable {
 
     @Override
     public void dispose() {
-        PropertiesComponent.getInstance().setValue(SPLITTER_PROPORTION, Float.toString(mySplitter.getProportion()));
+        ApplicationPropertiesComponent.getInstance().setValue(SPLITTER_PROPORTION, Float.toString(mySplitter.getProportion()));
     }
 }

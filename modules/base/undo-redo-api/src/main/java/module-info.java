@@ -24,7 +24,8 @@ module consulo.undo.redo.api {
         consulo.desktop.awt.editor.impl,
         consulo.desktop.awt.ide.impl,
         consulo.desktop.awt.ui.impl,
-        consulo.desktop.awt.os.mac;
+        consulo.desktop.awt.os.mac,
+        consulo.undo.redo.impl;
 
     exports consulo.undoRedo.internal.builder to
         consulo.desktop.awt.editor.impl,
@@ -33,5 +34,6 @@ module consulo.undo.redo.api {
         consulo.diff.api,
         consulo.diff.impl,
         consulo.ide.impl,
-        consulo.it;
+        consulo.it,
+        consulo.undo.redo.impl;
 }

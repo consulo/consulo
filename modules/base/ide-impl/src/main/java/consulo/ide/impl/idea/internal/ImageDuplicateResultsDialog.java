@@ -15,10 +15,11 @@
  */
 package consulo.ide.impl.idea.internal;
 
+import consulo.project.ProjectPropertiesComponent;
+
 import consulo.component.PropertyName;
 import consulo.dataContext.DataManager;
 import consulo.ide.impl.idea.codeInsight.hint.ImplementationViewComponentImpl;
-import consulo.ide.impl.idea.ide.util.PropertiesComponent;
 import consulo.ide.impl.ui.impl.PopupChooserBuilder;
 import consulo.language.editor.internal.DocumentationManagerHelper;
 import consulo.language.psi.PsiElement;
@@ -73,7 +74,7 @@ public class ImageDuplicateResultsDialog extends DialogWrapper {
         super(project);
         myProject = project;
         myImages = images;
-        PropertiesComponent.getInstance(myProject).loadFields(myResourceModules);
+        ProjectPropertiesComponent.getInstance(myProject).loadFields(myResourceModules);
         myDuplicates = duplicates;
         setModal(false);
         myTree = new Tree(new MyRootNode());

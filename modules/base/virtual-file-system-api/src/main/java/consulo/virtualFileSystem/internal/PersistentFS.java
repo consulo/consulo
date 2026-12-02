@@ -12,7 +12,6 @@ import org.intellij.lang.annotations.MagicConstant;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.function.Function;
 
@@ -62,8 +61,6 @@ public abstract class PersistentFS extends ManagingFS {
     public abstract void clearFileAccessorCache();
 
     public abstract boolean isFileSystemCaseSensitive(String path) throws FileNotFoundException;
-
-    public abstract @Nullable Path getFileWatcherExecutablePath();
 
     @Attributes
     public abstract int getFileAttributes(int id);

@@ -77,7 +77,8 @@ module consulo.code.editor.api {
         consulo.headless.ui.impl,
         consulo.lsp.ide.impl,
         consulo.web.ide,
-        consulo.web.ui.impl;
+        consulo.web.ui.impl,
+        consulo.project.ui.impl;
 
     opens consulo.codeEditor.internal to consulo.proxy;
 }

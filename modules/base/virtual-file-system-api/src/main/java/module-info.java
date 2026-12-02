@@ -37,7 +37,8 @@ module consulo.virtual.file.system.api {
     exports consulo.virtualFileSystem.internal.matcher to
         consulo.extension.preview.recorder.impl,
         consulo.ide.impl,
-        consulo.virtual.file.system.impl;
+        consulo.virtual.file.system.impl,
+        consulo.language.impl;
 
     exports consulo.virtualFileSystem.internal to
         consulo.application.impl,
@@ -63,5 +64,6 @@ module consulo.virtual.file.system.api {
         consulo.test.junit.impl,
         consulo.version.control.system.api,
         consulo.version.control.system.impl,
-        consulo.virtual.file.system.impl;
+        consulo.virtual.file.system.impl,
+        consulo.headless.ide.impl;
 }

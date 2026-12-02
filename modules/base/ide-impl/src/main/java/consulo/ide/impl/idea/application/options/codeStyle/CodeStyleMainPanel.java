@@ -15,9 +15,11 @@
  */
 package consulo.ide.impl.idea.application.options.codeStyle;
 
+import consulo.application.ApplicationPropertiesComponent;
+import consulo.component.PropertiesComponent;
+
 import consulo.application.localize.ApplicationLocalize;
 import consulo.disposer.Disposable;
-import consulo.ide.impl.idea.ide.util.PropertiesComponent;
 import consulo.ide.impl.idea.ui.components.labels.SwingActionLink;
 import consulo.language.Language;
 import consulo.language.codeStyle.CodeStyleScheme;
@@ -72,7 +74,7 @@ public class CodeStyleMainPanel extends JPanel implements TabbedLanguageCodeStyl
         myModel = model;
         myFactory = factory;
         mySchemesPanel = new CodeStyleSchemesPanel(model);
-        myProperties = PropertiesComponent.getInstance();
+        myProperties = ApplicationPropertiesComponent.getInstance();
 
         model.addListener(new CodeStyleSchemesModelListener() {
             @Override

@@ -17,7 +17,7 @@ package consulo.it.vfs;
 
 import consulo.application.Application;
 import consulo.it.HeadlessApplicationExtension;
-import consulo.it.internal.HeadlessApplicationEncodingManager;
+import consulo.headless.ide.impl.HeadlessApplicationEncodingManager;
 import consulo.virtualFileSystem.LocalFileSystem;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.encoding.ApplicationEncodingManager;

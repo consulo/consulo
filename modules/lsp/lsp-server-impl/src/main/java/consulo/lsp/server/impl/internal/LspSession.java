@@ -35,6 +35,7 @@ import consulo.lsp.server.LspRequestContext;
 import consulo.lsp.server.LspResponseException;
 import consulo.lsp.server.impl.internal.document.LspDocumentManager;
 import consulo.lsp.server.impl.internal.document.LspOpenDocument;
+import consulo.lsp.server.impl.internal.document.LspFileWatcher;
 import consulo.lsp.server.impl.internal.document.LspWatchedFilesHandler;
 import consulo.lsp.server.impl.internal.feature.LspCodeLensHandler;
 import consulo.lsp.server.impl.internal.feature.LspCompletionHandler;
@@ -85,6 +86,7 @@ import consulo.util.jsonRpc.JsonRpcError;
 import consulo.util.jsonRpc.JsonRpcErrorCodes;
 import consulo.util.jsonRpc.JsonRpcRequest;
 import consulo.util.jsonRpc.JsonRpcResponse;
+import consulo.virtualFileSystem.impl.internal.watcher.PluggableFileWatcher;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -154,7 +156,8 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
             Disposer.register(myDisposable, clientAttacher.attach(this)::run);
         }
         LspImageExporter imageExporter = frontendServices.imageExporter();
-        myWorkspaceManager = new LspWorkspaceManager(application, uiAccess);
+        LspFileWatcher fileWatcher = application.getExtensionPoint(PluggableFileWatcher.class).findExtensionOrFail(LspFileWatcher.class);
+        myWorkspaceManager = new LspWorkspaceManager(application, uiAccess, fileWatcher);
         myDocumentManager = new LspDocumentManager(application, uiAccess, this, myDisposable);
         myHighlightManager = new LspHighlightManager(this);
 
@@ -179,7 +182,7 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
             "textDocument/didChange",
             params -> didChange(parse(params, DidChangeTextDocumentParams.class))
         );
-        LspWatchedFilesHandler watchedFilesHandler = new LspWatchedFilesHandler();
+        LspWatchedFilesHandler watchedFilesHandler = new LspWatchedFilesHandler(fileWatcher);
         myHandlers.put(
             "workspace/didChangeWatchedFiles",
             params -> watchedFilesHandler.handle(parse(params, DidChangeWatchedFilesParams.class))

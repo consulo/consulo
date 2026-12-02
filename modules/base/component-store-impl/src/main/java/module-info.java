@@ -11,6 +11,7 @@ module consulo.component.store.impl {
 
     requires org.lz4.java;
     requires com.dslplatform.json;
+    requires consulo.path.macro.api;
 
     exports consulo.component.store.impl.internal to
         consulo.application.impl,

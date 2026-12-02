@@ -49,5 +49,6 @@ module consulo.configurable.api {
         consulo.http.impl,
         consulo.version.control.system.impl,
         consulo.test.impl,
-        consulo.project.ui.impl;
+        consulo.project.ui.impl,
+        consulo.configurable.impl;
 }

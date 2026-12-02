@@ -17,7 +17,7 @@ package consulo.ide.impl.module;
 
 import consulo.annotation.component.ServiceImpl;
 import consulo.fileChooser.FileChooserDescriptor;
-import consulo.ide.impl.module.importing.ModuleImportProcessor;
+import consulo.module.creation.impl.internal.importing.ModuleImportProcessor;
 import consulo.module.creation.ModuleCreationHelper;
 import consulo.module.creation.importing.ModuleImportContext;
 import consulo.module.creation.importing.ModuleImportProvider;

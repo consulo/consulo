@@ -22,9 +22,7 @@ import consulo.application.internal.ApplicationEx;
 import consulo.application.internal.StartupProgress;
 import consulo.component.internal.ComponentBinding;
 import consulo.container.util.StatCollector;
-import consulo.ide.impl.idea.diagnostic.DefaultIdeaErrorLogger;
 import consulo.logging.Logger;
-import consulo.logging.internal.FatalErrorReporter;
 import consulo.lsp.ide.impl.internal.LspBackgroundProgress;
 import consulo.lsp.ide.impl.internal.LspImageExporterImpl;
 import consulo.lsp.ide.impl.internal.LspUsageHighlighterImpl;
@@ -55,7 +53,6 @@ public class LspApplicationStarter extends ApplicationStarter {
     public LspApplicationStarter(LspCommandLineArgs args, StatCollector stat) {
         super(args, stat);
         myLspArgs = args;
-        FatalErrorReporter.INSTANCE = new DefaultIdeaErrorLogger();
     }
 
     @Override

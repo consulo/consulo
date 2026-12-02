@@ -26,7 +26,6 @@ import consulo.execution.unscramble.*;
 import consulo.fileChooser.FileChooser;
 import consulo.fileChooser.FileChooserDescriptor;
 import consulo.fileChooser.FileChooserDescriptorFactory;
-import consulo.ide.impl.idea.ide.util.PropertiesComponent;
 import consulo.ide.localize.IdeLocalize;
 import consulo.localize.LocalizeValue;
 import consulo.platform.base.icon.PlatformIconGroup;
@@ -216,12 +215,12 @@ public class UnscrambleDialog extends DialogWrapper {
     }
 
     public static String getLastUsedLogUrl() {
-        return PropertiesComponent.getInstance().getValue(PROPERTY_LOG_FILE_LAST_URL);
+        return ApplicationPropertiesComponent.getInstance().getValue(PROPERTY_LOG_FILE_LAST_URL);
     }
 
     public @Nullable UnscrambleSupport getSavedUnscrambler() {
         List<UnscrambleSupport> registeredUnscramblers = getRegisteredUnscramblers();
-        String savedUnscramblerId = PropertiesComponent.getInstance().getValue(PROPERTY_UNSCRAMBLER_ID_USED);
+        String savedUnscramblerId = ApplicationPropertiesComponent.getInstance().getValue(PROPERTY_UNSCRAMBLER_ID_USED);
         UnscrambleSupport selectedUnscrambler = null;
         for (UnscrambleSupport unscrambleSupport : registeredUnscramblers) {
             if (Comparing.strEqual(unscrambleSupport.getId(), savedUnscramblerId)) {
@@ -233,7 +232,7 @@ public class UnscrambleDialog extends DialogWrapper {
 
     public static List<String> getSavedLogFileUrls() {
         List<String> res = new ArrayList<>();
-        String savedUrl = PropertiesComponent.getInstance().getValue(PROPERTY_LOG_FILE_HISTORY_URLS);
+        String savedUrl = ApplicationPropertiesComponent.getInstance().getValue(PROPERTY_LOG_FILE_HISTORY_URLS);
         String[] strings = savedUrl == null ? ArrayUtil.EMPTY_STRING_ARRAY : savedUrl.split(":::");
         for (int i = 0; i != strings.length; ++i) {
             res.add(strings[i]);

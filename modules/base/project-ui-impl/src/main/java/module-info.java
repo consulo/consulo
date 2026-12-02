@@ -66,8 +66,17 @@ module consulo.project.ui.impl {
         consulo.ide.impl,
         consulo.lsp.ide.impl,
         consulo.web.ide;
+    exports consulo.project.ui.impl.internal.progress to
+        consulo.ide.impl;
+    exports consulo.project.ui.impl.internal.data to
+        consulo.desktop.awt.ide.impl,
+        consulo.ide.impl,
+        consulo.language.editor.impl;
+    exports consulo.project.ui.impl.internal.content to
+        consulo.ide.impl;
 
     // TODO remove in future
     requires java.desktop;
     requires consulo.ui.ex.awt.api;
+    requires consulo.language.editor.api;
 }

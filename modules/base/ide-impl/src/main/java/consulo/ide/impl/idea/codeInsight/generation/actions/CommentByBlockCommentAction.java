@@ -22,7 +22,7 @@ import consulo.codeEditor.Editor;
 import consulo.ide.impl.idea.codeInsight.actions.MultiCaretCodeInsightAction;
 import consulo.ide.impl.idea.codeInsight.actions.MultiCaretCodeInsightActionHandler;
 import consulo.ide.impl.idea.codeInsight.generation.CommentByBlockCommentHandler;
-import consulo.ide.impl.idea.openapi.fileTypes.impl.AbstractFileType;
+import consulo.language.impl.internal.fileType.AbstractFileType;
 import consulo.language.Commenter;
 import consulo.language.psi.PsiFile;
 import consulo.platform.base.localize.ActionLocalize;

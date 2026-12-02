@@ -22,7 +22,6 @@ module consulo.lsp.ide.impl {
     requires consulo.ui.api;
     requires consulo.util.concurrent;
     requires consulo.util.lang;
-    requires consulo.ide.impl;
     requires consulo.project.api;
     requires consulo.project.ui.api;
     requires consulo.ui.ex.api;
@@ -32,6 +31,7 @@ module consulo.lsp.ide.impl {
     requires consulo.language.api;
     requires consulo.language.editor.api;
     requires consulo.language.editor.impl;
+    requires consulo.find.api;
     requires consulo.localize.api;
     requires consulo.util.dataholder;
     requires args4j;

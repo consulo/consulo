@@ -15,10 +15,10 @@
  */
 package consulo.ide.impl.idea.ide.highlighter.custom.impl;
 
+import consulo.ide.localize.IdeLocalize;
+import consulo.language.impl.internal.fileType.AbstractFileType;
 import consulo.configurable.ConfigurationException;
 import consulo.execution.configuration.ui.SettingsEditor;
-import consulo.ide.impl.idea.openapi.fileTypes.impl.AbstractFileType;
-import consulo.ide.localize.IdeLocalize;
 import consulo.language.internal.custom.SyntaxTable;
 import consulo.localize.LocalizeValue;
 import consulo.platform.base.localize.CommonLocalize;

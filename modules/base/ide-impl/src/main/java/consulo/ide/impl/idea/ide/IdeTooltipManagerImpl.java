@@ -79,10 +79,12 @@ public final class IdeTooltipManagerImpl implements Disposable, IdeTooltipManage
         });
     }
 
+    @Override
     public IdeTooltip show(IdeTooltip tooltip, boolean now) {
         return show(tooltip, now, true);
     }
 
+    @Override
     public IdeTooltip show(IdeTooltip tooltip, boolean now, boolean animationEnabled) {
         myAlarm.cancelAllRequests();
 

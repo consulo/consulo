@@ -1,10 +1,11 @@
 // Copyright 2000-2019 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.ide.impl.idea.openapi.keymap.impl;
 
+import consulo.application.ApplicationPropertiesComponent;
+
 import consulo.application.Application;
 import consulo.application.util.SystemInfo;
 import consulo.application.util.registry.Registry;
-import consulo.ide.impl.idea.ide.util.PropertiesComponent;
 import consulo.ide.impl.idea.openapi.keymap.impl.ui.ActionsTreeUtil;
 import consulo.ide.impl.idea.openapi.keymap.impl.ui.KeymapPanel;
 import consulo.localize.LocalizeValue;
@@ -445,7 +446,7 @@ public final class SystemShortcuts {
                 return;
             }
             myMutedActions = new HashSet<>();
-            String[] muted = PropertiesComponent.getInstance().getValues(MUTED_ACTIONS_KEY);
+            String[] muted = ApplicationPropertiesComponent.getInstance().getValues(MUTED_ACTIONS_KEY);
             if (muted != null) {
                 Collections.addAll(myMutedActions, muted);
             }
@@ -454,13 +455,13 @@ public final class SystemShortcuts {
         void addMutedAction(String actId) {
             init();
             myMutedActions.add(actId);
-            PropertiesComponent.getInstance().setValues(MUTED_ACTIONS_KEY, ArrayUtil.toStringArray(myMutedActions));
+            ApplicationPropertiesComponent.getInstance().setValues(MUTED_ACTIONS_KEY, ArrayUtil.toStringArray(myMutedActions));
         }
 
         void removeMutedAction(String actId) {
             init();
             myMutedActions.remove(actId);
-            PropertiesComponent.getInstance().setValues(MUTED_ACTIONS_KEY, ArrayUtil.toStringArray(myMutedActions));
+            ApplicationPropertiesComponent.getInstance().setValues(MUTED_ACTIONS_KEY, ArrayUtil.toStringArray(myMutedActions));
         }
 
         public boolean isMutedAction(String actionId) {

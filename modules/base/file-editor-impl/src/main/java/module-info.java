@@ -58,4 +58,6 @@ module consulo.file.editor.impl {
     requires java.desktop;
 
     requires forms.rt;
+    requires consulo.language.impl;
+    requires consulo.project.impl;
 }

@@ -1,13 +1,14 @@
 // Copyright 2000-2020 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.ide.impl.idea.build;
 
+import consulo.application.ApplicationPropertiesComponent;
+
 import consulo.application.Application;
 import consulo.application.dumb.DumbAware;
 import consulo.application.ui.wm.IdeFocusManager;
 import consulo.dataContext.DataSink;
 import consulo.dataContext.UiDataProvider;
 import consulo.disposer.Disposer;
-import consulo.ide.impl.idea.ide.util.PropertiesComponent;
 import consulo.localize.LocalizeValue;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.ide.localize.IdeLocalize;
@@ -136,13 +137,13 @@ public class CompositeView<T extends ComponentContainer> extends JPanel implemen
 
   private void setStoredState(String viewName) {
     if (mySelectionStateKey != null) {
-      PropertiesComponent.getInstance().setValue(mySelectionStateKey, viewName);
+      ApplicationPropertiesComponent.getInstance().setValue(mySelectionStateKey, viewName);
     }
   }
 
   private
   @Nullable String getStoredState() {
-    return mySelectionStateKey == null ? null : PropertiesComponent.getInstance().getValue(mySelectionStateKey);
+    return mySelectionStateKey == null ? null : ApplicationPropertiesComponent.getInstance().getValue(mySelectionStateKey);
   }
 
   private final class SwitchViewAction extends ToggleAction implements DumbAware {

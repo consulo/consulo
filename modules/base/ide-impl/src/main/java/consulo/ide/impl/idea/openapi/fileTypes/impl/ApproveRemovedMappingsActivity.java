@@ -1,6 +1,9 @@
 // Copyright 2000-2018 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.ide.impl.idea.openapi.fileTypes.impl;
 
+import consulo.language.impl.internal.fileType.FileTypeManagerImpl;
+import consulo.language.impl.internal.fileType.RemovedMappingTracker;
+
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.Application;
 import consulo.language.file.FileTypeManager;

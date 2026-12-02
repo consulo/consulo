@@ -28,7 +28,8 @@ module consulo.index.io {
     exports consulo.index.io.internal to
         consulo.application.impl,
         consulo.language.index.impl,
-        consulo.ide.impl;
+        consulo.ide.impl,
+        consulo.project.ui.impl;
 
     uses consulo.index.io.internal.LowMemoryWatcherInternal;
 }

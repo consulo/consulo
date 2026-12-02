@@ -41,7 +41,7 @@ import consulo.document.util.TextRange;
 import consulo.ide.impl.idea.internal.psiView.formattingblocks.BlockTreeBuilder;
 import consulo.ide.impl.idea.internal.psiView.formattingblocks.BlockTreeNode;
 import consulo.ide.impl.idea.internal.psiView.formattingblocks.BlockTreeStructure;
-import consulo.ide.impl.idea.openapi.fileTypes.impl.AbstractFileType;
+import consulo.language.impl.internal.fileType.AbstractFileType;
 import consulo.language.Language;
 import consulo.language.ast.ASTNode;
 import consulo.language.codeStyle.*;

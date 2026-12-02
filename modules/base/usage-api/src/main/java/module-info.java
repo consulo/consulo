@@ -22,5 +22,7 @@ module consulo.usage.api {
         consulo.ide.impl,
         consulo.usage.impl,
         consulo.execution.coverage.impl,
-        consulo.language.editor.refactoring.api;
+        consulo.language.editor.refactoring.api,
+        consulo.project.ui.impl,
+        consulo.language.editor.impl;
 }

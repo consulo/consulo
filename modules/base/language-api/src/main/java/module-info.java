@@ -110,7 +110,8 @@ module consulo.language.api {
         consulo.ide.impl,
         consulo.language.index.impl,
         consulo.language.editor.api,
-        consulo.language.editor.impl;
+        consulo.language.editor.impl,
+        consulo.language.impl;
 
     opens consulo.language.psi to consulo.application.impl;
 

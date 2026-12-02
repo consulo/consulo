@@ -11,6 +11,8 @@ module consulo.language.impl {
     requires transitive consulo.project.api;
     requires consulo.undo.redo.api;
     requires consulo.util.interner;
+    requires consulo.application.impl;
+    requires consulo.virtual.file.system.impl;
 
     exports consulo.language.impl;
     exports consulo.language.impl.ast;
@@ -41,16 +43,18 @@ module consulo.language.impl {
         consulo.ide.impl,
         consulo.test.impl;
     exports consulo.language.impl.internal.psi to
-        consulo.ide.impl,
-        consulo.test.impl,
         consulo.component.impl,
+        consulo.file.editor.impl,
+        consulo.ide.impl,
+        consulo.it,
         consulo.language.code.style.api,
-        consulo.language.index.impl,
-        consulo.language.editor.impl,
-        consulo.language.inject.impl,
-        consulo.util.xml.serializer,
         consulo.language.code.style.impl,
-        consulo.it;
+        consulo.language.editor.impl,
+        consulo.language.index.impl,
+        consulo.language.inject.impl,
+        consulo.project.ui.view.impl,
+        consulo.test.impl,
+        consulo.util.xml.serializer;
 
     exports consulo.language.impl.internal.psi.diff to
         consulo.ide.impl,
@@ -76,4 +80,6 @@ module consulo.language.impl {
     exports consulo.language.impl.internal.content.scope to
         consulo.ide.impl,
         consulo.language.index.impl;
+    exports consulo.language.impl.internal.fileType to
+        consulo.ide.impl;
 }

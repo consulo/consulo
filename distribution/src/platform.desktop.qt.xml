@@ -17,6 +17,15 @@
   <!--FIXME [VISTALL] if you update this file - update _mac file too-->
   <!--the qtjambi native artifact is OS specific, it is added by each desktop-qt-* assembly descriptor-->
   <dependencySets>
+    <!-- the native watcher looks for fsnotifier in the native folder of the platform, so it goes next to the platform's jars -->
+    <dependencySet>
+      <useStrictFiltering>true</useStrictFiltering>
+      <outputDirectory>Consulo/platform/buildSNAPSHOT/modules/consulo/lib</outputDirectory>
+      <unpack>false</unpack>
+      <includes>
+        <include>consulo:consulo-virtual-file-system-native-watcher</include>
+      </includes>
+    </dependencySet>
     <dependencySet>
       <useStrictFiltering>true</useStrictFiltering>
       <outputDirectory>Consulo/platform/buildSNAPSHOT/modules/consulo.desktop.qt/lib</outputDirectory>

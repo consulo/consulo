@@ -15,6 +15,9 @@
  */
 package consulo.ide.impl.idea.application.options.colors;
 
+import consulo.application.ApplicationPropertiesComponent;
+import consulo.component.PropertiesComponent;
+
 import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.colorScheme.ui.ColorAndFontDescription;
 import consulo.colorScheme.ui.ColorAndFontDescriptionPanel;
@@ -23,7 +26,6 @@ import consulo.colorScheme.ui.EditorSchemeAttributeDescriptor;
 import consulo.configurable.SearchableConfigurable;
 import consulo.configurable.Settings;
 import consulo.dataContext.DataManager;
-import consulo.ide.impl.idea.ide.util.PropertiesComponent;
 import consulo.ide.impl.idea.util.EventDispatcher;
 import consulo.localize.LocalizeValue;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -71,7 +73,7 @@ public class OptionsPanelImpl implements OptionsPanel {
         myOptions = options;
         mySchemesProvider = schemesProvider;
         myCategoryName = categoryName;
-        myProperties = PropertiesComponent.getInstance();
+        myProperties = ApplicationPropertiesComponent.getInstance();
 
         myOptionsPanel = optionsPanel;
         optionsPanel.addListener(new ColorDescriptionPanel.Listener() {

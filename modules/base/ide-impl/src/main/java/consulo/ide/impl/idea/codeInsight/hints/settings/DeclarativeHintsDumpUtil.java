@@ -2,9 +2,9 @@ package consulo.ide.impl.idea.codeInsight.hints.settings;
 
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.Inlay;
-import consulo.ide.impl.idea.codeInsight.hints.DeclarativeIndentedBlockInlayRenderer;
-import consulo.ide.impl.idea.codeInsight.hints.DeclarativeInlayRendererBase;
-import consulo.ide.impl.idea.codeInsight.hints.InlayPresentationList;
+import consulo.language.editor.impl.internal.inlay.DeclarativeIndentedBlockInlayRenderer;
+import consulo.language.editor.impl.internal.inlay.DeclarativeInlayRendererBase;
+import consulo.language.editor.impl.internal.inlay.InlayPresentationList;
 import consulo.language.editor.impl.internal.inlay.setting.InlayDumpUtil;
 import consulo.language.editor.inlay.*;
 import consulo.util.lang.Pair;

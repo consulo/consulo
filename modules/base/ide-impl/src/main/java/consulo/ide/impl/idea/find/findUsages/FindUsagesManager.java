@@ -33,6 +33,7 @@ import consulo.document.Document;
 import consulo.document.util.Segment;
 import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.TextEditor;
+import consulo.find.IdentifierHighlightingUtil;
 import consulo.find.FindSettings;
 import consulo.find.FindUsagesHandler;
 import consulo.find.FindUsagesHandlerFactory;
@@ -43,9 +44,9 @@ import consulo.find.ui.AbstractFindUsagesDialogDescriptor;
 import consulo.ide.impl.find.PsiElement2UsageTargetAdapter;
 import consulo.ide.impl.idea.codeInsight.hint.HintManagerImpl;
 import consulo.ide.impl.idea.find.impl.FindManagerImpl;
-import consulo.ide.impl.idea.openapi.progress.impl.ProgressManagerImpl;
+import consulo.project.ui.impl.internal.progress.ProgressManagerImpl;
 import consulo.ide.impl.idea.util.containers.ContainerUtil;
-import consulo.ide.impl.language.psi.IdePsiManagerImpl;
+import consulo.language.impl.internal.psi.IdePsiManagerImpl;
 import consulo.language.editor.hint.HintManager;
 import consulo.language.editor.ui.awt.HintUtil;
 import consulo.language.psi.*;
@@ -202,18 +203,7 @@ public class FindUsagesManager {
     }
 
     public @Nullable FindUsagesHandler getFindUsagesHandler(PsiElement element, boolean forHighlightUsages) {
-        for (FindUsagesHandlerFactory factory : FindUsagesHandlerFactory.EP_NAME.getExtensionList(myProject)) {
-            if (factory.canFindUsages(element)) {
-                FindUsagesHandler handler = factory.createFindUsagesHandler(element, forHighlightUsages);
-                if (handler == FindUsagesHandler.NULL_HANDLER) {
-                    return null;
-                }
-                if (handler != null) {
-                    return handler;
-                }
-            }
-        }
-        return null;
+        return IdentifierHighlightingUtil.findUsagesHandler(myProject, element, forHighlightUsages);
     }
 
     /**

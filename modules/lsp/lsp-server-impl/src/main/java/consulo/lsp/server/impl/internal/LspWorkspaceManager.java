@@ -21,6 +21,7 @@ import consulo.application.concurrent.coroutine.WriteLock;
 import consulo.logging.Logger;
 import consulo.lsp.server.LspActions;
 import consulo.lsp.server.LspProjectListener;
+import consulo.lsp.server.impl.internal.document.LspFileWatcher;
 import consulo.module.ModifiableModuleModel;
 import consulo.module.Module;
 import consulo.module.ModuleManager;
@@ -53,10 +54,12 @@ public class LspWorkspaceManager {
 
     private final Application myApplication;
     private final UIAccess myUIAccess;
+    private final LspFileWatcher myFileWatcher;
 
-    public LspWorkspaceManager(Application application, UIAccess uiAccess) {
+    public LspWorkspaceManager(Application application, UIAccess uiAccess, LspFileWatcher fileWatcher) {
         myApplication = application;
         myUIAccess = uiAccess;
+        myFileWatcher = fileWatcher;
     }
 
     public CompletableFuture<?> open(Collection<String> folderUris) {
@@ -76,6 +79,9 @@ public class LspWorkspaceManager {
             LOG.warn("Not a local folder: " + folderUri);
             return CompletableFuture.completedFuture(Boolean.FALSE);
         }
+
+        // the client watches the folders of its workspace
+        myFileWatcher.addWorkspaceFolder(path);
 
         for (Project project : myApplication.getInstance(ProjectManager.class).getOpenProjects()) {
             String basePath = project.getBasePath();

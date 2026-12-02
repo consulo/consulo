@@ -15,7 +15,8 @@
  */
 package consulo.desktop.awt.fileChooser.impl;
 
-import consulo.ide.impl.idea.ide.util.PropertiesComponent;
+import consulo.application.ApplicationPropertiesComponent;
+
 import consulo.platform.base.localize.ActionLocalize;
 import consulo.ide.localize.IdeLocalize;
 import consulo.ui.ex.action.ActionManager;
@@ -48,7 +49,7 @@ public abstract class TextFieldAction extends LinkLabel implements LinkListener 
   public void update() {
     setVisible(true);
     setText(
-      PropertiesComponent.getInstance().getBoolean(FileChooserDialogImpl.FILE_CHOOSER_SHOW_PATH_PROPERTY, true)
+      ApplicationPropertiesComponent.getInstance().getBoolean(FileChooserDialogImpl.FILE_CHOOSER_SHOW_PATH_PROPERTY, true)
         ? IdeLocalize.fileChooserHidePath().get() : IdeLocalize.fileChooserShowPath().get()
     );
   }

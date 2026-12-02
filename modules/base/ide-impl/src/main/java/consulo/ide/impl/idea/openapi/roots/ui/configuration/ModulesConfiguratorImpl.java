@@ -31,7 +31,7 @@ import consulo.ide.impl.idea.openapi.roots.ui.configuration.actions.ModuleDelete
 import consulo.module.creation.impl.internal.NewProjectDialogDescriptor;
 import consulo.ui.ex.dialog.DialogService;
 import consulo.module.creation.impl.internal.NewProjectWizardData;
-import consulo.ide.impl.module.importing.ModuleImportProcessor;
+import consulo.module.creation.impl.internal.importing.ModuleImportProcessor;
 import consulo.module.creation.NewOrImportModuleUtil;
 import consulo.module.creation.importing.ModuleImportContext;
 import consulo.module.creation.importing.ModuleImportProvider;

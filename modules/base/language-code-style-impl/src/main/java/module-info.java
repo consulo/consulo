@@ -21,7 +21,9 @@ module consulo.language.code.style.impl {
     requires java.desktop;
 
     // TODO remove this after all code migrated
-    exports consulo.language.codeStyle.impl.internal to consulo.ide.impl;
+    exports consulo.language.codeStyle.impl.internal to
+        consulo.ide.impl,
+        consulo.language.editor.impl;
     exports consulo.language.codeStyle.impl.internal.formatting to consulo.ide.impl;
     exports consulo.language.codeStyle.impl.internal.arrangement to consulo.ide.impl;
     exports consulo.language.codeStyle.impl.internal.service to consulo.ide.impl;

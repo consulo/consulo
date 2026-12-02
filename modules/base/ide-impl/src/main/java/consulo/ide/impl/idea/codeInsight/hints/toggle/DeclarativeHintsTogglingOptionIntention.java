@@ -4,7 +4,7 @@ package consulo.ide.impl.idea.codeInsight.hints.toggle;
 import consulo.application.dumb.DumbAware;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.localize.CodeEditorLocalize;
-import consulo.ide.impl.idea.codeInsight.hints.DeclarativeInlayHintsPassFactory;
+import consulo.language.editor.impl.internal.inlay.DeclarativeInlayHintsPassFactory;
 import consulo.language.editor.inlay.DeclarativeInlayHintsSettings;
 import consulo.language.editor.intention.IntentionAction;
 import consulo.language.editor.intention.LowPriorityAction;

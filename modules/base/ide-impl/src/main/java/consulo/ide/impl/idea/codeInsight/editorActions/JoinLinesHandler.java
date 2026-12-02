@@ -9,6 +9,7 @@ import consulo.application.Application;
 import consulo.application.progress.EmptyProgressIndicator;
 import consulo.application.progress.ProgressIndicator;
 import consulo.application.progress.ProgressManager;
+import consulo.codeEditor.internal.CodeEditorInternalHelper;
 import consulo.codeEditor.Caret;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.LogicalPosition;
@@ -22,7 +23,6 @@ import consulo.document.Document;
 import consulo.document.RangeMarker;
 import consulo.document.internal.DocumentEx;
 import consulo.document.util.DocumentUtil;
-import consulo.ide.impl.idea.openapi.editor.EditorModificationUtil;
 import consulo.language.CodeDocumentationAwareCommenter;
 import consulo.language.Commenter;
 import consulo.language.codeStyle.*;
@@ -63,7 +63,7 @@ public class JoinLinesHandler extends EditorActionHandler implements ExtensionEd
     public void doExecute(Editor editor, @Nullable Caret caret, DataContext dataContext) {
         assert caret != null;
 
-        if (editor.isViewer() || !EditorModificationUtil.requestWriting(editor)) {
+        if (editor.isViewer() || !CodeEditorInternalHelper.getInstance().requestWriting(editor)) {
             return;
         }
 

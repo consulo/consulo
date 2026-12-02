@@ -15,6 +15,9 @@
  */
 package consulo.ide.impl.idea.ide.util;
 
+import consulo.application.ApplicationPropertiesComponent;
+import consulo.component.PropertiesComponent;
+
 import consulo.annotation.DeprecationInfo;
 import consulo.application.ui.NonFocusableSetting;
 import consulo.dataContext.DataSink;
@@ -315,7 +318,7 @@ public class MemberChooser<T extends ClassMember> extends DialogWrapper implemen
             myInsertOverrideAnnotationCheckbox.setValue(styleSettings.INSERT_OVERRIDE_ANNOTATION);
         }
         if (myCopyJavadocCheckbox != null) {
-            myCopyJavadocCheckbox.setValue(PropertiesComponent.getInstance().isTrueValue(PROP_COPYJAVADOC));
+            myCopyJavadocCheckbox.setValue(ApplicationPropertiesComponent.getInstance().isTrueValue(PROP_COPYJAVADOC));
         }
     }
 
@@ -501,7 +504,7 @@ public class MemberChooser<T extends ClassMember> extends DialogWrapper implemen
     }
 
     protected void fillToolbarActions(DefaultActionGroup group) {
-        boolean alphabeticallySorted = PropertiesComponent.getInstance().isTrueValue(PROP_SORTED);
+        boolean alphabeticallySorted = ApplicationPropertiesComponent.getInstance().isTrueValue(PROP_SORTED);
         if (alphabeticallySorted) {
             setSortComparator(new AlphaComparator());
         }
@@ -514,7 +517,7 @@ public class MemberChooser<T extends ClassMember> extends DialogWrapper implemen
                 new CustomShortcutSet(KeyStroke.pressed(KeyCode.C, Modifier.ALT)),
                 myTree
             );
-            setShowClasses(PropertiesComponent.getInstance().getBoolean(PROP_SHOWCLASSES, true));
+            setShowClasses(ApplicationPropertiesComponent.getInstance().getBoolean(PROP_SHOWCLASSES, true));
             group.add(showContainersAction);
         }
     }
@@ -725,7 +728,7 @@ public class MemberChooser<T extends ClassMember> extends DialogWrapper implemen
 
     @Override
     public void dispose() {
-        PropertiesComponent instance = PropertiesComponent.getInstance();
+        PropertiesComponent instance = ApplicationPropertiesComponent.getInstance();
         instance.setValue(PROP_SORTED, Boolean.toString(isAlphabeticallySorted()));
         instance.setValue(PROP_SHOWCLASSES, Boolean.toString(myShowClasses));
 

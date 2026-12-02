@@ -36,7 +36,7 @@ import consulo.ide.impl.idea.find.EditorSearchSession;
 import consulo.ide.impl.idea.find.findUsages.FindUsagesManager;
 import consulo.ide.impl.idea.find.impl.livePreview.SearchResults;
 import consulo.project.ui.impl.internal.notification.NotificationsConfigurationImpl;
-import consulo.ide.impl.idea.openapi.fileTypes.impl.AbstractFileType;
+import consulo.language.impl.internal.fileType.AbstractFileType;
 import consulo.language.Language;
 import consulo.language.ast.IElementType;
 import consulo.language.ast.TokenSet;

@@ -15,9 +15,10 @@
  */
 package consulo.ide.impl.idea.notification.impl.actions;
 
+import consulo.application.ApplicationPropertiesComponent;
+
 import consulo.application.Application;
 import consulo.application.dumb.DumbAware;
-import consulo.ide.impl.idea.ide.util.PropertiesComponent;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.project.ui.notification.*;
@@ -69,7 +70,7 @@ public class NotificationTestAction extends AnAction implements DumbAware {
             setOKButtonText(LocalizeValue.localizeTODO("Notify"));
             setTitle(LocalizeValue.localizeTODO("Test VcsBranchMappingChangedNotification"));
             myMessage.setText(
-                PropertiesComponent.getInstance()
+                ApplicationPropertiesComponent.getInstance()
                     .getValue(MESSAGE_KEY, "GroupID:\nTitle:\nSubtitle:\nContent:\nType:\nActions:\nSticky:\n")
             );
         }
@@ -94,7 +95,7 @@ public class NotificationTestAction extends AnAction implements DumbAware {
 
         @Override
         public void doCancelAction() {
-            PropertiesComponent.getInstance().setValue(MESSAGE_KEY, myMessage.getText());
+            ApplicationPropertiesComponent.getInstance().setValue(MESSAGE_KEY, myMessage.getText());
             super.doCancelAction();
         }
 

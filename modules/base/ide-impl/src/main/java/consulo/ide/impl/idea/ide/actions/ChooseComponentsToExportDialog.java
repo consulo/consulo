@@ -15,11 +15,12 @@
  */
 package consulo.ide.impl.idea.ide.actions;
 
+import consulo.application.ApplicationPropertiesComponent;
+
 import consulo.container.boot.ContainerPathManager;
 import consulo.fileChooser.FileChooser;
 import consulo.fileChooser.FileChooserDescriptor;
 import consulo.fileChooser.FileChooserDescriptorFactory;
-import consulo.ide.impl.idea.ide.util.PropertiesComponent;
 import consulo.ide.localize.IdeLocalize;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
@@ -107,7 +108,7 @@ public class ChooseComponentsToExportDialog extends DialogWrapper {
             null
         );
 
-        String exportPath = PropertiesComponent.getInstance().getValue("export.settings.path", DEFAULT_PATH);
+        String exportPath = ApplicationPropertiesComponent.getInstance().getValue("export.settings.path", DEFAULT_PATH);
         myPathPanel.setText(exportPath);
         myPathPanel.setChangeListener(this::updateControls);
         updateControls();
@@ -146,7 +147,7 @@ public class ChooseComponentsToExportDialog extends DialogWrapper {
 
     @Override
     protected void doOKAction() {
-        PropertiesComponent.getInstance().setValue("export.settings.path", myPathPanel.getText());
+        ApplicationPropertiesComponent.getInstance().setValue("export.settings.path", myPathPanel.getText());
         super.doOKAction();
     }
 

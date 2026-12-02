@@ -202,3 +202,15 @@ update.module.tree.progress.title:
     text: Update modules tree
 usage.view.canceled:
     text: Canceled
+scope.current.file:
+    text: Current File
+scope.files.in.previous.search.result:
+    text: Files in Previous Search Result
+scope.open.files:
+    text: Open Files
+scope.previous.search.results:
+    text: Previous Search Results
+scope.selection:
+    text: Selection
+scratches.and.consoles:
+    text: Scratches and Consoles

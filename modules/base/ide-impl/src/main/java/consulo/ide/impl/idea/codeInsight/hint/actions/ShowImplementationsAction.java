@@ -31,7 +31,7 @@ import consulo.fileEditor.FileEditorManager;
 import consulo.fileEditor.TextEditor;
 import consulo.ide.impl.idea.codeInsight.hint.ImplementationViewComponentImpl;
 import consulo.ide.impl.idea.codeInsight.navigation.ImplementationSearcher;
-import consulo.ide.impl.idea.openapi.progress.impl.BackgroundableProcessIndicator;
+import consulo.project.ui.impl.internal.progress.BackgroundableProcessIndicator;
 import consulo.ide.impl.idea.ui.popup.PopupPositionManager;
 import consulo.ide.impl.idea.ui.popup.PopupUpdateProcessor;
 import consulo.language.editor.TargetElementUtil;

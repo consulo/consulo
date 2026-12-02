@@ -153,6 +153,7 @@
     <module>modules/base/language-editor-todo-impl</module>
     <module>modules/base/document-impl</module>
     <module>modules/base/undo-redo-api</module>
+    <module>modules/base/undo-redo-impl</module>
     <module>modules/base/file-editor-api</module>
     <module>modules/base/file-editor-impl</module>
     <module>modules/base/grid-editor-api</module>
@@ -167,6 +168,7 @@
     <module>modules/base/ui-bundled-fonts</module>
     <module>modules/base/ui-ex-awt-api</module>
     <module>modules/base/virtual-file-system-impl</module>
+    <module>modules/base/virtual-file-system-native-watcher</module>
     <module>modules/base/virtual-file-system-http-impl</module>
     <module>modules/base/language-code-style-api</module>
     <module>modules/base/language-code-style-impl</module>

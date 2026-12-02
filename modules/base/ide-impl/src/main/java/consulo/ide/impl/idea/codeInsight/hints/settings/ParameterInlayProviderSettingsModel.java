@@ -1,6 +1,6 @@
 package consulo.ide.impl.idea.codeInsight.hints.settings;
 
-import consulo.ide.impl.idea.codeInsight.hints.ParameterHintsPassFactory;
+import consulo.language.editor.impl.internal.inlay.ParameterHintsPassFactory;
 import consulo.language.Language;
 import consulo.language.editor.inlay.setting.ImmediateConfigurable;
 import consulo.language.editor.inlay.setting.InlayProviderSettingsModel;

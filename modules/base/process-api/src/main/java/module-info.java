@@ -30,5 +30,6 @@ module consulo.process.api {
         consulo.process.impl,
         consulo.remote.server.impl,
         consulo.remote.server.agent.impl,
-        consulo.virtual.file.system.impl;
+        consulo.virtual.file.system.impl,
+        consulo.virtual.file.system.nativeWatcher;
 }

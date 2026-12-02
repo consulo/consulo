@@ -4,7 +4,7 @@ package consulo.desktop.awt.data.impl;
 import consulo.application.Application;
 import consulo.dataContext.AsyncDataContext;
 import consulo.dataContext.DataContext;
-import consulo.ide.impl.dataContext.PreCachedDataContext;
+import consulo.project.ui.impl.internal.data.PreCachedDataContext;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.awt.UIExAWTDataKey;

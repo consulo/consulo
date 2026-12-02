@@ -36,7 +36,7 @@ import consulo.document.Document;
 import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorManager;
 import consulo.fileEditor.TextEditor;
-import consulo.ide.impl.idea.codeInsight.daemon.impl.IdentifierHighlighterPass;
+import consulo.language.editor.impl.internal.highlight.IdentifierHighlighterPass;
 import consulo.ide.impl.idea.openapi.editor.richcopy.settings.RichCopySettings;
 import consulo.language.editor.CodeInsightSettings;
 import consulo.language.editor.DaemonCodeAnalyzer;

@@ -14,10 +14,12 @@ module consulo.project.impl {
     requires consulo.project.ui.api;
 
     exports consulo.project.impl.internal to
+        consulo.file.editor.impl,
         consulo.ide.impl,
         consulo.it,
         consulo.language.editor.impl,
-        consulo.language.index.impl;
+        consulo.language.index.impl,
+        consulo.module.creation.impl;
 
     exports consulo.project.impl.internal.store to
         consulo.ide.impl,

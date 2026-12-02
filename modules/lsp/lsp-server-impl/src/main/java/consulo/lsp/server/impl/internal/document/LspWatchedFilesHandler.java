@@ -18,8 +18,8 @@ package consulo.lsp.server.impl.internal.document;
 import consulo.lsp.server.impl.internal.protocol.DidChangeWatchedFilesParams;
 import consulo.lsp.server.impl.internal.protocol.FileEvent;
 import consulo.virtualFileSystem.LocalFileSystem;
+import consulo.virtualFileSystem.RefreshQueue;
 import consulo.virtualFileSystem.VirtualFile;
-import consulo.virtualFileSystem.util.VirtualFileUtil;
 
 import java.net.URI;
 import java.nio.file.Path;
@@ -29,12 +29,21 @@ import java.util.concurrent.CompletableFuture;
 
 /**
  * Brings the files the client saw change on disk up to date. The client is the one watching the workspace, so what
- * it reports is all that is known about changes made outside of the documents it has open.
+ * it reports is all that is known about changes made outside of the documents it has open: it goes to the
+ * {@link LspFileWatcher watcher}, and only what it reported is refreshed.
  *
  * @author VISTALL
  * @since 2026-11-30
  */
 public class LspWatchedFilesHandler {
+    private static final int CHANGED = 2;
+
+    private final LspFileWatcher myWatcher;
+
+    public LspWatchedFilesHandler(LspFileWatcher watcher) {
+        myWatcher = watcher;
+    }
+
     public CompletableFuture<?> handle(DidChangeWatchedFilesParams params) {
         LocalFileSystem fileSystem = LocalFileSystem.getInstance();
 
@@ -46,6 +55,13 @@ public class LspWatchedFilesHandler {
             }
             catch (RuntimeException e) {
                 continue;
+            }
+
+            if (change.type == CHANGED) {
+                myWatcher.notifyChanged(path);
+            }
+            else {
+                myWatcher.notifyCreatedOrDeleted(path);
             }
 
             // a created file is not known yet, the nearest known folder above is what has to be looked at again
@@ -61,7 +77,7 @@ public class LspWatchedFilesHandler {
         }
 
         if (!files.isEmpty()) {
-            VirtualFileUtil.markDirtyAndRefresh(true, true, false, files.toArray(VirtualFile[]::new));
+            RefreshQueue.getInstance().refresh(true, true, null, files);
         }
         return CompletableFuture.completedFuture(null);
     }

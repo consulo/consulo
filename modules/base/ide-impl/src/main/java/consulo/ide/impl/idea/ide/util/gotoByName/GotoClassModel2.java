@@ -15,8 +15,10 @@
  */
 package consulo.ide.impl.idea.ide.util.gotoByName;
 
+import consulo.project.ProjectPropertiesComponent;
+import consulo.component.PropertiesComponent;
+
 import consulo.annotation.access.RequiredReadAction;
-import consulo.ide.impl.idea.ide.util.PropertiesComponent;
 import consulo.ide.localize.IdeLocalize;
 import consulo.ide.navigation.ChooseByNameContributor;
 import consulo.ide.navigation.GotoClassOrTypeContributor;
@@ -81,14 +83,14 @@ public class GotoClassModel2 extends FilteringGotoByModel<Language> {
 
     @Override
     public boolean loadInitialCheckBoxState() {
-        PropertiesComponent propertiesComponent = PropertiesComponent.getInstance(myProject);
+        PropertiesComponent propertiesComponent = ProjectPropertiesComponent.getInstance(myProject);
         return Boolean.TRUE.toString().equals(propertiesComponent.getValue("GoToClass.toSaveIncludeLibraries"))
             && Boolean.TRUE.toString().equals(propertiesComponent.getValue("GoToClass.includeLibraries"));
     }
 
     @Override
     public void saveInitialCheckBoxState(boolean state) {
-        PropertiesComponent propertiesComponent = PropertiesComponent.getInstance(myProject);
+        PropertiesComponent propertiesComponent = ProjectPropertiesComponent.getInstance(myProject);
         if (Boolean.TRUE.toString().equals(propertiesComponent.getValue("GoToClass.toSaveIncludeLibraries"))) {
             propertiesComponent.setValue("GoToClass.includeLibraries", Boolean.toString(state));
         }

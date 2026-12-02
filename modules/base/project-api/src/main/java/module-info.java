@@ -58,5 +58,6 @@ module consulo.project.api {
         consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl,
-        consulo.welcome.screen.impl;
+        consulo.welcome.screen.impl,
+        consulo.module.creation.impl;
 }

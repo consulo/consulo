@@ -15,6 +15,8 @@
  */
 package consulo.ide.impl.idea.openapi.fileTypes.impl;
 
+import consulo.language.impl.internal.fileType.FileTypeManagerImpl;
+
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.TopicImpl;
 import consulo.application.Application;

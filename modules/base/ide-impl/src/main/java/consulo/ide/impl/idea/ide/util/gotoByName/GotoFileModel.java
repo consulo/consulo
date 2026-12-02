@@ -1,11 +1,13 @@
 // Copyright 2000-2018 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.ide.impl.idea.ide.util.gotoByName;
 
+import consulo.project.ProjectPropertiesComponent;
+import consulo.component.PropertiesComponent;
+
 import consulo.application.dumb.DumbAware;
 import consulo.application.util.matcher.MinusculeMatcher;
 import consulo.application.util.matcher.NameUtil;
 import consulo.ide.impl.idea.ide.actions.GotoFileItemProvider;
-import consulo.ide.impl.idea.ide.util.PropertiesComponent;
 import consulo.localize.LocalizeValue;
 import consulo.util.io.FileUtil;
 import consulo.ide.localize.IdeLocalize;
@@ -97,13 +99,13 @@ public class GotoFileModel extends FilteringGotoByModel<FileType> implements Dum
 
   @Override
   public boolean loadInitialCheckBoxState() {
-    PropertiesComponent propertiesComponent = PropertiesComponent.getInstance(myProject);
+    PropertiesComponent propertiesComponent = ProjectPropertiesComponent.getInstance(myProject);
     return propertiesComponent.isTrueValue("GoToClass.toSaveIncludeLibraries") && propertiesComponent.isTrueValue("GoToFile.includeJavaFiles");
   }
 
   @Override
   public void saveInitialCheckBoxState(boolean state) {
-    PropertiesComponent propertiesComponent = PropertiesComponent.getInstance(myProject);
+    PropertiesComponent propertiesComponent = ProjectPropertiesComponent.getInstance(myProject);
     if (propertiesComponent.isTrueValue("GoToClass.toSaveIncludeLibraries")) {
       propertiesComponent.setValue("GoToFile.includeJavaFiles", Boolean.toString(state));
     }

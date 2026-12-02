@@ -15,6 +15,8 @@
  */
 package consulo.desktop.awt.wm.impl;
 
+import consulo.project.ProjectPropertiesComponent;
+
 import consulo.application.Application;
 import consulo.application.ApplicationManager;
 import consulo.application.util.SystemInfo;
@@ -28,7 +30,6 @@ import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.ide.impl.application.FrameTitleUtil;
 import consulo.application.internal.AppLifecycleListener;
-import consulo.ide.impl.idea.ide.util.PropertiesComponent;
 import consulo.project.ui.impl.internal.wm.statusBar.StatusBarWidgetsActionGroup;
 import consulo.ide.impl.idea.util.ui.accessibility.AccessibleContextAccessor;
 import consulo.logging.Logger;
@@ -528,7 +529,7 @@ public final class DesktopIdeFrameImpl implements IdeFrameEx, AccessibleContextA
         myFullScreenListenerDispatcher.getMulticaster().fullScreenModeChanged(state);
 
         if (myProject != null) {
-            PropertiesComponent.getInstance(myProject).setValue(FULL_SCREEN, state);
+            ProjectPropertiesComponent.getInstance(myProject).setValue(FULL_SCREEN, state);
             myJFrame.doLayout();
         }
     }
@@ -536,7 +537,7 @@ public final class DesktopIdeFrameImpl implements IdeFrameEx, AccessibleContextA
     private static boolean shouldRestoreFullScreen(@Nullable Project project) {
         return WindowManager.getInstance().isFullScreenSupportedInCurrentOS() &&
             project != null &&
-            (SHOULD_OPEN_IN_FULL_SCREEN.get(project) == Boolean.TRUE || PropertiesComponent.getInstance(project).getBoolean(FULL_SCREEN));
+            (SHOULD_OPEN_IN_FULL_SCREEN.get(project) == Boolean.TRUE || ProjectPropertiesComponent.getInstance(project).getBoolean(FULL_SCREEN));
     }
 
     @Override

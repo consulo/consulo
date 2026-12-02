@@ -1,6 +1,11 @@
 // Copyright 2000-2022 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.ide.impl.idea.codeInsight.hints;
 
+import consulo.language.editor.impl.internal.inlay.DeclarativeInlayActionService;
+import consulo.language.editor.impl.internal.inlay.DeclarativeInlayRendererBase;
+import consulo.language.editor.impl.internal.inlay.InlayMouseArea;
+import consulo.language.editor.impl.internal.inlay.InlayPresentationEntry;
+
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.Application;
 import consulo.application.util.SystemInfo;

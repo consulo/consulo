@@ -17,11 +17,7 @@ package consulo.ide.impl.language.editor;
 
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.annotation.component.ServiceImpl;
-import consulo.codeEditor.DocumentMarkupModel;
 import consulo.codeEditor.Editor;
-import consulo.codeEditor.markup.MarkupModel;
-import consulo.codeEditor.markup.MarkupModelEx;
-import consulo.colorScheme.EditorColorsScheme;
 import consulo.colorScheme.TextAttributesKey;
 import consulo.configurable.Configurable;
 import consulo.configurable.UnnamedConfigurable;
@@ -32,26 +28,13 @@ import consulo.ide.impl.idea.codeInsight.highlighting.HighlightUsagesHandler;
 import consulo.language.editor.impl.internal.inspection.setting.ProjectInspectionToolsConfigurable;
 import consulo.ide.setting.ShowSettingsUtil;
 import consulo.language.Language;
-import consulo.language.codeStyle.CodeStyleSettingsManager;
-import consulo.language.codeStyle.impl.internal.CodeFormatterFacade;
-import consulo.language.editor.annotation.Annotation;
-import consulo.language.editor.annotation.AnnotationSession;
-import consulo.language.editor.annotation.Annotator;
 import consulo.language.editor.gutter.LineMarkerInfo;
 import consulo.language.editor.highlight.HighlightManager;
-import consulo.language.editor.impl.internal.highlight.AnnotationHolderImpl;
-import consulo.language.editor.impl.internal.highlight.UpdateHighlightersUtilImpl;
-import consulo.language.editor.internal.DaemonCodeAnalyzerInternal;
-import consulo.language.editor.internal.LanguageEditorInternalHelper;
-import consulo.language.editor.rawHighlight.HighlightInfo;
-import consulo.language.editor.refactoring.rename.inplace.InplaceRefactoring;
-import consulo.language.psi.PsiDocumentManager;
+import consulo.language.editor.impl.internal.BaseLanguageEditorInternalHelper;
 import consulo.language.psi.PsiElement;
-import consulo.language.psi.PsiFile;
 import consulo.project.Project;
 import consulo.ui.RelativePoint2D;
 import consulo.usage.ShowUsagesManager;
-import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.ColoredTextContainer;
 import consulo.ui.ex.SimpleTextAttributes;
@@ -65,8 +48,6 @@ import jakarta.inject.Singleton;
 import org.jspecify.annotations.Nullable;
 
 import javax.swing.*;
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
@@ -77,23 +58,7 @@ import java.util.function.Function;
  */
 @Singleton
 @ServiceImpl
-public class LanguageEditorInternalHelperImpl implements LanguageEditorInternalHelper {
-    @Override
-    @RequiredUIAccess
-    public void doWrapLongLinesIfNecessary(
-        Editor editor,
-        Project project,
-        Language language,
-        Document document,
-        int startOffset,
-        int endOffset,
-        List<? extends TextRange> enabledRanges
-    ) {
-        CodeFormatterFacade codeFormatter = new CodeFormatterFacade(CodeStyleSettingsManager.getSettings(project), language);
-
-        codeFormatter.doWrapLongLinesIfNecessary(editor, project, document, startOffset, endOffset, enabledRanges);
-    }
-
+public class LanguageEditorInternalHelperImpl extends BaseLanguageEditorInternalHelper {
     @Override
     public void appendFragmentsForSpeedSearch(
         JComponent speedSearchEnabledComponent,
@@ -123,54 +88,9 @@ public class LanguageEditorInternalHelperImpl implements LanguageEditorInternalH
     }
 
     @Override
-    public List<Annotation> runAnnotator(Language language, Annotator annotator, PsiFile file, PsiElement context, boolean batchMode) {
-        AnnotationHolderImpl holder = new AnnotationHolderImpl(language, new AnnotationSession(file), batchMode);
-        holder.runAnnotatorWithContext(context, annotator);
-        return holder;
-    }
-
-    @Override
     @RequiredWriteAction
     public int adjustLineIndentNoCommit(Language language, Document document, Editor editor, int offset) {
         return EnterHandler.adjustLineIndentNoCommit(language, document, editor, offset);
-    }
-
-    @Override
-    public boolean isInlineRefactoringActive(Editor editor) {
-        return editor.getUserData(InplaceRefactoring.INPLACE_RENAMER) != null;
-    }
-
-    @Override
-    @RequiredUIAccess
-    public void setHighlightersToEditor(
-        Project project,
-        Document document,
-        int startOffset,
-        int endOffset,
-        Collection<HighlightInfo> highlights,
-        // if null global scheme will be used
-        @Nullable EditorColorsScheme colorsScheme,
-        int group
-    ) {
-        TextRange range = new TextRange(startOffset, endOffset);
-        UIAccess.assertIsUIThread();
-
-        PsiFile psiFile = PsiDocumentManager.getInstance(project).getPsiFile(document);
-        DaemonCodeAnalyzerInternal codeAnalyzer = DaemonCodeAnalyzerInternal.getInstanceEx(project);
-        codeAnalyzer.cleanFileLevelHighlights(project, group, psiFile);
-
-        MarkupModel markup = DocumentMarkupModel.forDocument(document, project, true);
-        UpdateHighlightersUtilImpl.assertMarkupConsistent(markup, project);
-
-        UpdateHighlightersUtilImpl.setHighlightersInRange(
-            project,
-            document,
-            range,
-            colorsScheme,
-            new ArrayList<>(highlights),
-            (MarkupModelEx) markup,
-            group
-        );
     }
 
     @Override

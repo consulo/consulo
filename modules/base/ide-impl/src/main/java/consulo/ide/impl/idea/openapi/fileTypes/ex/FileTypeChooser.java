@@ -19,7 +19,7 @@ import consulo.application.WriteAction;
 import consulo.component.extension.preview.ExtensionPreview;
 import consulo.container.plugin.PluginDescriptor;
 import consulo.externalService.pluginAdvertiser.PluginAdvertiserHelper;
-import consulo.ide.impl.idea.openapi.fileTypes.NativeFileType;
+import consulo.language.impl.internal.fileType.NativeFileType;
 import consulo.ide.impl.idea.openapi.fileTypes.impl.FileTypeRenderer;
 import consulo.language.file.FileTypeManager;
 import consulo.language.impl.internal.psi.PsiManagerEx;

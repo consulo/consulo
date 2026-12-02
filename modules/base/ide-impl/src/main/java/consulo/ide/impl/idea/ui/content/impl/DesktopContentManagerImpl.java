@@ -17,7 +17,7 @@ package consulo.ide.impl.idea.ui.content.impl;
 
 import consulo.dataContext.DataSink;
 import consulo.dataContext.UiDataProvider;
-import consulo.ide.impl.wm.impl.ContentManagerBase;
+import consulo.project.ui.impl.internal.content.ContentManagerBase;
 import consulo.language.editor.PlatformDataKeys;
 import consulo.project.Project;
 import consulo.ui.ex.awt.NonOpaquePanel;

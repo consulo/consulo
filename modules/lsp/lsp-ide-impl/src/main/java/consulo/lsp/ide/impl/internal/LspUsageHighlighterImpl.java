@@ -15,11 +15,11 @@
  */
 package consulo.lsp.ide.impl.internal;
 
+import consulo.find.IdentifierHighlightingUtil;
+import consulo.language.editor.impl.internal.highlight.HighlightUsagesHelper;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
 import consulo.document.util.TextRange;
-import consulo.ide.impl.idea.codeInsight.daemon.impl.IdentifierHighlighterPass;
-import consulo.ide.impl.idea.codeInsight.highlighting.HighlightUsagesHandler;
 import consulo.language.editor.TargetElementUtil;
 import consulo.language.editor.TargetElementUtilExtender;
 import consulo.language.editor.highlight.usage.HighlightUsagesHandlerBase;
@@ -54,7 +54,7 @@ public class LspUsageHighlighterImpl implements LspUsageHighlighter {
         List<TextRange> read = new ArrayList<>();
         List<TextRange> write = new ArrayList<>();
 
-        HighlightUsagesHandlerBase<PsiElement> handler = HighlightUsagesHandler.createCustomHandler(editor, file);
+        HighlightUsagesHandlerBase<PsiElement> handler = HighlightUsagesHelper.createCustomHandler(editor, file);
         if (handler != null) {
             List<PsiElement> targets = handler.getTargets();
             if (targets != null) {
@@ -86,7 +86,7 @@ public class LspUsageHighlighterImpl implements LspUsageHighlighter {
 
     @RequiredReadAction
     private static void collect(PsiElement target, PsiFile file, List<TextRange> read, List<TextRange> write) {
-        Couple<Collection<TextRange>> usages = IdentifierHighlighterPass.getHighlightUsages(target, file, true);
+        Couple<Collection<TextRange>> usages = IdentifierHighlightingUtil.getHighlightUsages(target, file, true);
         read.addAll(usages.getFirst());
         write.addAll(usages.getSecond());
     }

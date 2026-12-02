@@ -15,6 +15,8 @@
  */
 package consulo.ide.impl.idea.find.impl;
 
+import consulo.language.editor.impl.internal.find.FindInProjectSettingsBase;
+
 import consulo.annotation.component.ServiceImpl;
 import consulo.component.persist.RoamingType;
 import consulo.component.persist.State;

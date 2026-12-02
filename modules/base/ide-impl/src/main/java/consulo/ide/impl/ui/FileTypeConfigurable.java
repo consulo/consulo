@@ -15,6 +15,7 @@
  */
 package consulo.ide.impl.ui;
 
+import consulo.ide.impl.idea.ide.highlighter.custom.impl.CustomFileTypeEditor;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.WriteAction;
 import consulo.application.ui.wm.IdeFocusManager;
@@ -22,9 +23,9 @@ import consulo.configurable.*;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.execution.configuration.ui.SettingsEditor;
-import consulo.ide.impl.idea.openapi.fileTypes.UserFileType;
-import consulo.ide.impl.idea.openapi.fileTypes.impl.AbstractFileType;
-import consulo.ide.impl.idea.openapi.fileTypes.impl.FileTypeManagerImpl;
+import consulo.language.impl.internal.fileType.UserFileType;
+import consulo.language.impl.internal.fileType.AbstractFileType;
+import consulo.language.impl.internal.fileType.FileTypeManagerImpl;
 import consulo.ide.impl.idea.openapi.fileTypes.impl.FileTypePatternDialog;
 import consulo.ide.impl.idea.openapi.fileTypes.impl.FileTypeRenderer;
 import consulo.ide.impl.idea.ui.MultipleTraitsListSpeedSearch;
@@ -298,14 +299,17 @@ public class FileTypeConfigurable implements SearchableConfigurable, Configurabl
         }
     }
 
-    private static class TypeEditor<T extends UserFileType<T>> extends DialogWrapper {
-        private final T myFileType;
-        private final SettingsEditor<T> myEditor;
+    /**
+     * Edits a custom file type - the only kind {@link #canBeModified} lets the user change.
+     */
+    private static class TypeEditor extends DialogWrapper {
+        private final AbstractFileType myFileType;
+        private final SettingsEditor<AbstractFileType> myEditor;
 
-        public TypeEditor(Component parent, T fileType, LocalizeValue title) {
+        public TypeEditor(Component parent, AbstractFileType fileType, LocalizeValue title) {
             super(parent, false);
             myFileType = fileType;
-            myEditor = fileType.getEditor();
+            myEditor = new CustomFileTypeEditor();
             setTitle(title);
             init();
             Disposer.register(myDisposable, myEditor);
@@ -417,7 +421,7 @@ public class FileTypeConfigurable implements SearchableConfigurable, Configurabl
             ftToEdit = ((UserFileType) fileType).clone();
         }
         TypeEditor editor =
-            new TypeEditor(myRecognizedFileType.myFileTypesList, ftToEdit, FileTypeLocalize.filetypeEditExistingTitle());
+            new TypeEditor(myRecognizedFileType.myFileTypesList, (AbstractFileType) ftToEdit, FileTypeLocalize.filetypeEditExistingTitle());
         editor.show();
         if (editor.isOK()) {
             myOriginalToEditedMap.put((UserFileType) fileType, ftToEdit);
@@ -489,8 +493,8 @@ public class FileTypeConfigurable implements SearchableConfigurable, Configurabl
     private void addFileType() {
         //TODO: support adding binary file types...
         AbstractFileType type = new AbstractFileType(new SyntaxTable());
-        TypeEditor<AbstractFileType> editor =
-            new TypeEditor<>(myRecognizedFileType.myFileTypesList, type, FileTypeLocalize.filetypeEditNewTitle());
+        TypeEditor editor =
+            new TypeEditor(myRecognizedFileType.myFileTypesList, type, FileTypeLocalize.filetypeEditNewTitle());
         editor.show();
         if (editor.isOK()) {
             myTempFileTypes.add(type);

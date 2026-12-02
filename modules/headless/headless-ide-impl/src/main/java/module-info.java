@@ -36,6 +36,7 @@ module consulo.headless.ide.impl {
     requires transitive consulo.undo.redo.api;
     requires transitive consulo.util.lang;
     requires transitive consulo.virtual.file.system.api;
+    requires consulo.virtual.file.system.impl;
 
     exports consulo.headless.ide.impl to
         consulo.it,

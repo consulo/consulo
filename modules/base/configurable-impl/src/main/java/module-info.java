@@ -12,4 +12,5 @@ module consulo.configurable.impl {
     requires consulo.ui.ex.api;
     requires consulo.util.interner;
     requires com.ibm.icu;
+    requires consulo.ide.api;
 }

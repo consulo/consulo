@@ -20,7 +20,6 @@ import consulo.virtualFileSystem.encoding.Utf8BomOptionProvider;
 import consulo.virtualFileSystem.event.*;
 import consulo.virtualFileSystem.internal.BaseArchiveFileSystem;
 import consulo.virtualFileSystem.impl.internal.entry.*;
-import consulo.virtualFileSystem.impl.internal.local.NativeFileWatcherImpl;
 import consulo.virtualFileSystem.internal.*;
 import consulo.virtualFileSystem.impl.internal.util.FileImplUtil;
 import consulo.virtualFileSystem.impl.internal.zip.ZipHandler;
@@ -367,11 +366,6 @@ public final class PersistentFSImpl extends PersistentFS implements Disposable {
     @Override
     public void clearFileAccessorCache() {
         ZipHandler.clearFileAccessorCache();
-    }
-
-    @Override
-    public @Nullable Path getFileWatcherExecutablePath() {
-        return NativeFileWatcherImpl.getExecutablePathImpl();
     }
 
     @Override

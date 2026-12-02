@@ -24,6 +24,7 @@ module consulo.lsp.server.impl {
     requires consulo.disposer.api;
     requires consulo.document.api;
     requires consulo.virtual.file.system.api;
+    requires consulo.virtual.file.system.impl;
     requires consulo.language.api;
     requires consulo.language.editor.api;
     requires consulo.language.editor.refactoring.api;

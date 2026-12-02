@@ -44,7 +44,8 @@ module consulo.code.editor.impl {
         consulo.desktop.awt.editor.impl,
         consulo.desktop.awt.ide.impl,
         consulo.desktop.awt.ui.impl,
-        consulo.ide.impl;
+        consulo.ide.impl,
+        consulo.language.editor.impl;
 
     exports consulo.codeEditor.impl.internal.action to
         consulo.language.editor.impl,
@@ -95,6 +96,7 @@ module consulo.code.editor.impl {
         consulo.it;
 
     exports consulo.codeEditor.impl.util to
+        consulo.language.editor.impl,
         consulo.desktop.awt.editor.impl,
         consulo.desktop.awt.ide.impl,
         consulo.desktop.awt.ui.impl,

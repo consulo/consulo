@@ -52,7 +52,8 @@ module consulo.file.editor.api {
         consulo.lsp.ide.impl,
         consulo.web.ide,
         consulo.web.ui.impl,
-        consulo.welcome.screen.impl;
+        consulo.welcome.screen.impl,
+        consulo.project.ui.impl;
 
     exports consulo.fileEditor.internal.largeFileEditor to
         consulo.file.editor.impl,

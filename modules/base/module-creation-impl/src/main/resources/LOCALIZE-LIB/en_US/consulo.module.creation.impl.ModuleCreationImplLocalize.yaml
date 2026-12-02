@@ -4,3 +4,11 @@ title.add.module:
     text: New Module
 title.new.project:
     text: New Project
+project.import.open.existing.openExisting:
+    text: Open Existing Project
+project.import.open.existing.reimport:
+    text: Delete Existing Project and Import
+project.import.open.existing:
+    text: |-
+        There is {0} in ''{1}''.
+        Do you want to open the existing project or delete it and import ''{2}''?

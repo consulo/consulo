@@ -19,7 +19,7 @@ package consulo.ide.impl.idea.ui.content.impl;
 import consulo.component.util.BusyObject;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
-import consulo.ide.impl.wm.impl.ContentEx;
+import consulo.project.ui.impl.internal.content.ContentEx;
 import consulo.ui.ex.action.ActionGroup;
 import consulo.ui.ex.content.AlertIcon;
 import consulo.ui.ex.content.ContentManager;

@@ -64,7 +64,7 @@ import consulo.fileEditor.EditorNotifications;
 import consulo.fileEditor.FileEditorsSplitters;
 import consulo.fileEditor.history.IdeDocumentHistory;
 import consulo.fileEditor.util.FileEditorUtil;
-import consulo.ide.impl.desktop.awt.editor.DesktopAWTEditor;
+import consulo.codeEditor.impl.internal.DesktopAWTEditor;
 import consulo.ide.impl.idea.openapi.editor.actionSystem.EditorTextInsertHandler;
 import consulo.ide.impl.idea.openapi.editor.actionSystem.LatencyListener;
 import consulo.ide.impl.idea.openapi.keymap.KeymapUtil;

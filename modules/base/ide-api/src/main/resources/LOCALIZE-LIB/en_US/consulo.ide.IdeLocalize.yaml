@@ -1670,14 +1670,6 @@ project.import.default.name:
     text: ImportedFrom{0}
 project.import.default.name.dotIdea:
     text: Imported From {0}
-project.import.open.existing:
-    text: |-
-        There is {0} in ''{1}''.
-        Do you want to open the existing project or delete it and import ''{2}''?
-project.import.open.existing.openExisting:
-    text: Open Existing Project
-project.import.open.existing.reimport:
-    text: Delete Existing Project and Import
 project.import.select.title:
     text: Select {0} projects to import
 project.import.show.settings.after:
@@ -1885,24 +1877,14 @@ scope.banner.text:
     text: Scope ''{0}''
 scope.class.hierarchy:
     text: Class Hierarchy
-scope.current.file:
-    text: Current File
 scope.editor.legend.partly.included.label:
     text: Partially included
 scope.editor.legend.recursively.included.label:
     text: Recursively included
-scope.files.in.previous.search.result:
-    text: Files in Previous Search Result
 scope.hierarchy:
     text: Hierarchy of {0}
 scope.modified.files:
     text: Changed Files
-scope.open.files:
-    text: Open Files
-scope.previous.search.results:
-    text: Previous Search Results
-scope.selection:
-    text: Selection
 scope.unable.to.save.scope.message:
     text: Do you want to save scope as shared?
 scope.unable.to.save.scope.title:
@@ -1917,8 +1899,6 @@ scopes.save.dialog.title.local:
     text: Save as local scope
 scopes.save.dialog.title.shared:
     text: Save as shared scope
-scratches.and.consoles:
-    text: Scratches and Consoles
 scripting.lib.add:
     text: '&Add...'
 scripting.lib.attach:

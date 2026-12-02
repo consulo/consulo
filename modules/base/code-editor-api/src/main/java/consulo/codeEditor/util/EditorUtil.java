@@ -48,6 +48,17 @@ import java.util.function.Supplier;
 public class EditorUtil {
     private static final Logger LOG = Logger.getInstance(EditorUtil.class);
 
+    /**
+     * @return the range of the line with the caret - what folding keeps unfolded when the editor is opened at it
+     */
+    public static TextRange getRangeToUnfoldOnNavigation(Editor editor) {
+        int offset = editor.getCaretModel().getOffset();
+        int line = editor.getDocument().getLineNumber(offset);
+        int start = editor.getDocument().getLineStartOffset(line);
+        int end = editor.getDocument().getLineEndOffset(line);
+        return new TextRange(start, end);
+    }
+
     public static int calcRelativeCaretPosition(Editor editor) {
         return CodeEditorAssertion.compute(() -> {
             int caretY = editor.visualLineToY(editor.getCaretModel().getVisualPosition().line);

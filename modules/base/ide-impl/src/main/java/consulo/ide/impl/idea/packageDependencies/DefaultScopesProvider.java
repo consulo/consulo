@@ -18,7 +18,7 @@ package consulo.ide.impl.idea.packageDependencies;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.content.internal.scope.CustomScopesProvider;
 import consulo.content.scope.NamedScope;
-import consulo.ide.impl.idea.ide.scratch.ScratchesNamedScope;
+import consulo.language.editor.impl.internal.scope.ScratchesNamedScope;
 import consulo.ide.impl.psi.search.scope.ProjectFilesScope;
 import consulo.language.editor.scope.NonProjectFilesScope;
 import consulo.module.content.impl.internal.scope.AllScopeHolderImpl;

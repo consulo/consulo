@@ -16,9 +16,11 @@
  */
 package consulo.ide.impl.idea.openapi.fileChooser.impl;
 
+import consulo.application.ApplicationPropertiesComponent;
+import consulo.project.ProjectPropertiesComponent;
+
 import consulo.fileChooser.FileChooserDescriptor;
 import consulo.fileChooser.FileSaverDescriptor;
-import consulo.ide.impl.idea.ide.util.PropertiesComponent;
 import consulo.platform.Platform;
 import consulo.project.Project;
 import consulo.util.collection.ArrayUtil;
@@ -54,7 +56,7 @@ public final class FileChooserUtil {
     }
 
     public static @Nullable String getLastOpenedFilePath(@Nullable Project project) {
-        return (project != null ? PropertiesComponent.getInstance(project) : PropertiesComponent.getInstance()).getValue(LAST_OPENED_FILE);
+        return (project != null ? ProjectPropertiesComponent.getInstance(project) : ApplicationPropertiesComponent.getInstance()).getValue(LAST_OPENED_FILE);
     }
 
     public static void setLastOpenedFile(@Nullable Project project, Path file) {
@@ -63,10 +65,10 @@ public final class FileChooserUtil {
 
     private static void setLastOpenedPath(@Nullable Project project, String path) {
         if (project == null) {
-            PropertiesComponent.getInstance().setValue(LAST_OPENED_FILE, path);
+            ApplicationPropertiesComponent.getInstance().setValue(LAST_OPENED_FILE, path);
         }
         else if (!project.isDisposed()) {
-            PropertiesComponent.getInstance(project).setValue(LAST_OPENED_FILE, path);
+            ProjectPropertiesComponent.getInstance(project).setValue(LAST_OPENED_FILE, path);
         }
     }
 
@@ -75,7 +77,7 @@ public final class FileChooserUtil {
     }
 
     public static List<String> getRecentPaths(String propertyName) {
-        String[] values = PropertiesComponent.getInstance().getValues(propertyName);
+        String[] values = ApplicationPropertiesComponent.getInstance().getValues(propertyName);
         return values != null ? List.of(values) : List.of();
     }
 
@@ -97,7 +99,7 @@ public final class FileChooserUtil {
             .distinct()
             .limit(RECENT_FILES_LIMIT)
             .collect(Collectors.toList());
-        PropertiesComponent.getInstance().setValues(propertyName, ArrayUtil.toStringArray(recent));
+        ApplicationPropertiesComponent.getInstance().setValues(propertyName, ArrayUtil.toStringArray(recent));
     }
 
     /**

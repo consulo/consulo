@@ -23,7 +23,7 @@ import consulo.application.progress.ProgressManager;
 import consulo.application.progress.Task;
 import consulo.content.scope.SearchScope;
 import consulo.dataContext.UiDataProvider;
-import consulo.ide.impl.dataContext.DataSinkImpl;
+import consulo.project.ui.impl.internal.data.DataSinkImpl;
 import consulo.ide.impl.idea.find.SearchInBackgroundOption;
 import consulo.ide.impl.idea.usages.UsageLimitUtil;
 import consulo.language.file.inject.VirtualFileWindow;

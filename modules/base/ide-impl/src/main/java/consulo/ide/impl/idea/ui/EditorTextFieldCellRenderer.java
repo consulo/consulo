@@ -27,7 +27,7 @@ import consulo.colorScheme.EditorColorsScheme;
 import consulo.colorScheme.TextAttributes;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
-import consulo.ide.impl.desktop.awt.editor.DesktopAWTEditor;
+import consulo.codeEditor.impl.internal.DesktopAWTEditor;
 import consulo.ide.impl.idea.openapi.editor.impl.EditorTextFieldRendererDocument;
 import consulo.language.editor.ui.awt.EditorTextField;
 import consulo.project.Project;

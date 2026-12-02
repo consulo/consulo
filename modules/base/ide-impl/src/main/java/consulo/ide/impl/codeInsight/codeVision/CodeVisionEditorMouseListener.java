@@ -6,7 +6,7 @@ import consulo.codeEditor.Inlay;
 import consulo.codeEditor.event.EditorMouseEvent;
 import consulo.codeEditor.event.EditorMouseEventArea;
 import consulo.codeEditor.event.EditorMouseListener;
-import consulo.ide.impl.codeInsight.codeVision.ui.renderers.CodeVisionInlayRenderer;
+import consulo.language.editor.impl.internal.codeVision.ui.renderers.CodeVisionInlayRenderer;
 
 import java.awt.Point;
 import java.awt.Rectangle;

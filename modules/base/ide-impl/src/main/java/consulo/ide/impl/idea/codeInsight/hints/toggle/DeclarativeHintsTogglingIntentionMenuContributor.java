@@ -5,7 +5,7 @@ import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.dumb.DumbAware;
 import consulo.codeEditor.Editor;
-import consulo.ide.impl.idea.codeInsight.hints.DeclarativeInlayHintsPassFactory;
+import consulo.language.editor.impl.internal.inlay.DeclarativeInlayHintsPassFactory;
 import consulo.language.editor.annotation.HighlightSeverity;
 import consulo.language.editor.inlay.DeclarativeInlayHintsCollector;
 import consulo.language.editor.inlay.DeclarativeInlayHintsProviderFactoryUtil;

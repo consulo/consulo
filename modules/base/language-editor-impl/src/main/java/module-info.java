@@ -26,10 +26,14 @@ module consulo.language.editor.impl {
 
     requires consulo.language.impl;
     requires consulo.navigation.api;
+    requires consulo.find.api;
     requires consulo.project.content.api;
     requires consulo.project.ui.api;
     requires consulo.version.control.system.api;
     requires consulo.web.browser.api;
+    requires consulo.language.code.style.impl;
+    requires consulo.language.editor.refactoring.api;
+    requires consulo.project.ui.impl;
 
     exports consulo.language.editor.impl.action;
     exports consulo.language.editor.impl.codeVision;
@@ -39,9 +43,12 @@ module consulo.language.editor.impl {
     exports consulo.language.editor.impl.inspection.reference;
 
     exports consulo.language.editor.impl.internal.action to consulo.ide.impl;
-    exports consulo.language.editor.impl.internal to consulo.ide.impl;
+    exports consulo.language.editor.impl.internal to
+        consulo.ide.impl,
+        consulo.headless.ide.impl;
     exports consulo.language.editor.impl.internal.documentation to consulo.desktop.awt.ide.impl, consulo.ide.impl;
     exports consulo.language.editor.impl.internal.parameterInfo to consulo.desktop.awt.ide.impl, consulo.ide.impl, consulo.lsp.ide.impl;
+    exports consulo.language.editor.impl.internal.folding to consulo.ide.impl;
     exports consulo.language.editor.impl.internal.daemon to
         consulo.desktop.awt.ide.impl,
         consulo.ide.impl,
@@ -67,11 +74,18 @@ module consulo.language.editor.impl {
     exports consulo.language.editor.impl.internal.intention.setting to consulo.ide.impl;
     exports consulo.language.editor.impl.internal.packageDependency to consulo.ide.impl;
     exports consulo.language.editor.impl.internal.inspection.scheme to consulo.ide.impl, consulo.it;
-    exports consulo.language.editor.impl.internal.inspection to consulo.ide.impl, consulo.it;
+    exports consulo.language.editor.impl.internal.inspection to
+        consulo.ide.impl,
+        consulo.it,
+        consulo.headless.ide.impl;
     exports consulo.language.editor.impl.internal.inspection.setting to consulo.ide.impl, consulo.it;
     exports consulo.language.editor.impl.internal.psi.path to consulo.ide.impl;
     exports consulo.language.editor.impl.internal.template to consulo.ide.impl;
-    exports consulo.language.editor.impl.internal.highlight to consulo.ide.impl, consulo.it;
+    exports consulo.language.editor.impl.internal.highlight to
+        consulo.ide.impl,
+        consulo.it,
+        consulo.lsp.ide.impl,
+        consulo.headless.ide.impl;
     exports consulo.language.editor.impl.internal.rawHighlight to consulo.ide.impl;
     exports consulo.language.editor.impl.internal.richcopy to consulo.desktop.awt.ide.impl, consulo.ide.impl;
     exports consulo.language.editor.impl.internal.richcopy.model to consulo.ide.impl;
@@ -106,8 +120,22 @@ module consulo.language.editor.impl {
         consulo.desktop.awt.ide.impl,
         consulo.ide.impl;
 
+    exports consulo.language.editor.impl.internal.codeVision to consulo.ide.impl;
+    exports consulo.language.editor.impl.internal.codeVision.ui.model to consulo.ide.impl;
+    exports consulo.language.editor.impl.internal.codeVision.ui.renderers to consulo.ide.impl;
+    exports consulo.language.editor.impl.internal.codeVision.ui.renderers.painters to consulo.ide.impl;
+    exports consulo.language.editor.impl.internal.inlay to
+        consulo.desktop.awt.editor.impl,
+        consulo.desktop.qt.editor.impl,
+        consulo.ide.impl;
+    exports consulo.language.editor.impl.internal.inlay.action to consulo.ide.impl;
+    exports consulo.language.editor.impl.internal.inlay.presentation to consulo.ide.impl;
     exports consulo.language.editor.impl.internal.inlay.param to consulo.ide.impl;
     exports consulo.language.editor.impl.internal.inlay.setting to consulo.ide.impl;
+    exports consulo.language.editor.impl.internal.find to
+        consulo.ide.impl;
+    exports consulo.language.editor.impl.internal.scope to
+        consulo.ide.impl;
 
     opens consulo.language.editor.impl.internal.packageDependency to
         consulo.component.impl,
@@ -130,4 +158,6 @@ module consulo.language.editor.impl {
     // listener calls via message-bus
     opens consulo.language.editor.impl.internal.rawHighlight to consulo.compiler.impl;
     opens consulo.language.editor.impl.internal.lsp to com.google.gson;
+    opens consulo.language.editor.impl.internal.find to consulo.util.xml.serializer;
+    opens consulo.language.editor.impl.internal.folding to consulo.util.xml.serializer;
 }

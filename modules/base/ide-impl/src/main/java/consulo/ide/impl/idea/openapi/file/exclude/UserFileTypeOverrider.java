@@ -4,7 +4,7 @@ package consulo.ide.impl.idea.openapi.file.exclude;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.virtualFileSystem.fileType.FileType;
 import consulo.language.file.FileTypeManager;
-import consulo.ide.impl.idea.openapi.fileTypes.impl.FileTypeOverrider;
+import consulo.language.impl.internal.fileType.FileTypeOverrider;
 import consulo.virtualFileSystem.VirtualFile;
 import jakarta.inject.Inject;
 import jakarta.inject.Provider;

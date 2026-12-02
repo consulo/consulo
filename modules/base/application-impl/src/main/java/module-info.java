@@ -77,7 +77,8 @@ module consulo.application.impl {
         consulo.project.impl,
         consulo.test.impl,
         consulo.virtual.file.system.impl,
-        consulo.it;
+        consulo.it,
+        consulo.project.ui.impl;
 
     exports consulo.application.impl.internal.performance to
         consulo.desktop.awt.editor.impl,
@@ -137,7 +138,9 @@ module consulo.application.impl {
         consulo.desktop.awt.editor.impl,
         consulo.desktop.awt.ide.impl,
         consulo.desktop.awt.ui.impl,
-        consulo.ide.impl;
+        consulo.ide.impl,
+        consulo.file.editor.impl,
+        consulo.language.impl;
 
     opens consulo.application.impl.internal.start to args4j;
     opens consulo.application.impl.internal.concurent to consulo.util.concurrent;

@@ -18,9 +18,6 @@ package consulo.ide.impl.idea.openapi.editor;
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.application.util.LineTokenizer;
 import consulo.codeEditor.*;
-import consulo.codeEditor.localize.CodeEditorLocalize;
-import consulo.document.FileDocumentManager;
-import consulo.language.editor.hint.HintManager;
 import consulo.language.editor.util.LanguageEditorUtil;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.codeEditor.impl.util.EditorImplUtil;
@@ -194,15 +191,6 @@ public class EditorModificationUtil {
 
     public static List<CaretState> calcBlockSelectionState(Editor editor, LogicalPosition blockStart, LogicalPosition blockEnd) {
         return consulo.codeEditor.util.EditorModificationUtil.calcBlockSelectionState(editor, blockStart, blockEnd);
-    }
-
-    @RequiredUIAccess
-    public static boolean requestWriting(Editor editor) {
-        if (!FileDocumentManager.getInstance().requestWriting(editor.getDocument(), editor.getProject())) {
-            HintManager.getInstance().showInformationHint(editor, CodeEditorLocalize.editingReadOnlyFileHint());
-            return false;
-        }
-        return true;
     }
 
     /**

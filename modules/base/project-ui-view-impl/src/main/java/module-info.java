@@ -9,4 +9,6 @@ module consulo.project.ui.view.impl {
     
     // TODO
     requires java.desktop;
+    requires consulo.language.impl;
+    opens consulo.project.ui.view.impl.internal to consulo.util.xml.serializer;
 }

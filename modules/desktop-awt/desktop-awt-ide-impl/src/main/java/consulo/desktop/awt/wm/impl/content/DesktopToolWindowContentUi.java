@@ -15,13 +15,14 @@
  */
 package consulo.desktop.awt.wm.impl.content;
 
+import consulo.application.ApplicationPropertiesComponent;
+
 import consulo.dataContext.DataSink;
 import consulo.dataContext.UiDataProvider;
 import consulo.desktop.awt.ui.IdeEventQueue;
 import consulo.desktop.awt.wm.impl.DesktopToolWindowImpl;
 import consulo.desktop.awt.wm.impl.DesktopToolWindowManagerImpl;
 import consulo.disposer.Disposer;
-import consulo.ide.impl.idea.ide.util.PropertiesComponent;
 import consulo.ui.ex.impl.internal.action.MenuItemPresentationFactory;
 import consulo.ide.impl.idea.ui.content.tabs.PinToolwindowTabAction;
 import consulo.ide.impl.idea.ui.popup.PopupState;
@@ -639,7 +640,7 @@ public class DesktopToolWindowContentUi extends JPanel implements ToolWindowCont
                         Disposer.dispose(content);
                     }
                 }
-                PropertiesComponent.getInstance().unsetValue(TabbedContent.SPLIT_PROPERTY_PREFIX + tabPrefix);
+                ApplicationPropertiesComponent.getInstance().unsetValue(TabbedContent.SPLIT_PROPERTY_PREFIX + tabPrefix);
                 for (int i = 0; i < tabs.size(); i++) {
                     Pair<String, JComponent> tab = tabs.get(i);
                     ContentUtilEx.addTabbedContent(manager, tab.second, tabPrefix, tab.first, i == selectedTab);

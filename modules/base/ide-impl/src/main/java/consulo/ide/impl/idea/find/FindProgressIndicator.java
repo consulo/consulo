@@ -17,7 +17,7 @@
 package consulo.ide.impl.idea.find;
 
 import consulo.find.localize.FindLocalize;
-import consulo.ide.impl.idea.openapi.progress.impl.BackgroundableProcessIndicator;
+import consulo.project.ui.impl.internal.progress.BackgroundableProcessIndicator;
 import consulo.project.Project;
 
 /**

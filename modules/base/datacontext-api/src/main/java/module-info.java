@@ -16,5 +16,6 @@ module consulo.datacontext.api {
     exports consulo.dataContext;
     exports consulo.dataContext.internal to
         consulo.execution.impl,
-        consulo.ide.impl;
+        consulo.ide.impl,
+        consulo.project.ui.impl;
 }

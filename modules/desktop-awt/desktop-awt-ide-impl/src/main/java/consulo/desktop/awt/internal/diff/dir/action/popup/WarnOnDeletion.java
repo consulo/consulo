@@ -15,7 +15,8 @@
  */
 package consulo.desktop.awt.internal.diff.dir.action.popup;
 
-import consulo.ide.impl.idea.ide.util.PropertiesComponent;
+import consulo.application.ApplicationPropertiesComponent;
+
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.ToggleAction;
 import consulo.application.dumb.DumbAware;
@@ -37,10 +38,10 @@ public class WarnOnDeletion extends ToggleAction implements DumbAware {
   }
 
   public static boolean isWarnWhenDeleteItems() {
-    return !PropertiesComponent.getInstance().isTrueValue(PROPERTY_NAME);
+    return !ApplicationPropertiesComponent.getInstance().isTrueValue(PROPERTY_NAME);
   }
 
   public static void setWarnWhenDeleteItems(boolean warn) {
-    PropertiesComponent.getInstance().setValue(PROPERTY_NAME, Boolean.valueOf(!warn).toString());
+    ApplicationPropertiesComponent.getInstance().setValue(PROPERTY_NAME, Boolean.valueOf(!warn).toString());
   }
 }

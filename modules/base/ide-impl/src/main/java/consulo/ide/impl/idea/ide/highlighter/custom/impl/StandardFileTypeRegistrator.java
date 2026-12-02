@@ -18,8 +18,8 @@ package consulo.ide.impl.idea.ide.highlighter.custom.impl;
 
 import consulo.annotation.component.ExtensionImpl;
 import consulo.ide.impl.idea.codeInsight.editorActions.TypedHandler;
-import consulo.ide.impl.idea.ide.highlighter.FileTypeRegistrator;
-import consulo.ide.impl.idea.openapi.fileTypes.impl.AbstractFileType;
+import consulo.language.impl.internal.fileType.FileTypeRegistrator;
+import consulo.language.impl.internal.fileType.AbstractFileType;
 import consulo.language.Commenter;
 import consulo.language.Language;
 import consulo.language.editor.internal.BraceMatcherInternal;

@@ -15,11 +15,9 @@
  */
 package consulo.ide.impl.idea.codeInsight.highlighting;
 
-import consulo.document.Document;
 import consulo.find.FindManager;
 import consulo.find.FindModel;
 import consulo.project.Project;
-import consulo.util.lang.xml.XmlStringUtil;
 
 /**
  * @author msk
@@ -34,17 +32,5 @@ public abstract class HighlightHandlerBase {
         model.setSearchHighlighters(true);
         findManager.setFindWasPerformed();
         findManager.setFindNextModel(model);
-    }
-
-    public static String getLineTextErrorStripeTooltip(Document document, int offset, boolean escape) {
-        int lineNumber = document.getLineNumber(offset);
-        int lineStartOffset = document.getLineStartOffset(lineNumber);
-        int lineEndOffset = document.getLineEndOffset(lineNumber);
-        int lineFragmentEndOffset = Math.min(lineStartOffset + 140, lineEndOffset);
-        String lineText = document.getText().substring(lineStartOffset, lineFragmentEndOffset);
-        if (lineFragmentEndOffset != lineEndOffset) {
-            lineText = lineText.trim() + "...";
-        }
-        return "  " + (escape ? XmlStringUtil.escapeText(lineText.trim()) : lineText.trim()) + "  ";
     }
 }

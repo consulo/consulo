@@ -27,7 +27,7 @@ import consulo.configurable.internal.ConfigurableWeight;
 import consulo.dataContext.DataSink;
 import consulo.ide.impl.idea.openapi.roots.ui.configuration.ModuleEditor;
 import consulo.ide.impl.idea.openapi.roots.ui.configuration.ModulesConfiguratorImpl;
-import consulo.ide.impl.module.importing.ModuleImportProviders;
+import consulo.module.creation.impl.internal.importing.ModuleImportProviders;
 import consulo.ide.impl.roots.ui.configuration.ProjectConfigurableWeights;
 import consulo.ide.setting.ProjectStructureSettingsUtil;
 import consulo.ide.setting.ShowSettingsUtil;

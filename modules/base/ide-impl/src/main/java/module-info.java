@@ -157,15 +157,11 @@ open module consulo.ide.impl {
     requires consulo.module.ui.api;
     requires consulo.navigation.bar.api;
     requires consulo.language.ui.api;
+    requires consulo.undo.redo.impl;
 
     provides consulo.ui.image.IconLibraryDescriptor with
         consulo.ide.impl.ui.impl.LightIconLibraryDescriptor,
         consulo.ide.impl.ui.impl.DarkIconLibraryDescriptor;
-
-    exports consulo.ide.impl.dataContext to
-        consulo.desktop.awt.editor.impl,
-        consulo.desktop.awt.ide.impl,
-        consulo.desktop.awt.ui.impl;
 
     //opens consulo.ide.impl.presentationAssistant to consulo.util.xml.serializer;
 
@@ -173,7 +169,6 @@ open module consulo.ide.impl {
     exports consulo.ide.impl.application;
     exports consulo.ide.impl.base;
     exports consulo.ide.impl.bundle;
-    exports consulo.ide.impl.codeInsight.lookup;
     exports consulo.ide.impl.codeInsight.codeVision;
     exports consulo.ide.impl.command;
     exports consulo.ide.impl.compiler;
@@ -214,7 +209,6 @@ open module consulo.ide.impl {
     exports consulo.ide.impl.idea.codeInsight.editorActions.moveUpDown;
     exports consulo.ide.impl.idea.codeInsight.editorActions.smartEnter;
     exports consulo.ide.impl.idea.codeInsight.editorActions.wordSelection;
-    exports consulo.ide.impl.idea.codeInsight.folding;
     exports consulo.ide.impl.idea.codeInsight.folding.impl;
     exports consulo.ide.impl.idea.codeInsight.folding.impl.actions;
     exports consulo.ide.impl.idea.codeInsight.generation;
@@ -374,10 +368,8 @@ open module consulo.ide.impl {
     exports consulo.ide.impl.idea.openapi.options.colors.pages;
     exports consulo.ide.impl.idea.openapi.options.ex;
     exports consulo.ide.impl.idea.openapi.paths;
-    exports consulo.ide.impl.idea.openapi.progress.impl;
     exports consulo.ide.impl.idea.openapi.project;
     exports consulo.ide.impl.idea.openapi.project.impl;
-    exports consulo.ide.impl.idea.openapi.projectRoots.impl;
     exports consulo.ide.impl.idea.openapi.roots.impl.libraries;
     exports consulo.ide.impl.idea.openapi.roots.libraries;
     exports consulo.ide.impl.idea.openapi.roots.libraries.ui;
@@ -455,14 +447,11 @@ open module consulo.ide.impl {
     exports consulo.ide.impl.language.codeStyle;
     exports consulo.ide.impl.language.editor;
     exports consulo.ide.impl.language.editor.refactoring;
-    exports consulo.ide.impl.language.psi;
     exports consulo.ide.impl.language.psi.search.scope;
     exports consulo.ide.impl.newProject.actions;
     exports consulo.ide.impl.packageDependencies;
-    exports consulo.ide.impl.project;
     exports consulo.ide.impl.projectView;
     exports consulo.ide.impl.psi.impl;
-    exports consulo.ide.impl.psi.impl.cache.impl.id;
     exports consulo.ide.impl.psi.impl.source.codeStyle;
     exports consulo.ide.impl.psi.impl.source.resolve.reference.impl.providers;
     exports consulo.ide.impl.psi.search;
@@ -479,10 +468,8 @@ open module consulo.ide.impl {
     exports consulo.ide.impl.roots.ui.configuration.projectRoot.moduleLayerActions;
     exports consulo.ide.impl.roots.ui.configuration.session.internal;
     exports consulo.ide.impl.script;
-    exports consulo.ide.impl.start;
     exports consulo.ide.impl.ui;
     exports consulo.ide.impl.ui.app.impl.settings;
-    exports consulo.ide.impl.ui.docking.impl;
     exports consulo.ide.impl.ui.impl;
     exports consulo.ide.impl.usage;
     exports consulo.ide.impl.wm.impl;
@@ -497,10 +484,6 @@ open module consulo.ide.impl {
         consulo.desktop.awt.ide.impl,
         consulo.desktop.awt.ui.impl,
         consulo.sand.language.plugin;
-    exports consulo.ide.impl.desktop.awt.editor to
-        consulo.desktop.awt.editor.impl,
-        consulo.desktop.awt.ide.impl,
-        consulo.desktop.awt.ui.impl;
     exports consulo.ide.impl.internal to
         consulo.desktop.awt.editor.impl,
         consulo.desktop.awt.ide.impl,

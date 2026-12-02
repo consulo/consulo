@@ -271,20 +271,12 @@ public class BackgroundTaskUtil {
     }
   }
 
+  /**
+   * The disposer checks and registers at once: a read action is not needed, and the UI thread taking one would wait
+   * behind a queued write action.
+   */
   private static boolean registerIfParentNotDisposed(Disposable parent, Disposable disposable) {
-    return ReadAction.compute(() -> {
-      if (Disposer.isDisposed(parent)) {
-        return false;
-      }
-      try {
-        Disposer.register(parent, disposable);
-        return true;
-      }
-      catch (IllegalArgumentException ioe) {
-        LOG.error(ioe);
-        return false;
-      }
-    });
+    return Disposer.tryRegister(parent, disposable);
   }
 
   /**

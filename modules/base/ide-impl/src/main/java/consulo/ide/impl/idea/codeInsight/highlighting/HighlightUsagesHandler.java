@@ -32,7 +32,8 @@ import consulo.language.editor.highlight.HighlightManager;
 import consulo.language.editor.highlight.HighlightUsagesDescriptionLocation;
 import consulo.language.editor.highlight.ReadWriteAccessDetector;
 import consulo.language.editor.highlight.usage.HighlightUsagesHandlerBase;
-import consulo.language.editor.highlight.usage.HighlightUsagesHandlerFactory;
+import consulo.find.IdentifierHighlightingUtil;
+import consulo.language.editor.impl.internal.highlight.HighlightUsagesHelper;
 import consulo.language.editor.highlight.usage.HighlightUsagesUtil;
 import consulo.language.editor.hint.HintManager;
 import consulo.language.editor.inject.EditorWindow;
@@ -72,7 +73,7 @@ public class HighlightUsagesHandler extends HighlightHandlerBase {
             return;
         }
 
-        HighlightUsagesHandlerBase handler = createCustomHandler(editor, file);
+        HighlightUsagesHandlerBase handler = HighlightUsagesHelper.createCustomHandler(editor, file);
         if (handler != null) {
             String featureId = handler.getFeatureId();
 
@@ -187,11 +188,6 @@ public class HighlightUsagesHandler extends HighlightHandlerBase {
 
     @RequiredReadAction
     @SuppressWarnings("unchecked")
-    public static @Nullable HighlightUsagesHandlerBase<PsiElement> createCustomHandler(Editor editor, PsiFile file) {
-        return file.getApplication().getExtensionPoint(HighlightUsagesHandlerFactory.class)
-            .computeSafeIfAny(it -> it.createHighlightUsagesHandler(editor, file));
-    }
-
     @RequiredUIAccess
     private static @Nullable PsiElement getTargetElement(Editor editor, PsiFile file) {
         PsiElement target = TargetElementUtil.findTargetElement(editor, TargetElementUtil.getReferenceSearchFlags());
@@ -348,7 +344,7 @@ public class HighlightUsagesHandler extends HighlightHandlerBase {
             highlightManager.addRangeHighlight(editor, range.getStartOffset(), range.getEndOffset(), attributesKey, false, highlighters);
         }
         for (RangeHighlighter highlighter : highlighters) {
-            String tooltip = getLineTextErrorStripeTooltip(editor.getDocument(), highlighter.getStartOffset(), true);
+            String tooltip = HighlightUsagesHelper.getLineTextErrorStripeTooltip(editor.getDocument(), highlighter.getStartOffset(), true);
             highlighter.setErrorStripeTooltip(tooltip);
         }
     }
@@ -409,35 +405,9 @@ public class HighlightUsagesHandler extends HighlightHandlerBase {
                                         boolean clearHighlights) {
         List<TextRange> textRanges = new ArrayList<>(refs.size());
         for (PsiReference ref : refs) {
-            collectRangesToHighlight(ref, textRanges);
+            IdentifierHighlightingUtil.collectRangesToHighlight(ref, textRanges);
         }
         highlightRanges(highlightManager, editor, attributesKey, clearHighlights, textRanges);
-    }
-
-    /**
-     * @deprecated Use {@link #collectRangesToHighlight}
-     */
-    @Deprecated
-    @RequiredReadAction
-    public static List<TextRange> getRangesToHighlight(PsiReference ref) {
-        return collectRangesToHighlight(ref, new ArrayList<>());
-    }
-
-    @RequiredReadAction
-    public static List<TextRange> collectRangesToHighlight(PsiReference ref, List<TextRange> result) {
-        for (TextRange relativeRange : ReferenceRange.getRanges(ref)) {
-            PsiElement element = ref.getElement();
-            TextRange range = safeCut(element.getTextRange(), relativeRange);
-            // injection occurs
-            result.add(InjectedLanguageManager.getInstance(element.getProject()).injectedToHost(element, range));
-        }
-        return result;
-    }
-
-    private static TextRange safeCut(TextRange range, TextRange relative) {
-        int start = Math.min(range.getEndOffset(), range.getStartOffset() + relative.getStartOffset());
-        int end = Math.min(range.getEndOffset(), range.getStartOffset() + relative.getEndOffset());
-        return new TextRange(start, end);
     }
 
     private static LocalizeValue getElementName(PsiElement element) {

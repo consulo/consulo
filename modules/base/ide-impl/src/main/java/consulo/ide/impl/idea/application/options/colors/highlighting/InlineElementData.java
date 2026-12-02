@@ -6,7 +6,7 @@ import consulo.colorScheme.EditorColorKey;
 import consulo.colorScheme.EditorColorsScheme;
 import consulo.colorScheme.TextAttributes;
 import consulo.colorScheme.TextAttributesKey;
-import consulo.ide.impl.idea.codeInsight.hints.HintRenderer;
+import consulo.language.editor.impl.internal.inlay.HintRenderer;
 import consulo.localize.LocalizeValue;
 import org.jspecify.annotations.Nullable;
 

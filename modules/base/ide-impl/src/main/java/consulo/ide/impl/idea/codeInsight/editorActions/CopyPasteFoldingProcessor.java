@@ -20,7 +20,7 @@ import consulo.annotation.component.ExtensionImpl;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.FoldRegion;
 import consulo.document.RangeMarker;
-import consulo.ide.impl.idea.codeInsight.folding.impl.CodeFoldingManagerImpl;
+import consulo.language.editor.impl.internal.folding.CodeFoldingManagerImpl;
 import consulo.language.editor.folding.CodeFoldingManager;
 import consulo.language.psi.PsiFile;
 import consulo.project.Project;

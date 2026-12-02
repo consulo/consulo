@@ -27,7 +27,7 @@ import consulo.externalService.statistic.FeatureUsageTracker;
 import consulo.ide.impl.idea.codeInsight.CommentUtil;
 import consulo.ide.impl.idea.codeInsight.actions.MultiCaretCodeInsightActionHandler;
 import consulo.ide.impl.idea.codeInsight.hint.HintManagerImpl;
-import consulo.ide.impl.idea.openapi.fileTypes.impl.AbstractFileType;
+import consulo.language.impl.internal.fileType.AbstractFileType;
 import consulo.language.*;
 import consulo.language.ast.IElementType;
 import consulo.language.codeStyle.CodeStyle;

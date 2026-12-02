@@ -15,6 +15,8 @@
  */
 package consulo.ide.impl.idea.ide.scratch;
 
+import consulo.language.editor.impl.internal.scope.ScratchesSearchScope;
+
 import consulo.annotation.component.ExtensionImpl;
 import consulo.content.scope.SearchScope;
 import consulo.language.psi.UseScopeEnlarger;

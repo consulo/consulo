@@ -16,6 +16,7 @@
 package consulo.fileEditor.impl.internal;
 
 import consulo.codeEditor.*;
+import consulo.codeEditor.util.EditorUtil;
 import consulo.dataContext.DataContext;
 import consulo.dataContext.DataManager;
 import consulo.document.FileDocumentManager;
@@ -254,7 +255,7 @@ public class OpenFileDescriptorImpl extends UnprotectedUserDataHolder implements
 
     private static void unfoldCurrentLine(Editor editor) {
         final FoldRegion[] allRegions = editor.getFoldingModel().getAllFoldRegions();
-        final TextRange range = getRangeToUnfoldOnNavigation(editor);
+        final TextRange range = EditorUtil.getRangeToUnfoldOnNavigation(editor);
         editor.getFoldingModel().runBatchFoldingOperation(new Runnable() {
             @Override
             public void run() {
@@ -268,14 +269,6 @@ public class OpenFileDescriptorImpl extends UnprotectedUserDataHolder implements
     }
 
     
-    public static TextRange getRangeToUnfoldOnNavigation(Editor editor) {
-        int offset = editor.getCaretModel().getOffset();
-        int line = editor.getDocument().getLineNumber(offset);
-        int start = editor.getDocument().getLineStartOffset(line);
-        int end = editor.getDocument().getLineEndOffset(line);
-        return new TextRange(start, end);
-    }
-
     private void scrollToCaret(Editor e) {
         ScrollType scrollType = getUserData(ScrollType.KEY);
         if (scrollType == null) {

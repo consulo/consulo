@@ -4,7 +4,7 @@ package consulo.ide.impl.idea.ide.scopeView;
 import consulo.content.scope.NamedScope;
 import consulo.content.scope.NamedScopesHolder;
 import consulo.content.scope.PackageSet;
-import consulo.ide.impl.idea.ide.scratch.ScratchesNamedScope;
+import consulo.language.editor.impl.internal.scope.ScratchesNamedScope;
 import consulo.ide.impl.idea.packageDependencies.DefaultScopesProvider;
 import consulo.language.editor.scope.NonProjectFilesScope;
 import consulo.logging.Logger;

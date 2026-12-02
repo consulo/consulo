@@ -15,9 +15,10 @@
  */
 package consulo.ide.impl.idea.ide.favoritesTreeView;
 
+import consulo.application.ApplicationPropertiesComponent;
+
 import consulo.bookmark.ui.view.FavoritesViewSettings;
 import consulo.component.PropertyName;
-import consulo.ide.impl.idea.ide.util.PropertiesComponent;
 
 /**
  * @author Konstantin Bulenkov
@@ -43,7 +44,7 @@ public class FavoritesViewSettingsImpl implements FavoritesViewSettings {
     public boolean myAbbreviateQualifiedPackages = false;
 
     public FavoritesViewSettingsImpl() {
-        PropertiesComponent.getInstance().loadFields(this);
+        ApplicationPropertiesComponent.getInstance().loadFields(this);
     }
 
     @Override
@@ -58,7 +59,7 @@ public class FavoritesViewSettingsImpl implements FavoritesViewSettings {
     }
 
     private void save() {
-        PropertiesComponent.getInstance().saveFields(this);
+        ApplicationPropertiesComponent.getInstance().saveFields(this);
     }
 
     @Override

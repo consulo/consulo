@@ -5,7 +5,7 @@ import consulo.annotation.component.ActionImpl;
 import consulo.application.Application;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.EditorFactory;
-import consulo.ide.impl.idea.codeInsight.hints.ParameterHintsPassFactory;
+import consulo.language.editor.impl.internal.inlay.ParameterHintsPassFactory;
 import consulo.language.Language;
 import consulo.language.editor.DaemonCodeAnalyzer;
 import consulo.language.editor.internal.inlay.HintUtils;

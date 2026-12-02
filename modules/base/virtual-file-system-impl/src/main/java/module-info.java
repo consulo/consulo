@@ -26,12 +26,17 @@ module consulo.virtual.file.system.impl {
     exports consulo.virtualFileSystem.impl.internal to consulo.language.index.impl;
     exports consulo.virtualFileSystem.impl.internal.fileType to
         consulo.ide.impl,
-        consulo.it;
+        consulo.it,
+        consulo.language.impl;
     exports consulo.virtualFileSystem.impl.internal.encoding to
         consulo.ide.impl,
-        consulo.it;
+        consulo.it,
+        consulo.headless.ide.impl;
     exports consulo.virtualFileSystem.impl.internal.local to consulo.it;
-    exports consulo.virtualFileSystem.impl.internal.watcher to consulo.it;
+    exports consulo.virtualFileSystem.impl.internal.watcher to
+        consulo.it,
+        consulo.lsp.server.impl,
+        consulo.virtual.file.system.nativeWatcher;
 
     // FIXME used by AtomicFieldUpdater - maybe replace it?
     opens consulo.virtualFileSystem.impl.internal.entry to consulo.util.concurrent;

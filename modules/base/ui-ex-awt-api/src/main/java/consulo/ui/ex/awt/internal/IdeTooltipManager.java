@@ -56,5 +56,9 @@ public interface IdeTooltipManager {
 
     boolean hideCurrent(@Nullable MouseEvent me);
 
+    IdeTooltip show(IdeTooltip tooltip, boolean now);
+
+    IdeTooltip show(IdeTooltip tooltip, boolean now, boolean animationEnabled);
+
     void hide(@Nullable IdeTooltip tooltip);
 }

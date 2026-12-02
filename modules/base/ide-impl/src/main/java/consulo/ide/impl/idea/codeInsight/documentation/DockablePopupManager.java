@@ -1,6 +1,8 @@
 // Copyright 2000-2018 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.ide.impl.idea.codeInsight.documentation;
 
+import consulo.application.ApplicationPropertiesComponent;
+
 import consulo.annotation.DeprecationInfo;
 import consulo.application.AllIcons;
 import consulo.codeEditor.Editor;
@@ -8,7 +10,6 @@ import consulo.dataContext.DataContext;
 import consulo.dataContext.DataManager;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
-import consulo.ide.impl.idea.ide.util.PropertiesComponent;
 import consulo.language.editor.inject.InjectedEditorManager;
 import consulo.language.editor.util.PsiUtilBase;
 import consulo.language.psi.PsiDocumentManager;
@@ -130,7 +131,7 @@ public abstract class DockablePopupManager<T extends JComponent & Disposable> {
         new UiNotifyConnector(component, new Activatable() {
             @Override
             public void showNotify() {
-                restartAutoUpdate(PropertiesComponent.getInstance().getBoolean(getAutoUpdateEnabledProperty(), getAutoUpdateDefault()));
+                restartAutoUpdate(ApplicationPropertiesComponent.getInstance().getBoolean(getAutoUpdateEnabledProperty(), getAutoUpdateDefault()));
             }
 
             @Override
@@ -140,8 +141,8 @@ public abstract class DockablePopupManager<T extends JComponent & Disposable> {
         });
 
         myToolWindow.show(null);
-        PropertiesComponent.getInstance().setValue(getShowInToolWindowProperty(), Boolean.TRUE.toString());
-        restartAutoUpdate(PropertiesComponent.getInstance().getBoolean(getAutoUpdateEnabledProperty(), true));
+        ApplicationPropertiesComponent.getInstance().setValue(getShowInToolWindowProperty(), Boolean.TRUE.toString());
+        restartAutoUpdate(ApplicationPropertiesComponent.getInstance().getBoolean(getAutoUpdateEnabledProperty(), true));
         doUpdateComponent(element, originalElement, component);
     }
 
@@ -159,12 +160,12 @@ public abstract class DockablePopupManager<T extends JComponent & Disposable> {
             new ToggleAction(getAutoUpdateTitle(), getAutoUpdateDescription(), AllIcons.General.AutoscrollFromSource) {
                 @Override
                 public boolean isSelected(AnActionEvent e) {
-                    return PropertiesComponent.getInstance().getBoolean(getAutoUpdateEnabledProperty(), getAutoUpdateDefault());
+                    return ApplicationPropertiesComponent.getInstance().getBoolean(getAutoUpdateEnabledProperty(), getAutoUpdateDefault());
                 }
 
                 @Override
                 public void setSelected(AnActionEvent e, boolean state) {
-                    PropertiesComponent.getInstance().setValue(getAutoUpdateEnabledProperty(), state, getAutoUpdateDefault());
+                    ApplicationPropertiesComponent.getInstance().setValue(getAutoUpdateEnabledProperty(), state, getAutoUpdateDefault());
                     restartAutoUpdate(state);
                 }
             };
@@ -247,7 +248,7 @@ public abstract class DockablePopupManager<T extends JComponent & Disposable> {
 
     public void restorePopupBehavior() {
         if (myToolWindow != null) {
-            PropertiesComponent.getInstance().setValue(getShowInToolWindowProperty(), Boolean.FALSE.toString());
+            ApplicationPropertiesComponent.getInstance().setValue(getShowInToolWindowProperty(), Boolean.FALSE.toString());
             ToolWindowManagerEx toolWindowManagerEx = ToolWindowManagerEx.getInstanceEx(myProject);
             toolWindowManagerEx.hideToolWindow(getToolwindowId(), false);
             toolWindowManagerEx.unregisterToolWindow(getToolwindowId());

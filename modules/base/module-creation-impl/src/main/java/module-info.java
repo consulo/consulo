@@ -10,6 +10,7 @@ module consulo.module.creation.impl {
     requires consulo.project.api;
     requires consulo.base.localize.library;
     requires consulo.external.service.api;
+    requires consulo.project.impl;
 
     exports consulo.module.creation.impl.internal to
         consulo.ide.impl,
@@ -17,4 +18,6 @@ module consulo.module.creation.impl {
 
     exports consulo.module.creation.impl.localize to
         consulo.welcome.screen.impl;
+    exports consulo.module.creation.impl.internal.importing to
+        consulo.ide.impl;
 }

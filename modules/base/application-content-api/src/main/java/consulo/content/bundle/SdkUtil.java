@@ -52,6 +52,11 @@ import java.util.function.Supplier;
  * @since 2014-08-21
  */
 public class SdkUtil {
+    /**
+     * The suffix of the names of the SDKs the platform finds by itself.
+     */
+    public static final String PREDEFINED_PREFIX = " (predefined)";
+
     private static final Logger LOG = Logger.getInstance(SdkUtil.class);
 
     public static String createUniqueSdkName(Platform platform, PlatformAwareSdkType type, Path home, Sdk[] sdks) {

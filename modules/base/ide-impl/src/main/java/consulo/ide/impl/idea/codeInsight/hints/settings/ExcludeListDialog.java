@@ -6,7 +6,7 @@ import consulo.codeEditor.EditorFactory;
 import consulo.codeEditor.markup.HighlighterLayer;
 import consulo.document.event.DocumentEvent;
 import consulo.document.event.DocumentListener;
-import consulo.ide.impl.idea.codeInsight.hints.ParameterHintsPassFactory;
+import consulo.language.editor.impl.internal.inlay.ParameterHintsPassFactory;
 import consulo.language.Language;
 import consulo.language.editor.internal.inlay.HintUtils;
 import consulo.language.editor.inlay.InlayParameterHintsProvider;

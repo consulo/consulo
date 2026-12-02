@@ -15,6 +15,8 @@
  */
 package consulo.ide.impl.idea.codeInsight.hints;
 
+import consulo.language.editor.impl.internal.inlay.VirtualFormattingInlaysInfo;
+
 import consulo.application.ApplicationManager;
 import consulo.application.util.registry.Registry;
 import consulo.codeEditor.Editor;
