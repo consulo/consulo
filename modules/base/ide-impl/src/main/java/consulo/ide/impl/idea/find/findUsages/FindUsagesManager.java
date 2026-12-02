@@ -46,7 +46,7 @@ import consulo.ide.impl.idea.codeInsight.hint.HintManagerImpl;
 import consulo.ide.impl.idea.find.impl.FindManagerImpl;
 import consulo.project.ui.impl.internal.progress.ProgressManagerImpl;
 import consulo.ide.impl.idea.util.containers.ContainerUtil;
-import consulo.language.impl.internal.psi.IdePsiManagerImpl;
+import consulo.language.editor.impl.internal.psi.IdePsiManagerImpl;
 import consulo.language.editor.hint.HintManager;
 import consulo.language.editor.ui.awt.HintUtil;
 import consulo.language.psi.*;

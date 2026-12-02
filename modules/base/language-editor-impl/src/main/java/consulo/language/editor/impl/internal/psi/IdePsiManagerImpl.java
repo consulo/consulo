@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.language.impl.internal.psi;
+package consulo.language.editor.impl.internal.psi;
 
 import consulo.annotation.component.ServiceImpl;
 import consulo.application.Application;
@@ -22,6 +22,7 @@ import consulo.application.internal.ProgressWrapper;
 import consulo.application.internal.ProgressIndicatorEx;
 import consulo.application.progress.ProgressIndicator;
 import consulo.language.content.FileIndexFacade;
+import consulo.language.impl.internal.psi.PsiManagerImpl;
 import consulo.language.psi.PsiModificationTracker;
 import consulo.project.Project;
 import jakarta.inject.Inject;
