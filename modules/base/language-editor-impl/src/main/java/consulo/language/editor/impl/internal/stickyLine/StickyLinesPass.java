@@ -8,6 +8,7 @@ import consulo.application.progress.ProgressIndicator;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.impl.StickyLinesCollector;
 import consulo.codeEditor.internal.stickyLine.StickyLineInfo;
+import consulo.document.Document;
 import consulo.document.util.TextRange;
 import consulo.fileEditor.structureView.StructureViewBuilder;
 import consulo.fileEditor.structureView.StructureViewModel;
@@ -20,6 +21,7 @@ import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiNameIdentifierOwner;
 import consulo.ui.annotation.RequiredUIAccess;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -72,8 +74,18 @@ public class StickyLinesPass extends EditorBoundHighlightingPass implements Dumb
     }
 
     @RequiredReadAction
-    private StickyLineInfo convertToStickyLine(PsiElement element) {
+    private @Nullable StickyLineInfo convertToStickyLine(PsiElement element) {
+        // the structure can show elements of other files - what a macro expands to, for one - whose offsets are not
+        // the ones of this document
+        if (element.getContainingFile() != myFile) {
+            return null;
+        }
+
         TextRange elementTextRange = element.getTextRange();
+        Document document = myDocument;
+        if (document == null || elementTextRange.getEndOffset() > document.getTextLength()) {
+            return null;
+        }
         if (elementTextRange.isEmpty() || TextRange.EMPTY_RANGE.equals(elementTextRange)) {
             return null;
         }

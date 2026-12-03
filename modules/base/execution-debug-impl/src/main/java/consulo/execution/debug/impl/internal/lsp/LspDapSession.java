@@ -99,6 +99,8 @@ public final class LspDapSession {
 
     private static final long TIMEOUT_SECONDS = 10;
     private static final long VALUE_TIMEOUT_SECONDS = 3;
+    // the first stop of a native debugger loads the symbols of the program before it tells the frames
+    private static final long STACK_TIMEOUT_SECONDS = 60;
     private static final int MAX_FRAMES = 200;
 
     private final String myId;
@@ -477,7 +479,7 @@ public final class LspDapSession {
         return onUI(() -> {
             stack.computeStackFrames(container);
             return container.myResult;
-        }).thenCompose(result -> result.orTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)).thenCompose(frames -> onUI(() -> {
+        }).thenCompose(result -> result.orTimeout(STACK_TIMEOUT_SECONDS, TimeUnit.SECONDS)).thenCompose(frames -> onUI(() -> {
             List<Map<String, Object>> result = new ArrayList<>();
             for (XStackFrame frame : frames) {
                 int id = myNextReference.incrementAndGet();

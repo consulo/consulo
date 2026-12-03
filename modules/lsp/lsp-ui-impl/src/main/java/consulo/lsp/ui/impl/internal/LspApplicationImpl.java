@@ -84,6 +84,11 @@ public class LspApplicationImpl extends UnifiedApplication {
         catch (Throwable e) {
             LOG.warn(e);
         }
-        System.exit(0);
+
+        // not on the calling thread: that is the UI thread, and the shutdown hooks (the indexes) wait for read access,
+        // which a background write action can hold while it waits for the UI thread to deliver its events - the UI
+        // thread has to keep running until the process is gone
+        Thread exit = new Thread(() -> System.exit(0), "LSP server exit");
+        exit.start();
     }
 }
