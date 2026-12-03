@@ -23,6 +23,7 @@ module consulo.external.system.impl {
     exports consulo.externalSystem.impl.internal.service.action to consulo.component.impl;
 
     opens consulo.externalSystem.impl.internal.autoimport to consulo.component.impl, consulo.util.xml.serializer;
+    opens consulo.externalSystem.impl.internal.autolink to consulo.component.impl, consulo.util.xml.serializer;
 
     opens consulo.externalSystem.impl.internal.lsp to com.google.gson;
 }
