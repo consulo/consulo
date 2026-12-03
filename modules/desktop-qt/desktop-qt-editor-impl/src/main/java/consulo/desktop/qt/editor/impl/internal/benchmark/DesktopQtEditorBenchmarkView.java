@@ -21,7 +21,7 @@ import consulo.desktop.qt.editor.impl.internal.DesktopQtEditorErrorStripeWidget;
 import consulo.desktop.qt.editor.impl.internal.DesktopQtEditorImpl;
 import consulo.desktop.qt.editor.impl.internal.DesktopQtEditorPainter;
 import consulo.desktop.qt.editor.impl.internal.DesktopQtEditorWidget;
-import consulo.language.editor.impl.internal.inlay.HintRenderer;
+import consulo.language.editor.impl.inlay.HintRenderer;
 import io.qt.core.QEventLoop;
 import io.qt.core.QLibraryInfo;
 import io.qt.core.QRect;

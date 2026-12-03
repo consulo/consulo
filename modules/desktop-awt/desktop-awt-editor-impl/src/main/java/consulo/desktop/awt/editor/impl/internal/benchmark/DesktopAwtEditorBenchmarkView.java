@@ -19,7 +19,7 @@ import consulo.codeEditor.EditorCustomElementRenderer;
 import consulo.codeEditor.internal.benchmark.EditorBenchmarkView;
 import consulo.desktop.awt.editor.impl.internal.DesktopEditorImpl;
 import consulo.desktop.awt.editor.impl.internal.EditorComponentImpl;
-import consulo.language.editor.impl.internal.inlay.HintRenderer;
+import consulo.language.editor.impl.inlay.HintRenderer;
 import org.jspecify.annotations.Nullable;
 
 import java.awt.*;
