@@ -22,19 +22,38 @@ import consulo.colorScheme.TextAttributes;
 import consulo.language.editor.annotation.HighlightSeverity;
 import consulo.language.editor.rawHighlight.HighlightInfo;
 import consulo.language.editor.rawHighlight.HighlightInfoFilter;
+import consulo.language.editor.rawHighlight.HighlightInfoType;
+import consulo.language.psi.PsiCompiledFile;
 import consulo.language.psi.PsiFile;
 
 @ExtensionImpl(order = "last")
 public class HighlightInfoFilterImpl implements HighlightInfoFilter {
-  private static final boolean ourTestMode = ApplicationManager.getApplication().isUnitTestMode();
+    private static final boolean ourTestMode = ApplicationManager.getApplication().isUnitTestMode();
 
-  @Override
-  public boolean accept(HighlightInfo info, PsiFile file) {
-    if (ourTestMode) return true; // Tests need to verify highlighting is applied no matter what attributes are defined for this kind of highlighting
+    @Override
+    public boolean accept(HighlightInfo info, PsiFile file) {
+        if (file != null && file.getOriginalFile() instanceof PsiCompiledFile) {
+            return info.getSeverity() == HighlightInfoType.SYMBOL_TYPE_SEVERITY;
+        }
+        if (hasQuickFix(info)) {
+            // must not hide if there are fixes to show
+            return true;
+        }
+        if (ourTestMode) {
+            // tests need to verify highlighting is applied no matter what attributes are defined for this kind of highlighting
+            return true;
+        }
 
-    TextAttributes attributes = info.getTextAttributes(file, null);
-    // optimization
-     return attributes == TextAttributes.ERASE_MARKER || attributes != null &&
-           !(attributes.isEmpty() && info.getSeverity() == HighlightSeverity.INFORMATION && info.getGutterIconRenderer() == null);
-  }
+        TextAttributes attributes = info.getTextAttributes(file, null);
+        // optimization
+        return attributes == TextAttributes.ERASE_MARKER || attributes != null
+            && !(attributes.isEmpty() && info.getSeverity() == HighlightSeverity.INFORMATION && info.getGutterIconRenderer() == null
+            && info.getToolTip().isEmpty());
+    }
+
+    private static boolean hasQuickFix(HighlightInfo info) {
+        boolean[] found = {false};
+        info.forEachQuickFix((action, range) -> found[0] = true);
+        return found[0];
+    }
 }

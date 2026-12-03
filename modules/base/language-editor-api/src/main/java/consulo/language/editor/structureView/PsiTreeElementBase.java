@@ -12,7 +12,6 @@ import consulo.navigation.Navigatable;
 import consulo.ui.ex.tree.NodeDescriptorProvidingKey;
 import consulo.ui.ex.tree.TreeAnchorizer;
 import consulo.ui.ex.tree.TreeAnchorizerValue;
-import consulo.ui.ex.tree.TreeHelper;
 import consulo.ui.image.Image;
 import consulo.util.collection.ContainerUtil;
 
@@ -87,12 +86,12 @@ public abstract class PsiTreeElementBase<T extends PsiElement> implements Struct
 
     @Override
     public final StructureViewTreeElement[] getChildren() {
-        List<StructureViewTreeElement> list = TreeHelper.calculateYieldingToWriteAction(() -> doGetChildren(true));
+        List<StructureViewTreeElement> list = doGetChildren(true);
         return list.isEmpty() ? EMPTY_ARRAY : list.toArray(EMPTY_ARRAY);
     }
 
     public final List<StructureViewTreeElement> getChildrenWithoutCustomRegions() {
-        return TreeHelper.calculateYieldingToWriteAction(() -> doGetChildren(false));
+        return doGetChildren(false);
     }
 
     @RequiredReadAction
