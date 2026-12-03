@@ -46,7 +46,7 @@ import consulo.ui.ex.awt.tree.StructureTreeModel;
 import consulo.ui.ex.awt.tree.TreeUtil;
 import consulo.ui.ex.tree.NodeDescriptor;
 import consulo.usage.UsageTreeColorsScheme;
-import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Maps;
 import consulo.util.concurrent.Promise;
 import consulo.util.concurrent.Promises;
 import consulo.virtualFileSystem.VirtualFile;
@@ -108,7 +108,7 @@ public abstract class TodoTreeBuilder implements Disposable {
         myFileTree = new FileTree();
         myDirtyFileSet = new HashSet<>();
 
-        myFile2Highlighter = ContainerUtil.createConcurrentSoftValueMap(); //used from EDT and from StructureTreeModel invoker thread
+        myFile2Highlighter = Maps.newConcurrentSoftValueHashMap(); //used from EDT and from StructureTreeModel invoker thread
 
         PsiManager psiManager = PsiManager.getInstance(myProject);
         mySearchHelper = PsiTodoSearchHelper.getInstance(myProject);
@@ -170,7 +170,6 @@ public abstract class TodoTreeBuilder implements Disposable {
         }
     }
 
-    
     protected abstract TodoTreeStructure createTreeStructure();
 
     public final TodoTreeStructure getTodoTreeStructure() {

@@ -46,6 +46,7 @@ import consulo.language.psi.PsiRecursiveElementVisitor;
 import consulo.language.psi.PsiRecursiveVisitor;
 import consulo.logging.Logger;
 import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Sets;
 import consulo.util.collection.SmartHashSet;
 import consulo.util.lang.Pair;
 import consulo.util.lang.function.Predicates;
@@ -59,7 +60,7 @@ import java.util.function.Predicate;
 
 public class InspectionEngine {
     private static final Logger LOG = Logger.getInstance(InspectionEngine.class);
-    private static final Set<Class<? extends LocalInspectionTool>> RECURSIVE_VISITOR_TOOL_CLASSES = ContainerUtil.newConcurrentSet();
+    private static final Set<Class<? extends LocalInspectionTool>> RECURSIVE_VISITOR_TOOL_CLASSES = Sets.newConcurrentHashSet();
 
     /**
      * @param tool
@@ -135,7 +136,6 @@ public class InspectionEngine {
         return false;
     }
 
-    
     @RequiredReadAction
     public static List<ProblemDescriptor> inspect(
         List<LocalInspectionToolWrapper> toolWrappers,
@@ -328,7 +328,7 @@ public class InspectionEngine {
         );
     }
 
-    private static final Set<String> ourToolsWithInformationProblems = ContainerUtil.newConcurrentSet();
+    private static final Set<String> ourToolsWithInformationProblems = Sets.newConcurrentHashSet();
 
     private static boolean warnAboutInformationLevelInBatchMode(
         ProblemHighlightType highlightType,
@@ -419,7 +419,6 @@ public class InspectionEngine {
         return resultDescriptors;
     }
 
-    
     @RequiredReadAction
     public static List<ProblemDescriptor> runInspectionOnFile(
         PsiFile file,
@@ -460,6 +459,7 @@ public class InspectionEngine {
                         }
 
                         @Override
+                        @RequiredReadAction
                         public void addProblemElement(
                             @Nullable RefEntity refEntity,
                             CommonProblemDescriptor... commonProblemDescriptors
@@ -482,6 +482,7 @@ public class InspectionEngine {
                 assert fileRef != null;
                 fileRef.accept(new RefVisitor() {
                     @Override
+                    @RequiredReadAction
                     public void visitElement(RefEntity elem) {
                         CommonProblemDescriptor[] elemDescriptors = globalTool.checkElement(
                             elem,
@@ -538,7 +539,6 @@ public class InspectionEngine {
     }
 
     // returns map tool -> set of languages and dialects for that tool specified in plugin.xml
-    
     public static Map<LocalInspectionToolWrapper, Set<String>> getToolsToSpecifiedLanguages(List<LocalInspectionToolWrapper> toolWrappers) {
         Map<LocalInspectionToolWrapper, Set<String>> toolToLanguages = new HashMap<>();
         for (LocalInspectionToolWrapper wrapper : toolWrappers) {
@@ -561,7 +561,6 @@ public class InspectionEngine {
         return Set.of(language.getID());
     }
 
-    
     @RequiredReadAction
     public static Set<String> calcElementDialectIds(List<PsiElement> inside, List<PsiElement> outside) {
         Set<String> dialectIds = new SmartHashSet<>();
@@ -571,7 +570,6 @@ public class InspectionEngine {
         return dialectIds;
     }
 
-    
     @RequiredReadAction
     public static Set<String> calcElementDialectIds(List<PsiElement> elements) {
         Set<String> dialectIds = new SmartHashSet<>();

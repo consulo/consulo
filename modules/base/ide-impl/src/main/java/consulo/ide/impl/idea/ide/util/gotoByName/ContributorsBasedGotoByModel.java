@@ -26,6 +26,7 @@ import consulo.project.DumbService;
 import consulo.project.Project;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Maps;
 import consulo.virtualFileSystem.VirtualFile;
 import gnu.trove.TIntHashSet;
 
@@ -58,7 +59,6 @@ public abstract class ContributorsBasedGotoByModel implements ChooseByNameModelE
         return ContainerUtil.find(getContributorList(), DumbService::isDumbAware) != null;
     }
 
-    
     @Override
     public ListCellRenderer getListCellRenderer() {
         return new NavigationItemListCellRenderer();
@@ -69,7 +69,7 @@ public abstract class ContributorsBasedGotoByModel implements ChooseByNameModelE
     }
 
     private final ConcurrentMap<ChooseByNameContributor, TIntHashSet> myContributorToItsSymbolsMap =
-        ContainerUtil.createConcurrentWeakMap();
+        Maps.newConcurrentWeakHashMap();
 
     @Override
     public void processNames(Predicate<? super String> nameProcessor, FindSymbolParameters parameters) {
@@ -143,7 +143,6 @@ public abstract class ContributorsBasedGotoByModel implements ChooseByNameModelE
         return IdFilter.getProjectIdFilter(myProject, withLibraries);
     }
 
-    
     @Override
     public String[] getNames(boolean checkBoxState) {
         Set<String> allNames = new HashSet<>();
@@ -170,7 +169,6 @@ public abstract class ContributorsBasedGotoByModel implements ChooseByNameModelE
         return answer;
     }
 
-    
     public Object[] getElementsByName(
         String name,
         FindSymbolParameters parameters,
@@ -304,13 +302,10 @@ public abstract class ContributorsBasedGotoByModel implements ChooseByNameModelE
         return true;
     }
 
-    public
-    
-    String removeModelSpecificMarkup(String pattern) {
+    public String removeModelSpecificMarkup(String pattern) {
         return pattern;
     }
 
-    
     public Project getProject() {
         return myProject;
     }

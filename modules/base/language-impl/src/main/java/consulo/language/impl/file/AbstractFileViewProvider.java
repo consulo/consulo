@@ -1,7 +1,9 @@
 // Copyright 2000-2019 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.language.impl.file;
 
-import consulo.application.ApplicationManager;
+import consulo.annotation.access.RequiredReadAction;
+import consulo.annotation.access.RequiredWriteAction;
+import consulo.application.Application;
 import consulo.document.Document;
 import consulo.document.DocumentWindow;
 import consulo.document.FileDocumentManager;
@@ -26,10 +28,12 @@ import consulo.logging.attachment.AttachmentFactory;
 import consulo.project.Project;
 import consulo.undoRedo.util.UndoConstants;
 import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Maps;
 import consulo.util.dataholder.Key;
 import consulo.util.dataholder.UserDataHolderBase;
 import consulo.util.lang.LocalTimeCounter;
 import consulo.virtualFileSystem.NonPhysicalFileSystem;
+import consulo.virtualFileSystem.RawFileLoaderHelper;
 import consulo.virtualFileSystem.VFileProperty;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.fileType.FileType;
@@ -48,9 +52,7 @@ import java.util.function.Consumer;
 public abstract class AbstractFileViewProvider extends UserDataHolderBase implements FileViewProvider {
   private static final Logger LOG = Logger.getInstance(AbstractFileViewProvider.class);
   private static final Key<Set<AbstractFileViewProvider>> KNOWN_COPIES = Key.create("KNOWN_COPIES");
-  
   private final PsiManagerEx myManager;
-  
   private final VirtualFile myVirtualFile;
   private final boolean myEventSystemEnabled;
   private final boolean myPhysical;
@@ -70,6 +72,7 @@ public abstract class AbstractFileViewProvider extends UserDataHolderBase implem
     }
   }
 
+  @RequiredReadAction
   protected boolean shouldCreatePsi() {
     if (isIgnored()) return false;
 
@@ -93,7 +96,6 @@ public abstract class AbstractFileViewProvider extends UserDataHolderBase implem
     return provider.getVirtualFile() instanceof LightVirtualFile && !provider.isEventSystemEnabled();
   }
 
-  
   public PsiLock getFilePsiLock() {
     return myPsiLock;
   }
@@ -107,17 +109,18 @@ public abstract class AbstractFileViewProvider extends UserDataHolderBase implem
     return createFile(file, fileType, getBaseLanguage());
   }
 
-  
   protected PsiFile createFile(VirtualFile file, FileType fileType, Language language) {
     if (fileType.isBinary() || file.is(VFileProperty.SPECIAL)) {
-      return SingleRootFileViewProvider.isTooLargeForContentLoading(file) ? new PsiLargeBinaryFileImpl((PsiManagerImpl)getManager(), this) : new PsiBinaryFileImpl((PsiManagerImpl)getManager(), this);
+      return RawFileLoaderHelper.isTooLargeForContentLoading(file)
+        ? new PsiLargeBinaryFileImpl((PsiManagerImpl)getManager(), this)
+        : new PsiBinaryFileImpl(getManager(), this);
     }
-    if (!SingleRootFileViewProvider.isTooLargeForIntelligence(file)) {
+    if (!RawFileLoaderHelper.isTooLargeForIntelligence(file)) {
       PsiFile psiFile = createFile(language);
       if (psiFile != null) return psiFile;
     }
 
-    if (SingleRootFileViewProvider.isTooLargeForContentLoading(file)) {
+    if (RawFileLoaderHelper.isTooLargeForContentLoading(file)) {
       return new PsiLargeTextFileImpl(this);
     }
 
@@ -134,19 +137,16 @@ public abstract class AbstractFileViewProvider extends UserDataHolderBase implem
   }
 
   @Override
-  
   public final PsiManager getManager() {
     return myManager;
   }
 
   @Override
-  
   public CharSequence getContents() {
     return getContent().getText();
   }
 
   @Override
-  
   public VirtualFile getVirtualFile() {
     return myVirtualFile;
   }
@@ -168,6 +168,7 @@ public abstract class AbstractFileViewProvider extends UserDataHolderBase implem
   }
 
   @Override
+  @RequiredReadAction
   public final @Nullable PsiFile getPsi(Language target) {
     if (!isPhysical()) {
       FileManager fileManager = ((PsiManagerEx)getManager()).getFileManager();
@@ -181,8 +182,8 @@ public abstract class AbstractFileViewProvider extends UserDataHolderBase implem
 
   protected abstract @Nullable PsiFile getPsiInner(Language target);
 
-  @SuppressWarnings("MethodDoesntCallSuperMethod")
   @Override
+  @SuppressWarnings("MethodDoesntCallSuperMethod")
   public FileViewProvider clone() {
     VirtualFile origFile = getVirtualFile();
     LightVirtualFile copy = new LightVirtualFile(origFile.getName(), origFile.getFileType(), getContents(), origFile.getCharset(), getModificationStamp());
@@ -195,17 +196,20 @@ public abstract class AbstractFileViewProvider extends UserDataHolderBase implem
   }
 
   @Override
+  @RequiredReadAction
   public PsiElement findElementAt(int offset, Language language) {
     PsiFile psiFile = getPsi(language);
     return psiFile != null ? findElementAt(psiFile, offset) : null;
   }
 
   @Override
+  @RequiredReadAction
   public @Nullable PsiReference findReferenceAt(int offset, Language language) {
     PsiFile psiFile = getPsi(language);
     return psiFile != null ? findReferenceAt(psiFile, offset) : null;
   }
 
+  @RequiredReadAction
   protected static @Nullable PsiReference findReferenceAt(@Nullable PsiFile psiFile, int offset) {
     if (psiFile == null) return null;
     int offsetInElement = offset;
@@ -232,6 +236,7 @@ public abstract class AbstractFileViewProvider extends UserDataHolderBase implem
   }
 
   @Override
+  @RequiredReadAction
   public void contentsSynchronized() {
     if (myContent instanceof PsiFileContent) {
       setContent(new VirtualFileContent());
@@ -239,6 +244,7 @@ public abstract class AbstractFileViewProvider extends UserDataHolderBase implem
     checkLengthConsistency();
   }
 
+  @RequiredWriteAction
   public final void onContentReload() {
     List<PsiFile> files = getCachedPsiFiles();
     List<PsiTreeChangeEventImpl> events = new ArrayList<>(files.size());
@@ -273,6 +279,7 @@ public abstract class AbstractFileViewProvider extends UserDataHolderBase implem
     }
   }
 
+  @RequiredReadAction
   private PsiTreeChangeEventImpl createChildrenChangeEvent(PsiFile file, boolean generic) {
     PsiTreeChangeEventImpl event = new PsiTreeChangeEventImpl(myManager);
     event.setParent(file);
@@ -286,6 +293,7 @@ public abstract class AbstractFileViewProvider extends UserDataHolderBase implem
   }
 
   @Override
+  @RequiredReadAction
   public void rootChanged(PsiFile psiFile) {
     if (psiFile instanceof PsiFileImpl psiFileImpl && psiFileImpl.isContentsLoaded() && psiFileImpl.isValid()) {
       setContent(new PsiFileContent(psiFileImpl.calcTreeElement(), LocalTimeCounter.currentTime()));
@@ -312,7 +320,6 @@ public abstract class AbstractFileViewProvider extends UserDataHolderBase implem
     return true;
   }
 
-  
   private Content getContent() {
     return myContent;
   }
@@ -321,6 +328,7 @@ public abstract class AbstractFileViewProvider extends UserDataHolderBase implem
     myContent = content;
   }
 
+  @RequiredReadAction
   private void checkLengthConsistency() {
     Document document = getCachedDocument();
     if (document instanceof DocumentWindow) {
@@ -352,14 +360,13 @@ public abstract class AbstractFileViewProvider extends UserDataHolderBase implem
   private boolean isDocumentConsistentWithPsi(int fileLength, FileElement fileElement, int nodeLength) {
     if (nodeLength != fileLength) return false;
 
-    if (ApplicationManager.getApplication().isUnitTestMode()) {
+    if (Application.get().isUnitTestMode()) {
       return fileElement.textMatches(myContent.getText());
     }
 
     return true;
   }
 
-  
   @Override
   public String toString() {
     return getClass().getName() + "{myVirtualFile=" + myVirtualFile + ", content=" + getContent() + '}';
@@ -367,10 +374,8 @@ public abstract class AbstractFileViewProvider extends UserDataHolderBase implem
 
   public abstract PsiFile getCachedPsi(Language target);
 
-  
   public abstract List<PsiFile> getCachedPsiFiles();
 
-  
   public abstract List<FileElement> getKnownTreeRoots();
 
   public final void markInvalidated() {
@@ -408,7 +413,7 @@ public abstract class AbstractFileViewProvider extends UserDataHolderBase implem
     }
     Set<AbstractFileViewProvider> copies = getUserData(KNOWN_COPIES);
     if (copies == null) {
-      copies = putUserDataIfAbsent(KNOWN_COPIES, Collections.newSetFromMap(ContainerUtil.createConcurrentWeakMap()));
+      copies = putUserDataIfAbsent(KNOWN_COPIES, Collections.newSetFromMap(Maps.newConcurrentWeakHashMap()));
     }
     if (copy.getUserData(KNOWN_COPIES) != null) {
       LOG.error("A view provider copy must be registered before it may have its own copies, to avoid cycles");
@@ -417,7 +422,6 @@ public abstract class AbstractFileViewProvider extends UserDataHolderBase implem
   }
 
   private interface Content {
-    
     CharSequence getText();
 
     int getTextLength();
@@ -426,7 +430,6 @@ public abstract class AbstractFileViewProvider extends UserDataHolderBase implem
   }
 
   private class VirtualFileContent implements Content {
-    
     @Override
     public CharSequence getText() {
       VirtualFile virtualFile = getVirtualFile();
@@ -457,14 +460,12 @@ public abstract class AbstractFileViewProvider extends UserDataHolderBase implem
       return getLastCommittedStamp(document);
     }
 
-    
     @Override
     public String toString() {
       return "VirtualFileContent{size=" + getVirtualFile().getLength() + "}";
     }
   }
 
-  
   private CharSequence getLastCommittedText(Document document) {
     return PsiDocumentManager.getInstance(myManager.getProject()).getLastCommittedText(document);
   }
@@ -482,13 +483,14 @@ public abstract class AbstractFileViewProvider extends UserDataHolderBase implem
       myFileElement = fileElement;
     }
 
-    
     @Override
+    @RequiredReadAction
     public CharSequence getText() {
       return myFileElement.getText();
     }
 
     @Override
+    @RequiredReadAction
     public int getTextLength() {
       return myFileElement.getTextLength();
     }
@@ -499,15 +501,14 @@ public abstract class AbstractFileViewProvider extends UserDataHolderBase implem
     }
   }
 
-  
   @Override
+  @RequiredReadAction
   public PsiFile getStubBindingRoot() {
     PsiFile psi = getPsi(getBaseLanguage());
     assert psi != null;
     return psi;
   }
 
-  
   @Override
   public final FileType getFileType() {
     return myVirtualFile.getFileType();

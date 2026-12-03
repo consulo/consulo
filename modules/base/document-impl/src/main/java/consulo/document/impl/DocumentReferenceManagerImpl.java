@@ -7,7 +7,6 @@ import consulo.document.Document;
 import consulo.document.DocumentReference;
 import consulo.document.DocumentReferenceManager;
 import consulo.document.FileDocumentManager;
-import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.Maps;
 import consulo.util.dataholder.Key;
 import consulo.util.lang.ref.SoftReference;
@@ -32,13 +31,12 @@ import java.util.Map;
 public final class DocumentReferenceManagerImpl extends DocumentReferenceManager {
     private static final Key<List<VirtualFile>> DELETED_FILES = Key.create(DocumentReferenceManagerImpl.class.getName() + ".DELETED_FILES");
 
-    private final Map<Document, DocumentReference> myDocToRef = ContainerUtil.createWeakKeyWeakValueMap();
+    private final Map<Document, DocumentReference> myDocToRef = Maps.newWeakKeyWeakValueHashMap();
 
     private static final Key<Reference<DocumentReference>> FILE_TO_REF_KEY = Key.create("FILE_TO_REF_KEY");
     private static final Key<DocumentReference> FILE_TO_STRONG_REF_KEY = Key.create("FILE_TO_STRONG_REF_KEY");
     private final Map<DocumentFilePath, DocumentReference> myDeletedFilePathToRef = Maps.newWeakValueHashMap();
 
-    
     private final Application myApplication;
 
     @Inject
@@ -97,7 +95,6 @@ public final class DocumentReferenceManagerImpl extends DocumentReferenceManager
         });
     }
 
-    
     private static List<VirtualFile> collectDeletedFiles(VirtualFile f, List<VirtualFile> files) {
         if (!(f instanceof NewVirtualFile)) {
             return files;
@@ -114,14 +111,12 @@ public final class DocumentReferenceManagerImpl extends DocumentReferenceManager
         return files;
     }
 
-    
     @Override
     public DocumentReference create(Document document) {
         VirtualFile file = FileDocumentManager.getInstance().getFile(document);
         return file == null ? createFromDocument(document) : create(file);
     }
 
-    
     private DocumentReference createFromDocument(Document document) {
         DocumentReference result = myDocToRef.get(document);
         if (result == null) {
@@ -131,7 +126,6 @@ public final class DocumentReferenceManagerImpl extends DocumentReferenceManager
         return result;
     }
 
-    
     @Override
     public DocumentReference create(VirtualFile file) {
         if (!file.isInLocalFileSystem()) { // we treat local files differently from non local because we can undo their deletion

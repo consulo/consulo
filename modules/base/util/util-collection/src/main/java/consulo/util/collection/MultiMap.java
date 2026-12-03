@@ -13,7 +13,7 @@ import java.util.function.Supplier;
  *
  * @see BidirectionalMultiMap
  */
-public class MultiMap<K, V> implements Serializable {
+public class MultiMap<K extends @Nullable Object, V extends @Nullable Object> implements Serializable {
     private static final MultiMap<?, ?> EMPTY = new EmptyMap();
 
     private static final long serialVersionUID = -2632269270151455493L;
@@ -183,10 +183,10 @@ public class MultiMap<K, V> implements Serializable {
             return values;
         }
 
-        values = new AbstractCollection<V>() {
+        values = new AbstractCollection<>() {
             @Override
             public Iterator<V> iterator() {
-                return new Iterator<V>() {
+                return new Iterator<>() {
                     private final Iterator<Collection<V>> mapIterator = myMap.values().iterator();
 
                     private Iterator<V> itr = Collections.emptyIterator();
@@ -257,19 +257,19 @@ public class MultiMap<K, V> implements Serializable {
         return myMap.remove(key);
     }
 
-    public static <K, V> MultiMap<K, V> create() {
+    public static <K extends @Nullable Object, V extends @Nullable Object> MultiMap<K, V> create() {
         return new MultiMap<>();
     }
 
-    public static <K, V> MultiMap<K, V> createIdentity() {
+    public static <K extends @Nullable Object, V extends @Nullable Object> MultiMap<K, V> createIdentity() {
         return new MultiMap<>(new IdentityHashMap<>());
     }
 
-    public static <K, V> MultiMap<K, V> createLinked() {
+    public static <K extends @Nullable Object, V extends @Nullable Object> MultiMap<K, V> createLinked() {
         return new MultiMap<>(new LinkedHashMap<>());
     }
 
-    public static <K, V> MultiMap<K, V> createLinkedSet() {
+    public static <K extends @Nullable Object, V extends @Nullable Object> MultiMap<K, V> createLinkedSet() {
         return new MultiMap<K, V>(new LinkedHashMap<>()) {
             @Override
             protected Collection<V> createCollection() {
@@ -283,7 +283,7 @@ public class MultiMap<K, V> implements Serializable {
         };
     }
 
-    public static <K, V> MultiMap<K, V> createOrderedSet() {
+    public static <K extends @Nullable Object, V extends @Nullable Object> MultiMap<K, V> createOrderedSet() {
         return new MultiMap<K, V>(new LinkedHashMap<>()) {
             @Override
             protected Collection<V> createCollection() {
@@ -301,7 +301,7 @@ public class MultiMap<K, V> implements Serializable {
      * @deprecated Use {@link #MultiMap()}.
      */
     @Deprecated(forRemoval = true)
-    public static <K, V> MultiMap<K, V> createSmart() {
+    public static <K extends @Nullable Object, V extends @Nullable Object> MultiMap<K, V> createSmart() {
         return new MultiMap<>();
     }
 
@@ -318,7 +318,7 @@ public class MultiMap<K, V> implements Serializable {
         return new MultiMap<K, V>(new ConcurrentHashMap<>()) {
             @Override
             protected Collection<V> createCollection() {
-                return ContainerUtil.newConcurrentSet();
+                return Sets.newConcurrentHashSet();
             }
 
             @Override
@@ -328,8 +328,8 @@ public class MultiMap<K, V> implements Serializable {
         };
     }
 
-    public static <K, V> MultiMap<K, V> createSet() {
-        return new MultiMap<K, V>() {
+    public static <K extends @Nullable Object, V extends @Nullable Object> MultiMap<K, V> createSet() {
+        return new MultiMap<>() {
             @Override
             protected Collection<V> createCollection() {
                 return new SmartHashSet<>();
@@ -342,7 +342,7 @@ public class MultiMap<K, V> implements Serializable {
         };
     }
 
-    public static <K, V> MultiMap<K, V> createSet(Map<K, Collection<V>> map) {
+    public static <K extends @Nullable Object, V extends @Nullable Object> MultiMap<K, V> createSet(Map<K, Collection<V>> map) {
         return new MultiMap<K, V>(map) {
             @Override
             protected Collection<V> createCollection() {
@@ -356,17 +356,17 @@ public class MultiMap<K, V> implements Serializable {
         };
     }
 
-    public static <K, V> MultiMap<K, V> createWeakKey() {
+    public static <K, V extends @Nullable Object> MultiMap<K, V> createWeakKey() {
         return new MultiMap<>(new WeakHashMap<>());
     }
 
-    public static <K, V> MultiMap<K, V> create(int initialCapacity, float loadFactor) {
+    public static <K extends @Nullable Object, V extends @Nullable Object> MultiMap<K, V> create(int initialCapacity, float loadFactor) {
         return new MultiMap<>(initialCapacity, loadFactor);
     }
 
     @Override
-    public final boolean equals(Object o) {
-        return this == o || o instanceof MultiMap && myMap.equals(((MultiMap<?, ?>) o).myMap);
+    public final boolean equals(@Nullable Object o) {
+        return this == o || o instanceof MultiMap<?, ?> m && myMap.equals(m.myMap);
     }
 
     @Override
@@ -379,7 +379,7 @@ public class MultiMap<K, V> implements Serializable {
         return myMap.toString();
     }
 
-    public static <K, V> MultiMap<K, V> empty() {
+    public static <K extends @Nullable Object, V extends @Nullable Object> MultiMap<K, V> empty() {
         //noinspection unchecked
         return (MultiMap<K, V>) EMPTY;
     }

@@ -15,6 +15,8 @@
  */
 package consulo.util.collection;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.Iterator;
 import java.util.PrimitiveIterator;
 import java.util.function.Function;
@@ -44,7 +46,8 @@ public final class Iterators {
         };
     }
 
-    public static <T, U> Iterator<U> mapIterator(Iterator<? extends T> iterator, Function<? super T, ? extends U> mapper) {
+    public static <T extends @Nullable Object, U extends @Nullable Object>
+    Iterator<U> mapIterator(Iterator<? extends T> iterator, Function<? super T, ? extends U> mapper) {
         return new Iterator<>() {
             @Override
             public boolean hasNext() {

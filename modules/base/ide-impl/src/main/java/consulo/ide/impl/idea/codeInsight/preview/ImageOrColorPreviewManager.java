@@ -35,6 +35,7 @@ import consulo.project.DumbService;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Maps;
 import consulo.util.dataholder.Key;
 import consulo.ui.UIAccess;
 import org.jspecify.annotations.Nullable;
@@ -126,6 +127,7 @@ public class ImageOrColorPreviewManager implements Disposable {
         }
     }
 
+    @RequiredReadAction
     public void registerListeners(Editor editor) {
         if (editor.isOneLineMode()) {
             return;
@@ -177,7 +179,6 @@ public class ImageOrColorPreviewManager implements Disposable {
         return false;
     }
 
-    
     @RequiredReadAction
     private static Collection<PsiElement> getPsiElementsAt(Point point, Editor editor) {
         if (editor.isDisposed()) {
@@ -196,7 +197,7 @@ public class ImageOrColorPreviewManager implements Disposable {
             return Collections.emptySet();
         }
 
-        Set<PsiElement> elements = Collections.newSetFromMap(ContainerUtil.createWeakMap());
+        Set<PsiElement> elements = Collections.newSetFromMap(Maps.newWeakHashMap(4));
         int offset = editor.logicalPositionToOffset(editor.xyToLogicalPosition(point));
         if (documentManager.isCommitted(document)) {
             ContainerUtil.addIfNotNull(elements, InjectedLanguageManager.getInstance(project).findElementAtNoCommit(psiFile, offset));

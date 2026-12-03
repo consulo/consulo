@@ -34,9 +34,7 @@ import consulo.module.content.layer.DirectoryIndexExcludePolicy;
 import consulo.module.content.layer.OrderEnumerator;
 import consulo.module.content.layer.orderEntry.*;
 import consulo.project.Project;
-import consulo.util.collection.ContainerUtil;
-import consulo.util.collection.MultiMap;
-import consulo.util.collection.SmartList;
+import consulo.util.collection.*;
 import consulo.util.lang.Pair;
 import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.VirtualFile;
@@ -68,10 +66,9 @@ public class RootIndexImpl implements RootIndex {
         }
     };
 
-    private final Map<String, List<VirtualFile>> myDirectoriesByPackageNameCache = ContainerUtil.newConcurrentMap();
-    private final Set<String> myNonExistentPackages = ContainerUtil.newConcurrentSet();
+    private final Map<String, List<VirtualFile>> myDirectoriesByPackageNameCache = Maps.newConcurrentHashMap();
+    private final Set<String> myNonExistentPackages = Sets.newConcurrentHashSet();
     private final InfoCache myInfoCache;
-    
     private final Project myProject;
     private volatile Map<VirtualFile, OrderEntry[]> myOrderEntries;
 
@@ -98,7 +95,6 @@ public class RootIndexImpl implements RootIndex {
         myNonExistentPackages.clear();
     }
 
-    
     @RequiredReadAction
     private RootInfo buildRootInfo(Project project) {
         RootInfo info = new RootInfo();
@@ -190,9 +186,8 @@ public class RootIndexImpl implements RootIndex {
         return info;
     }
 
-    @RequiredReadAction
     @Override
-    
+    @RequiredReadAction
     public OrderEntry[] getOrderEntries(DirectoryInfo info) {
         if (!(info instanceof DirectoryInfoImpl infoImpl)) {
             return OrderEntry.EMPTY_ARRAY;
@@ -201,7 +196,6 @@ public class RootIndexImpl implements RootIndex {
         return entries == null ? OrderEntry.EMPTY_ARRAY : entries;
     }
 
-    
     @RequiredReadAction
     private Map<VirtualFile, OrderEntry[]> getOrderEntries() {
         Map<VirtualFile, OrderEntry[]> result = myOrderEntries;
@@ -299,7 +293,6 @@ public class RootIndexImpl implements RootIndex {
     }
 
     @Override
-    
     public DirectoryInfo getInfoForFile(VirtualFile file) {
         if (!file.isValid()) {
             return NonProjectDirectoryInfo.INVALID;
@@ -340,7 +333,6 @@ public class RootIndexImpl implements RootIndex {
         return cacheInfos(dir, null, NonProjectDirectoryInfo.NOT_UNDER_PROJECT_ROOTS);
     }
 
-    
     private DirectoryInfo cacheInfos(VirtualFile dir, @Nullable VirtualFile stopAt, DirectoryInfo info) {
         while (dir != null) {
             myInfoCache.cacheInfo(dir, info);
@@ -353,7 +345,6 @@ public class RootIndexImpl implements RootIndex {
     }
 
     @Override
-    
     public Query<VirtualFile> getDirectoriesByPackageName(String packageName, boolean includeLibrarySources) {
         List<VirtualFile> result = myDirectoriesByPackageNameCache.get(packageName);
         if (result == null) {
@@ -471,26 +462,17 @@ public class RootIndexImpl implements RootIndex {
 
     private static class RootInfo {
         // getDirectoriesByPackageName used to be in this order, some clients might rely on that
-        
         final LinkedHashSet<VirtualFile> classAndSourceRoots = new LinkedHashSet<>();
 
-        
         final Set<VirtualFile> libraryOrSdkSources = new HashSet<>();
-        
         final Set<VirtualFile> libraryOrSdkClasses = new HashSet<>();
-        
         final Map<VirtualFile, Module> contentRootOf = new HashMap<>();
-        
         final MultiMap<VirtualFile, Module> sourceRootOf = MultiMap.createSet();
-        
         final Map<VirtualFile, ContentFolder> contentFolders = new HashMap<>();
-        
-        final MultiMap<VirtualFile, Object> excludedFromLibraries = MultiMap.createSmart();
-        
-        final MultiMap<VirtualFile, Object> classOfLibraries = MultiMap.createSmart();
-        
-        final MultiMap<VirtualFile, Object> sourceOfLibraries = MultiMap.createSmart();
-        
+        final MultiMap<VirtualFile, Object> excludedFromLibraries = new MultiMap<>();
+        final MultiMap<VirtualFile, Object> classOfLibraries = new MultiMap<>();
+        final MultiMap<VirtualFile, Object> sourceOfLibraries = new MultiMap<>();
+
         final Set<VirtualFile> excludedFromProject = new HashSet<>();
 
         final Map<VirtualFile, Module> excludedFromModule = new HashMap<>();
@@ -498,7 +480,6 @@ public class RootIndexImpl implements RootIndex {
         final Map<VirtualFile, String> packagePrefix = new HashMap<>();
 
         final Set<VirtualFile> projectRoots = new HashSet<>();
-
 
         Set<VirtualFile> getAllRoots() {
             LinkedHashSet<VirtualFile> result = new LinkedHashSet<>();
@@ -614,7 +595,6 @@ public class RootIndexImpl implements RootIndex {
             return null;
         }
 
-        
         private LinkedHashSet<OrderEntry> getLibraryOrderEntries(
             List<VirtualFile> hierarchy,
             @Nullable VirtualFile libraryClassRoot,
@@ -658,7 +638,6 @@ public class RootIndexImpl implements RootIndex {
         }
     }
 
-    
     private Pair<DirectoryInfo, String> calcDirectoryInfo(
         VirtualFile root,
         List<VirtualFile> hierarchy,

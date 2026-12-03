@@ -22,6 +22,7 @@ import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.Lists;
 
+import consulo.util.collection.Sets;
 import org.jspecify.annotations.Nullable;
 import java.lang.reflect.Array;
 import java.util.*;
@@ -124,7 +125,7 @@ public class DisposableWrapperList<E> extends AbstractList<E> implements Disposa
 
   @Override
   public boolean removeIf(Predicate<? super E> filter) {
-    Set<DisposableWrapper> removedWrappers = ContainerUtil.newIdentityTroveSet(myWrappedList.size());
+    Set<DisposableWrapper> removedWrappers = Sets.newIdentityHashSet(myWrappedList.size());
     boolean result = myWrappedList.removeIf(disposableWrapper -> {
       if (filter.test(disposableWrapper.delegate) && (disposableWrapper.makeUnique() || removedWrappers.contains(disposableWrapper))) {
         removedWrappers.add(disposableWrapper);
@@ -329,8 +330,8 @@ public class DisposableWrapperList<E> extends AbstractList<E> implements Disposa
       if (obj == null || !getClass().equals(obj.getClass())) {
         return false;
       }
-      DisposableWrapper other = (DisposableWrapper)obj;
-      return delegate.equals(other.delegate) && !isUnique() && !other.isUnique();
+      DisposableWrapper that = (DisposableWrapper)obj;
+      return delegate.equals(that.delegate) && !isUnique() && !that.isUnique();
     }
   }
 

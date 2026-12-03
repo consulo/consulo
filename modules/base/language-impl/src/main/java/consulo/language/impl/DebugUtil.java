@@ -33,14 +33,14 @@ import consulo.language.util.CharTable;
 import consulo.language.util.FlyweightCapableTreeStructure;
 import consulo.logging.Logger;
 import consulo.util.collection.ArrayUtil;
-import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Sets;
 import consulo.util.dataholder.UserDataHolderBase;
 import consulo.util.lang.ExceptionUtil;
 import consulo.util.lang.StringUtil;
 import consulo.util.lang.TimeoutUtil;
 import consulo.util.lang.function.ThrowableRunnable;
 import consulo.util.lang.function.ThrowableSupplier;
-import consulo.util.lang.ref.Ref;
+import consulo.util.lang.ref.SimpleReference;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
@@ -153,7 +153,7 @@ public class DebugUtil {
                                   boolean showChildrenRanges,
                                   boolean usePsi,
                                   BiConsumer<PsiElement, Consumer<PsiElement>> extra) {
-    if (skipWhiteSpaces && root.getElementType() == TokenType.WHITE_SPACE) return;
+    if (skipWhiteSpaces && root.getElementType() == StandardTokenTypes.WHITE_SPACE) return;
 
     StringUtil.repeatSymbol(buffer, ' ', indent);
     try {
@@ -215,16 +215,16 @@ public class DebugUtil {
                                        int indent,
                                        boolean skipWhiteSpaces) {
     IElementType tokenType = node.getTokenType();
-    if (skipWhiteSpaces && tokenType == TokenType.WHITE_SPACE) return;
+    if (skipWhiteSpaces && tokenType == StandardTokenTypes.WHITE_SPACE) return;
 
     boolean isLeaf = (node instanceof LighterASTTokenNode);
 
     StringUtil.repeatSymbol(buffer, ' ', indent);
     try {
-      if (tokenType == TokenType.ERROR_ELEMENT) {
+      if (tokenType == StandardTokenTypes.ERROR_ELEMENT) {
         buffer.append("PsiErrorElement:").append(PsiBuilderImpl.getErrorMessageImpl(node).get());
       }
-      else if (tokenType == TokenType.WHITE_SPACE) {
+      else if (tokenType == StandardTokenTypes.WHITE_SPACE) {
         buffer.append("PsiWhiteSpace");
       }
       else {
@@ -238,7 +238,7 @@ public class DebugUtil {
       buffer.append('\n');
 
       if (!isLeaf) {
-        Ref<LighterASTNode[]> kids = new Ref<LighterASTNode[]>();
+        SimpleReference<LighterASTNode[]> kids = new SimpleReference<>();
         int numKids = tree.getChildren(tree.prepareForGetChildren(node), kids);
         if (numKids == 0) {
           StringUtil.repeatSymbol(buffer, ' ', indent + 2);
@@ -284,7 +284,7 @@ public class DebugUtil {
   }
 
   private static void treeToBufferWithUserData(Appendable buffer, TreeElement root, int indent, boolean skipWhiteSpaces) {
-    if (skipWhiteSpaces && root.getElementType() == TokenType.WHITE_SPACE) return;
+    if (skipWhiteSpaces && root.getElementType() == StandardTokenTypes.WHITE_SPACE) return;
 
     StringUtil.repeatSymbol(buffer, ' ', indent);
     try {
@@ -441,6 +441,7 @@ public class DebugUtil {
     psiToBuffer(buffer, root, indent, skipWhiteSpaces, showRanges, showChildrenRanges, null);
   }
 
+  @RequiredReadAction
   public static void psiToBuffer(Appendable buffer,
                                  PsiElement root,
                                  int indent,
@@ -499,9 +500,9 @@ public class DebugUtil {
     }
   }
 
-  private static final ThreadLocal<Object> ourPsiModificationTrace = new ThreadLocal<Object>();
-  private static final ThreadLocal<Integer> ourPsiModificationDepth = new ThreadLocal<Integer>();
-  private static final Set<Integer> ourNonTransactedTraces = ContainerUtil.newConcurrentSet();
+  private static final ThreadLocal<Object> ourPsiModificationTrace = new ThreadLocal<>();
+  private static final ThreadLocal<Integer> ourPsiModificationDepth = new ThreadLocal<>();
+  private static final Set<Integer> ourNonTransactedTraces = Sets.newConcurrentHashSet();
 
   /**
    * Marks a start of PSI modification action. Any PSI/AST elements invalidated inside such an action will contain a debug trace
@@ -599,7 +600,6 @@ public class DebugUtil {
     return currentInvalidationTrace();
   }
 
-  
   private static Object currentInvalidationTrace() {
     Object trace = ourPsiModificationTrace.get();
     if (trace == null) {

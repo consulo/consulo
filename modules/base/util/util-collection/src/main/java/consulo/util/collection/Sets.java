@@ -32,7 +32,8 @@ import java.util.Set;
 public final class Sets {
     private static final int UNKNOWN_CAPACITY = -1;
 
-    private static <T> Set<T> newHashSetWithStrategy(int capacity, @Nullable Collection<? extends T> inner, HashingStrategy<T> strategy) {
+    private static <T extends @Nullable Object>
+    Set<T> newHashSetWithStrategy(int capacity, @Nullable Collection<? extends T> inner, HashingStrategy<T> strategy) {
         if (inner != null) {
             return new ObjectOpenCustomHashSet<>(inner, FastUtilHashingStrategies.of(strategy));
         }
@@ -53,27 +54,27 @@ public final class Sets {
         return new WeakHashSet<>();
     }
 
-    public static <T> Set<T> newHashSet(HashingStrategy<T> hashingStrategy) {
+    public static <T extends @Nullable Object> Set<T> newHashSet(HashingStrategy<T> hashingStrategy) {
         return newHashSet(UNKNOWN_CAPACITY, hashingStrategy);
     }
 
-    public static <T> Set<T> newHashSet(Collection<? extends T> items, HashingStrategy<T> hashingStrategy) {
+    public static <T extends @Nullable Object> Set<T> newHashSet(Collection<? extends T> items, HashingStrategy<T> hashingStrategy) {
         return newHashSetWithStrategy(UNKNOWN_CAPACITY, items, hashingStrategy);
     }
 
-    public static <K> Set<K> newHashSet(int initialCapacity, HashingStrategy<K> hashingStrategy) {
+    public static <K extends @Nullable Object> Set<K> newHashSet(int initialCapacity, HashingStrategy<K> hashingStrategy) {
         return newHashSetWithStrategy(initialCapacity, null, hashingStrategy);
     }
 
-    public static <T> Set<T> newLinkedHashSet(HashingStrategy<T> hashingStrategy) {
+    public static <T extends @Nullable Object> Set<T> newLinkedHashSet(HashingStrategy<T> hashingStrategy) {
         return Collections.newSetFromMap(Maps.newLinkedHashMap(hashingStrategy));
     }
 
-    public static <K> Set<K> newIdentityHashSet() {
+    public static <K extends @Nullable Object> Set<K> newIdentityHashSet() {
         return newHashSet(UNKNOWN_CAPACITY, HashingStrategy.identity());
     }
 
-    public static <K> Set<K> newIdentityHashSet(int initialCapacity) {
+    public static <K extends @Nullable Object> Set<K> newIdentityHashSet(int initialCapacity) {
         return newHashSet(initialCapacity, HashingStrategy.identity());
     }
 

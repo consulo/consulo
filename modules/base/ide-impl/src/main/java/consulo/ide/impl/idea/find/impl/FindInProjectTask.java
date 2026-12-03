@@ -43,6 +43,7 @@ import consulo.ui.ex.awt.UIUtil;
 import consulo.usage.FindUsagesProcessPresentation;
 import consulo.usage.UsageInfo;
 import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Sets;
 import consulo.util.lang.Pair;
 import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.RawFileLoader;
@@ -73,7 +74,6 @@ class FindInProjectTask {
     private static final Logger LOG = Logger.getInstance(FindInProjectTask.class);
     private static final int FILES_SIZE_LIMIT = 70 * 1024 * 1024; // megabytes.
     private final FindModel myFindModel;
-    
     private final Project myProject;
     private final PsiManager myPsiManager;
     private final @Nullable VirtualFile myDirectory;
@@ -85,9 +85,7 @@ class FindInProjectTask {
     private final Set<VirtualFile> myLargeFiles = Collections.synchronizedSet(new HashSet<>());
     private final Set<? extends VirtualFile> myFilesToScanInitially;
     private final AtomicLong myTotalFilesSize = new AtomicLong();
-    private final
-    
-    List<FindInProjectSearchEngine.FindInProjectSearcher> mySearchers;
+    private final List<FindInProjectSearchEngine.FindInProjectSearcher> mySearchers;
 
     FindInProjectTask(
         FindModel findModel,
@@ -229,7 +227,7 @@ class FindInProjectTask {
                 return true;
             }
 
-            Set<UsageInfo> processedUsages = usagesBeingProcessed.computeIfAbsent(virtualFile, __ -> ContainerUtil.newConcurrentSet());
+            Set<UsageInfo> processedUsages = usagesBeingProcessed.computeIfAbsent(virtualFile, _ -> Sets.newConcurrentHashSet());
             PsiFile psiFile = pair.first;
             VirtualFile sourceVirtualFile = pair.second;
             AtomicBoolean projectFileUsagesFound = new AtomicBoolean();
@@ -303,7 +301,6 @@ class FindInProjectTask {
     }
 
     // must return non-binary files
-    
     private Collection<VirtualFile> collectFilesInScope(final Set<VirtualFile> alreadySearched, final boolean skipIndexed) {
         SearchScope customScope = myFindModel.isCustomScope() ? myFindModel.getCustomScope() : null;
         final GlobalSearchScope globalCustomScope =
@@ -338,7 +335,6 @@ class FindInProjectTask {
                 return true;
             }
 
-            
             private Collection<VirtualFile> getFiles() {
                 return myFiles;
             }
@@ -406,7 +402,6 @@ class FindInProjectTask {
         return ContainerUtil.find(mySearchers, FindInProjectSearchEngine.FindInProjectSearcher::isReliable) != null;
     }
 
-    
     private Set<VirtualFile> getFilesForFastWordSearch() {
         Set<VirtualFile> resultFiles = new CompactVirtualFileSet();
         for (VirtualFile file : myFilesToScanInitially) {

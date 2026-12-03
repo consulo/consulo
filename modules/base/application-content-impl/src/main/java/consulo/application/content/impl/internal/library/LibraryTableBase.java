@@ -28,6 +28,8 @@ import consulo.disposer.Disposer;
 import consulo.logging.Logger;
 import consulo.proxy.EventDispatcher;
 import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.HashingStrategy;
+import consulo.util.collection.Sets;
 import consulo.util.lang.Comparing;
 import consulo.util.xml.serializer.InvalidDataException;
 import consulo.util.xml.serializer.WriteExternalException;
@@ -160,9 +162,9 @@ public abstract class LibraryTableBase implements PersistentStateComponent<Eleme
   private void commit(LibraryModel model) {
     Application.get().assertWriteAccessAllowed();
     //todo[nik] remove LibraryImpl#equals method instead of using identity sets
-    Set<Library> addedLibraries = ContainerUtil.newIdentityTroveSet(model.myLibraries);
+    Set<Library> addedLibraries = Sets.newHashSet(model.myLibraries, HashingStrategy.<Library>identity());
     addedLibraries.removeAll(myModel.myLibraries);
-    Set<Library> removedLibraries = ContainerUtil.newIdentityTroveSet(myModel.myLibraries);
+    Set<Library> removedLibraries = Sets.newHashSet(myModel.myLibraries, HashingStrategy.<Library>identity());
     removedLibraries.removeAll(model.myLibraries);
 
     for (Library library : removedLibraries) {

@@ -16,7 +16,6 @@ import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiFile;
 import consulo.logging.Logger;
 import consulo.project.Project;
-import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.Maps;
 import consulo.util.collection.primitive.ints.IntMaps;
 import consulo.util.collection.primitive.ints.IntObjectMap;
@@ -36,7 +35,8 @@ public final class FileStatusMapImpl implements Disposable, FileStatusMap {
     private static final Logger LOG = Logger.getInstance(FileStatusMapImpl.class);
     public static final String CHANGES_NOT_ALLOWED_DURING_HIGHLIGHTING = "PSI/document/model changes are not allowed during highlighting";
     private final Project myProject;
-    private final Map<Document, FileStatus> myDocumentToStatusMap = ContainerUtil.createWeakMap(); // all dirty if absent
+    private final Map<Document, FileStatus> myDocumentToStatusMap = Maps.newWeakHashMap(4); // all dirty if absent
+
     private volatile boolean myAllowDirt = true;
 
     // Don't reduce visibility rules here because this class is used in Upsource as well.
@@ -261,7 +261,6 @@ public final class FileStatusMapImpl implements Disposable, FileStatusMap {
         }
     }
 
-    
     private static RangeMarker combineScopes(RangeMarker old, TextRange scope, int textLength, Document document) {
         if (old == null) {
             if (scope.equalsToRange(0, textLength)) {
@@ -315,7 +314,6 @@ public final class FileStatusMapImpl implements Disposable, FileStatusMap {
             throw new UnsupportedOperationException();
         }
 
-        
         @Override
         public Document getDocument() {
             throw new UnsupportedOperationException();
@@ -378,7 +376,7 @@ public final class FileStatusMapImpl implements Disposable, FileStatusMap {
     };
 
     // logging
-    private static final ConcurrentMap<Thread, Integer> threads = ContainerUtil.createConcurrentWeakMap();
+    private static final ConcurrentMap<Thread, Integer> threads = Maps.newConcurrentWeakHashMap();
 
     private static int getThreadNum() {
         return Maps.cacheOrGet(threads, Thread.currentThread(), threads.size());

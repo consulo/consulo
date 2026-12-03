@@ -86,9 +86,9 @@ public final class StubIndexImpl extends StubIndex implements PersistentStateCom
         k -> {
             UpdatableIndex<Integer, SerializedStubTree, FileContent, ?> index = getStubUpdatingIndex();
             ModificationTracker tracker = index::getModificationStamp;
-            return LazyValue.notNullWithModCount(() -> ContainerUtil.newConcurrentMap(), tracker::getModificationCount);
+            return LazyValue.notNullWithModCount(Maps::newConcurrentHashMap, tracker::getModificationCount);
         },
-        ContainerUtil::newConcurrentMap
+        Maps::newConcurrentHashMap
     );
 
     // created on demand: the type of a changed file is only looked up while someone tracks a type
@@ -351,7 +351,6 @@ public final class StubIndexImpl extends StubIndex implements PersistentStateCom
         out.write(indexOs.getInternalBuffer(), 0, indexOs.size());
     }
 
-
     <K> Map<K, StubIdList> deserializeIndexValue(DataInput in, StubIndexKey<K, ?> stubIndexKey, @Nullable K requestedKey)
         throws IOException {
         UpdatableIndex<K, Void, FileContent, ?> index = getIndex(stubIndexKey);
@@ -380,12 +379,13 @@ public final class StubIndexImpl extends StubIndex implements PersistentStateCom
         return result;
     }
 
-    <K> void skipIndexValue(DataInput in) throws IOException {
+    void skipIndexValue(DataInput in) throws IOException {
         int bufferSize = DataInputOutputUtil.readINT(in);
         in.skipBytes(bufferSize);
     }
 
     @Override
+    @RequiredReadAction
     public <Key, Psi extends PsiElement> boolean processElements(
         StubIndexKey<Key, Psi> indexKey,
         Key key,
@@ -430,7 +430,7 @@ public final class StubIndexImpl extends StubIndex implements PersistentStateCom
                 boolean found = false;
                 for (int variant : variants) {
                     StubIdList list = myCachedStubIds.get(indexKey).get().computeIfAbsent(
-                        new CompositeKey(key, id, variant),
+                        new CompositeKey<>(key, id, variant),
                         __ -> myStubProcessingHelper.retrieveStubIdList(indexKey, key, file, tree, variant, variantCount == 1)
                     );
                     if (list == null) {

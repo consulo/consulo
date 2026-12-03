@@ -89,7 +89,8 @@ public class VcsBackgroundableComputable<T> extends Task.Backgroundable {
     }
 
     public static <T> void createAndRun(
-        Project project, @Nullable VcsBackgroundableActions actionKey,
+        Project project,
+        @Nullable VcsBackgroundableActions actionKey,
         @Nullable Object actionParameter,
         String title,
         String errorTitle,
@@ -159,14 +160,14 @@ public class VcsBackgroundableComputable<T> extends Task.Backgroundable {
         }
     }
 
-    @RequiredUIAccess
     @Override
+    @RequiredUIAccess
     public void onCancel() {
         commonFinish();
     }
 
-    @RequiredUIAccess
     @Override
+    @RequiredUIAccess
     public void onSuccess() {
         commonFinish();
         if (myException == null) {

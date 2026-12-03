@@ -3,6 +3,7 @@ package consulo.util.collection.impl.set;
 
 import consulo.annotation.ReviewAfterIssueFix;
 import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Iterators;
 import consulo.util.lang.Comparing;
 import org.jspecify.annotations.Nullable;
 
@@ -36,13 +37,12 @@ public final class WeakHashSet<T> extends AbstractSet<T> {
         // must compare to HardRef by its get().equals() for add()/remove()/contains() to put in correct bucket
         // must compare to another MyRef by identity to be able for remove() to remove GCed value from processQueue()
         @Override
-        public boolean equals(Object obj) {
-            if (!(obj instanceof MyRef)) {
+        public boolean equals(@Nullable Object obj) {
+            if (!(obj instanceof MyRef<?> that)) {
                 return false;
             }
-            MyRef<?> otherRef = (MyRef<?>) obj;
-            if (this instanceof HardRef || otherRef instanceof HardRef) {
-                return Comparing.equal(otherRef.get(), get());
+            if (this instanceof HardRef || that instanceof HardRef) {
+                return Comparing.equal(that.get(), get());
             }
             return this == obj;
         }
@@ -58,7 +58,7 @@ public final class WeakHashSet<T> extends AbstractSet<T> {
     @ReviewAfterIssueFix(value = "github.com/uber/NullAway/issues/1500", todo = "Remove explicit casts")
     public Iterator<T> iterator() {
         return ContainerUtil.filterIterator(
-            ContainerUtil.mapIterator(set.iterator(), (Function<MyRef<T>, @Nullable T>) Reference::get),
+            Iterators.mapIterator(set.iterator(), (Function<MyRef<T>, @Nullable T>) Reference::get),
             Objects::nonNull
         );
     }

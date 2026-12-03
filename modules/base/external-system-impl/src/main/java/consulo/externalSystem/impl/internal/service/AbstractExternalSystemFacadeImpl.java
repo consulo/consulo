@@ -6,6 +6,7 @@ import consulo.externalSystem.model.task.*;
 import consulo.externalSystem.service.project.ExternalSystemProjectResolver;
 import consulo.externalSystem.task.ExternalSystemTaskManager;
 import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Maps;
 import consulo.util.rmi.RemoteServer;
 import org.jspecify.annotations.Nullable;
 
@@ -17,21 +18,17 @@ import java.util.function.Supplier;
 
 /**
  * @author Denis Zhdanov
- * @since 8/8/11 12:51 PM
+ * @since 2011-08-08
  */
 public abstract class AbstractExternalSystemFacadeImpl<S extends ExternalSystemExecutionSettings> extends RemoteServer
-  implements RemoteExternalSystemFacade<S>
-{
-
-  private final ConcurrentMap<Class<?>, RemoteExternalSystemService<S>> myRemotes = ContainerUtil.newConcurrentMap();
+  implements RemoteExternalSystemFacade<S> {
+  private final ConcurrentMap<Class<?>, RemoteExternalSystemService<S>> myRemotes = Maps.newConcurrentHashMap();
 
   private final AtomicReference<S> mySettings = new AtomicReference<>();
   private final AtomicReference<ExternalSystemTaskNotificationListener> myNotificationListener =
     new AtomicReference<>(new ExternalSystemTaskNotificationListenerAdapter() {});
 
-  
   private final RemoteExternalSystemProjectResolverImpl<S> myProjectResolver;
-  
   private final RemoteExternalSystemTaskManagerImpl<S> myTaskManager;
 
   public AbstractExternalSystemFacadeImpl(
@@ -49,15 +46,13 @@ public abstract class AbstractExternalSystemFacadeImpl<S extends ExternalSystemE
   protected @Nullable S getSettings() {
     return mySettings.get();
   }
-  
-  
+
   protected ExternalSystemTaskNotificationListener getNotificationListener() {
     return myNotificationListener.get();
   }
-  
-  @SuppressWarnings("unchecked")
-  
+
   @Override
+  @SuppressWarnings("unchecked")
   public RemoteExternalSystemProjectResolver<S> getResolver() throws RemoteException, IllegalStateException {
     try {
       return getService(RemoteExternalSystemProjectResolver.class, myProjectResolver);
@@ -68,9 +63,8 @@ public abstract class AbstractExternalSystemFacadeImpl<S extends ExternalSystemE
     }
   }
 
-  @SuppressWarnings("unchecked")
-  
   @Override
+  @SuppressWarnings("unchecked")
   public RemoteExternalSystemTaskManager<S> getTaskManager() throws RemoteException {
     try {
       return getService(RemoteExternalSystemTaskManager.class, myTaskManager);
@@ -145,7 +139,6 @@ public abstract class AbstractExternalSystemFacadeImpl<S extends ExternalSystemE
     return false;
   }
 
-  
   @Override
   public Map<ExternalSystemTaskType, Set<ExternalSystemTaskId>> getTasksInProgress() throws RemoteException {
     Map<ExternalSystemTaskType, Set<ExternalSystemTaskId>> result = null;
@@ -198,7 +191,6 @@ public abstract class AbstractExternalSystemFacadeImpl<S extends ExternalSystemE
   }
 
   private static class SwallowingNotificationListener implements ExternalSystemTaskNotificationListener {
-    
     private final RemoteExternalSystemProgressNotificationManager myManager;
 
     SwallowingNotificationListener(RemoteExternalSystemProgressNotificationManager manager) {

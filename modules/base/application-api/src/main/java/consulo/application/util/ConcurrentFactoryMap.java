@@ -1,7 +1,6 @@
 // Copyright 2000-2018 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.application.util;
 
-import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.Maps;
 import consulo.util.lang.ObjectUtil;
 
@@ -138,7 +137,7 @@ public abstract class ConcurrentFactoryMap<K extends @Nullable Object, V extends
   }
 
   protected ConcurrentMap<K, V> createMap() {
-    return ContainerUtil.newConcurrentMap();
+    return Maps.newConcurrentHashMap();
   }
 
   @Override

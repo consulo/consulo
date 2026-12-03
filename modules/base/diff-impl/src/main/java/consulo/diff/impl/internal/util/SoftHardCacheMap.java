@@ -15,46 +15,49 @@
  */
 package consulo.diff.impl.internal.util;
 
+import consulo.util.collection.Maps;
 import consulo.util.collection.SLRUMap;
-import consulo.util.collection.ContainerUtil;
 
 import org.jspecify.annotations.Nullable;
+
 import java.util.Map;
 
 public class SoftHardCacheMap<K, V> {
-  
-  private final SLRUMap<K, V> mySLRUMap;
-  
-  private final Map<K, V> mySoftLinkMap;
+    private final SLRUMap<K, V> mySLRUMap;
+    private final Map<K, V> mySoftLinkMap;
 
-  public SoftHardCacheMap(int protectedQueueSize, int probationalQueueSize) {
-    mySLRUMap = new SLRUMap<K, V>(protectedQueueSize, probationalQueueSize);
-    mySoftLinkMap = ContainerUtil.createSoftValueMap();
-  }
+    public SoftHardCacheMap(int protectedQueueSize, int probationalQueueSize) {
+        mySLRUMap = new SLRUMap<>(protectedQueueSize, probationalQueueSize);
+        mySoftLinkMap = Maps.newSoftValueHashMap();
+    }
 
-  public @Nullable V get(K key) {
-    V val = mySLRUMap.get(key);
-    if (val != null) return val;
+    public @Nullable V get(K key) {
+        V val = mySLRUMap.get(key);
+        if (val != null) {
+            return val;
+        }
 
-    val = mySoftLinkMap.get(key);
-    if (val != null) mySLRUMap.put(key, val);
+        val = mySoftLinkMap.get(key);
+        if (val != null) {
+            mySLRUMap.put(key, val);
+        }
 
-    return val;
-  }
+        return val;
+    }
 
-  public void put(K key, V value) {
-    mySLRUMap.put(key, value);
-    mySoftLinkMap.put(key, value);
-  }
+    public void put(K key, V value) {
+        mySLRUMap.put(key, value);
+        mySoftLinkMap.put(key, value);
+    }
 
-  public boolean remove(K key) {
-    boolean remove1 = mySLRUMap.remove(key);
-    boolean remove2 = mySoftLinkMap.remove(key) != null;
-    return remove1 || remove2;
-  }
+    public boolean remove(K key) {
+        boolean remove1 = mySLRUMap.remove(key);
+        boolean remove2 = mySoftLinkMap.remove(key) != null;
+        return remove1 || remove2;
+    }
 
-  public void clear() {
-    mySLRUMap.clear();
-    mySoftLinkMap.clear();
-  }
+    public void clear() {
+        mySLRUMap.clear();
+        mySoftLinkMap.clear();
+    }
 }

@@ -13,19 +13,20 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package consulo.language.impl.internal.psi;
 
-import consulo.application.ApplicationManager;
+import consulo.annotation.access.RequiredReadAction;
+import consulo.annotation.access.RequiredWriteAction;
+import consulo.application.Application;
 import consulo.component.messagebus.MessageBus;
 import consulo.document.Document;
+import consulo.document.DocumentWindow;
 import consulo.document.internal.DocumentEx;
 import consulo.document.util.TextRange;
-import consulo.document.DocumentWindow;
 import consulo.language.impl.psi.ForeignLeafPsiElement;
-import consulo.language.psi.PsiFileEx;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
+import consulo.language.psi.PsiFileEx;
 import consulo.language.psi.PsiUtilCore;
 import consulo.language.psi.event.PsiTreeChangeAdapter;
 import consulo.language.psi.event.PsiTreeChangeEvent;
@@ -33,11 +34,12 @@ import consulo.language.psi.internal.IgnorePsiEventsMarker;
 import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Maps;
 import consulo.util.dataholder.Key;
 import consulo.util.lang.*;
 import org.jetbrains.annotations.TestOnly;
-
 import org.jspecify.annotations.Nullable;
+
 import java.util.Comparator;
 import java.util.Map;
 import java.util.Objects;
@@ -49,7 +51,7 @@ public class PsiToDocumentSynchronizer extends PsiTreeChangeAdapter {
 
   private final PsiDocumentManagerBase myPsiDocumentManager;
   private final MessageBus myBus;
-  private final Map<Document, Pair<DocumentChangeTransaction, Integer>> myTransactionsMap = ContainerUtil.newConcurrentMap();
+  private final Map<Document, Pair<DocumentChangeTransaction, Integer>> myTransactionsMap = Maps.newConcurrentHashMap();
 
   private volatile Document mySyncDocument;
 
@@ -117,10 +119,11 @@ public class PsiToDocumentSynchronizer extends PsiTreeChangeAdapter {
     return document;
   }
 
+  @RequiredReadAction
   private void doSync(PsiTreeChangeEvent event, boolean force, DocSyncAction syncAction) {
     if (!toProcessPsiEvent()) return;
     PsiFile psiFile = event.getFile();
-    if (!(psiFile instanceof PsiFileEx) || !((PsiFileEx)psiFile).isContentsLoaded()) return;
+    if (!(psiFile instanceof PsiFileEx fileEx) || !fileEx.isContentsLoaded()) return;
 
     DocumentEx document = getCachedDocument(psiFile, force);
     if (document == null) return;
@@ -137,6 +140,7 @@ public class PsiToDocumentSynchronizer extends PsiTreeChangeAdapter {
     return Objects.equals(file.getUserData(PSI_DOCUMENT_ATOMIC_ACTION), Boolean.TRUE);
   }
 
+  @RequiredReadAction
   public static void performAtomically(PsiFile file, Runnable runnable) {
     PsiUtilCore.ensureValid(file);
     assert !isInsideAtomicChange(file);
@@ -171,6 +175,7 @@ public class PsiToDocumentSynchronizer extends PsiTreeChangeAdapter {
   }
 
   @Override
+  @RequiredReadAction
   public void childAdded(PsiTreeChangeEvent event) {
     if (!(event.getChild() instanceof ForeignLeafPsiElement)) {
       doSync(event, false, (document, event1) -> insertString(document, event1.getOffset(), event1.getChild().getText()));
@@ -178,6 +183,7 @@ public class PsiToDocumentSynchronizer extends PsiTreeChangeAdapter {
   }
 
   @Override
+  @RequiredReadAction
   public void childRemoved(PsiTreeChangeEvent event) {
     if (!(event.getChild() instanceof ForeignLeafPsiElement)) {
       doSync(event, false, (document, event1) -> deleteString(document, event1.getOffset(), event1.getOffset() + event1.getOldLength()));
@@ -185,6 +191,7 @@ public class PsiToDocumentSynchronizer extends PsiTreeChangeAdapter {
   }
 
   @Override
+  @RequiredReadAction
   public void childReplaced(PsiTreeChangeEvent event) {
     doSync(event, false, (document, event1) -> {
       int oldLength = event1.getOldChild() instanceof ForeignLeafPsiElement ? 0 : event1.getOldLength();
@@ -194,6 +201,7 @@ public class PsiToDocumentSynchronizer extends PsiTreeChangeAdapter {
   }
 
   @Override
+  @RequiredReadAction
   public void childrenChanged(PsiTreeChangeEvent event) {
     doSync(event, false, (document, event1) -> replaceString(document, event1.getOffset(), event1.getOffset() + event1.getOldLength(), event1.getParent().getText(), event1.getParent()));
   }
@@ -209,7 +217,7 @@ public class PsiToDocumentSynchronizer extends PsiTreeChangeAdapter {
   }
 
   public boolean toProcessPsiEvent() {
-    return !myIgnorePsiEvents && !myPsiDocumentManager.isCommitInProgress() && !ApplicationManager.getApplication().hasWriteAction(IgnorePsiEventsMarker.class);
+    return !myIgnorePsiEvents && !myPsiDocumentManager.isCommitInProgress() && !Application.get().hasWriteAction(IgnorePsiEventsMarker.class);
   }
 
   @TestOnly
@@ -248,13 +256,14 @@ public class PsiToDocumentSynchronizer extends PsiTreeChangeAdapter {
       myBus.syncPublisher(PsiDocumentTransactionListenerBackgroundable.class).transactionStarted(doc, psiFile);
     }
     else {
-      pair = new Pair<>(pair.getFirst(), pair.getSecond().intValue() + 1);
+      pair = new Pair<>(pair.getFirst(), pair.getSecond() + 1);
     }
     LOG.assertTrue(myTransactionsMap.put(doc, pair) == prev);
   }
 
+  @RequiredWriteAction
   public boolean commitTransaction(Document document) {
-    ApplicationManager.getApplication().assertWriteAccessAllowed();
+    Application.get().assertWriteAccessAllowed();
     DocumentChangeTransaction documentChangeTransaction = removeTransaction(document);
     if (documentChangeTransaction == null) return false;
     PsiFile changeScope = documentChangeTransaction.myChangeScope;
@@ -299,7 +308,7 @@ public class PsiToDocumentSynchronizer extends PsiTreeChangeAdapter {
   private @Nullable DocumentChangeTransaction removeTransaction(Document doc) {
     Pair<DocumentChangeTransaction, Integer> pair = myTransactionsMap.get(doc);
     if (pair == null) return null;
-    int nestedCount = pair.getSecond().intValue();
+    int nestedCount = pair.getSecond();
     if (nestedCount > 0) {
       pair = Pair.create(pair.getFirst(), nestedCount - 1);
       myTransactionsMap.put(doc, pair);
@@ -323,7 +332,6 @@ public class PsiToDocumentSynchronizer extends PsiTreeChangeAdapter {
       myPsiText = CharArrayUtil.createImmutableCharSequence(doc.getImmutableCharSequence());
     }
 
-    
     public Map<TextRange, CharSequence> getAffectedFragments() {
       return myAffectedFragments;
     }

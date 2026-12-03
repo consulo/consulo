@@ -2,6 +2,7 @@
 package consulo.virtualFileSystem.internal;
 
 import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Iterators;
 import consulo.util.collection.primitive.ints.IntSet;
 import consulo.util.collection.primitive.ints.IntSets;
 import consulo.virtualFileSystem.VirtualFile;
@@ -10,6 +11,7 @@ import consulo.virtualFileSystem.VirtualFileWithId;
 import org.jspecify.annotations.Nullable;
 
 import java.util.*;
+import java.util.function.IntFunction;
 import java.util.function.Predicate;
 
 /**
@@ -147,8 +149,12 @@ public class CompactVirtualFileSet extends AbstractSet<VirtualFile> {
     BitSet ids = myFileIds;
     IntSet idSet = myIdSet;
     VirtualFileManager virtualFileManager = VirtualFileManager.getInstance();
-    Iterator<VirtualFile> idsIterator = ids == null ? Collections.emptyIterator() : ContainerUtil.<VirtualFile>mapIterator(ids.stream().iterator(), virtualFileManager::findFileById);
-    Iterator<VirtualFile> idSetIterator = idSet == null ? Collections.emptyIterator() : ContainerUtil.<VirtualFile>mapIterator(idSet.iterator(), virtualFileManager::findFileById);
+    Iterator<VirtualFile> idsIterator = ids == null
+      ? Collections.emptyIterator()
+      : Iterators.mapIterator(ids.stream().iterator(), (IntFunction<? extends VirtualFile>) virtualFileManager::findFileById);
+    Iterator<VirtualFile> idSetIterator = idSet == null
+      ? Collections.emptyIterator()
+      : Iterators.mapIterator(idSet.iterator(), (IntFunction<? extends VirtualFile>) virtualFileManager::findFileById);
     Iterator<VirtualFile> weirdFileIterator = myWeirdFiles.iterator();
     return ContainerUtil.filterIterator(ContainerUtil.concatIterators(idsIterator, idSetIterator, weirdFileIterator), Objects::nonNull);
   }

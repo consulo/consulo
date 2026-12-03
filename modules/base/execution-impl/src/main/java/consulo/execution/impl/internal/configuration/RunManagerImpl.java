@@ -46,6 +46,7 @@ import consulo.ui.ex.IconDeferrer;
 import consulo.ui.image.Image;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.Lists;
+import consulo.util.collection.Maps;
 import consulo.util.collection.SmartList;
 import consulo.util.lang.Pair;
 import consulo.util.xml.serializer.InvalidDataException;
@@ -85,7 +86,7 @@ public class RunManagerImpl extends RunManagerEx implements PersistentStateCompo
     private final Map<String, RunnerAndConfigurationSettings> myConfigurations = new LinkedHashMap<>();
     // template configurations are not included here
     private final Map<String, Boolean> mySharedConfigurations = new HashMap<>();
-    private final Map<RunConfiguration, List<BeforeRunTask>> myConfigurationToBeforeTasksMap = ContainerUtil.createConcurrentWeakMap();
+    private final Map<RunConfiguration, List<BeforeRunTask>> myConfigurationToBeforeTasksMap = Maps.newConcurrentWeakHashMap();
 
     // When readExternal not all configuration may be loaded, so we need to remember the selected configuration
     // so that when it is eventually loaded, we can mark is as a selected.
@@ -119,13 +120,11 @@ public class RunManagerImpl extends RunManagerEx implements PersistentStateCompo
         });
     }
 
-    
     private ConfigurationTypeCache typeCache() {
         return myProject.getApplication().getExtensionPoint(ConfigurationType.class).getOrBuildCache(ConfigurationTypeCache.CACHE_KEY);
     }
 
     @Override
-    
     public RunnerAndConfigurationSettings createConfiguration(String name, ConfigurationFactory factory) {
         return createConfiguration(doCreateConfiguration(name, factory, true), factory);
     }
@@ -151,11 +150,7 @@ public class RunManagerImpl extends RunManagerEx implements PersistentStateCompo
     }
 
     @Override
-    
-    public RunnerAndConfigurationSettings createConfiguration(
-        RunConfiguration runConfiguration,
-        ConfigurationFactory factory
-    ) {
+    public RunnerAndConfigurationSettings createConfiguration(RunConfiguration runConfiguration, ConfigurationFactory factory) {
         RunnerAndConfigurationSettings template = getConfigurationTemplate(factory);
         RunnerAndConfigurationSettingsImpl settings = new RunnerAndConfigurationSettingsImpl(this, runConfiguration, false);
         settings.importRunnerAndConfigurationSettings((RunnerAndConfigurationSettingsImpl)template);
@@ -175,7 +170,6 @@ public class RunManagerImpl extends RunManagerEx implements PersistentStateCompo
         return myConfig;
     }
 
-    
     @Override
     public List<ConfigurationType> getConfigurationFactories(boolean includeUnknown) {
         if (includeUnknown) {
@@ -196,7 +190,6 @@ public class RunManagerImpl extends RunManagerEx implements PersistentStateCompo
      * Template configuration is not included
      */
     @Override
-    
     public List<RunConfiguration> getConfigurationsList(ConfigurationType type) {
         List<RunConfiguration> result = null;
         for (RunnerAndConfigurationSettings settings : getSortedConfigurations()) {
@@ -212,7 +205,6 @@ public class RunManagerImpl extends RunManagerEx implements PersistentStateCompo
     }
 
     @Override
-    
     public List<RunConfiguration> getAllConfigurationsList() {
         Collection<RunnerAndConfigurationSettings> sortedConfigurations = getSortedConfigurations();
         if (sortedConfigurations.isEmpty()) {
@@ -226,14 +218,12 @@ public class RunManagerImpl extends RunManagerEx implements PersistentStateCompo
         return result;
     }
 
-    
     @Override
     public RunConfiguration[] getAllConfigurations() {
         List<RunConfiguration> list = getAllConfigurationsList();
         return list.toArray(new RunConfiguration[list.size()]);
     }
 
-    
     @Override
     public List<RunnerAndConfigurationSettings> getAllSettings() {
         return new ArrayList<>(getSortedConfigurations());
@@ -256,7 +246,6 @@ public class RunManagerImpl extends RunManagerEx implements PersistentStateCompo
      * Template configuration is not included
      */
     @Override
-    
     public List<RunnerAndConfigurationSettings> getConfigurationSettingsList(ConfigurationType type) {
         List<RunnerAndConfigurationSettings> result = new SmartList<>();
         for (RunnerAndConfigurationSettings configuration : getSortedConfigurations()) {
@@ -268,14 +257,12 @@ public class RunManagerImpl extends RunManagerEx implements PersistentStateCompo
         return result;
     }
 
-    
     @Override
     public RunnerAndConfigurationSettings[] getConfigurationSettings(ConfigurationType type) {
         List<RunnerAndConfigurationSettings> list = getConfigurationSettingsList(type);
         return list.toArray(new RunnerAndConfigurationSettings[list.size()]);
     }
 
-    
     @Override
     public RunConfiguration[] getConfigurations(ConfigurationType type) {
         RunnerAndConfigurationSettings[] settings = getConfigurationSettings(type);
@@ -286,7 +273,6 @@ public class RunManagerImpl extends RunManagerEx implements PersistentStateCompo
         return result;
     }
 
-    
     @Override
     public Map<String, List<RunnerAndConfigurationSettings>> getStructure(ConfigurationType type) {
         LinkedHashMap<String, List<RunnerAndConfigurationSettings>> map = new LinkedHashMap<>();
@@ -314,7 +300,6 @@ public class RunManagerImpl extends RunManagerEx implements PersistentStateCompo
     }
 
     @Override
-    
     public RunnerAndConfigurationSettings getConfigurationTemplate(ConfigurationFactory factory) {
         RunnerAndConfigurationSettings template = myTemplateConfigurationsMap.get(factory.getType().getId() + "." + factory.getId());
         if (template == null) {
@@ -503,7 +488,6 @@ public class RunManagerImpl extends RunManagerEx implements PersistentStateCompo
     }
 
     @Override
-    
     public Collection<RunnerAndConfigurationSettings> getSortedConfigurations() {
         if (myOrdered) {
             return myConfigurations.values();
@@ -566,6 +550,7 @@ public class RunManagerImpl extends RunManagerEx implements PersistentStateCompo
         return myConfigurations.values();
     }
 
+    @Override
     public boolean canRunConfiguration(ExecutionEnvironment environment) {
         RunnerAndConfigurationSettings runnerAndConfigurationSettings = environment.getRunnerAndConfigurationSettings();
         return runnerAndConfigurationSettings != null && canRunConfiguration(runnerAndConfigurationSettings, environment.getExecutor());
@@ -897,7 +882,6 @@ public class RunManagerImpl extends RunManagerEx implements PersistentStateCompo
         return settings;
     }
 
-    
     private List<BeforeRunTask> readStepsBeforeRun(@Nullable Element child, RunnerAndConfigurationSettings settings) {
         List<BeforeRunTask> result = new SmartList<>();
         if (child == null) {
@@ -987,7 +971,6 @@ public class RunManagerImpl extends RunManagerEx implements PersistentStateCompo
         setSelectedConfiguration(tempConfiguration);
     }
 
-    
     Collection<RunnerAndConfigurationSettings> getStableConfigurations(boolean shared) {
         List<RunnerAndConfigurationSettings> result = null;
         for (RunnerAndConfigurationSettings configuration : myConfigurations.values()) {
@@ -1001,7 +984,6 @@ public class RunManagerImpl extends RunManagerEx implements PersistentStateCompo
         return Lists.notNullize(result);
     }
 
-    
     Collection<? extends RunnerAndConfigurationSettings> getConfigurationSettings() {
         return myConfigurations.values();
     }
@@ -1012,14 +994,12 @@ public class RunManagerImpl extends RunManagerEx implements PersistentStateCompo
     }
 
     @Override
-    
     public List<RunnerAndConfigurationSettings> getTempConfigurationsList() {
         List<RunnerAndConfigurationSettings> configurations =
             ContainerUtil.filter(myConfigurations.values(), RunnerAndConfigurationSettings::isTemporary);
         return Collections.unmodifiableList(configurations);
     }
 
-    
     @Override
     public RunConfiguration[] getTempConfigurations() {
         List<RunnerAndConfigurationSettings> list = getTempConfigurationsList();
@@ -1049,7 +1029,6 @@ public class RunManagerImpl extends RunManagerEx implements PersistentStateCompo
     }
 
     @Override
-    
     public RunnerAndConfigurationSettings createRunConfiguration(String name, ConfigurationFactory type) {
         return createConfiguration(name, type);
     }
@@ -1064,7 +1043,6 @@ public class RunManagerImpl extends RunManagerEx implements PersistentStateCompo
         return shared != null && shared;
     }
 
-    
     @Override
     @SuppressWarnings("unchecked")
     public <T extends BeforeRunTask> List<T> getBeforeRunTasks(Class<T> taskClass) {
@@ -1094,7 +1072,6 @@ public class RunManagerImpl extends RunManagerEx implements PersistentStateCompo
         return tasks;
     }
 
-    
     @Override
     public Image getConfigurationIcon(RunnerAndConfigurationSettings settings) {
         String uniqueID = settings.getUniqueID();
@@ -1167,7 +1144,6 @@ public class RunManagerImpl extends RunManagerEx implements PersistentStateCompo
         return null;
     }
 
-    
     @Override
     public <T extends BeforeRunTask> List<T> getBeforeRunTasks(RunConfiguration settings, Class<T> taskClass) {
         if (settings instanceof WrappingRunConfiguration wrappingRunConfiguration) {
@@ -1188,7 +1164,6 @@ public class RunManagerImpl extends RunManagerEx implements PersistentStateCompo
     }
 
     @Override
-    
     public List<BeforeRunTask> getBeforeRunTasks(RunConfiguration settings) {
         if (settings instanceof WrappingRunConfiguration wrappingRunConfiguration) {
             return getBeforeRunTasks(wrappingRunConfiguration.getPeer());
@@ -1204,7 +1179,6 @@ public class RunManagerImpl extends RunManagerEx implements PersistentStateCompo
         return templateTasks == null ? getHardcodedBeforeRunTasks(settings) : getCopies(templateTasks);
     }
 
-    
     private List<BeforeRunTask> getHardcodedBeforeRunTasks(RunConfiguration settings) {
         List<BeforeRunTask> _tasks = new SmartList<>();
         myProject.getExtensionPoint(BeforeRunFragment.class).forEach(fragment -> {
@@ -1219,7 +1193,6 @@ public class RunManagerImpl extends RunManagerEx implements PersistentStateCompo
         return _tasks;
     }
 
-    
     private static List<BeforeRunTask> getCopies(List<BeforeRunTask> original) {
         List<BeforeRunTask> result = new SmartList<>();
         for (BeforeRunTask task : original) {
@@ -1354,7 +1327,6 @@ public class RunManagerImpl extends RunManagerEx implements PersistentStateCompo
         return result;
     }
 
-    
     private RunManagerListener getEventPublisher() {
         return myProject.getMessageBus().syncPublisher(RunManagerListener.class);
     }

@@ -4,10 +4,7 @@ package consulo.disposer.internal.impl.objectTree;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.logging.Logger;
-import consulo.util.collection.ArrayUtil;
-import consulo.util.collection.ContainerUtil;
-import consulo.util.collection.HashingStrategy;
-import consulo.util.collection.Maps;
+import consulo.util.collection.*;
 import consulo.util.lang.ControlFlowException;
 
 import org.jspecify.annotations.Nullable;
@@ -23,7 +20,7 @@ public final class ObjectTree {
     private static final ThreadLocal<Throwable> ourTopmostDisposeTrace = new ThreadLocal<>();
 
     // identity used here to prevent problems with hashCode/equals overridden by not very bright minds
-    private final Set<Disposable> myRootObjects = ContainerUtil.newIdentityTroveSet(); // guarded by treeLock
+    private final Set<Disposable> myRootObjects = Sets.newIdentityHashSet(); // guarded by treeLock
     private final Map<Disposable, ObjectNode> myObject2NodeMap = Maps.newHashMap(HashingStrategy.identity()); // guarded by treeLock
 
     // Disposable to trace or boolean marker (if trace unavailable)

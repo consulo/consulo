@@ -16,9 +16,11 @@ final class CombinedDiffEditorState implements FileEditorState {
     private final @Nullable CombinedBlockId myActiveBlockId;
     private final List<TextEditorState> myActiveEditorStates;
 
-    CombinedDiffEditorState(Set<CombinedBlockId> currentBlockIds,
-                            @Nullable CombinedBlockId activeBlockId,
-                            List<TextEditorState> activeEditorStates) {
+    CombinedDiffEditorState(
+        Set<CombinedBlockId> currentBlockIds,
+        @Nullable CombinedBlockId activeBlockId,
+        List<TextEditorState> activeEditorStates
+    ) {
         myCurrentBlockIds = currentBlockIds;
         myActiveBlockId = activeBlockId;
         myActiveEditorStates = activeEditorStates;
@@ -28,7 +30,8 @@ final class CombinedDiffEditorState implements FileEditorState {
         return myCurrentBlockIds;
     }
 
-    @Nullable CombinedBlockId getActiveBlockId() {
+    @Nullable
+    CombinedBlockId getActiveBlockId() {
         return myActiveBlockId;
     }
 
@@ -57,7 +60,7 @@ final class CombinedDiffEditorState implements FileEditorState {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         return o instanceof CombinedDiffEditorState that
             && myCurrentBlockIds.equals(that.myCurrentBlockIds)
             && Objects.equals(myActiveBlockId, that.myActiveBlockId)

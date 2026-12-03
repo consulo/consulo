@@ -3,7 +3,7 @@ package consulo.ui.ex.awt.internal;
 
 import consulo.logging.Logger;
 import consulo.platform.Platform;
-import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Maps;
 
 import java.awt.*;
 import java.lang.reflect.InvocationTargetException;
@@ -14,9 +14,9 @@ import java.util.Map;
  * Utility class for retina routine
  */
 public final class DetectRetinaKit {
-  private static final Map<GraphicsDevice, Boolean> devicesToRetinaSupportCacheMap = ContainerUtil.createWeakMap();
+  private static final Map<GraphicsDevice, Boolean> devicesToRetinaSupportCacheMap = Maps.newWeakHashMap(4);
 
-  
+
   // cannot be static because logging maybe not configured yet
   private static Logger getLogger() {
     return Logger.getInstance(DetectRetinaKit.class);

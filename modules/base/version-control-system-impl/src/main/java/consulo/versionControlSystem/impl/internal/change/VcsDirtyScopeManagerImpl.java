@@ -2,14 +2,12 @@
 package consulo.versionControlSystem.impl.internal.change;
 
 import consulo.annotation.component.ServiceImpl;
-import consulo.application.ApplicationManager;
+import consulo.application.Application;
 import consulo.application.ReadAction;
 import consulo.application.util.registry.Registry;
 import consulo.component.ProcessCanceledException;
 import consulo.component.messagebus.MessageBusConnection;
 import consulo.disposer.Disposable;
-import consulo.virtualFileSystem.fileType.FileTypeEvent;
-import consulo.virtualFileSystem.fileType.FileTypeListener;
 import consulo.logging.Logger;
 import consulo.module.content.layer.event.ModuleRootEvent;
 import consulo.module.content.layer.event.ModuleRootListener;
@@ -17,6 +15,7 @@ import consulo.project.Project;
 import consulo.ui.ModalityState;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.HashingStrategy;
+import consulo.util.collection.Iterators;
 import consulo.util.collection.Sets;
 import consulo.util.concurrent.ActionCallback;
 import consulo.util.lang.StringUtil;
@@ -32,9 +31,11 @@ import consulo.versionControlSystem.internal.ChangeListManagerEx;
 import consulo.versionControlSystem.root.VcsRoot;
 import consulo.versionControlSystem.util.VcsUtil;
 import consulo.virtualFileSystem.VirtualFile;
-import org.jspecify.annotations.Nullable;
+import consulo.virtualFileSystem.fileType.FileTypeEvent;
+import consulo.virtualFileSystem.fileType.FileTypeListener;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
+import org.jspecify.annotations.Nullable;
 
 import java.util.*;
 
@@ -45,7 +46,6 @@ public final class VcsDirtyScopeManagerImpl extends VcsDirtyScopeManager impleme
 
     private final Project myProject;
 
-    
     private DirtBuilder myDirtBuilder = new DirtBuilder();
     private @Nullable DirtBuilder myDirtInProgress;
     private @Nullable ActionCallback myRefreshInProgress;
@@ -53,7 +53,6 @@ public final class VcsDirtyScopeManagerImpl extends VcsDirtyScopeManager impleme
     private boolean myReady;
     private final Object LOCK = new Object();
 
-    
     public static VcsDirtyScopeManagerImpl getInstanceImpl(Project project) {
         return ((VcsDirtyScopeManagerImpl) getInstance(project));
     }
@@ -73,7 +72,7 @@ public final class VcsDirtyScopeManagerImpl extends VcsDirtyScopeManager impleme
                 // Event does not allow to listen for 'getIgnoredFilesList' changes directly, listen for all generic events instead.
                 boolean isGenericEvent = event.getAddedFileType() == null && event.getRemovedFileType() == null;
                 if (isGenericEvent) {
-                    ApplicationManager.getApplication().invokeLater(() -> markEverythingDirty(), ModalityState.nonModal(), myProject.getDisposed());
+                    Application.get().invokeLater(() -> markEverythingDirty(), ModalityState.nonModal(), myProject.getDisposed());
                 }
             }
         });
@@ -83,7 +82,7 @@ public final class VcsDirtyScopeManagerImpl extends VcsDirtyScopeManager impleme
                 @Override
                 public void rootsChanged(ModuleRootEvent event) {
                     // 'ProjectLevelVcsManager.getVcsFor' depends on excluded roots via 'ProjectLevelVcsManager.isIgnored'
-                    ApplicationManager.getApplication().invokeLater(() -> markEverythingDirty(), ModalityState.nonModal(), myProject.getDisposed());
+                    Application.get().invokeLater(() -> markEverythingDirty(), ModalityState.nonModal(), myProject.getDisposed());
                 }
             });
             //busConnection.subscribe(AdditionalLibraryRootsListener.TOPIC, ((presentableLibraryName, oldRoots, newRoots, libraryNameForDebug) -> {
@@ -167,12 +166,11 @@ public final class VcsDirtyScopeManagerImpl extends VcsDirtyScopeManager impleme
         return map;
     }
 
-    
     private Map<VcsRoot, Set<FilePath>> groupFilesByVcs(@Nullable Collection<? extends VirtualFile> from) {
       if (from == null) {
         return Collections.emptyMap();
       }
-        return groupByVcs(() -> ContainerUtil.mapIterator(from.iterator(), file -> VcsUtil.getFilePath(file)));
+      return groupByVcs(() -> Iterators.mapIterator(from.iterator(), VcsUtil::getFilePath));
     }
 
     void fileVcsPathsDirty(Map<VcsRoot, Set<FilePath>> filesConverted,
@@ -282,14 +280,12 @@ public final class VcsDirtyScopeManagerImpl extends VcsDirtyScopeManager impleme
         }
     }
 
-    
     private VcsInvalidated calculateInvalidated(DirtBuilder dirt, ActionCallback callback) {
         boolean isEverythingDirty = dirt.isEverythingDirty();
         List<VcsModifiableDirtyScope> scopes = dirt.buildScopes(myProject);
         return new VcsInvalidated(scopes, isEverythingDirty, callback);
     }
 
-    
     @Override
     public Collection<FilePath> whatFilesDirty(Collection<? extends FilePath> files) {
         return ReadAction.compute(() -> {
@@ -310,10 +306,9 @@ public final class VcsDirtyScopeManagerImpl extends VcsDirtyScopeManager impleme
         });
     }
 
-    
     private static String toString(Map<VcsRoot, Set<FilePath>> filesByVcs) {
         return StringUtil.join(filesByVcs.keySet(), vcs
-            -> vcs.getVcs() + ": " + StringUtil.join(filesByVcs.get(vcs), path -> path.getPath(), "\n"), "\n");
+            -> vcs.getVcs() + ": " + StringUtil.join(filesByVcs.get(vcs), FilePath::getPath, "\n"), "\n");
     }
 
     private static @Nullable Class<?> findFirstInterestingCallerClass() {

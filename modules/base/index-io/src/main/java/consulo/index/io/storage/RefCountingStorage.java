@@ -16,7 +16,7 @@
 package consulo.index.io.storage;
 
 import consulo.index.io.PagePool;
-import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Maps;
 import consulo.util.io.BufferExposingByteArrayOutputStream;
 import consulo.util.io.ByteArraySequence;
 import consulo.util.io.StreamUtil;
@@ -36,14 +36,19 @@ import java.util.zip.InflaterInputStream;
  * @author max
  */
 public class RefCountingStorage extends AbstractStorage {
-  private final Map<Integer, Future<?>> myPendingWriteRequests = ContainerUtil.newConcurrentMap();
+  private final Map<Integer, Future<?>> myPendingWriteRequests = Maps.newConcurrentHashMap();
   private int myPendingWriteRequestsSize;
   private final ExecutorService myPendingWriteRequestsExecutor = createExecutor();
 
-  
   protected ExecutorService createExecutor() {
-    return new ThreadPoolExecutor(1, 1, Long.MAX_VALUE, TimeUnit.DAYS, new LinkedBlockingQueue<Runnable>(), r -> new Thread(r,
-                                                                                                                            "RefCountingStorage write content helper"));
+    return new ThreadPoolExecutor(
+      1,
+      1,
+      Long.MAX_VALUE,
+      TimeUnit.DAYS,
+      new LinkedBlockingQueue<>(),
+      r -> new Thread(r, "RefCountingStorage write content helper")
+    );
   }
 
   private final boolean myDoNotZipCaches;
@@ -54,7 +59,7 @@ public class RefCountingStorage extends AbstractStorage {
   }
 
   public RefCountingStorage(Path path, CapacityAllocationPolicy capacityAllocationPolicy) throws IOException {
-    this(path, capacityAllocationPolicy, Boolean.valueOf(System.getProperty("idea.doNotZipCaches")).booleanValue());
+    this(path, capacityAllocationPolicy, Boolean.parseBoolean(System.getProperty("idea.doNotZipCaches")));
   }
 
   public RefCountingStorage(Path path, CapacityAllocationPolicy capacityAllocationPolicy, boolean doNotZipCaches) throws IOException {
@@ -134,8 +139,7 @@ public class RefCountingStorage extends AbstractStorage {
   }
 
   @Override
-  public void writeBytes(final int record, final ByteArraySequence bytes, final boolean fixedSize) throws IOException {
-
+  public void writeBytes(int record, ByteArraySequence bytes, boolean fixedSize) throws IOException {
     if (myDoNotZipCaches) {
       super.writeBytes(record, bytes, fixedSize);
       return;
@@ -149,12 +153,9 @@ public class RefCountingStorage extends AbstractStorage {
         zipAndWrite(bytes, record, fixedSize);
       }
       else {
-        myPendingWriteRequests.put(record, myPendingWriteRequestsExecutor.submit(new Callable<Object>() {
-          @Override
-          public Object call() throws IOException {
-            zipAndWrite(bytes, record, fixedSize);
-            return null;
-          }
+        myPendingWriteRequests.put(record, myPendingWriteRequestsExecutor.submit(() -> {
+          zipAndWrite(bytes, record, fixedSize);
+          return null;
         }));
       }
     }

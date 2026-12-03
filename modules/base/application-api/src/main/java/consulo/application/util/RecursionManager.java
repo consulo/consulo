@@ -5,6 +5,8 @@ import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.logging.Logger;
 import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Maps;
+import consulo.util.collection.Sets;
 import consulo.util.collection.SmartList;
 import consulo.util.lang.StackOverflowPreventedException;
 import consulo.util.lang.ref.SoftReference;
@@ -208,8 +210,8 @@ public class RecursionManager {
         private int reentrancyCount;
         private int depth;
         private final SequencedMap<MyKey, Integer> progressMap = new LinkedHashMap<>();
-        private final Set<MyKey> preventions = ContainerUtil.newIdentityTroveSet();
-        private final Map<MyKey, List<SoftReference<MemoizedValue>>> intermediateCache = ContainerUtil.createSoftMap();
+        private final Set<MyKey> preventions = Sets.newIdentityHashSet();
+        private final Map<MyKey, List<SoftReference<MemoizedValue>>> intermediateCache = Maps.newSoftHashMap();
         private int enters;
         private int exits;
 

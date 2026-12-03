@@ -23,11 +23,11 @@ import consulo.ui.ModalityState;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Sets;
 import consulo.util.collection.SmartHashSet;
 import consulo.util.collection.primitive.longs.ConcurrentLongObjectMap;
 import consulo.util.collection.primitive.longs.LongMaps;
 import consulo.util.concurrent.coroutine.*;
-import consulo.util.concurrent.coroutine.step.CodeExecution;
 import consulo.util.dataholder.Key;
 import consulo.util.lang.ExceptionUtil;
 import consulo.util.lang.ObjectUtil;
@@ -887,7 +887,7 @@ public class CoreProgressManager extends ProgressManager implements ProgressMana
 
     private static final long MAX_PRIORITIZATION_NANOS = TimeUnit.SECONDS.toNanos(12);
     private static final Thread[] NO_THREADS = new Thread[0];
-    private final Set<Thread> myPrioritizedThreads = ContainerUtil.newConcurrentSet();
+    private final Set<Thread> myPrioritizedThreads = Sets.newConcurrentHashSet();
     private volatile Thread[] myEffectivePrioritizedThreads = NO_THREADS;
     private int myDeprioritizations = 0;
     private final Object myPrioritizationLock = ObjectUtil.sentinel("myPrioritizationLock");

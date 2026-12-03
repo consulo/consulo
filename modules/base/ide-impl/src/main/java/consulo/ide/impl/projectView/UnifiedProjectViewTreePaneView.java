@@ -56,8 +56,8 @@ import consulo.ui.ex.tree.ApplicationTreeExecutorFactory;
 import consulo.ui.ex.tree.NodeDescriptor;
 import consulo.ui.ex.tree.TreeStructureWrappenModel;
 import consulo.ui.ex.tree.UITreeState;
-import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.HashingStrategy;
+import consulo.util.collection.Maps;
 import consulo.util.xml.serializer.XmlSerializer;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.status.FileStatusListener;
@@ -85,7 +85,7 @@ public class UnifiedProjectViewTreePaneView implements UnifiedProjectViewPaneVie
 
     private final TreeExpander myTreeExpander = new MyTreeExpander();
 
-    private final Map<AbstractTreeNode, VirtualFile> myNodeFiles = ContainerUtil.createConcurrentWeakMap(HashingStrategy.identity());
+    private final Map<AbstractTreeNode, VirtualFile> myNodeFiles = Maps.newConcurrentWeakHashMap(HashingStrategy.identity());
 
     private boolean myStructureRefreshScheduled;
 

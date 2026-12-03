@@ -27,7 +27,6 @@ import consulo.language.psi.PsiModificationTracker;
 import consulo.language.psi.scope.GlobalSearchScope;
 import consulo.language.psi.search.FilenameIndex;
 import consulo.project.Project;
-import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.Maps;
 import consulo.util.dataholder.Key;
 import consulo.util.io.FileUtil;
@@ -47,7 +46,6 @@ import java.util.concurrent.ConcurrentMap;
 @Singleton
 @ServiceImpl
 public class UniqueVFilePathBuilderImpl extends UniqueVFilePathBuilder {
-  
   @Override
   public String getUniqueVirtualFilePath(Project project, VirtualFile file, SearchScope scope) {
     return getUniqueVirtualFilePath(project, file, false, scope);
@@ -58,7 +56,6 @@ public class UniqueVFilePathBuilderImpl extends UniqueVFilePathBuilder {
     return getUniqueVirtualFilePath(project, vFile, GlobalSearchScope.projectScope(project));
   }
 
-  
   @Override
   public String getUniqueVirtualFilePathWithinOpenedFileEditors(Project project, VirtualFile vFile) {
     return getUniqueVirtualFilePath(project, vFile, true, GlobalSearchScope.projectScope(project));
@@ -97,7 +94,7 @@ public class UniqueVFilePathBuilderImpl extends UniqueVFilePathBuilder {
       (ConcurrentMap<SearchScope, Map<String, UniqueNameBuilder<VirtualFile>>>)data.getValue();
     Map<String, UniqueNameBuilder<VirtualFile>> valueMap = scope2ValueMap.get(scope);
     if (valueMap == null) {
-      valueMap = Maps.cacheOrGet(scope2ValueMap, scope, ContainerUtil.createConcurrentSoftValueMap());
+      valueMap = Maps.cacheOrGet(scope2ValueMap, scope, Maps.newConcurrentSoftValueHashMap());
     }
 
     String fileName = file.getName();

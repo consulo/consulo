@@ -80,7 +80,7 @@ public class VcsHistoryProviderBackgroundableProxy {
         boolean silent,
         @Nullable Consumer<VcsHistorySession> backgroundSpecialization
     ) {
-        ThrowableSupplier<VcsHistorySession, VcsException> throwableComputable =
+        ThrowableSupplier<VcsHistorySession, VcsException> throwableSupplier =
             myHistoryComputerFactory.create(filePath, backgroundSpecialization, vcsKey);
         VcsBackgroundableActions resultingActionKey = actionKey == null ? VcsBackgroundableActions.CREATE_HISTORY_SESSION : actionKey;
         Object key = VcsBackgroundableActions.keyFrom(filePath);
@@ -91,7 +91,7 @@ public class VcsHistoryProviderBackgroundableProxy {
                 resultingActionKey,
                 key,
                 VcsLocalize.loadingFileHistoryProgress().get(),
-                throwableComputable,
+                throwableSupplier,
                 continuation
             );
         }
@@ -102,7 +102,7 @@ public class VcsHistoryProviderBackgroundableProxy {
                 key,
                 VcsLocalize.loadingFileHistoryProgress().get(),
                 VcsLocalize.messageTitleCouldNotLoadFileHistory().get(),
-                throwableComputable,
+                throwableSupplier,
                 continuation,
                 null
             );

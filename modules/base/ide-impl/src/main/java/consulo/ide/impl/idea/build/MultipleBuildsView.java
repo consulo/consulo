@@ -6,7 +6,6 @@ import consulo.build.ui.BuildContentManager;
 import consulo.build.ui.BuildDescriptor;
 import consulo.build.ui.event.*;
 import consulo.build.ui.progress.BuildProgressListener;
-import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.execution.ui.RunContentDescriptor;
 import consulo.ide.localize.IdeLocalize;
@@ -25,8 +24,8 @@ import consulo.ui.ex.content.Content;
 import consulo.ui.ex.content.ContentFactory;
 import consulo.ui.ex.toolWindow.ToolWindow;
 import consulo.ui.image.Image;
-import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.Lists;
+import consulo.util.collection.Sets;
 import consulo.util.collection.SmartList;
 import consulo.util.lang.Pair;
 import org.jspecify.annotations.Nullable;
@@ -36,7 +35,6 @@ import java.awt.*;
 import java.util.List;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -102,6 +100,7 @@ public class MultipleBuildsView extends BaseMultipleBuildsView implements BuildP
         myDisposed = true;
     }
 
+    @Override
     public Content getContent() {
         return myContent;
     }
@@ -439,13 +438,11 @@ public class MultipleBuildsView extends BaseMultipleBuildsView implements BuildP
             return null;
         }
 
-        
         @Override
         public String getNextOccurenceActionName() {
             return IdeLocalize.actionNextProblem().get();
         }
 
-        
         @Override
         public String getPreviousOccurenceActionName() {
             return IdeLocalize.actionPreviousProblem().get();
@@ -454,7 +451,7 @@ public class MultipleBuildsView extends BaseMultipleBuildsView implements BuildP
 
     private class ProgressWatcher implements Runnable {
         private final Alarm myRefreshAlarm = new Alarm(Alarm.ThreadToUse.SWING_THREAD);
-        private final Set<AbstractViewManager.BuildInfo> myBuilds = ContainerUtil.newConcurrentSet();
+        private final Set<AbstractViewManager.BuildInfo> myBuilds = Sets.newConcurrentHashSet();
 
         @Override
         public void run() {

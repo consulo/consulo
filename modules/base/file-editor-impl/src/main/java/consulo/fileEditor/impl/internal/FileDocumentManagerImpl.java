@@ -1,6 +1,7 @@
 // Copyright 2000-2019 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.fileEditor.impl.internal;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.annotation.component.ServiceImpl;
 import consulo.application.Application;
@@ -51,10 +52,13 @@ import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.awt.DialogWrapper;
 import consulo.ui.ex.awt.JBScrollPane;
 import consulo.ui.ex.awt.Messages;
+import consulo.ui.ex.awt.UIUtil;
 import consulo.ui.ex.localize.UILocalize;
 import consulo.undoRedo.CommandProcessor;
 import consulo.undoRedo.UndoConfirmationPolicy;
 import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Maps;
+import consulo.util.collection.Sets;
 import consulo.util.dataholder.Key;
 import consulo.util.lang.Comparing;
 import consulo.util.lang.ExceptionUtil;
@@ -96,16 +100,16 @@ public class FileDocumentManagerImpl implements FileDocumentManagerEx, SafeWrite
     private static final Key<VirtualFile> FILE_KEY = Key.create("FILE_KEY");
     private static final Key<Boolean> BIG_FILE_PREVIEW = Key.create("BIG_FILE_PREVIEW");
 
-    private final Set<Document> myUnsavedDocuments = ContainerUtil.newConcurrentSet();
+    private final Set<Document> myUnsavedDocuments = Sets.newConcurrentHashSet();
     // the unsaved documents whose files are on a machine which is not connected now - saved when it is connected again
-    private final Set<Document> myOfflineDocuments = ContainerUtil.newConcurrentSet();
+    private final Set<Document> myOfflineDocuments = Sets.newConcurrentHashSet();
     // the notifications about the unsaved files of a machine which is not connected, by the id of its target
     private final Map<String, Notification> myOfflineNotifications = new ConcurrentHashMap<>();
     // the ids of the targets which are not connected now
     private final Set<String> myDisconnectedTargets = ConcurrentHashMap.newKeySet();
     // the local copies of the offline documents - kept while typing, written a moment after the last change
     private final OfflineDocumentBackups myBackups = new OfflineDocumentBackups();
-    private final Set<Document> myBackupQueue = ContainerUtil.newConcurrentSet();
+    private final Set<Document> myBackupQueue = Sets.newConcurrentHashSet();
     private volatile boolean myBackupScheduled;
 
     private final MessageBus myBus;
@@ -296,6 +300,7 @@ public class FileDocumentManagerImpl implements FileDocumentManagerEx, SafeWrite
         return false;
     }
 
+    @RequiredReadAction
     private static Document createDocument(CharSequence text, VirtualFile file) {
         boolean acceptSlashR = file instanceof LightVirtualFile && StringUtil.indexOf(text, '\r') >= 0;
         boolean freeThreaded = Boolean.TRUE.equals(file.getUserData(FileViewProviderInternal.FREE_THREADED));
@@ -393,6 +398,7 @@ public class FileDocumentManagerImpl implements FileDocumentManagerEx, SafeWrite
     }
 
     @Override
+    @RequiredWriteAction
     public void saveAllDocuments(UIAccess uiAccess) {
         Application.get().assertWriteAccessAllowed();
 
@@ -453,6 +459,7 @@ public class FileDocumentManagerImpl implements FileDocumentManagerEx, SafeWrite
         saveDocument(document, true);
     }
 
+    @Override
     @RequiredUIAccess
     public void saveDocument(Document document, boolean explicit) {
         UIAccess.assertIsUIThread();
@@ -519,7 +526,7 @@ public class FileDocumentManagerImpl implements FileDocumentManagerEx, SafeWrite
                 .newWarn(UnsavedFilesNotificationGroupContributor.TARGET_DISCONNECTED)
                 .title(FileEditorLocalize.unsavedFilesTargetDisconnectedTitle(target.getDisplayName()))
                 .content(FileEditorLocalize.unsavedFilesTargetDisconnectedContent(target.getDisplayName()))
-                .addClosingAction(FileEditorLocalize.unsavedFilesTargetDisconnectedReconnect(), () -> target.connect())
+                .addClosingAction(FileEditorLocalize.unsavedFilesTargetDisconnectedReconnect(), target::connect)
                 .whenExpired(() -> myOfflineNotifications.remove(target.getId()))
                 .create();
             myOfflineNotifications.put(target.getId(), notification);
@@ -660,7 +667,7 @@ public class FileDocumentManagerImpl implements FileDocumentManagerEx, SafeWrite
                     CommonLocalize.buttonCancel().get()
                 },
                 0,
-                Messages.getWarningIcon()
+                UIUtil.getWarningIcon()
             );
             switch (choice) {
                 case 0 -> {
@@ -1153,7 +1160,7 @@ public class FileDocumentManagerImpl implements FileDocumentManagerEx, SafeWrite
         }
     }
 
-    private final Map<VirtualFile, Document> myDocumentCache = ContainerUtil.createConcurrentWeakValueMap();
+    private final Map<VirtualFile, Document> myDocumentCache = Maps.newConcurrentWeakValueHashMap();
 
     //temp setter for Rider 2017.1
     public static boolean ourConflictsSolverEnabled = true;

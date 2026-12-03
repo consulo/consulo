@@ -16,15 +16,12 @@
 package consulo.util.collection;
 
 import com.uber.nullaway.annotations.Contract;
-import consulo.util.collection.impl.map.*;
 import consulo.util.lang.Pair;
 import consulo.util.lang.function.Predicates;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.Array;
-import java.util.LinkedHashMap;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -37,7 +34,8 @@ import java.util.function.Predicate;
 public class ContainerUtil {
     private static final int INSERTION_SORT_THRESHOLD = 10;
 
-    public static <T, V> Set<V> map2SetNotNull(Collection<? extends T> collection, Function<T, V> mapper) {
+    public static <T extends @Nullable Object, V>
+    Set<V> map2SetNotNull(Collection<? extends T> collection, Function<T, @Nullable V> mapper) {
         if (collection.isEmpty()) {
             return Collections.emptySet();
         }
@@ -51,11 +49,13 @@ public class ContainerUtil {
         return set.isEmpty() ? Collections.<V>emptySet() : set;
     }
 
-    public static <T, KEY, VALUE> Map<KEY, VALUE> map2Map(T[] collection, Function<T, Pair<KEY, VALUE>> mapper) {
+    public static <T extends @Nullable Object, KEY extends @Nullable Object, VALUE extends @Nullable Object>
+    Map<KEY, VALUE> map2Map(T[] collection, Function<T, Pair<KEY, VALUE>> mapper) {
         return map2Map(Arrays.asList(collection), mapper);
     }
 
-    public static <T, KEY, VALUE> Map<KEY, VALUE> map2Map(Collection<? extends T> collection, Function<T, Pair<KEY, VALUE>> mapper) {
+    public static <T extends @Nullable Object, KEY extends @Nullable Object, VALUE extends @Nullable Object>
+    Map<KEY, VALUE> map2Map(Collection<? extends T> collection, Function<T, Pair<KEY, VALUE>> mapper) {
         Map<KEY, VALUE> set = new HashMap<>(collection.size());
         for (T t : collection) {
             Pair<KEY, VALUE> pair = mapper.apply(t);
@@ -64,7 +64,8 @@ public class ContainerUtil {
         return set;
     }
 
-    public static <T> boolean intersects(Collection<? extends T> collection1, Collection<? extends T> collection2) {
+    public static <T extends @Nullable Object>
+    boolean intersects(Collection<? extends T> collection1, Collection<? extends T> collection2) {
         if (collection1.size() <= collection2.size()) {
             for (T t : collection1) {
                 if (collection2.contains(t)) {
@@ -82,21 +83,22 @@ public class ContainerUtil {
         return false;
     }
 
-    public static <T> List<T> subList(List<T> list, int from) {
+    public static <T extends @Nullable Object> List<T> subList(List<T> list, int from) {
         return list.subList(from, list.size());
     }
 
     /**
      * @return read-only set consisting of the elements from collection converted by mapper
      */
-    public static <T, V> Set<V> map2Set(T[] collection, Function<T, V> mapper) {
+    public static <T extends @Nullable Object, V extends @Nullable Object> Set<V> map2Set(T[] collection, Function<T, V> mapper) {
         return map2Set(Arrays.asList(collection), mapper);
     }
 
     /**
      * @return read-only set consisting of the elements from collection converted by mapper
      */
-    public static <T, V> Set<V> map2Set(Collection<? extends T> collection, Function<T, V> mapper) {
+    public static <T extends @Nullable Object, V extends @Nullable Object>
+    Set<V> map2Set(Collection<? extends T> collection, Function<T, V> mapper) {
         if (collection.isEmpty()) {
             return Collections.emptySet();
         }
@@ -107,11 +109,11 @@ public class ContainerUtil {
         return set;
     }
 
-    public static <T> boolean and(T[] iterable, Predicate<? super T> condition) {
+    public static <T extends @Nullable Object> boolean and(T[] iterable, Predicate<? super T> condition) {
         return and(Arrays.asList(iterable), condition);
     }
 
-    public static <T> boolean and(Iterable<? extends T> iterable, Predicate<? super T> condition) {
+    public static <T extends @Nullable Object> boolean and(Iterable<? extends T> iterable, Predicate<? super T> condition) {
         for (T t : iterable) {
             if (!condition.test(t)) {
                 return false;
@@ -120,21 +122,22 @@ public class ContainerUtil {
         return true;
     }
 
-    public static <K, V> Map<K, V> union(Map<? extends K, ? extends V> map, Map<? extends K, ? extends V> map2) {
+    public static <K extends @Nullable Object, V extends @Nullable Object>
+    Map<K, V> union(Map<? extends K, ? extends V> map, Map<? extends K, ? extends V> map2) {
         Map<K, V> result = new HashMap<>(map.size() + map2.size());
         result.putAll(map);
         result.putAll(map2);
         return result;
     }
 
-    public static <T> Set<T> union(Set<T> set, Set<T> set2) {
+    public static <T extends @Nullable Object> Set<T> union(Set<T> set, Set<T> set2) {
         Set<T> result = new HashSet<>(set.size() + set2.size());
         result.addAll(set);
         result.addAll(set2);
         return result;
     }
 
-    public static <T> List<T> collect(Iterator<T> iterator) {
+    public static <T extends @Nullable Object> List<T> collect(Iterator<T> iterator) {
         if (!iterator.hasNext()) {
             return Collections.emptyList();
         }
@@ -143,28 +146,31 @@ public class ContainerUtil {
         return list;
     }
 
-    public static @Nullable <T, U extends T> U findInstance(Iterable<? extends T> iterable, Class<? extends U> aClass) {
+    public static <T extends @Nullable Object, U extends T>
+    @Nullable U findInstance(Iterable<? extends T> iterable, Class<? extends U> aClass) {
         return findInstance(iterable.iterator(), aClass);
     }
 
-    public static <T, U extends T> @Nullable U findInstance(T[] array, Class<U> aClass) {
+    public static <T extends @Nullable Object, U extends T>
+    @Nullable U findInstance(T[] array, Class<U> aClass) {
         return findInstance(Arrays.asList(array), aClass);
     }
 
-    public static @Nullable <T, U extends T> U findInstance(Iterator<? extends T> iterator, Class<? extends U> aClass) {
+    public static <T extends @Nullable Object, U extends T>
+    @Nullable U findInstance(Iterator<? extends T> iterator, Class<? extends U> aClass) {
         //noinspection unchecked
         return (U) find(iterator, FilteringIterator.instanceOf(aClass));
     }
 
-    public static <T, L extends List<T>> @Nullable T getLastItem(@Nullable L list, @Nullable T def) {
+    public static <T extends @Nullable Object, L extends List<T>> @Nullable T getLastItem(@Nullable L list, @Nullable T def) {
         return isEmpty(list) ? def : list.get(list.size() - 1);
     }
 
-    public static <T, L extends List<T>> @Nullable T getLastItem(@Nullable L list) {
+    public static <T extends @Nullable Object, L extends List<T>> @Nullable T getLastItem(@Nullable L list) {
         return getLastItem(list, null);
     }
 
-    public static <E> void swapElements(List<E> list, int index1, int index2) {
+    public static <E extends @Nullable Object> void swapElements(List<E> list, int index1, int index2) {
         E e1 = list.get(index1);
         E e2 = list.get(index2);
         list.set(index1, e2);
@@ -175,11 +181,12 @@ public class ContainerUtil {
         return sorted(list, Comparator.naturalOrder());
     }
 
-    public static <T> List<T> sorted(Collection<? extends T> list, Comparator<? super T> comparator) {
+    public static <T extends @Nullable Object> List<T> sorted(Collection<? extends T> list, Comparator<? super T> comparator) {
         return sorted((Iterable<? extends T>) list, comparator);
     }
 
-    public static <T> List<T> sorted(Iterable<? extends T> list, Comparator<? super T> comparator) {
+    @SuppressWarnings("deprecation")
+    public static <T extends @Nullable Object> List<T> sorted(Iterable<? extends T> list, Comparator<? super T> comparator) {
         List<T> sorted = newArrayList(list);
         sort(sorted, comparator);
         return sorted;
@@ -218,11 +225,11 @@ public class ContainerUtil {
         }
     }
 
-    public static <T> List<T> createMaybeSingletonList(@Nullable T element) {
+    public static <T extends @Nullable Object> List<T> createMaybeSingletonList(@Nullable T element) {
         return element == null ? List.of() : Collections.singletonList(element);
     }
 
-    public static <E> List<E> reverse(List<E> elements) {
+    public static <E extends @Nullable Object> List<E> reverse(List<E> elements) {
         if (elements.isEmpty()) {
             return Collections.emptyList();
         }
@@ -240,19 +247,19 @@ public class ContainerUtil {
         };
     }
 
-    public static <T> boolean exists(T[] iterable, Predicate<? super T> condition) {
+    public static <T extends @Nullable Object> boolean exists(T[] iterable, Predicate<? super T> condition) {
         return or(Arrays.asList(iterable), condition);
     }
 
-    public static <T> boolean exists(Iterable<? extends T> iterable, Predicate<? super T> condition) {
+    public static <T extends @Nullable Object> boolean exists(Iterable<? extends T> iterable, Predicate<? super T> condition) {
         return or(iterable, condition);
     }
 
-    public static <T> boolean or(T[] iterable, Predicate<? super T> condition) {
+    public static <T extends @Nullable Object> boolean or(T[] iterable, Predicate<? super T> condition) {
         return or(Arrays.asList(iterable), condition);
     }
 
-    public static <T> boolean or(Iterable<? extends T> iterable, Predicate<? super T> condition) {
+    public static <T extends @Nullable Object> boolean or(Iterable<? extends T> iterable, Predicate<? super T> condition) {
         for (T t : iterable) {
             if (condition.test(t)) {
                 return true;
@@ -261,47 +268,48 @@ public class ContainerUtil {
         return false;
     }
 
-    public static <T, V> V[] map2Array(T[] collection, V[] to, Function<? super T, ? extends V> mapper) {
+    public static <T extends @Nullable Object, V extends @Nullable Object>
+    V[] map2Array(T[] collection, V[] to, Function<? super T, ? extends V> mapper) {
         return map(collection, mapper).toArray(to);
     }
 
-    public static <T> Object[] map2Array(T[] array, Function<T, Object> mapper) {
+    public static <T extends @Nullable Object> Object[] map2Array(T[] array, Function<T, Object> mapper) {
         return map2Array(array, Object.class, mapper);
     }
 
-    public static <T> Object[] map2Array(Collection<T> array, Function<T, Object> mapper) {
+    public static <T extends @Nullable Object> Object[] map2Array(Collection<T> array, Function<T, Object> mapper) {
         return map2Array(array, Object.class, mapper);
     }
 
-    public static <T, V> V[] map2Array(T[] array, Class<? super V> aClass, Function<T, V> mapper) {
+    public static <T extends @Nullable Object, V extends @Nullable Object>
+    V[] map2Array(T[] array, Class<? super V> aClass, Function<T, V> mapper) {
         return map2Array(Arrays.asList(array), aClass, mapper);
     }
 
-    public static <T, V> V[] map2Array(
-        Collection<? extends T> collection,
-        Class<? super V> aClass,
-        Function<T, V> mapper
-    ) {
+    public static <T extends @Nullable Object, V extends @Nullable Object>
+    V[] map2Array(Collection<? extends T> collection, Class<? super V> aClass, Function<T, V> mapper) {
         List<V> list = map2List(collection, mapper);
         @SuppressWarnings("unchecked") V[] array = (V[]) Array.newInstance(aClass, list.size());
         return list.toArray(array);
     }
 
-    public static <T, V> V[] map2Array(Collection<? extends T> collection, V[] to, Function<T, V> mapper) {
+    public static <T extends @Nullable Object, V extends @Nullable Object>
+    V[] map2Array(Collection<? extends T> collection, V[] to, Function<T, V> mapper) {
         return map2List(collection, mapper).toArray(to);
     }
 
     /**
      * @return read-only list consisting of the elements from array converted by mapper
      */
-    public static <T, V> List<V> map2List(T[] array, Function<T, V> mapper) {
+    public static <T extends @Nullable Object, V extends @Nullable Object> List<V> map2List(T[] array, Function<T, V> mapper) {
         return map2List(Arrays.asList(array), mapper);
     }
 
     /**
      * @return read-only list consisting of the elements from collection converted by mapper
      */
-    public static <T, V> List<V> map2List(Collection<? extends T> collection, Function<T, V> mapper) {
+    public static <T extends @Nullable Object, V extends @Nullable Object>
+    List<V> map2List(Collection<? extends T> collection, Function<T, V> mapper) {
         if (collection.isEmpty()) {
             return Collections.emptyList();
         }
@@ -312,7 +320,8 @@ public class ContainerUtil {
         return list;
     }
 
-    public static <T, V> Set<V> map2LinkedSet(Collection<? extends T> collection, Function<T, V> mapper) {
+    public static <T extends @Nullable Object, V extends @Nullable Object>
+    Set<V> map2LinkedSet(Collection<? extends T> collection, Function<T, V> mapper) {
         if (collection.isEmpty()) {
             return Collections.emptySet();
         }
@@ -356,7 +365,7 @@ public class ContainerUtil {
         }
     }
 
-    public static <T> void sort(List<T> list, Comparator<? super T> comparator) {
+    public static <T extends @Nullable Object> void sort(List<T> list, Comparator<? super T> comparator) {
         int size = list.size();
 
         if (size < 2) {
@@ -389,11 +398,12 @@ public class ContainerUtil {
         }
     }
 
-    public static <T> List<T> filter(Collection<? extends T> collection, Predicate<? super T> condition) {
+    public static <T extends @Nullable Object> List<T> filter(Collection<? extends T> collection, Predicate<? super T> condition) {
         return findAll(collection, condition);
     }
 
-    public static <K, V> Map<K, V> filter(Map<K, ? extends V> map, Predicate<? super K> keyFilter) {
+    public static <K extends @Nullable Object, V extends @Nullable Object>
+    Map<K, V> filter(Map<K, ? extends V> map, Predicate<? super K> keyFilter) {
         Map<K, V> result = new HashMap<>();
         for (Map.Entry<K, ? extends V> entry : map.entrySet()) {
             if (keyFilter.test(entry.getKey())) {
@@ -406,7 +416,8 @@ public class ContainerUtil {
     /**
      * @return read-only list consisting of the elements from the iterable converted by mapping
      */
-    public static <T, V> List<V> map(Iterable<? extends T> iterable, Function<T, V> mapping) {
+    public static <T extends @Nullable Object, V extends @Nullable Object>
+    List<V> map(Iterable<? extends T> iterable, Function<T, V> mapping) {
         List<V> result = new ArrayList<>();
         for (T t : iterable) {
             result.add(mapping.apply(t));
@@ -414,7 +425,7 @@ public class ContainerUtil {
         return result.isEmpty() ? List.of() : result;
     }
 
-    public static <T, V> V[] map(T[] arr, Function<T, V> mapping, V[] emptyArray) {
+    public static <T extends @Nullable Object, V extends @Nullable Object> V[] map(T[] arr, Function<T, V> mapping, V[] emptyArray) {
         if (arr.length == 0) {
             assert emptyArray.length == 0 : "You must pass an empty array";
             return emptyArray;
@@ -430,7 +441,8 @@ public class ContainerUtil {
     /**
      * @return read-only list consisting of the elements from the iterable converted by mapping
      */
-    public static <T, V> List<V> map(Collection<? extends T> iterable, Function<T, V> mapping) {
+    public static <T extends @Nullable Object, V extends @Nullable Object>
+    List<V> map(Collection<? extends T> iterable, Function<T, V> mapping) {
         if (iterable.isEmpty()) {
             return Collections.emptyList();
         }
@@ -444,7 +456,7 @@ public class ContainerUtil {
     /**
      * @return read-only list consisting of the elements from the array converted by mapping
      */
-    public static <T, V> List<V> map(T[] array, Function<T, V> mapping) {
+    public static <T extends @Nullable Object, V extends @Nullable Object> List<V> map(T[] array, Function<T, V> mapping) {
         List<V> result = new ArrayList<>(array.length);
         for (T t : array) {
             result.add(mapping.apply(t));
@@ -452,19 +464,20 @@ public class ContainerUtil {
         return result.isEmpty() ? List.of() : result;
     }
 
+    @Deprecated
     public static <T> Set<T> newConcurrentSet() {
-        return ConcurrentHashMap.newKeySet();
+        return Sets.newConcurrentHashSet();
     }
 
-    public static <T> List<T> skipNulls(Collection<? extends T> collection) {
+    public static <T> List<T> skipNulls(Collection<? extends @Nullable T> collection) {
         return findAll(collection, Objects::nonNull);
     }
 
-    public static <T> List<T> filter(T[] collection, Predicate<? super T> condition) {
+    public static <T extends @Nullable Object> List<T> filter(T[] collection, Predicate<? super T> condition) {
         return findAll(collection, condition);
     }
 
-    public static <T> List<T> findAll(T[] collection, Predicate<? super T> condition) {
+    public static <T extends @Nullable Object> List<T> findAll(T[] collection, Predicate<? super T> condition) {
         List<T> result = new SmartList<>();
         for (T t : collection) {
             if (condition.test(t)) {
@@ -474,11 +487,11 @@ public class ContainerUtil {
         return result;
     }
 
-    public static <T, V> List<V> findAll(T[] collection, Class<V> instanceOf) {
+    public static <T extends @Nullable Object, V> List<V> findAll(T[] collection, Class<V> instanceOf) {
         return findAll(Arrays.asList(collection), instanceOf);
     }
 
-    public static <T, V> List<V> findAll(Collection<? extends T> collection, Class<V> instanceOf) {
+    public static <T extends @Nullable Object, V> List<V> findAll(Collection<? extends T> collection, Class<V> instanceOf) {
         List<V> result = new SmartList<>();
         for (T t : collection) {
             if (instanceOf.isInstance(t)) {
@@ -489,7 +502,7 @@ public class ContainerUtil {
         return result;
     }
 
-    public static <T> List<T> findAll(Collection<? extends T> collection, Predicate<? super T> condition) {
+    public static <T extends @Nullable Object> List<T> findAll(Collection<? extends T> collection, Predicate<? super T> condition) {
         if (collection.isEmpty()) {
             return Collections.emptyList();
         }
@@ -502,30 +515,35 @@ public class ContainerUtil {
         return result;
     }
 
+    @Deprecated
     public static <K, V> ConcurrentMap<K, V> newConcurrentMap() {
-        return new ConcurrentHashMap<>();
+        return Maps.newConcurrentHashMap();
     }
 
+    @Deprecated
     public static <K, V> ConcurrentMap<K, V> newConcurrentMap(int initialCapacity) {
-        return new ConcurrentHashMap<>(initialCapacity);
+        return Maps.newConcurrentHashMap(initialCapacity);
     }
 
+    @Deprecated
     public static <K, V> ConcurrentMap<K, V> newConcurrentMap(int initialCapacity, float loadFactor, int concurrencyLevel) {
-        return new ConcurrentHashMap<>(initialCapacity, loadFactor, concurrencyLevel);
+        return Maps.newConcurrentHashMap(initialCapacity, loadFactor, concurrencyLevel);
     }
 
+    @Deprecated
     public static <K, V> ConcurrentMap<K, V> createConcurrentWeakValueMap() {
-        return new ConcurrentWeakValueHashMap<>();
+        return Maps.newConcurrentWeakValueHashMap();
     }
 
+    @Deprecated
     public static <K, V> ConcurrentMap<K, V> createConcurrentSoftValueMap() {
-        return new ConcurrentSoftValueHashMap<>();
+        return Maps.newConcurrentSoftValueHashMap();
     }
 
     /**
      * Adds all not-null elements from the {@code elements}, ignoring nulls
      */
-    public static <T> void addAllNotNull(Collection<T> collection, Iterable<? extends T> elements) {
+    public static <T> void addAllNotNull(Collection<T> collection, Iterable<? extends @Nullable T> elements) {
         addAllNotNull(collection, elements.iterator());
     }
 
@@ -533,7 +551,7 @@ public class ContainerUtil {
      * Adds all not-null elements from the {@code elements}, ignoring nulls
      */
     @SafeVarargs
-    public static <T, A extends T, C extends Collection<T>> C addAllNotNull(C collection, A... elements) {
+    public static <T, A extends T, C extends Collection<T>> C addAllNotNull(C collection, @Nullable A... elements) {
         for (T element : elements) {
             if (element != null) {
                 collection.add(element);
@@ -545,7 +563,7 @@ public class ContainerUtil {
     /**
      * Adds all not-null elements from the {@code elements}, ignoring nulls
      */
-    public static <T> void addAllNotNull(Collection<T> collection, Iterator<? extends T> elements) {
+    public static <T> void addAllNotNull(Collection<T> collection, Iterator<? extends @Nullable T> elements) {
         while (elements.hasNext()) {
             T o = elements.next();
             if (o != null) {
@@ -559,18 +577,22 @@ public class ContainerUtil {
      * Null keys are NOT allowed
      * Null values are allowed
      */
-    public static <K, V> Map<K, V> createSoftMap() {
+    @Deprecated
+    public static <K, V extends @Nullable Object> Map<K, V> createSoftMap() {
         return Maps.newSoftHashMap();
     }
 
-    public static <K, V> Map<K, V> createSoftMap(HashingStrategy<? super K> strategy) {
+    @Deprecated
+    public static <K, V extends @Nullable Object> Map<K, V> createSoftMap(HashingStrategy<? super K> strategy) {
         return Maps.newSoftHashMap(strategy);
     }
 
+    @Deprecated
     public static <K, V> ConcurrentMap<K, V> createConcurrentSoftKeySoftValueMap() {
-        return createConcurrentSoftKeySoftValueMap(100, 0.75f, Runtime.getRuntime().availableProcessors(), HashingStrategy.canonical());
+        return Maps.newConcurrentSoftKeySoftValueHashMap();
     }
 
+    @Deprecated
     public static <K, V> ConcurrentMap<K, V> createConcurrentSoftKeySoftValueMap(
         int initialCapacity,
         float loadFactor,
@@ -581,12 +603,12 @@ public class ContainerUtil {
     }
 
     @Deprecated
-    public static <T> HashingStrategy<T> canonicalStrategy() {
+    public static <T extends @Nullable Object> HashingStrategy<T> canonicalStrategy() {
         return HashingStrategy.canonical();
     }
 
     @Deprecated
-    public static <T> HashingStrategy<T> identityStrategy() {
+    public static <T extends @Nullable Object> HashingStrategy<T> identityStrategy() {
         return HashingStrategy.identity();
     }
 
@@ -605,8 +627,9 @@ public class ContainerUtil {
      * Null keys are NOT allowed
      * Null values are allowed
      */
+    @Deprecated
     public static <K, V> Map<K, V> createSoftValueMap() {
-        return new SoftValueHashMap<>(HashingStrategy.canonical());
+        return Maps.newSoftValueHashMap();
     }
 
     /**
@@ -629,22 +652,23 @@ public class ContainerUtil {
         return Maps.newWeakHashMap(initialCapacity, loadFactor, strategy);
     }
 
+    @Deprecated
     public static <K, V> Map<K, V> createWeakKeyWeakValueMap() {
-        return new WeakKeyWeakValueHashMap<>(true);
+        return Maps.newWeakKeyWeakValueHashMap();
     }
 
-    public static <T> void addAll(Collection<T> collection, Iterable<? extends T> appendix) {
+    public static <T extends @Nullable Object> void addAll(Collection<T> collection, Iterable<? extends T> appendix) {
         addAll(collection, appendix.iterator());
     }
 
-    public static <T> void addAll(Collection<T> collection, Iterator<? extends T> iterator) {
+    public static <T extends @Nullable Object> void addAll(Collection<T> collection, Iterator<? extends T> iterator) {
         while (iterator.hasNext()) {
             T o = iterator.next();
             collection.add(o);
         }
     }
 
-    public static <T> void addAll(Collection<T> collection, Enumeration<? extends T> enumeration) {
+    public static <T extends @Nullable Object> void addAll(Collection<T> collection, Enumeration<? extends T> enumeration) {
         while (enumeration.hasMoreElements()) {
             T element = enumeration.nextElement();
             collection.add(element);
@@ -652,7 +676,7 @@ public class ContainerUtil {
     }
 
     @SafeVarargs
-    public static <T, A extends T, C extends Collection<T>> C addAll(C collection, A... elements) {
+    public static <T extends @Nullable Object, A extends T, C extends Collection<T>> C addAll(C collection, A... elements) {
         //noinspection ManualArrayToCollectionCopy
         for (T element : elements) {
             collection.add(element);
@@ -660,11 +684,11 @@ public class ContainerUtil {
         return collection;
     }
 
-    public static <T, V extends T> @Nullable V find(Iterable<V> iterable, Predicate<T> condition) {
+    public static <T extends @Nullable Object> @Nullable T find(Iterable<T> iterable, Predicate<? super T> condition) {
         return find(iterable.iterator(), condition);
     }
 
-    public static <T> @Nullable T find(T[] array, Predicate<? super T> condition) {
+    public static <T extends @Nullable Object> @Nullable T find(T[] array, Predicate<? super T> condition) {
         for (T element : array) {
             if (condition.test(element)) {
                 return element;
@@ -681,21 +705,24 @@ public class ContainerUtil {
         return find(iterator, object -> equalTo == object || equalTo.equals(object));
     }
 
+    @Deprecated
     public static <K, V> Map<K, V> createWeakKeySoftValueMap() {
-        return new WeakKeySoftValueHashMap<>();
+        return Maps.newWeakKeySoftValueHashMap();
     }
 
+    @Deprecated
     public static <K, V> ConcurrentMap<K, V> createConcurrentWeakKeyWeakValueMap() {
-        return createConcurrentWeakKeyWeakValueMap(HashingStrategy.canonical());
+        return Maps.newConcurrentWeakKeyWeakValueHashMap();
     }
 
+    @Deprecated
     public static <K, V> ConcurrentMap<K, V> createConcurrentWeakKeyWeakValueMap(HashingStrategy<K> strategy) {
         return Maps.newConcurrentWeakKeyWeakValueHashMap(strategy);
     }
 
-    public static @Nullable <T, V extends T> V find(Iterator<V> iterator, Predicate<T> condition) {
+    public static <T extends @Nullable Object> @Nullable T find(Iterator<T> iterator, Predicate<? super T> condition) {
         while (iterator.hasNext()) {
-            V value = iterator.next();
+            T value = iterator.next();
             if (condition.test(value)) {
                 return value;
             }
@@ -704,23 +731,23 @@ public class ContainerUtil {
     }
 
     @Deprecated
-    public static <T> ArrayList<T> newArrayList() {
+    public static <T extends @Nullable Object> ArrayList<T> newArrayList() {
         return new ArrayList<>();
     }
 
     @SafeVarargs
-    public static <T> ArrayList<T> newArrayList(T... elements) {
+    public static <T extends @Nullable Object> ArrayList<T> newArrayList(T... elements) {
         ArrayList<T> list = new ArrayList<>(elements.length);
         Collections.addAll(list, elements);
         return list;
     }
 
     public static <K> Set<K> newIdentityTroveSet() {
-        return Sets.newHashSet(HashingStrategy.identity());
+        return Sets.newIdentityHashSet();
     }
 
     public static <K> Set<K> newIdentityTroveSet(int initialCapacity) {
-        return Sets.newHashSet(initialCapacity, HashingStrategy.<K>identity());
+        return Sets.newIdentityHashSet(initialCapacity);
     }
 
     @Deprecated
@@ -728,11 +755,11 @@ public class ContainerUtil {
         return Sets.newHashSet(collection, HashingStrategy.<K>identity());
     }
 
-    public static <T> void weightSort(List<T> list, Function<T, Integer> weighterFunc) {
-        Collections.sort(list, (o1, o2) -> weighterFunc.apply(o2) - weighterFunc.apply(o1));
+    public static <T extends @Nullable Object> void weightSort(List<T> list, Function<T, Integer> weigherFunc) {
+        Collections.sort(list, (o1, o2) -> weigherFunc.apply(o2) - weigherFunc.apply(o1));
     }
 
-    private static <T, C extends Collection<T>> C copy(C collection, Iterable<? extends T> elements) {
+    private static <T extends @Nullable Object, C extends Collection<T>> C copy(C collection, Iterable<? extends T> elements) {
         for (T element : elements) {
             collection.add(element);
         }
@@ -740,7 +767,7 @@ public class ContainerUtil {
     }
 
     @Deprecated
-    public static <T> ArrayList<T> newArrayList(Iterable<? extends T> elements) {
+    public static <T extends @Nullable Object> ArrayList<T> newArrayList(Iterable<? extends T> elements) {
         if (elements instanceof Collection) {
             @SuppressWarnings("unchecked") Collection<? extends T> collection = (Collection<? extends T>) elements;
             return new ArrayList<>(collection);
@@ -783,6 +810,7 @@ public class ContainerUtil {
         return Maps.newConcurrentSoftHashMap(initialCapacity, loadFactor, concurrencyLevel, hashingStrategy);
     }
 
+    @Deprecated
     public static <K, V> ConcurrentMap<K, V> createConcurrentWeakMap(
         int initialCapacity,
         float loadFactor,
@@ -804,7 +832,7 @@ public class ContainerUtil {
     }
 
     @Contract("null -> true")
-    public static <T> boolean isEmpty(@Nullable Collection<T> collection) {
+    public static <T extends @Nullable Object> boolean isEmpty(@Nullable Collection<T> collection) {
         return collection == null || collection.isEmpty();
     }
 
@@ -813,7 +841,7 @@ public class ContainerUtil {
         return map == null || map.isEmpty();
     }
 
-    public static <T> List<T> newArrayList(T[] elements, int start, int end) {
+    public static <T extends @Nullable Object> List<T> newArrayList(T[] elements, int start, int end) {
         if (start < 0 || start > end || end > elements.length) {
             throw new IllegalArgumentException("start:" + start + " end:" + end + " length:" + elements.length);
         }
@@ -839,10 +867,9 @@ public class ContainerUtil {
     /**
      * @return iterator with elements from the original {@param iterator} which are valid according to {@param filter} predicate.
      */
-    public static <T> Iterator<T> filterIterator(Iterator<? extends T> iterator, Predicate<? super T> filter) {
+    public static <T extends @Nullable Object> Iterator<T> filterIterator(Iterator<? extends T> iterator, Predicate<? super T> filter) {
         return new Iterator<>() {
             @Nullable T next = null;
-
             boolean hasNext;
 
             {
@@ -887,15 +914,13 @@ public class ContainerUtil {
     }
 
     @Deprecated
-    public static <U> Iterator<U> mapIterator(PrimitiveIterator.OfInt iterator, IntFunction<? extends U> mapper) {
+    public static <U extends @Nullable Object> Iterator<U> mapIterator(PrimitiveIterator.OfInt iterator, IntFunction<? extends U> mapper) {
         return Iterators.mapIterator(iterator, mapper);
     }
 
     @Deprecated
-    public static <T, U> Iterator<U> mapIterator(
-        Iterator<? extends T> iterator,
-        Function<? super T, ? extends U> mapper
-    ) {
+    public static <T extends @Nullable Object, U extends @Nullable Object>
+    Iterator<U> mapIterator(Iterator<? extends T> iterator, Function<? super T, ? extends U> mapper) {
         return Iterators.mapIterator(iterator, mapper);
     }
 
@@ -919,7 +944,7 @@ public class ContainerUtil {
      * @return read-only list consisting of the lists added together
      */
     @SafeVarargs
-    public static <T> List<T> concat(List<? extends T>... lists) {
+    public static <T extends @Nullable Object> List<T> concat(List<? extends T>... lists) {
         int size = 0;
         for (List<? extends T> each : lists) {
             size += each.size();
@@ -956,7 +981,7 @@ public class ContainerUtil {
     /**
      * @return read-only list consisting of the two lists added together
      */
-    public static <T> List<T> concat(List<? extends T> list1, List<? extends T> list2) {
+    public static <T extends @Nullable Object> List<T> concat(List<? extends T> list1, List<? extends T> list2) {
         if (list1.isEmpty() && list2.isEmpty()) {
             return Collections.emptyList();
         }
@@ -990,22 +1015,23 @@ public class ContainerUtil {
     }
 
     @SafeVarargs
-    public static <T> Iterator<T> concatIterators(Iterator<T>... iterators) {
+    public static <T extends @Nullable Object> Iterator<T> concatIterators(Iterator<T>... iterators) {
         return new SequenceIterator<>(iterators);
     }
 
-    public static <T> Iterator<T> concatIterators(Collection<Iterator<T>> iterators) {
+    public static <T extends @Nullable Object> Iterator<T> concatIterators(Collection<Iterator<T>> iterators) {
         return new SequenceIterator<>(iterators);
     }
 
-    public static <T, V> List<T> concat(V[] array, Function<V, Collection<? extends T>> fun) {
+    public static <T extends @Nullable Object, V extends @Nullable Object>
+    List<T> concat(V[] array, Function<V, Collection<? extends T>> fun) {
         return concat(Arrays.asList(array), fun);
     }
 
     /**
      * @return read-only list consisting of the elements from the collections stored in list added together
      */
-    public static <T> List<T> concat(Iterable<? extends Collection<T>> list) {
+    public static <T extends @Nullable Object> List<T> concat(Iterable<? extends Collection<T>> list) {
         List<T> result = new ArrayList<>();
         for (Collection<T> ts : list) {
             result.addAll(ts);
@@ -1020,14 +1046,14 @@ public class ContainerUtil {
      */
     @Deprecated
     @SafeVarargs
-    public static <T> List<T> concat(boolean appendTail, List<? extends T> list, T... values) {
+    public static <T extends @Nullable Object> List<T> concat(boolean appendTail, List<? extends T> list, T... values) {
         return appendTail ? concat(list, list(values)) : concat(list(values), list);
     }
 
     /**
      * @return read-only list consisting of the lists added together
      */
-    public static <T> List<T> concat(List<List<? extends T>> lists) {
+    public static <T extends @Nullable Object> List<T> concat(List<List<? extends T>> lists) {
         @SuppressWarnings("unchecked") List<? extends T>[] array = lists.toArray(new List[lists.size()]);
         return concat(array);
     }
@@ -1035,7 +1061,8 @@ public class ContainerUtil {
     /**
      * @return read-only list consisting of the lists (made by listGenerator) added together
      */
-    public static <T, V> List<T> concat(Iterable<? extends V> list, Function<V, Collection<? extends T>> listGenerator) {
+    public static <T extends @Nullable Object, V extends @Nullable Object>
+    List<T> concat(Iterable<? extends V> list, Function<V, Collection<? extends T>> listGenerator) {
         List<T> result = new ArrayList<>();
         for (V v : list) {
             result.addAll(listGenerator.apply(v));
@@ -1044,11 +1071,11 @@ public class ContainerUtil {
     }
 
     @SafeVarargs
-    public static <T> List<T> list(T... items) {
+    public static <T extends @Nullable Object> List<T> list(T... items) {
         return Arrays.asList(items);
     }
 
-    public static <T> T[] toArray(@Nullable Collection<T> c, IntFunction<? extends T[]> factory) {
+    public static <T extends @Nullable Object> T[] toArray(@Nullable Collection<T> c, IntFunction<? extends T[]> factory) {
         return c != null ? c.toArray(factory.apply(c.size())) : factory.apply(0);
     }
 
@@ -1057,24 +1084,25 @@ public class ContainerUtil {
     }
 
     public static <T> @Nullable T getFirstItem(@Nullable List<T> items) {
-        return items == null || items.isEmpty() ? null : items.get(0);
+        return isEmpty(items) ? null : items.get(0);
     }
 
-    public static @Nullable <T> T getFirstItem(@Nullable Collection<T> items, @Nullable T defaultResult) {
-        return items == null || items.isEmpty() ? defaultResult : items.iterator().next();
+    public static <T> @Nullable T getFirstItem(@Nullable Collection<T> items, @Nullable T defaultResult) {
+        return isEmpty(items) ? defaultResult : items.iterator().next();
     }
 
     /**
      * @return read-only list consisting of the elements from the array converted by mapping with nulls filtered out
      */
-    public static <T, V> List<V> mapNotNull(T[] array, Function<T, @Nullable V> mapping) {
+    public static <T extends @Nullable Object, V> List<V> mapNotNull(T[] array, Function<T, @Nullable V> mapping) {
         return mapNotNull(Arrays.asList(array), mapping);
     }
 
     /**
      * @return read-only list consisting of the elements from the array converted by mapping with nulls filtered out
      */
-    public static <T, V> List<V> mapNotNull(Collection<? extends T> iterable, Function<T, @Nullable V> mapping) {
+    public static <T extends @Nullable Object, V>
+    List<V> mapNotNull(Collection<? extends T> iterable, Function<T, @Nullable V> mapping) {
         if (iterable.isEmpty()) {
             return Collections.emptyList();
         }
@@ -1092,7 +1120,7 @@ public class ContainerUtil {
     /**
      * @return read-only list consisting of the elements from the array converted by mapping with nulls filtered out
      */
-    public static <T, V> V[] mapNotNull(T[] array, Function<T, @Nullable V> mapping, V[] emptyArray) {
+    public static <T extends @Nullable Object, V> V[] mapNotNull(T[] array, Function<T, @Nullable V> mapping, V[] emptyArray) {
         List<V> result = new ArrayList<>(array.length);
         for (T t : array) {
             V v = mapping.apply(t);
@@ -1107,7 +1135,7 @@ public class ContainerUtil {
         return result.toArray(emptyArray);
     }
 
-    public static <T> boolean process(Iterable<? extends T> iterable, Predicate<T> processor) {
+    public static <T extends @Nullable Object> boolean process(Iterable<? extends T> iterable, Predicate<T> processor) {
         for (T t : iterable) {
             if (!processor.test(t)) {
                 return false;
@@ -1116,7 +1144,7 @@ public class ContainerUtil {
         return true;
     }
 
-    public static <T> boolean process(List<? extends T> list, Predicate<T> processor) {
+    public static <T extends @Nullable Object> boolean process(List<? extends T> list, Predicate<T> processor) {
         //noinspection ForLoopReplaceableByForEach
         for (int i = 0, size = list.size(); i < size; i++) {
             T t = list.get(i);
@@ -1127,7 +1155,7 @@ public class ContainerUtil {
         return true;
     }
 
-    public static <T> boolean process(T[] iterable, Predicate<? super T> processor) {
+    public static <T extends @Nullable Object> boolean process(T[] iterable, Predicate<? super T> processor) {
         for (T t : iterable) {
             if (!processor.test(t)) {
                 return false;
@@ -1136,7 +1164,7 @@ public class ContainerUtil {
         return true;
     }
 
-    public static <T> boolean process(Iterator<T> iterator, Predicate<? super T> processor) {
+    public static <T extends @Nullable Object> boolean process(Iterator<T> iterator, Predicate<? super T> processor) {
         while (iterator.hasNext()) {
             if (!processor.test(iterator.next())) {
                 return false;
@@ -1146,19 +1174,19 @@ public class ContainerUtil {
     }
 
     public static <K, V> Map<K, V> newMapFromValues(Iterator<V> values, Function<V, K> keyConverter) {
-        Map<K, V> map = new HashMap<>();
-        fillMapWithValues(map, values, keyConverter);
-        return map;
+        return fillMapWithValues(new HashMap<>(), values, keyConverter);
     }
 
-    public static <K, V> void fillMapWithValues(Map<K, V> map, Iterator<V> values, Function<V, K> keyConverter) {
+    public static <K, V> Map<K, V> fillMapWithValues(Map<K, V> map, Iterator<V> values, Function<V, K> keyConverter) {
         while (values.hasNext()) {
             V value = values.next();
             map.put(keyConverter.apply(value), value);
         }
+        return map;
     }
 
-    public static <K, V> Map<K, Set<V>> classify(Iterator<V> iterator, Function<V, K> keyConverter) {
+    public static <K extends @Nullable Object, V extends @Nullable Object>
+    Map<K, Set<V>> classify(Iterator<V> iterator, Function<V, K> keyConverter) {
         Map<K, Set<V>> hashMap = new LinkedHashMap<>();
         while (iterator.hasNext()) {
             V value = iterator.next();
@@ -1176,7 +1204,7 @@ public class ContainerUtil {
         return indexOf(list, t -> t.equals(object));
     }
 
-    public static <T> int indexOf(List<? extends T> list, Predicate<? super T> condition) {
+    public static <T extends @Nullable Object> int indexOf(List<? extends T> list, Predicate<? super T> condition) {
         for (int i = 0, listSize = list.size(); i < listSize; i++) {
             T t = list.get(i);
             if (condition.test(t)) {
@@ -1186,7 +1214,7 @@ public class ContainerUtil {
         return -1;
     }
 
-    public static <T> int lastIndexOf(List<T> list, Predicate<? super T> condition) {
+    public static <T extends @Nullable Object> int lastIndexOf(List<T> list, Predicate<? super T> condition) {
         for (int i = list.size() - 1; i >= 0; i--) {
             T t = list.get(i);
             if (condition.test(t)) {
@@ -1199,7 +1227,7 @@ public class ContainerUtil {
     /**
      * @return read-only list consisting of the elements from all of the collections
      */
-    public static <E> List<E> flatten(Iterable<? extends Collection<? extends E>> collections) {
+    public static <E extends @Nullable Object> List<E> flatten(Iterable<? extends Collection<? extends E>> collections) {
         int totalSize = 0;
         for (Collection<? extends E> list : collections) {
             totalSize += list.size();
@@ -1212,7 +1240,8 @@ public class ContainerUtil {
         return result.isEmpty() ? List.of() : result;
     }
 
-    public static <K, V> MultiMap<K, V> groupBy(Iterable<V> collection, Function<V, K> grouper) {
+    public static <K extends @Nullable Object, V extends @Nullable Object>
+    MultiMap<K, V> groupBy(Iterable<V> collection, Function<V, K> grouper) {
         MultiMap<K, V> result = MultiMap.createLinked();
         for (V data : collection) {
             K key = grouper.apply(data);
@@ -1229,7 +1258,7 @@ public class ContainerUtil {
     }
 
     // returns true if the collection was modified
-    public static <T> boolean retainAll(Collection<T> collection, Predicate<? super T> condition) {
+    public static <T extends @Nullable Object> boolean retainAll(Collection<T> collection, Predicate<? super T> condition) {
         boolean modified = false;
 
         for (Iterator<T> iterator = collection.iterator(); iterator.hasNext(); ) {
@@ -1243,7 +1272,7 @@ public class ContainerUtil {
         return modified;
     }
 
-    private static class KeyOrderedMultiMap<K, V> extends MultiMap<K, V> {
+    private static class KeyOrderedMultiMap<K, V extends @Nullable Object> extends MultiMap<K, V> {
         public KeyOrderedMultiMap() {
             super(new TreeMap<>());
         }
@@ -1269,7 +1298,7 @@ public class ContainerUtil {
         return res;
     }
 
-    public static <T> T[] copyAndClear(Collection<T> collection, ArrayFactory<T> factory, boolean clear) {
+    public static <T extends @Nullable Object> T[] copyAndClear(Collection<T> collection, ArrayFactory<T> factory, boolean clear) {
         int size = collection.size();
         T[] a = factory.create(size);
         if (size > 0) {
@@ -1288,18 +1317,19 @@ public class ContainerUtil {
      * @param <T>   type of collection element
      * @return the only collection element or null
      */
-    public static @Nullable <T> T getOnlyItem(@Nullable Collection<? extends T> items) {
+    public static <T> @Nullable T getOnlyItem(@Nullable Collection<? extends T> items) {
         return getOnlyItem(items, null);
     }
 
-    public static @Nullable <T> T getOnlyItem(@Nullable Collection<? extends T> items, @Nullable T defaultResult) {
+    public static <T> @Nullable T getOnlyItem(@Nullable Collection<? extends T> items, @Nullable T defaultResult) {
         return items == null || items.size() != 1 ? defaultResult : items.iterator().next();
     }
 
     /**
      * @return read-only collection consisting of elements from both collections
      */
-    public static <T> Collection<T> intersection(Collection<? extends T> collection1, Collection<? extends T> collection2) {
+    public static <T extends @Nullable Object>
+    Collection<T> intersection(Collection<? extends T> collection1, Collection<? extends T> collection2) {
         List<T> result = new ArrayList<>();
         for (T t : collection1) {
             if (collection2.contains(t)) {
@@ -1309,7 +1339,7 @@ public class ContainerUtil {
         return result.isEmpty() ? List.of() : result;
     }
 
-    public static <T> boolean all(T[] collection, Predicate<? super T> condition) {
+    public static <T extends @Nullable Object> boolean all(T[] collection, Predicate<? super T> condition) {
         for (T t : collection) {
             if (!condition.test(t)) {
                 return false;
@@ -1318,7 +1348,7 @@ public class ContainerUtil {
         return true;
     }
 
-    public static <T> boolean all(Collection<? extends T> collection, Predicate<? super T> condition) {
+    public static <T extends @Nullable Object> boolean all(Collection<? extends T> collection, Predicate<? super T> condition) {
         for (T t : collection) {
             if (!condition.test(t)) {
                 return false;
@@ -1327,7 +1357,7 @@ public class ContainerUtil {
         return true;
     }
 
-    public static <V> boolean any(Iterable<V> items, Predicate<? super V> predicate) {
+    public static <V extends @Nullable Object> boolean any(Iterable<V> items, Predicate<? super V> predicate) {
         for (V item : items) {
             if (predicate.test(item)) {
                 return true;
@@ -1336,7 +1366,8 @@ public class ContainerUtil {
         return false;
     }
 
-    public static <K, V> boolean any(Map<K, V> map, Predicate<Map.Entry<K, V>> predicate) {
+    public static <K extends @Nullable Object, V extends @Nullable Object>
+    boolean any(Map<K, V> map, Predicate<Map.Entry<K, V>> predicate) {
         if (map.isEmpty()) {
             return false;
         }
@@ -1355,21 +1386,21 @@ public class ContainerUtil {
      * @return read-only list consisting of values and the elements from specified list
      */
     @SafeVarargs
-    public static <T> List<T> prepend(List<? extends T> list, T... values) {
+    public static <T extends @Nullable Object> List<T> prepend(List<? extends T> list, T... values) {
         return concat(list(values), list);
     }
 
-    public static <T> List<T> filterIsInstance(Collection<?> collection, Class<? extends T> aClass) {
+    public static <T extends @Nullable Object> List<T> filterIsInstance(Collection<?> collection, Class<? extends T> aClass) {
         //noinspection unchecked
         return filter((Collection<T>) collection, Predicates.instanceOf(aClass));
     }
 
-    public static <T> List<T> filterIsInstance(Object[] collection, Class<? extends T> aClass) {
+    public static <T extends @Nullable Object> List<T> filterIsInstance(Object[] collection, Class<? extends T> aClass) {
         //noinspection unchecked
         return (List<T>) filter(collection, Predicates.instanceOf(aClass));
     }
 
-    public static <T> void removeDuplicates(Collection<T> collection) {
+    public static <T extends @Nullable Object> void removeDuplicates(Collection<T> collection) {
         Set<T> collected = new HashSet<>();
         for (Iterator<T> iterator = collection.iterator(); iterator.hasNext(); ) {
             T t = iterator.next();
@@ -1382,7 +1413,8 @@ public class ContainerUtil {
         }
     }
 
-    public static <T, E> Iterable<Pair<T, E>> zip(Iterable<T> iterable1, Iterable<E> iterable2) {
+    public static <T extends @Nullable Object, E extends @Nullable Object>
+    Iterable<Pair<T, E>> zip(Iterable<T> iterable1, Iterable<E> iterable2) {
         return () -> new Iterator<>() {
             private final Iterator<T> i1 = iterable1.iterator();
             private final Iterator<E> i2 = iterable2.iterator();
@@ -1408,7 +1440,7 @@ public class ContainerUtil {
     /**
      * @return read-only list consisting of the elements from the iterable converted by mapping with nulls filtered out
      */
-    public static <T, V> List<V> mapNotNull(Iterable<? extends T> iterable, Function<T, V> mapping) {
+    public static <T extends @Nullable Object, V> List<V> mapNotNull(Iterable<? extends T> iterable, Function<T, @Nullable V> mapping) {
         List<V> result = new ArrayList<>();
         for (T t : iterable) {
             V o = mapping.apply(t);
@@ -1419,7 +1451,7 @@ public class ContainerUtil {
         return result.isEmpty() ? List.of() : result;
     }
 
-    public static <T> int count(Iterable<T> iterable, Predicate<? super T> condition) {
+    public static <T extends @Nullable Object> int count(Iterable<T> iterable, Predicate<? super T> condition) {
         int count = 0;
         for (T t : iterable) {
             if (condition.test(t)) {
@@ -1429,7 +1461,7 @@ public class ContainerUtil {
         return count;
     }
 
-    public static <T> List<T> dropWhile(Iterable<T> target, Predicate<T> predicate) {
+    public static <T extends @Nullable Object> List<T> dropWhile(Iterable<T> target, Predicate<T> predicate) {
         boolean yielding = false;
         List<T> list = new ArrayList<>();
         for (T item : target) {
@@ -1445,7 +1477,7 @@ public class ContainerUtil {
     }
 
     public static <T> Collection<T> toCollection(Iterable<T> iterable) {
-        return iterable instanceof Collection ? (Collection<T>) iterable : newArrayList(iterable);
+        return iterable instanceof Collection ? (Collection<T>) iterable : copy(new ArrayList<>(), iterable);
     }
 
     @SafeVarargs
@@ -1457,7 +1489,7 @@ public class ContainerUtil {
         return modified;
     }
 
-    public static <T> void processSortedListsInOrder(
+    public static <T extends @Nullable Object> void processSortedListsInOrder(
         List<? extends T> list1,
         List<? extends T> list2,
         Comparator<? super T> comparator,
@@ -1505,7 +1537,7 @@ public class ContainerUtil {
     /**
      * @return read-only collection consisting of elements from the 'from' collection which are absent from the 'what' collection
      */
-    public static <T> Collection<T> subtract(Collection<T> from, Collection<T> what) {
+    public static <T extends @Nullable Object> Collection<T> subtract(Collection<T> from, Collection<T> what) {
         Set<T> set = new HashSet<>(from);
         set.removeAll(what);
         return set.isEmpty() ? List.of() : set;

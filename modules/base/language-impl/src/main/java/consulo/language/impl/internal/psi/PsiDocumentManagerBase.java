@@ -2,6 +2,7 @@
 package consulo.language.impl.internal.psi;
 
 import consulo.annotation.access.RequiredReadAction;
+import consulo.annotation.access.RequiredWriteAction;
 import consulo.application.AppUIExecutor;
 import consulo.application.Application;
 import consulo.application.ReadAction;
@@ -51,10 +52,7 @@ import consulo.project.Project;
 import consulo.ui.ModalityState;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.util.collection.ContainerUtil;
-import consulo.util.collection.Lists;
-import consulo.util.collection.Maps;
-import consulo.util.collection.SmartList;
+import consulo.util.collection.*;
 import consulo.util.dataholder.Key;
 import consulo.util.lang.EmptyRunnable;
 import consulo.util.lang.ObjectUtil;
@@ -78,8 +76,8 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
     protected final Project myProject;
     private final PsiManager myPsiManager;
     protected final DocumentCommitProcessor myDocumentCommitProcessor;
-    protected final Set<Document> myUncommittedDocuments = ContainerUtil.newConcurrentSet();
-    private final Map<Document, UncommittedInfo> myUncommittedInfos = ContainerUtil.newConcurrentMap();
+    protected final Set<Document> myUncommittedDocuments = Sets.newConcurrentHashSet();
+    private final Map<Document, UncommittedInfo> myUncommittedInfos = Maps.newConcurrentHashMap();
     protected boolean myStopTrackingDocuments;
     private boolean myPerformBackgroundCommit = true;
 
@@ -135,7 +133,7 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
         return psiFile;
     }
 
-    
+    @RequiredReadAction
     private static PsiFile ensureValidFile(PsiFile psiFile, String debugInfo) {
         if (!psiFile.isValid()) {
             throw new PsiInvalidElementAccessException(psiFile, debugInfo);
@@ -184,7 +182,6 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
         return getFileManager().findFile(virtualFile);
     }
 
-    
     private FileManager getFileManager() {
         return ((PsiManagerEx) myPsiManager).getFileManager();
     }
@@ -236,6 +233,7 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
     }
 
     @Override
+    @RequiredUIAccess
     public void commitAllDocuments() {
         UIAccess.assertIsUIThread();
 
@@ -244,6 +242,7 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
         }
 
         Application app = Application.get();
+        @RequiredUIAccess
         Runnable commitBody = () -> {
             Document[] documents = getUncommittedDocuments();
             for (Document document : documents) {
@@ -274,6 +273,7 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
     }
 
     @Override
+    @RequiredUIAccess
     public boolean commitAllDocumentsUnderProgress() {
         Application application = Application.get();
         //backward compatibility with unit tests
@@ -424,6 +424,7 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
         final boolean[] ok = {true};
         Runnable runnable = new DocumentRunnable(document, myProject) {
             @Override
+            @RequiredUIAccess
             public void run() {
                 ok[0] = finishCommitInWriteAction(document, finishProcessors, reparseInjectedProcessors, synchronously, false);
             }
@@ -529,6 +530,7 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
         return true;
     }
 
+    @RequiredWriteAction
     public void forceReload(VirtualFile virtualFile, @Nullable FileViewProvider viewProvider) {
         if (viewProvider != null) {
             ((AbstractFileViewProvider) viewProvider).markInvalidated();
@@ -538,6 +540,7 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
         }
     }
 
+    @RequiredReadAction
     private void checkAllElementsValid(Document document, final Object reason) {
         final PsiFile psiFile = getCachedPsiFile(document);
         if (psiFile != null) {
@@ -626,6 +629,7 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
     }
 
     @Override
+    @RequiredUIAccess
     public void commitAndRunReadAction(Runnable runnable) {
         Application application = Application.get();
         if (application.isDispatchThread()) {
@@ -847,7 +851,6 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
     }
 
     @Override
-    
     public CharSequence getLastCommittedText(Document document) {
         return getLastCommittedDocument(document).getImmutableCharSequence();
     }
@@ -864,7 +867,6 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
         return document == null ? null : getLastCommittedDocument(document);
     }
 
-    
     public DocumentEx getLastCommittedDocument(Document document) {
         if (document instanceof FrozenDocument) {
             return (DocumentEx) document;
@@ -897,12 +899,10 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
         return info != null ? info.myFrozen : ((DocumentImpl) document).freeze();
     }
 
-    
     protected DocumentWindow freezeWindow(DocumentWindow document) {
         throw new UnsupportedOperationException();
     }
 
-    
     public List<DocumentEvent> getEventsSinceCommit(Document document) {
         assert document instanceof DocumentImpl : document;
         UncommittedInfo info = myUncommittedInfos.get(document);
@@ -915,7 +915,6 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
     }
 
     @Override
-    
     @RequiredReadAction
     public Document[] getUncommittedDocuments() {
         Application.get().assertReadAccessAllowed();
@@ -1248,13 +1247,12 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
         clearUncommittedDocuments();
     }
 
-    
     public PsiToDocumentSynchronizer getSynchronizer() {
         return mySynchronizer;
     }
 
-    @SuppressWarnings("AssignmentToStaticFieldFromInstanceMethod")
     @RequiredUIAccess
+    @SuppressWarnings("AssignmentToStaticFieldFromInstanceMethod")
     public void reparseFileFromText(PsiFileImpl file) {
         UIAccess.assertIsUIThread();
         if (isCommitInProgress()) {
@@ -1283,14 +1281,13 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
     private static class UncommittedInfo {
         private final FrozenDocument myFrozen;
         private final ArrayList<DocumentEvent> myEvents = new ArrayList<>();
-        private final ConcurrentMap<DocumentWindow, DocumentWindow> myFrozenWindows = ContainerUtil.newConcurrentMap();
+        private final ConcurrentMap<DocumentWindow, DocumentWindow> myFrozenWindows = Maps.newConcurrentHashMap();
 
         private UncommittedInfo(DocumentImpl original) {
             myFrozen = original.freeze();
         }
     }
 
-    
     public List<BooleanSupplier> reparseChangedInjectedFragments(
         Document hostDocument,
         PsiFile hostPsiFile,

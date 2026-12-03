@@ -16,6 +16,7 @@ import consulo.searchEverywhere.SearchEverywhereFoundElementInfo;
 import consulo.searchEverywhere.SearchEverywhereItemPresentation;
 import consulo.searchEverywhere.WeightedSearchEverywhereContributor;
 import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Sets;
 import consulo.util.concurrent.ConcurrencyUtil;
 import org.jspecify.annotations.Nullable;
 
@@ -36,13 +37,9 @@ import static consulo.searchEverywhere.SEResultsEqualityProvider.SEEqualElements
 class MultiThreadSearcher implements SESearcher {
     private static final Logger LOG = Logger.getInstance(MultiThreadSearcher.class);
 
-    
     private final Listener myListener;
-    
     private final Executor myNotificationExecutor;
-    
     private final SEResultsEqualityProvider myEqualityProvider;
-
     private final boolean myPresentItems;
 
     /**
@@ -156,7 +153,6 @@ class MultiThreadSearcher implements SESearcher {
         return indicator;
     }
 
-    
     private static Runnable createSearchTask(
         String pattern,
         ResultsAccumulator accumulator,
@@ -454,7 +450,7 @@ class MultiThreadSearcher implements SESearcher {
         private final Map<? extends SearchEverywhereContributor<?>, Integer> sectionsLimits;
         private final Map<? extends SearchEverywhereContributor<?>, Condition> conditionsMap;
         private final Map<SearchEverywhereContributor<?>, Boolean> hasMoreMap = new ConcurrentHashMap<>();
-        private final Set<SearchEverywhereContributor<?>> finishedContributorsSet = ContainerUtil.newConcurrentSet();
+        private final Set<SearchEverywhereContributor<?>> finishedContributorsSet = Sets.newConcurrentHashSet();
         private final Lock lock = new ReentrantLock();
         private volatile boolean mySearchFinished = false;
 
