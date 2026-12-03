@@ -74,19 +74,23 @@ public final class PlatformOrPluginInstallProcess {
         Consumer<ProgressIndicator> processor = indicator -> {
             List<PluginDescriptor> installed = new ArrayList<>(nodes.size());
 
-            int installCount = (int) nodes
-                .stream()
-                .filter(it -> it.getFutureDescriptor() != null)
-                .count();
+            // update list contains broken plugins
+            List<PluginDescriptor> toDownload = nodes.stream()
+                .map(PlatformOrPluginNode::getFutureDescriptor)
+                .filter(Objects::nonNull)
+                .toList();
 
-            List<PluginDownloader> forInstall = new ArrayList<>(nodes.size());
-            int i = 0;
-            for (PlatformOrPluginNode platformOrPluginNode : nodes) {
-                PluginDescriptor pluginDescriptor = platformOrPluginNode.getFutureDescriptor();
-                // update list contains broken plugins
-                if (pluginDescriptor == null) {
-                    continue;
-                }
+            double[] shares = CompositePluginInstallIndicator.shares(
+                toDownload.stream().mapToLong(PluginDownloader::getExpectedLength).toArray()
+            );
+
+            indicator.setIndeterminate(false);
+            indicator.setFraction(0);
+
+            List<PluginDownloader> forInstall = new ArrayList<>(toDownload.size());
+            double start = 0;
+            for (int i = 0; i < toDownload.size(); i++) {
+                PluginDescriptor pluginDescriptor = toDownload.get(i);
 
                 try {
                     PluginDownloader downloader = PluginDownloader.createDownloader(
@@ -97,7 +101,9 @@ public final class PlatformOrPluginInstallProcess {
 
                     forInstall.add(downloader);
 
-                    downloader.download(new CompositePluginInstallIndicator(indicator, i++, installCount), component);
+                    downloader.download(new CompositePluginInstallIndicator(indicator, start, shares[i]), component);
+
+                    start += shares[i];
                 }
                 catch (PluginDownloadFailedException e) {
                     LOG.warn("Download failed", e);

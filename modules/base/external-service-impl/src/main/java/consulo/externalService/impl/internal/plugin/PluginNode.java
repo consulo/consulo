@@ -92,6 +92,9 @@ public class PluginNode extends PluginDescriptorStub implements PluginDescriptor
         setVersion(jsonPlugin.version);
         setPlatformVersion(jsonPlugin.platformVersion);
         myDownloads = jsonPlugin.downloadsAll;
+        if (jsonPlugin.length != null && jsonPlugin.length > 0) {
+            size = String.valueOf(jsonPlugin.length);
+        }
         myIconBytes = decodeIconBytes(jsonPlugin.iconBytes);
         myIconDarkBytes = decodeIconBytes(jsonPlugin.iconDarkBytes);
 
@@ -279,6 +282,21 @@ public class PluginNode extends PluginDescriptorStub implements PluginDescriptor
 
     public void setSize(String size) {
         this.size = size;
+    }
+
+    /**
+     * @return the size of the archive to download in bytes, or {@code -1} if the repository did not tell it
+     */
+    public long getDownloadLength() {
+        if (size == null) {
+            return -1;
+        }
+        try {
+            return Long.parseLong(size.trim());
+        }
+        catch (NumberFormatException e) {
+            return -1;
+        }
     }
 
     @Override

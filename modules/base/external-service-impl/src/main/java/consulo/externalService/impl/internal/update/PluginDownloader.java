@@ -18,6 +18,7 @@ package consulo.externalService.impl.internal.update;
 import consulo.application.internal.ApplicationInfo;
 import consulo.application.internal.start.StartupActionScriptManager;
 import consulo.application.progress.ProgressIndicator;
+import consulo.application.util.ProgressStreamUtil;
 import consulo.component.ProcessCanceledException;
 import consulo.container.boot.ContainerPathManager;
 import consulo.container.plugin.PluginDescriptor;
@@ -25,9 +26,11 @@ import consulo.container.plugin.PluginId;
 import consulo.container.plugin.PluginManager;
 import consulo.externalService.impl.internal.WebServiceApi;
 import consulo.externalService.impl.internal.WebServiceApiFallback;
+import consulo.externalService.impl.internal.plugin.PluginNode;
 import consulo.externalService.impl.internal.repository.RepositoryHelper;
 import consulo.externalService.localize.ExternalServiceLocalize;
 import consulo.externalService.update.UpdateSettings;
+import consulo.http.HttpRequest;
 import consulo.http.HttpRequests;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
@@ -55,7 +58,9 @@ import java.nio.file.attribute.FileTime;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Enumeration;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -364,7 +369,17 @@ public class PluginDownloader {
                         throw new IOException(e);
                     }
 
-                    request.saveToFile(file, digest, indicator);
+                    int expectedLength = expectedContentLength(request);
+                    boolean saved = false;
+                    try (OutputStream out = Files.newOutputStream(file.toPath())) {
+                        ProgressStreamUtil.copyStreamContent(indicator, digest, request.getInputStream(), out, expectedLength);
+                        saved = true;
+                    }
+                    finally {
+                        if (!saved) {
+                            FileUtil.delete(file);
+                        }
+                    }
 
                     String checksum = Hex.encodeHexString(digest.digest()).toUpperCase(Locale.ROOT);
 
@@ -378,6 +393,32 @@ public class PluginDownloader {
         catch (IOException e) {
             throw new IOException(ExternalServiceLocalize.messageFailedToReadDataFromUrl(downloadUrl).get(), e);
         }
+    }
+
+    /**
+     * The length the server tells, or the one the repository told, if the server streams it without one - so the
+     * progress still follows the downloaded bytes.
+     */
+    private int expectedContentLength(HttpRequest request) throws IOException {
+        long length = -1;
+        for (Map.Entry<String, List<String>> entry : request.responseHeaders().entrySet()) {
+            if ("Content-Length".equalsIgnoreCase(entry.getKey()) && !entry.getValue().isEmpty()) {
+                length = StringUtil.parseLong(entry.getValue().getFirst(), -1);
+                break;
+            }
+        }
+
+        if (length <= 0) {
+            length = getExpectedLength(myDescriptor);
+        }
+        return length > 0 && length <= Integer.MAX_VALUE ? (int) length : -1;
+    }
+
+    /**
+     * @return the size of the archive of the plugin in bytes as the repository told it, or {@code -1} if not known
+     */
+    public static long getExpectedLength(PluginDescriptor descriptor) {
+        return descriptor instanceof PluginNode node ? node.getDownloadLength() : -1;
     }
 
     /**

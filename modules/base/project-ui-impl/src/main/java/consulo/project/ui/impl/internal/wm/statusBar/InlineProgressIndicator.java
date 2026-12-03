@@ -156,18 +156,16 @@ public class InlineProgressIndicator extends ProgressIndicatorBase implements Di
 
     @RequiredUIAccess
     public void updateProgressNow() {
-        if (myMode == Mode.CARD) {
-            if (isPaintingIndeterminate()) {
-                myProgress.setIndeterminate(true);
-            }
-            else {
-                myProgress.setIndeterminate(false);
-                myProgress.setMinimum(0);
-                myProgress.setMaximum(100);
-            }
-            if (getFraction() > 0) {
-                myProgress.setValue((int) (getFraction() * 99 + 1));
-            }
+        if (isPaintingIndeterminate()) {
+            myProgress.setIndeterminate(true);
+        }
+        else {
+            myProgress.setIndeterminate(false);
+            myProgress.setMinimum(0);
+            myProgress.setMaximum(100);
+        }
+        if (getFraction() > 0) {
+            myProgress.setValue((int) (getFraction() * 99 + 1));
         }
 
         LocalizeValue text = getText();
