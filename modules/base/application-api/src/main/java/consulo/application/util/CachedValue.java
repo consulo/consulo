@@ -32,7 +32,7 @@ import java.util.function.Supplier;
  * <li>If the result object's class has a meaningful {@link #equals} method, it should hold.</li>
  * </ul>
  * This is enforced at runtime by occasional checks in
- * {@link consulo.language.impl.internal.psi.cache.IdempotenceChecker#checkEquivalence(Object, Object, Class)}.
+ * {@link consulo.language.editor.impl.internal.psi.cache.IdempotenceChecker#checkEquivalence(Object, Object, Class)}.
  * See that method's documentation for further information and advice, when a failure happens.<p></p>
  *
  * <b>Context-independence</b>: if you store the CachedValue in a field or user data of some object {@code X},

@@ -11,6 +11,7 @@ import consulo.colorScheme.TextAttributes;
 import consulo.colorScheme.TextAttributesEffectsBuilder;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
+import consulo.language.editor.impl.inlay.HintRenderer;
 import consulo.language.editor.impl.internal.inlay.param.ParameterHintRenderer;
 import consulo.language.editor.inlay.HintWidthAdjustment;
 import consulo.ui.ModalityState;

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package consulo.language.impl.internal.psi.cache;
+package consulo.language.editor.impl.internal.psi.cache;
 
 import consulo.application.impl.internal.util.CachedValuesFactory;
 import consulo.application.util.CachedValue;

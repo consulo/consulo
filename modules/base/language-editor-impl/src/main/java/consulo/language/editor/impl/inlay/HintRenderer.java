@@ -1,5 +1,5 @@
 // Copyright 2000-2023 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
-package consulo.language.editor.impl.internal.inlay;
+package consulo.language.editor.impl.inlay;
 
 import consulo.codeEditor.*;
 import consulo.codeEditor.impl.EditorSettingsExternalizable;
@@ -10,6 +10,7 @@ import consulo.colorScheme.EffectType;
 import consulo.colorScheme.TextAttributes;
 import consulo.document.util.Segment;
 import consulo.codeEditor.impl.internal.DesktopAWTEditor;
+import consulo.language.editor.impl.internal.inlay.InlayTextMetrics;
 import consulo.ui.ex.awt.paint.EffectPainter;
 import consulo.language.editor.internal.inlay.HintUtils;
 import consulo.language.editor.inlay.HintWidthAdjustment;

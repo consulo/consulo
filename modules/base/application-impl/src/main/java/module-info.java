@@ -132,6 +132,7 @@ module consulo.application.impl {
     exports consulo.application.impl.internal.util to
         consulo.ide.impl,
         consulo.it,
+        consulo.language.editor.impl,
         consulo.language.impl;
 
     exports consulo.application.impl.internal.concurent to
