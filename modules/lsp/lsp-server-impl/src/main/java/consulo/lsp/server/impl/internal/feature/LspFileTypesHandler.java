@@ -29,6 +29,7 @@ import consulo.virtualFileSystem.fileType.matcher.WildcardFileNameMatcher;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -71,6 +72,12 @@ public class LspFileTypesHandler {
             if (info.extensions.isEmpty() && info.filenames.isEmpty() && info.patterns.isEmpty()) {
                 continue;
             }
+
+            // the associations come in no particular order; the client keeps the file types it was told until they
+            // change, so the same file types must always be told the same way
+            Collections.sort(info.extensions);
+            Collections.sort(info.filenames);
+            Collections.sort(info.patterns);
 
             LspImageExporter imageExporter = myImageExporter;
             if (imageExporter != null) {

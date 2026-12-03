@@ -165,10 +165,10 @@
                                 </pluginRoot>
                                 <!--lsp-->
                                 <pluginRoot>
-                                    ${project.build.directory}/consulo-bundle-${project.version}-lsp/Consulo/platform/buildSNAPSHOT/modules/consulo
+                                    ${project.build.directory}/consulo-bundle-${project.version}-lsp-server/Consulo/platform/buildSNAPSHOT/modules/consulo
                                 </pluginRoot>
                                 <pluginRoot>
-                                    ${project.build.directory}/consulo-bundle-${project.version}-lsp/Consulo/platform/buildSNAPSHOT/modules/consulo.lsp.server
+                                    ${project.build.directory}/consulo-bundle-${project.version}-lsp-server/Consulo/platform/buildSNAPSHOT/modules/consulo.lsp.server
                                 </pluginRoot>
                             </pluginRoots>
                         </configuration>
