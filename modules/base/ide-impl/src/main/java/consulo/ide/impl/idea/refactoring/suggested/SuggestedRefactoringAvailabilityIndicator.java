@@ -38,6 +38,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 
+import static consulo.language.editor.refactoring.suggested.TextRangeUtils.asTextRange;
+
 public class SuggestedRefactoringAvailabilityIndicator {
     private record Data(
         Document document,
@@ -48,14 +50,14 @@ public class SuggestedRefactoringAvailabilityIndicator {
         LocalizeValue intentionText
     ) {
         @Override
-        public boolean equals(Object other) {
-            return other instanceof Data data
-                && data.document == document
-                && Objects.equals(TextRangeUtils.asTextRange(data.highlighterRangeMarker), TextRangeUtils.asTextRange(highlighterRangeMarker))
-                && Objects.equals(TextRangeUtils.asTextRange(data.availabilityRangeMarker), TextRangeUtils.asTextRange(availabilityRangeMarker))
-                && data.refactoringEnabled == refactoringEnabled
-                && data.tooltip.equals(tooltip)
-                && data.intentionText.equals(intentionText);
+        public boolean equals(@Nullable Object other) {
+            return other instanceof Data that
+                && that.document == document
+                && Objects.equals(asTextRange(that.highlighterRangeMarker), asTextRange(highlighterRangeMarker))
+                && Objects.equals(asTextRange(that.availabilityRangeMarker), asTextRange(availabilityRangeMarker))
+                && that.refactoringEnabled == refactoringEnabled
+                && that.tooltip.equals(tooltip)
+                && that.intentionText.equals(intentionText);
         }
 
         @Override
@@ -76,6 +78,7 @@ public class SuggestedRefactoringAvailabilityIndicator {
 
     private final CaretListener myCaretListener = new CaretListener() {
         @Override
+        @RequiredUIAccess
         public void caretPositionChanged(CaretEvent event) {
             updateHighlighter(event.getEditor());
         }
@@ -84,17 +87,21 @@ public class SuggestedRefactoringAvailabilityIndicator {
     public SuggestedRefactoringAvailabilityIndicator(Project project) {
         myProject = project;
 
-        EditorFactory.getInstance().addEditorFactoryListener(new EditorFactoryListener() {
-            @Override
-            public void editorCreated(EditorFactoryEvent event) {
-                attachToEditor(event.getEditor());
-            }
+        EditorFactory.getInstance().addEditorFactoryListener(
+            new EditorFactoryListener() {
+                @Override
+                @RequiredUIAccess
+                public void editorCreated(EditorFactoryEvent event) {
+                    attachToEditor(event.getEditor());
+                }
 
-            @Override
-            public void editorReleased(EditorFactoryEvent event) {
-                myEditorsAndHighlighters.remove(event.getEditor());
-            }
-        }, project);
+                @Override
+                public void editorReleased(EditorFactoryEvent event) {
+                    myEditorsAndHighlighters.remove(event.getEditor());
+                }
+            },
+            project
+        );
     }
 
     public Project getProject() {
@@ -160,8 +167,8 @@ public class SuggestedRefactoringAvailabilityIndicator {
             return;
         }
         if (data.refactoringEnabled()) {
-            TextRange highlighterRange = TextRangeUtils.asTextRange(data.highlighterRangeMarker());
-            TextRange availabilityRange = TextRangeUtils.asTextRange(data.availabilityRangeMarker());
+            TextRange highlighterRange = asTextRange(data.highlighterRangeMarker());
+            TextRange availabilityRange = asTextRange(data.availabilityRangeMarker());
             if (highlighterRange == null || availabilityRange == null) {
                 return;
             }
@@ -180,6 +187,7 @@ public class SuggestedRefactoringAvailabilityIndicator {
         return myData != null;
     }
 
+    @RequiredUIAccess
     private void attachToEditor(Editor editor) {
         Data data = myData;
         if (data != null && editor.getDocument() == data.document()) {
@@ -188,6 +196,7 @@ public class SuggestedRefactoringAvailabilityIndicator {
         }
     }
 
+    @RequiredUIAccess
     private void updateHighlighter(Editor editor) {
         UIAccess.assertIsUIThread();
 
@@ -201,14 +210,14 @@ public class SuggestedRefactoringAvailabilityIndicator {
         if (data == null) {
             return;
         }
-        TextRange range = TextRangeUtils.asTextRange(data.availabilityRangeMarker());
+        TextRange range = asTextRange(data.availabilityRangeMarker());
         if (range == null) {
             return;
         }
         if (!range.containsOffset(editor.getCaretModel().getOffset())) {
             return;
         }
-        TextRange highlighterRange = TextRangeUtils.asTextRange(data.highlighterRangeMarker());
+        TextRange highlighterRange = asTextRange(data.highlighterRangeMarker());
         if (highlighterRange == null) {
             return;
         }
@@ -277,6 +286,7 @@ public class SuggestedRefactoringAvailabilityIndicator {
         }
 
         LocalizeValue intentionText = refactoringData != null ? refactoringData.getIntentionText() : LocalizeValue.empty();
+        @RequiredUIAccess
         Runnable doUpdate = () -> {
             if (availabilityRange != null) {
                 show(document, markerRange, availabilityRange, refactoringAvailable, tooltip, intentionText);

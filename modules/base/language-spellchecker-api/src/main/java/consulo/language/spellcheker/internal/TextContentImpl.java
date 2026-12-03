@@ -15,6 +15,7 @@
  */
 package consulo.language.spellcheker.internal;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.language.spellcheker.text.TextContent;
 
 import consulo.application.progress.ProgressManager;
@@ -106,10 +107,8 @@ public final class TextContentImpl extends UserDataHolderBase implements TextCon
                 index--;
             }
         }
-        else {
-            if (index > 0 && !(tokens.get(index - 1) instanceof WSTokenInfo)) {
-                index--;
-            }
+        else if (index > 0 && !(tokens.get(index - 1) instanceof WSTokenInfo)) {
+            index--;
         }
 
         return index;
@@ -130,14 +129,9 @@ public final class TextContentImpl extends UserDataHolderBase implements TextCon
     }
 
     @Override
-    public boolean equals(Object o) {
-        if (this == o) {
-            return true;
-        }
-        if (!(o instanceof TextContentImpl that)) {
-            return false;
-        }
-        return myDomain == that.myDomain && tokens.equals(that.tokens);
+    public boolean equals(@Nullable Object o) {
+        return this == o
+            || o instanceof TextContentImpl that && myDomain == that.myDomain && tokens.equals(that.tokens);
     }
 
     @Override
@@ -212,12 +206,13 @@ public final class TextContentImpl extends UserDataHolderBase implements TextCon
     public PsiElement getCommonParent() {
         return Objects.requireNonNull(
             PsiTreeUtil.findCommonParent(
-                new ArrayList<>(ContainerUtil.map2SetNotNull(tokens, t -> t instanceof PsiToken ? ((PsiToken) t).psi : null))
+                new ArrayList<>(ContainerUtil.map2SetNotNull(tokens, t -> t instanceof PsiToken pt ? pt.psi : null))
             )
         );
     }
 
     @Override
+    @RequiredReadAction
     public PsiElement findPsiElementAt(int textOffset) {
         int fileOffset = textOffsetToFile(textOffset);
         PsiFile file = getContainingFile();
@@ -245,8 +240,8 @@ public final class TextContentImpl extends UserDataHolderBase implements TextCon
     @Override
     public PsiFile getContainingFile() {
         for (TokenInfo token : tokens) {
-            if (token instanceof PsiToken) {
-                return ((PsiToken) token).psi.getContainingFile();
+            if (token instanceof PsiToken psiToken) {
+                return psiToken.psi.getContainingFile();
             }
         }
         throw new IllegalStateException("No PSI tokens");
@@ -258,8 +253,7 @@ public final class TextContentImpl extends UserDataHolderBase implements TextCon
         int start = findTokenIndex(rangeInText.getStartOffset(), offsets, false);
         int end = findTokenIndex(rangeInText.getEndOffset(), offsets, true);
         for (int i = start; i <= end; i++) {
-            TokenInfo token = tokens.get(i);
-            if (token instanceof PsiToken && ((PsiToken) token).kind == TokenKind.unknown && rangeInText.containsOffset(offsets[i])) {
+            if (tokens.get(i) instanceof PsiToken token && token.kind == TokenKind.unknown && rangeInText.containsOffset(offsets[i])) {
                 return true;
             }
         }
@@ -283,12 +277,11 @@ public final class TextContentImpl extends UserDataHolderBase implements TextCon
             start = -start - 1;
         }
         for (int i = start; i < tokens.size(); i++) {
-            TokenInfo token = tokens.get(i);
-            if (!(token instanceof PsiToken)) {
+            if (!(tokens.get(i) instanceof PsiToken token)) {
                 continue;
             }
 
-            TextRange tokenRange = ((PsiToken) token).rangeInFile;
+            TextRange tokenRange = token.rangeInFile;
             if (tokenRange.intersectsStrict(rangeInFile)) {
                 return true;
             }
@@ -325,8 +318,8 @@ public final class TextContentImpl extends UserDataHolderBase implements TextCon
             if (affecting == null) {
                 newTokens.add(token);
             }
-            else if (token instanceof PsiToken) {
-                newTokens.addAll(((PsiToken) token).splitToken(offsets[i], affecting));
+            else if (token instanceof PsiToken pt) {
+                newTokens.addAll(pt.splitToken(offsets[i], affecting));
             }
         }
 
@@ -497,8 +490,8 @@ public final class TextContentImpl extends UserDataHolderBase implements TextCon
         if (t1 instanceof WSTokenInfo && t2 instanceof WSTokenInfo) {
             return t1;
         }
-        if (t1 instanceof PsiToken && t2 instanceof PsiToken) {
-            return mergePsiTokens((PsiToken) t1, (PsiToken) t2);
+        if (t1 instanceof PsiToken pt1 && t2 instanceof PsiToken pt2) {
+            return mergePsiTokens(pt1, pt2);
         }
         return null;
     }
@@ -571,17 +564,15 @@ public final class TextContentImpl extends UserDataHolderBase implements TextCon
         }
 
         @Override
-        public boolean equals(Object o) {
+        public boolean equals(@Nullable Object o) {
             if (this == o) {
                 return true;
             }
-            if (!(o instanceof PsiToken psiToken)) {
-                return false;
-            }
-            return kind == psiToken.kind
-                && psi.equals(psiToken.psi)
-                && (kind != TokenKind.text || (rangeInPsi.equals(psiToken.rangeInPsi) && rangeInFile.equals(psiToken.rangeInFile)))
-                && text.equals(psiToken.text);
+            return o instanceof PsiToken that
+                && kind == that.kind
+                && psi.equals(that.psi)
+                && (kind != TokenKind.text || (rangeInPsi.equals(that.rangeInPsi) && rangeInFile.equals(that.rangeInFile)))
+                && text.equals(that.text);
         }
 
         @Override
@@ -627,8 +618,8 @@ public final class TextContentImpl extends UserDataHolderBase implements TextCon
         }
 
         @Override
-        public boolean equals(Object obj) {
-            return obj instanceof WSTokenInfo && ((WSTokenInfo) obj).text.equals(text);
+        public boolean equals(@Nullable Object obj) {
+            return obj instanceof WSTokenInfo that && that.text.equals(text);
         }
 
         @Override

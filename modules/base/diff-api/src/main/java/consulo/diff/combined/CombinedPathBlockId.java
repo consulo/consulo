@@ -35,14 +35,14 @@ public final class CombinedPathBlockId implements CombinedBlockId {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }
-        if (!(o instanceof CombinedPathBlockId that)) {
-            return false;
-        }
-        return myPath.equals(that.myPath) && Objects.equals(myFileStatus, that.myFileStatus) && Objects.equals(myTag, that.myTag);
+        return o instanceof CombinedPathBlockId that
+            && myPath.equals(that.myPath)
+            && Objects.equals(myFileStatus, that.myFileStatus)
+            && Objects.equals(myTag, that.myTag);
     }
 
     @Override

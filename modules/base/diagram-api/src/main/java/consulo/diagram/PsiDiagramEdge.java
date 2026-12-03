@@ -16,6 +16,7 @@
 package consulo.diagram;
 
 import consulo.language.psi.PsiElement;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Konstantin Bulenkov
@@ -77,7 +78,7 @@ public class PsiDiagramEdge<T extends PsiElement> implements DiagramEdge<T> {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         if (this == o) {
             return true;
         }
