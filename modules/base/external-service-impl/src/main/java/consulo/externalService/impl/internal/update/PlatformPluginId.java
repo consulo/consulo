@@ -20,6 +20,8 @@ import consulo.platform.CpuArchitecture;
 import consulo.platform.Platform;
 import consulo.platform.PlatformOperatingSystem;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.function.Predicate;
 
 /**
@@ -39,10 +41,8 @@ public enum PlatformPluginId {
 
     WINDOWS_JRE_X64_INSTALLER("consulo.dist.windows64.installer", o -> false, CpuArchitecture.X86_64, true),
 
-    MAC_NO_JRE_X64("consulo.dist.mac64.no.jre", PlatformOperatingSystem::isMac, CpuArchitecture.X86_64, false),
-    MAC_NO_JRE_AARCH64("consulo.dist.macA64.no.jre", PlatformOperatingSystem::isMac, CpuArchitecture.AARCH64, false),
-    MAC_JRE_X64("consulo.dist.mac64", PlatformOperatingSystem::isMac, CpuArchitecture.X86_64, true),
-    MAC_JRE_AARCH64("consulo.dist.macA64", PlatformOperatingSystem::isMac, CpuArchitecture.AARCH64, true),
+    MAC_JRE_X64("consulo.dist.mac64", PlatformOperatingSystem::isMac, CpuArchitecture.X86_64, null),
+    MAC_JRE_AARCH64("consulo.dist.macA64", PlatformOperatingSystem::isMac, CpuArchitecture.AARCH64, null),
 
     LINUX_NO_JRE_ANY("consulo.dist.linux.no.jre", PlatformOperatingSystem::isUnix, null, false),
     LINUX_JRE_X86("consulo.dist.linux", PlatformOperatingSystem::isUnix, CpuArchitecture.X86, true),
@@ -59,13 +59,13 @@ public enum PlatformPluginId {
     private final PluginId myPluginId;
     private final Predicate<PlatformOperatingSystem> myOsPredicate;
     private final CpuArchitecture myArchitecture;
-    private final boolean myWithJre;
+    private final @Nullable Boolean myWithJre;
 
     PlatformPluginId(
         String id,
         Predicate<PlatformOperatingSystem> osPredicate,
         CpuArchitecture architecture,
-        boolean withJre
+        @Nullable Boolean withJre
     ) {
         myOsPredicate = osPredicate;
         myArchitecture = architecture;
@@ -87,7 +87,7 @@ public enum PlatformPluginId {
                 continue;
             }
 
-            if (jreBuild != platformPluginId.myWithJre) {
+            if (platformPluginId.myWithJre != null && jreBuild != platformPluginId.myWithJre) {
                 continue;
             }
 
