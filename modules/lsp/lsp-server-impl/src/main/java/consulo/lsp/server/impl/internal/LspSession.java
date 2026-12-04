@@ -38,6 +38,7 @@ import consulo.lsp.server.impl.internal.document.LspOpenDocument;
 import consulo.lsp.server.impl.internal.document.LspFileWatcher;
 import consulo.lsp.server.impl.internal.document.LspWatchedFilesHandler;
 import consulo.lsp.server.impl.internal.feature.LspCodeLensHandler;
+import consulo.lsp.server.impl.internal.feature.LspColorHandler;
 import consulo.lsp.server.impl.internal.feature.LspRenameHandler;
 import consulo.lsp.server.impl.internal.feature.LspSelectionRangeHandler;
 import consulo.lsp.server.impl.internal.feature.LspCompletionHandler;
@@ -78,6 +79,7 @@ import consulo.lsp.server.impl.internal.protocol.InlayHintParams;
 import consulo.lsp.server.impl.internal.protocol.ReferenceParams;
 import consulo.lsp.server.impl.internal.protocol.SemanticTokensParams;
 import consulo.lsp.server.impl.internal.protocol.LineMarkersParams;
+import consulo.lsp.server.impl.internal.protocol.ColorPresentationParams;
 import consulo.lsp.server.impl.internal.protocol.RenameParams;
 import consulo.lsp.server.impl.internal.protocol.SelectionRangeParams;
 import consulo.lsp.server.impl.internal.protocol.StructureParams;
@@ -281,6 +283,12 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
         myHandlers.put(
             "textDocument/inlayHint",
             params -> inlayHintHandler.handle(parse(params, InlayHintParams.class))
+        );
+        LspColorHandler colorHandler = new LspColorHandler(myDocumentManager);
+        myHandlers.put("textDocument/documentColor", params -> colorHandler.documentColors(parse(params, StructureParams.class)));
+        myHandlers.put(
+            "textDocument/colorPresentation",
+            params -> colorHandler.presentations(parse(params, ColorPresentationParams.class))
         );
         LspRenameHandler renameHandler = new LspRenameHandler(myDocumentManager);
         myHandlers.put(

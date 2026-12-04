@@ -47,7 +47,7 @@ public final class ServerCapabilities {
     public @Nullable CodeActionOptions codeActionProvider;
     public CodeLensOptions codeLensProvider = new CodeLensOptions();
     // documentLinkProvider: DocumentLinkOptions, no boolean - left out
-    public boolean colorProvider = false;
+    public boolean colorProvider = true;
     public boolean documentFormattingProvider = true;
     public boolean documentRangeFormattingProvider = true;
     // documentOnTypeFormattingProvider: DocumentOnTypeFormattingOptions, no boolean - left out
