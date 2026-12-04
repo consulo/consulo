@@ -210,7 +210,6 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
             params -> semanticTokensHandler.handle(parse(params, SemanticTokensParams.class))
         );
         myHandlers.put("consulo/fileTypes", params -> fileTypesHandler.handle());
-        myHandlers.put("consulo/structure", params -> structureHandler.handle(parse(params, StructureParams.class)));
         myHandlers.put("textDocument/documentSymbol", params -> structureHandler.documentSymbols(parse(params, StructureParams.class)));
         LspLineMarkersHandler lineMarkersHandler = new LspLineMarkersHandler(myDocumentManager, imageExporter);
         myHandlers.put("consulo/lineMarkers", params -> lineMarkersHandler.handle(parse(params, LineMarkersParams.class)));
