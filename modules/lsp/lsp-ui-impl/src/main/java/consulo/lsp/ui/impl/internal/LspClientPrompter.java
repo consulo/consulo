@@ -16,6 +16,7 @@
 package consulo.lsp.ui.impl.internal;
 
 import consulo.ui.MessageSeverity;
+import consulo.ui.image.Image;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -32,6 +33,19 @@ public interface LspClientPrompter {
      * @return the chosen action, or null when the user dismissed the question
      */
     CompletableFuture<@Nullable String> showMessageRequest(MessageSeverity severity, String message, List<String> actions);
+
+    /**
+     * One row of a choice: a separator is a caption among the rows, it cannot be chosen.
+     */
+    record QuickPickItem(String label, @Nullable String description, @Nullable Image icon, boolean separator) {
+    }
+
+    /**
+     * Asks to choose one of the rows, which the client filters as typed.
+     *
+     * @return the index of the chosen row, or null when the user dismissed the choice
+     */
+    CompletableFuture<@Nullable Integer> showQuickPick(@Nullable String title, List<QuickPickItem> items, int activeIndex);
 
     /**
      * Tells the user something, without asking anything.

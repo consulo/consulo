@@ -74,13 +74,14 @@ public class LspApplicationStarter extends ApplicationStarter {
     protected void main(StatCollector stat, Runnable appInitializeMark, ApplicationEx app, boolean newConfigFolder, CommandLineArgs args) {
         appInitializeMark.run();
 
+        LspImageExporterImpl imageExporter = new LspImageExporterImpl();
         LspFrontendServices frontendServices = new LspFrontendServices(
-            new LspImageExporterImpl(),
+            imageExporter,
             new LspUsageHighlighterImpl(),
             app.getInstance(LspBackgroundProgress.class),
             new LspSignatureHelperImpl(),
             client -> {
-                LspClientPrompterImpl prompter = new LspClientPrompterImpl(client);
+                LspClientPrompterImpl prompter = new LspClientPrompterImpl(client, imageExporter);
                 LspUIAccess.INSTANCE.installPrompter(prompter);
                 return () -> LspUIAccess.INSTANCE.removePrompter(prompter);
             }

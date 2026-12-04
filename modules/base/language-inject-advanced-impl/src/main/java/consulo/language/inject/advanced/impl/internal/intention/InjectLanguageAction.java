@@ -40,22 +40,23 @@ import consulo.language.psi.util.PsiTreeUtil;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
+import consulo.ui.TextAttribute;
+import consulo.ui.TextItemRenderer;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.SimpleTextAttributes;
 import consulo.ui.ex.action.ActionManager;
 import consulo.ui.ex.action.IdeActions;
-import consulo.ui.ex.awt.ColoredListCellRenderer;
 import consulo.ui.ex.keymap.util.KeymapUtil;
-import consulo.ui.ex.popup.IPopupChooserBuilder;
-import consulo.ui.ex.popup.JBPopup;
+import consulo.ui.ex.popup.BaseListPopupStep;
 import consulo.ui.ex.popup.JBPopupFactory;
+import consulo.ui.ex.popup.ListPopup;
+import consulo.ui.ex.popup.PopupStep;
+import consulo.ui.image.Image;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.lang.Pair;
 import consulo.util.lang.xml.XmlStringUtil;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -183,35 +184,54 @@ public class InjectLanguageAction implements IntentionAction {
     private static boolean doChooseLanguageToInject(Editor editor, Consumer<Injectable> onChosen) {
         List<Injectable> injectables = getAllInjectables();
 
-        IPopupChooserBuilder<Injectable> builder = JBPopupFactory.getInstance().createPopupChooserBuilder(injectables);
-        builder = builder.setRenderer(new ColoredListCellRenderer<Injectable>() {
+        BaseListPopupStep<Injectable> step = new BaseListPopupStep<>(null, injectables) {
             @Override
-            protected void customizeCellRenderer(JList list, Injectable value, int index, boolean selected, boolean hasFocus) {
-                setIcon(value.getIcon());
-                append(value.getDisplayName());
-                String description = value.getAdditionalDescription();
-                if (description != null) {
-                    append(description, SimpleTextAttributes.GRAYED_ATTRIBUTES);
-                }
+            public Image getIconFor(Injectable value) {
+                return value.getIcon();
             }
-        });
-        builder = builder.setNamerForFiltering(language -> language.getDisplayName().get());
+
+            @Override
+            public String getTextFor(Injectable value) {
+                String description = value.getAdditionalDescription();
+                String name = value.getDisplayName().get();
+                return description == null ? name : name + " " + description;
+            }
+
+            @Override
+            public boolean isSpeedSearchEnabled() {
+                return true;
+            }
+
+            @Override
+            public @Nullable PopupStep onChosen(Injectable selectedValue, boolean finalChoice) {
+                return doFinalStep(() -> {
+                    onChosen.accept(selectedValue);
+                    ApplicationPropertiesComponent.getInstance().setValue(LAST_INJECTED_LANGUAGE, selectedValue.getId());
+                });
+            }
+        };
 
         String lastInjected = ApplicationPropertiesComponent.getInstance().getValue(LAST_INJECTED_LANGUAGE);
         if (lastInjected != null) {
-            Injectable injectable = ContainerUtil.find(injectables, it -> lastInjected.equals(it.getId()));
-            builder = builder.setSelectedValue(injectable, true);
+            int index = ContainerUtil.indexOf(injectables, it -> lastInjected.equals(it.getId()));
+            if (index >= 0) {
+                step.setDefaultOptionIndex(index);
+            }
         }
 
-        builder = builder.setItemSelectedCallback(value -> {
-            if (value != null) {
-                onChosen.accept(value);
-                ApplicationPropertiesComponent.getInstance().setValue(LAST_INJECTED_LANGUAGE, value.getId());
+        ListPopup popup = JBPopupFactory.getInstance().createListPopup(step);
+        popup.setRenderer((TextItemRenderer<Injectable>) (presentation, item) -> {
+            Injectable value = item.getValue();
+            if (value == null) {
+                return;
+            }
+            presentation.withIcon(value.getIcon());
+            presentation.append(value.getDisplayName());
+            String description = value.getAdditionalDescription();
+            if (description != null) {
+                presentation.append(" " + description, TextAttribute.GRAYED);
             }
         });
-
-        JBPopup popup = builder.createPopup();
-
         editor.showPopupInBestPositionFor(popup);
         return true;
     }

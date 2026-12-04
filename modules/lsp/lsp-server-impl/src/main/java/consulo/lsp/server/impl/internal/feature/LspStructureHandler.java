@@ -31,11 +31,13 @@ import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiManager;
+import consulo.language.psi.PsiNameIdentifierOwner;
 import consulo.lsp.server.LspActions;
 import consulo.lsp.server.LspPositions;
 import consulo.lsp.server.impl.internal.LspImageExporter;
 import consulo.lsp.server.impl.internal.document.LspDocumentManager;
 import consulo.lsp.server.impl.internal.document.LspOpenDocument;
+import consulo.lsp.server.impl.internal.protocol.DocumentSymbol;
 import consulo.lsp.server.impl.internal.protocol.StructureNode;
 import consulo.lsp.server.impl.internal.protocol.StructureParams;
 import consulo.lsp.server.protocol.Range;
@@ -46,6 +48,7 @@ import consulo.ui.image.Image;
 import consulo.util.concurrent.coroutine.Coroutine;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
@@ -85,6 +88,43 @@ public class LspStructureHandler {
                 }))
                 .then(ReadLock.<Boolean, List<StructureNode>>apply(hasDocument -> hasDocument ? build(openDocument) : List.of()))
         );
+    }
+
+    /**
+     * {@code textDocument/documentSymbol}: the structure of the document as its symbols - the outline, the breadcrumbs
+     * and Go to Symbol in Editor of the client. A node which stands for no place of the document gives its children to
+     * its parent.
+     */
+    public CompletableFuture<List<DocumentSymbol>> documentSymbols(StructureParams params) {
+        return handle(params).thenApply(nodes -> {
+            List<DocumentSymbol> symbols = new ArrayList<>();
+            for (StructureNode node : nodes) {
+                addSymbols(node, symbols);
+            }
+            return symbols;
+        });
+    }
+
+    private static void addSymbols(StructureNode node, List<DocumentSymbol> into) {
+        Range range = node.range;
+        if (range == null) {
+            for (StructureNode child : node.children) {
+                addSymbols(child, into);
+            }
+            return;
+        }
+
+        DocumentSymbol symbol = new DocumentSymbol();
+        symbol.name = node.name.isEmpty() ? " " : node.name;
+        symbol.detail = node.detail;
+        Integer kind = LspIconKinds.toSymbolKind(node.consuloIcon);
+        symbol.kind = kind != null ? kind : DocumentSymbol.DEFAULT_KIND;
+        symbol.range = range;
+        symbol.selectionRange = node.selectionRange != null ? node.selectionRange : range;
+        for (StructureNode child : node.children) {
+            addSymbols(child, symbol.children);
+        }
+        into.add(symbol);
     }
 
     @RequiredReadAction
@@ -139,6 +179,15 @@ public class LspStructureHandler {
                 range.start = LspPositions.toPosition(document, Math.min(textRange.getStartOffset(), textLength));
                 range.end = LspPositions.toPosition(document, Math.min(textRange.getEndOffset(), textLength));
                 node.range = range;
+
+                PsiElement nameIdentifier = psiElement instanceof PsiNameIdentifierOwner owner ? owner.getNameIdentifier() : null;
+                TextRange nameRange = nameIdentifier == null ? null : nameIdentifier.getTextRange();
+                if (nameRange != null && textRange.contains(nameRange)) {
+                    Range selectionRange = new Range();
+                    selectionRange.start = LspPositions.toPosition(document, Math.min(nameRange.getStartOffset(), textLength));
+                    selectionRange.end = LspPositions.toPosition(document, Math.min(nameRange.getEndOffset(), textLength));
+                    node.selectionRange = selectionRange;
+                }
             }
         }
 

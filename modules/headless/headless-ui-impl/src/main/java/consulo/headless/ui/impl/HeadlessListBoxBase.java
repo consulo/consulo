@@ -19,12 +19,15 @@ import consulo.localize.LocalizeValue;
 import consulo.ui.ComponentItemRenderer;
 import consulo.ui.Length;
 import consulo.ui.ListBoxBase;
+import consulo.ui.RenderItem;
 import consulo.ui.TextItemRenderer;
 import consulo.ui.TransferHandler;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.model.FlatDataModel;
 import org.jspecify.annotations.Nullable;
 
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * Base for dummy-but-creatable headless {@link ListBoxBase}s: holds the model and the transfer handler.
@@ -33,6 +36,8 @@ import java.util.function.Function;
  */
 public abstract class HeadlessListBoxBase<E, V> extends HeadlessValueComponentBase<V> implements ListBoxBase<E> {
     private @Nullable TransferHandler<E> myTransferHandler;
+    private TextItemRenderer<E> myTextRenderer = TextItemRenderer.defaultRenderer();
+    private Predicate<E> mySeparator = item -> false;
     private final FlatDataModel<E> myModel;
 
     protected HeadlessListBoxBase(FlatDataModel<E> model) {
@@ -51,6 +56,26 @@ public abstract class HeadlessListBoxBase<E, V> extends HeadlessValueComponentBa
 
     @Override
     public void setRenderer(TextItemRenderer<E> renderer) {
+        myTextRenderer = renderer;
+    }
+
+    @Override
+    public void isSeparator(Predicate<E> predicate) {
+        mySeparator = predicate;
+    }
+
+    public boolean isSeparatorItem(E item) {
+        return mySeparator.test(item);
+    }
+
+    /**
+     * Renders a row the way a frontend's list does.
+     */
+    @RequiredUIAccess
+    public HeadlessTextItemPresentation render(E item, int index, boolean selected) {
+        HeadlessTextItemPresentation presentation = new HeadlessTextItemPresentation();
+        myTextRenderer.render(presentation, RenderItem.of(item, selected, false, index));
+        return presentation;
     }
 
     @Override

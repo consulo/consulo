@@ -17,8 +17,13 @@ package consulo.execution.debug.impl.internal.lsp;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import consulo.annotation.access.RequiredReadAction;
+import consulo.application.concurrent.coroutine.ReadLock;
 import consulo.application.concurrent.coroutine.WriteLock;
 import consulo.disposer.Disposable;
+import consulo.document.Document;
+import consulo.document.FileDocumentManager;
+import consulo.document.util.TextRange;
 import consulo.disposer.Disposer;
 import consulo.execution.ProgramRunnerUtil;
 import consulo.execution.RunManager;
@@ -74,10 +79,12 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -102,6 +109,7 @@ public final class LspDapSession {
     // the first stop of a native debugger loads the symbols of the program before it tells the frames
     private static final long STACK_TIMEOUT_SECONDS = 60;
     private static final int MAX_FRAMES = 200;
+    private static final int MAX_LOCATION_LINES = 1000;
 
     private final String myId;
     private final LspRequestContext myContext;
@@ -138,10 +146,12 @@ public final class LspDapSession {
                     "supportsTerminateRequest", true,
                     "supportsEvaluateForHovers", true,
                     "supportsConditionalBreakpoints", true,
-                    "supportsSetVariable", true
+                    "supportsSetVariable", true,
+                    "supportsBreakpointLocationsRequest", true
                 ));
                 case "launch" -> launch(args);
                 case "setBreakpoints" -> setBreakpoints(args);
+                case "breakpointLocations" -> breakpointLocations(args);
                 case "setExceptionBreakpoints", "setFunctionBreakpoints" -> done(Map.of("breakpoints", List.of()));
                 case "configurationDone" -> start();
                 case "threads" -> threads();
@@ -189,17 +199,18 @@ public final class LspDapSession {
         Project project = project();
         JsonObject source = args.getAsJsonObject("source");
         String path = source == null ? null : string(source, "path");
-        List<Integer> lines = new ArrayList<>();
-        Map<Integer, String> conditions = new HashMap<>();
+        List<RequestedBreakpoint> requested = new ArrayList<>();
         if (args.has("breakpoints")) {
             for (JsonElement element : args.getAsJsonArray("breakpoints")) {
                 JsonObject breakpoint = element.getAsJsonObject();
                 int line = breakpoint.get("line").getAsInt() - 1;
-                lines.add(line);
+                int column = integer(breakpoint, "column");
                 String condition = string(breakpoint, "condition");
-                if (condition != null && !condition.isBlank()) {
-                    conditions.put(line, condition);
-                }
+                requested.add(new RequestedBreakpoint(
+                    line,
+                    column > 0 ? column : null,
+                    condition == null || condition.isBlank() ? null : condition
+                ));
             }
         }
 
@@ -209,34 +220,53 @@ public final class LspDapSession {
         }
         if (file == null) {
             List<Map<String, Object>> unverified = new ArrayList<>();
-            for (int line : lines) {
-                unverified.add(Map.of("verified", false, "line", line + 1));
+            for (RequestedBreakpoint breakpoint : requested) {
+                unverified.add(Map.of("verified", false, "line", breakpoint.line() + 1));
             }
             return done(Map.of("breakpoints", unverified));
         }
         return LspActions.run(
             project,
             Coroutine.first(WriteLock.<Object, List<Map<String, Object>>>apply(
-                ignored -> syncBreakpoints(project, file, lines, conditions)
+                ignored -> syncBreakpoints(project, file, requested)
             ))
         ).thenApply(breakpoints -> Map.of("breakpoints", breakpoints));
     }
 
     /**
-     * The line breakpoints of the file become the ones the client has: the others of the file are removed.
+     * A breakpoint of the client: with a column it is an inline one - a lambda of the line, say.
      */
-    private static List<Map<String, Object>> syncBreakpoints(
-        Project project,
-        VirtualFile file,
-        List<Integer> lines,
-        Map<Integer, String> conditions
-    ) {
+    private record RequestedBreakpoint(int line, @Nullable Integer column, @Nullable String condition) {
+    }
+
+    /**
+     * The line breakpoints of the file become the ones the client has: the others of the file are removed. A
+     * breakpoint is told apart by its line and the column its variant starts at - none for one of the whole line.
+     */
+    private static List<Map<String, Object>> syncBreakpoints(Project project, VirtualFile file, List<RequestedBreakpoint> requested) {
+        Document document = FileDocumentManager.getInstance().getDocument(file);
+
+        List<@Nullable Integer> columns = new ArrayList<>();
+        Set<String> keys = new HashSet<>();
+        for (RequestedBreakpoint breakpoint : requested) {
+            Integer column = null;
+            if (breakpoint.column() != null && document != null && breakpoint.line() < document.getLineCount()) {
+                XLineBreakpointType<?> type = XLineBreakpointTypeResolver.forFile(project, file, breakpoint.line());
+                if (type != null) {
+                    column = resolveColumn(project, type, file, document, breakpoint.line(), breakpoint.column());
+                }
+            }
+            columns.add(column);
+            keys.add(key(breakpoint.line(), column));
+        }
+
         XBreakpointManager manager = XDebuggerManager.getInstance(project).getBreakpointManager();
-        Map<Integer, XLineBreakpoint<?>> existing = new HashMap<>();
+        Map<String, XLineBreakpoint<?>> existing = new HashMap<>();
         for (XBreakpoint<?> breakpoint : manager.getAllBreakpoints()) {
             if (breakpoint instanceof XLineBreakpoint<?> lineBreakpoint && file.getUrl().equals(lineBreakpoint.getFileUrl())) {
-                if (lines.contains(lineBreakpoint.getLine())) {
-                    existing.put(lineBreakpoint.getLine(), lineBreakpoint);
+                String key = key(lineBreakpoint.getLine(), document == null ? null : columnOf(lineBreakpoint, document));
+                if (keys.contains(key) && !existing.containsKey(key)) {
+                    existing.put(key, lineBreakpoint);
                 }
                 else {
                     manager.removeBreakpoint(lineBreakpoint);
@@ -245,22 +275,180 @@ public final class LspDapSession {
         }
 
         List<Map<String, Object>> result = new ArrayList<>();
-        for (int line : lines) {
-            XLineBreakpoint<?> breakpoint = existing.get(line);
+        for (int i = 0; i < requested.size(); i++) {
+            RequestedBreakpoint request = requested.get(i);
+            int line = request.line();
+            Integer column = columns.get(i);
+            String key = key(line, column);
+            XLineBreakpoint<?> breakpoint = existing.get(key);
             if (breakpoint == null) {
                 XLineBreakpointType<?> type = XLineBreakpointTypeResolver.forFile(project, file, line);
                 if (type != null) {
-                    breakpoint = add(manager, type, file, line);
-                    existing.put(line, breakpoint);
+                    breakpoint = add(project, manager, type, file, document, line, column);
+                    existing.put(key, breakpoint);
                 }
             }
             if (breakpoint != null) {
-                String condition = conditions.get(line);
+                String condition = request.condition();
                 breakpoint.setConditionExpression(condition == null ? null : expression(condition, file));
             }
-            result.add(Map.of("verified", breakpoint != null, "line", line + 1));
+
+            Map<String, Object> response = new LinkedHashMap<>();
+            response.put("verified", breakpoint != null);
+            response.put("line", line + 1);
+            if (column != null) {
+                response.put("column", column);
+            }
+            result.add(response);
         }
         return result;
+    }
+
+    /**
+     * {@code breakpointLocations}: where on the lines a breakpoint can stand - the line, and each lambda of it the
+     * breakpoint can stop in alone. The client marks them on the line of a breakpoint, an inline breakpoint goes there.
+     */
+    private CompletableFuture<?> breakpointLocations(JsonObject args) {
+        Project project = project();
+        JsonObject source = args.getAsJsonObject("source");
+        String path = source == null ? null : string(source, "path");
+        VirtualFile file = path == null ? null : LocalFileSystem.getInstance().findFileByPath(path);
+        int line = integer(args, "line") - 1;
+        int endLine = args.has("endLine") ? integer(args, "endLine") - 1 : line;
+        if (file == null || line < 0) {
+            return done(Map.of("breakpoints", List.of()));
+        }
+        int lastLine = Math.min(endLine, line + MAX_LOCATION_LINES);
+        return LspActions.run(
+            project,
+            Coroutine.first(ReadLock.<Object, List<Map<String, Object>>>apply(
+                ignored -> locations(project, file, line, lastLine)
+            ))
+        ).thenApply(breakpoints -> Map.of("breakpoints", breakpoints));
+    }
+
+    @RequiredReadAction
+    private static List<Map<String, Object>> locations(Project project, VirtualFile file, int firstLine, int lastLine) {
+        Document document = FileDocumentManager.getInstance().getDocument(file);
+        if (document == null || project.isDisposed()) {
+            return List.of();
+        }
+
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (int line = firstLine; line <= lastLine && line < document.getLineCount(); line++) {
+            XLineBreakpointType<?> type = XLineBreakpointTypeResolver.forFile(project, file, line);
+            if (type == null) {
+                continue;
+            }
+
+            Set<Integer> columns = new TreeSet<>();
+            for (XLineBreakpointType<?>.XLineBreakpointVariant variant : variants(project, type, file, line)) {
+                Integer column = variant.isMultiVariant() ? null : column(document, line, variant.getHighlightRange());
+                if (column != null) {
+                    columns.add(column);
+                }
+            }
+            if (columns.isEmpty()) {
+                result.add(Map.of("line", line + 1));
+            }
+            for (int column : columns) {
+                result.add(Map.of("line", line + 1, "column", column));
+            }
+        }
+        return result;
+    }
+
+    private static <P extends XBreakpointProperties> List<? extends XLineBreakpointType<P>.XLineBreakpointVariant> variants(
+        Project project,
+        XLineBreakpointType<P> type,
+        VirtualFile file,
+        int line
+    ) {
+        XSourcePosition position = XDebuggerUtil.getInstance().createPosition(file, line);
+        return position == null ? List.of() : type.computeVariants(project, position);
+    }
+
+    /**
+     * @return the column of the variant the client asked a breakpoint at, null when the line has no such - the
+     * breakpoint is then one of the whole line
+     */
+    private static <P extends XBreakpointProperties> @Nullable Integer resolveColumn(
+        Project project,
+        XLineBreakpointType<P> type,
+        VirtualFile file,
+        Document document,
+        int line,
+        int column
+    ) {
+        XLineBreakpointType<P>.XLineBreakpointVariant variant = variantAt(project, type, file, document, line, column);
+        return variant == null ? null : column(document, line, variant.getHighlightRange());
+    }
+
+    /**
+     * The variant which starts at the column, else the smallest one around it.
+     */
+    private static <P extends XBreakpointProperties> XLineBreakpointType<P>.@Nullable XLineBreakpointVariant variantAt(
+        Project project,
+        XLineBreakpointType<P> type,
+        VirtualFile file,
+        Document document,
+        int line,
+        int column
+    ) {
+        int offset = Math.min(document.getLineStartOffset(line) + column - 1, document.getLineEndOffset(line));
+        XLineBreakpointType<P>.XLineBreakpointVariant around = null;
+        int aroundLength = Integer.MAX_VALUE;
+        for (XLineBreakpointType<P>.XLineBreakpointVariant variant : variants(project, type, file, line)) {
+            TextRange range = variant.isMultiVariant() ? null : variant.getHighlightRange();
+            if (range == null) {
+                continue;
+            }
+            Integer start = column(document, line, range);
+            if (start != null && start == column) {
+                return variant;
+            }
+            if (range.containsOffset(offset) && range.getLength() < aroundLength) {
+                around = variant;
+                aroundLength = range.getLength();
+            }
+        }
+        return around;
+    }
+
+    /**
+     * @return the column the range starts at on the line, past the indent; null when the range is not on the line
+     */
+    private static @Nullable Integer column(Document document, int line, @Nullable TextRange range) {
+        if (range == null) {
+            return null;
+        }
+        int lineStart = document.getLineStartOffset(line);
+        int lineEnd = document.getLineEndOffset(line);
+        if (range.getEndOffset() < lineStart || range.getStartOffset() > lineEnd) {
+            return null;
+        }
+        CharSequence text = document.getCharsSequence();
+        int start = Math.max(range.getStartOffset(), lineStart);
+        while (start < lineEnd && Character.isWhitespace(text.charAt(start))) {
+            start++;
+        }
+        return start - lineStart + 1;
+    }
+
+    /**
+     * @return the column of the variant the breakpoint was made of, null for one of the whole line
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static @Nullable Integer columnOf(XLineBreakpoint<?> breakpoint, Document document) {
+        if (breakpoint.getLine() >= document.getLineCount()) {
+            return null;
+        }
+        TextRange range = ((XLineBreakpointType) breakpoint.getType()).getHighlightRange((XLineBreakpoint) breakpoint);
+        return column(document, breakpoint.getLine(), range);
+    }
+
+    private static String key(int line, @Nullable Integer column) {
+        return column == null ? String.valueOf(line) : line + ":" + column;
     }
 
     /**
@@ -288,12 +476,18 @@ public final class LspDapSession {
     }
 
     private static <P extends XBreakpointProperties> XLineBreakpoint<P> add(
+        Project project,
         XBreakpointManager manager,
         XLineBreakpointType<P> type,
         VirtualFile file,
-        int line
+        @Nullable Document document,
+        int line,
+        @Nullable Integer column
     ) {
-        return manager.addLineBreakpoint(type, file.getUrl(), line, type.createBreakpointProperties(file, line));
+        XLineBreakpointType<P>.XLineBreakpointVariant variant =
+            column == null || document == null ? null : variantAt(project, type, file, document, line, column);
+        P properties = variant != null ? variant.createProperties() : type.createBreakpointProperties(file, line);
+        return manager.addLineBreakpoint(type, file.getUrl(), line, properties);
     }
 
     /**

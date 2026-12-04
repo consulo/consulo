@@ -22,16 +22,20 @@ import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiManager;
 import consulo.lsp.server.LspActions;
+import consulo.lsp.server.LspPositions;
 import consulo.lsp.server.LspTextDiff;
 import consulo.lsp.server.impl.internal.document.LspDocumentManager;
 import consulo.lsp.server.impl.internal.document.LspOpenDocument;
 import consulo.lsp.server.impl.internal.protocol.DocumentFormattingParams;
+import consulo.lsp.server.protocol.Range;
 import consulo.lsp.server.protocol.TextEdit;
 import consulo.project.Project;
 import consulo.ui.UIAction;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.undoRedo.CommandProcessor;
 import consulo.util.concurrent.coroutine.Coroutine;
+
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -58,12 +62,12 @@ public class LspFormattingHandler {
 
         return LspActions.run(
             openDocument.getProject(),
-            Coroutine.first(UIAction.<Object, List<TextEdit>>apply(ignored -> format(openDocument)))
+            Coroutine.first(UIAction.<Object, List<TextEdit>>apply(ignored -> format(openDocument, params.range)))
         );
     }
 
     @RequiredUIAccess
-    private static List<TextEdit> format(LspOpenDocument openDocument) {
+    private static List<TextEdit> format(LspOpenDocument openDocument, @Nullable Range range) {
         Project project = openDocument.getProject();
         Document document = FileDocumentManager.getInstance().getDocument(openDocument.getFile());
         if (document == null) {
@@ -81,7 +85,15 @@ public class LspFormattingHandler {
             .newCommand()
             .project(project)
             .inWriteAction()
-            .run(() -> CodeStyleManager.getInstance(project).reformat(copy));
+            .run(() -> {
+                CodeStyleManager codeStyleManager = CodeStyleManager.getInstance(project);
+                if (range == null) {
+                    codeStyleManager.reformat(copy);
+                }
+                else {
+                    codeStyleManager.reformatRange(copy, LspPositions.toOffset(document, range.start), LspPositions.toOffset(document, range.end));
+                }
+            });
 
         LspTextDiff diff = LspTextDiff.of(document.getText(), copy.getText());
         return diff == null ? List.of() : List.of(diff.toEdit(document));

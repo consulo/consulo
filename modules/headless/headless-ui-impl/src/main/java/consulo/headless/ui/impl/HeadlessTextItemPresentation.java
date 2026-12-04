@@ -82,6 +82,10 @@ public class HeadlessTextItemPresentation implements TextItemPresentation {
         return builder.toString();
     }
 
+    public List<LocalizeValue> getTexts() {
+        return List.copyOf(myTexts);
+    }
+
     public List<TextAttribute> getAttributes() {
         return List.copyOf(myAttributes);
     }

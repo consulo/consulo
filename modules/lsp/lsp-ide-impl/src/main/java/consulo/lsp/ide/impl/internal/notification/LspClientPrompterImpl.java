@@ -18,14 +18,19 @@ package consulo.lsp.ide.impl.internal.notification;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import consulo.lsp.server.impl.internal.LspClient;
+import consulo.lsp.server.impl.internal.LspImageExporter;
 import consulo.lsp.server.impl.internal.protocol.MessageActionItem;
 import consulo.lsp.server.impl.internal.protocol.ShowMessageParams;
 import consulo.lsp.server.impl.internal.protocol.ShowMessageRequestParams;
 import consulo.lsp.ui.impl.internal.LspClientPrompter;
 import consulo.ui.MessageSeverity;
+import consulo.ui.image.Image;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -36,9 +41,11 @@ import java.util.concurrent.CompletableFuture;
  */
 public final class LspClientPrompterImpl implements LspClientPrompter {
     private final LspClient myClient;
+    private final LspImageExporter myImageExporter;
 
-    public LspClientPrompterImpl(LspClient client) {
+    public LspClientPrompterImpl(LspClient client, LspImageExporter imageExporter) {
         myClient = client;
+        myImageExporter = imageExporter;
     }
 
     @Override
@@ -50,6 +57,41 @@ public final class LspClientPrompterImpl implements LspClientPrompter {
             params.actions.add(new MessageActionItem(action));
         }
         return myClient.request("window/showMessageRequest", params).thenApply(LspClientPrompterImpl::chosenTitle);
+    }
+
+    /**
+     * {@code consulo/quickPick}: the client offers the rows to filter and choose from, and answers the index of the
+     * chosen one, null when dismissed.
+     */
+    @Override
+    public CompletableFuture<@Nullable Integer> showQuickPick(@Nullable String title, List<QuickPickItem> items, int activeIndex) {
+        List<Map<String, Object>> rows = new ArrayList<>(items.size());
+        for (QuickPickItem item : items) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("label", item.label());
+            if (item.description() != null) {
+                row.put("description", item.description());
+            }
+            Image icon = item.icon();
+            String key = icon == null ? null : myImageExporter.toKey(icon);
+            if (key != null) {
+                row.put("icon", key);
+            }
+            if (item.separator()) {
+                row.put("separator", true);
+            }
+            rows.add(row);
+        }
+
+        Map<String, Object> params = new LinkedHashMap<>();
+        if (title != null && !title.isBlank()) {
+            params.put("title", title);
+        }
+        params.put("items", rows);
+        params.put("activeIndex", activeIndex);
+        return myClient.request("consulo/quickPick", params).thenApply(result ->
+            result == null || !result.isJsonPrimitive() ? null : result.getAsInt()
+        );
     }
 
     @Override

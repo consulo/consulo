@@ -38,6 +38,8 @@ import consulo.lsp.server.impl.internal.document.LspOpenDocument;
 import consulo.lsp.server.impl.internal.document.LspFileWatcher;
 import consulo.lsp.server.impl.internal.document.LspWatchedFilesHandler;
 import consulo.lsp.server.impl.internal.feature.LspCodeLensHandler;
+import consulo.lsp.server.impl.internal.feature.LspRenameHandler;
+import consulo.lsp.server.impl.internal.feature.LspSelectionRangeHandler;
 import consulo.lsp.server.impl.internal.feature.LspCompletionHandler;
 import consulo.lsp.server.impl.internal.feature.LspDocumentHighlightHandler;
 import consulo.lsp.server.impl.internal.feature.LspFileContentHandler;
@@ -76,6 +78,8 @@ import consulo.lsp.server.impl.internal.protocol.InlayHintParams;
 import consulo.lsp.server.impl.internal.protocol.ReferenceParams;
 import consulo.lsp.server.impl.internal.protocol.SemanticTokensParams;
 import consulo.lsp.server.impl.internal.protocol.LineMarkersParams;
+import consulo.lsp.server.impl.internal.protocol.RenameParams;
+import consulo.lsp.server.impl.internal.protocol.SelectionRangeParams;
 import consulo.lsp.server.impl.internal.protocol.StructureParams;
 import consulo.lsp.server.impl.internal.protocol.WorkspaceSymbolParams;
 import consulo.lsp.server.impl.internal.protocol.WorkspaceFolder;
@@ -201,6 +205,7 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
         );
         myHandlers.put("consulo/fileTypes", params -> fileTypesHandler.handle());
         myHandlers.put("consulo/structure", params -> structureHandler.handle(parse(params, StructureParams.class)));
+        myHandlers.put("textDocument/documentSymbol", params -> structureHandler.documentSymbols(parse(params, StructureParams.class)));
         LspLineMarkersHandler lineMarkersHandler = new LspLineMarkersHandler(myDocumentManager, imageExporter);
         myHandlers.put("consulo/lineMarkers", params -> lineMarkersHandler.handle(parse(params, LineMarkersParams.class)));
         LspWorkspaceSymbolHandler workspaceSymbolHandler = new LspWorkspaceSymbolHandler(() -> findProject(null), imageExporter);
@@ -213,6 +218,10 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
         myHandlers.put("consulo/icons", params -> fileTypesHandler.icons(parse(params, IconsParams.class)));
         myHandlers.put(
             "textDocument/formatting",
+            params -> formattingHandler.handle(parse(params, DocumentFormattingParams.class))
+        );
+        myHandlers.put(
+            "textDocument/rangeFormatting",
             params -> formattingHandler.handle(parse(params, DocumentFormattingParams.class))
         );
         myHandlers.put(
@@ -234,6 +243,11 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
         LspNavigationHandler navigationHandler = new LspNavigationHandler(application, myDocumentManager);
         myHandlers.put(
             "textDocument/definition",
+            params -> navigationHandler.handle(parse(params, TextDocumentPositionParams.class), LspNavigationKind.DEFINITION)
+        );
+        // Consulo goes to the declaration of what is referred to: it is the definition
+        myHandlers.put(
+            "textDocument/declaration",
             params -> navigationHandler.handle(parse(params, TextDocumentPositionParams.class), LspNavigationKind.DEFINITION)
         );
         myHandlers.put(
@@ -267,6 +281,17 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
         myHandlers.put(
             "textDocument/inlayHint",
             params -> inlayHintHandler.handle(parse(params, InlayHintParams.class))
+        );
+        LspRenameHandler renameHandler = new LspRenameHandler(myDocumentManager);
+        myHandlers.put(
+            "textDocument/prepareRename",
+            params -> renameHandler.prepare(parse(params, TextDocumentPositionParams.class)).thenApply(result -> result.orElse(null))
+        );
+        myHandlers.put("textDocument/rename", params -> renameHandler.rename(parse(params, RenameParams.class)));
+        LspSelectionRangeHandler selectionRangeHandler = new LspSelectionRangeHandler(myDocumentManager);
+        myHandlers.put(
+            "textDocument/selectionRange",
+            params -> selectionRangeHandler.handle(parse(params, SelectionRangeParams.class))
         );
         myHandlers.put(
             "textDocument/foldingRange",

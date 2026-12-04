@@ -31,5 +31,7 @@ public final class StructureNode {
     public @Nullable String consuloIcon;
     public @Nullable Integer kind;
     public @Nullable Range range;
+    // the name within the range, when the element has one
+    public @Nullable Range selectionRange;
     public List<StructureNode> children = new ArrayList<>();
 }

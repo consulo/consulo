@@ -19,10 +19,13 @@ import consulo.headless.ui.impl.HeadlessUIInternalBase;
 import consulo.ui.Alert;
 import consulo.ui.ColorPickerBuilder;
 import consulo.ui.ComboBox;
+import consulo.ui.HeavyPopup;
 import consulo.ui.InputBoxBuilder;
 import consulo.ui.IntBox;
+import consulo.ui.LightPopup;
 import consulo.ui.MessageBoxBuilder;
 import consulo.ui.PasswordBox;
+import consulo.ui.PopupOptions;
 import consulo.ui.TextBox;
 import consulo.ui.UIAccess;
 import consulo.ui.Window;
@@ -100,5 +103,15 @@ public class LspUIInternal extends HeadlessUIInternalBase {
     @Override
     public InputBoxBuilder<String, PasswordBox> _InputBox_password() {
         return new LspInputBoxBuilder<>();
+    }
+
+    @Override
+    public LightPopup _LightPopup_create(PopupOptions options) {
+        return new LspLightPopup(options);
+    }
+
+    @Override
+    public HeavyPopup _HeavyPopup_create(PopupOptions options) {
+        return new LspHeavyPopup(options);
     }
 }

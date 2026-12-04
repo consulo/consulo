@@ -17,10 +17,15 @@ package consulo.lsp.server.impl.internal.protocol;
 
 import consulo.lsp.server.protocol.TextDocumentIdentifier;
 
+import consulo.lsp.server.protocol.Range;
+import org.jspecify.annotations.Nullable;
+
 /**
  * @author VISTALL
  * @since 2026-11-29
  */
 public final class DocumentFormattingParams {
     public TextDocumentIdentifier textDocument = new TextDocumentIdentifier();
+    // textDocument/rangeFormatting only: the range to format
+    public @Nullable Range range;
 }

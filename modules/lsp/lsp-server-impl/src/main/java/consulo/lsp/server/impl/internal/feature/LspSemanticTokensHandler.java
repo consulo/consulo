@@ -22,8 +22,18 @@ import consulo.codeEditor.HighlighterIterator;
 import consulo.colorScheme.TextAttributesKey;
 import consulo.document.Document;
 import consulo.document.FileDocumentManager;
+import consulo.document.util.TextRange;
 import consulo.language.editor.highlight.EditorHighlighterFactory;
+import consulo.language.editor.highlight.SyntaxHighlighter;
+import consulo.language.editor.highlight.SyntaxHighlighterFactory;
 import consulo.language.editor.rawHighlight.HighlightInfo;
+import consulo.language.inject.InjectedLanguageManager;
+import consulo.language.internal.InjectedHighlightTokenInfo;
+import consulo.language.internal.InjectedLanguageManagerInternal;
+import consulo.language.psi.PsiDocumentManager;
+import consulo.language.psi.PsiFile;
+import consulo.language.psi.PsiLanguageInjectionHost;
+import consulo.language.psi.util.PsiTreeUtil;
 import consulo.lsp.server.LspActions;
 import consulo.lsp.server.impl.internal.document.LspDocumentManager;
 import consulo.lsp.server.impl.internal.document.LspOpenDocument;
@@ -31,9 +41,13 @@ import consulo.lsp.server.impl.internal.highlight.LspHighlightManager;
 import consulo.lsp.server.impl.internal.highlight.LspHighlightResult;
 import consulo.lsp.server.impl.internal.protocol.SemanticTokens;
 import consulo.lsp.server.impl.internal.protocol.SemanticTokensParams;
+import consulo.project.Project;
 import consulo.util.concurrent.coroutine.Coroutine;
 
 import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -89,6 +103,8 @@ public class LspSemanticTokensHandler {
             }
             iterator.advance();
         }
+
+        paintInjected(openDocument.getProject(), document, types);
 
         LspHighlightResult analysis = myHighlightManager.getResult(openDocument.getUri());
         if (analysis != null && analysis.getVersion() == openDocument.getVersion()) {
@@ -148,5 +164,52 @@ public class LspSemanticTokensHandler {
         int[] result = new int[size];
         System.arraycopy(data, 0, result, 0, size);
         return new SemanticTokens(result);
+    }
+
+    /**
+     * The fragments of other languages injected into the file - a regular expression in a string, say - are coloured
+     * as their language lexes them: over the host, a token of no colour erasing the host's one.
+     */
+    @RequiredReadAction
+    private static void paintInjected(Project project, Document document, int[] types) {
+        PsiDocumentManager documentManager = PsiDocumentManager.getInstance(project);
+        PsiFile file = documentManager.isCommitted(document) ? documentManager.getPsiFile(document) : null;
+        if (file == null || !(InjectedLanguageManager.getInstance(project) instanceof InjectedLanguageManagerInternal manager)) {
+            return;
+        }
+
+        Set<PsiFile> injectedFiles = new LinkedHashSet<>();
+        PsiTreeUtil.processElements(file, element -> {
+            if (element instanceof PsiLanguageInjectionHost) {
+                manager.enumerateEx(element, file, false, (injectedPsi, places) -> injectedFiles.add(injectedPsi));
+            }
+            return true;
+        });
+
+        for (PsiFile injectedFile : injectedFiles) {
+            PsiLanguageInjectionHost.Place shreds = manager.getShreds(injectedFile);
+            List<InjectedHighlightTokenInfo> tokens = manager.getHighlightTokens(injectedFile);
+            if (shreds == null || tokens == null) {
+                continue;
+            }
+            SyntaxHighlighter highlighter =
+                SyntaxHighlighterFactory.getSyntaxHighlighter(injectedFile.getLanguage(), project, injectedFile.getVirtualFile());
+
+            for (InjectedHighlightTokenInfo token : tokens) {
+                if (token.rangeInsideInjectionHost.isEmpty() || token.shredIndex < 0 || token.shredIndex >= shreds.size()) {
+                    continue;
+                }
+                PsiLanguageInjectionHost host = shreds.get(token.shredIndex).getHost();
+                if (host == null) {
+                    continue;
+                }
+                TextRange range = token.rangeInsideInjectionHost.shiftRight(host.getTextRange().getStartOffset());
+                int start = Math.min(range.getStartOffset(), types.length);
+                int end = Math.min(range.getEndOffset(), types.length);
+                if (start < end) {
+                    Arrays.fill(types, start, end, LspSemanticTokenTypes.find(highlighter.getTokenHighlights(token.type)));
+                }
+            }
+        }
     }
 }

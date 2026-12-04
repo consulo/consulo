@@ -97,6 +97,7 @@ module consulo.language.api {
         consulo.language.inject.impl,
         consulo.language.inject.advanced.api,
         consulo.language.inject.advanced.impl,
+        consulo.lsp.server.impl,
         consulo.usage.api;
 
     exports consulo.language.internal.psi to

@@ -27,30 +27,34 @@ import java.util.Map;
  * @since 2026-11-29
  */
 public final class ServerCapabilities {
+    public static final class RenameOptions {
+        public boolean prepareProvider = true;
+    }
+
     public String positionEncoding = "utf-16";
     public TextDocumentSyncOptions textDocumentSync = new TextDocumentSyncOptions();
     // notebooks are not served: notebookDocumentSync is left out
     public CompletionOptions completionProvider = new CompletionOptions();
     public boolean hoverProvider = true;
     public SignatureHelpOptions signatureHelpProvider = new SignatureHelpOptions();
-    public boolean declarationProvider = false;
+    public boolean declarationProvider = true;
     public boolean definitionProvider = true;
     public boolean typeDefinitionProvider = true;
     public boolean implementationProvider = true;
     public boolean referencesProvider = true;
     public boolean documentHighlightProvider = true;
-    public boolean documentSymbolProvider = false;
+    public boolean documentSymbolProvider = true;
     public @Nullable CodeActionOptions codeActionProvider;
     public CodeLensOptions codeLensProvider = new CodeLensOptions();
     // documentLinkProvider: DocumentLinkOptions, no boolean - left out
     public boolean colorProvider = false;
     public boolean documentFormattingProvider = true;
-    public boolean documentRangeFormattingProvider = false;
+    public boolean documentRangeFormattingProvider = true;
     // documentOnTypeFormattingProvider: DocumentOnTypeFormattingOptions, no boolean - left out
-    public boolean renameProvider = false;
+    public RenameOptions renameProvider = new RenameOptions();
     public boolean foldingRangeProvider = true;
     // executeCommandProvider: ExecuteCommandOptions with its commands - left out, the actions go through consulo/ methods
-    public boolean selectionRangeProvider = false;
+    public boolean selectionRangeProvider = true;
     public boolean linkedEditingRangeProvider = false;
     public boolean callHierarchyProvider = false;
     public SemanticTokensOptions semanticTokensProvider = new SemanticTokensOptions();
