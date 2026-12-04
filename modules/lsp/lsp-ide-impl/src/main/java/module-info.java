@@ -39,6 +39,7 @@ module consulo.lsp.ide.impl {
     requires consulo.file.chooser.api;
     requires consulo.disposer.api;
     requires consulo.file.editor.api;
+    requires consulo.build.ui.api;
     requires consulo.virtual.file.system.api;
     requires args4j;
 

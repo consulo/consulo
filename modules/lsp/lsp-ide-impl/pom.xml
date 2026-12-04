@@ -136,5 +136,10 @@
             <artifactId>consulo-file-editor-api</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>consulo-build-ui-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
     </dependencies>
 </project>
