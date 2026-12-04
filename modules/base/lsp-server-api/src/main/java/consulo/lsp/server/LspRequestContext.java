@@ -21,6 +21,8 @@ import consulo.util.dataholder.UserDataHolder;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
+import java.util.concurrent.CompletableFuture;
+
 /**
  * The session of one client, as a handler of a request sees it. What a handler keeps for the client between requests
  * goes into the user data of the session, and is released with {@link #getDisposable()}.
@@ -54,4 +56,10 @@ public interface LspRequestContext extends UserDataHolder {
      * @return what is disposed when the client goes away
      */
     Disposable getDisposable();
+
+    /**
+     * @return completed once what the server changed in the documents so far has been applied by the client - so an
+     * answer which refers to the changed text reaches the client after the text
+     */
+    CompletableFuture<?> whenEditsApplied();
 }

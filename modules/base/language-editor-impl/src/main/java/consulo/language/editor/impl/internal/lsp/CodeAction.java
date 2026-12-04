@@ -15,6 +15,7 @@
  */
 package consulo.language.editor.impl.internal.lsp;
 
+import consulo.lsp.server.protocol.Command;
 import consulo.lsp.server.protocol.WorkspaceEdit;
 import org.jspecify.annotations.Nullable;
 
@@ -30,4 +31,5 @@ public final class CodeAction {
     public @Nullable String kind;
     public @Nullable CodeActionData data;
     public @Nullable WorkspaceEdit edit;
+    public @Nullable Command command;
 }

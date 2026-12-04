@@ -26,9 +26,10 @@ import consulo.language.editor.internal.intention.IntentionsInfo;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiFile;
 import consulo.lsp.server.LspPositions;
-import consulo.lsp.server.protocol.Position;
+import consulo.lsp.server.protocol.Range;
 import consulo.project.Project;
 import consulo.ui.UIAction;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.concurrent.coroutine.Coroutine;
 
 import java.util.ArrayList;
@@ -43,16 +44,10 @@ import java.util.Optional;
  */
 final class LspIntentions {
     /**
-     * @return what moves the caret of the editor to the position and collects the actions there
+     * @return what puts the caret and the selection of the editor at the range and collects the actions there
      */
-    static Coroutine<Object, Optional<CachedIntentions>> collect(Project project, Editor editor, Position position) {
-        return Coroutine.first(UIAction.<Object, Integer>apply(ignored -> {
-                Document document = editor.getDocument();
-                PsiDocumentManager.getInstance(project).commitDocument(document);
-                int offset = LspPositions.toOffset(document, position);
-                editor.getCaretModel().moveToOffset(offset);
-                return offset;
-            }))
+    static Coroutine<Object, Optional<CachedIntentions>> collect(Project project, Editor editor, Range range) {
+        return Coroutine.first(UIAction.<Object, Integer>apply(ignored -> select(project, editor, range)))
             .then(ReadLock.<Integer, Optional<CachedIntentions>>apply(offset -> {
                 PsiFile psiFile = PsiDocumentManager.getInstance(project).getPsiFile(editor.getDocument());
                 if (psiFile == null) {
@@ -69,6 +64,28 @@ final class LspIntentions {
                 });
                 return cached;
             }));
+    }
+
+    /**
+     * Puts the caret at the start of the range and selects the range when it is not empty - a refactoring like Extract
+     * Method works on the selection.
+     *
+     * @return the offset of the caret
+     */
+    @RequiredUIAccess
+    static int select(Project project, Editor editor, Range range) {
+        Document document = editor.getDocument();
+        PsiDocumentManager.getInstance(project).commitDocument(document);
+        int start = LspPositions.toOffset(document, range.start);
+        int end = LspPositions.toOffset(document, range.end);
+        editor.getCaretModel().moveToOffset(start);
+        if (end > start) {
+            editor.getSelectionModel().setSelection(start, end);
+        }
+        else {
+            editor.getSelectionModel().removeSelection();
+        }
+        return start;
     }
 
     /**

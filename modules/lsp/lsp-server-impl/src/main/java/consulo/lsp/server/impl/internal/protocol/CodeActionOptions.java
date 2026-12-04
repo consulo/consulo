@@ -15,10 +15,22 @@
  */
 package consulo.lsp.server.impl.internal.protocol;
 
+import java.util.List;
+
 /**
  * @author VISTALL
  * @since 2026-11-30
  */
 public final class CodeActionOptions {
     public boolean resolveProvider;
+    // the kinds the actions come under, so the client fills its Refactor and Source Action menus from them
+    public List<String> codeActionKinds = List.of(
+        "quickfix",
+        "refactor",
+        "refactor.extract",
+        "refactor.inline",
+        "refactor.rewrite",
+        "source",
+        "source.organizeImports"
+    );
 }

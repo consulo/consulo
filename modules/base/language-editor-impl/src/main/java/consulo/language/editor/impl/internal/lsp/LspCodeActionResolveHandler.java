@@ -16,19 +16,27 @@
 package consulo.language.editor.impl.internal.lsp;
 
 import consulo.annotation.component.ExtensionImpl;
+import consulo.application.Application;
 import consulo.codeEditor.Editor;
 import consulo.language.editor.impl.internal.intention.ShowIntentionActionsHandler;
 import consulo.language.editor.internal.intention.CachedIntentions;
 import consulo.language.editor.internal.intention.IntentionActionWithTextCaching;
 import consulo.lsp.server.LspActions;
+import consulo.lsp.server.LspCodeActionProvider;
 import consulo.lsp.server.LspDocument;
 import consulo.lsp.server.LspErrorCodes;
 import consulo.lsp.server.LspMethodHandler;
+import consulo.lsp.server.LspPositions;
 import consulo.lsp.server.LspRequestContext;
 import consulo.lsp.server.LspResponseException;
+import consulo.lsp.server.protocol.Command;
+import consulo.lsp.server.protocol.Position;
 import consulo.project.Project;
 import consulo.ui.UIAction;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.util.concurrent.coroutine.Coroutine;
+
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.Optional;
@@ -43,6 +51,9 @@ import java.util.concurrent.CompletableFuture;
  */
 @ExtensionImpl
 public class LspCodeActionResolveHandler implements LspMethodHandler<CodeAction> {
+    // a command of the client: moves the caret to the position of the document and starts a rename there
+    private static final String RENAME_AT_COMMAND = "consulo.renameAt";
+
     @Override
     public String getMethod() {
         return "codeAction/resolve";
@@ -70,9 +81,35 @@ public class LspCodeActionResolveHandler implements LspMethodHandler<CodeAction>
         }
 
         Project project = openDocument.getProject();
+        String providerId = data.provider;
+        String key = data.key;
+        if (providerId != null && key != null) {
+            LspCodeActionProvider provider = Application.get().getExtensionPoint(LspCodeActionProvider.class)
+                .findFirstSafe(it -> providerId.equals(it.getId()));
+            if (provider == null) {
+                return CompletableFuture.failedFuture(gone());
+            }
+            return LspActions.run(project, Coroutine.first(UIAction.<Object, @Nullable Position>apply(ignored -> {
+                LspIntentions.select(project, editor, data.range);
+                int renameOffset = provider.perform(openDocument, editor, key);
+                return renameOffset < 0 ? null : LspPositions.toPosition(editor.getDocument(), renameOffset);
+            })))
+                // the rename refers to the changed text, so the answer waits for the client to have it
+                .thenCompose(renameAt -> context.whenEditsApplied().thenApply(ignored -> {
+                    if (renameAt != null) {
+                        Command command = new Command();
+                        command.title = "Rename";
+                        command.command = RENAME_AT_COMMAND;
+                        command.arguments = List.of(openDocument.getUri(), renameAt);
+                        params.command = command;
+                    }
+                    return params;
+                }));
+        }
+
         return LspActions.run(
             project,
-            LspIntentions.collect(project, editor, data.position)
+            LspIntentions.collect(project, editor, data.range)
                 .then(UIAction.<Optional<CachedIntentions>, CodeAction>apply(cached -> {
                     CachedIntentions intentions = cached.orElseThrow(LspCodeActionResolveHandler::gone);
                     IntentionActionWithTextCaching action = find(LspIntentions.codeActions(intentions), data.index, params.title);

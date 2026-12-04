@@ -15,7 +15,8 @@
  */
 package consulo.language.editor.impl.internal.lsp;
 
-import consulo.lsp.server.protocol.Position;
+import consulo.lsp.server.protocol.Range;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Where an action was offered, so that resolving it finds the same action again.
@@ -26,6 +27,10 @@ import consulo.lsp.server.protocol.Position;
 public final class CodeActionData {
     public String uri = "";
     public int version;
-    public Position position = new Position();
     public int index;
+    // the range the caret and the selection were at
+    public Range range = new Range();
+    // the id of the LspCodeActionProvider of the action and the key it finds it by; absent for an intention
+    public @Nullable String provider;
+    public @Nullable String key;
 }

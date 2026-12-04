@@ -92,6 +92,8 @@ public class LspDocumentManager {
     private boolean myPushScheduled;
     private boolean myPushing;
     private boolean myChangedWhilePushing;
+    // who waits for the changes of the server to be applied by the client
+    private final List<CompletableFuture<?>> myPushWaiters = new ArrayList<>();
 
     private boolean mySyncing;
 
@@ -324,6 +326,37 @@ public class LspDocumentManager {
     }
 
     /**
+     * @return completed once what the server changed in the documents so far has been applied by the client
+     */
+    public CompletableFuture<?> whenPushed() {
+        CompletableFuture<Void> result = new CompletableFuture<>();
+        myUIAccess.execute(() -> {
+            if (isPushed()) {
+                result.complete(null);
+            }
+            else {
+                myPushWaiters.add(result);
+            }
+        });
+        return result;
+    }
+
+    private boolean isPushed() {
+        return !myPushing && !myPushScheduled && myChangedDocuments.isEmpty() && myConfirmedElsewhere.isEmpty();
+    }
+
+    private void completePushWaiters() {
+        if (!isPushed() || myPushWaiters.isEmpty()) {
+            return;
+        }
+        List<CompletableFuture<?>> waiters = List.copyOf(myPushWaiters);
+        myPushWaiters.clear();
+        for (CompletableFuture<?> waiter : waiters) {
+            waiter.complete(null);
+        }
+    }
+
+    /**
      * Sends the client, in one edit, what the server changed in the documents since it last took their texts from the
      * client.
      */
@@ -365,6 +398,7 @@ public class LspDocumentManager {
             }
         }
         if (edits.isEmpty()) {
+            completePushWaiters();
             return;
         }
 
@@ -438,6 +472,7 @@ public class LspDocumentManager {
         if (myChangedWhilePushing) {
             schedulePush();
         }
+        completePushWaiters();
     }
 
     private boolean isOpen(LspOpenDocument openDocument) {

@@ -131,6 +131,7 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
 
     private static final String INITIALIZE = "initialize";
     private static final String EXIT = "exit";
+    private static final String CANCEL_REQUEST = "$/cancelRequest";
     private static final int MAX_ATTEMPTS = 40;
     private static final long RESTART_DELAY_MILLIS = 25;
 
@@ -153,6 +154,8 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
 
     private LspSessionState myState = LspSessionState.CREATED;
     private CompletableFuture<?> myTail = CompletableFuture.completedFuture(null);
+    // the requests being answered, by their id, so the client can cancel them
+    private final Map<String, CompletableFuture<?>> myRunningRequests = new ConcurrentHashMap<>();
 
     public LspSession(
         Application application,
@@ -384,6 +387,11 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
             return;
         }
 
+        if (CANCEL_REQUEST.equals(method)) {
+            cancel(request.params);
+            return;
+        }
+
         LspMethod handler = myHandlers.get(method);
         if (handler == null) {
             if (!notification) {
@@ -408,7 +416,10 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
                 myTail = result;
             }
 
+            String key = String.valueOf(id);
+            myRunningRequests.put(key, result);
             result.whenComplete((value, error) -> {
+                myRunningRequests.remove(key, result);
                 if (error == null) {
                     send(JsonRpcResponse.success(id, value));
                 }
@@ -518,6 +529,25 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
         result.capabilities.experimental = Map.of("consulo", Map.of("methods", customMethods));
 
         return myWorkspaceManager.open(folderUris).thenApply(ignored -> result);
+    }
+
+    @Override
+    public CompletableFuture<?> whenEditsApplied() {
+        return myDocumentManager.whenPushed();
+    }
+
+    /**
+     * {@code $/cancelRequest}: the client no longer waits for the request - it is answered with the cancelled error at
+     * once, whatever its handler still does.
+     */
+    private void cancel(@Nullable JsonElement params) {
+        if (params == null || !params.isJsonObject() || !params.getAsJsonObject().has("id")) {
+            return;
+        }
+        CompletableFuture<?> running = myRunningRequests.remove(String.valueOf(params.getAsJsonObject().get("id")));
+        if (running != null) {
+            running.completeExceptionally(new LspResponseException(LspErrorCodes.REQUEST_CANCELLED, "The request was cancelled"));
+        }
     }
 
     /**
