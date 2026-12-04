@@ -107,7 +107,9 @@ public class PluginDownloader {
         myPluginId = pluginDescriptor.getPluginId();
         myDescriptor = pluginDescriptor;
         myPluginDownloadUrlBuilder = pluginDownloadUrlBuilder;
-        myIsPlatform = PlatformOrPluginUpdateChecker.getPlatformPluginId() == pluginDescriptor.getPluginId();
+        // the LSP server is a platform too, published as its own distribution
+        myIsPlatform = PlatformOrPluginUpdateChecker.getPlatformPluginId() == myPluginId
+            || PlatformPluginId.LSP_SERVER.getPluginId() == myPluginId;
     }
 
     private String buildUrl(int tryIndex) {
@@ -206,54 +208,7 @@ public class PluginDownloader {
 
             Path platformDirectory = ContainerPathManager.get().getExternalPlatformDirectory().toPath().normalize();
 
-            try (TarArchiveInputStream ais = new TarArchiveInputStream(new GzipCompressorInputStream(new FileInputStream(myFile)))) {
-                TarArchiveEntry tempEntry;
-                while ((tempEntry = ais.getNextEntry()) != null) {
-                    String name = tempEntry.getName();
-                    if (!name.startsWith(prefix) || name.length() == prefix.length()) {
-                        // we're interested only in the new build
-                        continue;
-                    }
-                    Path targetFile = platformDirectory.resolve(name.substring(prefix.length())).normalize();
-                    if (!targetFile.startsWith(platformDirectory)) {
-                        throw new IOException("TAR entry escapes the platform directory: " + name);
-                    }
-
-                    if (tempEntry.isDirectory()) {
-                        Files.createDirectories(targetFile);
-                    }
-                    else if (tempEntry.isSymbolicLink()) {
-                        Path linkTarget = targetFile.resolveSibling(tempEntry.getLinkName()).normalize();
-                        if (!linkTarget.startsWith(platformDirectory)) {
-                            throw new IOException("TAR symlink escapes the platform directory: " + name);
-                        }
-
-                        Files.createDirectories(targetFile.getParent());
-                        Files.createSymbolicLink(targetFile, Path.of(tempEntry.getLinkName()));
-                    }
-                    else {
-                        Files.createDirectories(targetFile.getParent());
-                        try (OutputStream stream = Files.newOutputStream(targetFile)) {
-                            StreamUtil.copyStreamContent(ais, stream);
-                        }
-
-                        try {
-                            Files.setLastModifiedTime(targetFile, FileTime.fromMillis(tempEntry.getLastModifiedDate().getTime()));
-                        }
-                        catch (IOException e) {
-                            LOG.warn("Failed to set last modified time of " + targetFile, e);
-                        }
-
-                        // it's a fix for TarArchiveEntry.DEFAULT_FILE_MODE
-                        if (tempEntry.getMode() == 0b111_101_101) {
-                            NioPathUtil.setPosixFilePermissions(
-                                targetFile,
-                                NioPathUtil.convertModeToFilePermissions(tempEntry.getMode())
-                            );
-                        }
-                    }
-                }
-            }
+            extractPlatform(myFile, prefix, platformDirectory);
 
             // at start - delete old version, after restart. On mac - we can't delete boot build
             String buildNumber = ApplicationInfo.getInstance().getBuild().asString();
@@ -268,6 +223,61 @@ public class PluginDownloader {
         }
         else {
             install(myFile, getPluginName(), deleteTempFile);
+        }
+    }
+
+    /**
+     * Unpacks the builds of a platform archive into a platform directory: the entries under the prefix - the platform
+     * directory of the archive's layout - land in it, the rest of the archive is skipped.
+     */
+    public static void extractPlatform(File archive, String prefix, Path platformDirectory) throws IOException {
+        try (TarArchiveInputStream ais = new TarArchiveInputStream(new GzipCompressorInputStream(new FileInputStream(archive)))) {
+            TarArchiveEntry tempEntry;
+            while ((tempEntry = ais.getNextEntry()) != null) {
+                String name = tempEntry.getName();
+                if (!name.startsWith(prefix) || name.length() == prefix.length()) {
+                    // we're interested only in the new build
+                    continue;
+                }
+                Path targetFile = platformDirectory.resolve(name.substring(prefix.length())).normalize();
+                if (!targetFile.startsWith(platformDirectory)) {
+                    throw new IOException("TAR entry escapes the platform directory: " + name);
+                }
+
+                if (tempEntry.isDirectory()) {
+                    Files.createDirectories(targetFile);
+                }
+                else if (tempEntry.isSymbolicLink()) {
+                    Path linkTarget = targetFile.resolveSibling(tempEntry.getLinkName()).normalize();
+                    if (!linkTarget.startsWith(platformDirectory)) {
+                        throw new IOException("TAR symlink escapes the platform directory: " + name);
+                    }
+
+                    Files.createDirectories(targetFile.getParent());
+                    Files.createSymbolicLink(targetFile, Path.of(tempEntry.getLinkName()));
+                }
+                else {
+                    Files.createDirectories(targetFile.getParent());
+                    try (OutputStream stream = Files.newOutputStream(targetFile)) {
+                        StreamUtil.copyStreamContent(ais, stream);
+                    }
+
+                    try {
+                        Files.setLastModifiedTime(targetFile, FileTime.fromMillis(tempEntry.getLastModifiedDate().getTime()));
+                    }
+                    catch (IOException e) {
+                        LOG.warn("Failed to set last modified time of " + targetFile, e);
+                    }
+
+                    // it's a fix for TarArchiveEntry.DEFAULT_FILE_MODE
+                    if (tempEntry.getMode() == 0b111_101_101) {
+                        NioPathUtil.setPosixFilePermissions(
+                            targetFile,
+                            NioPathUtil.convertModeToFilePermissions(tempEntry.getMode())
+                        );
+                    }
+                }
+            }
         }
     }
 

@@ -18,28 +18,29 @@ package consulo.externalService.impl.internal.lsp;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.Application;
 import consulo.application.progress.EmptyProgressIndicator;
+import consulo.application.progress.ProgressBuilderFactory;
+import consulo.application.progress.ProgressIndicator;
 import consulo.container.plugin.PluginDescriptor;
 import consulo.externalService.impl.internal.update.PluginDownloader;
+import consulo.externalService.localize.ExternalServiceLocalize;
 import consulo.lsp.server.LspErrorCodes;
 import consulo.lsp.server.LspMethodHandler;
 import consulo.lsp.server.LspRequestContext;
 import consulo.lsp.server.LspResponseException;
+import consulo.project.Project;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.util.concurrent.coroutine.step.CodeExecution;
 import consulo.util.io.FileUtil;
 import jakarta.inject.Inject;
 import org.jspecify.annotations.Nullable;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.util.Enumeration;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
 
 /**
  * Downloads the newer build of the server the last update check found, and unpacks it into a directory the client chose:
@@ -50,11 +51,16 @@ import java.util.zip.ZipFile;
  */
 @ExtensionImpl
 public class LspPlatformDownloadHandler implements LspMethodHandler<PlatformDownloadParams> {
+    // the layout of the server's archive - the same on every OS, unlike the desktop builds
+    private static final String PLATFORM_PREFIX = "Consulo/platform/";
+
     private final Application myApplication;
+    private final ProgressBuilderFactory myProgressBuilderFactory;
 
     @Inject
-    public LspPlatformDownloadHandler(Application application) {
+    public LspPlatformDownloadHandler(Application application, ProgressBuilderFactory progressBuilderFactory) {
         myApplication = application;
+        myProgressBuilderFactory = progressBuilderFactory;
     }
 
     @Override
@@ -70,10 +76,22 @@ public class LspPlatformDownloadHandler implements LspMethodHandler<PlatformDown
     @Override
     public CompletableFuture<PlatformDownloadResult> handle(LspRequestContext context, PlatformDownloadParams params) {
         LspPluginSession session = LspPluginSession.of(context, myApplication);
-        return CompletableFuture.supplyAsync(() -> download(session, params), session.pooled());
+        Project project = context.findProject(null);
+        if (project == null) {
+            // no project to show the progress in
+            return CompletableFuture.supplyAsync(() -> download(session, params, new EmptyProgressIndicator()), session.pooled());
+        }
+
+        // a task of the platform, so the client shows its progress like any other
+        return myProgressBuilderFactory.newProgressBuilder(project, ExternalServiceLocalize.progressDownloadingPlatform())
+            .cancelable()
+            .execute(project.getUIAccess(), () -> Coroutine.first(CodeExecution.<Object, PlatformDownloadResult>supply(continuation -> {
+                ProgressIndicator indicator = continuation.getConfiguration(ProgressIndicator.KEY);
+                return download(session, params, indicator == null ? new EmptyProgressIndicator() : indicator);
+            })));
     }
 
-    private static PlatformDownloadResult download(LspPluginSession session, PlatformDownloadParams params) {
+    private static PlatformDownloadResult download(LspPluginSession session, PlatformDownloadParams params, ProgressIndicator indicator) {
         PluginDescriptor platform = session.getPlatformUpdate();
         if (platform == null || !Objects.equals(platform.getVersion(), params.version)) {
             throw new LspResponseException(
@@ -93,10 +111,11 @@ public class LspPlatformDownloadHandler implements LspMethodHandler<PlatformDown
             }
 
             PluginDownloader downloader = PluginDownloader.createDownloader(platform, platform.getVersion(), true);
-            downloader.download(new EmptyProgressIndicator(), null);
+            downloader.download(indicator, null);
             File archive = Objects.requireNonNull(downloader.getFile());
             try {
-                unzip(archive, directory);
+                indicator.setText2(ExternalServiceLocalize.progressExtractingPlatform());
+                PluginDownloader.extractPlatform(archive, PLATFORM_PREFIX, directory);
             }
             finally {
                 FileUtil.delete(archive);
@@ -117,27 +136,6 @@ public class LspPlatformDownloadHandler implements LspMethodHandler<PlatformDown
         }
         catch (Exception e) {
             throw new LspResponseException(LspErrorCodes.REQUEST_FAILED, "The build can't be downloaded: " + e.getMessage());
-        }
-    }
-
-    private static void unzip(File archive, Path directory) throws IOException {
-        try (ZipFile zip = new ZipFile(archive)) {
-            Enumeration<? extends ZipEntry> entries = zip.entries();
-            while (entries.hasMoreElements()) {
-                ZipEntry entry = entries.nextElement();
-                Path target = directory.resolve(entry.getName()).normalize();
-                if (!target.startsWith(directory)) {
-                    throw new IOException("A ZIP entry escapes the directory: " + entry.getName());
-                }
-                if (entry.isDirectory()) {
-                    Files.createDirectories(target);
-                    continue;
-                }
-                Files.createDirectories(target.getParent());
-                try (InputStream stream = zip.getInputStream(entry)) {
-                    Files.copy(stream, target, StandardCopyOption.REPLACE_EXISTING);
-                }
-            }
         }
     }
 
