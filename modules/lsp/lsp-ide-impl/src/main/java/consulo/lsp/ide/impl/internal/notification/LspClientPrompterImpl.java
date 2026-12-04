@@ -60,6 +60,21 @@ public final class LspClientPrompterImpl implements LspClientPrompter {
     }
 
     /**
+     * {@code consulo/notification}: unlike {@code window/showMessageRequest}, which asks and waits for the answer, the
+     * client shows it the way it shows its own notifications.
+     */
+    @Override
+    public CompletableFuture<@Nullable String> showNotification(MessageSeverity severity, String message, List<String> buttons) {
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("type", type(severity));
+        params.put("message", message);
+        params.put("buttons", buttons);
+        return myClient.request("consulo/notification", params).thenApply(result ->
+            result == null || !result.isJsonPrimitive() ? null : result.getAsString()
+        );
+    }
+
+    /**
      * {@code consulo/quickPick}: the client offers the rows to filter and choose from, and answers the index of the
      * chosen one, null when dismissed.
      */

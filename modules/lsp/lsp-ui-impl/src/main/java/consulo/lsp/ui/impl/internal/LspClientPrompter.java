@@ -63,6 +63,14 @@ public interface LspClientPrompter {
     );
 
     /**
+     * Shows a notification with buttons, which does not block the user: it stays until a button is clicked or it is
+     * dismissed.
+     *
+     * @return the clicked button, or null when the notification was dismissed
+     */
+    CompletableFuture<@Nullable String> showNotification(MessageSeverity severity, String message, List<String> buttons);
+
+    /**
      * Tells the user something, without asking anything.
      */
     void showMessage(MessageSeverity severity, String message);

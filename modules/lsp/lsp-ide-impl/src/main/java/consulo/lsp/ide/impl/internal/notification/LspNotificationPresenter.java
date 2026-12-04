@@ -24,21 +24,32 @@ import consulo.lsp.ui.impl.internal.LspUIAccess;
 import consulo.project.Project;
 import consulo.project.ui.notification.Notification;
 import consulo.project.ui.notification.NotificationType;
+import consulo.project.ui.notification.event.NotificationListener;
 import consulo.project.ui.notification.event.NotificationServiceListener;
+import consulo.ui.Label;
 import consulo.ui.MessageSeverity;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.event.HyperlinkEvent;
 import consulo.ui.ex.action.ActionPlaces;
 import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.action.AnActionEvent;
+import consulo.ui.ex.action.Presentation;
+import consulo.ui.ex.internal.ActionUpdateInvoker;
 import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * The notifications of the server, shown by the client: the title and the text as a message. Their actions become
- * buttons whose pick runs here only when {@code consulo.lsp.notification.actions} is set - for now the client only
- * informs.
+ * The notifications of the server, shown by the client the way it shows its own: the title and the text as the message,
+ * and as buttons the actions of the notification which are enabled now and the links of its text. A click runs the
+ * action, or tells the listener of the notification the link was followed.
  *
  * @author VISTALL
  * @since 2026-12-02
@@ -47,7 +58,7 @@ import java.util.List;
 public class LspNotificationPresenter implements NotificationServiceListener {
     private static final Logger LOG = Logger.getInstance(LspNotificationPresenter.class);
 
-    private static final boolean SHOW_ACTIONS = Boolean.getBoolean("consulo.lsp.notification.actions");
+    private static final Pattern LINK = Pattern.compile("(?is)<a\\s[^>]*?href\\s*=\\s*[\"']([^\"']*)[\"'][^>]*>(.*?)</a>");
 
     @Override
     public void notificationAdded(Notification notification, @Nullable Project project) {
@@ -56,42 +67,91 @@ public class LspNotificationPresenter implements NotificationServiceListener {
             return;
         }
 
-        List<AnAction> actions = SHOW_ACTIONS ? notification.getActions() : List.of();
-        List<String> actionTexts = new ArrayList<>(actions.size());
-        for (AnAction action : actions) {
-            String text = action.getTemplateText();
-            if (text != null) {
-                actionTexts.add(text);
-            }
-        }
-
-        if (actionTexts.isEmpty()) {
-            prompter.showMessage(severity(notification.getType()), message(notification));
-            return;
-        }
-
-        prompter.showMessageRequest(severity(notification.getType()), message(notification), actionTexts).whenComplete((chosen, error) -> {
-            if (error != null) {
-                LOG.warn("The client did not answer a notification", error);
-                return;
-            }
-            if (chosen == null || notification.isExpired()) {
-                return;
-            }
-            for (AnAction action : actions) {
-                if (chosen.equals(action.getTemplateText())) {
-                    LspUIAccess.INSTANCE.give(() -> perform(action, notification, project));
-                    return;
-                }
-            }
-        });
+        // the actions tell whether they are enabled in their update, which runs in the UI
+        LspUIAccess.INSTANCE.give(() -> show(prompter, notification, project));
     }
 
-    private static void perform(AnAction action, Notification notification, @Nullable Project project) {
+    @RequiredUIAccess
+    private static void show(LspClientPrompter prompter, Notification notification, @Nullable Project project) {
         DataContext dataContext = DataContext.builder()
             .add(Notification.KEY, notification)
             .add(Project.KEY, project)
             .build();
+
+        // the actions tell whether they are enabled in their update
+        Map<AnAction, AnActionEvent> events = new LinkedHashMap<>();
+        List<CompletableFuture<?>> updates = new ArrayList<>();
+        for (AnAction action : notification.getActions()) {
+            AnActionEvent event = AnActionEvent.createFromAnAction(action, null, ActionPlaces.NOTIFICATION, dataContext);
+            events.put(action, event);
+            updates.add(ActionUpdateInvoker.updateAsync(action, event).exceptionally(error -> {
+                LOG.warn("The update of the action " + action + " of a notification failed", error);
+                event.getPresentation().setEnabledAndVisible(false);
+                return null;
+            }));
+        }
+
+        CompletableFuture.allOf(updates.toArray(CompletableFuture[]::new))
+            .whenComplete((ignored, error) -> LspUIAccess.INSTANCE.give(() -> show(prompter, notification, dataContext, events)));
+    }
+
+    @RequiredUIAccess
+    private static void show(
+        LspClientPrompter prompter,
+        Notification notification,
+        DataContext dataContext,
+        Map<AnAction, AnActionEvent> events
+    ) {
+        Map<String, Runnable> buttons = new LinkedHashMap<>();
+        for (Map.Entry<AnAction, AnActionEvent> entry : events.entrySet()) {
+            AnAction action = entry.getKey();
+            Presentation presentation = entry.getValue().getPresentation();
+            if (!presentation.isEnabledAndVisible()) {
+                continue;
+            }
+            String text = StringUtil.stripHtml(presentation.getTextValue().get(), false).replace("_", "").trim();
+            if (!text.isEmpty()) {
+                buttons.putIfAbsent(text, () -> perform(action, notification, dataContext));
+            }
+        }
+
+        NotificationListener listener = notification.getListener();
+        if (listener != null) {
+            Matcher matcher = LINK.matcher(notification.getContent());
+            while (matcher.find()) {
+                String href = matcher.group(1);
+                String text = StringUtil.stripHtml(matcher.group(2), false).trim();
+                if (!text.isEmpty()) {
+                    buttons.putIfAbsent(text, () -> listener.hyperlinkActivated(notification, new HyperlinkEvent(Label.create(), href)));
+                }
+            }
+        }
+
+        MessageSeverity severity = severity(notification.getType());
+        String message = message(notification);
+        if (buttons.isEmpty()) {
+            prompter.showMessage(severity, message);
+            return;
+        }
+
+        prompter.showNotification(severity, message, List.copyOf(buttons.keySet())).whenComplete((chosen, error) -> {
+            if (error != null) {
+                LOG.warn("The client did not answer a notification", error);
+                return;
+            }
+            Runnable button = chosen == null ? null : buttons.get(chosen);
+            // a notification which expired meanwhile does not act anymore - the client cannot take it back
+            if (button != null && !notification.isExpired()) {
+                LspUIAccess.INSTANCE.give(button);
+            }
+        });
+    }
+
+    @RequiredUIAccess
+    private static void perform(AnAction action, Notification notification, DataContext dataContext) {
+        if (notification.isExpired()) {
+            return;
+        }
         action.actionPerformed(AnActionEvent.createFromAnAction(action, null, ActionPlaces.NOTIFICATION, dataContext));
     }
 
