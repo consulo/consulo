@@ -329,7 +329,7 @@ public abstract class BaseComponentManager extends UserDataHolderBase implements
 
         if (validBindings.size() > 1) {
             LOG.error("There are " + validBindings.size() + " valid bindings of " + apiClassName
-                + ", but a service allows only one " + validBindings);
+                + ", but a service allows only one, or one which overrides the others " + validBindings);
         }
         else if (!BitUtil.isSet(profiles, ComponentProfiles.LIGHT_TEST)) {
             LOG.error("There no valid binding of " + apiClassName + " " + bindings);

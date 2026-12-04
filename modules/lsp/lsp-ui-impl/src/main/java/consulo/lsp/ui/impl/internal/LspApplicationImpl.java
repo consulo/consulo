@@ -15,6 +15,7 @@
  */
 package consulo.lsp.ui.impl.internal;
 
+import consulo.annotation.component.ComponentProfiles;
 import consulo.application.impl.internal.UnifiedApplication;
 import consulo.application.internal.StartupProgress;
 import consulo.component.internal.ComponentBinding;
@@ -35,6 +36,11 @@ import java.util.function.BooleanSupplier;
 public class LspApplicationImpl extends UnifiedApplication {
     public LspApplicationImpl(ComponentBinding componentBinding, SimpleReference<? extends StartupProgress> splashRef) {
         super(componentBinding, splashRef);
+    }
+
+    @Override
+    public int getProfiles() {
+        return super.getProfiles() | ComponentProfiles.LSP;
     }
 
     @Override

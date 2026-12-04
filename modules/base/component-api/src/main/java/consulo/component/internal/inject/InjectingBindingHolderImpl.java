@@ -16,6 +16,9 @@
 package consulo.component.internal.inject;
 
 import consulo.component.bind.InjectingBinding;
+import consulo.container.plugin.PluginDescriptor;
+import consulo.container.plugin.PluginIds;
+import consulo.container.plugin.PluginManager;
 import consulo.util.collection.Lists;
 import org.jspecify.annotations.Nullable;
 
@@ -87,18 +90,58 @@ public class InjectingBindingHolderImpl implements InjectingBindingHolder {
         return (componentProfiles & bindingComponentProfiles) == bindingComponentProfiles;
     }
 
+    /**
+     * @return the valid binding, or null when there is none or several which none of them overrides. A binding of the
+     * platform overrides another valid one of the platform when its profiles include all of the other's and more - an
+     * implementation for a frontend over the shared one
+     */
     public static @Nullable InjectingBinding findValid(Collection<InjectingBinding> bindings, int componentProfiles) {
         InjectingBinding result = null;
+        boolean ambiguous = false;
         for (InjectingBinding binding : bindings) {
-            if (isValid(binding, componentProfiles)) {
-                // do not allow override services
-                if (result != null) {
-                    return null;
-                }
+            if (!isValid(binding, componentProfiles)) {
+                continue;
+            }
+            if (result == null) {
                 result = binding;
+            }
+            else if (overrides(binding, result)) {
+                result = binding;
+                ambiguous = false;
+            }
+            else if (!overrides(result, binding)) {
+                ambiguous = true;
             }
         }
 
+        if (ambiguous || result == null) {
+            return null;
+        }
+
+        // an override chosen early must override every other valid binding too
+        for (InjectingBinding binding : bindings) {
+            if (binding != result && isValid(binding, componentProfiles) && !overrides(result, binding)) {
+                return null;
+            }
+        }
         return result;
+    }
+
+    /**
+     * Only the platform overrides its own services for a frontend - a binding of a plugin never overrides another one,
+     * whatever its profiles
+     */
+    private static boolean overrides(InjectingBinding binding, InjectingBinding other) {
+        int profiles = binding.getComponentProfiles();
+        int otherProfiles = other.getComponentProfiles();
+        return profiles != otherProfiles
+            && (profiles & otherProfiles) == otherProfiles
+            && isPlatform(binding)
+            && isPlatform(other);
+    }
+
+    private static boolean isPlatform(InjectingBinding binding) {
+        PluginDescriptor plugin = PluginManager.getPlugin(binding.getImplClass());
+        return plugin != null && PluginIds.isPlatformPlugin(plugin.getPluginId());
     }
 }

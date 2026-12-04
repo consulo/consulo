@@ -49,6 +49,13 @@ public final class ComponentProfiles {
      */
     public static final int INTEGRATION_TEST = 1 << 6;
 
+    /**
+     * Marker for the language server frontend. It runs the unified implementations, so a binding with this profile
+     * overrides the one without it: of the valid bindings of a service, the one whose profiles include all the
+     * profiles of the others wins
+     */
+    public static final int LSP = 1 << 7;
+
     private ComponentProfiles() {
     }
 }

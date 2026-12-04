@@ -32,6 +32,7 @@ import consulo.language.editor.hierarchy.StandardHierarchyKinds;
 import consulo.language.editor.hierarchy.StandardHierarchyViewTypes;
 import consulo.lsp.server.LspDocument;
 import consulo.lsp.server.LspErrorCodes;
+import consulo.lsp.server.LspClients;
 import consulo.lsp.server.LspMethodHandler;
 import consulo.lsp.server.LspRequestContext;
 import consulo.lsp.server.LspResponseException;
@@ -177,6 +178,11 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
         myWorkspaceManager = new LspWorkspaceManager(application, uiAccess, fileWatcher);
         myDocumentManager = new LspDocumentManager(application, uiAccess, this, myDisposable);
         myHighlightManager = new LspHighlightManager(this);
+
+        if (application.getInstance(LspClients.class) instanceof LspClientsImpl clients) {
+            clients.add(this);
+            Disposer.register(myDisposable, () -> clients.remove(this));
+        }
 
         LspFoldingRangeHandler foldingRangeHandler = new LspFoldingRangeHandler(myDocumentManager);
 
