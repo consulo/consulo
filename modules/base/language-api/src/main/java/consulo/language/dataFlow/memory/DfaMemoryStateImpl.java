@@ -121,14 +121,21 @@ public class DfaMemoryStateImpl implements DfaMemoryState {
   }
 
   @Override
-  public boolean equals(Object obj) {
-    if (obj == this) return true;
-    if (!(obj instanceof DfaMemoryStateImpl that)) return false;
-    if (myCachedHash != null && that.myCachedHash != null && !myCachedHash.equals(that.myCachedHash)) return false;
-    return myEphemeral == that.myEphemeral && myStack.equals(that.myStack) &&
-           getNonTrivialEqClasses().equals(that.getNonTrivialEqClasses()) &&
-           getDistinctClassPairs().equals(that.getDistinctClassPairs()) &&
-           myVariableTypes.equals(that.myVariableTypes);
+  public boolean equals(@Nullable Object obj) {
+    if (obj == this) {
+      return true;
+    }
+    if (!(obj instanceof DfaMemoryStateImpl that)) {
+      return false;
+    }
+    if (myCachedHash != null && that.myCachedHash != null && !myCachedHash.equals(that.myCachedHash)) {
+      return false;
+    }
+    return myEphemeral == that.myEphemeral
+      && myStack.equals(that.myStack)
+      && getNonTrivialEqClasses().equals(that.getNonTrivialEqClasses())
+      && getDistinctClassPairs().equals(that.getDistinctClassPairs())
+      && myVariableTypes.equals(that.myVariableTypes);
   }
 
   protected DistinctPairSet getDistinctClassPairs() {
@@ -395,7 +402,7 @@ public class DfaMemoryStateImpl implements DfaMemoryState {
       return result;
     }
   }
-  
+
   private static class UpdateVariableMergePatch extends MergePatch {
     private final DfaVariableValue myValue;
     private final DfType myType;
@@ -406,7 +413,7 @@ public class DfaMemoryStateImpl implements DfaMemoryState {
       myType = type;
     }
   }
-  
+
   private static class DropOrderingMergePatch extends MergePatch {
     private final DistinctPairSet.DistinctPair myPair;
 

@@ -16,6 +16,8 @@
  */
 package consulo.http.graphql.dto;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.List;
 
 public class GraphQLNodesDTO<T> {
@@ -34,14 +36,9 @@ public class GraphQLNodesDTO<T> {
     }
 
     @Override
-    public boolean equals(Object other) {
-        if (this == other) {
-            return true;
-        }
-        if (!(other instanceof GraphQLNodesDTO<?> that)) {
-            return false;
-        }
-        return nodes.equals(that.nodes);
+    public boolean equals(@Nullable Object other) {
+        return this == other
+            || other instanceof GraphQLNodesDTO<?> that && nodes.equals(that.nodes);
     }
 
     @Override

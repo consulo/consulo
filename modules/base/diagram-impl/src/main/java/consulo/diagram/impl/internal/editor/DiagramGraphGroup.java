@@ -18,6 +18,7 @@ package consulo.diagram.impl.internal.editor;
 import consulo.diagram.DiagramNodesGroup;
 import consulo.localize.LocalizeValue;
 import consulo.ui.graph.GraphGroup;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author VISTALL
@@ -38,7 +39,7 @@ public final class DiagramGraphGroup implements GraphGroup {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object o) {
         return o instanceof DiagramGraphGroup that && myGroup == that.myGroup;
     }
 
