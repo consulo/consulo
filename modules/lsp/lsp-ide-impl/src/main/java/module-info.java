@@ -38,10 +38,13 @@ module consulo.lsp.ide.impl {
     requires consulo.configurable.api;
     requires consulo.file.chooser.api;
     requires consulo.disposer.api;
+    requires consulo.file.editor.api;
+    requires consulo.virtual.file.system.api;
     requires args4j;
 
     opens consulo.lsp.ide.impl.internal.startup to args4j;
     opens consulo.lsp.ide.impl.internal.settings to com.google.gson;
+    opens consulo.lsp.ide.impl.internal.banner to com.google.gson;
 
     provides consulo.container.boot.ContainerStartup with consulo.lsp.ide.impl.internal.startup.LspContainerStartup;
     provides consulo.platform.internal.PlatformInternal with consulo.lsp.ide.impl.internal.platform.LspPlatformInternalImpl;
