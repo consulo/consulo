@@ -311,6 +311,28 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
                 parse(params, HierarchyItemParams.class).item
             )
         );
+        myHandlers.put(
+            "textDocument/prepareCallHierarchy",
+            params -> hierarchyHandler.prepare(StandardHierarchyKinds.CALL, parse(params, TextDocumentPositionParams.class))
+        );
+        myHandlers.put(
+            "callHierarchy/incomingCalls",
+            params -> hierarchyHandler.calls(
+                StandardHierarchyKinds.CALL,
+                StandardHierarchyViewTypes.CALLER,
+                parse(params, HierarchyItemParams.class).item,
+                true
+            )
+        );
+        myHandlers.put(
+            "callHierarchy/outgoingCalls",
+            params -> hierarchyHandler.calls(
+                StandardHierarchyKinds.CALL,
+                StandardHierarchyViewTypes.CALLEE,
+                parse(params, HierarchyItemParams.class).item,
+                false
+            )
+        );
         LspColorHandler colorHandler = new LspColorHandler(myDocumentManager);
         myHandlers.put("textDocument/documentColor", params -> colorHandler.documentColors(parse(params, StructureParams.class)));
         myHandlers.put(

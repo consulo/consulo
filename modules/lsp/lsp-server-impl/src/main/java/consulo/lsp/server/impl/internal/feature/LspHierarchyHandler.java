@@ -23,6 +23,7 @@ import consulo.content.scope.SearchScope;
 import consulo.dataContext.DataContext;
 import consulo.document.Document;
 import consulo.language.Language;
+import consulo.language.editor.TargetElementUtil;
 import consulo.language.editor.hierarchy.HierarchyKind;
 import consulo.language.editor.hierarchy.HierarchyModel;
 import consulo.language.editor.hierarchy.HierarchyNodeDescriptor;
@@ -46,6 +47,7 @@ import consulo.lsp.server.impl.internal.LspImageExporter;
 import consulo.lsp.server.impl.internal.document.LspDocumentManager;
 import consulo.lsp.server.impl.internal.document.LspLocations;
 import consulo.lsp.server.impl.internal.document.LspOpenDocument;
+import consulo.lsp.server.impl.internal.protocol.HierarchyCall;
 import consulo.lsp.server.impl.internal.protocol.HierarchyItem;
 import consulo.lsp.server.impl.internal.protocol.Location;
 import consulo.lsp.server.protocol.TextDocumentPositionParams;
@@ -66,7 +68,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * The hierarchies of Consulo - the one of types, say - a level at a time: the item at a position, then what is above or
+ * The hierarchies of Consulo - of types, of calls - a level at a time: the item at a position, then what is above or
  * below an item, as the view of a hierarchy builds it for the item as its base.
  *
  * @author VISTALL
@@ -169,11 +171,19 @@ public class LspHierarchyHandler {
             return List.of();
         }
 
+        // the element the caret refers to, else the one it is at, as the data of an editor names it
+        int offset = editor.getCaretModel().getOffset();
+        PsiElement element = TargetElementUtil.findTargetElement(editor, TargetElementUtil.getAllAccepted(), offset);
+        if (element == null) {
+            element = psiFile.findElementAt(offset);
+        }
+
         DataContext dataContext = DataContext.builder()
             .add(Project.KEY, project)
             .add(Editor.KEY, editor)
             .add(EditorKeys.EDITOR_SNAPSHOT, editor)
             .add(PsiFile.KEY, psiFile)
+            .add(PsiElement.KEY, element)
             .add(VirtualFile.KEY, openDocument.getFile())
             .build();
 
@@ -194,6 +204,79 @@ public class LspHierarchyHandler {
             return List.of();
         }
 
+        List<HierarchyItem> result = new ArrayList<>();
+        for (Node node : childNodes(kind, viewType, element)) {
+            HierarchyItem item = toItem(node.element());
+            if (item != null) {
+                result.add(item);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * The calls to or from the item: its callers with where they call it ({@code incoming}), or what it calls with where
+     * it calls them.
+     */
+    public CompletableFuture<List<HierarchyCall>> calls(HierarchyKind kind, HierarchyViewType viewType, HierarchyItem item, boolean incoming) {
+        SmartPsiElementPointer<PsiElement> pointer = findPointer(item);
+        if (pointer == null) {
+            return CompletableFuture.completedFuture(List.of());
+        }
+
+        return LspActions.run(
+            pointer.getProject(),
+            Coroutine.first(ReadLock.<Object, List<HierarchyCall>>apply(ignored -> calls(kind, viewType, pointer, incoming)))
+        );
+    }
+
+    @RequiredReadAction
+    private List<HierarchyCall> calls(
+        HierarchyKind kind,
+        HierarchyViewType viewType,
+        SmartPsiElementPointer<PsiElement> pointer,
+        boolean incoming
+    ) {
+        PsiElement element = pointer.getElement();
+        if (element == null || !element.isValid()) {
+            return List.of();
+        }
+
+        List<HierarchyCall> result = new ArrayList<>();
+        for (Node node : childNodes(kind, viewType, element)) {
+            HierarchyItem item = toItem(node.element());
+            if (item == null) {
+                continue;
+            }
+            HierarchyCall call = new HierarchyCall();
+            if (incoming) {
+                call.from = item;
+            }
+            else {
+                call.to = item;
+            }
+            // the call site the node opens, in the file of the caller
+            PsiElement site = node.site();
+            Location location = site == null ? null : LspLocations.toLocation(site.getContainingFile(), site.getTextRange());
+            if (location != null) {
+                call.fromRanges.add(location.range);
+            }
+            result.add(call);
+        }
+        return result;
+    }
+
+    /**
+     * A node of a hierarchy: the element it stands for, and the element opening it goes to - for a call, the call site.
+     */
+    private record Node(PsiElement element, @Nullable PsiElement site) {
+    }
+
+    /**
+     * @return the nodes the view of the type has under the element as its base
+     */
+    @RequiredReadAction
+    private static List<Node> childNodes(HierarchyKind kind, HierarchyViewType viewType, PsiElement element) {
         Project project = element.getProject();
         HierarchyTreeStructure structure = null;
         for (HierarchyProvider<?> provider : providers(project, kind, element.getLanguage())) {
@@ -206,14 +289,16 @@ public class LspHierarchyHandler {
             return List.of();
         }
 
-        List<HierarchyItem> result = new ArrayList<>();
+        List<Node> result = new ArrayList<>();
         for (Object child : structure.getChildElements(structure.getBaseDescriptor())) {
-            PsiElement childElement = child instanceof HierarchyNodeDescriptor descriptor ? descriptor.getPsiElement() : null;
+            if (!(child instanceof HierarchyNodeDescriptor descriptor)) {
+                continue;
+            }
+            // what the hierarchy shows for the node - for a call, the method it is in rather than the call itself
+            PsiElement childElement = descriptor.getHierarchyElement();
             if (childElement != null && childElement.isValid()) {
-                HierarchyItem item = toItem(childElement);
-                if (item != null) {
-                    result.add(item);
-                }
+                PsiElement site = descriptor.getOpenFileElement();
+                result.add(new Node(childElement, site != null && site.isValid() ? site : null));
             }
         }
         return result;

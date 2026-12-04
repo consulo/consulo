@@ -56,7 +56,7 @@ public final class ServerCapabilities {
     // executeCommandProvider: ExecuteCommandOptions with its commands - left out, the actions go through consulo/ methods
     public boolean selectionRangeProvider = true;
     public boolean linkedEditingRangeProvider = false;
-    public boolean callHierarchyProvider = false;
+    public boolean callHierarchyProvider = true;
     public SemanticTokensOptions semanticTokensProvider = new SemanticTokensOptions();
     public boolean monikerProvider = false;
     public boolean typeHierarchyProvider = true;
