@@ -15,14 +15,15 @@
  */
 package consulo.fileChooser.impl.internal;
 
-import consulo.annotation.component.ServiceImpl;
+import consulo.annotation.component.ExtensionImpl;
 import consulo.application.Application;
 import consulo.component.ComponentManager;
 import consulo.fileChooser.FileChooserDescriptor;
-import consulo.fileChooser.internal.PathFileChooser;
 import consulo.fileChooser.internal.PlatformFileChooserContributor;
 import consulo.fileChooser.PlatformFileChooserContributorProvider;
 import consulo.fileChooser.UniversalFileChooserContributor;
+import consulo.fileChooser.provider.FileOperateDialogProvider;
+import consulo.fileChooser.provider.PathFileChooserProvider;
 import consulo.localize.LocalizeValue;
 import consulo.platform.Platform;
 import consulo.project.Project;
@@ -30,7 +31,6 @@ import consulo.project.ProjectManager;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.tree.ApplicationTreeExecutorFactory;
 import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
 import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Path;
@@ -45,15 +45,14 @@ import java.util.concurrent.CompletableFuture;
  * @author VISTALL
  * @since 2026-10-13
  */
-@ServiceImpl
-@Singleton
-public class PathFileChooserImpl implements PathFileChooser {
+@ExtensionImpl(id = FileOperateDialogProvider.APPLICATION_ID, order = "last")
+public class UniversalPathFileChooserProvider implements PathFileChooserProvider {
     private final Application myApplication;
     private final ApplicationTreeExecutorFactory myTreeExecutorFactory;
     private final ProjectManager myProjectManager;
 
     @Inject
-    public PathFileChooserImpl(Application application,
+    public UniversalPathFileChooserProvider(Application application,
                                ApplicationTreeExecutorFactory treeExecutorFactory,
                                ProjectManager projectManager) {
         myApplication = application;
@@ -88,5 +87,15 @@ public class PathFileChooserImpl implements PathFileChooser {
 
         UniversalFileChooser chooser = new UniversalFileChooser(descriptor, targetProject, myTreeExecutorFactory);
         return chooser.choosePaths(targetProject, preselect, contributors);
+    }
+
+    @Override
+    public String getId() {
+        return APPLICATION_ID;
+    }
+
+    @Override
+    public String getName() {
+        return "application";
     }
 }

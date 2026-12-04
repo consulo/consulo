@@ -21,6 +21,7 @@ import consulo.ui.internal.LayoutVisualOrder;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.Layout;
 import consulo.ui.layout.LayoutStyle;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -33,6 +34,10 @@ import java.util.function.Consumer;
  */
 public class HeadlessDockLayout extends HeadlessLayoutBase<StaticPosition> implements DockLayout {
     private final Map<StaticPosition, Component> myPositions = new ConcurrentHashMap<>();
+
+    public @Nullable Component getComponent(StaticPosition position) {
+        return myPositions.get(position);
+    }
 
     @Override
     public Layout<StaticPosition> add(Component component, StaticPosition constraint) {

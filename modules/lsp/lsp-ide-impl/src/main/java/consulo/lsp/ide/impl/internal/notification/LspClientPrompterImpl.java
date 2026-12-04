@@ -95,6 +95,37 @@ public final class LspClientPrompterImpl implements LspClientPrompter {
     }
 
     @Override
+    public CompletableFuture<List<String>> showOpenDialog(
+        @Nullable String title,
+        boolean files,
+        boolean folders,
+        boolean many,
+        @Nullable String defaultPath
+    ) {
+        Map<String, Object> params = new LinkedHashMap<>();
+        if (title != null && !title.isBlank()) {
+            params.put("title", title);
+        }
+        params.put("canSelectFiles", files);
+        params.put("canSelectFolders", folders);
+        params.put("canSelectMany", many);
+        if (defaultPath != null) {
+            params.put("defaultPath", defaultPath);
+        }
+        return myClient.request("consulo/openDialog", params).thenApply(result -> {
+            List<String> paths = new ArrayList<>();
+            if (result != null && result.isJsonArray()) {
+                for (JsonElement element : result.getAsJsonArray()) {
+                    if (element.isJsonPrimitive()) {
+                        paths.add(element.getAsString());
+                    }
+                }
+            }
+            return paths;
+        });
+    }
+
+    @Override
     public void showMessage(MessageSeverity severity, String message) {
         ShowMessageParams params = new ShowMessageParams();
         params.type = type(severity);

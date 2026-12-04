@@ -25,6 +25,7 @@ import consulo.fileChooser.*;
 import consulo.fileChooser.provider.FileChooseDialogProvider;
 import consulo.fileChooser.provider.FileOperateDialogProvider;
 import consulo.fileChooser.provider.FileSaveDialogProvider;
+import consulo.fileChooser.provider.PathFileChooserProvider;
 import consulo.project.Project;
 import consulo.project.ui.wm.WindowManager;
 import consulo.ui.TextBox;
@@ -61,7 +62,8 @@ public class FileChooserFactoryImpl extends FileChooserFactory {
     return new FileChooserBuilderImpl(
       myApplication,
       descriptor,
-      it -> findProvider(it, FileOperateDialogSettings::getFileChooseDialogId, FileChooseDialogProvider.class)
+      it -> findProvider(it, FileOperateDialogSettings::getFileChooseDialogId, FileChooseDialogProvider.class),
+      it -> findPathProvider(it)
     );
   }
 
@@ -90,6 +92,26 @@ public class FileChooserFactoryImpl extends FileChooserFactory {
   }
 
   
+  /**
+   * The provider the user picked for choosing files, when it chooses paths too, otherwise the first available one -
+   * the universal chooser is the last.
+   */
+  private static PathFileChooserProvider findPathProvider(FileChooserDescriptor descriptor) {
+    List<PathFileChooserProvider> extensions = Application.get().getExtensionPoint(PathFileChooserProvider.class).getExtensionList();
+
+    String forcedId = descriptor.getForceOperateDialogProviderId();
+    String targetId = forcedId != null ? forcedId : FileOperateDialogSettings.getInstance().getFileChooseDialogId();
+    if (targetId != null) {
+      for (PathFileChooserProvider extension : extensions) {
+        if (targetId.equals(extension.getId()) && extension.isAvailable()) {
+          return extension;
+        }
+      }
+    }
+
+    return ObjectUtil.notNull(ContainerUtil.find(extensions, FileOperateDialogProvider::isAvailable));
+  }
+
   private static <T extends FileOperateDialogProvider> T findProvider(FileChooserDescriptor fileChooserDescriptor,
                                                                       Function<FileOperateDialogSettings, String> idFunc,
                                                                       Class<T> ep) {

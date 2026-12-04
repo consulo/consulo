@@ -48,6 +48,21 @@ public interface LspClientPrompter {
     CompletableFuture<@Nullable Integer> showQuickPick(@Nullable String title, List<QuickPickItem> items, int activeIndex);
 
     /**
+     * Asks to choose files or folders with the open dialog of the client - the files of the machine of the client, which
+     * is the machine of the server.
+     *
+     * @param defaultPath where the dialog starts, or null for where the client likes
+     * @return the chosen paths, empty when the user dismissed the dialog
+     */
+    CompletableFuture<List<String>> showOpenDialog(
+        @Nullable String title,
+        boolean files,
+        boolean folders,
+        boolean many,
+        @Nullable String defaultPath
+    );
+
+    /**
      * Tells the user something, without asking anything.
      */
     void showMessage(MessageSeverity severity, String message);

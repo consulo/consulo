@@ -33,12 +33,25 @@ public class HeadlessTwoComponentSplitLayout extends HeadlessSplitSlots implemen
         super(2);
     }
 
+    private int myProportion = 50;
+    private SplitLayoutPosition myPosition = SplitLayoutPosition.HORIZONTAL;
+
     @Override
     public void setProportion(int percent) {
+        myProportion = percent;
+    }
+
+    public int getProportion() {
+        return myProportion;
     }
 
     @Override
     public void setPosition(SplitLayoutPosition position) {
+        myPosition = position;
+    }
+
+    public SplitLayoutPosition getPosition() {
+        return myPosition;
     }
 
     @Override

@@ -183,7 +183,10 @@ public class HeadlessTabbedLayout extends HeadlessLayoutBase<LayoutConstraint> i
         forEachTab((tab, component) -> consumer.accept(component));
     }
 
-    @Override
+    public List<Map.Entry<Tab, Component>> getTabs() {
+        return List.copyOf(myTabs.entrySet());
+    }
+
     public @Nullable Tab getSelectedTab() {
         return mySelectedTab;
     }

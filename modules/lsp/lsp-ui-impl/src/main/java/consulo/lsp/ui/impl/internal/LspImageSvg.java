@@ -78,12 +78,158 @@ public final class LspImageSvg {
     }
 
     public static @Nullable String toSvg(String key, boolean dark) {
+        int open = key.indexOf('[');
+        if (open > 0 && key.endsWith("]")) {
+            return composeSvg(key.substring(0, open), splitArguments(key.substring(open + 1, key.length() - 1)), dark);
+        }
         ImageKey imageKey = ImageKey.fromString(key, Image.DEFAULT_ICON_SIZE, Image.DEFAULT_ICON_SIZE);
         return imageKey == null ? null : toSvg((Image) imageKey, dark);
     }
 
+    /**
+     * The key of an icon: {@code group@id} for an icon of a library, and for one composed of others what it is made
+     * of - {@code layered[a,b]}, {@code right[a,b]}, {@code alpha[0.5,a]}, {@code grayed[a]} - which {@link #toSvg(String, boolean)}
+     * draws again from the icons of the library.
+     */
     public static @Nullable String toKey(@Nullable Image image) {
-        return unwrap(image) instanceof ImageKey imageKey ? imageKey.getGroupId() + "@" + imageKey.getImageId() : null;
+        return toKey(image, 0);
+    }
+
+    private static @Nullable String toKey(@Nullable Image image, int depth) {
+        if (image == null || depth > MAX_DEPTH) {
+            return null;
+        }
+        switch (image) {
+            case ImageKey imageKey -> {
+                return imageKey.getGroupId() + "@" + imageKey.getImageId();
+            }
+            case HeadlessLazyImage lazyImage -> {
+                return toKey(lazyImage.resolve(), depth + 1);
+            }
+            case HeadlessStatedImage<?> statedImage -> {
+                return toKey(statedImage.resolve(), depth + 1);
+            }
+            case HeadlessLayeredImage layeredImage -> {
+                List<String> layers = new ArrayList<>();
+                for (Image layer : layeredImage.getLayers()) {
+                    String layerKey = toKey(layer, depth + 1);
+                    if (layerKey != null) {
+                        layers.add(layerKey);
+                    }
+                }
+                if (layers.isEmpty()) {
+                    return null;
+                }
+                return layers.size() == 1 ? layers.getFirst() : "layered[" + String.join(",", layers) + "]";
+            }
+            case HeadlessAppendRightImage appendRightImage -> {
+                String left = toKey(appendRightImage.getLeft(), depth + 1);
+                String right = toKey(appendRightImage.getRight(), depth + 1);
+                if (left == null || right == null) {
+                    return left != null ? left : right;
+                }
+                return "right[" + left + "," + right + "]";
+            }
+            case HeadlessEffectImage effectImage -> {
+                String base = toKey(effectImage.getBase(), depth + 1);
+                if (base == null) {
+                    return null;
+                }
+                String effect = effectImage.getEffect();
+                if (effect.equals("grayed")) {
+                    return "grayed[" + base + "]";
+                }
+                if (effect.startsWith("transparent(") && effect.endsWith(")")) {
+                    return "alpha[" + effect.substring("transparent(".length(), effect.length() - 1) + "," + base + "]";
+                }
+                // a resize, a colour or a text over the icon the client draws as the icon itself
+                return base;
+            }
+            default -> {
+                return null;
+            }
+        }
+    }
+
+    private static @Nullable String composeSvg(String kind, List<String> arguments, boolean dark) {
+        int size = Image.DEFAULT_ICON_SIZE;
+        StringBuilder body = new StringBuilder();
+        int width = size;
+        switch (kind) {
+            case "layered" -> {
+                for (String layer : arguments) {
+                    String svg = toSvg(layer, dark);
+                    if (svg != null) {
+                        body.append(image(0, size, svg, ""));
+                    }
+                }
+            }
+            case "right" -> {
+                if (arguments.size() != 2) {
+                    return null;
+                }
+                String left = toSvg(arguments.get(0), dark);
+                String right = toSvg(arguments.get(1), dark);
+                if (left == null || right == null) {
+                    return null;
+                }
+                width = size * 2;
+                body.append(image(0, size, left, "")).append(image(size, size, right, ""));
+            }
+            case "alpha" -> {
+                String svg = arguments.size() == 2 ? toSvg(arguments.get(1), dark) : null;
+                if (svg == null) {
+                    return null;
+                }
+                body.append(image(0, size, svg, " opacity=\"" + arguments.get(0) + "\""));
+            }
+            case "grayed" -> {
+                String svg = arguments.size() == 1 ? toSvg(arguments.get(0), dark) : null;
+                if (svg == null) {
+                    return null;
+                }
+                body.append("<defs><filter id=\"grayed\"><feColorMatrix type=\"saturate\" values=\"0\"/></filter></defs>");
+                body.append(image(0, size, svg, " filter=\"url(#grayed)\" opacity=\"0.5\""));
+            }
+            default -> {
+                return null;
+            }
+        }
+        if (body.isEmpty()) {
+            return null;
+        }
+        return "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"" + width
+            + "\" height=\"" + size + "\" viewBox=\"0 0 " + width + " " + size + "\">" + body + "</svg>";
+    }
+
+    /**
+     * An icon placed in a composed one: as a picture of its own, so the ids and the box of each icon stay apart.
+     */
+    private static String image(int x, int size, String svg, String attributes) {
+        String uri = "data:image/svg+xml;base64," + Base64.getEncoder().encodeToString(svg.getBytes(StandardCharsets.UTF_8));
+        return "<image x=\"" + x + "\" y=\"0\" width=\"" + size + "\" height=\"" + size + "\"" + attributes
+            + " href=\"" + uri + "\" xlink:href=\"" + uri + "\"/>";
+    }
+
+    private static List<String> splitArguments(String text) {
+        List<String> arguments = new ArrayList<>();
+        int depth = 0;
+        int start = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '[') {
+                depth++;
+            }
+            else if (c == ']') {
+                depth--;
+            }
+            else if (c == ',' && depth == 0) {
+                arguments.add(text.substring(start, i));
+                start = i + 1;
+            }
+        }
+        arguments.add(text.substring(start));
+        return arguments;
     }
 
     /**

@@ -139,18 +139,34 @@ public final class LspIconKinds {
     }
 
     /**
-     * @param key the group and the id of an icon, joined by {@code @}
+     * @param key the group and the id of an icon, joined by {@code @}, or the key of an icon composed of others
      */
     public static @Nullable Integer toKind(@Nullable String key) {
-        if (key == null) {
+        String base = baseKey(key);
+        if (base == null) {
             return null;
         }
 
-        String imageId = key.substring(key.indexOf('@') + 1).toLowerCase(Locale.ROOT);
+        String imageId = base.substring(base.indexOf('@') + 1).toLowerCase(Locale.ROOT);
         String name = imageId.substring(imageId.lastIndexOf('.') + 1);
         for (Map.Entry<String, Integer> entry : NAME_TO_KIND.entrySet()) {
             if (name.contains(entry.getKey())) {
                 return entry.getValue();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * @return the icon an icon composed of others is built on - the first of a library in its key - or the key itself
+     */
+    private static @Nullable String baseKey(@Nullable String key) {
+        if (key == null) {
+            return null;
+        }
+        for (String part : key.split("[\\[\\],]")) {
+            if (part.indexOf('@') > 0) {
+                return part;
             }
         }
         return null;

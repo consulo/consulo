@@ -18,29 +18,42 @@ package consulo.headless.ui.impl;
 import consulo.ui.TextBoxWithExtensions;
 import org.jspecify.annotations.Nullable;
 
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+
 /**
  * Dummy-but-creatable headless {@link TextBoxWithExtensions}.
  *
  * @author VISTALL
  */
 public class HeadlessTextBoxWithExtensions extends HeadlessTextBox implements TextBoxWithExtensions {
+    private final List<Extension> myExtensions = new CopyOnWriteArrayList<>();
+
     public HeadlessTextBoxWithExtensions(@Nullable String text) {
         super(text);
     }
 
     @Override
     public TextBoxWithExtensions setExtensions(Extension... extensions) {
+        myExtensions.clear();
+        myExtensions.addAll(List.of(extensions));
         return this;
     }
 
     @Override
     public TextBoxWithExtensions addLastExtension(Extension extension) {
+        myExtensions.add(extension);
         return this;
     }
 
     @Override
     public TextBoxWithExtensions addFirstExtension(Extension extension) {
+        myExtensions.add(0, extension);
         return this;
+    }
+
+    public List<Extension> getExtensions() {
+        return List.copyOf(myExtensions);
     }
 
     @Override

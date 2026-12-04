@@ -19,8 +19,8 @@ import consulo.application.Application;
 import consulo.component.ComponentManager;
 import consulo.fileChooser.FileChooserBuilder;
 import consulo.fileChooser.FileChooserDescriptor;
-import consulo.fileChooser.internal.PathFileChooser;
 import consulo.fileChooser.provider.FileChooseDialogProvider;
+import consulo.fileChooser.provider.PathFileChooserProvider;
 import consulo.ide.impl.idea.openapi.fileChooser.impl.FileChooserUtil;
 import consulo.logging.Logger;
 import consulo.platform.Platform;
@@ -56,6 +56,7 @@ public class FileChooserBuilderImpl implements FileChooserBuilder {
     private final Application myApplication;
     private final FileChooserDescriptor myDescriptor;
     private final Function<FileChooserDescriptor, FileChooseDialogProvider> myProviderFinder;
+    private final Function<FileChooserDescriptor, PathFileChooserProvider> myPathProviderFinder;
 
     private @Nullable ComponentManager myProject;
     private @Nullable Component myParent;
@@ -65,11 +66,13 @@ public class FileChooserBuilderImpl implements FileChooserBuilder {
     public FileChooserBuilderImpl(
         Application application,
         FileChooserDescriptor descriptor,
-        Function<FileChooserDescriptor, FileChooseDialogProvider> providerFinder
+        Function<FileChooserDescriptor, FileChooseDialogProvider> providerFinder,
+        Function<FileChooserDescriptor, PathFileChooserProvider> pathProviderFinder
     ) {
         myApplication = application;
         myDescriptor = descriptor;
         myProviderFinder = providerFinder;
+        myPathProviderFinder = pathProviderFinder;
     }
 
     @Override
@@ -117,7 +120,7 @@ public class FileChooserBuilderImpl implements FileChooserBuilder {
     @RequiredUIAccess
     private CompletableFuture<List<Path>> choose() {
         if (myDescriptor.isAnyPlatform() || !myDescriptor.getPlatform().equals(Platform.current())) {
-            return myApplication.getInstance(PathFileChooser.class).choose(myDescriptor, myProject, myToSelect);
+            return myPathProviderFinder.apply(myDescriptor).choose(myDescriptor, myProject, myToSelect);
         }
 
         Component parent = myParent;
