@@ -20,26 +20,46 @@ import org.jspecify.annotations.Nullable;
 import java.util.Map;
 
 /**
+ * Every capability of a server the protocol (3.17) knows, in its order. What is not served yet is told as {@code false}
+ * - or left out, where the protocol has no such value - so the client asks nothing of it.
+ *
  * @author VISTALL
  * @since 2026-11-29
  */
 public final class ServerCapabilities {
     public String positionEncoding = "utf-16";
     public TextDocumentSyncOptions textDocumentSync = new TextDocumentSyncOptions();
-    public boolean foldingRangeProvider = true;
-    public boolean documentFormattingProvider = true;
-    public boolean documentHighlightProvider = true;
-    public boolean inlayHintProvider = true;
-    public boolean referencesProvider = true;
+    // notebooks are not served: notebookDocumentSync is left out
+    public CompletionOptions completionProvider = new CompletionOptions();
     public boolean hoverProvider = true;
     public SignatureHelpOptions signatureHelpProvider = new SignatureHelpOptions();
+    public boolean declarationProvider = false;
     public boolean definitionProvider = true;
     public boolean typeDefinitionProvider = true;
     public boolean implementationProvider = true;
-    public boolean workspaceSymbolProvider = true;
-    public CodeLensOptions codeLensProvider = new CodeLensOptions();
-    public CompletionOptions completionProvider = new CompletionOptions();
-    public SemanticTokensOptions semanticTokensProvider = new SemanticTokensOptions();
+    public boolean referencesProvider = true;
+    public boolean documentHighlightProvider = true;
+    public boolean documentSymbolProvider = false;
     public @Nullable CodeActionOptions codeActionProvider;
+    public CodeLensOptions codeLensProvider = new CodeLensOptions();
+    // documentLinkProvider: DocumentLinkOptions, no boolean - left out
+    public boolean colorProvider = false;
+    public boolean documentFormattingProvider = true;
+    public boolean documentRangeFormattingProvider = false;
+    // documentOnTypeFormattingProvider: DocumentOnTypeFormattingOptions, no boolean - left out
+    public boolean renameProvider = false;
+    public boolean foldingRangeProvider = true;
+    // executeCommandProvider: ExecuteCommandOptions with its commands - left out, the actions go through consulo/ methods
+    public boolean selectionRangeProvider = false;
+    public boolean linkedEditingRangeProvider = false;
+    public boolean callHierarchyProvider = false;
+    public SemanticTokensOptions semanticTokensProvider = new SemanticTokensOptions();
+    public boolean monikerProvider = false;
+    public boolean typeHierarchyProvider = false;
+    public boolean inlineValueProvider = false;
+    public boolean inlayHintProvider = true;
+    // diagnosticProvider: DiagnosticOptions, no boolean - left out, the diagnostics are pushed
+    public boolean workspaceSymbolProvider = true;
+    public WorkspaceServerCapabilities workspace = new WorkspaceServerCapabilities();
     public @Nullable Map<String, Object> experimental;
 }

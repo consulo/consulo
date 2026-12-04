@@ -24,4 +24,8 @@ public final class TextDocumentSyncOptions {
 
     public boolean openClose = true;
     public int change = INCREMENTAL;
+    public boolean willSave = false;
+    public boolean willSaveWaitUntil = false;
+    // textDocument/didSave is not served
+    public boolean save = false;
 }

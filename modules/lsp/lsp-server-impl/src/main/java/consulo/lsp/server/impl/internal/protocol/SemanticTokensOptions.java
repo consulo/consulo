@@ -21,5 +21,6 @@ package consulo.lsp.server.impl.internal.protocol;
  */
 public final class SemanticTokensOptions {
     public SemanticTokensLegend legend = new SemanticTokensLegend();
+    public boolean range = false;
     public boolean full = true;
 }
