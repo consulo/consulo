@@ -53,7 +53,9 @@ import consulo.lsp.server.impl.internal.feature.LspReferencesHandler;
 import consulo.lsp.server.impl.internal.feature.LspSemanticTokenTypes;
 import consulo.lsp.server.impl.internal.feature.LspSemanticTokensHandler;
 import consulo.lsp.server.impl.internal.feature.LspSignatureHelpHandler;
+import consulo.lsp.server.impl.internal.feature.LspLineMarkersHandler;
 import consulo.lsp.server.impl.internal.feature.LspStructureHandler;
+import consulo.lsp.server.impl.internal.feature.LspWorkspaceSymbolHandler;
 import consulo.lsp.server.impl.internal.highlight.LspHighlightManager;
 import consulo.lsp.server.impl.internal.protocol.CodeLensParams;
 import consulo.lsp.server.impl.internal.protocol.CompletionParams;
@@ -73,7 +75,9 @@ import consulo.lsp.server.impl.internal.protocol.InitializeResult;
 import consulo.lsp.server.impl.internal.protocol.InlayHintParams;
 import consulo.lsp.server.impl.internal.protocol.ReferenceParams;
 import consulo.lsp.server.impl.internal.protocol.SemanticTokensParams;
+import consulo.lsp.server.impl.internal.protocol.LineMarkersParams;
 import consulo.lsp.server.impl.internal.protocol.StructureParams;
+import consulo.lsp.server.impl.internal.protocol.WorkspaceSymbolParams;
 import consulo.lsp.server.impl.internal.protocol.WorkspaceFolder;
 import consulo.lsp.server.protocol.TextDocumentPositionParams;
 import consulo.project.DumbService;
@@ -197,6 +201,13 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
         );
         myHandlers.put("consulo/fileTypes", params -> fileTypesHandler.handle());
         myHandlers.put("consulo/structure", params -> structureHandler.handle(parse(params, StructureParams.class)));
+        LspLineMarkersHandler lineMarkersHandler = new LspLineMarkersHandler(myDocumentManager, imageExporter);
+        myHandlers.put("consulo/lineMarkers", params -> lineMarkersHandler.handle(parse(params, LineMarkersParams.class)));
+        LspWorkspaceSymbolHandler workspaceSymbolHandler = new LspWorkspaceSymbolHandler(() -> findProject(null), imageExporter);
+        myHandlers.put(
+            "workspace/symbol",
+            params -> workspaceSymbolHandler.handle(parse(params, WorkspaceSymbolParams.class))
+        );
         myHandlers.put("consulo/iconKeys", params -> fileTypesHandler.iconKeys());
         myHandlers.put("consulo/symbolIcons", params -> CompletableFuture.completedFuture(LspIconKinds.getSymbolIcons()));
         myHandlers.put("consulo/icons", params -> fileTypesHandler.icons(parse(params, IconsParams.class)));

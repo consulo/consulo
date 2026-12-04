@@ -49,9 +49,9 @@ public class LspFileWatcher extends PluggableFileWatcher {
      * The client watches the folder from now on.
      */
     public void addWorkspaceFolder(Path folder) {
-        if (myWorkspaceFolders.add(folder.toAbsolutePath().normalize())) {
-            reportManualRoots();
-        }
+        // the roots outside the folders are told in the next round of setWatchRoots - the sink takes them only there,
+        // and opening the project of the folder starts one
+        myWorkspaceFolders.add(folder.toAbsolutePath().normalize());
     }
 
     /**

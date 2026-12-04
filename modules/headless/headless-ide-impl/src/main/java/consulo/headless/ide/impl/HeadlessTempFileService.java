@@ -13,9 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.it.internal;
+package consulo.headless.ide.impl;
 
-import consulo.annotation.component.ComponentProfiles;
 import consulo.annotation.component.ServiceImpl;
 import consulo.application.util.TempFileService;
 import consulo.container.boot.ContainerPathManager;
@@ -38,7 +37,7 @@ import java.util.stream.Stream;
  * @author VISTALL
  */
 @Singleton
-@ServiceImpl(profiles = ComponentProfiles.INTEGRATION_TEST)
+@ServiceImpl
 public class HeadlessTempFileService implements TempFileService {
     private static final int MAX_ATTEMPTS = 1000;
 

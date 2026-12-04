@@ -109,6 +109,37 @@ public final class LspIconKinds {
 
     /**
      * @param key the group and the id of an icon, joined by {@code @}
+     * @return the SymbolKind of the protocol for the icon - its numbers are not the ones of CompletionItemKind
+     */
+    public static @Nullable Integer toSymbolKind(@Nullable String key) {
+        Integer kind = toKind(key);
+        if (kind == null) {
+            return null;
+        }
+        return switch (kind) {
+            case FILE -> 1;
+            case MODULE -> 2;
+            case FOLDER -> 4;
+            case CLASS -> 5;
+            case METHOD -> 6;
+            case PROPERTY -> 7;
+            case FIELD -> 8;
+            case CONSTRUCTOR -> 9;
+            case ENUM -> 10;
+            case INTERFACE -> 11;
+            case FUNCTION -> 12;
+            case VARIABLE -> 13;
+            case CONSTANT -> 14;
+            case KEYWORD -> 20;
+            case ENUM_MEMBER -> 22;
+            case STRUCT -> 23;
+            case TYPE_PARAMETER -> 26;
+            default -> null;
+        };
+    }
+
+    /**
+     * @param key the group and the id of an icon, joined by {@code @}
      */
     public static @Nullable Integer toKind(@Nullable String key) {
         if (key == null) {

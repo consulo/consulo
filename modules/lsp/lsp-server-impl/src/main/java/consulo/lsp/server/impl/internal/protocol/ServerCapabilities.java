@@ -36,6 +36,7 @@ public final class ServerCapabilities {
     public boolean definitionProvider = true;
     public boolean typeDefinitionProvider = true;
     public boolean implementationProvider = true;
+    public boolean workspaceSymbolProvider = true;
     public CodeLensOptions codeLensProvider = new CodeLensOptions();
     public CompletionOptions completionProvider = new CompletionOptions();
     public SemanticTokensOptions semanticTokensProvider = new SemanticTokensOptions();
