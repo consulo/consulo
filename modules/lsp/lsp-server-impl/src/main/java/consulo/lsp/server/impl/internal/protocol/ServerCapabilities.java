@@ -59,7 +59,7 @@ public final class ServerCapabilities {
     public boolean callHierarchyProvider = false;
     public SemanticTokensOptions semanticTokensProvider = new SemanticTokensOptions();
     public boolean monikerProvider = false;
-    public boolean typeHierarchyProvider = false;
+    public boolean typeHierarchyProvider = true;
     public boolean inlineValueProvider = false;
     public boolean inlayHintProvider = true;
     // diagnosticProvider: DiagnosticOptions, no boolean - left out, the diagnostics are pushed

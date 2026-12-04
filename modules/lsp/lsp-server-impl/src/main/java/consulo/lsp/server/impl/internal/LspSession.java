@@ -28,6 +28,8 @@ import consulo.component.ProcessCanceledException;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.logging.Logger;
+import consulo.language.editor.hierarchy.StandardHierarchyKinds;
+import consulo.language.editor.hierarchy.StandardHierarchyViewTypes;
 import consulo.lsp.server.LspDocument;
 import consulo.lsp.server.LspErrorCodes;
 import consulo.lsp.server.LspMethodHandler;
@@ -39,6 +41,7 @@ import consulo.lsp.server.impl.internal.document.LspFileWatcher;
 import consulo.lsp.server.impl.internal.document.LspWatchedFilesHandler;
 import consulo.lsp.server.impl.internal.feature.LspCodeLensHandler;
 import consulo.lsp.server.impl.internal.feature.LspColorHandler;
+import consulo.lsp.server.impl.internal.feature.LspHierarchyHandler;
 import consulo.lsp.server.impl.internal.feature.LspRenameHandler;
 import consulo.lsp.server.impl.internal.feature.LspSelectionRangeHandler;
 import consulo.lsp.server.impl.internal.feature.LspCompletionHandler;
@@ -80,6 +83,7 @@ import consulo.lsp.server.impl.internal.protocol.ReferenceParams;
 import consulo.lsp.server.impl.internal.protocol.SemanticTokensParams;
 import consulo.lsp.server.impl.internal.protocol.LineMarkersParams;
 import consulo.lsp.server.impl.internal.protocol.ColorPresentationParams;
+import consulo.lsp.server.impl.internal.protocol.HierarchyItemParams;
 import consulo.lsp.server.impl.internal.protocol.RenameParams;
 import consulo.lsp.server.impl.internal.protocol.SelectionRangeParams;
 import consulo.lsp.server.impl.internal.protocol.StructureParams;
@@ -283,6 +287,27 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
         myHandlers.put(
             "textDocument/inlayHint",
             params -> inlayHintHandler.handle(parse(params, InlayHintParams.class))
+        );
+        LspHierarchyHandler hierarchyHandler = new LspHierarchyHandler(myDocumentManager, imageExporter);
+        myHandlers.put(
+            "textDocument/prepareTypeHierarchy",
+            params -> hierarchyHandler.prepare(StandardHierarchyKinds.TYPE, parse(params, TextDocumentPositionParams.class))
+        );
+        myHandlers.put(
+            "typeHierarchy/supertypes",
+            params -> hierarchyHandler.children(
+                StandardHierarchyKinds.TYPE,
+                StandardHierarchyViewTypes.SUPERTYPES,
+                parse(params, HierarchyItemParams.class).item
+            )
+        );
+        myHandlers.put(
+            "typeHierarchy/subtypes",
+            params -> hierarchyHandler.children(
+                StandardHierarchyKinds.TYPE,
+                StandardHierarchyViewTypes.SUBTYPES,
+                parse(params, HierarchyItemParams.class).item
+            )
         );
         LspColorHandler colorHandler = new LspColorHandler(myDocumentManager);
         myHandlers.put("textDocument/documentColor", params -> colorHandler.documentColors(parse(params, StructureParams.class)));
