@@ -190,7 +190,7 @@ public abstract class BaseIconLibraryManager implements IconLibraryManager {
                     String groupId = group.getId();
 
                     BaseIconLibraryImpl lib =
-                        (BaseIconLibraryImpl) myLibraries.computeIfAbsent(group.getTheme(), it -> createLibrary(groupId));
+                        (BaseIconLibraryImpl) myLibraries.computeIfAbsent(group.getTheme(), this::createLibrary);
 
                     group.getIconsList().parallelStream().forEach(icon -> {
                         boolean isSVG = icon.getType() == IconIndex.IconType.SVG;

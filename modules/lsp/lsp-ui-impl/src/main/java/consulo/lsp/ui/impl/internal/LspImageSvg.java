@@ -69,7 +69,8 @@ public final class LspImageSvg {
             return null;
         }
 
-        String libraryId = dark ? IconLibraryManager.DARK_LIBRARY_ID : IconLibraryManager.LIGHT_LIBRARY_ID;
+        LspStyle style = LspStyleManager.INSTANCE.getCurrentStyle();
+        String libraryId = dark ? style.getDarkIconLibraryId() : style.getIconLibraryId();
         ImageReference reference = iconLibraryManager.resolveImage(libraryId, imageKey);
         if (reference instanceof LspImageReference lspReference && lspReference.isSVG()) {
             return new String(lspReference.getData(), StandardCharsets.UTF_8);

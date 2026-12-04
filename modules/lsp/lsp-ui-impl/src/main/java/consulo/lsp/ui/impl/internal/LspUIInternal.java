@@ -31,6 +31,7 @@ import consulo.ui.UIAccess;
 import consulo.ui.Window;
 import consulo.ui.WindowOptions;
 import consulo.ui.image.IconLibraryManager;
+import consulo.ui.style.StyleManager;
 
 import java.util.Collection;
 import java.util.List;
@@ -48,6 +49,11 @@ public class LspUIInternal extends HeadlessUIInternalBase {
     @Override
     public IconLibraryManager _IconLibraryManager_get() {
         return myIconLibraryManager;
+    }
+
+    @Override
+    public StyleManager _StyleManager_get() {
+        return LspStyleManager.INSTANCE;
     }
 
     @Override

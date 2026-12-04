@@ -29,6 +29,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
+import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -105,6 +106,7 @@ public class LspPluginListHandler implements LspMethodHandler<PluginListParams> 
         info.platform = PluginIds.isPlatformPlugin(pluginId);
         info.experimental = plugin.isExperimental();
         info.downloads = plugin.getDownloads();
+        info.tags.addAll(new TreeSet<>(plugin.getTags()));
         for (PluginId dependency : plugin.getOptionalDependentPluginIds()) {
             info.optionalDependencies.add(dependency.getIdString());
         }

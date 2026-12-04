@@ -68,6 +68,10 @@ public final class PluginInfo {
     public List<String> dependencies = new ArrayList<>();
     public List<String> optionalDependencies = new ArrayList<>();
     /**
+     * The tags of the plugin - {@code template.plugin} marks a template, which only gathers the plugins of a kind of work
+     */
+    public List<String> tags = new ArrayList<>();
+    /**
      * The icon in base64, an SVG, or null when the plugin has none
      */
     public @Nullable String iconLight;
