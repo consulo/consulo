@@ -162,7 +162,7 @@ public class HeadlessWindowManagerImpl extends WindowManagerEx {
 
     @RequiredUIAccess
     @Override
-    public IdeFrame findFrameFor(@Nullable Project project) {
+    public @Nullable IdeFrame findFrameFor(@Nullable Project project) {
         return project == null ? null : myProject2Frame.get(project);
     }
 
