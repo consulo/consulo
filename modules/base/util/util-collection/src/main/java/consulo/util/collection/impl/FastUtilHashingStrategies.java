@@ -36,7 +36,7 @@ public final class FastUtilHashingStrategies {
         return loadFactor > 0f && loadFactor < 1f ? loadFactor : Hash.DEFAULT_LOAD_FACTOR;
     }
 
-    public static <K> Hash.Strategy<K> of(HashingStrategy<? super K> strategy) {
+    public static <K extends @Nullable Object> Hash.Strategy<K> of(HashingStrategy<? super K> strategy) {
         return new Hash.Strategy<>() {
             @Override
             public int hashCode(@Nullable K o) {

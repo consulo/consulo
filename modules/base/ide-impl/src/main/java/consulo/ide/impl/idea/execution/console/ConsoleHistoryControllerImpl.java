@@ -51,8 +51,8 @@ import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.ui.ex.keymap.util.KeymapUtil;
 import consulo.undoRedo.CommandProcessor;
 import consulo.undoRedo.util.UndoConstants;
-import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.FactoryMap;
+import consulo.util.collection.Maps;
 import consulo.util.io.PathUtil;
 import consulo.util.jdom.JDOMUtil;
 import consulo.util.lang.*;
@@ -76,7 +76,7 @@ public class ConsoleHistoryControllerImpl implements ConsoleHistoryController {
     private static final Logger LOG = Logger.getInstance(ConsoleHistoryControllerImpl.class);
 
     private final static Map<String, ConsoleHistoryModel> ourModels =
-        FactoryMap.createMap(k -> new ConsoleHistoryModel(null), ContainerUtil::createConcurrentWeakValueMap);
+        FactoryMap.createMap(k -> new ConsoleHistoryModel(null), Maps::newConcurrentWeakValueHashMap);
 
     private final LanguageConsoleView myConsole;
     private final AnAction myHistoryNext = new MyAction(true, getKeystrokesUpDown(true));
@@ -119,7 +119,6 @@ public class ConsoleHistoryControllerImpl implements ConsoleHistoryController {
         return !getModel().isEmpty();
     }
 
-    
     private static String fixNullPersistenceId(@Nullable String persistenceId, LanguageConsoleView console) {
         if (StringUtil.isNotEmpty(persistenceId)) {
             return persistenceId;
@@ -293,7 +292,6 @@ public class ConsoleHistoryControllerImpl implements ConsoleHistoryController {
     private class MyAction extends LegacyDumbAwareAction {
         private final boolean myNext;
 
-        
         private final Collection<KeyStroke> myUpDownKeystrokes;
 
         public MyAction(boolean next, Collection<KeyStroke> upDownKeystrokes) {
@@ -452,7 +450,6 @@ public class ConsoleHistoryControllerImpl implements ConsoleHistoryController {
             return myContent;
         }
 
-        
         private String getOldHistoryFilePath(String id) {
             String pathName = myRootType.getConsoleTypeId() + Long.toHexString(StringHash.calc(id));
             return ContainerPathManager.get().getSystemPath() + File.separator + "userHistory" + File.separator + pathName + ".hist.xml";
@@ -603,7 +600,6 @@ public class ConsoleHistoryControllerImpl implements ConsoleHistoryController {
         }
     }
 
-    
     private static String getHistoryName(ConsoleRootType rootType, String id) {
         return rootType.getConsoleTypeId() + "/" +
             PathUtil.makeFileName(rootType.getHistoryPathName(id), rootType.getDefaultFileExtension());

@@ -17,8 +17,8 @@ package consulo.ide.impl.idea.util.containers;
 
 import com.uber.nullaway.annotations.Contract;
 import consulo.annotation.DeprecationInfo;
-import consulo.util.collection.Stack;
 import consulo.util.collection.*;
+import consulo.util.collection.Stack;
 import consulo.util.collection.primitive.ints.ConcurrentIntObjectMap;
 import consulo.util.collection.primitive.ints.IntList;
 import consulo.util.collection.primitive.ints.IntLists;
@@ -34,7 +34,6 @@ import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.Array;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.*;
@@ -281,12 +280,12 @@ public class ContainerUtil extends ContainerUtilRt {
 
     @Deprecated
     public static <K> Set<K> newIdentityTroveSet() {
-        return Sets.newHashSet(HashingStrategy.identity());
+        return Sets.newIdentityHashSet();
     }
 
     @Deprecated
     public static <K> Set<K> newIdentityTroveSet(int initialCapacity) {
-        return Sets.newHashSet(initialCapacity, HashingStrategy.identity());
+        return Sets.newIdentityHashSet(initialCapacity);
     }
 
     @Deprecated
@@ -318,21 +317,21 @@ public class ContainerUtil extends ContainerUtilRt {
 
     @Deprecated
     public static <T> Set<T> newConcurrentSet() {
-        return consulo.util.collection.ContainerUtil.newConcurrentSet();
+        return Sets.newConcurrentHashSet();
     }
 
     @Deprecated
     public static <K, V> ConcurrentMap<K, V> newConcurrentMap() {
-        return new ConcurrentHashMap<>();
+        return Maps.newConcurrentHashMap();
     }
 
     @Deprecated
     public static <K, V> ConcurrentMap<K, V> newConcurrentMap(int initialCapacity) {
-        return new ConcurrentHashMap<>(initialCapacity);
+        return Maps.newConcurrentHashMap(initialCapacity);
     }
 
     public static <K, V> ConcurrentMap<K, V> newConcurrentMap(int initialCapacity, float loadFactor, int concurrencyLevel) {
-        return new ConcurrentHashMap<>(initialCapacity, loadFactor, concurrencyLevel);
+        return Maps.newConcurrentHashMap(initialCapacity, loadFactor, concurrencyLevel);
     }
 
     public static <E> List<E> reverse(List<E> elements) {
@@ -970,7 +969,6 @@ public class ContainerUtil extends ContainerUtilRt {
     @SafeVarargs
     public static <T> Iterable<T> concat(T[]... iterables) {
         return new Iterable<>() {
-            
             @Override
             public Iterator<T> iterator() {
                 Iterator[] iterators = new Iterator[iterables.length];
@@ -1659,7 +1657,7 @@ public class ContainerUtil extends ContainerUtilRt {
     }
 
     public static <K, V> ConcurrentMap<K, V> createConcurrentWeakValueMap() {
-        return consulo.util.collection.ContainerUtil.createConcurrentWeakValueMap();
+        return Maps.newConcurrentWeakValueHashMap();
     }
 
     public static <V> ConcurrentIntObjectMap<V> createConcurrentIntObjectWeakValueMap() {
@@ -1672,17 +1670,11 @@ public class ContainerUtil extends ContainerUtilRt {
         int concurrencyLevel,
         HashingStrategy<K> hashingStrategy
     ) {
-        //noinspection deprecation
-        return consulo.util.collection.ContainerUtil.createConcurrentWeakKeySoftValueMap(
-            initialCapacity,
-            loadFactor,
-            concurrencyLevel,
-            hashingStrategy
-        );
+        return Maps.newConcurrentWeakKeySoftValueHashMap(initialCapacity, loadFactor, concurrencyLevel, hashingStrategy);
     }
 
     public static <K, V> ConcurrentMap<K, V> createConcurrentSoftKeySoftValueMap() {
-        return consulo.util.collection.ContainerUtil.createConcurrentSoftKeySoftValueMap();
+        return Maps.newConcurrentSoftKeySoftValueHashMap();
     }
 
     public static <K, V> ConcurrentMap<K, V> createConcurrentSoftKeySoftValueMap(
@@ -1691,42 +1683,32 @@ public class ContainerUtil extends ContainerUtilRt {
         int concurrencyLevel,
         HashingStrategy<K> hashingStrategy
     ) {
-        return consulo.util.collection.ContainerUtil.createConcurrentSoftKeySoftValueMap(
-            initialCapacity,
-            loadFactor,
-            concurrencyLevel,
-            hashingStrategy
-        );
+        return Maps.newConcurrentSoftKeySoftValueHashMap(initialCapacity, loadFactor, concurrencyLevel, hashingStrategy);
     }
 
     public static <K, V> ConcurrentMap<K, V> createConcurrentWeakKeySoftValueMap() {
-        return createConcurrentWeakKeySoftValueMap(
-            100,
-            0.75f,
-            Runtime.getRuntime().availableProcessors(),
-            ContainerUtil.<K>canonicalStrategy()
-        );
+        return Maps.newConcurrentWeakKeySoftValueHashMap();
     }
 
     public static <K, V> ConcurrentMap<K, V> createConcurrentWeakKeyWeakValueMap() {
-        return consulo.util.collection.ContainerUtil.createConcurrentWeakKeyWeakValueMap();
+        return Maps.newConcurrentWeakKeyWeakValueHashMap();
     }
 
     public static <K, V> ConcurrentMap<K, V> createConcurrentWeakKeyWeakValueMap(HashingStrategy<K> strategy) {
-        return consulo.util.collection.ContainerUtil.createConcurrentWeakKeyWeakValueMap(strategy);
+        return Maps.newConcurrentWeakKeyWeakValueHashMap(strategy);
     }
 
     public static <K, V> ConcurrentMap<K, V> createConcurrentSoftValueMap() {
-        return consulo.util.collection.ContainerUtil.createConcurrentSoftValueMap();
+        return Maps.newConcurrentSoftValueHashMap();
     }
 
     @Deprecated
     public static <K, V> ConcurrentMap<K, V> createConcurrentSoftMap() {
-        return consulo.util.collection.ContainerUtil.createConcurrentSoftMap();
+        return Maps.newConcurrentSoftHashMap();
     }
 
     public static <K, V> ConcurrentMap<K, V> createConcurrentWeakMap() {
-        return consulo.util.collection.ContainerUtil.createConcurrentWeakMap();
+        return Maps.newConcurrentWeakHashMap();
     }
 
     public static <K, V> ConcurrentMap<K, V> createConcurrentSoftMap(
@@ -1736,12 +1718,7 @@ public class ContainerUtil extends ContainerUtilRt {
         HashingStrategy<K> hashingStrategy
     ) {
         //noinspection deprecation
-        return consulo.util.collection.ContainerUtil.createConcurrentSoftMap(
-            initialCapacity,
-            loadFactor,
-            concurrencyLevel,
-            hashingStrategy
-        );
+        return Maps.newConcurrentSoftHashMap(initialCapacity, loadFactor, concurrencyLevel, hashingStrategy);
     }
 
     public static <K, V> ConcurrentMap<K, V> createConcurrentWeakMap(
@@ -1750,18 +1727,11 @@ public class ContainerUtil extends ContainerUtilRt {
         int concurrencyLevel,
         HashingStrategy<K> hashingStrategy
     ) {
-        //noinspection deprecation
-        return consulo.util.collection.ContainerUtil.createConcurrentWeakMap(
-            initialCapacity,
-            loadFactor,
-            concurrencyLevel,
-            hashingStrategy
-        );
+        return Maps.newConcurrentWeakHashMap(initialCapacity, loadFactor, concurrencyLevel, hashingStrategy);
     }
 
     @Deprecated
     public static <K, V> ConcurrentMap<K, V> createConcurrentWeakMap(HashingStrategy<K> hashingStrategy) {
-        //noinspection deprecation
         return Maps.newConcurrentWeakHashMap(hashingStrategy);
     }
 
@@ -1955,7 +1925,7 @@ public class ContainerUtil extends ContainerUtilRt {
     }
 
     public static <K, V> Map<K, V> createWeakKeySoftValueMap() {
-        return consulo.util.collection.ContainerUtil.createWeakKeySoftValueMap();
+        return Maps.newWeakKeySoftValueHashMap();
     }
 
     public static <T> void weightSort(List<T> list, Function<T, Integer> weighterFunc) {
@@ -1968,7 +1938,7 @@ public class ContainerUtil extends ContainerUtilRt {
      * Null values are allowed
      */
     public static <K, V> Map<K, V> createWeakValueMap() {
-        return consulo.util.collection.ContainerUtil.createWeakValueMap();
+        return Maps.newWeakValueHashMap();
     }
 
     /**
@@ -1978,12 +1948,12 @@ public class ContainerUtil extends ContainerUtilRt {
      */
     @Deprecated
     public static <K, V> Map<K, V> createSoftMap() {
-        return consulo.util.collection.ContainerUtil.createSoftMap();
+        return Maps.newSoftHashMap();
     }
 
     @Deprecated
     public static <K, V> Map<K, V> createSoftMap(HashingStrategy<? super K> strategy) {
-        return consulo.util.collection.ContainerUtil.createSoftMap(strategy);
+        return Maps.newSoftHashMap(strategy);
     }
 
     /**
@@ -1992,8 +1962,7 @@ public class ContainerUtil extends ContainerUtilRt {
      * Null values are allowed
      */
     public static <K, V> Map<K, V> createSoftValueMap() {
-        //noinspection deprecation
-        return consulo.util.collection.ContainerUtil.createSoftValueMap();
+        return Maps.newSoftValueHashMap();
     }
 
     /**
@@ -2016,7 +1985,7 @@ public class ContainerUtil extends ContainerUtilRt {
 
     @Deprecated
     public static <K, V> Map<K, V> createWeakKeyWeakValueMap() {
-        return consulo.util.collection.ContainerUtil.createWeakKeyWeakValueMap();
+        return Maps.newWeakKeyWeakValueHashMap();
     }
 
     public static <T> boolean all(T[] collection, Predicate<? super T> condition) {

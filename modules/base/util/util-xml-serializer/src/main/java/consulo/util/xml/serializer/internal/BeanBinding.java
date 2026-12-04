@@ -15,7 +15,7 @@
  */
 package consulo.util.xml.serializer.internal;
 
-import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Maps;
 import consulo.util.jdom.JDOMUtil;
 import consulo.util.lang.*;
 import consulo.util.xml.serializer.Accessor;
@@ -32,7 +32,7 @@ import java.lang.reflect.*;
 import java.util.*;
 
 public class BeanBinding extends NullableAccessorBinding {
-    private static final Map<Class, List<MutableAccessor>> ourAccessorCache = ContainerUtil.createConcurrentSoftValueMap();
+    private static final Map<Class, List<MutableAccessor>> ourAccessorCache = Maps.newConcurrentSoftValueHashMap();
 
     public static void dropCachedClasses(ClassLoader classLoader) {
         ourAccessorCache.keySet().removeIf(aClass -> aClass.getClassLoader() == classLoader);

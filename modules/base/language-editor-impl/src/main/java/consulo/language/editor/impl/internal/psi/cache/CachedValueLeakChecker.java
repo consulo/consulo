@@ -11,7 +11,7 @@ import consulo.language.psi.util.PsiTreeUtil;
 import consulo.logging.Logger;
 import consulo.module.Module;
 import consulo.project.Project;
-import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Sets;
 import consulo.util.dataholder.Key;
 import consulo.util.dataholder.UserDataHolder;
 
@@ -25,8 +25,8 @@ import java.util.function.Predicate;
  */
 final class CachedValueLeakChecker {
   private static final Logger LOG = Logger.getInstance(CachedValueLeakChecker.class);
-  private static final boolean DO_CHECKS = ApplicationManager.getApplication().isUnitTestMode();
-  private static final Set<String> ourCheckedKeys = ContainerUtil.newConcurrentSet();
+  private static final boolean DO_CHECKS = Application.get().isUnitTestMode();
+  private static final Set<String> ourCheckedKeys = Sets.newConcurrentHashSet();
 
   static void checkProvider(CachedValueProvider<?> provider, Key<?> key, UserDataHolder userDataHolder) {
     if (!DO_CHECKS) return;

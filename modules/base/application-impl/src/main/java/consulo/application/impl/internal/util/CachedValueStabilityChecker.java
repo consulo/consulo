@@ -8,7 +8,7 @@ import consulo.application.util.CachedValuesManager;
 import consulo.application.util.ConcurrentFactoryMap;
 import consulo.component.util.PluginExceptionUtil;
 import consulo.logging.Logger;
-import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Sets;
 import consulo.util.dataholder.Key;
 import consulo.util.lang.reflect.ReflectionUtil;
 import org.jspecify.annotations.Nullable;
@@ -61,7 +61,7 @@ import java.util.function.Supplier;
  */
 public final class CachedValueStabilityChecker {
     private static final Logger LOG = Logger.getInstance(CachedValueStabilityChecker.class);
-    private static final Set<String> ourReportedKeys = ContainerUtil.newConcurrentSet();
+    private static final Set<String> ourReportedKeys = Sets.newConcurrentHashSet();
     private static final ConcurrentMap<Class<?>, List<Field>> ourFieldCache = ConcurrentFactoryMap.createMap(ReflectionUtil::collectFields);
     private static Boolean doChecks = null;
 
@@ -171,7 +171,6 @@ public final class CachedValueStabilityChecker {
         return false;
     }
 
-    
     private static String nonEquivalence(Class<?> objectClass, Field field, @Nullable Object v1, @Nullable Object v2) {
         return "Incorrect CachedValue use: same CV with different captured context, " +
             "this can cause unstable results and invalid PSI access." +

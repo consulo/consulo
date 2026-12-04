@@ -48,6 +48,7 @@ import consulo.task.util.TaskUtil;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.MultiMap;
+import consulo.util.collection.Sets;
 import consulo.util.lang.Comparing;
 import consulo.util.lang.StringUtil;
 import consulo.util.xml.serializer.XmlSerializerUtil;
@@ -133,7 +134,7 @@ public class TaskManagerImpl extends TaskManager implements PersistentStateCompo
     private volatile List<TaskRepository> myRepositories = List.of();
     private final EventDispatcher<TaskListener> myDispatcher = EventDispatcher.create(TaskListener.class);
     private final List<Runnable> myRepositoriesListeners = new CopyOnWriteArrayList<>();
-    private Set<TaskRepository> myBadRepositories = ContainerUtil.newConcurrentSet();
+    private Set<TaskRepository> myBadRepositories = Sets.newConcurrentHashSet();
 
     @Inject
     public TaskManagerImpl(
@@ -520,7 +521,7 @@ public class TaskManagerImpl extends TaskManager implements PersistentStateCompo
     }
 
     private LocalTask doActivate(Task origin, boolean explicitly) {
-        final LocalTaskImpl task = origin instanceof LocalTaskImpl localTask ? localTask : new LocalTaskImpl(origin);
+        LocalTaskImpl task = origin instanceof LocalTaskImpl localTask ? localTask : new LocalTaskImpl(origin);
         if (explicitly) {
             task.setUpdated(new Date());
         }

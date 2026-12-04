@@ -33,7 +33,7 @@ import java.util.function.Predicate;
 public final class Maps {
     private static final int UNKNOWN_CAPACITY = -1;
 
-    private static <K, V> Map<K, V> newHashMapWithStrategy(
+    private static <K extends @Nullable Object, V extends @Nullable Object> Map<K, V> newHashMapWithStrategy(
         int capacity,
         float loadFactor,
         @Nullable Map<? extends K, ? extends V> inner,
@@ -76,23 +76,26 @@ public final class Maps {
         return cacheOrGet((Map<K, V>) map, key, defaultValue);
     }
 
-    public static <K, V> Map<K, V> newHashMap(Map<? extends K, ? extends V> map, HashingStrategy<K> hashingStrategy) {
+    public static <K extends @Nullable Object, V extends @Nullable Object>
+    Map<K, V> newHashMap(Map<? extends K, ? extends V> map, HashingStrategy<K> hashingStrategy) {
         return newHashMapWithStrategy(UNKNOWN_CAPACITY, 1f, map, hashingStrategy);
     }
 
-    public static <K, V> Map<K, V> newHashMap(int initialCapacity, HashingStrategy<K> hashingStrategy) {
+    public static <K extends @Nullable Object, V extends @Nullable Object>
+    Map<K, V> newHashMap(int initialCapacity, HashingStrategy<K> hashingStrategy) {
         return newHashMapWithStrategy(initialCapacity, 1f, null, hashingStrategy);
     }
 
-    public static <K, V> Map<K, V> newHashMap(int initialCapacity, float loadFactor, HashingStrategy<K> hashingStrategy) {
+    public static <K extends @Nullable Object, V extends @Nullable Object>
+    Map<K, V> newHashMap(int initialCapacity, float loadFactor, HashingStrategy<K> hashingStrategy) {
         return newHashMapWithStrategy(initialCapacity, loadFactor, null, hashingStrategy);
     }
 
-    public static <K, V> Map<K, V> newHashMap(HashingStrategy<K> hashingStrategy) {
+    public static <K extends @Nullable Object, V extends @Nullable Object> Map<K, V> newHashMap(HashingStrategy<K> hashingStrategy) {
         return newHashMapWithStrategy(UNKNOWN_CAPACITY, 1f, null, hashingStrategy);
     }
 
-    public static <K, V> Map<K, V> newLinkedHashMap(HashingStrategy<K> hashingStrategy) {
+    public static <K extends @Nullable Object, V extends @Nullable Object> Map<K, V> newLinkedHashMap(HashingStrategy<K> hashingStrategy) {
         return new LinkedHashMap<>(hashingStrategy);
     }
 
@@ -117,7 +120,7 @@ public final class Maps {
      * Null keys are NOT allowed
      * Null values are allowed
      */
-    public static <K, V> Map<K, V> newWeakValueHashMap() {
+    public static <K, V extends @Nullable Object> Map<K, V> newWeakValueHashMap() {
         return new WeakValueHashMap<>(HashingStrategy.<K>canonical());
     }
 
@@ -126,19 +129,20 @@ public final class Maps {
      * Null keys are NOT allowed
      * Null values are allowed
      */
-    public static <K, V> Map<K, V> newWeakHashMap() {
+    public static <K, V extends @Nullable Object> Map<K, V> newWeakHashMap() {
         return newWeakHashMap(4);
     }
 
-    public static <K, V> Map<K, V> newWeakHashMap(int initialCapacity) {
+    public static <K, V extends @Nullable Object> Map<K, V> newWeakHashMap(int initialCapacity) {
         return newWeakHashMap(initialCapacity, 0.8f, HashingStrategy.canonical());
     }
 
-    public static <K, V> Map<K, V> newWeakHashMap(int initialCapacity, float loadFactor, HashingStrategy<? super K> strategy) {
+    public static <K, V extends @Nullable Object>
+    Map<K, V> newWeakHashMap(int initialCapacity, float loadFactor, HashingStrategy<? super K> strategy) {
         return new FastUtilWeakHashMap<>(initialCapacity, loadFactor, strategy);
     }
 
-    public static <K, V> Map<K, V> newWeakKeyWeakValueHashMap() {
+    public static <K, V extends @Nullable Object> Map<K, V> newWeakKeyWeakValueHashMap() {
         return new WeakKeyWeakValueHashMap<>(true);
     }
 
@@ -147,7 +151,7 @@ public final class Maps {
      * Null keys are NOT allowed
      * Null values are allowed
      */
-    public static <K, V> Map<K, V> newSoftValueHashMap() {
+    public static <K, V extends @Nullable Object> Map<K, V> newSoftValueHashMap() {
         return new SoftValueHashMap<>(HashingStrategy.canonical());
     }
 
@@ -255,11 +259,11 @@ public final class Maps {
      * Null keys are NOT allowed
      * Null values are allowed
      */
-    public static <K, V> Map<K, V> newSoftHashMap() {
+    public static <K, V extends @Nullable Object> Map<K, V> newSoftHashMap() {
         return newSoftHashMap(HashingStrategy.canonical());
     }
 
-    public static <K, V> Map<K, V> newSoftHashMap(HashingStrategy<? super K> strategy) {
+    public static <K, V extends @Nullable Object> Map<K, V> newSoftHashMap(HashingStrategy<? super K> strategy) {
         return new FastUtilSoftHashMap<>(strategy);
     }
 

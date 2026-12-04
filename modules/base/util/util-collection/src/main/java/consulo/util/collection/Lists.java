@@ -40,19 +40,19 @@ public final class Lists {
      * N.B. Avoid using {@code list.toArray(new T[list.size()])} on this list because it is inherently racy and
      * therefore can return array with null elements at the end.
      */
-    public static <T> ConcurrentList<T> newLockFreeCopyOnWriteList() {
+    public static <T extends @Nullable Object> ConcurrentList<T> newLockFreeCopyOnWriteList() {
         return new LockFreeCopyOnWriteArrayList<>();
     }
 
-    public static <T> ConcurrentList<T> newLockFreeCopyOnWriteList(Collection<? extends T> c) {
+    public static <T extends @Nullable Object> ConcurrentList<T> newLockFreeCopyOnWriteList(Collection<? extends T> c) {
         return new LockFreeCopyOnWriteArrayList<>(c);
     }
 
-    public static <T> List<T> newSortedList(Comparator<T> comparator) {
+    public static <T extends @Nullable Object> List<T> newSortedList(Comparator<T> comparator) {
         return new SortedList<>(comparator);
     }
 
-    public static <T> List<T> notNullize(@Nullable List<T> list) {
+    public static <T extends @Nullable Object> List<T> notNullize(@Nullable List<T> list) {
         return list == null ? List.of() : list;
     }
 
@@ -61,16 +61,16 @@ public final class Lists {
     }
 
     @SafeVarargs
-    public static <T> List<T> append(List<? extends T> list, T... values) {
+    public static <T extends @Nullable Object> List<T> append(List<? extends T> list, T... values) {
         return concat(list, List.of(values));
     }
 
     // Generalized Quick Sort. Does neither array.clone() nor list.toArray()
-    public static <T> void quickSort(List<T> list, Comparator<? super T> comparator) {
+    public static <T extends @Nullable Object> void quickSort(List<T> list, Comparator<? super T> comparator) {
         quickSort(list, comparator, 0, list.size());
     }
 
-    private static <T> void quickSort(List<T> x, Comparator<? super T> comparator, int off, int len) {
+    private static <T extends @Nullable Object> void quickSort(List<T> x, Comparator<? super T> comparator, int off, int len) {
         // Insertion sort on smallest arrays
         if (len < 7) {
             for (int i = off; i < len + off; i++) {
@@ -139,7 +139,7 @@ public final class Lists {
     /*
      * Returns the index of the median of the three indexed longs.
      */
-    private static <T> int med3(List<T> x, Comparator<? super T> comparator, int a, int b, int c) {
+    private static <T extends @Nullable Object> int med3(List<T> x, Comparator<? super T> comparator, int a, int b, int c) {
         return comparator.compare(x.get(a), x.get(b)) < 0
             ? comparator.compare(x.get(b), x.get(c)) < 0 ? b : comparator.compare(x.get(a), x.get(c)) < 0 ? c : a
             : comparator.compare(x.get(c), x.get(b)) < 0 ? b : comparator.compare(x.get(c), x.get(a)) < 0 ? c : a;
@@ -148,7 +148,7 @@ public final class Lists {
     /*
      * Swaps x[a .. (a+n-1)] with x[b .. (b+n-1)].
      */
-    private static <T> void vecSwap(List<T> x, int a, int b, int n) {
+    private static <T extends @Nullable Object> void vecSwap(List<T> x, int a, int b, int n) {
         for (int i = 0; i < n; i++, a++, b++) {
             swapElements(x, a, b);
         }
@@ -158,7 +158,7 @@ public final class Lists {
      * @return read-only list consisting of the elements with nulls filtered out
      */
     @SafeVarargs
-    public static <T> List<T> packNullables(T... elements) {
+    public static <T> List<T> packNullables(@Nullable T... elements) {
         List<T> list = new ArrayList<>();
         for (T element : elements) {
             addIfNotNull(list, element);
@@ -166,7 +166,7 @@ public final class Lists {
         return list.isEmpty() ? List.of() : list;
     }
 
-    public static <T> int indexOfIdentity(List<? extends T> list, T element) {
+    public static <T extends @Nullable Object> int indexOfIdentity(List<? extends T> list, T element) {
         for (int i = 0, listSize = list.size(); i < listSize; i++) {
             if (list.get(i) == element) {
                 return i;
@@ -175,7 +175,7 @@ public final class Lists {
         return -1;
     }
 
-    public static <T> Iterable<T> iterateBackward(List<? extends T> list) {
+    public static <T extends @Nullable Object> Iterable<T> iterateBackward(List<? extends T> list) {
         return new Iterable<>() {
             @Override
             public Iterator<T> iterator() {
@@ -201,13 +201,13 @@ public final class Lists {
         };
     }
 
-    public static <T, U extends T> @Nullable U findLastInstance(List<T> list, Class<U> clazz) {
+    public static <T extends @Nullable Object> @Nullable T findLastInstance(List<? super T> list, Class<T> clazz) {
         int i = lastIndexOf(list, clazz::isInstance);
         //noinspection unchecked
-        return i < 0 ? null : (U) list.get(i);
+        return i < 0 ? null : (T) list.get(i);
     }
 
-    public static <T> int lastIndexOf(List<T> list, Predicate<? super T> condition) {
+    public static <T extends @Nullable Object> int lastIndexOf(List<T> list, Predicate<? super T> condition) {
         for (int i = list.size() - 1; i >= 0; i--) {
             T t = list.get(i);
             if (condition.test(t)) {
@@ -226,11 +226,11 @@ public final class Lists {
      * @param <T>      type of list
      * @return new list with no more than {@code maxItems} first elements
      */
-    public static <T> List<T> getFirstItems(List<T> items, int maxItems) {
+    public static <T extends @Nullable Object> List<T> getFirstItems(List<T> items, int maxItems) {
         return items.subList(0, Math.min(maxItems, items.size()));
     }
 
-    public static <T> List<T> mergeSortedLists(
+    public static <T extends @Nullable Object> List<T> mergeSortedLists(
         List<? extends T> list1,
         List<? extends T> list2,
         Comparator<? super T> comparator,

@@ -4,7 +4,6 @@ package consulo.language.impl.internal.file;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.application.Application;
-import consulo.application.ApplicationManager;
 import consulo.application.util.LowMemoryWatcher;
 import consulo.application.util.registry.Registry;
 import consulo.component.messagebus.MessageBusConnection;
@@ -41,9 +40,9 @@ import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.fileType.FileType;
 import consulo.virtualFileSystem.util.VirtualFileUtil;
 import consulo.virtualFileSystem.util.VirtualFileVisitor;
-import org.jspecify.annotations.Nullable;
 import jakarta.inject.Provider;
 import org.jetbrains.annotations.TestOnly;
+import org.jspecify.annotations.Nullable;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentMap;
@@ -104,20 +103,18 @@ public final class FileManagerImpl implements FileManager {
         }
     }
 
-    
     public ConcurrentMap<VirtualFile, FileViewProvider> getVFileToViewProviderMap() {
         ConcurrentMap<VirtualFile, FileViewProvider> map = myVFileToViewProviderMap.get();
         if (map == null) {
-            map = ConcurrencyUtil.cacheOrGet(myVFileToViewProviderMap, ContainerUtil.createConcurrentWeakValueMap());
+            map = ConcurrencyUtil.cacheOrGet(myVFileToViewProviderMap, Maps.newConcurrentWeakValueHashMap());
         }
         return map;
     }
 
-    
     private ConcurrentMap<VirtualFile, PsiDirectory> getVFileToPsiDirMap() {
         ConcurrentMap<VirtualFile, PsiDirectory> map = myVFileToPsiDirMap.get();
         if (map == null) {
-            map = ConcurrencyUtil.cacheOrGet(myVFileToPsiDirMap, ContainerUtil.createConcurrentSoftValueMap());
+            map = ConcurrencyUtil.cacheOrGet(myVFileToPsiDirMap, Maps.newConcurrentSoftValueHashMap());
         }
         return map;
     }
@@ -196,9 +193,8 @@ public final class FileManagerImpl implements FileManager {
         myManager.getModificationTracker().incCounter();
     }
 
-    @RequiredReadAction
     @Override
-    
+    @RequiredReadAction
     public FileViewProvider findViewProvider(VirtualFile file) {
         assert !file.isDirectory();
         FileViewProvider viewProvider = findCachedViewProvider(file);
@@ -268,7 +264,6 @@ public final class FileManagerImpl implements FileManager {
     }
 
     @Override
-    
     public FileViewProvider createFileViewProvider(VirtualFile file, boolean eventSystemEnabled) {
         FileType fileType = file.getFileType();
         Language language = LanguageUtil.getLanguageForPsi(myManager.getProject(), file);
@@ -304,7 +299,7 @@ public final class FileManagerImpl implements FileManager {
         myProcessingFileTypesChange = true;
         DebugUtil.performPsiModification(null, () -> {
             try {
-                ApplicationManager.getApplication().runWriteAction(() -> {
+                Application.get().runWriteAction(() -> {
                     PsiTreeChangeEventImpl event = new PsiTreeChangeEventImpl(myManager);
                     event.setPropertyName(PsiTreeChangeEvent.PROP_FILE_TYPES);
                     myManager.beforePropertyChange(event);
@@ -341,6 +336,7 @@ public final class FileManagerImpl implements FileManager {
         myConnection.deliverImmediately();
     }
 
+    @RequiredReadAction
     @TestOnly
     void checkConsistency() {
         for (VirtualFile file : new ArrayList<>(getVFileToViewProviderMap().keySet())) {
@@ -504,8 +500,8 @@ public final class FileManagerImpl implements FileManager {
         return fileViewProvider != null ? ((AbstractFileViewProvider) fileViewProvider).getCachedPsi(fileViewProvider.getBaseLanguage()) : null;
     }
 
-    
     @Override
+    @RequiredReadAction
     public List<PsiFile> getAllCachedFiles() {
         List<PsiFile> files = new ArrayList<>();
         for (VirtualFile file : new ArrayList<>(getVFileToViewProviderMap().keySet())) {
@@ -619,6 +615,7 @@ public final class FileManagerImpl implements FileManager {
         }
     }
 
+    @RequiredWriteAction
     public void reloadPsiAfterTextChange(FileViewProvider viewProvider, VirtualFile vFile) {
         if (!areViewProvidersEquivalent(viewProvider, createFileViewProvider(vFile, false))) {
             forceReload(vFile);
@@ -688,7 +685,7 @@ public final class FileManagerImpl implements FileManager {
         try {
             FileViewProvider recreated = createFileViewProvider(file, true);
             tempProviders.put(file, recreated);
-            return areViewProvidersEquivalent(viewProvider, recreated) && ((AbstractFileViewProvider) viewProvider).getCachedPsiFiles().stream().noneMatch(f -> hasInvalidOriginal(f));
+            return areViewProvidersEquivalent(viewProvider, recreated) && ((AbstractFileViewProvider) viewProvider).getCachedPsiFiles().stream().noneMatch(FileManagerImpl::hasInvalidOriginal);
         }
         finally {
             FileViewProvider temp = tempProviders.remove(file);
@@ -698,6 +695,7 @@ public final class FileManagerImpl implements FileManager {
         }
     }
 
+    @RequiredReadAction
     private static boolean hasInvalidOriginal(PsiFile file) {
         PsiFile original = file.getOriginalFile();
         return original != file && !original.isValid();

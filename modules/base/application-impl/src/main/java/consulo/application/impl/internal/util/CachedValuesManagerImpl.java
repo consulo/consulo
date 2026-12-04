@@ -9,8 +9,8 @@ import consulo.language.file.FileViewProvider;
 import consulo.language.psi.PsiElement;
 import consulo.logging.Logger;
 import consulo.project.Project;
-import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.Maps;
+import consulo.util.collection.Sets;
 import consulo.util.dataholder.Key;
 import consulo.util.dataholder.UserDataHolder;
 import consulo.util.dataholder.UserDataHolderEx;
@@ -35,7 +35,7 @@ public final class CachedValuesManagerImpl extends CachedValuesManager {
     private static final Object NULL = ObjectUtil.sentinel("CachedValuesManagerImpl#NULL");
 
     private ConcurrentMap<UserDataHolder, Object> myCacheHolders = Maps.newConcurrentWeakIdentityMap();
-    private Set<Key<?>> myKeys = ContainerUtil.newConcurrentSet();
+    private Set<Key<?>> myKeys = Sets.newConcurrentHashSet();
 
     private final Project myProject;
     private final CachedValuesFactory myFactory;
@@ -46,13 +46,11 @@ public final class CachedValuesManagerImpl extends CachedValuesManager {
         myFactory = factory;
     }
 
-    
     @Override
     public <T> CachedValue<T> createCachedValue(CachedValueProvider<T> provider, boolean trackValue) {
         return myFactory.createCachedValue(provider, trackValue);
     }
 
-    
     @Override
     public <T, P> ParameterizedCachedValue<T, P> createParameterizedCachedValue(
         ParameterizedCachedValueProvider<T, P> provider,
@@ -137,6 +135,6 @@ public final class CachedValuesManagerImpl extends CachedValuesManager {
         }
         CachedValueStabilityChecker.cleanupFieldCache();
         myCacheHolders = Maps.newConcurrentWeakIdentityMap();
-        myKeys = ContainerUtil.newConcurrentSet();
+        myKeys = Sets.newConcurrentHashSet();
     }
 }

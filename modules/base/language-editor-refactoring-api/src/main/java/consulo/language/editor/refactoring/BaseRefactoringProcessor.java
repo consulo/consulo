@@ -35,23 +35,23 @@ import consulo.module.ModuleManager;
 import consulo.module.UnloadedModuleDescription;
 import consulo.project.DumbService;
 import consulo.project.Project;
+import consulo.ui.MessageBoxes;
 import consulo.ui.UIAccess;
 import consulo.ui.UIAction;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.MessageBoxes;
 import consulo.undoRedo.*;
 import consulo.usage.*;
 import consulo.usage.internal.UsageViewEx;
 import consulo.usage.rule.PsiElementUsage;
-import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.MultiMap;
+import consulo.util.collection.Sets;
 import consulo.util.concurrent.coroutine.Coroutine;
 import consulo.util.concurrent.coroutine.CoroutineScope;
 import consulo.util.lang.StringUtil;
 import consulo.util.lang.function.ThrowableRunnable;
 import consulo.util.lang.ref.SimpleReference;
-import org.jspecify.annotations.Nullable;
 import org.jetbrains.annotations.TestOnly;
+import org.jspecify.annotations.Nullable;
 
 import javax.swing.*;
 import java.awt.event.ActionEvent;
@@ -67,7 +67,6 @@ public abstract class BaseRefactoringProcessor implements Runnable {
     private static final Logger LOG = Logger.getInstance(BaseRefactoringProcessor.class);
     private static boolean PREVIEW_IN_TESTS = true;
 
-    
     protected final Project myProject;
     protected final SearchScope myRefactoringScope;
 
@@ -95,7 +94,6 @@ public abstract class BaseRefactoringProcessor implements Runnable {
         myRefactoringScope = refactoringScope;
     }
 
-    
     protected abstract UsageViewDescriptor createUsageViewDescriptor(UsageInfo[] usages);
 
     /**
@@ -178,7 +176,6 @@ public abstract class BaseRefactoringProcessor implements Runnable {
      */
     protected abstract void performRefactoring(UsageInfo[] usages);
 
-    
     protected abstract LocalizeValue getCommandName();
 
     @RequiredUIAccess
@@ -420,7 +417,6 @@ public abstract class BaseRefactoringProcessor implements Runnable {
                 processUsages(processor, myProject);
             }
 
-            
             @Override
             protected UsageInfo[] findUsages() {
                 return BaseRefactoringProcessor.this.findUsages();
@@ -436,7 +432,7 @@ public abstract class BaseRefactoringProcessor implements Runnable {
 
     @RequiredUIAccess
     private boolean ensureElementsWritable(UsageInfo[] usages, UsageViewDescriptor descriptor) {
-        Set<PsiElement> elements = ContainerUtil.newIdentityTroveSet(); // protect against poorly implemented equality
+        Set<PsiElement> elements = Sets.newIdentityHashSet(); // protect against poorly implemented equality
         for (UsageInfo usage : usages) {
             assert usage != null : "Found null element in usages array";
             if (skipNonCodeUsages() && usage.isNonCodeUsage()) {
@@ -488,12 +484,10 @@ public abstract class BaseRefactoringProcessor implements Runnable {
         return !DataManager.getInstance().getDataContext().hasData(Editor.KEY);
     }
 
-    
     protected UndoConfirmationPolicy getUndoConfirmationPolicy() {
         return UndoConfirmationPolicy.DEFAULT;
     }
 
-    
     private static UsageViewPresentation createPresentation(UsageViewDescriptor descriptor, Usage[] usages) {
         UsageViewPresentation presentation = new UsageViewPresentation();
         presentation.setTabText(RefactoringLocalize.usageviewTabtext());
@@ -836,7 +830,6 @@ public abstract class BaseRefactoringProcessor implements Runnable {
             }
         }
 
-        
         public Collection<LocalizeValue> getMessages() {
             List<LocalizeValue> result = new ArrayList<>(messages);
             for (int i = 0; i < messages.size(); i++) {
@@ -943,12 +936,10 @@ public abstract class BaseRefactoringProcessor implements Runnable {
         return null;
     }
 
-    
     protected ConflictsDialogDescriptor createConflictsDialog(MultiMap<PsiElement, LocalizeValue> conflicts, @Nullable UsageInfo[] usages) {
         return new ConflictsDialogDescriptor(myProject, conflicts, usages == null ? null : () -> execute(usages), false, true);
     }
 
-    
     protected Collection<? extends PsiElement> getElementsToWrite(UsageViewDescriptor descriptor) {
         return Arrays.asList(descriptor.getElements());
     }
@@ -960,7 +951,6 @@ public abstract class BaseRefactoringProcessor implements Runnable {
             myElementLanguage = elementLanguage;
         }
 
-        
         Language getElementLanguage() {
             return myElementLanguage;
         }

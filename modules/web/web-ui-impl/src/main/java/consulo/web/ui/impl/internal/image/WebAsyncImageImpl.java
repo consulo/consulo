@@ -18,7 +18,7 @@ package consulo.web.ui.impl.internal.image;
 import consulo.application.util.concurrent.AppExecutorUtil;
 import consulo.logging.Logger;
 import consulo.ui.image.Image;
-import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Maps;
 import org.jspecify.annotations.Nullable;
 
 import java.util.UUID;
@@ -36,7 +36,7 @@ public class WebAsyncImageImpl implements Image {
 
     private static final long LOAD_TIMEOUT_SECONDS = 60;
 
-    private static final ConcurrentMap<String, WebAsyncImageImpl> ourImages = ContainerUtil.createConcurrentWeakValueMap();
+    private static final ConcurrentMap<String, WebAsyncImageImpl> ourImages = Maps.newConcurrentWeakValueHashMap();
 
     private final String myId = UUID.randomUUID().toString().replace("-", "");
     private final Image myBase;

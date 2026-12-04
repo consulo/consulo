@@ -55,7 +55,7 @@ import consulo.ui.ex.awt.util.MergingUpdateQueue;
 import consulo.ui.ex.awt.util.Update;
 import consulo.ui.image.Image;
 import consulo.undoRedo.CommandProcessor;
-import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Sets;
 import consulo.util.lang.ObjectUtil;
 import consulo.util.lang.Pair;
 import consulo.util.lang.StringUtil;
@@ -78,7 +78,6 @@ import java.util.function.Supplier;
 public class CompletionProgressIndicator extends ProgressIndicatorBase implements CompletionProcessEx, Disposable {
     private static final Logger LOG = Logger.getInstance(CompletionProgressIndicator.class);
     private final Editor myEditor;
-    
     private final Caret myCaret;
     private @Nullable CompletionParameters myParameters;
     private final CodeCompletionHandlerBase myHandler;
@@ -99,9 +98,8 @@ public class CompletionProgressIndicator extends ProgressIndicatorBase implement
     };
     private final Semaphore myFreezeSemaphore = new Semaphore(1);
     private final Semaphore myFinishSemaphore = new Semaphore(1);
-    
     private final OffsetMap myOffsetMap;
-    private final Set<Pair<Integer, ElementPattern<String>>> myRestartingPrefixConditions = ContainerUtil.newConcurrentSet();
+    private final Set<Pair<Integer, ElementPattern<String>>> myRestartingPrefixConditions = Sets.newConcurrentHashSet();
     private final LookupListener myLookupListener = new LookupListener() {
         @Override
         @RequiredUIAccess
@@ -196,13 +194,11 @@ public class CompletionProgressIndicator extends ProgressIndicatorBase implement
     }
 
     @Override
-    
     @SuppressWarnings("WeakerAccess")
     public OffsetMap getOffsetMap() {
         return myOffsetMap;
     }
 
-    
     @Override
     public OffsetsInFile getHostOffsets() {
         return myHostOffsets;
@@ -378,7 +374,6 @@ public class CompletionProgressIndicator extends ProgressIndicatorBase implement
     }
 
     @Override
-    
     public LookupEx getLookup() {
         return myLookup;
     }
@@ -447,6 +442,7 @@ public class CompletionProgressIndicator extends ProgressIndicatorBase implement
         return true;
     }
 
+    @RequiredReadAction
     void addItem(CompletionResult item) {
         if (!isRunning()) {
             return;
@@ -660,6 +656,7 @@ public class CompletionProgressIndicator extends ProgressIndicatorBase implement
         );
     }
 
+    @RequiredUIAccess
     private boolean hideAutopopupIfMeaningless() {
         if (!myLookup.isLookupDisposed() && isAutopopupCompletion() && !myLookup.isSelectionTouched() && !myLookup.isCalculating()) {
             myLookup.refreshUi(true, false);
@@ -709,13 +706,11 @@ public class CompletionProgressIndicator extends ProgressIndicatorBase implement
     }
 
     @Override
-    
     public Editor getEditor() {
         return myEditor;
     }
 
     @Override
-    
     public Caret getCaret() {
         return myCaret;
     }
@@ -735,9 +730,8 @@ public class CompletionProgressIndicator extends ProgressIndicatorBase implement
     }
 
     @Override
-    
     public Project getProject() {
-        return ObjectUtil.assertNotNull(myEditor.getProject());
+        return Objects.requireNonNull(myEditor.getProject());
     }
 
     @Override
@@ -890,7 +884,6 @@ public class CompletionProgressIndicator extends ProgressIndicatorBase implement
         ProgressManager.checkCanceled();
     }
 
-    
     CompletionThreadingBase getCompletionThreading() {
         return myThreading;
     }
@@ -937,15 +930,18 @@ public class CompletionProgressIndicator extends ProgressIndicatorBase implement
         }
 
         @Override
+        @RequiredUIAccess
         public void keyPressed(KeyEvent e) {
             processModifier(e);
         }
 
         @Override
+        @RequiredUIAccess
         public void keyReleased(KeyEvent e) {
             processModifier(e);
         }
 
+        @RequiredUIAccess
         private void processModifier(KeyEvent e) {
             int code = e.getKeyCode();
             if (code == KeyEvent.VK_CONTROL || code == KeyEvent.VK_META || code == KeyEvent.VK_ALT || code == KeyEvent.VK_SHIFT) {

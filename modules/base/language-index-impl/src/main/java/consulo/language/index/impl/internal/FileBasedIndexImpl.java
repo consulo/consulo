@@ -3,7 +3,6 @@ package consulo.language.index.impl.internal;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ServiceImpl;
-import consulo.application.AccessRule;
 import consulo.application.Application;
 import consulo.application.HeavyProcessLatch;
 import consulo.application.ReadAction;
@@ -124,7 +123,6 @@ public final class FileBasedIndexImpl extends FileBasedIndex {
     private static final ThreadLocal<Stack<DumbModeAccessType>> ourDumbModeAccessTypeStack = ThreadLocal.withInitial(Stack::new);
 
     private final Application myApplication;
-    
     private final NotificationService myNotificationService;
     private final List<ID<?, ?>> myIndicesForDirectories = new SmartList<>();
 
@@ -152,9 +150,9 @@ public final class FileBasedIndexImpl extends FileBasedIndex {
     private final MessageBusConnection myConnection;
     private final FileDocumentManager myFileDocumentManager;
 
-    private final Set<ID<?, ?>> myUpToDateIndicesForUnsavedOrTransactedDocuments = ContainerUtil.newConcurrentSet();
+    private final Set<ID<?, ?>> myUpToDateIndicesForUnsavedOrTransactedDocuments = Sets.newConcurrentHashSet();
     private volatile SmartFMap<Document, PsiFile> myTransactionMap = SmartFMap.emptyMap();
-    private final Set<Project> myProjectsWithPsiPreprocessor = ContainerUtil.newConcurrentSet();
+    private final Set<Project> myProjectsWithPsiPreprocessor = Sets.newConcurrentHashSet();
 
     final boolean myIsUnitTestMode;
     private @Nullable ScheduledFuture<?> myFlushingFuture;
@@ -673,7 +671,6 @@ public final class FileBasedIndexImpl extends FileBasedIndex {
         return new IntOpenHashSet();
     }
 
-    
     @SuppressWarnings("unchecked")
     private static <K, V> UpdatableIndex<K, V, FileContent, ?> createIndex(
         FileBasedIndexExtension<K, V> extension,
@@ -916,7 +913,6 @@ public final class FileBasedIndexImpl extends FileBasedIndex {
         return false;
     }
 
-    
     @Override
     @RequiredReadAction
     public <K, V> Map<K, V> getFileData(ID<K, V> id, VirtualFile virtualFile, Project project) {
@@ -1510,7 +1506,6 @@ public final class FileBasedIndexImpl extends FileBasedIndex {
         }
     }
 
-    
     private Set<Document> getTransactedDocuments() {
         return myTransactionMap.keySet();
     }
@@ -1564,7 +1559,6 @@ public final class FileBasedIndexImpl extends FileBasedIndex {
     }
 
     private interface DocumentContent {
-        
         CharSequence getText();
 
         long getModificationStamp();
@@ -1577,7 +1571,6 @@ public final class FileBasedIndexImpl extends FileBasedIndex {
             myDocument = document;
         }
 
-        
         @Override
         public CharSequence getText() {
             return myDocument.getImmutableCharSequence();
@@ -1598,7 +1591,6 @@ public final class FileBasedIndexImpl extends FileBasedIndex {
             myFile = file;
         }
 
-        
         @Override
         public CharSequence getText() {
             if (myFile.getViewProvider().getModificationStamp() != myDocument.getModificationStamp()) {
@@ -1815,7 +1807,6 @@ public final class FileBasedIndexImpl extends FileBasedIndex {
             && !GlobalIndexFilter.isExcludedFromIndexViaFilters(file, indexId);
     }
 
-    
     Collection<FileIndexingRequest> getFilesToUpdate(Project project) {
         return ContainerUtil.filter(getAllFilesToUpdate(), filesToBeIndexedForProjectCondition(project)::test);
     }
@@ -1832,11 +1823,11 @@ public final class FileBasedIndexImpl extends FileBasedIndex {
             }
 
             for (IndexableFileSet set : myIndexableSets) {
-                Project proj = myIndexableSetToProjectMap.get(set);
-                if (proj != null && !proj.equals(project)) {
+                Project prj = myIndexableSetToProjectMap.get(set);
+                if (prj != null && !prj.equals(project)) {
                     continue; // skip this set as associated with a different project
                 }
-                if (AccessRule.read(() -> set.isInSet(indexingRequest.getFile()))) {
+                if (ReadAction.compute(() -> set.isInSet(indexingRequest.getFile()))) {
                     return true;
                 }
             }
@@ -2023,7 +2014,6 @@ public final class FileBasedIndexImpl extends FileBasedIndex {
         return !isTooLarge(file) && getAffectedIndexCandidates(file).contains(indexId);
     }
 
-    
     List<ID<?, ?>> getAffectedIndexCandidates(VirtualFile file) {
         if (file.isDirectory()) {
             return isProjectOrWorkspaceFile(file, null) ? Collections.emptyList() : myIndicesForDirectories;

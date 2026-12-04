@@ -16,7 +16,7 @@
 package consulo.builtinWebServer.impl.http;
 
 import consulo.logging.Logger;
-import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Sets;
 import io.netty.channel.*;
 import io.netty.util.concurrent.GenericFutureListener;
 
@@ -28,94 +28,91 @@ import java.util.concurrent.atomic.AtomicReference;
 
 @ChannelHandler.Sharable
 public final class ChannelRegistrar extends ChannelInboundHandlerAdapter {
-  private static final Logger LOG = Logger.getInstance(ChannelRegistrar.class);
+    private static final Logger LOG = Logger.getInstance(ChannelRegistrar.class);
 
-  private final AtomicReference<ServerChannel> serverChannel = new AtomicReference<>();
-  private final Set<Channel> clientChannels = ContainerUtil.newConcurrentSet();
+    private final AtomicReference<ServerChannel> serverChannel = new AtomicReference<>();
+    private final Set<Channel> clientChannels = Sets.newConcurrentHashSet();
 
-  private boolean isEventLoopGroupOwner;
+    private boolean isEventLoopGroupOwner;
 
-  public boolean isEmpty() {
-    return serverChannel.get() == null && clientChannels.isEmpty();
-  }
-
-  public void setServerChannel(Channel channel, boolean isOwnEventLoopGroup) {
-    boolean isSet = serverChannel.compareAndSet(null, (ServerChannel)channel);
-    LOG.assertTrue(isSet);
-
-    this.isEventLoopGroupOwner = isOwnEventLoopGroup;
-  }
-
-  @Override
-  public void channelActive(ChannelHandlerContext context) throws Exception {
-    clientChannels.add(context.channel());
-
-    super.channelActive(context);
-  }
-
-  @Override
-  public void channelInactive(ChannelHandlerContext context) throws Exception {
-    clientChannels.remove(context.channel());
-
-    super.channelInactive(context);
-  }
-
-  public void close() {
-    close(isEventLoopGroupOwner);
-  }
-
-  private void close(boolean shutdownEventLoopGroup) {
-    ServerChannel serverChannel = this.serverChannel.get();
-    if (serverChannel == null) {
-      LOG.assertTrue(clientChannels.isEmpty());
-      return;
-    }
-    else if (!this.serverChannel.compareAndSet(serverChannel, null)) {
-      return;
+    public boolean isEmpty() {
+        return serverChannel.get() == null && clientChannels.isEmpty();
     }
 
-    EventLoopGroup eventLoopGroup = shutdownEventLoopGroup ? serverChannel.eventLoop().parent() : null;
-    try {
-      long start = System.currentTimeMillis();
-      Channel[] clientChannels = this.clientChannels.toArray(new Channel[]{});
-      this.clientChannels.clear();
+    public void setServerChannel(Channel channel, boolean isOwnEventLoopGroup) {
+        boolean isSet = serverChannel.compareAndSet(null, (ServerChannel) channel);
+        LOG.assertTrue(isSet);
 
-      final CountDownLatch countDown = new CountDownLatch(clientChannels.length + 1);
-      GenericFutureListener<ChannelFuture> listener = new GenericFutureListener<ChannelFuture>() {
-        @Override
-        public void operationComplete(ChannelFuture future) throws Exception {
-          try {
-            Throwable cause = future.cause();
-            if (cause != null) {
-              LOG.warn(cause);
-            }
-          }
-          finally {
-            countDown.countDown();
-          }
+        this.isEventLoopGroupOwner = isOwnEventLoopGroup;
+    }
+
+    @Override
+    public void channelActive(ChannelHandlerContext context) throws Exception {
+        clientChannels.add(context.channel());
+
+        super.channelActive(context);
+    }
+
+    @Override
+    public void channelInactive(ChannelHandlerContext context) throws Exception {
+        clientChannels.remove(context.channel());
+
+        super.channelInactive(context);
+    }
+
+    public void close() {
+        close(isEventLoopGroupOwner);
+    }
+
+    private void close(boolean shutdownEventLoopGroup) {
+        ServerChannel serverChannel = this.serverChannel.get();
+        if (serverChannel == null) {
+            LOG.assertTrue(clientChannels.isEmpty());
+            return;
         }
-      };
-      serverChannel.close().addListener(listener);
-      for (Channel channel : clientChannels) {
-        channel.close().addListener(listener);
-      }
+        else if (!this.serverChannel.compareAndSet(serverChannel, null)) {
+            return;
+        }
 
-      try {
-        countDown.await(5, TimeUnit.SECONDS);
-      }
-      catch (InterruptedException e) {
-        LOG.warn("Cannot close all channels for 10 seconds, channels: " + Arrays.toString(clientChannels));
-      }
+        EventLoopGroup eventLoopGroup = shutdownEventLoopGroup ? serverChannel.eventLoop().parent() : null;
+        try {
+            long start = System.currentTimeMillis();
+            Channel[] clientChannels = this.clientChannels.toArray(new Channel[]{});
+            this.clientChannels.clear();
 
-      long duration = System.currentTimeMillis() - start;
-      if (duration > 1000) {
-        LOG.info("Close all channels took " + duration + " ms: " + (duration / 60000) + " min " + ((duration % 60000) / 1000) + "sec");
-      }
+            CountDownLatch countDown = new CountDownLatch(clientChannels.length + 1);
+            GenericFutureListener<ChannelFuture> listener = future -> {
+                try {
+                    Throwable cause = future.cause();
+                    if (cause != null) {
+                        LOG.warn(cause);
+                    }
+                }
+                finally {
+                    countDown.countDown();
+                }
+            };
+            serverChannel.close().addListener(listener);
+            for (Channel channel : clientChannels) {
+                channel.close().addListener(listener);
+            }
+
+            try {
+                countDown.await(5, TimeUnit.SECONDS);
+            }
+            catch (InterruptedException e) {
+                LOG.warn("Cannot close all channels for 10 seconds, channels: " + Arrays.toString(clientChannels));
+            }
+
+            long duration = System.currentTimeMillis() - start;
+            if (duration > 1000) {
+                LOG.info("Close all channels took " + duration + " ms: " + (duration / 60000) + " min " + ((duration % 60000) / 1000) + "sec");
+            }
+        }
+        finally {
+            if (eventLoopGroup != null) {
+                eventLoopGroup.shutdownGracefully(1, 2, TimeUnit.NANOSECONDS);
+            }
+        }
     }
-    finally {
-      if (eventLoopGroup != null) {
-        eventLoopGroup.shutdownGracefully(1, 2, TimeUnit.NANOSECONDS);
-      }
-    }
-  }
 }

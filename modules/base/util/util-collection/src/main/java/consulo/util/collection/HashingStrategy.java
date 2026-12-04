@@ -6,12 +6,12 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.Objects;
 
-public interface HashingStrategy<T> {
-    final class CanonicalHashingStrategy<T> implements HashingStrategy<T> {
+public interface HashingStrategy<T extends @Nullable Object> {
+    final class CanonicalHashingStrategy<T extends @Nullable Object> implements HashingStrategy<T> {
         static final HashingStrategy<?> INSTANCE = new CanonicalHashingStrategy<>();
     }
 
-    final class IdentityHashingStrategy<T> implements HashingStrategy<T> {
+    final class IdentityHashingStrategy<T extends @Nullable Object> implements HashingStrategy<T> {
         static final HashingStrategy<?> INSTANCE = new IdentityHashingStrategy<>();
 
         @Override
@@ -49,12 +49,12 @@ public interface HashingStrategy<T> {
     }
 
     @SuppressWarnings("unchecked")
-    static <T> HashingStrategy<T> canonical() {
+    static <T extends @Nullable Object> HashingStrategy<T> canonical() {
         return (HashingStrategy<T>) CanonicalHashingStrategy.INSTANCE;
     }
 
     @SuppressWarnings("unchecked")
-    static <T> HashingStrategy<T> identity() {
+    static <T extends @Nullable Object> HashingStrategy<T> identity() {
         return (HashingStrategy<T>) IdentityHashingStrategy.INSTANCE;
     }
 

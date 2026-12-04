@@ -15,14 +15,11 @@
  */
 package consulo.language.spellcheker.text;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ExtensionAPI;
 import consulo.application.Application;
-import consulo.application.util.CachedValue;
-import consulo.application.util.CachedValueProvider;
-import consulo.application.util.CachedValuesManager;
-import consulo.application.util.RecursionGuard;
-import consulo.application.util.RecursionManager;
+import consulo.application.util.*;
 import consulo.component.extension.ExtensionPointCacheKey;
 import consulo.component.util.ModificationTracker;
 import consulo.component.util.PluginExceptionUtil;
@@ -31,38 +28,22 @@ import consulo.document.DocumentWindow;
 import consulo.document.util.TextRange;
 import consulo.language.Language;
 import consulo.language.ast.ASTNode;
-
 import consulo.language.extension.ByLanguageValue;
 import consulo.language.extension.LanguageExtension;
 import consulo.language.extension.LanguageOneToOne;
 import consulo.language.file.FileViewProvider;
 import consulo.language.inject.InjectedLanguageManager;
-import consulo.language.psi.PsiElement;
-import consulo.language.psi.PsiFile;
-import consulo.language.psi.PsiModificationTracker;
-import consulo.language.psi.PsiWhiteSpace;
-import consulo.language.psi.SyntaxTraverser;
+import consulo.language.psi.*;
 import consulo.logging.Logger;
 import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Maps;
 import consulo.util.dataholder.Key;
-import consulo.util.dataholder.UserDataHolderEx;
-import consulo.util.lang.StringUtil;
 import org.jetbrains.annotations.TestOnly;
 import org.jspecify.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
-import java.util.regex.Pattern;
-
-import static consulo.util.collection.ContainerUtil.createConcurrentWeakKeyWeakValueMap;
 
 /**
  * An extension specifying how to extract natural language text from PSI for specific programming languages.
@@ -131,6 +112,7 @@ public abstract class TextExtractor implements LanguageExtension {
     /**
      * Find a text content compatible with the given domain set intersecting with the given offset in a file.
      */
+    @RequiredReadAction
     public static @Nullable TextContent findTextAt(PsiFile file, int offset, Set<TextContent.TextDomain> allowedDomains) {
         PsiElement leaf = file.findElementAt(offset);
         TextContent result = leaf == null ? null :
@@ -153,8 +135,9 @@ public abstract class TextExtractor implements LanguageExtension {
      * Same as {@link #findTextsAt}, but the extensions are queried only for the given {@code psi}. The results are cached and reused.
      * @deprecated {@link #findTextsAt} or {@link #findUniqueTextsAt} should be used instead.
      */
-    @SuppressWarnings("unused")
     @Deprecated(forRemoval = true)
+    @RequiredReadAction
+    @SuppressWarnings("unused")
     public static List<TextContent> findTextsExactlyAt(PsiElement psi, Set<TextContent.TextDomain> allowedDomains) {
         PsiFile file = psi.getContainingFile();
         return ContainerUtil.filter(
@@ -167,6 +150,7 @@ public abstract class TextExtractor implements LanguageExtension {
      * @return text contents intersecting the given PSI element with the domains from the allowed set.
      * The extensions are queried for the given {@code psi} and its parents, the results are cached and reused.
      */
+    @RequiredReadAction
     public static List<TextContent> findTextsAt(PsiElement psi, Set<TextContent.TextDomain> allowedDomains) {
         TextRange psiRange = psi.getTextRange();
         PsiFile file = null;
@@ -214,14 +198,17 @@ public abstract class TextExtractor implements LanguageExtension {
         return Collections.emptyList();
     }
 
+    @RequiredReadAction
     private static AtomicReference<List<TextContent>> obtainQueryCache(PsiElement psi) {
         return obtainCache(psi, QUERY_CACHE, () -> new AtomicReference<>(null));
     }
 
+    @RequiredReadAction
     private static Cache obtainCommonParentCache(PsiElement psi) {
-        return obtainCache(psi, COMMON_PARENT_CACHE, () -> new Cache());
+        return obtainCache(psi, COMMON_PARENT_CACHE, Cache::new);
     }
 
+    @RequiredReadAction
     private static <T> T obtainCache(PsiElement psi, Key<CachedValue<T>> key, Supplier<T> supplier) {
         TextContentModificationTrackerProvider provider = TextContentModificationTrackerProvider.forLanguage(psi.getLanguage());
         ModificationTracker providedTracker = provider != null ? provider.getModificationTracker(psi) : null;
@@ -229,17 +216,18 @@ public abstract class TextExtractor implements LanguageExtension {
 
         CachedValue<T> cache = CachedValuesManager.getManager(psi.getProject())
             .createCachedValue(() -> CachedValueProvider.Result.create(supplier.get(), tracker));
-        cache = ((UserDataHolderEx) psi).putUserDataIfAbsent(key, cache);
+        cache = psi.putUserDataIfAbsent(key, cache);
         return cache.getValue();
     }
 
     private static Map<TextContent, TextContent> obtainInterner(PsiFile file) {
         CachedValue<Map<TextContent, TextContent>> cache = CachedValuesManager.getManager(file.getProject())
-            .createCachedValue(() -> CachedValueProvider.Result.create(createConcurrentWeakKeyWeakValueMap(), file));
-        cache = ((UserDataHolderEx) file).putUserDataIfAbsent(CONTENT_INTERNER, cache);
+            .createCachedValue(() -> CachedValueProvider.Result.create(Maps.newConcurrentWeakKeyWeakValueHashMap(), file));
+        cache = file.putUserDataIfAbsent(CONTENT_INTERNER, cache);
         return cache.getValue();
     }
 
+    @RequiredReadAction
     private static List<TextContent> obtainContents(PsiFile file, PsiElement psi) {
         CachedValue<AtomicReference<List<TextContent>>> cv = psi.getUserData(QUERY_CACHE);
         List<TextContent> cachedContent = cv != null ? cv.getValue().get() : null;
@@ -270,7 +258,7 @@ public abstract class TextExtractor implements LanguageExtension {
             content.putUserData(IGNORED, shouldIgnore(content));
         }
 
-        contents = ContainerUtil.map(contents, content -> excludeNonEditableFragments(content));
+        contents = ContainerUtil.map(contents, TextExtractor::excludeNonEditableFragments);
 
         if (stamp.mayCacheNow()) {
             obtainQueryCache(psi).compareAndSet(null, contents);
@@ -295,12 +283,12 @@ public abstract class TextExtractor implements LanguageExtension {
         }
         List<TextRange> ranges = ContainerUtil.mapNotNull(
             InjectedLanguageManager.getInstance(file.getProject()).getNonEditableFragments(documentWindow),
-            range -> content.fileRangeToText(range)
+            content::fileRangeToText
         );
         if (ranges.isEmpty()) {
             return content;
         }
-        return content.excludeRanges(ContainerUtil.map(ranges, range -> TextContent.Exclusion.exclude(range)));
+        return content.excludeRanges(ContainerUtil.map(ranges, TextContent.Exclusion::exclude));
     }
 
     private static void cacheOnSiblings(PsiElement psi, List<TextContent> contents) {
@@ -345,6 +333,7 @@ public abstract class TextExtractor implements LanguageExtension {
      * That's useful if you iterate over PSI elements and want to process each of their contents just once
      * (e.g. during highlighting).
      */
+    @RequiredReadAction
     public static List<TextContent> findUniqueTextsAt(PsiElement psi, Set<TextContent.TextDomain> allowedDomains) {
         if (psi.getFirstChild() != null) {
             return Collections.emptyList();
@@ -359,6 +348,7 @@ public abstract class TextExtractor implements LanguageExtension {
      * Extract all text contents from a file view provider that match the specified domains.
      * Traverses through all PSI elements in all root files of the view provider and collects matching text contents.
      */
+    @RequiredReadAction
     public static Set<TextContent> findAllTextContents(FileViewProvider vp, Set<TextContent.TextDomain> domains) {
         Set<TextContent> allContents = new HashSet<>();
         for (PsiFile root : vp.getAllFiles()) {
@@ -372,6 +362,7 @@ public abstract class TextExtractor implements LanguageExtension {
         return allContents;
     }
 
+    @RequiredReadAction
     private static List<TextContent> doExtract(PsiElement anyRoot, Language language) {
         TextExtractor extractor = forLanguage(language);
         if (extractor != null) {

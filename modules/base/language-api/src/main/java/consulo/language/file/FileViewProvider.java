@@ -15,6 +15,7 @@
  */
 package consulo.language.file;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.document.Document;
 import consulo.language.Language;
 import consulo.language.psi.*;
@@ -145,6 +146,7 @@ public interface FileViewProvider extends Cloneable, UserDataHolder {
    *
    * @param psiFile the file where PSI has just been changed.
    */
+  @RequiredReadAction
   void rootChanged(PsiFile psiFile);
 
   /**
@@ -160,6 +162,7 @@ public interface FileViewProvider extends Cloneable, UserDataHolder {
    *
    * @see #getLanguages()
    */
+  @RequiredReadAction
   void contentsSynchronized();
 
   /**

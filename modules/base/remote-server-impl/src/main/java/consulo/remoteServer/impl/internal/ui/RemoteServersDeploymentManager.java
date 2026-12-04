@@ -23,7 +23,7 @@ import consulo.remoteServer.runtime.ui.ServersTreeNodeSelector;
 import consulo.ui.ModalityState;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.awt.util.Alarm;
-import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Maps;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import org.jspecify.annotations.Nullable;
@@ -43,7 +43,7 @@ public final class RemoteServersDeploymentManager {
 
     private final Project myProject;
     private final ServersTreeNodeManipulator myNodeManipulator;
-    private final Map<RemoteServersServiceViewContributor, Boolean> myContributors = ContainerUtil.createConcurrentWeakMap();
+    private final Map<RemoteServersServiceViewContributor, Boolean> myContributors = Maps.newConcurrentWeakHashMap();
     private final Map<RemoteServer<?>, MessagePanel> myServerToContent = new HashMap<>();
 
     @Inject

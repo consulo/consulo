@@ -15,7 +15,6 @@
  */
 package consulo.util.interner;
 
-import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.HashingStrategy;
 import consulo.util.collection.Maps;
 
@@ -28,7 +27,7 @@ public interface Interner<T> {
    * and garbage-collected when not needed anymore.
    */
   public static <T> Interner<T> createWeakInterner() {
-    return new MapBasedInterner<T>(ContainerUtil.createConcurrentWeakKeyWeakValueMap());
+    return new MapBasedInterner<>(Maps.newConcurrentWeakKeyWeakValueHashMap());
   }
 
   /**
@@ -36,7 +35,7 @@ public interface Interner<T> {
    * and garbage-collected when not needed anymore.
    */
   public static <T> Interner<T> createWeakInterner(HashingStrategy<T> strategy) {
-    return new MapBasedInterner<T>(ContainerUtil.createConcurrentWeakKeyWeakValueMap(strategy));
+    return new MapBasedInterner<>(Maps.newConcurrentWeakKeyWeakValueHashMap(strategy));
   }
 
   /**

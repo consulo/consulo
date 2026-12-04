@@ -10,7 +10,7 @@ import consulo.externalSystem.model.task.*;
 import consulo.externalSystem.service.notification.ExternalSystemProgressNotificationManager;
 import consulo.project.Project;
 import consulo.ui.ex.awt.util.Alarm;
-import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Maps;
 import org.jspecify.annotations.Nullable;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -26,13 +26,12 @@ import java.util.concurrent.TimeUnit;
  * Thread-safe.
  *
  * @author Denis Zhdanov
- * @since 2/8/12 1:52 PM
+ * @since 2012-02-08
  */
 @Singleton
 @ServiceAPI(ComponentScope.APPLICATION)
 @ServiceImpl
 public class ExternalSystemProcessingManager implements ExternalSystemTaskNotificationListener, Disposable {
-
     /**
      * We receive information about the tasks being enqueued to the slave processes which work directly with external systems here.
      * However, there is a possible situation when particular task has been sent to execution but remote side has not been responding
@@ -48,16 +47,13 @@ public class ExternalSystemProcessingManager implements ExternalSystemTaskNotifi
      */
     private static final long TOO_LONG_EXECUTION_MS = TimeUnit.SECONDS.toMillis(10);
 
-    
-    private final ConcurrentMap<ExternalSystemTaskId, Long> myTasksInProgress = ContainerUtil.newConcurrentMap();
-    
-    private final ConcurrentMap<ExternalSystemTaskId, ExternalSystemTask> myTasksDetails = ContainerUtil.newConcurrentMap();
-    
+    private final ConcurrentMap<ExternalSystemTaskId, Long> myTasksInProgress = Maps.newConcurrentHashMap();
+
+    private final ConcurrentMap<ExternalSystemTaskId, ExternalSystemTask> myTasksDetails = Maps.newConcurrentHashMap();
+
     private final Alarm myAlarm = new Alarm(Alarm.ThreadToUse.POOLED_THREAD, this);
 
-    
     private final ExternalSystemFacadeManager myFacadeManager;
-    
     private final ExternalSystemProgressNotificationManager myProgressNotificationManager;
 
     @Inject

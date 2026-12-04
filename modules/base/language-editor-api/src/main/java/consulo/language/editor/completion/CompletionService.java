@@ -1,16 +1,18 @@
 // Copyright 2000-2019 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.language.editor.completion;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.application.Application;
 import consulo.application.progress.ProgressManager;
 import consulo.application.util.matcher.PrefixMatcher;
 import consulo.language.editor.completion.lookup.LookupElement;
-import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Sets;
 import consulo.util.dataholder.Key;
 
 import org.jspecify.annotations.Nullable;
+
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -23,122 +25,136 @@ import java.util.function.Consumer;
  */
 @ServiceAPI(ComponentScope.APPLICATION)
 public abstract class CompletionService {
-  /**
-   * A "weigher" extension key (see {@link Weigher}) to sort completion items by priority and move the heaviest to the top of the Lookup.
-   */
-  public static final Key<CompletionWeigher> RELEVANCE_KEY = Key.create("completion");
+    /**
+     * A "weigher" extension key (see {@link Weigher}) to sort completion items by priority and move the heaviest to the top of the Lookup.
+     */
+    public static final Key<CompletionWeigher> RELEVANCE_KEY = Key.create("completion");
 
-  /**
-   * When set to {@code true} on the completion process (a {@link consulo.util.dataholder.UserDataHolder}, see
-   * {@link CompletionParameters#getProcess()}) or on the original file, the word completion adds no variants.
-   */
-  public static final Key<Boolean> FORBID_WORD_COMPLETION = Key.create("ForbidWordCompletion");
+    /**
+     * When set to {@code true} on the completion process (a {@link consulo.util.dataholder.UserDataHolder}, see
+     * {@link CompletionParameters#getProcess()}) or on the original file, the word completion adds no variants.
+     */
+    public static final Key<Boolean> FORBID_WORD_COMPLETION = Key.create("ForbidWordCompletion");
 
-  public static CompletionService getCompletionService() {
-    return Application.get().getInstance(CompletionService.class);
-  }
-
-  /**
-   * Set lookup advertisement text (at the bottom) at any time. Will do nothing if no completion process is in progress.
-   *
-   * @param text
-   * @deprecated use {@link CompletionResultSet#addLookupAdvertisement(String)}
-   */
-  @Deprecated
-  public abstract void setAdvertisementText(@Nullable String text);
-
-  /**
-   * Run all contributors until any of them returns false or the list is exhausted. If from parameter is not null, contributors
-   * will be run starting from the next one after that.
-   */
-  public void getVariantsFromContributors(CompletionParameters parameters, @Nullable CompletionContributor from, Consumer<? super CompletionResult> consumer) {
-    getVariantsFromContributors(parameters, from, createMatcher(suggestPrefix(parameters), false), consumer);
-  }
-
-  protected void getVariantsFromContributors(CompletionParameters parameters, @Nullable CompletionContributor from, PrefixMatcher matcher, Consumer<? super CompletionResult> consumer) {
-    List<CompletionContributor> contributors = CompletionContributor.forParameters(parameters);
-
-    for (int i = contributors.indexOf(from) + 1; i < contributors.size(); i++) {
-      ProgressManager.checkCanceled();
-      CompletionContributor contributor = contributors.get(i);
-
-      CompletionResultSet result = createResultSet(parameters, consumer, contributor, matcher);
-      contributor.fillCompletionVariants(parameters, result);
-      if (result.isStopped()) {
-        return;
-      }
+    public static CompletionService getCompletionService() {
+        return Application.get().getInstance(CompletionService.class);
     }
-  }
 
-  protected abstract CompletionResultSet createResultSet(CompletionParameters parameters, Consumer<? super CompletionResult> consumer,
-                                                         CompletionContributor contributor, PrefixMatcher matcher);
+    /**
+     * Set lookup advertisement text (at the bottom) at any time. Will do nothing if no completion process is in progress.
+     *
+     * @param text
+     * @deprecated use {@link CompletionResultSet#addLookupAdvertisement(String)}
+     */
+    @Deprecated
+    public abstract void setAdvertisementText(@Nullable String text);
 
-  protected abstract String suggestPrefix(CompletionParameters parameters);
-
-  
-  protected abstract PrefixMatcher createMatcher(String prefix, boolean typoTolerant);
-
-  public abstract @Nullable CompletionProcess getCurrentCompletion();
-
-  /**
-   * The main method that is invoked to collect all the completion variants
-   *
-   * @param parameters Parameters specifying current completion environment
-   * @param consumer   The consumer of the completion variants. Pass an instance of {@link BatchConsumer} if you need to receive information
-   *                   about item batches generated by each completion contributor.
-   */
-  public void performCompletion(CompletionParameters parameters, Consumer<? super CompletionResult> consumer) {
-    final Set<LookupElement> lookupSet = ContainerUtil.newConcurrentSet();
-
-    AtomicBoolean typoTolerant = new AtomicBoolean();
-
-    BatchConsumer<CompletionResult> batchConsumer = new BatchConsumer<CompletionResult>() {
-      @Override
-      public void startBatch() {
-        if (consumer instanceof BatchConsumer) {
-          ((BatchConsumer)consumer).startBatch();
-        }
-      }
-
-      @Override
-      public void endBatch() {
-        if (consumer instanceof BatchConsumer) {
-          ((BatchConsumer)consumer).endBatch();
-        }
-      }
-
-      @Override
-      public void accept(CompletionResult result) {
-        if (typoTolerant.get() && result.getLookupElement().getAutoCompletionPolicy() != AutoCompletionPolicy.NEVER_AUTOCOMPLETE) {
-          result = result.withLookupElement(AutoCompletionPolicy.NEVER_AUTOCOMPLETE.applyPolicy(result.getLookupElement()));
-        }
-        if (lookupSet.add(result.getLookupElement())) {
-          consumer.accept(result);
-        }
-      }
-    };
-    String prefix = suggestPrefix(parameters);
-    getVariantsFromContributors(parameters, null, createMatcher(prefix, false), batchConsumer);
-    if (lookupSet.isEmpty() && prefix.length() > 2) {
-      typoTolerant.set(true);
-      getVariantsFromContributors(parameters, null, createMatcher(prefix, true), batchConsumer);
+    /**
+     * Run all contributors until any of them returns false or the list is exhausted. If from parameter is not null, contributors
+     * will be run starting from the next one after that.
+     */
+    @RequiredReadAction
+    public void getVariantsFromContributors(
+        CompletionParameters parameters,
+        @Nullable CompletionContributor from,
+        Consumer<? super CompletionResult> consumer
+    ) {
+        getVariantsFromContributors(parameters, from, createMatcher(suggestPrefix(parameters), false), consumer);
     }
-  }
 
-  public abstract CompletionSorter defaultSorter(CompletionParameters parameters, PrefixMatcher matcher);
+    @RequiredReadAction
+    protected void getVariantsFromContributors(
+        CompletionParameters parameters,
+        @Nullable CompletionContributor from,
+        PrefixMatcher matcher,
+        Consumer<? super CompletionResult> consumer
+    ) {
+        List<CompletionContributor> contributors = CompletionContributor.forParameters(parameters);
 
-  public abstract CompletionSorter emptySorter();
+        for (int i = contributors.indexOf(from) + 1; i < contributors.size(); i++) {
+            ProgressManager.checkCanceled();
+            CompletionContributor contributor = contributors.get(i);
 
-  public static boolean isStartMatch(LookupElement element, WeighingContext context) {
-    return getItemMatcher(element, context).isStartMatch(element);
-  }
-
-  public static PrefixMatcher getItemMatcher(LookupElement element, WeighingContext context) {
-    PrefixMatcher itemMatcher = context.itemMatcher(element);
-    String pattern = context.itemPattern(element);
-    if (!pattern.equals(itemMatcher.getPrefix())) {
-      return itemMatcher.cloneWithPrefix(pattern);
+            CompletionResultSet result = createResultSet(parameters, consumer, contributor, matcher);
+            contributor.fillCompletionVariants(parameters, result);
+            if (result.isStopped()) {
+                return;
+            }
+        }
     }
-    return itemMatcher;
-  }
+
+    protected abstract CompletionResultSet createResultSet(
+        CompletionParameters parameters, Consumer<? super CompletionResult> consumer,
+        CompletionContributor contributor, PrefixMatcher matcher
+    );
+
+    protected abstract String suggestPrefix(CompletionParameters parameters);
+
+
+    protected abstract PrefixMatcher createMatcher(String prefix, boolean typoTolerant);
+
+    public abstract @Nullable CompletionProcess getCurrentCompletion();
+
+    /**
+     * The main method that is invoked to collect all the completion variants
+     *
+     * @param parameters Parameters specifying current completion environment
+     * @param consumer   The consumer of the completion variants. Pass an instance of {@link BatchConsumer} if you need to receive information
+     *                   about item batches generated by each completion contributor.
+     */
+    @RequiredReadAction
+    public void performCompletion(CompletionParameters parameters, Consumer<? super CompletionResult> consumer) {
+        final Set<LookupElement> lookupSet = Sets.newConcurrentHashSet();
+
+        AtomicBoolean typoTolerant = new AtomicBoolean();
+
+        BatchConsumer<CompletionResult> batchConsumer = new BatchConsumer<>() {
+            @Override
+            public void startBatch() {
+                if (consumer instanceof BatchConsumer) {
+                    ((BatchConsumer) consumer).startBatch();
+                }
+            }
+
+            @Override
+            public void endBatch() {
+                if (consumer instanceof BatchConsumer) {
+                    ((BatchConsumer) consumer).endBatch();
+                }
+            }
+
+            @Override
+            public void accept(CompletionResult result) {
+                if (typoTolerant.get() && result.getLookupElement().getAutoCompletionPolicy() != AutoCompletionPolicy.NEVER_AUTOCOMPLETE) {
+                    result = result.withLookupElement(AutoCompletionPolicy.NEVER_AUTOCOMPLETE.applyPolicy(result.getLookupElement()));
+                }
+                if (lookupSet.add(result.getLookupElement())) {
+                    consumer.accept(result);
+                }
+            }
+        };
+        String prefix = suggestPrefix(parameters);
+        getVariantsFromContributors(parameters, null, createMatcher(prefix, false), batchConsumer);
+        if (lookupSet.isEmpty() && prefix.length() > 2) {
+            typoTolerant.set(true);
+            getVariantsFromContributors(parameters, null, createMatcher(prefix, true), batchConsumer);
+        }
+    }
+
+    public abstract CompletionSorter defaultSorter(CompletionParameters parameters, PrefixMatcher matcher);
+
+    public abstract CompletionSorter emptySorter();
+
+    public static boolean isStartMatch(LookupElement element, WeighingContext context) {
+        return getItemMatcher(element, context).isStartMatch(element);
+    }
+
+    public static PrefixMatcher getItemMatcher(LookupElement element, WeighingContext context) {
+        PrefixMatcher itemMatcher = context.itemMatcher(element);
+        String pattern = context.itemPattern(element);
+        if (!pattern.equals(itemMatcher.getPrefix())) {
+            return itemMatcher.cloneWithPrefix(pattern);
+        }
+        return itemMatcher;
+    }
 }

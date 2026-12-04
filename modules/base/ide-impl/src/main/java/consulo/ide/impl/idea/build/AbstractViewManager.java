@@ -30,6 +30,7 @@ import consulo.ui.ex.localize.UILocalize;
 import consulo.ui.ex.toolWindow.ToolWindow;
 import consulo.ui.image.Image;
 import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Sets;
 import consulo.util.dataholder.Key;
 import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
@@ -70,7 +71,7 @@ public abstract class AbstractViewManager implements ViewManager, BuildProgressL
                 return buildsView;
             }
         };
-        myPinnedViews = ContainerUtil.newConcurrentSet();
+        myPinnedViews = Sets.newConcurrentHashSet();
 
         BuildProgressObservableListener.listen(myProject, this);
     }

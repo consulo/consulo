@@ -26,6 +26,7 @@ import consulo.logging.Logger;
 import consulo.ui.ModalityState;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Sets;
 import consulo.util.concurrent.AsyncPromise;
 import consulo.util.concurrent.CancellablePromise;
 import consulo.util.concurrent.Promises;
@@ -59,7 +60,7 @@ public final class NonBlockingReadActionImpl<T> implements NonBlockingReadAction
   @Nullable ProgressIndicator myProgressIndicator;
   private final Callable<? extends T> myComputation;
 
-  private static final Set<Submission<?>> ourTasks = ContainerUtil.newConcurrentSet();
+  private static final Set<Submission<?>> ourTasks = Sets.newConcurrentHashSet();
   private static final Map<List<?>, Submission<?>> ourTasksByEquality = new HashMap<>();
   private static final SubmissionTracker ourUnboundedSubmissionTracker = new SubmissionTracker();
 
@@ -118,7 +119,6 @@ public final class NonBlockingReadActionImpl<T> implements NonBlockingReadAction
     }
   }
 
- 
   private NonBlockingReadActionImpl<T> withConstraint(ConstrainedExecution.ContextConstraint constraint) {
     return new NonBlockingReadActionImpl<>(myApplication,
                                            myComputation,
@@ -147,19 +147,16 @@ public final class NonBlockingReadActionImpl<T> implements NonBlockingReadAction
   }
 
   @Override
- 
   public NonBlockingReadAction<T> inSmartMode(ComponentManager project) {
     return withConstraint(new SmartModeConstraint(support(myApplication).inSmartMode(project))).expireWith(project);
   }
 
   @Override
- 
   public NonBlockingReadAction<T> withDocumentsCommitted(ComponentManager project) {
     return withConstraint(support(myApplication).withDocumentsCommitted(project, myApplication.getAnyModalityState())).expireWith(project);
   }
 
   @Override
- 
   public NonBlockingReadAction<T> expireWhen(BooleanSupplier expireCondition) {
     return new NonBlockingReadActionImpl<>(myApplication,
                                            myComputation,
@@ -172,7 +169,6 @@ public final class NonBlockingReadActionImpl<T> implements NonBlockingReadAction
                                            myProgressIndicator);
   }
 
- 
   @Override
   public NonBlockingReadAction<T> expireWith(Disposable parentDisposable) {
     Set<Disposable> disposables = new HashSet<>(myDisposables);
@@ -189,7 +185,6 @@ public final class NonBlockingReadActionImpl<T> implements NonBlockingReadAction
   }
 
   @Override
- 
   public NonBlockingReadAction<T> wrapProgress(ProgressIndicator progressIndicator) {
     LOG.assertTrue(myProgressIndicator == null, "Unspecified behaviour. Outer progress indicator is already set for the action.");
     return new NonBlockingReadActionImpl<>(myApplication,
@@ -218,9 +213,7 @@ public final class NonBlockingReadActionImpl<T> implements NonBlockingReadAction
   }
 
   @Override
-  public
- 
-  NonBlockingReadAction<T> coalesceBy(Object... equality) {
+  public NonBlockingReadAction<T> coalesceBy(Object... equality) {
     if (myCoalesceEquality != null) throw new IllegalStateException("Setting equality twice is not allowed");
     if (equality.length == 0) throw new IllegalArgumentException("Equality should include at least one object");
     if (equality.length == 1 && isTooCommon(equality[0])) {
@@ -254,9 +247,7 @@ public final class NonBlockingReadActionImpl<T> implements NonBlockingReadAction
   }
 
   @Override
-  public
- 
-  CancellablePromise<T> submit(Executor backgroundThreadExecutor) {
+  public CancellablePromise<T> submit(Executor backgroundThreadExecutor) {
     Submission<T> submission = new Submission<>(this, backgroundThreadExecutor, myProgressIndicator);
     if (myCoalesceEquality == null) {
       submission.transferToBgThread();
@@ -268,15 +259,12 @@ public final class NonBlockingReadActionImpl<T> implements NonBlockingReadAction
   }
 
   private static final class Submission<T> extends AsyncPromise<T> {
-   
     private final Executor backendExecutor;
-    private
-    final @Nullable String myStartTrace;
+    private final @Nullable String myStartTrace;
     private volatile ProgressIndicator currentIndicator;
     private final ModalityState creationModality;
     private @Nullable Submission<?> myReplacement;
     private final @Nullable ProgressIndicator myProgressIndicator;
-   
     private final NonBlockingReadActionImpl<T> builder;
 
     // a sum composed of: 1 for non-done promise, 1 for each currently running thread
@@ -448,7 +436,6 @@ public final class NonBlockingReadActionImpl<T> implements NonBlockingReadAction
       LOG.error("Same coalesceBy arguments are already used by " + current.getComputationOrigin() + " so they can cancel each other. " + "Please make them more unique.");
     }
 
-   
     private String getComputationOrigin() {
       Object computation = builder.myComputation;
       if (computation instanceof RunnableAsCallable) {
@@ -558,7 +545,6 @@ public final class NonBlockingReadActionImpl<T> implements NonBlockingReadAction
     private boolean attemptComputation() {
       ProgressIndicator indicator =
         myProgressIndicator == null ? new EmptyProgressIndicator(creationModality) : new SensitiveProgressWrapper(myProgressIndicator) {
-         
           @Override
           public ModalityState getModalityState() {
             return creationModality;
@@ -751,7 +737,6 @@ public final class NonBlockingReadActionImpl<T> implements NonBlockingReadAction
   }
 
   @TestOnly
- 
   static Map<List<?>, Submission<?>> getTasksByEquality() {
     return ourTasksByEquality;
   }

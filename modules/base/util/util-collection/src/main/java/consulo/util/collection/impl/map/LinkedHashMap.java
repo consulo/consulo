@@ -21,7 +21,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.*;
 
-public class LinkedHashMap<K, V extends @Nullable Object> extends AbstractMap<K, V> implements Map<K, V> {
+public class LinkedHashMap<K extends @Nullable Object, V extends @Nullable Object> extends AbstractMap<K, V> implements Map<K, V> {
     private @Nullable Entry<K, V> @Nullable [] table = null;
     private @Nullable Entry<K, V> top = null;
     private @Nullable Entry<K, V> back = null;
@@ -82,16 +82,22 @@ public class LinkedHashMap<K, V extends @Nullable Object> extends AbstractMap<K,
     }
 
     @Override
-    public @Nullable V get(Object key) {
+    public @Nullable V get(@Nullable Object key) {
+        Entry<K, V> entry = getEntry(key);
+        return entry == null ? null : entry.value;
+    }
+
+    @SuppressWarnings("unchecked")
+    private @Nullable Entry<K, V> getEntry(@Nullable Object key) {
         @Nullable Entry<K, V>[] table = Objects.requireNonNull(this.table);
-        int hash = HashUtil.hash(key, hashingStrategy);
+        int hash = HashUtil.hash((K) key, hashingStrategy);
         int index = hash % table.length;
 
         for (Entry<K, V> e = table[index]; e != null; e = e.hashNext) {
             K entryKey;
             if (e.keyHash == hash && ((entryKey = e.key) == key || hashingStrategy.equals(entryKey, (K) key))) {
                 moveToTop(e);
-                return e.value;
+                return e;
             }
         }
         return null;
@@ -138,15 +144,15 @@ public class LinkedHashMap<K, V extends @Nullable Object> extends AbstractMap<K,
     }
 
     @Override
-    public boolean containsKey(Object key) {
-        return get(key) != null;
+    public boolean containsKey(@Nullable Object key) {
+        return getEntry(key) != null;
     }
 
     @Override
     @SuppressWarnings("unchecked")
-    public @Nullable V remove(Object key) {
+    public @Nullable V remove(@Nullable Object key) {
         @Nullable Entry<K, V>[] table = Objects.requireNonNull(this.table);
-        int hash = HashUtil.hash(key, hashingStrategy);
+        int hash = HashUtil.hash((K) key, hashingStrategy);
         int index = hash % table.length;
         Entry<K, V> e = table[index];
         if (e == null) {
@@ -277,7 +283,7 @@ public class LinkedHashMap<K, V extends @Nullable Object> extends AbstractMap<K,
         }
     }
 
-    private static class Entry<K, V extends @Nullable Object> implements Map.Entry<K, V> {
+    private static class Entry<K extends @Nullable Object, V extends @Nullable Object> implements Map.Entry<K, V> {
         private final K key;
         private final int keyHash;
         private V value;
@@ -378,7 +384,6 @@ public class LinkedHashMap<K, V extends @Nullable Object> extends AbstractMap<K,
     }
 
     private final class KeySet extends AbstractSet<K> {
-
         @Override
         public Iterator<K> iterator() {
             return new LinkedHashIterator<K>() {

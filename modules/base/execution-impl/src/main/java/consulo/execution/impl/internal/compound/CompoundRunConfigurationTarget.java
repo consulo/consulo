@@ -43,8 +43,10 @@ public class CompoundRunConfigurationTarget {
     }
 
     @Override
-    public boolean equals(Object o) {
-        return o instanceof CompoundRunConfigurationTarget that && Objects.equals(myType, that.myType) && Objects.equals(myName, that.myName);
+    public boolean equals(@Nullable Object o) {
+        return o instanceof CompoundRunConfigurationTarget that
+            && Objects.equals(myType, that.myType)
+            && Objects.equals(myName, that.myName);
     }
 
     @Override

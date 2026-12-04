@@ -3,7 +3,6 @@ package consulo.externalSystem.impl.internal.service;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.annotation.component.ServiceImpl;
-import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.externalSystem.ExternalSystemManager;
 import consulo.externalSystem.impl.internal.service.remote.RemoteExternalSystemProgressNotificationManager;
@@ -16,11 +15,11 @@ import consulo.externalSystem.service.notification.ExternalSystemProgressNotific
 import consulo.externalSystem.util.ExternalSystemApiUtil;
 import consulo.project.Project;
 import consulo.project.ProjectManager;
-import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Maps;
 import consulo.util.lang.Pair;
-import org.jspecify.annotations.Nullable;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
+import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
@@ -49,21 +48,17 @@ import java.util.function.Consumer;
 @ServiceAPI(ComponentScope.APPLICATION)
 @ServiceImpl
 public class ExternalSystemFacadeManager {
-
     private static final int REMOTE_FAIL_RECOVERY_ATTEMPTS_NUMBER = 3;
 
-    private final ConcurrentMap<IntegrationKey, RemoteExternalSystemFacade> myFacadeWrappers = ContainerUtil.newConcurrentMap();
+    private final ConcurrentMap<IntegrationKey, RemoteExternalSystemFacade> myFacadeWrappers = Maps.newConcurrentHashMap();
 
     private final Map<IntegrationKey, Pair<RemoteExternalSystemFacade, ExternalSystemExecutionSettings>> myRemoteFacades
-        = ContainerUtil.newConcurrentMap();
+        = Maps.newConcurrentHashMap();
 
-    
     private final Lock myLock = new ReentrantLock();
 
-    
     private final RemoteExternalSystemProgressNotificationManager myProgressManager;
 
-    
     private final InProcessExternalSystemCommunicationManager myInProcessCommunicationManager;
 
     @Inject
@@ -73,7 +68,6 @@ public class ExternalSystemFacadeManager {
         myInProcessCommunicationManager = inProcessCommunicationManager;
     }
 
-    
     private static Project findProject(IntegrationKey key) {
         ProjectManager projectManager = ProjectManager.getInstance();
         for (Project project : projectManager.getOpenProjects()) {
@@ -89,24 +83,24 @@ public class ExternalSystemFacadeManager {
         onProjectRename(myRemoteFacades, oldName, newName);
     }
 
-    private static <V> void onProjectRename(Map<IntegrationKey, V> data,
-                                            String oldName,
-                                            String newName) {
+    private static <V> void onProjectRename(Map<IntegrationKey, V> data, String oldName, String newName) {
         Set<IntegrationKey> keys = new HashSet<>(data.keySet());
         for (IntegrationKey key : keys) {
             if (!key.getIdeProjectName().equals(oldName)) {
                 continue;
             }
-            IntegrationKey newKey = new IntegrationKey(newName,
+            IntegrationKey newKey = new IntegrationKey(
+                newName,
                 key.getIdeProjectLocationHash(),
                 key.getExternalSystemId(),
-                key.getExternalProjectConfigPath());
+                key.getExternalProjectConfigPath()
+            );
             V value = data.get(key);
             data.put(newKey, value);
             data.remove(key);
-            if (value instanceof Consumer) {
+            if (value instanceof Consumer consumer) {
                 //noinspection unchecked
-                ((Consumer) value).accept(newKey);
+                consumer.accept(newKey);
             }
         }
     }
@@ -159,7 +153,6 @@ public class ExternalSystemFacadeManager {
     }
 
     @SuppressWarnings("ConstantConditions")
-    
     private RemoteExternalSystemFacade doGetFacade(IntegrationKey key, Project project) throws Exception {
         ExternalSystemCommunicationManager myCommunicationManager = myInProcessCommunicationManager;
 
@@ -190,20 +183,19 @@ public class ExternalSystemFacadeManager {
     }
 
     @SuppressWarnings("unchecked")
-    
     private RemoteExternalSystemFacade doCreateFacade(IntegrationKey key, Project project,
                                                       ExternalSystemCommunicationManager communicationManager) throws Exception {
         RemoteExternalSystemFacade facade = communicationManager.acquire(project.getName(), key.getExternalSystemId());
         if (facade == null) {
             throw new IllegalStateException("Can't obtain facade to working with external api at the remote process. Project: " + project);
         }
-        Disposer.register(project, new Disposable() {
-            @Override
-            public void dispose() {
+        Disposer.register(
+            project,
+            () -> {
                 myFacadeWrappers.clear();
                 myRemoteFacades.clear();
             }
-        });
+        );
         RemoteExternalSystemFacade result = new ExternalSystemFacadeWrapper(facade, myProgressManager);
         ExternalSystemExecutionSettings settings
             = ExternalSystemApiUtil.getExecutionSettings(project, key.getExternalProjectConfigPath(), key.getExternalSystemId());
@@ -258,9 +250,7 @@ public class ExternalSystemFacadeManager {
     }
 
     private class MyHandler implements InvocationHandler {
-
-        
-        private final AtomicReference<IntegrationKey> myKey = new AtomicReference<IntegrationKey>();
+        private final AtomicReference<IntegrationKey> myKey = new AtomicReference<>();
 
         MyHandler(IntegrationKey key) {
             myKey.set(key);

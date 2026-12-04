@@ -120,7 +120,6 @@ public class GlobalInspectionContextImpl extends GlobalInspectionContextBase imp
     private InspectionResultsView myView;
     private Content myContent;
 
-    
     private AnalysisUIOptions myUIOptions;
 
     public GlobalInspectionContextImpl(Project project, NotNullLazyValue<ContentManager> contentManager) {
@@ -130,7 +129,6 @@ public class GlobalInspectionContextImpl extends GlobalInspectionContextBase imp
         myContentManager = contentManager;
     }
 
-    
     private ContentManager getContentManager() {
         return myContentManager.getValue();
     }
@@ -330,7 +328,6 @@ public class GlobalInspectionContextImpl extends GlobalInspectionContextBase imp
         }
     }
 
-    
     public AnalysisUIOptions getUIOptions() {
         return myUIOptions;
     }
@@ -339,7 +336,6 @@ public class GlobalInspectionContextImpl extends GlobalInspectionContextBase imp
         myUIOptions.SPLITTER_PROPORTION = proportion;
     }
 
-    
     public ToggleAction createToggleAutoscrollAction() {
         return myUIOptions.getAutoScrollToSourceHandler().createToggleAction();
     }
@@ -353,7 +349,6 @@ public class GlobalInspectionContextImpl extends GlobalInspectionContextBase imp
         super.launchInspections(scope);
     }
 
-    
     @Override
     protected PerformInBackgroundOption createOption() {
         return new PerformAnalysisInBackgroundOption(getProject());
@@ -775,7 +770,6 @@ public class GlobalInspectionContextImpl extends GlobalInspectionContextBase imp
         }
     }
 
-    
     private static <T extends InspectionToolWrapper> List<T> getWrappersFromTools(List<Tools> localTools, PsiFile file) {
         List<T> lTools = new ArrayList<>();
         for (Tools tool : localTools) {
@@ -788,7 +782,6 @@ public class GlobalInspectionContextImpl extends GlobalInspectionContextBase imp
         return lTools;
     }
 
-    
     private ProblemDescriptionsProcessor getProblemDescriptionProcessor(
         final GlobalInspectionToolWrapper toolWrapper,
         final Map<String, InspectionToolWrapper> wrappersMap
@@ -827,7 +820,6 @@ public class GlobalInspectionContextImpl extends GlobalInspectionContextBase imp
         };
     }
 
-    
     private static Map<String, InspectionToolWrapper> getInspectionWrappersMap(List<Tools> tools) {
         Map<String, InspectionToolWrapper> name2Inspection = new HashMap<>(tools.size());
         for (Tools tool : tools) {
@@ -881,9 +873,8 @@ public class GlobalInspectionContextImpl extends GlobalInspectionContextBase imp
         }
     }
 
-    private final ConcurrentMap<InspectionToolWrapper, InspectionToolPresentation> myPresentationMap = ContainerUtil.newConcurrentMap();
+    private final ConcurrentMap<InspectionToolWrapper, InspectionToolPresentation> myPresentationMap = Maps.newConcurrentHashMap();
 
-    
     public InspectionToolPresentation getPresentation(InspectionToolWrapper toolWrapper) {
         InspectionToolPresentation presentation = myPresentationMap.get(toolWrapper);
         if (presentation == null) {

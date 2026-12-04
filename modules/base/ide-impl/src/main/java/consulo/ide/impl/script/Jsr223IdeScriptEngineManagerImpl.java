@@ -21,6 +21,7 @@ import consulo.container.plugin.PluginDescriptor;
 import consulo.container.plugin.PluginManager;
 import consulo.logging.Logger;
 import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Maps;
 import consulo.util.lang.ClassLoaderUtil;
 import consulo.util.lang.ObjectUtil;
 import consulo.util.lang.StringHash;
@@ -58,13 +59,11 @@ public class Jsr223IdeScriptEngineManagerImpl extends IdeScriptEngineManager {
         }
     });
 
-    
     @Override
     public List<String> getLanguages() {
         return ContainerUtil.map(getScriptEngineManager().getEngineFactories(), ScriptEngineFactory::getLanguageName);
     }
 
-    
     @Override
     public List<String> getFileExtensions(@Nullable String language) {
         List<String> extensions = new ArrayList<>();
@@ -100,7 +99,6 @@ public class Jsr223IdeScriptEngineManagerImpl extends IdeScriptEngineManager {
         return myManagerFuture.isDone();
     }
 
-    
     private ScriptEngineManager getScriptEngineManager() {
         ScriptEngineManager manager = null;
         try {
@@ -151,7 +149,6 @@ public class Jsr223IdeScriptEngineManagerImpl extends IdeScriptEngineManager {
             myEngine.put(name, value);
         }
 
-        
         @Override
         public Writer getStdOut() {
             return myEngine.getContext().getWriter();
@@ -162,7 +159,6 @@ public class Jsr223IdeScriptEngineManagerImpl extends IdeScriptEngineManager {
             myEngine.getContext().setWriter(writer);
         }
 
-        
         @Override
         public Writer getStdErr() {
             return myEngine.getContext().getErrorWriter();
@@ -173,7 +169,6 @@ public class Jsr223IdeScriptEngineManagerImpl extends IdeScriptEngineManager {
             myEngine.getContext().setErrorWriter(writer);
         }
 
-        
         @Override
         public Reader getStdIn() {
             return myEngine.getContext().getReader();
@@ -184,13 +179,11 @@ public class Jsr223IdeScriptEngineManagerImpl extends IdeScriptEngineManager {
             myEngine.getContext().setReader(reader);
         }
 
-        
         @Override
         public String getLanguage() {
             return myEngine.getFactory().getLanguageName();
         }
 
-        
         @Override
         public List<String> getFileExtensions() {
             return myEngine.getFactory().getExtensions();
@@ -222,7 +215,7 @@ public class Jsr223IdeScriptEngineManagerImpl extends IdeScriptEngineManager {
     static class AllPluginsLoader extends ClassLoader {
         static final AllPluginsLoader INSTANCE = new AllPluginsLoader();
 
-        final Map<Long, ClassLoader> myLuckyGuess = ContainerUtil.newConcurrentMap();
+        final Map<Long, ClassLoader> myLuckyGuess = Maps.newConcurrentHashMap();
 
         public AllPluginsLoader() {
             // Groovy performance: do not specify parent loader to enable our luckyGuesser
