@@ -57,7 +57,12 @@ public class LspRunCodeLensProvider implements LspCodeLensProvider {
             lens.range.end = LspPositions.toPosition(document, document.getLineEndOffset(runPoint.line()));
             lens.command.title = "\u25B6 " + runPoint.configuration().getConfigurationSettings().getName();
             lens.command.command = RUN;
-            lens.command.arguments = List.of(openDocument.getUri(), LspPositions.toPosition(document, start));
+            // the name lets the client run the launch it keeps under that name, changed there, rather than make it again
+            lens.command.arguments = List.of(
+                openDocument.getUri(),
+                LspPositions.toPosition(document, start),
+                runPoint.configuration().getConfigurationSettings().getName()
+            );
             RunLineMarkerContributor.Info info = runPoint.info();
             String tooltip = info.tooltipProvider == null ? null : info.tooltipProvider.apply(element);
             lens.command.tooltip = tooltip == null ? null : StringUtil.stripHtml(tooltip, false).trim();
