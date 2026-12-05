@@ -610,7 +610,7 @@ public final class LspDapSession {
             if (threads != null && !threads.isEmpty()) {
                 threadId = threads.keySet().iterator().next();
                 for (Map.Entry<Integer, XExecutionStack> entry : threads.entrySet()) {
-                    if (entry.getValue() == active) {
+                    if (entry.getValue().equals(active)) {
                         threadId = entry.getKey();
                         break;
                     }
@@ -648,16 +648,17 @@ public final class LspDapSession {
         }).thenCompose(result -> result.orTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)).thenApply(stacks -> {
             Map<Integer, XExecutionStack> threads = new LinkedHashMap<>();
             for (XExecutionStack stack : stacks) {
+                // each computation gives new stack objects - a thread keeps its number by being equal to the one before
                 Integer id = null;
                 for (Map.Entry<Integer, XExecutionStack> known : myThreads.entrySet()) {
-                    if (known.getValue() == stack) {
+                    if (known.getValue().equals(stack)) {
                         id = known.getKey();
                     }
                 }
                 if (id == null) {
                     id = myNextReference.incrementAndGet();
-                    myThreads.put(id, stack);
                 }
+                myThreads.put(id, stack);
                 threads.put(id, stack);
             }
             return threads;
