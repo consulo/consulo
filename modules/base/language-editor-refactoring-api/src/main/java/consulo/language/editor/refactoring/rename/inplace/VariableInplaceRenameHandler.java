@@ -122,8 +122,8 @@ public class VariableInplaceRenameHandler implements RenameHandler {
     protected boolean checkAvailable(PsiElement elementToRename, Editor editor, DataContext dataContext) {
         if (!isAvailableOnDataContext(dataContext)) {
             LOG.error("Recursive invocation");
-            RenameHandlerRegistry.getInstance().getRenameHandlerAsync(dataContext).thenAccept(handler -> {
-                if (handler != null) {
+            RenameHandlerRegistry.getInstance().getRenameHandlerAsync(dataContext).whenComplete((handler, error) -> {
+                if (error == null && handler != null) {
                     handler.invoke(elementToRename.getProject(), editor, elementToRename.getContainingFile(), dataContext);
                 }
             });
@@ -150,8 +150,10 @@ public class VariableInplaceRenameHandler implements RenameHandler {
         String flag = initialName == null ? "" : initialName;
         try {
             ourPreventInlineRenameFlag.set(flag);
-            RenameHandlerRegistry.getInstance().getRenameHandlerAsync(dataContext).thenAccept(handler -> {
-                assert handler != null : elementToRename;
+            RenameHandlerRegistry.getInstance().getRenameHandlerAsync(dataContext).whenComplete((handler, error) -> {
+                if (error != null || handler == null) {
+                    return;
+                }
                 String previous = ourPreventInlineRenameFlag.get();
                 try {
                     ourPreventInlineRenameFlag.set(flag);

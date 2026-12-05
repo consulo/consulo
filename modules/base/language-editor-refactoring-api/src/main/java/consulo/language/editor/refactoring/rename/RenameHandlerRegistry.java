@@ -22,9 +22,13 @@ import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.editor.refactoring.rename.inplace.MemberInplaceRenameHandler;
 import consulo.localize.LocalizeValue;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.popup.BaseListPopupStep;
+import consulo.ui.ex.action.AnActionEvent;
+import consulo.ui.ex.action.DumbAwareAction;
+import consulo.ui.ex.action.DefaultActionGroup;
 import consulo.ui.ex.popup.JBPopupFactory;
-import consulo.ui.ex.popup.PopupStep;
+import consulo.ui.ex.popup.ListPopup;
+import consulo.ui.ex.popup.event.JBPopupListener;
+import consulo.ui.ex.popup.event.LightweightWindowEvent;
 import consulo.util.dataholder.Key;
 import org.jspecify.annotations.Nullable;
 
@@ -36,7 +40,6 @@ import java.util.concurrent.CompletableFuture;
  */
 public class RenameHandlerRegistry {
     public static final Key<Boolean> SELECT_ALL = Key.create("rename.selectAll");
-    private final Set<RenameHandler> myHandlers = new HashSet<>();
     private static final RenameHandlerRegistry INSTANCE = new RenameHandlerRegistry();
     private final PsiElementRenameHandler myDefaultElementRenameHandler;
 
@@ -56,11 +59,7 @@ public class RenameHandlerRegistry {
                 return true;
             }
         }
-        for (RenameHandler renameHandler : myHandlers) {
-            if (renameHandler.isAvailableOnDataContext(dataContext)) {
-                return true;
-            }
-        }
+
         return myDefaultElementRenameHandler.isAvailableOnDataContext(dataContext);
     }
 
@@ -76,12 +75,6 @@ public class RenameHandlerRegistry {
                 availableHandlers.put(getHandlerTitle(renameHandler), renameHandler);
             }
         });
-
-        for (RenameHandler renameHandler : myHandlers) {
-            if (renameHandler.isRenaming(dataContext)) {
-                availableHandlers.put(getHandlerTitle(renameHandler), renameHandler);
-            }
-        }
 
         if (availableHandlers.size() > 1) {
             availableHandlers.values().removeIf(handler -> handler instanceof MemberInplaceRenameHandler);
@@ -105,38 +98,36 @@ public class RenameHandlerRegistry {
         }
 
         CompletableFuture<@Nullable RenameHandler> result = new CompletableFuture<>();
-        List<LocalizeValue> titles = new ArrayList<>(availableHandlers.keySet());
-        BaseListPopupStep<LocalizeValue> step = new BaseListPopupStep<>(RefactoringLocalize.whatWouldYouLikeToDo().get(), titles) {
+        DefaultActionGroup group = new DefaultActionGroup();
+        availableHandlers.forEach((title, handler) -> group.add(new DumbAwareAction(title) {
             @Override
-            public String getTextFor(LocalizeValue value) {
-                return value.get();
+            @RequiredUIAccess
+            public void actionPerformed(AnActionEvent e) {
+                result.complete(handler);
             }
+        }));
 
+        ListPopup popup = JBPopupFactory.getInstance().createActionGroupPopup(
+            RefactoringLocalize.whatWouldYouLikeToDo().get(),
+            group,
+            dataContext,
+            JBPopupFactory.ActionSelectionAid.SPEEDSEARCH,
+            false
+        );
+        popup.addListener(new JBPopupListener() {
             @Override
-            public PopupStep onChosen(LocalizeValue selectedValue, boolean finalChoice) {
-                return doFinalStep(() -> result.complete(availableHandlers.get(selectedValue)));
+            public void onClosed(LightweightWindowEvent event) {
+                // a choice runs its action after the popup closed
+                if (!event.isOk()) {
+                    result.cancel(false);
+                }
             }
-
-            @Override
-            public void canceled() {
-                result.cancel(false);
-            }
-        };
-
-        JBPopupFactory.getInstance().createListPopup(step).showInBestPositionFor(dataContext);
+        });
+        popup.showInBestPositionFor(dataContext);
         return result;
     }
 
-    
     private static LocalizeValue getHandlerTitle(RenameHandler renameHandler) {
         return renameHandler.getActionTitleValue().capitalize();
-    }
-
-    /**
-     * @see RenameHandler#EP_NAME
-     * @deprecated
-     */
-    public void registerHandler(RenameHandler handler) {
-        myHandlers.add(handler);
     }
 }

@@ -45,6 +45,7 @@ import consulo.ui.ex.action.coroutine.ActionSafeReadLock;
 import consulo.undoRedo.CommandProcessor;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.logging.Logger;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -55,6 +56,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
 
 public abstract class BaseRefactoringAction extends AnAction implements AnActionWithAsyncUpdate {
+    private static final Logger LOG = Logger.getInstance(BaseRefactoringAction.class);
+
     private final Predicate<Language> myLanguageCondition = this::isAvailableForLanguage;
 
     protected BaseRefactoringAction() {
@@ -127,7 +130,17 @@ public abstract class BaseRefactoringAction extends AnAction implements AnAction
 
         handlerFuture.whenCompleteAsync((handler, error) -> {
             if (error == null) {
-                performWithHandler(project, editor, elements, dataContext, handler);
+                try {
+                    performWithHandler(project, editor, elements, dataContext, handler);
+                }
+                catch (ProcessCanceledException ignored) {
+                }
+                catch (Throwable t) {
+                    LOG.error(t);
+                }
+            }
+            else if (!(error instanceof CancellationException) && !(error.getCause() instanceof CancellationException)) {
+                LOG.error(error);
             }
         }, UIAccess.current());
     }

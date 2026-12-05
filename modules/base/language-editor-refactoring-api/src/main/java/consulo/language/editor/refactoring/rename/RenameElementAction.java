@@ -67,7 +67,10 @@ public class RenameElementAction extends BaseRefactoringAction {
     @Override
     @RequiredUIAccess
     protected CompletableFuture<@Nullable RefactoringActionHandler> getHandlerAsync(DataContext dataContext) {
-        return RenameHandlerRegistry.getInstance().getRenameHandlerAsync(dataContext).thenApply(handler -> handler);
+        @SuppressWarnings("unchecked")
+        CompletableFuture<@Nullable RefactoringActionHandler> handler =
+            (CompletableFuture<@Nullable RefactoringActionHandler>) (CompletableFuture<?>) RenameHandlerRegistry.getInstance().getRenameHandlerAsync(dataContext);
+        return handler;
     }
 
     @Override
