@@ -28,6 +28,7 @@ import consulo.ui.color.ColorValue;
 import consulo.ui.model.FlatDataModel;
 import consulo.ui.style.ComponentColors;
 import consulo.ui.style.StandardColors;
+import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -58,6 +59,13 @@ final class LspPopupChooser {
         offer(prompter, popup, list);
     }
 
+    /**
+     * A title as the client shows it, in plain text: choosers of the platform often title themselves in HTML.
+     */
+    private static @Nullable String plainTitle(@Nullable String title) {
+        return title == null ? null : StringUtil.stripHtml(title, false).trim();
+    }
+
     @RequiredUIAccess
     private static <E> void offer(LspClientPrompter prompter, HeadlessPopupBase popup, HeadlessPopupListBox<E> list) {
         FlatDataModel<E> model = list.getDataModel();
@@ -77,7 +85,7 @@ final class LspPopupChooser {
             items.add(toItem(presentation, separator));
         }
 
-        prompter.showQuickPick(popup.getTitle(), items, activeIndex).whenComplete((index, throwable) -> LspUIAccess.INSTANCE.give(() -> {
+        prompter.showQuickPick(plainTitle(popup.getTitle()), items, activeIndex).whenComplete((index, throwable) -> LspUIAccess.INSTANCE.give(() -> {
             if (popup.isDisposed()) {
                 return;
             }
