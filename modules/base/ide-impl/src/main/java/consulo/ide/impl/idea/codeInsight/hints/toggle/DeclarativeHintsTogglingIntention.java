@@ -8,11 +8,12 @@ import consulo.language.editor.impl.internal.inlay.DeclarativeInlayHintsPassFact
 import consulo.language.editor.inlay.DeclarativeInlayHintsSettings;
 import consulo.language.editor.intention.IntentionAction;
 import consulo.language.editor.intention.LowPriorityAction;
+import consulo.language.editor.intention.SyntheticIntentionAction;
 import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 
-public class DeclarativeHintsTogglingIntention implements IntentionAction, LowPriorityAction, DumbAware {
+public class DeclarativeHintsTogglingIntention implements IntentionAction, SyntheticIntentionAction, LowPriorityAction, DumbAware {
     private final String myProviderId;
     private final LocalizeValue myProviderName;
     private final boolean myProviderEnabledNow;
