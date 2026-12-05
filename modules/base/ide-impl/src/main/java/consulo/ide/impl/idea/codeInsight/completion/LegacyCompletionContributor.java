@@ -36,6 +36,7 @@ import consulo.annotation.access.RequiredReadAction;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.function.BiConsumer;
 
 /**
  * @author peter
@@ -129,7 +130,7 @@ public class LegacyCompletionContributor extends CompletionContributor {
     TextRange range = reference.getRangeInElement();
     try {
       String prefix = element.getText().substring(range.getStartOffset(), offsetInElement);
-      consumer.consume(reference, result.withPrefixMatcher(prefix));
+      consumer.accept(reference, result.withPrefixMatcher(prefix));
     }
     catch (StringIndexOutOfBoundsException e) {
       LOG.error("Reference=" + reference +

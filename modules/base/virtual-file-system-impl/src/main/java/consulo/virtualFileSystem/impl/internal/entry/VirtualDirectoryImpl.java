@@ -507,7 +507,7 @@ public class VirtualDirectoryImpl extends VirtualFileSystemEntry {
         boolean isEmptyDirectory = info.isAllChildren() && info.getChildren() != null && info.getChildren().length == 0;
         myData.removeAdoptedName(info.getName());
         VirtualFileSystemEntry file = createChild(info.getId(), info.getNameId(), getFileSystem(), attributes, isEmptyDirectory);
-        fileCreated.consume(file, info);
+        fileCreated.accept(file, info);
       }
       List<ChildInfo> existingChildren = new AbstractList<>() {
         @Override
