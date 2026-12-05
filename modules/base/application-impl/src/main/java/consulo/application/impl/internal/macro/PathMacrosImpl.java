@@ -54,6 +54,7 @@ public class PathMacrosImpl implements PathMacros, PersistentStateComponent<Elem
     private int myModificationStamp = 0;
     private final ReentrantReadWriteLock myLock = new ReentrantReadWriteLock();
     private final List<String> myIgnoredMacros = Lists.newLockFreeCopyOnWriteList();
+    private volatile boolean myStateLoaded;
 
     public static final String MACRO_ELEMENT = "macro";
     public static final String NAME_ATTR = "name";
@@ -195,6 +196,7 @@ public class PathMacrosImpl implements PathMacros, PersistentStateComponent<Elem
 
     @Override
     public void loadState(Element state) {
+        myStateLoaded = true;
         try {
             myLock.writeLock().lock();
 
@@ -237,6 +239,17 @@ public class PathMacrosImpl implements PathMacros, PersistentStateComponent<Elem
         finally {
             myModificationStamp++;
             myLock.writeLock().unlock();
+        }
+    }
+
+    /**
+     * Without a saved state - a config with no {@code path.macros.xml} - the state is never loaded, and the macros of
+     * the contributors (the local Maven repository, say) would stay undefined: they are registered as for an empty one.
+     */
+    @Override
+    public void afterLoad(boolean first) {
+        if (first && !myStateLoaded) {
+            loadState(new Element("state"));
         }
     }
 
