@@ -2,6 +2,7 @@ package consulo.application.internal.start;
 
 import consulo.component.util.BuildNumber;
 import consulo.logging.Logger;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -153,7 +154,7 @@ public class StartupActionScriptManagerTest {
         assertThat(startXml()).doesNotContain("createFile");
     }
 
-    private void add(Path target, String build) throws IOException {
+    private void add(Path target, @Nullable String build) throws IOException {
         StartupActionScriptManager.addActionCommand(LOG, myTempDirectory, new StartupActionScriptManager.CreateFileCommand(target.toFile()), build);
     }
 
