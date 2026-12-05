@@ -6,6 +6,7 @@
 module consulo.execution.impl {
     requires consulo.mcp.server.api;
     requires consulo.lsp.server.api;
+    requires com.google.gson;
     requires consulo.execution.api;
     requires consulo.configuration.editor.api;
     requires static consulo.task.api;

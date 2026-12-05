@@ -19,6 +19,7 @@ package consulo.execution.impl.internal.configuration;
 import consulo.annotation.component.ServiceImpl;
 import consulo.application.dumb.IndexNotReadyException;
 import consulo.component.ProcessCanceledException;
+import consulo.component.persist.StateJsonSerializer;
 import consulo.component.persist.PersistentStateComponent;
 import consulo.component.persist.State;
 import consulo.component.persist.Storage;
@@ -59,6 +60,7 @@ import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import org.jdom.Element;
 
+import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentSkipListMap;
@@ -70,6 +72,7 @@ public class RunManagerImpl extends RunManagerEx implements PersistentStateCompo
     private static final Logger LOG = Logger.getInstance(RunManagerImpl.class);
 
     protected static final String CONFIGURATION = "configuration";
+    private static final String NAME_IS_GENERATED_ATTR = "nameIsGenerated";
     protected static final String RECENT = "recent_temporary";
     protected static final String NAME_ATTR = "name";
     protected static final String SELECTED_ATTR = "selected";
@@ -852,6 +855,33 @@ public class RunManagerImpl extends RunManagerEx implements PersistentStateCompo
         myIconCalcTime.clear();
         myRecentlyUsedTemporaries.clear();
         fireRunConfigurationsRemoved(configurations);
+    }
+
+    /**
+     * @return the configuration as the JSON of a shared configuration file ({@code runConfigurations/<name>.json}), for a run kept
+     * outside the project, or null when its type keeps an XML state
+     */
+    public byte @Nullable [] toJson(RunnerAndConfigurationSettings settings, StateJsonSerializer serializer) throws IOException {
+        Element parent = new Element(CONFIGURATION + "s");
+        addConfigurationElement(parent, settings);
+        Element configuration = parent.getChildren().get(0);
+        // whether the name follows what runs: a run kept elsewhere is named there, once
+        configuration.removeAttribute(NAME_IS_GENERATED_ATTR);
+        return new RunConfigurationJsonConverter(this, serializer).toJson(configuration);
+    }
+
+    /**
+     * Adds the configuration a JSON of a shared configuration file describes - one defined outside the project, as an entry
+     * of the client's launches is - in place of a configuration of the same name.
+     */
+    public @Nullable RunnerAndConfigurationSettings loadConfigurationFromJson(byte[] json, StateJsonSerializer serializer) throws IOException {
+        Element element = new RunConfigurationJsonConverter(this, serializer).fromJson(json);
+        String name = element.getAttributeValue(RunnerAndConfigurationSettingsImpl.NAME_ATTR);
+        RunnerAndConfigurationSettings existing = name == null ? null : findConfigurationByName(name);
+        if (existing != null) {
+            removeConfiguration(existing);
+        }
+        return loadConfiguration(element, false);
     }
 
     public @Nullable RunnerAndConfigurationSettings loadConfiguration(Element element, boolean isShared) {

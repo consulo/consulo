@@ -15,6 +15,8 @@
  */
 package consulo.component.persist;
 
+import consulo.annotation.component.ComponentScope;
+import consulo.annotation.component.ServiceAPI;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
@@ -29,6 +31,7 @@ import java.io.IOException;
  * @author VISTALL
  * @since 2026-10-23
  */
+@ServiceAPI(ComponentScope.APPLICATION)
 public interface StateJsonSerializer {
     boolean isJsonCapable(Class<?> stateClass);
 

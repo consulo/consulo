@@ -15,7 +15,10 @@
  */
 package consulo.component.store.impl.internal.json;
 
+import consulo.annotation.component.ServiceImpl;
 import consulo.component.persist.StateJsonSerializer;
+import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
@@ -24,10 +27,14 @@ import java.io.IOException;
  * @author VISTALL
  * @since 2026-10-23
  */
+@ServiceImpl
+@Singleton
 public final class StateJsonSerializerImpl implements StateJsonSerializer {
+    // the storages of the component store bind with it directly, outside the injection of services: it holds no state
     public static final StateJsonSerializer INSTANCE = new StateJsonSerializerImpl();
 
-    private StateJsonSerializerImpl() {
+    @Inject
+    public StateJsonSerializerImpl() {
     }
 
     @Override

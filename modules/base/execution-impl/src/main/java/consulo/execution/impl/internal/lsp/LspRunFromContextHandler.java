@@ -62,10 +62,12 @@ public class LspRunFromContextHandler implements LspMethodHandler<TextDocumentPo
         Project project = openDocument.getProject();
         return LspRunConfigurations.fromContext(openDocument, params.position).thenCompose(settings -> LspActions.run(
             project,
-            Coroutine.first(UIAction.<Object, CompletableFuture<RunStarted>>apply(ignored ->
-                    ProgramRunnerUtil.startProcess(project, settings, DefaultRunExecutor.getRunExecutorInstance())
-                        .thenApply(processHandler -> runs.follow(settings.getName(), processHandler))
-                ))
+            Coroutine.first(UIAction.<Object, CompletableFuture<RunStarted>>apply(ignored -> {
+                    LspLaunchEntries.remember(context, project, settings, params.textDocument.uri, params.position);
+                    return ProgramRunnerUtil.startProcess(project, settings, DefaultRunExecutor.getRunExecutorInstance())
+                        .whenComplete((processHandler, error) -> project.getUIAccess().give(() -> LspLaunchEntries.forget(project, settings)))
+                        .thenApply(processHandler -> runs.follow(settings.getName(), processHandler));
+                }))
                 .then(CompletableFutureStep.<CompletableFuture<RunStarted>, RunStarted>await(started -> started))
         ));
     }

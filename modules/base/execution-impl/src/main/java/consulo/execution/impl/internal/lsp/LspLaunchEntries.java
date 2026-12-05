@@ -21,6 +21,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import consulo.application.Application;
 import consulo.component.persist.StateJsonSerializer;
+import consulo.execution.RunManager;
 import consulo.execution.RunnerAndConfigurationSettings;
 import consulo.execution.impl.internal.configuration.RunManagerImpl;
 import consulo.lsp.server.LspRequestContext;
@@ -118,6 +119,17 @@ public final class LspLaunchEntries {
         params.put("uri", uri);
         params.put("entry", GSON.fromJson(toEntry(project, settings, uri, position), Map.class));
         context.notify(REMEMBER_METHOD, params);
+    }
+
+    /**
+     * Takes a configuration made for a launch out of the project again once it started: the launches of the client are where
+     * runs are kept, and a configuration left behind would give the next run from the same place another name.
+     */
+    @RequiredUIAccess
+    public static void forget(Project project, RunnerAndConfigurationSettings settings) {
+        if (!project.isDisposed() && settings.isTemporary()) {
+            RunManager.getInstance(project).removeConfiguration(settings);
+        }
     }
 
     /**

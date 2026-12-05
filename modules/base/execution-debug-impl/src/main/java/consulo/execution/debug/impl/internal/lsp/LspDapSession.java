@@ -26,7 +26,6 @@ import consulo.document.FileDocumentManager;
 import consulo.document.util.TextRange;
 import consulo.disposer.Disposer;
 import consulo.execution.ProgramRunnerUtil;
-import consulo.execution.RunManager;
 import consulo.execution.RunnerAndConfigurationSettings;
 import consulo.execution.debug.DefaultDebugExecutor;
 import consulo.execution.executor.Executor;
@@ -57,6 +56,7 @@ import consulo.util.lang.ThreeState;
 import consulo.execution.debug.frame.XInlineDebuggerDataCallback;
 import consulo.execution.debug.frame.XValueContainer;
 import consulo.execution.debug.frame.XValuePlace;
+import consulo.execution.impl.internal.lsp.LspLaunchEntries;
 import consulo.execution.impl.internal.lsp.LspRunConfigurations;
 import consulo.logging.Logger;
 import consulo.lsp.server.LspActions;
@@ -81,6 +81,7 @@ import consulo.virtualFileSystem.LocalFileSystem;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -503,25 +504,41 @@ public final class LspDapSession {
         Project project = project();
         JsonObject launch = myLaunch == null ? new JsonObject() : myLaunch;
 
+        // the launches of the client are its runs: an entry of launch.json describes what it runs, or the client asks to run
+        // what is at a place of a document, which is then kept among the launches
         CompletableFuture<RunnerAndConfigurationSettings> settings;
-        String uri = string(launch, "uri");
+        JsonObject place = LspLaunchEntries.isEntry(launch) ? LspLaunchEntries.findPlace(launch) : launch;
+        String uri = place == null ? null : string(place, "uri");
         if (uri != null) {
             LspDocument document = myContext.findDocument(uri);
             if (document == null) {
                 return failed("The document is not open: " + uri);
             }
-            Position position = new Position(integer(launch, "line"), integer(launch, "character"));
-            settings = LspRunConfigurations.fromContext(document, position);
+            Position position = new Position(integer(place, "line"), integer(place, "character"));
+            boolean remember = !LspLaunchEntries.isEntry(launch);
+            settings = LspRunConfigurations.fromContext(document, position).thenCompose(found -> LspActions.run(
+                project,
+                Coroutine.first(UIAction.<Object, RunnerAndConfigurationSettings>apply(ignored -> {
+                    if (remember) {
+                        LspLaunchEntries.remember(myContext, project, found, uri, position);
+                    }
+                    return found;
+                }))
+            ));
+        }
+        else if (LspLaunchEntries.isEntry(launch)) {
+            String name = string(launch, "name");
+            settings = LspActions.run(project, Coroutine.first(UIAction.<Object, RunnerAndConfigurationSettings>apply(ignored -> {
+                try {
+                    return LspLaunchEntries.fromEntry(project, name == null ? "Launch" : name, launch);
+                }
+                catch (IOException e) {
+                    throw new LspResponseException(LspErrorCodes.REQUEST_FAILED, "The launch can not be run: " + e.getMessage());
+                }
+            })));
         }
         else {
-            String name = string(launch, "configuration");
-            settings = LspActions.run(project, Coroutine.first(UIAction.<Object, RunnerAndConfigurationSettings>apply(ignored -> {
-                RunnerAndConfigurationSettings found = RunManager.getInstance(project).findConfigurationByName(name);
-                if (found == null) {
-                    throw new LspResponseException(LspErrorCodes.REQUEST_FAILED, "No run configuration " + name);
-                }
-                return found;
-            })));
+            return failed("The launch names nothing to run: it needs a runType, or a place of a document");
         }
 
         project.getMessageBus().connect(myDisposable).subscribe(XDebuggerManagerListener.class, new XDebuggerManagerListener() {
@@ -552,6 +569,7 @@ public final class LspDapSession {
                 project,
                 Coroutine.first(UIAction.<Object, CompletableFuture<ProcessHandler>>apply(ignored ->
                         ProgramRunnerUtil.startProcess(project, configuration, executor)
+                            .whenComplete((processHandler, error) -> project.getUIAccess().give(() -> LspLaunchEntries.forget(project, configuration)))
                     ))
                     .then(CompletableFutureStep.<CompletableFuture<ProcessHandler>, ProcessHandler>await(started -> started))
             ))
