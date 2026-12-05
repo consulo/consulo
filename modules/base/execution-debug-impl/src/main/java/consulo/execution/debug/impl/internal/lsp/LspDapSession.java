@@ -29,6 +29,8 @@ import consulo.execution.ProgramRunnerUtil;
 import consulo.execution.RunManager;
 import consulo.execution.RunnerAndConfigurationSettings;
 import consulo.execution.debug.DefaultDebugExecutor;
+import consulo.execution.executor.Executor;
+import consulo.execution.executor.DefaultRunExecutor;
 import consulo.execution.debug.XBreakpointManager;
 import consulo.execution.debug.XDebugProcess;
 import consulo.execution.debug.XDebugSession;
@@ -536,6 +538,11 @@ public final class LspDapSession {
             }
         });
 
+        // "Run Without Debugging" of the client: the same configuration, run instead of debugged
+        Executor executor = launch.has("noDebug") && launch.get("noDebug").getAsBoolean()
+            ? DefaultRunExecutor.getRunExecutorInstance()
+            : DefaultDebugExecutor.getDebugExecutorInstance();
+
         Set<String> breakpointFiles = Set.copyOf(myBreakpointFiles);
         CompletableFuture<?> breakpoints = LspActions.run(
             project,
@@ -544,7 +551,7 @@ public final class LspDapSession {
         return breakpoints.thenCompose(ignored -> settings).thenCompose(configuration -> LspActions.run(
                 project,
                 Coroutine.first(UIAction.<Object, CompletableFuture<ProcessHandler>>apply(ignored ->
-                        ProgramRunnerUtil.startProcess(project, configuration, DefaultDebugExecutor.getDebugExecutorInstance())
+                        ProgramRunnerUtil.startProcess(project, configuration, executor)
                     ))
                     .then(CompletableFutureStep.<CompletableFuture<ProcessHandler>, ProcessHandler>await(started -> started))
             ))
