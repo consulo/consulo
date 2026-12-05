@@ -19,7 +19,7 @@ import consulo.application.util.DateFormatUtil;
 import consulo.execution.test.TestStateStorage;
 import consulo.execution.test.sm.TestHistoryConfiguration;
 import consulo.execution.test.sm.runner.SMTRunnerConsoleProperties;
-import consulo.execution.test.sm.ui.SMTestRunnerResultsForm;
+import consulo.execution.test.sm.ui.SMTestRunnerResultsViewer;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -53,7 +53,7 @@ public class ImportTestsFromHistoryAction extends AbstractImportTestsAction {
         if (lastIndexOf > 0) {
             String date = nameWithoutExtension.substring(lastIndexOf + 3);
             try {
-                Date creationDate = new SimpleDateFormat(SMTestRunnerResultsForm.HISTORY_DATE_FORMAT).parse(date);
+                Date creationDate = new SimpleDateFormat(SMTestRunnerResultsViewer.HISTORY_DATE_FORMAT).parse(date);
                 String configurationName = TestHistoryConfiguration.getInstance(project).getConfigurationName(name);
                 return LocalizeValue.localizeTODO(
                     (configurationName != null ? configurationName : nameWithoutExtension.substring(0, lastIndexOf)) +

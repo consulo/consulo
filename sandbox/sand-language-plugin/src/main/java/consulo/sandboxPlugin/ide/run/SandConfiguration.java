@@ -99,6 +99,9 @@ public class SandConfiguration extends LocatableConfigurationBase implements Com
         }
 
         String executorId = executor.getId();
+        if (getType() instanceof SandTestsConfigurationType && DefaultRunExecutor.EXECUTOR_ID.equals(executorId)) {
+            return new SandTestRunState(env);
+        }
         if (DefaultRunExecutor.EXECUTOR_ID.equals(executorId) || DefaultDebugExecutor.EXECUTOR_ID.equals(executorId)) {
             return new SandRunState(env);
         }

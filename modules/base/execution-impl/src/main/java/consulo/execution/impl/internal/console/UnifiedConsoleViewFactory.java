@@ -38,6 +38,6 @@ public class UnifiedConsoleViewFactory implements ConsoleViewFactory {
         ConsoleState initialState,
         boolean usePredefinedMessageFilter
     ) {
-        return new UnifiedConsoleViewImpl(project, viewer);
+        return new UnifiedConsoleViewImpl(project, viewer, initialState);
     }
 }

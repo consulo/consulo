@@ -23,15 +23,13 @@ import consulo.execution.ui.console.ConsoleViewContentType;
 import consulo.localize.LocalizeValue;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.process.ProcessOutputTypes;
-import consulo.ui.ex.SimpleTextAttributes;
-import consulo.ui.ex.awt.ColoredTableCellRenderer;
+import consulo.ui.TextAttribute;
+import consulo.ui.TextItemPresentation;
 import consulo.ui.image.Image;
 import consulo.util.dataholder.Key;
 import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
 
-import java.awt.*;
-import java.util.List;
 import java.util.Set;
 
 /**
@@ -40,13 +38,8 @@ import java.util.Set;
 public class TestsPresentationUtil {
     private static final String DOUBLE_SPACE = "  ";
     private static final String COLON = ": ";
-    public static final SimpleTextAttributes PASSED_ATTRIBUTES =
-        new SimpleTextAttributes(SimpleTextAttributes.STYLE_BOLD, TestsUIUtil.PASSED_COLOR);
-    public static final SimpleTextAttributes DEFFECT_ATTRIBUTES = new SimpleTextAttributes(SimpleTextAttributes.STYLE_BOLD, Color.RED);
-    public static final SimpleTextAttributes TERMINATED_ATTRIBUTES =
-        new SimpleTextAttributes(SimpleTextAttributes.STYLE_BOLD, Color.ORANGE);
     private static final String UNKNOWN_TESTS_COUNT = "<...>";
-    static final String DEFAULT_TESTS_CATEGORY = "Tests";
+    public static final String DEFAULT_TESTS_CATEGORY = "Tests";
 
     private TestsPresentationUtil() {
     }
@@ -123,9 +116,30 @@ public class TestsPresentationUtil {
         return allCategories.size() > 1 || (allCategories.size() == 1 && !DEFAULT_TESTS_CATEGORY.equals(allCategories.iterator().next()));
     }
 
-    public static void formatRootNodeWithChildren(SMTestProxy.SMRootTestProxy testProxy, TestTreeRenderer renderer) {
-        IconInfo iconInfo = getIcon(testProxy, renderer.getConsoleProperties());
-        renderer.setIcon(iconInfo.icon());
+    /**
+     * Formats a node of the tree of the tests - the root, or a test or a suite.
+     */
+    public static void formatNode(SMTestProxy testProxy, TestConsoleProperties consoleProperties, TextItemPresentation presentation) {
+        if (testProxy instanceof SMTestProxy.SMRootTestProxy rootTestProxy) {
+            if (rootTestProxy.isLeaf()) {
+                formatRootNodeWithoutChildren(rootTestProxy, consoleProperties, presentation);
+            }
+            else {
+                formatRootNodeWithChildren(rootTestProxy, consoleProperties, presentation);
+            }
+        }
+        else {
+            formatTestProxy(testProxy, consoleProperties, presentation);
+        }
+    }
+
+    public static void formatRootNodeWithChildren(
+        SMTestProxy.SMRootTestProxy testProxy,
+        TestConsoleProperties consoleProperties,
+        TextItemPresentation presentation
+    ) {
+        IconInfo iconInfo = getIcon(testProxy, consoleProperties);
+        presentation.withIcon(iconInfo.icon());
 
         TestStateInfo.Magnitude magnitude = testProxy.getMagnitudeInfo();
 
@@ -143,61 +157,63 @@ public class TestsPresentationUtil {
         else {
             text = SMTestLocalize.smTestRunnerUiTestsTreePresentationLabelsTestResults();
         }
-        renderer.append(text);
+        presentation.append(text);
         String comment = testProxy.getComment();
         if (comment != null) {
-            renderer.append(" (" + comment + ")", SimpleTextAttributes.GRAY_ATTRIBUTES);
+            presentation.append(LocalizeValue.of(" (" + comment + ")"), TextAttribute.GRAY);
         }
     }
 
-    public static void formatRootNodeWithoutChildren(SMTestProxy.SMRootTestProxy testProxy, TestTreeRenderer renderer) {
+    public static void formatRootNodeWithoutChildren(
+        SMTestProxy.SMRootTestProxy testProxy,
+        TestConsoleProperties consoleProperties,
+        TextItemPresentation presentation
+    ) {
         TestStateInfo.Magnitude magnitude = testProxy.getMagnitudeInfo();
         if (magnitude == TestStateInfo.Magnitude.RUNNING_INDEX) {
             if (!testProxy.getChildren().isEmpty()) {
-                formatRootNodeWithChildren(testProxy, renderer);
+                formatRootNodeWithChildren(testProxy, consoleProperties, presentation);
             }
             else {
-                renderer.setIcon(getIcon(testProxy, renderer.getConsoleProperties()).icon());
-                renderer.append(SMTestLocalize.smTestRunnerUiTestsTreePresentationLabelsInstantiatingTests());
+                presentation.withIcon(getIcon(testProxy, consoleProperties).icon());
+                presentation.append(SMTestLocalize.smTestRunnerUiTestsTreePresentationLabelsInstantiatingTests());
             }
         }
         else if (magnitude == TestStateInfo.Magnitude.NOT_RUN_INDEX) {
-            renderer.setIcon(PoolOfTestIcons.NOT_RAN);
-            renderer.append(
-                SMTestLocalize.smTestRunnerUiTestsTreePresentationLabelsNotTestResults(),
-                SimpleTextAttributes.ERROR_ATTRIBUTES
-            );
+            presentation.withIcon(PoolOfTestIcons.NOT_RAN);
+            presentation.append(SMTestLocalize.smTestRunnerUiTestsTreePresentationLabelsNotTestResults(), TextAttribute.ERROR);
         }
         else if (magnitude == TestStateInfo.Magnitude.TERMINATED_INDEX) {
-            renderer.setIcon(PoolOfTestIcons.TERMINATED_ICON);
-            renderer.append(SMTestLocalize.smTestRunnerUiTestsTreePresentationLabelsWasTerminated());
+            presentation.withIcon(PoolOfTestIcons.TERMINATED_ICON);
+            presentation.append(SMTestLocalize.smTestRunnerUiTestsTreePresentationLabelsWasTerminated());
         }
         else if (magnitude == TestStateInfo.Magnitude.PASSED_INDEX) {
-            renderer.setIcon(PoolOfTestIcons.PASSED_ICON);
-            renderer.append(SMTestLocalize.smTestRunnerUiTestsTreePresentationLabelsAllTestsPassed());
+            presentation.withIcon(PoolOfTestIcons.PASSED_ICON);
+            presentation.append(SMTestLocalize.smTestRunnerUiTestsTreePresentationLabelsAllTestsPassed());
         }
         else {
             if (!testProxy.getChildren().isEmpty()) {
                 // some times test proxy may be updated faster than tests tree
                 // so let's process such situation correctly
-                formatRootNodeWithChildren(testProxy, renderer);
+                formatRootNodeWithChildren(testProxy, consoleProperties, presentation);
             }
             else {
-                renderer.setIcon(PoolOfTestIcons.NOT_RAN);
-                renderer.append(
+                presentation.withIcon(PoolOfTestIcons.NOT_RAN);
+                presentation.append(
                     testProxy.isTestsReporterAttached()
                         ? SMTestLocalize.smTestRunnerUiTestsTreePresentationLabelsNoTestsWereFound()
                         : SMTestLocalize.smTestRunnerUiTestsTreePresentationLabelsTestReporterNotAttached(),
-                    SimpleTextAttributes.ERROR_ATTRIBUTES
+                    TextAttribute.ERROR
                 );
             }
         }
     }
 
-    public static void formatTestProxy(SMTestProxy testProxy, TestTreeRenderer renderer) {
-        renderer.setIcon(getIcon(testProxy, renderer.getConsoleProperties()).icon());
-        renderer.append(testProxy.getPresentableName());
+    public static void formatTestProxy(SMTestProxy testProxy, TestConsoleProperties consoleProperties, TextItemPresentation presentation) {
+        presentation.withIcon(getIcon(testProxy, consoleProperties).icon());
+        presentation.append(LocalizeValue.of(testProxy.getPresentableName()));
     }
+
 
     public static String getPresentableName(SMTestProxy testProxy) {
         SMTestProxy parent = testProxy.getParent();
@@ -341,89 +357,6 @@ public class TestsPresentationUtil {
         return proxy.getMagnitudeInfo().getTitle();
     }
 
-    public static void appendSuiteStatusColorPresentation(SMTestProxy proxy, ColoredTableCellRenderer renderer) {
-        int passedCount = 0;
-        int errorsCount = 0;
-        int failedCount = 0;
-        int ignoredCount = 0;
-
-        if (proxy.isLeaf()) {
-            // If suite is empty show <no tests> label and exit from method
-            renderer.append(
-                SMTestLocalize.smTestRunnerUiTabsStatisticsColumnsResultsNoTests(),
-                proxy.wasLaunched() ? PASSED_ATTRIBUTES : DEFFECT_ATTRIBUTES
-            );
-            return;
-        }
-
-        List<SMTestProxy> allTestCases = proxy.getAllTests();
-        for (SMTestProxy testOrSuite : allTestCases) {
-            // we should ignore test suites
-            if (testOrSuite.isSuite()) {
-                continue;
-            }
-            // if test check it state
-            switch (testOrSuite.getMagnitudeInfo()) {
-                case COMPLETE_INDEX:
-                case PASSED_INDEX:
-                    passedCount++;
-                    break;
-                case ERROR_INDEX:
-                    errorsCount++;
-                    break;
-                case FAILED_INDEX:
-                    failedCount++;
-                    break;
-                case IGNORED_INDEX:
-                case SKIPPED_INDEX:
-                    ignoredCount++;
-                    break;
-                case NOT_RUN_INDEX:
-                case TERMINATED_INDEX:
-                case RUNNING_INDEX:
-                    //Do nothing
-                    break;
-            }
-        }
-
-        if (failedCount > 0) {
-            renderer.append(
-                LocalizeValue.join(
-                    SMTestLocalize.smTestRunnerUiTabsStatisticsColumnsResultsCountMsgFailed(failedCount),
-                    LocalizeValue.space()
-                ),
-                DEFFECT_ATTRIBUTES
-            );
-        }
-
-        if (errorsCount > 0) {
-            renderer.append(
-                LocalizeValue.join(
-                    SMTestLocalize.smTestRunnerUiTabsStatisticsColumnsResultsCountMsgErrors(errorsCount),
-                    LocalizeValue.space()
-                ),
-                DEFFECT_ATTRIBUTES
-            );
-        }
-
-        if (ignoredCount > 0) {
-            renderer.append(
-                LocalizeValue.join(
-                    SMTestLocalize.smTestRunnerUiTabsStatisticsColumnsResultsCountMsgIgnored(ignoredCount),
-                    LocalizeValue.space()
-                ),
-                SimpleTextAttributes.GRAYED_BOLD_ATTRIBUTES
-            );
-        }
-
-        if (passedCount > 0) {
-            renderer.append(
-                SMTestLocalize.smTestRunnerUiTabsStatisticsColumnsResultsCountMsgPassed(passedCount),
-                PASSED_ATTRIBUTES
-            );
-        }
-    }
-
     /**
      * @param proxy Test or Suite
      * @return Duration presentation for given proxy
@@ -469,20 +402,6 @@ public class TestsPresentationUtil {
         }
         else {
             return LocalizeValue.of(StringUtil.formatDuration(duration));
-        }
-    }
-
-    public static void appendTestStatusColorPresentation(SMTestProxy proxy, ColoredTableCellRenderer renderer) {
-        String title = getTestStatusPresentation(proxy);
-
-        TestStateInfo.Magnitude info = proxy.getMagnitudeInfo();
-        switch (info) {
-            case COMPLETE_INDEX, PASSED_INDEX -> renderer.append(title, PASSED_ATTRIBUTES);
-            case RUNNING_INDEX -> renderer.append(title, SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES);
-            case NOT_RUN_INDEX -> renderer.append(title, SimpleTextAttributes.GRAYED_BOLD_ATTRIBUTES);
-            case IGNORED_INDEX, SKIPPED_INDEX -> renderer.append(title, SimpleTextAttributes.EXCLUDED_ATTRIBUTES);
-            case ERROR_INDEX, FAILED_INDEX -> renderer.append(title, DEFFECT_ATTRIBUTES);
-            case TERMINATED_INDEX -> renderer.append(title, TERMINATED_ATTRIBUTES);
         }
     }
 

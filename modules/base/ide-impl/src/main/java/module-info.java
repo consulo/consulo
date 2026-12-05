@@ -254,7 +254,6 @@ open module consulo.ide.impl {
     exports consulo.ide.impl.idea.execution.impl;
     exports consulo.ide.impl.idea.execution.impl.statistics;
     exports consulo.ide.impl.idea.execution.rmi;
-    exports consulo.ide.impl.idea.execution.testframework.sm.runner.ui.statistics;
     exports consulo.ide.impl.idea.execution.ui;
     exports consulo.ide.impl.idea.execution.util;
     exports consulo.ide.impl.idea.execution.wsl;

@@ -94,6 +94,7 @@
                 <include>consulo:consulo-execution-test-api</include>
                 <include>consulo:consulo-execution-test-impl</include>
                 <include>consulo:consulo-execution-test-sm-api</include>
+                <include>consulo:consulo-execution-test-sm-impl</include>
                 <include>consulo:consulo-execution-test-thrift-api</include>
                 <include>consulo:consulo-virtual-file-watcher-api</include>
                 <include>consulo:consulo-virtual-file-watcher-impl</include>

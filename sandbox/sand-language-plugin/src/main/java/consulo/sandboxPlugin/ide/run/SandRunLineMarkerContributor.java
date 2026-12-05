@@ -22,6 +22,7 @@ import consulo.execution.lineMarker.ExecutorAction;
 import consulo.execution.lineMarker.RunLineMarkerContributor;
 import consulo.language.Language;
 import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
 import consulo.sandboxPlugin.lang.SandLanguage;
 import consulo.sandboxPlugin.lang.psi.SandClass;
@@ -36,6 +37,13 @@ public class SandRunLineMarkerContributor extends RunLineMarkerContributor {
     @Override
     @RequiredReadAction
     public @Nullable Info getInfo(PsiElement element) {
+        if (isStartOfTestsFile(element)) {
+            return new Info(
+                ExecutionIconGroup.gutterRun(),
+                identifier -> LocalizeValue.localizeTODO("Run the tests").get(),
+                ExecutorAction.getActions(0)
+            );
+        }
         if (!(element.getParent() instanceof SandClass sandClass) || sandClass.getNameIdentifier() != element) {
             return null;
         }
@@ -44,6 +52,15 @@ public class SandRunLineMarkerContributor extends RunLineMarkerContributor {
             identifier -> LocalizeValue.localizeTODO("Run sand class " + identifier.getText()).get(),
             ExecutorAction.getActions(0)
         );
+    }
+
+    @RequiredReadAction
+    private static boolean isStartOfTestsFile(PsiElement element) {
+        if (element.getFirstChild() != null || element.getTextRange().getStartOffset() != 0) {
+            return false;
+        }
+        PsiFile file = element.getContainingFile();
+        return file != null && file.getName().endsWith(SandTestsRunConfigurationProducer.TESTS_FILE_SUFFIX);
     }
 
     @Override

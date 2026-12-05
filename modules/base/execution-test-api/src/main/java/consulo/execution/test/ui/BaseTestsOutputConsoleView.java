@@ -24,6 +24,7 @@ import consulo.process.ProcessHandler;
 import consulo.process.event.ProcessEvent;
 import consulo.ui.ex.HelpIdProvider;
 import consulo.ui.ex.action.AnAction;
+import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.util.dataholder.Key;
 
 import org.jspecify.annotations.Nullable;
@@ -145,8 +146,18 @@ public abstract class BaseTestsOutputConsoleView implements ConsoleView, Observa
   }
 
   @Override
+  public consulo.ui.Component getUIComponent() {
+    return myTestResultsPanel.getUIComponent();
+  }
+
+  @Override
+  public consulo.ui.@Nullable Component getUIPreferredFocusableComponent() {
+    return myTestResultsPanel.getPreferredFocusableComponent();
+  }
+
+  @Override
   public JComponent getComponent() {
-    return myTestResultsPanel;
+    return (JComponent) TargetAWT.to(getUIComponent());
   }
 
   @Override
@@ -163,10 +174,9 @@ public abstract class BaseTestsOutputConsoleView implements ConsoleView, Observa
 
   @Override
   public void addChangeListener(ChangeListener listener, Disposable parent) {
-    if (myConsole instanceof ObservableConsoleView) {
-      ((ObservableConsoleView)myConsole).addChangeListener(listener, parent);
-    } else {
-      throw new UnsupportedOperationException(myConsole.getClass().getName());
+    // a console which does not tell when its text changes - as for a plain run, the run is not brought to front on output
+    if (myConsole instanceof ObservableConsoleView observableConsoleView) {
+      observableConsoleView.addChangeListener(listener, parent);
     }
   }
 

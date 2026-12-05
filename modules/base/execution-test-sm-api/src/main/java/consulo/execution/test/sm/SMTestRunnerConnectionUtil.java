@@ -26,11 +26,10 @@ import consulo.execution.runner.ExecutionEnvironment;
 import consulo.execution.test.TestConsoleProperties;
 import consulo.execution.test.TestLocationProvider;
 import consulo.execution.test.sm.runner.*;
-import consulo.execution.test.sm.ui.SMTRunnerConsoleView;
+import consulo.execution.test.sm.ui.BaseSMTRunnerConsoleView;
+import consulo.execution.test.sm.ui.SMTRunnerConsoleViewFactory;
 import consulo.execution.test.sm.ui.SMTRunnerUIActionsHandler;
-import consulo.execution.test.sm.ui.SMTestRunnerResultsForm;
-import consulo.execution.test.sm.ui.statistic.StatisticsPanel;
-import consulo.execution.test.ui.BaseTestsOutputConsoleView;
+import consulo.execution.test.sm.ui.SMTestRunnerResultsViewer;
 import consulo.execution.ui.console.ConsoleView;
 import consulo.language.psi.scope.GlobalSearchScope;
 import consulo.process.ExecutionException;
@@ -140,24 +139,25 @@ public class SMTestRunnerConnectionUtil {
      * @throws ExecutionException If IDEA cannot execute process this exception will
      *                            be caught and shown in error message box
      */
-    public static BaseTestsOutputConsoleView createAndAttachConsole(
+    public static BaseSMTRunnerConsoleView createAndAttachConsole(
         String testFrameworkName,
         ProcessHandler processHandler,
         TestConsoleProperties consoleProperties
     )
         throws ExecutionException {
-        BaseTestsOutputConsoleView console = createConsole(testFrameworkName, consoleProperties);
+        BaseSMTRunnerConsoleView console = createConsole(testFrameworkName, consoleProperties);
         console.attachToProcess(processHandler);
         return console;
     }
 
     
-    public static BaseTestsOutputConsoleView createConsole(
+    public static BaseSMTRunnerConsoleView createConsole(
         String testFrameworkName,
         TestConsoleProperties consoleProperties
     ) {
         String splitterPropertyName = getSplitterPropertyName(testFrameworkName);
-        SMTRunnerConsoleView consoleView = new SMTRunnerConsoleView(consoleProperties, splitterPropertyName);
+        BaseSMTRunnerConsoleView consoleView =
+            SMTRunnerConsoleViewFactory.getInstance().createConsoleView(consoleProperties, splitterPropertyName);
         initConsoleView(consoleView, testFrameworkName);
         return consoleView;
     }
@@ -167,7 +167,7 @@ public class SMTestRunnerConnectionUtil {
         return testFrameworkName + ".Splitter.Proportion";
     }
 
-    public static void initConsoleView(SMTRunnerConsoleView consoleView, String testFrameworkName) {
+    public static void initConsoleView(BaseSMTRunnerConsoleView consoleView, String testFrameworkName) {
         consoleView.addAttachToProcessListener(processHandler -> {
             TestConsoleProperties properties = consoleView.getProperties();
 
@@ -192,11 +192,9 @@ public class SMTestRunnerConnectionUtil {
                 idBasedTestTree = runnerConsoleProperties.isIdBasedTestTree();
             }
 
-            SMTestRunnerResultsForm resultsForm = consoleView.getResultsViewer();
             attachEventsProcessors(
                 properties,
-                resultsForm,
-                resultsForm.getStatisticsPane(),
+                consoleView.getResultsViewer(),
                 processHandler,
                 testFrameworkName,
                 testLocator,
@@ -221,8 +219,7 @@ public class SMTestRunnerConnectionUtil {
 
     private static ProcessHandler attachEventsProcessors(
         TestConsoleProperties consoleProperties,
-        SMTestRunnerResultsForm resultsViewer,
-        StatisticsPanel statisticsPane,
+        SMTestRunnerResultsViewer resultsViewer,
         ProcessHandler processHandler,
         String testFrameworkName,
         @Nullable SMTestLocator locator,
@@ -329,13 +326,13 @@ public class SMTestRunnerConnectionUtil {
      * @deprecated use {@link #createAndAttachConsole(String, ProcessHandler, TestConsoleProperties)} (to be removed in IDEA 16)
      */
     @SuppressWarnings({"unused", "deprecation"})
-    public static BaseTestsOutputConsoleView createAndAttachConsole(
+    public static BaseSMTRunnerConsoleView createAndAttachConsole(
         String testFrameworkName,
         ProcessHandler processHandler,
         TestConsoleProperties consoleProperties,
         ExecutionEnvironment environment
     ) throws ExecutionException {
-        BaseTestsOutputConsoleView console = createConsole(testFrameworkName, consoleProperties, environment);
+        BaseSMTRunnerConsoleView console = createConsole(testFrameworkName, consoleProperties, environment);
         console.attachToProcess(processHandler);
         return console;
     }
@@ -344,7 +341,7 @@ public class SMTestRunnerConnectionUtil {
      * @deprecated use {@link SMTestRunnerConnectionUtil#createConsole(String, TestConsoleProperties)} instead (to be removed in IDEA 16)
      */
     @SuppressWarnings({"unused", "deprecation"})
-    public static BaseTestsOutputConsoleView createConsole(
+    public static BaseSMTRunnerConsoleView createConsole(
         String testFrameworkName,
         TestConsoleProperties consoleProperties,
         ExecutionEnvironment environment
@@ -356,7 +353,7 @@ public class SMTestRunnerConnectionUtil {
      * @deprecated use {@link #createConsole(String, TestConsoleProperties)} (to be removed in IDEA 16)
      */
     @SuppressWarnings({"unused", "deprecation"})
-    public static BaseTestsOutputConsoleView createConsoleWithCustomLocator(
+    public static BaseSMTRunnerConsoleView createConsoleWithCustomLocator(
         String testFrameworkName,
         TestConsoleProperties consoleProperties,
         ExecutionEnvironment environment,
@@ -369,7 +366,7 @@ public class SMTestRunnerConnectionUtil {
      * @deprecated use {@link #createConsole(String, TestConsoleProperties)} (to be removed in IDEA 16)
      */
     @SuppressWarnings({"unused", "deprecation"})
-    public static SMTRunnerConsoleView createConsoleWithCustomLocator(
+    public static BaseSMTRunnerConsoleView createConsoleWithCustomLocator(
         String testFrameworkName,
         TestConsoleProperties consoleProperties,
         ExecutionEnvironment environment,
@@ -378,17 +375,18 @@ public class SMTestRunnerConnectionUtil {
         @Nullable TestProxyFilterProvider filterProvider
     ) {
         String splitterPropertyName = getSplitterPropertyName(testFrameworkName);
-        SMTRunnerConsoleView consoleView = new SMTRunnerConsoleView(consoleProperties, splitterPropertyName);
+        BaseSMTRunnerConsoleView consoleView =
+            SMTRunnerConsoleViewFactory.getInstance().createConsoleView(consoleProperties, splitterPropertyName);
         initConsoleView(consoleView, testFrameworkName, locator, idBasedTreeConstruction, filterProvider);
         return consoleView;
     }
 
     /**
-     * @deprecated use {@link #initConsoleView(SMTRunnerConsoleView, String)} (to be removed in IDEA 16)
+     * @deprecated use {@link #initConsoleView(BaseSMTRunnerConsoleView, String)} (to be removed in IDEA 16)
      */
     @SuppressWarnings({"unused", "deprecation"})
     public static void initConsoleView(
-        SMTRunnerConsoleView consoleView,
+        BaseSMTRunnerConsoleView consoleView,
         String testFrameworkName,
         @Nullable TestLocationProvider locator,
         boolean idBasedTreeConstruction,
@@ -404,11 +402,9 @@ public class SMTestRunnerConnectionUtil {
                 printerProvider = new TestProxyPrinterProvider(consoleView, filterProvider);
             }
 
-            SMTestRunnerResultsForm resultsForm = consoleView.getResultsViewer();
             attachEventsProcessors(
                 properties,
-                resultsForm,
-                resultsForm.getStatisticsPane(),
+                consoleView.getResultsViewer(),
                 processHandler,
                 testFrameworkName,
                 testLocator,

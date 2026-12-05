@@ -19,8 +19,6 @@ import consulo.annotation.component.ActionImpl;
 import consulo.annotation.component.ActionRef;
 import consulo.application.dumb.DumbAware;
 import consulo.execution.test.action.ViewAssertEqualsDiffAction;
-import consulo.ide.impl.idea.execution.testframework.sm.runner.ui.statistics.SMTestRunnerStatisticsGroup;
-import consulo.ide.impl.idea.execution.testframework.sm.runner.ui.statistics.SMTestRunnerTestsTreeGroup;
 import consulo.localize.LocalizeValue;
 import consulo.ui.ex.action.AnSeparator;
 import consulo.ui.ex.action.DefaultActionGroup;
@@ -38,9 +36,7 @@ import consulo.ui.ex.action.IdeActions;
         @ActionRef(type = RunContextGroup.class),
         @ActionRef(type = AnSeparator.class),
         @ActionRef(type = EditSourceAction.class),
-        @ActionRef(type = ViewSourceAction.class),
-        @ActionRef(type = SMTestRunnerTestsTreeGroup.class),
-        @ActionRef(type = SMTestRunnerStatisticsGroup.class)
+        @ActionRef(type = ViewSourceAction.class)
     }
 )
 public class TestTreePopupMenuGroup extends DefaultActionGroup implements DumbAware {

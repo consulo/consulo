@@ -140,6 +140,7 @@
     <module>modules/base/execution-test-api</module>
     <module>modules/base/execution-test-impl</module>
     <module>modules/base/execution-test-sm-api</module>
+    <module>modules/base/execution-test-sm-impl</module>
     <module>modules/base/execution-test-thrift-api</module>
     <module>modules/base/extension-preview-recorder-impl</module>
     <module>modules/base/external-tool-impl</module>

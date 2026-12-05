@@ -1,6 +1,7 @@
 package consulo.execution.coverage.impl.internal.action;
 
 import consulo.application.Application;
+import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.execution.action.Location;
 import consulo.execution.configuration.ModuleBasedConfiguration;
@@ -22,8 +23,6 @@ import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.awt.util.Alarm;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.event.TreeSelectionEvent;
-import javax.swing.event.TreeSelectionListener;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -34,7 +33,7 @@ import java.util.List;
 public class TrackCoverageAction extends ToggleModelAction {
     private final TestConsoleProperties myProperties;
     private TestFrameworkRunningModel myModel;
-    private TreeSelectionListener myTreeSelectionListener;
+    private @Nullable Disposable myModelListenerDisposable;
 
     public TrackCoverageAction(TestConsoleProperties properties) {
         super(
@@ -75,13 +74,17 @@ public class TrackCoverageAction extends ToggleModelAction {
 
     @Override
     public void setModel(TestFrameworkRunningModel model) {
-        if (myModel != null) {
-            myModel.getTreeView().removeTreeSelectionListener(myTreeSelectionListener);
+        if (myModelListenerDisposable != null) {
+            Disposer.dispose(myModelListenerDisposable);
+            myModelListenerDisposable = null;
         }
         myModel = model;
         if (model != null) {
-            myTreeSelectionListener = new MyTreeSelectionListener();
-            model.getTreeView().addTreeSelectionListener(myTreeSelectionListener);
+            Disposable listenerDisposable = Disposable.newDisposable();
+            Disposer.register(model, listenerDisposable);
+            myModelListenerDisposable = listenerDisposable;
+            SelectionListener selectionListener = new SelectionListener();
+            model.addSelectionListener(test -> selectionListener.selectionChanged(), listenerDisposable);
             Disposer.register(model, this::restoreMergedCoverage);
         }
     }
@@ -121,7 +124,7 @@ public class TrackCoverageAction extends ToggleModelAction {
         CoverageDataManager coverageDataManager = CoverageDataManager.getInstance(myProperties.getProject());
         CoverageSuitesBundle currentSuite = coverageDataManager.getCurrentSuitesBundle();
         if (currentSuite != null) {
-            AbstractTestProxy test = myModel.getTreeView().getSelectedTest();
+            AbstractTestProxy test = myModel.getSelectedTest();
             List<String> testMethods = new ArrayList<>();
             if (test != null && !test.isInProgress()) {
                 List<? extends AbstractTestProxy> list = test.getAllTests();
@@ -140,15 +143,14 @@ public class TrackCoverageAction extends ToggleModelAction {
         }
     }
 
-    private class MyTreeSelectionListener implements TreeSelectionListener {
+    private class SelectionListener {
         private final Alarm myUpdateCoverageAlarm;
 
-        public MyTreeSelectionListener() {
+        public SelectionListener() {
             myUpdateCoverageAlarm = new Alarm(myModel);
         }
 
-        @Override
-        public void valueChanged(TreeSelectionEvent e) {
+        public void selectionChanged() {
             if (myUpdateCoverageAlarm.isDisposed()) {
                 return;
             }

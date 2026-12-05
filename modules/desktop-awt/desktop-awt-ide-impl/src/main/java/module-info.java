@@ -50,6 +50,9 @@ open module consulo.desktop.awt.ide.impl {
     requires consulo.version.control.system.api;
     requires consulo.execution.api;
     requires consulo.execution.coverage.api;
+    requires consulo.execution.test.sm.api;
+    requires consulo.execution.test.sm.impl;
+    requires consulo.execution.test.impl;
     requires consulo.find.api;
     requires consulo.application.impl;
     requires consulo.ide.api;

@@ -19,15 +19,19 @@ import consulo.codeEditor.Editor;
 import consulo.codeEditor.EditorEx;
 import consulo.codeEditor.EditorFactory;
 import consulo.document.Document;
+import consulo.disposer.Disposable;
+import consulo.disposer.Disposer;
+import consulo.execution.ui.console.ConsoleState;
 import consulo.execution.ui.console.ConsoleView;
 import consulo.execution.ui.console.ConsoleViewContentType;
+import consulo.execution.ui.console.ConsoleViewRunningState;
 import consulo.execution.ui.console.ConsoleViewUtil;
 import consulo.execution.ui.console.Filter;
 import consulo.execution.ui.console.HyperlinkInfo;
+import consulo.execution.ui.console.ObservableConsoleView;
 import consulo.localize.LocalizeValue;
 import consulo.process.ProcessHandler;
 import consulo.process.event.ProcessEvent;
-import consulo.process.event.ProcessListener;
 import consulo.project.Project;
 import consulo.ui.Component;
 import consulo.ui.UIAccess;
@@ -39,6 +43,7 @@ import consulo.util.dataholder.Key;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiPredicate;
 
 /**
@@ -48,20 +53,41 @@ import java.util.function.BiPredicate;
  * @author VISTALL
  * @since 2026-09-23
  */
-public class UnifiedConsoleViewImpl implements ConsoleViewInternal {
+public class UnifiedConsoleViewImpl implements ConsoleViewInternal, ObservableConsoleView {
     private final Project myProject;
     private final boolean myViewer;
     private final ConsoleViewEngine myEngine;
+
+    /**
+     * Guards a clear asked for against the output printed around it, see {@link #clear()}.
+     */
+    private final Object myClearLock = new Object();
+    private boolean myClearPending;
 
     private @Nullable EditorEx myEditor;
     private @Nullable DockLayout myRoot;
     private @Nullable String myHelpId;
     private @Nullable ProcessHandler myProcessHandler;
     private @Nullable BiPredicate<ProcessEvent, Key> myProcessTextFilter;
+    private ConsoleState myState;
+    private final List<ChangeListener> myChangeListeners = new CopyOnWriteArrayList<>();
 
+    /**
+     * A console which prints the process it is attached to, and sends it what is typed unless it is a viewer.
+     */
     public UnifiedConsoleViewImpl(Project project, boolean viewer) {
+        this(project, viewer, new ConsoleState.NotStartedStated() {
+            @Override
+            public ConsoleState attachTo(ConsoleView console, ProcessHandler processHandler) {
+                return new ConsoleViewRunningState(console, processHandler, this, true, !viewer);
+            }
+        });
+    }
+
+    public UnifiedConsoleViewImpl(Project project, boolean viewer, ConsoleState initialState) {
         myProject = project;
         myViewer = viewer;
+        myState = initialState;
         myEngine = new ConsoleViewEngine(() -> myEditor);
     }
 
@@ -173,6 +199,10 @@ public class UnifiedConsoleViewImpl implements ConsoleViewInternal {
 
     private void print(String text, ConsoleViewContentType contentType, @Nullable HyperlinkInfo info) {
         myEngine.print(text, contentType, info);
+        for (ChangeListener listener : myChangeListeners) {
+            listener.textAdded(text, contentType);
+            listener.contentAdded(List.of(contentType));
+        }
 
         UIAccess uiAccess = myProject.getUIAccess();
         uiAccess.give(this::flush);
@@ -188,7 +218,19 @@ public class UnifiedConsoleViewImpl implements ConsoleViewInternal {
             return;
         }
 
-        List<TokenBuffer.TokenInfo> tokens = myEngine.drain();
+        List<TokenBuffer.TokenInfo> tokens;
+        boolean clear;
+        synchronized (myClearLock) {
+            tokens = myEngine.drain();
+            clear = myClearPending;
+            myClearPending = false;
+        }
+
+        if (clear) {
+            Document document = editor.getDocument();
+            document.deleteString(0, document.getTextLength());
+        }
+
         if (tokens.isEmpty()) {
             return;
         }
@@ -211,37 +253,47 @@ public class UnifiedConsoleViewImpl implements ConsoleViewInternal {
         }
     }
 
+    /**
+     * Callable from any thread, like printing. The text printed so far is dropped by the next flush on the UI thread,
+     * which takes the output printed after the clear in the same step, so none of that is lost.
+     */
     @Override
-    @RequiredUIAccess
     public void clear() {
-        myEngine.clearDeferredOutput();
-
-        EditorEx editor = myEditor;
-        if (editor != null && !editor.isDisposed()) {
-            Document document = editor.getDocument();
-            document.deleteString(0, document.getTextLength());
+        synchronized (myClearLock) {
+            myEngine.clearDeferredOutput();
+            myClearPending = true;
         }
+        for (ChangeListener listener : myChangeListeners) {
+            listener.textCleared();
+        }
+        myProject.getUIAccess().give(this::flush);
     }
 
     @Override
-    @RequiredUIAccess
+    public void addChangeListener(ChangeListener listener, Disposable parent) {
+        myChangeListeners.add(listener);
+        Disposer.register(parent, () -> myChangeListeners.remove(listener));
+    }
+
+    /**
+     * Callable from any thread, like printing: the caret moves on the UI thread, after the output queued before.
+     */
+    @Override
     public void scrollTo(int offset) {
-        EditorEx editor = myEditor;
-        if (editor != null && !editor.isDisposed()) {
-            editor.getCaretModel().moveToOffset(offset);
-        }
+        myProject.getUIAccess().give(() -> {
+            EditorEx editor = myEditor;
+            if (editor != null && !editor.isDisposed()) {
+                editor.getCaretModel().moveToOffset(Math.min(offset, editor.getDocument().getTextLength()));
+            }
+        });
     }
 
     @Override
     public void attachToProcess(ProcessHandler processHandler) {
         myProcessHandler = processHandler;
-
-        processHandler.addProcessListener(new ProcessListener() {
-            @Override
-            public void onTextAvailable(ProcessEvent event, Key outputType) {
-                print(event.getText(), ConsoleViewContentType.getConsoleViewType(outputType), null);
-            }
-        });
+        processHandler.putUserData(PROCESS_CONSOLE, this);
+        // whether the output of the process is printed is up to the state - a test console prints the tests instead
+        myState = myState.attachTo(this, processHandler);
     }
 
     @Override

@@ -17,6 +17,8 @@ package consulo.execution.impl.internal.lsp;
 
 import consulo.logging.Logger;
 import consulo.disposer.Disposer;
+import consulo.execution.ui.console.ConsoleViewContentType;
+import consulo.execution.ui.console.ObservableConsoleView;
 import consulo.lsp.server.LspRequestContext;
 import consulo.process.ProcessHandler;
 import consulo.process.ProcessOutputType;
@@ -84,14 +86,25 @@ public class LspRuns {
         started.name = name;
         myClient.notify("consulo/run/started", started);
 
+        // what the console of the run prints, the way it shows it - a test console prints the tests, not the messages the
+        // test framework reads from the process; without a console, the process as it prints
+        ObservableConsoleView console = processHandler.getUserData(ObservableConsoleView.PROCESS_CONSOLE);
+        if (console != null) {
+            // as long as the console is there: a test console may print the tests after their process ended
+            console.addChangeListener(new ObservableConsoleView.ChangeListener() {
+                @Override
+                public void textAdded(String text, ConsoleViewContentType contentType) {
+                    output(id, text, kind(contentType));
+                }
+            }, console);
+        }
+
         processHandler.addProcessListener(new ProcessListener() {
             @Override
             public void onTextAvailable(ProcessEvent event, Key outputType) {
-                RunOutput output = new RunOutput();
-                output.id = id;
-                output.text = event.getText();
-                output.kind = kind(outputType);
-                myClient.notify("consulo/run/output", output);
+                if (console == null) {
+                    output(id, event.getText(), kind(outputType));
+                }
             }
 
             @Override
@@ -142,6 +155,14 @@ public class LspRuns {
         myProcesses.clear();
     }
 
+    private void output(int id, String text, String kind) {
+        RunOutput output = new RunOutput();
+        output.id = id;
+        output.text = text;
+        output.kind = kind;
+        myClient.notify("consulo/run/output", output);
+    }
+
     private void terminated(int id, int exitCode) {
         if (myProcesses.remove(id) == null) {
             return;
@@ -151,6 +172,16 @@ public class LspRuns {
         terminated.id = id;
         terminated.exitCode = exitCode;
         myClient.notify("consulo/run/terminated", terminated);
+    }
+
+    private static String kind(ConsoleViewContentType contentType) {
+        if (contentType == ConsoleViewContentType.ERROR_OUTPUT) {
+            return RunOutput.STDERR;
+        }
+        if (contentType == ConsoleViewContentType.SYSTEM_OUTPUT) {
+            return RunOutput.SYSTEM;
+        }
+        return RunOutput.STDOUT;
     }
 
     /**

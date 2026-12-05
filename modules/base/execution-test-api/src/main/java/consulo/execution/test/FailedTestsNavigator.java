@@ -15,6 +15,7 @@
  */
 package consulo.execution.test;
 
+
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.execution.localize.ExecutionLocalize;
@@ -96,7 +97,7 @@ public class FailedTestsNavigator implements OccurenceNavigator {
     public FailedTestInfo execute() {
       myAllTests = new ArrayList<AbstractTestProxy>(myModel.getRoot().getAllTests());
       myDefects = Filter.DEFECTIVE_LEAF.select(myAllTests);
-      AbstractTestProxy selectedTest = myModel.getTreeView().getSelectedTest();
+      AbstractTestProxy selectedTest = myModel.getSelectedTest();
       int selectionIndex = myAllTests.indexOf(selectedTest);
       if (selectionIndex == -1)
         return this;

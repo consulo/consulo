@@ -18,7 +18,6 @@ module consulo.execution.test.sm.api {
     exports consulo.execution.test.sm.runner.history;
     exports consulo.execution.test.sm.runner.state;
     exports consulo.execution.test.sm.ui;
-    exports consulo.execution.test.sm.ui.statistic;
 
     exports consulo.execution.test.sm.internal to consulo.ide.impl;
 }

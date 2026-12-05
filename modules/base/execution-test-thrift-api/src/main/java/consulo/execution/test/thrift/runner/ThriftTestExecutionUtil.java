@@ -22,10 +22,10 @@ import consulo.execution.test.TestConsoleProperties;
 import consulo.execution.test.TestLocationProvider;
 import consulo.execution.test.sm.SMTestRunnerConnectionUtil;
 import consulo.execution.test.sm.runner.*;
-import consulo.execution.test.sm.ui.SMTRunnerConsoleView;
+import consulo.execution.test.sm.ui.BaseSMTRunnerConsoleView;
+import consulo.execution.test.sm.ui.SMTRunnerConsoleViewFactory;
 import consulo.execution.test.sm.ui.SMTRunnerUIActionsHandler;
-import consulo.execution.test.sm.ui.SMTestRunnerResultsForm;
-import consulo.execution.test.sm.ui.statistic.StatisticsPanel;
+import consulo.execution.test.sm.ui.SMTestRunnerResultsViewer;
 import consulo.execution.test.ui.BaseTestsOutputConsoleView;
 import consulo.process.ProcessHandler;
 import consulo.process.event.ProcessAdapter;
@@ -55,7 +55,7 @@ public class ThriftTestExecutionUtil {
         return createConsoleWithCustomLocator(testFrameworkName, consoleProperties, environment, locator, factory, null);
     }
 
-    public static SMTRunnerConsoleView createConsoleWithCustomLocator(
+    public static BaseSMTRunnerConsoleView createConsoleWithCustomLocator(
         String testFrameworkName,
         TestConsoleProperties consoleProperties,
         ExecutionEnvironment environment,
@@ -64,13 +64,14 @@ public class ThriftTestExecutionUtil {
         @Nullable TestProxyFilterProvider filterProvider
     ) {
         String splitterPropertyName = SMTestRunnerConnectionUtil.getSplitterPropertyName(testFrameworkName);
-        SMTRunnerConsoleView consoleView = new SMTRunnerConsoleView(consoleProperties, splitterPropertyName);
+        BaseSMTRunnerConsoleView consoleView =
+            SMTRunnerConsoleViewFactory.getInstance().createConsoleView(consoleProperties, splitterPropertyName);
         initConsoleView(consoleView, testFrameworkName, locator, factory, filterProvider);
         return consoleView;
     }
 
     public static void initConsoleView(
-        SMTRunnerConsoleView consoleView,
+        BaseSMTRunnerConsoleView consoleView,
         String testFrameworkName,
         @Nullable TestLocationProvider locator,
         ThriftTestHandlerFactory factory,
@@ -81,11 +82,9 @@ public class ThriftTestExecutionUtil {
             if (filterProvider != null) {
                 printerProvider = new TestProxyPrinterProvider(consoleView, filterProvider);
             }
-            SMTestRunnerResultsForm resultsForm = consoleView.getResultsViewer();
             attachEventsProcessors(
                 consoleView.getProperties(),
-                resultsForm,
-                resultsForm.getStatisticsPane(),
+                consoleView.getResultsViewer(),
                 processHandler,
                 testFrameworkName,
                 locator,
@@ -99,8 +98,7 @@ public class ThriftTestExecutionUtil {
 
     private static void attachEventsProcessors(
         TestConsoleProperties consoleProperties,
-        SMTestRunnerResultsForm resultsViewer,
-        StatisticsPanel statisticsPane,
+        SMTestRunnerResultsViewer resultsViewer,
         ProcessHandler processHandler,
         String testFrameworkName,
         @Nullable TestLocationProvider locator,
@@ -134,8 +132,6 @@ public class ThriftTestExecutionUtil {
         eventsProcessor.addEventsListener(resultsViewer);
         // subscribes test runner's actions on results viewer events
         resultsViewer.addEventsListener(uiActionsHandler);
-        // subscribes statistics tab viewer on event processor
-        eventsProcessor.addEventsListener(statisticsPane.createTestEventsListener());
 
         processHandler.addProcessListener(new ProcessAdapter() {
             @Override

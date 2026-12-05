@@ -18,6 +18,7 @@ module consulo.sand.language.plugin {
     requires consulo.execution.coverage.api;
     requires consulo.execution.debug.api;
     requires consulo.execution.profiler.api;
+    requires consulo.execution.test.sm.api;
     requires consulo.external.system.api;
     requires consulo.file.template.api;
     requires consulo.grid.editor.api;

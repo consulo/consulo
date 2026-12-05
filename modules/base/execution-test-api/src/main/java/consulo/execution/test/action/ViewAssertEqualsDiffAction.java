@@ -25,7 +25,6 @@ import consulo.execution.test.AbstractTestProxy;
 import consulo.execution.test.TestFrameworkRunningModel;
 import consulo.execution.test.localize.ExecutionTestLocalize;
 import consulo.execution.test.stacktrace.DiffHyperlink;
-import consulo.execution.test.ui.TestTreeView;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.LegacyAnAction;
@@ -68,7 +67,7 @@ public class ViewAssertEqualsDiffAction extends LegacyAnAction implements TestTr
         if (testProxy != null) {
             DiffHyperlink diffViewerProvider = testProxy.getDiffViewerProvider();
             if (diffViewerProvider != null) {
-                List<DiffHyperlink> providers = collectAvailableProviders(context.getData(TestTreeView.MODEL_DATA_KEY));
+                List<DiffHyperlink> providers = collectAvailableProviders(context.getData(TestFrameworkRunningModel.KEY));
                 int index = currentHyperlink != null ? providers.indexOf(currentHyperlink) : -1;
                 if (index == -1) {
                     index = providers.indexOf(diffViewerProvider);
