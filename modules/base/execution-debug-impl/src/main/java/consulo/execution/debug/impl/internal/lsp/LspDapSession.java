@@ -51,6 +51,8 @@ import consulo.execution.debug.frame.XExecutionStack;
 import consulo.execution.debug.frame.XStackFrame;
 import consulo.execution.debug.frame.XSuspendContext;
 import consulo.execution.debug.frame.XValue;
+import consulo.util.lang.ThreeState;
+import consulo.execution.debug.frame.XInlineDebuggerDataCallback;
 import consulo.execution.debug.frame.XValueContainer;
 import consulo.execution.debug.frame.XValuePlace;
 import consulo.execution.impl.internal.lsp.LspRunConfigurations;
@@ -83,6 +85,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
@@ -160,6 +163,7 @@ public final class LspDapSession {
                 case "variables" -> variables(args);
                 case "evaluate" -> evaluate(args);
                 case "setVariable" -> setVariable(args);
+                case "inlineValues" -> inlineValues(args);
                 case "continue" -> control(XDebugSession::resume, "breakpoint").thenApply(ignored -> Map.of("allThreadsContinued", true));
                 case "next" -> control(session -> session.stepOver(false), "step");
                 case "stepIn" -> control(XDebugSession::stepInto, "step");
@@ -751,6 +755,61 @@ public final class LspDapSession {
     }
 
     /**
+     * The values of the variables of a frame to show in the editor next to the code, as the debugger of the IDE shows
+     * them: each on the line its variable tells - where it is declared - when that is in the file of the frame.
+     */
+    private CompletableFuture<?> inlineValues(JsonObject args) {
+        XStackFrame frame = myFrames.get(integer(args, "frameId"));
+        XSourcePosition framePosition = frame == null ? null : frame.getSourcePosition();
+        if (frame == null || framePosition == null) {
+            return done(Map.of("values", List.of()));
+        }
+        DapCompositeNode node = new DapCompositeNode();
+        return onUI(() -> {
+            frame.computeChildren(node);
+            return node.myResult;
+        }).thenCompose(result -> result.orTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)).thenCompose(children -> {
+            List<CompletableFuture<@Nullable Map<String, Object>>> values = new ArrayList<>();
+            for (Pair<String, XValue> child : children) {
+                String name = child.getFirst();
+                XValue value = child.getSecond();
+                values.add(inlinePosition(value).thenCombine(present(name, value), (position, presented) -> {
+                    if (position == null || !position.getFile().equals(framePosition.getFile())) {
+                        return null;
+                    }
+                    Map<String, Object> inline = new LinkedHashMap<>();
+                    inline.put("line", position.getLine());
+                    inline.put("name", name);
+                    inline.put("value", presented.get("result"));
+                    return inline;
+                }));
+            }
+            return CompletableFuture.allOf(values.toArray(CompletableFuture[]::new))
+                .thenApply(ignored -> Map.of("values", values.stream().map(CompletableFuture::join).filter(Objects::nonNull).toList()));
+        });
+    }
+
+    /**
+     * @return where a value is to be shown inline, as its value tells - else where it comes from - or null
+     */
+    private CompletableFuture<@Nullable XSourcePosition> inlinePosition(XValue value) {
+        CompletableFuture<@Nullable XSourcePosition> position = new CompletableFuture<>();
+        onUI(() -> {
+            XInlineDebuggerDataCallback callback = new XInlineDebuggerDataCallback() {
+                @Override
+                public void computed(XSourcePosition computed) {
+                    position.complete(computed);
+                }
+            };
+            if (value.computeInlineDebuggerData(callback) == ThreeState.UNSURE) {
+                value.computeSourcePosition(position::complete);
+            }
+            return null;
+        });
+        return position.completeOnTimeout(null, VALUE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+    }
+
+    /**
      * Evaluates for a watch, the debug console or a hover, in the selected frame, else in the current one.
      */
     private CompletableFuture<?> evaluate(JsonObject args) {
@@ -816,7 +875,9 @@ public final class LspDapSession {
             TimeUnit.SECONDS
         )).thenApply(presentation -> {
             Map<String, Object> presented = new LinkedHashMap<>();
-            presented.put("result", presentation.value());
+            // an object has no text of its own - the tree of the IDE shows it by its type and id, as {Type@id}
+            boolean bare = presentation.value().isBlank() && presentation.type() != null;
+            presented.put("result", bare ? "{" + presentation.type() + "}" : presentation.value());
             if (presentation.type() != null) {
                 presented.put("type", presentation.type());
             }
