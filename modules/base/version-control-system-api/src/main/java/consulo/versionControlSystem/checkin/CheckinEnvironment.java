@@ -16,7 +16,6 @@
 package consulo.versionControlSystem.checkin;
 
 import consulo.localize.LocalizeValue;
-import consulo.util.lang.function.PairConsumer;
 import consulo.versionControlSystem.AbstractVcs;
 import consulo.versionControlSystem.FilePath;
 import consulo.versionControlSystem.VcsException;
@@ -26,12 +25,12 @@ import consulo.versionControlSystem.change.ChangeList;
 import consulo.versionControlSystem.change.CommitContext;
 import consulo.versionControlSystem.ui.RefreshableOnComponent;
 import consulo.virtualFileSystem.VirtualFile;
-
 import org.jspecify.annotations.Nullable;
 
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BiConsumer;
 
 /**
  * Interface for performing VCS checkin / commit / submit operations.
@@ -40,7 +39,7 @@ import java.util.Set;
  * @see AbstractVcs#getCheckinEnvironment()
  */
 public interface CheckinEnvironment extends VcsProviderMarker {
-    @Nullable RefreshableOnComponent createAdditionalOptionsPanel(CheckinProjectPanel panel, PairConsumer<Object, Object> additionalDataConsumer);
+    @Nullable RefreshableOnComponent createAdditionalOptionsPanel(CheckinProjectPanel panel, BiConsumer<Object, Object> additionalDataConsumer);
 
     @Nullable String getDefaultMessageFor(FilePath[] filesToCheckin);
 

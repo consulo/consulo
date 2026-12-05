@@ -16,12 +16,12 @@
 package consulo.language.editor.todo.impl.internal.versionSystemControl;
 
 import consulo.document.util.TextRange;
-import consulo.util.lang.function.PairConsumer;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -72,7 +72,7 @@ public class StepIntersection<Data, Area> {
         return result;
     }
 
-    public void process(Iterable<Data> data, PairConsumer<Data, Area> consumer) {
+    public void process(Iterable<Data> data, BiConsumer<Data, Area> consumer) {
         myDataIterator = data.iterator();
 
         if (!myDataIterator.hasNext() || noMoreAreas()) {
@@ -83,7 +83,7 @@ public class StepIntersection<Data, Area> {
         while (!noMoreAreas()) {
             boolean intersects = myAreaRange.intersects(myDataRange);
             if (intersects) {
-                consumer.consume(myCurData, myCurArea);
+                consumer.accept(myCurData, myCurArea);
             }
             // take next
             if (!myDataIterator.hasNext() && noMoreAreas()) {

@@ -207,21 +207,23 @@ public class ContainerUtil {
                 a[1] = t0;
             }
         }
-        else if (size < INSERTION_SORT_THRESHOLD) {
-            for (int i = 0; i < size; i++) {
-                for (int j = 0; j < i; j++) {
-                    T ti = a[i];
-                    T tj = a[j];
+        else {
+            if (size < INSERTION_SORT_THRESHOLD) {
+                for (int i = 0; i < size; i++) {
+                    for (int j = 0; j < i; j++) {
+                        T ti = a[i];
+                        T tj = a[j];
 
-                    if (comparator.compare(ti, tj) < 0) {
-                        a[i] = tj;
-                        a[j] = ti;
+                        if (comparator.compare(ti, tj) < 0) {
+                            a[i] = tj;
+                            a[j] = ti;
+                        }
                     }
                 }
             }
-        }
-        else {
-            Arrays.sort(a, comparator);
+            else {
+                Arrays.sort(a, comparator);
+            }
         }
     }
 

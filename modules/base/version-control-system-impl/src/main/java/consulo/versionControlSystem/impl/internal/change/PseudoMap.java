@@ -15,28 +15,29 @@
  */
 package consulo.versionControlSystem.impl.internal.change;
 
-import consulo.util.lang.function.PairConsumer;
-
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 
-public class PseudoMap<Key, Value> implements PairConsumer<Key, Value>, Function<Key, Value> {
-  private final Map<Key, Value> myMap;
+public class PseudoMap<Key, Value> implements BiConsumer<Key, Value>, Function<Key, Value> {
+    private final Map<Key, Value> myMap;
 
-  public PseudoMap() {
-    myMap = createMap();
-  }
+    public PseudoMap() {
+        myMap = createMap();
+    }
 
-  protected Map<Key, Value> createMap() {
-    return new HashMap<Key, Value>();
-  }
+    protected Map<Key, Value> createMap() {
+        return new HashMap<>();
+    }
 
-  public Value apply(Key key) {
-    return myMap.get(key);
-  }
+    @Override
+    public Value apply(Key key) {
+        return myMap.get(key);
+    }
 
-  public void consume(Key key, Value value) {
-    myMap.put(key, value);
-  }
+    @Override
+    public void accept(Key key, Value value) {
+        myMap.put(key, value);
+    }
 }
