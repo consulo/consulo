@@ -26,8 +26,14 @@ import java.util.function.Consumer;
 public class ExtensionInstanceRef {
   public static ThreadLocal<ExtensionInstanceRef> CURRENT_CREATION = new ThreadLocal<>();
 
+  /**
+   * the class of the extension being created - a static field of another class initialized during the creation must not bind to it
+   */
+  public final Class<?> implClass;
+
   public @Nullable Consumer<Object> setter = null;
 
-  public ExtensionInstanceRef() {
+  public ExtensionInstanceRef(Class<?> implClass) {
+    this.implClass = implClass;
   }
 }

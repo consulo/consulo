@@ -250,17 +250,30 @@ public class NewExtensionPointImpl<T> implements ExtensionPoint<T> {
                 boolean isRootManager = myComponentManager.getParent() == null;
 
                 ExtensionInstanceRef instanceRef = null;
+                ExtensionInstanceRef outerRef = null;
 
                 if (isRootManager) {
-                    instanceRef = new ExtensionInstanceRef();
+                    outerRef = ExtensionInstanceRef.CURRENT_CREATION.get();
+                    instanceRef = new ExtensionInstanceRef(binding.getImplClass());
                     ExtensionInstanceRef.CURRENT_CREATION.set(instanceRef);
                 }
 
-                extension =
-                    (T) injectingContainer.getUnbindedInstance(binding.getImplClass(), binding.getParameterTypes(), binding::create);
+                try {
+                    extension =
+                        (T) injectingContainer.getUnbindedInstance(binding.getImplClass(), binding.getParameterTypes(), binding::create);
+                }
+                finally {
+                    if (instanceRef != null) {
+                        if (outerRef != null) {
+                            ExtensionInstanceRef.CURRENT_CREATION.set(outerRef);
+                        }
+                        else {
+                            ExtensionInstanceRef.CURRENT_CREATION.remove();
+                        }
+                    }
+                }
 
                 if (instanceRef != null) {
-                    ExtensionInstanceRef.CURRENT_CREATION.remove();
 
                     if (instanceRef.setter != null) {
                         instanceRef.setter.accept(extension);

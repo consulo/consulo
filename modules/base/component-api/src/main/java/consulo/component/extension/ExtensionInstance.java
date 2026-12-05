@@ -37,7 +37,7 @@ public final class ExtensionInstance {
 
     // called before extension creating
     ExtensionInstanceRef ref = ExtensionInstanceRef.CURRENT_CREATION.get();
-    if (ref == null) {
+    if (ref == null || ref.implClass != implClazz) {
       return new LazyExtensionInstance<>(clazz, implClazz);
     }
     else {
