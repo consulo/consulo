@@ -228,6 +228,7 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
             params -> workspaceSymbolHandler.handle(parse(params, WorkspaceSymbolParams.class))
         );
         myHandlers.put("consulo/iconKeys", params -> fileTypesHandler.iconKeys());
+        myHandlers.put("consulo/iconsFingerprint", params -> fileTypesHandler.iconsFingerprint());
         myHandlers.put("consulo/symbolIcons", params -> CompletableFuture.completedFuture(LspIconKinds.getSymbolIcons()));
         myHandlers.put("consulo/icons", params -> fileTypesHandler.icons(parse(params, IconsParams.class)));
         myHandlers.put(

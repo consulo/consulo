@@ -15,11 +15,14 @@
  */
 package consulo.lsp.server.impl.internal.feature;
 
+import consulo.container.plugin.PluginDescriptor;
+import consulo.container.plugin.PluginManager;
 import consulo.language.file.FileTypeManager;
 import consulo.lsp.server.impl.internal.LspImageExporter;
 import consulo.lsp.server.impl.internal.protocol.FileTypeInfo;
 import consulo.lsp.server.impl.internal.protocol.IconInfo;
 import consulo.lsp.server.impl.internal.protocol.IconsParams;
+import consulo.ui.image.IconLibraryManager;
 import consulo.ui.image.Image;
 import consulo.virtualFileSystem.fileType.FileNameMatcher;
 import consulo.virtualFileSystem.fileType.FileType;
@@ -28,11 +31,20 @@ import consulo.virtualFileSystem.fileType.matcher.ExtensionFileNameMatcher;
 import consulo.virtualFileSystem.fileType.matcher.WildcardFileNameMatcher;
 import org.jspecify.annotations.Nullable;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.Stream;
 
 /**
  * Lists the file types the server knows from its plugins, with the names they match and their icons, so the client
@@ -95,6 +107,50 @@ public class LspFileTypesHandler {
     public CompletableFuture<List<String>> iconKeys() {
         LspImageExporter imageExporter = myImageExporter;
         return CompletableFuture.completedFuture(imageExporter == null ? List.of() : imageExporter.listKeys());
+    }
+
+    /**
+     * What the icons depend on - the icon library in use and the plugins that bring icons, down to the size of their
+     * jars, which changes with a rebuild that keeps the version - so a client keeping copies of the icons knows when
+     * they are out of date without asking for all of them.
+     */
+    public CompletableFuture<String> iconsFingerprint() {
+        StringBuilder text = new StringBuilder(IconLibraryManager.get().getActiveLibraryId());
+        List<PluginDescriptor> plugins = new ArrayList<>(PluginManager.getPlugins());
+        plugins.sort(Comparator.comparing(plugin -> plugin.getPluginId().getIdString()));
+        for (PluginDescriptor plugin : plugins) {
+            if (!plugin.isLoaded()) {
+                continue;
+            }
+            text.append('|').append(plugin.getPluginId().getIdString()).append(':').append(plugin.getVersion());
+            text.append(':').append(jarsSize(plugin.getNioPath()));
+        }
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-1").digest(text.toString().getBytes(StandardCharsets.UTF_8));
+            return CompletableFuture.completedFuture(HexFormat.of().formatHex(digest));
+        }
+        catch (NoSuchAlgorithmException e) {
+            return CompletableFuture.completedFuture(text.toString());
+        }
+    }
+
+    private static long jarsSize(@Nullable Path pluginPath) {
+        if (pluginPath == null || !Files.isDirectory(pluginPath)) {
+            return 0;
+        }
+        try (Stream<Path> files = Files.walk(pluginPath)) {
+            return files.filter(file -> file.getFileName().toString().endsWith(".jar")).mapToLong(file -> {
+                try {
+                    return Files.size(file);
+                }
+                catch (IOException e) {
+                    return 0;
+                }
+            }).sum();
+        }
+        catch (IOException | UncheckedIOException e) {
+            return 0;
+        }
     }
 
     public CompletableFuture<List<IconInfo>> icons(IconsParams params) {
