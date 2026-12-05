@@ -22,8 +22,11 @@ import consulo.codeEditor.markup.GutterIconRenderer;
 import consulo.codeEditor.markup.MarkupModelEx;
 import consulo.codeEditor.markup.RangeHighlighter;
 import consulo.document.Document;
+import consulo.codeEditor.Editor;
 import consulo.document.FileDocumentManager;
+import consulo.language.editor.gutter.GutterIconNavigationHandler;
 import consulo.language.editor.gutter.LineMarkerInfo;
+import consulo.language.psi.PsiElement;
 import consulo.lsp.server.LspActions;
 import consulo.lsp.server.impl.internal.LspImageExporter;
 import consulo.lsp.server.impl.internal.document.LspDocumentManager;
@@ -31,6 +34,9 @@ import consulo.lsp.server.impl.internal.document.LspOpenDocument;
 import consulo.lsp.server.impl.internal.protocol.LineMarker;
 import consulo.lsp.server.impl.internal.protocol.LineMarkersParams;
 import consulo.project.Project;
+import consulo.ui.UIAction;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.event.ComponentEvent;
 import consulo.ui.image.Image;
 import consulo.util.concurrent.coroutine.Coroutine;
 import consulo.util.lang.StringUtil;
@@ -101,8 +107,11 @@ public class LspLineMarkersHandler {
             }
 
             LineMarker marker = new LineMarker();
-            marker.line = document.getLineNumber(Math.min(highlighter.getStartOffset(), textLength));
+            int start = Math.min(highlighter.getStartOffset(), textLength);
+            marker.line = document.getLineNumber(start);
+            marker.character = start - document.getLineStartOffset(marker.line);
             marker.icon = icon;
+            marker.navigable = renderer.getLineMarkerInfo().getNavigationHandler() != null;
             String tooltip = renderer.getLineMarkerInfo().getLineMarkerTooltip();
             if (tooltip != null) {
                 marker.tooltip = toText(tooltip);
@@ -110,8 +119,57 @@ public class LspLineMarkersHandler {
             result.add(marker);
         }
 
-        result.sort(Comparator.comparingInt((LineMarker marker) -> marker.line));
+        result.sort(Comparator.comparingInt((LineMarker marker) -> marker.line).thenComparingInt(marker -> marker.character));
         return result;
+    }
+
+    /**
+     * {@code consulo/lineMarkers/navigate}: what a click on the marker does - its navigation handler runs, and where it
+     * goes the client follows: a chooser of several targets is a pick list there, a single target opens there.
+     *
+     * @return whether a marker was found at the place and navigated
+     */
+    public CompletableFuture<Boolean> navigate(LineMarkersParams params) {
+        LspOpenDocument openDocument = myDocumentManager.getDocument(params.textDocument.uri);
+        if (openDocument == null) {
+            return CompletableFuture.completedFuture(Boolean.FALSE);
+        }
+        return LspActions.run(
+            openDocument.getProject(),
+            Coroutine.first(UIAction.<Object, Boolean>apply(ignored -> navigate(openDocument, params.line, params.character)))
+        );
+    }
+
+    @RequiredUIAccess
+    @SuppressWarnings("unchecked")
+    private static Boolean navigate(LspOpenDocument openDocument, int line, int character) {
+        Editor editor = openDocument.getEditor();
+        Document document = FileDocumentManager.getInstance().getCachedDocument(openDocument.getFile());
+        if (editor == null || editor.isDisposed() || document == null || line >= document.getLineCount()) {
+            return Boolean.FALSE;
+        }
+
+        int offset = Math.min(document.getLineStartOffset(line) + character, document.getTextLength());
+        MarkupModelEx model = DocumentMarkupModel.forDocument(document, openDocument.getProject(), false);
+        if (model == null) {
+            return Boolean.FALSE;
+        }
+        for (RangeHighlighter highlighter : model.getAllHighlighters()) {
+            if (!highlighter.isValid()
+                || highlighter.getStartOffset() != offset
+                || !(highlighter.getGutterIconRenderer() instanceof LineMarkerInfo.LineMarkerGutterIconRenderer<?> renderer)) {
+                continue;
+            }
+            LineMarkerInfo<PsiElement> info = (LineMarkerInfo<PsiElement>) renderer.getLineMarkerInfo();
+            GutterIconNavigationHandler<PsiElement> handler = info.getNavigationHandler();
+            PsiElement element = info.getElement();
+            if (handler == null || element == null || !element.isValid()) {
+                continue;
+            }
+            handler.navigate(new ComponentEvent<>(editor.getContentUIComponent()), element);
+            return Boolean.TRUE;
+        }
+        return Boolean.FALSE;
     }
 
     /**

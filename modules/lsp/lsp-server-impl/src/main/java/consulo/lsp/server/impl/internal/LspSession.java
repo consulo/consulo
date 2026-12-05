@@ -222,6 +222,7 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
         myHandlers.put("textDocument/documentSymbol", params -> structureHandler.documentSymbols(parse(params, StructureParams.class)));
         LspLineMarkersHandler lineMarkersHandler = new LspLineMarkersHandler(myDocumentManager, imageExporter);
         myHandlers.put("consulo/lineMarkers", params -> lineMarkersHandler.handle(parse(params, LineMarkersParams.class)));
+        myHandlers.put("consulo/lineMarkers/navigate", params -> lineMarkersHandler.navigate(parse(params, LineMarkersParams.class)));
         LspWorkspaceSymbolHandler workspaceSymbolHandler = new LspWorkspaceSymbolHandler(() -> findProject(null), imageExporter);
         myHandlers.put(
             "workspace/symbol",

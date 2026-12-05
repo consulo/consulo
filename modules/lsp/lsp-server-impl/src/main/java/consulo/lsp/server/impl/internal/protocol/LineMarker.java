@@ -22,6 +22,10 @@ import org.jspecify.annotations.Nullable;
  */
 public final class LineMarker {
     public int line;
+    // where the element the marker belongs to starts on its line, usually the name of a declaration
+    public int character;
     public String icon = "";
     public @Nullable String tooltip;
+    // the marker navigates somewhere when clicked - {@code consulo/lineMarkers/navigate} does it
+    public boolean navigable;
 }

@@ -19,4 +19,7 @@ import consulo.lsp.server.protocol.TextDocumentIdentifier;
 
 public final class LineMarkersParams {
     public TextDocumentIdentifier textDocument = new TextDocumentIdentifier();
+    // for {@code consulo/lineMarkers/navigate}: the marker, as {@link LineMarker} told where it is
+    public int line;
+    public int character;
 }
