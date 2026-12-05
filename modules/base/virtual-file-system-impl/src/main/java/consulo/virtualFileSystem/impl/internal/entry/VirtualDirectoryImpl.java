@@ -1,8 +1,8 @@
 // Copyright 2000-2019 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.virtualFileSystem.impl.internal.entry;
 
-import consulo.application.internal.SlowOperations;
 import consulo.application.Application;
+import consulo.application.internal.SlowOperations;
 import consulo.logging.Logger;
 import consulo.platform.Platform;
 import consulo.util.collection.ArrayUtil;
@@ -19,7 +19,6 @@ import consulo.util.io.FileAttributes;
 import consulo.util.lang.Comparing;
 import consulo.util.lang.ObjectUtil;
 import consulo.util.lang.StringUtil;
-import consulo.util.lang.function.PairConsumer;
 import consulo.virtualFileSystem.*;
 import consulo.virtualFileSystem.event.ChildInfo;
 import consulo.virtualFileSystem.event.VFileCreateEvent;
@@ -35,6 +34,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.*;
+import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
 /**
@@ -469,7 +469,7 @@ public class VirtualDirectoryImpl extends VirtualFileSystemEntry {
   public void createAndAddChildren(
     List<? extends ChildInfo> added,
     boolean markAllChildrenLoaded,
-    PairConsumer<? super VirtualFile, ? super ChildInfo> fileCreated
+    BiConsumer<? super VirtualFile, ? super ChildInfo> fileCreated
   ) {
     if (added.size() <= 1) {
       //noinspection ForLoopReplaceableByForEach
@@ -483,7 +483,7 @@ public class VirtualDirectoryImpl extends VirtualFileSystemEntry {
           file = createChild(info.getId(), info.getNameId(), getFileSystem(), attributes, isEmptyDirectory);
         }
         addChild(file);
-        fileCreated.consume(file, info);
+        fileCreated.accept(file, info);
       }
       if (markAllChildrenLoaded) {
         setChildrenLoaded();

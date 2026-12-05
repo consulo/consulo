@@ -31,7 +31,6 @@ import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiReference;
 import consulo.language.psi.ReferenceRange;
 import consulo.language.psi.PsiMultiReference;
-import consulo.util.lang.function.PairConsumer;
 import consulo.annotation.access.RequiredReadAction;
 
 import java.util.HashSet;
@@ -99,7 +98,7 @@ public class LegacyCompletionContributor extends CompletionContributor {
 
   public static void processReferences(CompletionParameters parameters,
                                        CompletionResultSet result,
-                                       PairConsumer<PsiReference, CompletionResultSet> consumer) {
+                                       BiConsumer<PsiReference, CompletionResultSet> consumer) {
     int startOffset = parameters.getOffset();
     PsiReference ref = parameters.getPosition().getContainingFile().findReferenceAt(startOffset);
     if (ref instanceof PsiMultiReference) {
@@ -119,7 +118,7 @@ public class LegacyCompletionContributor extends CompletionContributor {
 
   private static void processReference(CompletionResultSet result,
                                        int startOffset,
-                                       PairConsumer<PsiReference, CompletionResultSet> consumer,
+                                       BiConsumer<PsiReference, CompletionResultSet> consumer,
                                        PsiReference reference) {
     PsiElement element = reference.getElement();
     int offsetInElement = startOffset - element.getTextRange().getStartOffset();
