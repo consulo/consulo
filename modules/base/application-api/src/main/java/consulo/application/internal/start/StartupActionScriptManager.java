@@ -15,6 +15,8 @@
  */
 package consulo.application.internal.start;
 
+import consulo.application.internal.ApplicationInfo;
+import consulo.component.util.BuildNumber;
 import consulo.container.boot.ContainerPathManager;
 import consulo.logging.Logger;
 import consulo.util.io.FileUtil;
@@ -192,18 +194,41 @@ public class StartupActionScriptManager {
   }
 
   public static synchronized void executeActionScript() throws IOException {
-    Logger logger = Logger.getInstance(StartupActionScriptManager.class);
+    executeActionScript(Logger.getInstance(StartupActionScriptManager.class), getTempDirectory(), ApplicationInfo.getInstance().getBuild());
+  }
 
-    List<ActionCommand> commands = loadStartActions(logger);
+  static synchronized void executeActionScript(Logger logger, File tempDirectory, BuildNumber runningBuild) throws IOException {
+    List<ScheduledActionCommand> commands = loadStartActions(logger, tempDirectory);
 
-    for (ActionCommand command : commands) {
-      logger.info("start: load command " + command);
+    List<ScheduledActionCommand> toExecute = new ArrayList<>();
+    List<ScheduledActionCommand> toKeep = new ArrayList<>();
+    for (ScheduledActionCommand command : commands) {
+      BuildNumber build;
+      try {
+        build = BuildNumber.fromString(command.build());
+      }
+      catch (RuntimeException e) {
+        logger.warn("start: drop command with invalid build " + command.build() + ": " + command.command());
+        continue;
+      }
+
+      if (build == null || runningBuild.isSnapshot() || build.isSnapshot() || build.equals(runningBuild)) {
+        logger.info("start: load command " + command.command());
+        toExecute.add(command);
+      }
+      else if (build.compareTo(runningBuild) > 0) {
+        logger.info("start: keep command for build " + command.build() + ": " + command.command());
+        toKeep.add(command);
+      }
+      else {
+        logger.info("start: drop command for build " + command.build() + ": " + command.command());
+      }
     }
 
-    for (ActionCommand command : commands) {
+    for (ScheduledActionCommand command : toExecute) {
       try {
-        logger.info("start: executing command " + command);
-        command.execute(logger);
+        logger.info("start: executing command " + command.command());
+        command.command().execute(logger);
       }
       catch (IOException e) {
         logger.error(e);
@@ -212,33 +237,48 @@ public class StartupActionScriptManager {
       }
     }
 
-    logger.info("start: saved empty list");
+    logger.info("start: saved " + toKeep.size() + " commands");
 
-    saveStartActions(new ArrayList<>());
+    saveStartActions(tempDirectory, toKeep);
   }
 
   public static synchronized void addActionCommand(ActionCommand command) throws IOException {
-    addActionCommand(Logger.getInstance(StartupActionScriptManager.class), command);
+    addActionCommand(command, null);
   }
 
   public static synchronized void addActionCommand(Logger logger, ActionCommand command) throws IOException {
-    List<ActionCommand> newCommands = new ArrayList<ActionCommand>(loadStartActions(logger));
-    newCommands.add(command);
-    saveStartActions(newCommands);
+    addActionCommand(logger, command, null);
   }
 
-  private static String getStartXmlFilePath() {
-    String systemPath = ContainerPathManager.get().getPluginTempPath();
-    return systemPath + File.separator + ourStartXmlFileName;
+  /**
+   * @param build the platform build the command is for: it runs only at a start of that build, is kept while an older build
+   *              starts and is dropped when a newer one does. {@code null} runs at the next start of any build
+   */
+  public static synchronized void addActionCommand(ActionCommand command, @Nullable String build) throws IOException {
+    addActionCommand(Logger.getInstance(StartupActionScriptManager.class), command, build);
   }
 
-  private static List<ActionCommand> loadStartActions(Logger logger) throws IOException {
-    List<ActionCommand> actionCommands = loadObsoleteActionScriptFile(logger);
+  public static synchronized void addActionCommand(Logger logger, ActionCommand command, @Nullable String build) throws IOException {
+    addActionCommand(logger, getTempDirectory(), command, build);
+  }
+
+  static synchronized void addActionCommand(Logger logger, File tempDirectory, ActionCommand command, @Nullable String build) throws IOException {
+    List<ScheduledActionCommand> newCommands = new ArrayList<>(loadStartActions(logger, tempDirectory));
+    newCommands.add(new ScheduledActionCommand(command, build));
+    saveStartActions(tempDirectory, newCommands);
+  }
+
+  private static File getTempDirectory() {
+    return new File(ContainerPathManager.get().getPluginTempPath());
+  }
+
+  private static List<ScheduledActionCommand> loadStartActions(Logger logger, File tempDirectory) throws IOException {
+    List<ActionCommand> actionCommands = loadObsoleteActionScriptFile(tempDirectory);
     if (!actionCommands.isEmpty()) {
-      return actionCommands;
+      return actionCommands.stream().map(command -> new ScheduledActionCommand(command, null)).toList();
     }
 
-    File file = new File(getStartXmlFilePath());
+    File file = new File(tempDirectory, ourStartXmlFileName);
 
     if (file.exists()) {
       try {
@@ -247,17 +287,18 @@ public class StartupActionScriptManager {
         Document document = builder.build(file);
 
         Element rootElement = document.getRootElement();
-        List<ActionCommand> list = new ArrayList<ActionCommand>();
+        List<ScheduledActionCommand> list = new ArrayList<>();
 
         for (Element element : rootElement.getChildren()) {
           String name = element.getName();
+          String build = element.getAttributeValue("build");
           if (DeleteCommand.action.equals(name)) {
             String path = element.getAttributeValue("source");
-            list.add(new DeleteCommand(new File(path)));
+            list.add(new ScheduledActionCommand(new DeleteCommand(new File(path)), build));
           }
           else if (CreateFileCommand.action.equals(name)) {
             String path = element.getAttributeValue("target");
-            list.add(new CreateFileCommand(new File(path)));
+            list.add(new ScheduledActionCommand(new CreateFileCommand(new File(path)), build));
           }
           else if (UnzipCommand.action.equals(name)) {
             String sourceValue = element.getAttributeValue("source");
@@ -272,7 +313,7 @@ public class StartupActionScriptManager {
               filenameFilter = new ImportSettingsFilenameFilter(names);
             }
 
-            list.add(new UnzipCommand(new File(sourceValue), new File(descriptionValue), filenameFilter));
+            list.add(new ScheduledActionCommand(new UnzipCommand(new File(sourceValue), new File(descriptionValue), filenameFilter), build));
           }
         }
 
@@ -290,8 +331,8 @@ public class StartupActionScriptManager {
   }
 
   @SuppressWarnings("unchecked")
-  private static List<ActionCommand> loadObsoleteActionScriptFile(Logger logger) {
-    File file = new File(ContainerPathManager.get().getPluginTempPath(), "action.script");
+  private static List<ActionCommand> loadObsoleteActionScriptFile(File tempDirectory) {
+    File file = new File(tempDirectory, "action.script");
     if (file.exists()) {
       ObjectInputStream stream = null;
       try {
@@ -322,32 +363,33 @@ public class StartupActionScriptManager {
     }
   }
 
-  private static void saveStartActions(List<ActionCommand> commands) throws IOException {
-    File temp = new File(ContainerPathManager.get().getPluginTempPath());
+  private static void saveStartActions(File tempDirectory, List<ScheduledActionCommand> commands) throws IOException {
     boolean exists = true;
-    if (!temp.exists()) {
-      exists = temp.mkdirs();
+    if (!tempDirectory.exists()) {
+      exists = tempDirectory.mkdirs();
     }
 
     if (exists) {
-      File file = new File(getStartXmlFilePath());
+      File file = new File(tempDirectory, ourStartXmlFileName);
 
       Element rootElement = new Element("list");
-      for (ActionCommand command : commands) {
+      for (ScheduledActionCommand scheduledCommand : commands) {
+        ActionCommand command = scheduledCommand.command();
+        Element element;
         if (command instanceof DeleteCommand) {
-          Element element = new Element(DeleteCommand.action);
+          element = new Element(DeleteCommand.action);
           rootElement.addContent(element);
 
           element.setAttribute("source", ((DeleteCommand)command).getSource().getPath());
         }
         else if(command instanceof CreateFileCommand cf) {
-          Element element = new Element(CreateFileCommand.action);
+          element = new Element(CreateFileCommand.action);
           rootElement.addContent(element);
 
           element.setAttribute("target", cf.getTargetFile().getPath());
         }
         else if (command instanceof UnzipCommand) {
-          Element element = new Element(UnzipCommand.action);
+          element = new Element(UnzipCommand.action);
           rootElement.addContent(element);
 
           element.setAttribute("source", ((UnzipCommand)command).getSource().getPath());
@@ -367,6 +409,13 @@ public class StartupActionScriptManager {
           else if (filenameFilter != null) {
             throw new UnsupportedOperationException("Unsupported filter type: " + filenameFilter.getClass().getName());
           }
+        }
+        else {
+          continue;
+        }
+
+        if (scheduledCommand.build() != null) {
+          element.setAttribute("build", scheduledCommand.build());
         }
       }
 

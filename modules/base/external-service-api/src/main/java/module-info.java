@@ -20,6 +20,7 @@ module consulo.external.service.api {
     exports consulo.externalService.pluginAdvertiser;
 
     exports consulo.externalService.internal to
+        consulo.desktop.ide.impl,
         consulo.external.service.impl,
         consulo.ide.impl,
         consulo.language.editor.impl;

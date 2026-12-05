@@ -37,13 +37,13 @@ public class NioPathUtil {
     }
 
     public static Set<PosixFilePermission> convertModeToFilePermissions(int mode) {
-        int mask = 1;
+        int mask = 0b100_000_000;
         Set<PosixFilePermission> perms = EnumSet.noneOf(PosixFilePermission.class);
         for (PosixFilePermission flag : PosixFilePermission.values()) {
             if (flag != null && (mask & mode) != 0) {
                 perms.add(flag);
             }
-            mask = mask << 1;
+            mask = mask >> 1;
         }
         return perms;
     }

@@ -23,6 +23,7 @@ import com.sun.jna.win32.StdCallLibrary;
 import consulo.application.ApplicationProperties;
 import consulo.component.util.NativeFileLoader;
 import consulo.container.boot.ContainerPathManager;
+import consulo.externalService.internal.MacAppUpdate;
 import consulo.platform.Platform;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.io.FilePermissionCopier;
@@ -135,8 +136,15 @@ public class Restarter {
     String restarterExecutable = Platform.current().mapAnyExecutableName("restarter");
     File restarterFilePath = NativeFileLoader.findExecutable(restarterExecutable);
 
+    File stagedApp = MacAppUpdate.getStagedApp();
+
     doScheduleRestart(restarterFilePath, appDirectory, commands -> {
-      Collections.addAll(commands, appDirectory.getPath());
+      if (stagedApp.isDirectory() && appDirectory.equals(MacAppUpdate.findInstalledApp())) {
+        Collections.addAll(commands, "--update", appDirectory.getPath(), stagedApp.getPath(), ContainerPathManager.get().getExternalPlatformDirectory().getPath());
+      }
+      else {
+        Collections.addAll(commands, appDirectory.getPath());
+      }
       Collections.addAll(commands, beforeRestart);
     });
   }

@@ -1,5 +1,5 @@
-cmake_minimum_required(VERSION 3.5)
-project(MacRestarter C)
+cmake_minimum_required(VERSION 3.16)
+project(MacRestarter C OBJC)
 
 if (NOT APPLE)
     message(FATAL_ERROR "macOS only.")
@@ -16,8 +16,8 @@ else()
 endif()
 
 set(CMAKE_C_STANDARD 11)
-set(CMAKE_OSX_DEPLOYMENT_TARGET 10.9)
+set(CMAKE_OSX_DEPLOYMENT_TARGET 10.12)
 
-add_compile_options("-fmodules" "-flto=full" "-Wall" "-Wextra" "-Wpedantic" "-Wno-newline-eof")
+add_compile_options("-fmodules" "-fobjc-arc" "-flto=full" "-Wall" "-Wextra" "-Wpedantic" "-Wno-newline-eof")
 
-add_executable(${FILE
+add_executable(${FILE_NAME} restarter.m)

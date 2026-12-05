@@ -28,6 +28,7 @@ import consulo.externalService.impl.internal.WebServiceApi;
 import consulo.externalService.impl.internal.WebServiceApiFallback;
 import consulo.externalService.impl.internal.plugin.PluginNode;
 import consulo.externalService.impl.internal.repository.RepositoryHelper;
+import consulo.externalService.internal.MacAppUpdate;
 import consulo.externalService.localize.ExternalServiceLocalize;
 import consulo.externalService.update.UpdateSettings;
 import consulo.http.HttpRequest;
@@ -54,9 +55,11 @@ import org.jspecify.annotations.Nullable;
 import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Locale;
@@ -80,7 +83,7 @@ public class PluginDownloader {
     }
 
     public static PluginDownloader createDownloader(PluginDescriptor d, @Nullable String platformVersion, boolean viaUpdate) {
-        return new PluginDownloader(d, (descriptor, tryIndex) -> {
+        return new PluginDownloader(d, platformVersion, (descriptor, tryIndex) -> {
             boolean noRedirect = tryIndex > 2;
             return RepositoryHelper.buildUrlForDownload(
                 UpdateSettings.getInstance().getChannel(),
@@ -103,7 +106,14 @@ public class PluginDownloader {
 
     private boolean myIsPlatform;
 
+    private final @Nullable String myTargetBuild;
+
     public PluginDownloader(PluginDescriptor pluginDescriptor, PluginDownloadUrlBuilder pluginDownloadUrlBuilder) {
+        this(pluginDescriptor, null, pluginDownloadUrlBuilder);
+    }
+
+    public PluginDownloader(PluginDescriptor pluginDescriptor, @Nullable String targetBuild, PluginDownloadUrlBuilder pluginDownloadUrlBuilder) {
+        myTargetBuild = targetBuild;
         myPluginId = pluginDescriptor.getPluginId();
         myDescriptor = pluginDescriptor;
         myPluginDownloadUrlBuilder = pluginDownloadUrlBuilder;
@@ -196,12 +206,23 @@ public class PluginDownloader {
         if (myOldFile != null) {
             // add command to delete the 'action script' file
             StartupActionScriptManager.ActionCommand deleteOld = new StartupActionScriptManager.DeleteCommand(myOldFile);
-            StartupActionScriptManager.addActionCommand(deleteOld);
+            StartupActionScriptManager.addActionCommand(deleteOld, getTargetBuild());
         }
 
         if (myIsPlatform) {
             if (indicator != null) {
                 indicator.setText2(ExternalServiceLocalize.progressExtractingPlatform());
+            }
+
+            if (Platform.current().os().isMac()
+                && PlatformOrPluginUpdateChecker.getPlatformPluginId() == myPluginId
+                && MacAppUpdate.findInstalledApp() != null) {
+                stageMacApp(myFile);
+
+                FileUtil.delete(myFile);
+
+                myFile = null;
+                return;
             }
 
             String prefix = Platform.current().os().isMac() ? "Consulo.app/Contents/platform/" : "Consulo/platform/";
@@ -222,7 +243,74 @@ public class PluginDownloader {
             myFile = null;
         }
         else {
-            install(myFile, getPluginName(), deleteTempFile);
+            install(myFile, getPluginName(), deleteTempFile, getTargetBuild());
+        }
+    }
+
+    private static void stageMacApp(File archive) throws IOException {
+        Path updateDirectory = MacAppUpdate.getUpdateDirectory().toPath().normalize();
+        Path stagedApp = updateDirectory.resolve(MacAppUpdate.APP_NAME);
+        Path partApp = updateDirectory.resolve(MacAppUpdate.APP_NAME + ".part");
+
+        FileUtil.delete(updateDirectory.toFile());
+        FileUtil.delete(MacAppUpdate.getErrorFile());
+
+        extractApp(archive, MacAppUpdate.APP_NAME + "/", partApp);
+
+        Files.move(partApp, stagedApp, StandardCopyOption.ATOMIC_MOVE);
+    }
+
+    /**
+     * Unpacks the whole application bundle of a platform archive, keeping the mode of every entry and every symlink as it is,
+     * since the bundle signature covers both.
+     */
+    public static void extractApp(File archive, String prefix, Path appDirectory) throws IOException {
+        Files.createDirectories(appDirectory);
+
+        List<Pair<Path, Integer>> directoryModes = new ArrayList<>();
+
+        try (TarArchiveInputStream ais = new TarArchiveInputStream(new GzipCompressorInputStream(new FileInputStream(archive)))) {
+            TarArchiveEntry entry;
+            while ((entry = ais.getNextEntry()) != null) {
+                String name = entry.getName();
+                if (!name.startsWith(prefix) || name.length() == prefix.length()) {
+                    continue;
+                }
+
+                Path targetFile = appDirectory.resolve(name.substring(prefix.length())).normalize();
+                if (!targetFile.startsWith(appDirectory)) {
+                    throw new IOException("TAR entry escapes the application directory: " + name);
+                }
+
+                if (entry.isDirectory()) {
+                    Files.createDirectories(targetFile);
+                    directoryModes.add(Pair.create(targetFile, entry.getMode()));
+                }
+                else if (entry.isSymbolicLink()) {
+                    Path linkTarget = targetFile.getParent().resolve(entry.getLinkName()).normalize();
+                    if (!linkTarget.startsWith(appDirectory)) {
+                        throw new IOException("TAR symlink escapes the application directory: " + name);
+                    }
+
+                    Files.createDirectories(targetFile.getParent());
+                    Files.createSymbolicLink(targetFile, Path.of(entry.getLinkName()));
+                }
+                else if (entry.isFile()) {
+                    Files.createDirectories(targetFile.getParent());
+                    try (OutputStream stream = Files.newOutputStream(targetFile)) {
+                        StreamUtil.copyStreamContent(ais, stream);
+                    }
+
+                    Files.setLastModifiedTime(targetFile, FileTime.fromMillis(entry.getLastModifiedDate().getTime()));
+
+                    NioPathUtil.setPosixFilePermissions(targetFile, NioPathUtil.convertModeToFilePermissions(entry.getMode()));
+                }
+            }
+        }
+
+        for (int i = directoryModes.size() - 1; i >= 0; i--) {
+            Pair<Path, Integer> directoryMode = directoryModes.get(i);
+            NioPathUtil.setPosixFilePermissions(directoryMode.getFirst(), NioPathUtil.convertModeToFilePermissions(directoryMode.getSecond()));
         }
     }
 
@@ -327,7 +415,18 @@ public class PluginDownloader {
         return null;
     }
 
+    private String getTargetBuild() {
+        return myTargetBuild != null ? myTargetBuild : ApplicationInfo.getInstance().getBuild().asString();
+    }
+
     public static void install(File fromFile, String pluginName, boolean deleteFromFile) throws IOException {
+        install(fromFile, pluginName, deleteFromFile, ApplicationInfo.getInstance().getBuild().asString());
+    }
+
+    /**
+     * @param build the platform build the plugin is for, see {@link StartupActionScriptManager#addActionCommand(StartupActionScriptManager.ActionCommand, String)}
+     */
+    public static void install(File fromFile, String pluginName, boolean deleteFromFile, String build) throws IOException {
         // add command to unzip file to the plugins path
         String unzipPath;
         if (ZipUtil.isZipContainsFolder(fromFile)) {
@@ -339,12 +438,12 @@ public class PluginDownloader {
 
         StartupActionScriptManager.ActionCommand unzip = new StartupActionScriptManager.UnzipCommand(fromFile, new File(unzipPath));
 
-        StartupActionScriptManager.addActionCommand(unzip);
+        StartupActionScriptManager.addActionCommand(unzip, build);
 
         // add command to remove temp plugin file
         if (deleteFromFile) {
             StartupActionScriptManager.ActionCommand deleteTemp = new StartupActionScriptManager.DeleteCommand(fromFile);
-            StartupActionScriptManager.addActionCommand(deleteTemp);
+            StartupActionScriptManager.addActionCommand(deleteTemp, build);
         }
     }
 
