@@ -426,7 +426,8 @@ public class LspDocumentManager {
     }
 
     /**
-     * @return completed once what the server changed in the documents so far has been applied by the client
+     * @return completed once what the server changed in the documents so far has been applied by the client, or saved
+     * when the client does not have the document open
      */
     public CompletableFuture<?> whenPushed() {
         CompletableFuture<Void> result = new CompletableFuture<>();
@@ -442,6 +443,11 @@ public class LspDocumentManager {
     }
 
     private boolean isPushed() {
+        synchronized (myUnsavedDocuments) {
+            if (!myUnsavedDocuments.isEmpty()) {
+                return false;
+            }
+        }
         return !myPushing && !myPushScheduled && myChangedDocuments.isEmpty() && myConfirmedElsewhere.isEmpty();
     }
 
@@ -627,6 +633,7 @@ public class LspDocumentManager {
                 fileDocumentManager.saveDocument(document);
             }
         }
+        completePushWaiters();
     }
 
     private @Nullable VirtualFile findFile(String uri) {

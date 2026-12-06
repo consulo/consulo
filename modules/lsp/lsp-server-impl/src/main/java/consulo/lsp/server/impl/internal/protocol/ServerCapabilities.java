@@ -62,7 +62,8 @@ public final class ServerCapabilities {
     public boolean typeHierarchyProvider = true;
     public boolean inlineValueProvider = false;
     public boolean inlayHintProvider = true;
-    // diagnosticProvider: DiagnosticOptions, no boolean - left out, the diagnostics are pushed
+    // a client which does not pull the diagnostics gets them pushed
+    public DiagnosticOptions diagnosticProvider = new DiagnosticOptions();
     public boolean workspaceSymbolProvider = true;
     public WorkspaceServerCapabilities workspace = new WorkspaceServerCapabilities();
     public @Nullable Map<String, Object> experimental;

@@ -19,13 +19,13 @@ import consulo.application.util.concurrent.AppExecutorUtil;
 import consulo.codeEditor.Editor;
 import consulo.dataContext.DataContext;
 import consulo.document.Document;
+import consulo.language.editor.completion.CompletionService;
 import consulo.language.editor.completion.lookup.LookupElement;
 import consulo.language.editor.completion.lookup.LookupElementPresentation;
 import consulo.language.editor.completion.lookup.LookupEx;
 import consulo.language.editor.completion.lookup.LookupManager;
 import consulo.language.editor.template.LiveTemplateLookupElement;
 import consulo.language.editor.template.Template;
-import consulo.language.editor.template.TemplateSettings;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.lsp.server.LspActions;
 import consulo.lsp.server.LspPositions;
@@ -35,6 +35,7 @@ import consulo.lsp.server.impl.internal.document.LspOpenDocument;
 import consulo.lsp.server.impl.internal.protocol.CompletionItem;
 import consulo.lsp.server.impl.internal.protocol.CompletionList;
 import consulo.lsp.server.impl.internal.protocol.CompletionParams;
+import consulo.lsp.server.impl.internal.protocol.TemplateReference;
 import consulo.lsp.server.protocol.Position;
 import consulo.lsp.server.protocol.Range;
 import consulo.lsp.server.protocol.TextEdit;
@@ -159,6 +160,9 @@ public class LspCompletionHandler {
             return Boolean.FALSE;
         }
 
+        // the client inserts what the user picks, asking for the variants changes nothing
+        editor.putUserData(CompletionService.FORBID_AUTO_INSERT, Boolean.TRUE);
+
         DataContext dataContext = DataContext.builder()
             .add(Project.KEY, project)
             .add(Editor.KEY, editor)
@@ -191,14 +195,9 @@ public class LspCompletionHandler {
         );
     }
 
-    @RequiredUIAccess
-    private static @Nullable Template findTemplate(String key) {
-        for (Template template : TemplateSettings.getInstance().getTemplates(key)) {
-            if (!template.isDeactivated()) {
-                return template;
-            }
-        }
-        return null;
+    private static @Nullable Template findTemplate(LookupElement element) {
+        LiveTemplateLookupElement templateElement = element.as(LiveTemplateLookupElement.class);
+        return templateElement == null ? null : templateElement.getTemplate();
     }
 
     @RequiredUIAccess
@@ -271,11 +270,15 @@ public class LspCompletionHandler {
                 item.kind = LspIconKinds.KEYWORD;
             }
 
-            Template template = element instanceof LiveTemplateLookupElement ? findTemplate(lookupString) : null;
+            Template template = findTemplate(element);
             if (template != null) {
                 item.kind = LspIconKinds.SNIPPET;
                 item.insertTextFormat = SNIPPET_FORMAT;
                 snippet = LspSnippets.toSnippet(template);
+                TemplateReference reference = new TemplateReference();
+                reference.key = template.getKey();
+                reference.group = template.getGroupName();
+                item.consuloTemplate = reference;
                 String description = template.getDescription();
                 if (description != null && !description.isEmpty()) {
                     item.detail = description;

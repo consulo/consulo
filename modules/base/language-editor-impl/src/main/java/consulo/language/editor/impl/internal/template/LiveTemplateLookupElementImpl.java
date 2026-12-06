@@ -35,7 +35,7 @@ public class LiveTemplateLookupElementImpl extends LiveTemplateLookupElement {
     return myTemplate.getKey();
   }
 
-  
+  @Override
   public Template getTemplate() {
     return myTemplate;
   }

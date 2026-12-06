@@ -46,7 +46,6 @@ import consulo.fileEditor.*;
 import consulo.fileEditor.event.FileEditorManagerBeforeListener;
 import consulo.fileEditor.event.FileEditorManagerEvent;
 import consulo.fileEditor.event.FileEditorManagerListener;
-import consulo.fileEditor.event.FileEditorNavigationListener;
 import consulo.fileEditor.history.IdeDocumentHistory;
 import consulo.fileEditor.internal.FileEditorDockManager;
 import consulo.fileEditor.internal.FileEditorManagerEx;
@@ -1177,9 +1176,6 @@ public abstract class FileEditorManagerImpl extends FileEditorManagerEx implemen
             }
         });
 
-        if (focusEditor && !result.isEmpty()) {
-            myProject.getMessageBus().syncPublisher(FileEditorNavigationListener.class).navigated(descriptor);
-        }
         return result;
     }
 

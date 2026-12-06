@@ -36,6 +36,13 @@ public class SandLiveTemplateContributor implements LiveTemplateContributor {
 
             builder.withContext(EverywhereContextType.class);
         }
+
+        try (Builder builder = factory.newBuilder("sandPick", "pick", "$NAME$ = $VALUE$;$END$", LocalizeValue.localizeTODO("Sand Pick Expression"))) {
+            builder.withVariable("VALUE", "enum(\"one\", \"two\")", "", true);
+            builder.withVariable("NAME", "capitalize(VALUE)", "", true);
+
+            builder.withContext(EverywhereContextType.class);
+        }
     }
 
     @Override

@@ -32,7 +32,9 @@ import consulo.lsp.server.LspActions;
 import consulo.lsp.server.LspPositions;
 import consulo.lsp.server.impl.internal.LspClient;
 import consulo.lsp.server.impl.internal.document.LspOpenDocument;
+import consulo.lsp.server.impl.internal.protocol.ClientCapabilities;
 import consulo.lsp.server.impl.internal.protocol.Diagnostic;
+import consulo.lsp.server.impl.internal.protocol.DocumentDiagnosticReport;
 import consulo.lsp.server.impl.internal.protocol.PublishDiagnosticsParams;
 import consulo.project.Project;
 import consulo.util.concurrent.coroutine.Coroutine;
@@ -44,11 +46,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Follows the code analysis of the projects of the open documents. Whenever a round of it finishes, what it left on
  * a document is told to the client: problems as diagnostics, and that the colours are worth asking for again.
+ * <p>
+ * A client which pulls the diagnostics ({@code textDocument/diagnostic}) is answered once the analysis of the version
+ * it has finished, and is told to pull again when the problems change without an edit of its own. Any other client gets
+ * them pushed ({@code textDocument/publishDiagnostics}).
  *
  * @author VISTALL
  * @since 2026-11-29
@@ -56,13 +64,29 @@ import java.util.concurrent.ConcurrentHashMap;
 public class LspHighlightManager {
     private static final Logger LOG = Logger.getInstance(LspHighlightManager.class);
 
+    private record Remembered(LspHighlightResult result, boolean changed) {
+    }
+
     private final LspClient myClient;
     private final Map<String, LspHighlightResult> myResults = new ConcurrentHashMap<>();
     private final Map<String, LspOpenDocument> myDocuments = new ConcurrentHashMap<>();
     private final Set<Project> mySubscribed = ConcurrentHashMap.newKeySet();
+    // the pulls waiting for a round of the analysis of a document to finish, by its uri
+    private final Map<String, CompletableFuture<LspHighlightResult>> myNextResults = new ConcurrentHashMap<>();
+    // the id of the result a pull was answered with last, by the uri of the document
+    private final Map<String, String> myReportedIds = new ConcurrentHashMap<>();
+    private final AtomicLong myNextResultId = new AtomicLong();
+
+    private volatile boolean myPulled;
+    private volatile boolean myRefreshed;
 
     public LspHighlightManager(LspClient client) {
         myClient = client;
+    }
+
+    public void setClientCapabilities(@Nullable ClientCapabilities capabilities) {
+        myPulled = capabilities != null && capabilities.pullsDiagnostics();
+        myRefreshed = capabilities != null && capabilities.refreshesDiagnostics();
     }
 
     public @Nullable LspHighlightResult getResult(String uri) {
@@ -91,11 +115,41 @@ public class LspHighlightManager {
         String uri = openDocument.getUri();
         myDocuments.remove(uri);
         myResults.remove(uri);
+        myReportedIds.remove(uri);
 
-        PublishDiagnosticsParams params = new PublishDiagnosticsParams();
-        params.uri = uri;
-        params.version = openDocument.getVersion();
-        myClient.notify("textDocument/publishDiagnostics", params);
+        CompletableFuture<LspHighlightResult> next = myNextResults.remove(uri);
+        if (next != null) {
+            next.complete(new LspHighlightResult(openDocument.getVersion(), List.of(), List.of()));
+        }
+
+        if (!myPulled) {
+            PublishDiagnosticsParams params = new PublishDiagnosticsParams();
+            params.uri = uri;
+            params.version = openDocument.getVersion();
+            myClient.notify("textDocument/publishDiagnostics", params);
+        }
+    }
+
+    /**
+     * {@code textDocument/diagnostic}: the problems of the version of the document the client has, once its analysis
+     * finished.
+     */
+    public CompletableFuture<DocumentDiagnosticReport> pull(LspOpenDocument openDocument, @Nullable String previousResultId) {
+        String uri = openDocument.getUri();
+        int version = openDocument.getVersion();
+        // waited for before the analysis is read, so a round finishing meanwhile is not missed
+        CompletableFuture<LspHighlightResult> next = myNextResults.computeIfAbsent(uri, key -> new CompletableFuture<>());
+        return LspActions.run(
+                openDocument.getProject(),
+                Coroutine.first(ReadLock.<Object, Optional<LspHighlightResult>>apply(ignored -> read(openDocument, version)))
+            )
+            .thenCompose(found -> found.isPresent() && openDocument.getVersion() == version
+                ? CompletableFuture.completedFuture(remember(uri, found.get()).result())
+                : next)
+            .thenCompose(result -> result.getVersion() < version
+                // a round of the version before was just being told
+                ? pull(openDocument, previousResultId)
+                : CompletableFuture.completedFuture(report(uri, result, previousResultId)));
     }
 
     private void collect(Project project) {
@@ -108,38 +162,76 @@ public class LspHighlightManager {
                 continue;
             }
 
+            String uri = openDocument.getUri();
             int version = openDocument.getVersion();
-            LspHighlightResult previous = myResults.get(openDocument.getUri());
             LspActions.run(project, Coroutine.first(ReadLock.<Object, Optional<LspHighlightResult>>apply(ignored -> read(openDocument, version))))
-                .whenComplete((infos, error) -> {
+                .whenComplete((found, error) -> {
                     if (error != null) {
-                        LOG.error("Reading the analysis of " + openDocument.getUri() + " failed", error);
+                        LOG.error("Reading the analysis of " + uri + " failed", error);
                         return;
                     }
 
-                    if (infos.isEmpty() || openDocument.getVersion() != version) {
+                    if (found.isEmpty() || openDocument.getVersion() != version) {
                         return;
                     }
 
                     myClient.request("workspace/inlayHint/refresh", null);
                     myClient.request("workspace/codeLens/refresh", null);
 
-                    LspHighlightResult found = infos.get();
-                    if (previous != null && previous.getVersion() == version && previous.getInfos().equals(found.getInfos())) {
+                    Remembered remembered = remember(uri, found.get());
+                    CompletableFuture<LspHighlightResult> next = myNextResults.remove(uri);
+                    if (next != null) {
+                        next.complete(remembered.result());
+                    }
+
+                    if (!remembered.changed()) {
                         return;
                     }
 
-                    myResults.put(openDocument.getUri(), found);
-
-                    PublishDiagnosticsParams params = new PublishDiagnosticsParams();
-                    params.uri = openDocument.getUri();
-                    params.version = version;
-                    params.diagnostics = found.getDiagnostics();
-                    myClient.notify("textDocument/publishDiagnostics", params);
-
-                    myClient.request("workspace/semanticTokens/refresh", null);
+                    if (!myPulled) {
+                        PublishDiagnosticsParams params = new PublishDiagnosticsParams();
+                        params.uri = uri;
+                        params.version = version;
+                        params.diagnostics = remembered.result().getDiagnostics();
+                        myClient.notify("textDocument/publishDiagnostics", params);
+                    }
+                    else if (myRefreshed && !remembered.result().getResultId().equals(myReportedIds.get(uri))) {
+                        // the problems changed and no pull was waiting for them - after a change of another file, or
+                        // once the indexes are built
+                        myClient.request("workspace/diagnostic/refresh", null);
+                    }
                 });
         }
+    }
+
+    /**
+     * Keeps what was found of the document, under a new result id unless the same was found for the same version.
+     */
+    private synchronized Remembered remember(String uri, LspHighlightResult found) {
+        LspHighlightResult previous = myResults.get(uri);
+        if (previous != null && previous.isSameAs(found)) {
+            return new Remembered(previous, false);
+        }
+
+        LspHighlightResult result = found.withResultId(String.valueOf(myNextResultId.incrementAndGet()));
+        if (myDocuments.containsKey(uri)) {
+            myResults.put(uri, result);
+            myClient.request("workspace/semanticTokens/refresh", null);
+        }
+        return new Remembered(result, true);
+    }
+
+    private DocumentDiagnosticReport report(String uri, LspHighlightResult result, @Nullable String previousResultId) {
+        String resultId = result.getResultId();
+        if (resultId.isEmpty()) {
+            return DocumentDiagnosticReport.full(null, result.getDiagnostics());
+        }
+
+        myReportedIds.put(uri, resultId);
+        if (resultId.equals(previousResultId)) {
+            return DocumentDiagnosticReport.unchanged(resultId);
+        }
+        return DocumentDiagnosticReport.full(resultId, result.getDiagnostics());
     }
 
     @RequiredReadAction

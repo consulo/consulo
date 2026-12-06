@@ -13,20 +13,17 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.fileEditor.event;
+package consulo.language.editor.impl.internal.lsp;
 
-import consulo.annotation.component.ComponentScope;
-import consulo.annotation.component.TopicAPI;
-import consulo.navigation.OpenFileDescriptor;
+import consulo.lsp.server.protocol.Range;
 
 /**
- * An editor was opened at a place for the user to look at - a navigation which requested the focus, as going to a
- * declaration or picking a target of a gutter icon does. A frontend which shows its editors elsewhere follows it there.
+ * A variable of an expanded template the user is taken to. The stops come in the order the user goes over them.
  *
  * @author VISTALL
- * @since 2026-12-05
+ * @since 2026-12-06
  */
-@TopicAPI(ComponentScope.PROJECT)
-public interface FileEditorNavigationListener {
-    void navigated(OpenFileDescriptor descriptor);
+public final class TemplateStop {
+    public String name = "";
+    public Range range = new Range();
 }

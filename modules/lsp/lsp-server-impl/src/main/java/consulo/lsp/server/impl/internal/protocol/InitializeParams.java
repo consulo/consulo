@@ -26,4 +26,5 @@ import java.util.List;
 public final class InitializeParams {
     public @Nullable String rootUri;
     public @Nullable List<WorkspaceFolder> workspaceFolders;
+    public @Nullable ClientCapabilities capabilities;
 }

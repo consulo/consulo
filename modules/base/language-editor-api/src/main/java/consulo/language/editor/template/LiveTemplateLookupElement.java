@@ -60,4 +60,11 @@ abstract public class LiveTemplateLookupElement extends LookupElement {
   }
 
   public abstract char getTemplateShortcut();
+
+  /**
+   * @return the template which is started, or null when the element expands to something else than a template of the settings
+   */
+  public @Nullable Template getTemplate() {
+    return null;
+  }
 }

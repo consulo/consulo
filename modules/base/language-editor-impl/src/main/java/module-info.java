@@ -82,7 +82,9 @@ module consulo.language.editor.impl {
     exports consulo.language.editor.impl.internal.inspection.setting to consulo.ide.impl, consulo.it;
     exports consulo.language.editor.impl.internal.psi to consulo.ide.impl;
     exports consulo.language.editor.impl.internal.psi.path to consulo.ide.impl;
-    exports consulo.language.editor.impl.internal.template to consulo.ide.impl;
+    exports consulo.language.editor.impl.internal.template to
+        consulo.ide.impl,
+        consulo.lsp.ide.impl;
     exports consulo.language.editor.impl.internal.highlight to
         consulo.ide.impl,
         consulo.it,

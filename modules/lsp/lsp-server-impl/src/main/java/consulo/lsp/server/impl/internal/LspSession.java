@@ -71,6 +71,8 @@ import consulo.lsp.server.impl.internal.protocol.DidChangeWatchedFilesParams;
 import consulo.lsp.server.impl.internal.protocol.DidCloseTextDocumentParams;
 import consulo.lsp.server.impl.internal.protocol.DidSaveTextDocumentParams;
 import consulo.lsp.server.impl.internal.protocol.DidOpenTextDocumentParams;
+import consulo.lsp.server.impl.internal.protocol.DocumentDiagnosticParams;
+import consulo.lsp.server.impl.internal.protocol.DocumentDiagnosticReport;
 import consulo.lsp.server.impl.internal.protocol.DocumentFormattingParams;
 import consulo.lsp.server.impl.internal.protocol.DocumentHighlightParams;
 import consulo.lsp.server.impl.internal.protocol.DocumentationLinkParams;
@@ -364,6 +366,16 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
             params -> selectionRangeHandler.handle(parse(params, SelectionRangeParams.class))
         );
         myHandlers.put(
+            "textDocument/diagnostic",
+            params -> {
+                DocumentDiagnosticParams diagnosticParams = parse(params, DocumentDiagnosticParams.class);
+                LspOpenDocument openDocument = myDocumentManager.getDocument(diagnosticParams.textDocument.uri);
+                return openDocument == null
+                    ? CompletableFuture.completedFuture(DocumentDiagnosticReport.full(null, List.of()))
+                    : myHighlightManager.pull(openDocument, diagnosticParams.previousResultId);
+            }
+        );
+        myHandlers.put(
             "textDocument/foldingRange",
             params -> foldingRangeHandler.handle(parse(params, FoldingRangeParams.class))
         );
@@ -552,6 +564,8 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
         if (progressSource != null && myProgressRemover == null) {
             myProgressRemover = progressSource.addListener(new LspProgressReporter(this));
         }
+
+        myHighlightManager.setClientCapabilities(params.capabilities);
 
         InitializeResult result = new InitializeResult();
         result.capabilities.semanticTokensProvider.legend.tokenTypes = LspSemanticTokenTypes.getTypes();

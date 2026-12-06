@@ -410,7 +410,8 @@ public class CodeCompletionHandlerBase {
         List<LookupElement> items,
         CompletionParameters parameters
     ) {
-        if (!invokedExplicitly) {
+        if (!invokedExplicitly
+            || indicator.getLookup().getTopLevelEditor().getUserData(CompletionService.FORBID_AUTO_INSERT) == Boolean.TRUE) {
             return AutoCompletionDecision.SHOW_LOOKUP;
         }
         LookupElement item = items.get(0);

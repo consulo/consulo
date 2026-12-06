@@ -198,9 +198,17 @@ public class TemplateManagerImpl extends TemplateManager implements Disposable {
             r.run();
         }
 
-        if (shouldSkipInTests() && !templateState.isFinished()) {
+        if (isFinishedOnStart() && !templateState.isFinished()) {
             templateState.gotoEnd(false);
         }
+    }
+
+    /**
+     * @return whether a started template is finished at once with the values its variables have, instead of waiting for
+     * the user to go over them
+     */
+    protected boolean isFinishedOnStart() {
+        return shouldSkipInTests();
     }
 
     public boolean shouldSkipInTests() {
@@ -490,7 +498,7 @@ public class TemplateManagerImpl extends TemplateManager implements Disposable {
             .project(myProject)
             .name(CodeInsightLocalize.insertCodeTemplateCommand())
             .run(() -> {
-                editor.getDocument().deleteString(templateStart, caretOffset);
+                myProject.getApplication().runWriteAction(() -> editor.getDocument().deleteString(templateStart, caretOffset));
                 editor.getCaretModel().moveToOffset(templateStart);
                 editor.getScrollingModel().scrollToCaret(ScrollType.RELATIVE);
                 editor.getSelectionModel().removeSelection();

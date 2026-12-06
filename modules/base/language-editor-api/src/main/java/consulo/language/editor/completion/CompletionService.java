@@ -36,6 +36,11 @@ public abstract class CompletionService {
      */
     public static final Key<Boolean> FORBID_WORD_COMPLETION = Key.create("ForbidWordCompletion");
 
+    /**
+     * Set to the editor whose completion only offers variants: the only one is shown as well, never inserted by itself.
+     */
+    public static final Key<Boolean> FORBID_AUTO_INSERT = Key.create("ForbidCompletionAutoInsert");
+
     public static CompletionService getCompletionService() {
         return Application.get().getInstance(CompletionService.class);
     }

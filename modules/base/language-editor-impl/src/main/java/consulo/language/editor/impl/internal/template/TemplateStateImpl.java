@@ -1206,6 +1206,41 @@ public class TemplateStateImpl implements TemplateState {
         return -1;
     }
 
+    /**
+     * @return whether the user is taken to the variable when going over the template from its start
+     */
+    public boolean isTabStop(int variableNumber) {
+        return !myTemplate.skipOnStart(variableNumber) && checkIfTabStop(variableNumber);
+    }
+
+    /**
+     * @return what is offered for the variable when the user is taken to it, in the order it is offered
+     */
+    @RequiredUIAccess
+    public List<String> getVariants(int variableNumber) {
+        int segmentNumber = myTemplate.getVariableSegmentNumber(myTemplate.getVariableNameAt(variableNumber));
+        if (segmentNumber < 0) {
+            return List.of();
+        }
+
+        PsiDocumentManager.getInstance(myProject).commitDocument(myDocument);
+        List<String> variants = new ArrayList<>();
+        DumbService.getInstance(myProject).withAlternativeResolveEnabled(() -> {
+            try {
+                LookupElement[] elements = myTemplate.getExpressionAt(variableNumber)
+                    .calculateLookupItems(createExpressionContext(mySegments.getSegmentStart(segmentNumber)));
+                if (elements != null) {
+                    for (LookupElement element : elements) {
+                        variants.add(element.getLookupString());
+                    }
+                }
+            }
+            catch (IndexNotReadyException ignored) {
+            }
+        });
+        return variants;
+    }
+
     private boolean checkIfTabStop(int currentVariableNumber) {
         Expression expression = myTemplate.getExpressionAt(currentVariableNumber);
         if (expression == null) {
