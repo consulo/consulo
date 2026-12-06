@@ -15,6 +15,7 @@
  */
 package consulo.it;
 
+import com.sun.management.HotSpotDiagnosticMXBean;
 import consulo.application.Application;
 import consulo.project.DumbService;
 import consulo.project.Project;
@@ -24,6 +25,7 @@ import consulo.project.impl.internal.DumbServiceImpl;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -33,6 +35,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
+import java.util.regex.Pattern;
 
 /**
  * The projects of one test, injected by {@link HeadlessProjectExtension}. A test opens as many projects as it needs over
@@ -43,6 +46,8 @@ import java.util.function.BooleanSupplier;
  */
 public final class HeadlessProjects {
     public static final long TIMEOUT_SECONDS = 60;
+
+    private static final Pattern VIRTUAL_THREAD = Pattern.compile("(?m)^#\\d+ \"[^\"]*\" virtual\\b");
 
     private final String myName;
     private final Application myApplication;
@@ -211,5 +216,37 @@ public final class HeadlessProjects {
         }
         dump.append("=== end of thread dump\n");
         System.err.print(dump);
+        dumpVirtualThreads();
+    }
+
+    /**
+     * {@link Thread#getAllStackTraces()} has no virtual threads, and the coroutines, a scan among them, run on those.
+     */
+    @SuppressWarnings("UseOfSystemOutOrSystemErr")
+    private static void dumpVirtualThreads() {
+        try {
+            Path directory = Files.createTempDirectory("consulo-it-threads");
+            Path file = directory.resolve("threads.txt");
+            try {
+                ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean.class)
+                    .dumpThreads(file.toString(), HotSpotDiagnosticMXBean.ThreadDumpFormat.TEXT_PLAIN);
+
+                StringBuilder dump = new StringBuilder("=== virtual threads\n");
+                for (String thread : Files.readString(file).split("\\R\\R")) {
+                    if (VIRTUAL_THREAD.matcher(thread).find()) {
+                        dump.append(thread.strip()).append('\n');
+                    }
+                }
+                dump.append("=== end of virtual threads\n");
+                System.err.print(dump);
+            }
+            finally {
+                Files.deleteIfExists(file);
+                Files.deleteIfExists(directory);
+            }
+        }
+        catch (Exception e) {
+            System.err.println("=== virtual threads are not available: " + e);
+        }
     }
 }

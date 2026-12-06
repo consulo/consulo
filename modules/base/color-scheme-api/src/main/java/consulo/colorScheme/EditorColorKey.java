@@ -15,7 +15,6 @@
  */
 package consulo.colorScheme;
 
-import consulo.logging.Logger;
 import consulo.ui.color.ColorValue;
 import consulo.ui.color.RGBColor;
 import consulo.ui.style.StandardColors;
@@ -23,8 +22,8 @@ import consulo.util.dataholder.Key;
 
 import org.jspecify.annotations.Nullable;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.function.Function;
 
 /**
@@ -34,8 +33,7 @@ import java.util.function.Function;
 public final class EditorColorKey implements ColorValue, Comparable<EditorColorKey> {
     public static final Key<Function<EditorColorKey, ColorValue>> FUNCTION_KEY = Key.create("COLOR_KEY_FUNCTION");
 
-    private static final Logger LOG = Logger.getInstance(EditorColorKey.class);
-    private static final Map<String, EditorColorKey> ourRegistry = new HashMap<>();
+    private static final ConcurrentMap<String, EditorColorKey> ourRegistry = new ConcurrentHashMap<>();
 
     private final String myExternalName;
 
@@ -44,17 +42,10 @@ public final class EditorColorKey implements ColorValue, Comparable<EditorColorK
 
     private EditorColorKey(String externalName) {
         myExternalName = externalName;
-        if (ourRegistry.containsKey(myExternalName)) {
-            LOG.error("Key " + myExternalName + " already registered.");
-        }
-        else {
-            ourRegistry.put(myExternalName, this);
-        }
     }
 
     public static EditorColorKey find(String externalName) {
-        EditorColorKey key = ourRegistry.get(externalName);
-        return key != null ? key : new EditorColorKey(externalName);
+        return ourRegistry.computeIfAbsent(externalName, EditorColorKey::new);
     }
 
     @Override
@@ -84,21 +75,13 @@ public final class EditorColorKey implements ColorValue, Comparable<EditorColorK
     }
 
     public static EditorColorKey createColorKeyWithFallback(String externalName, EditorColorKey fallbackColor) {
-        EditorColorKey key = ourRegistry.get(externalName);
-        if (key == null) {
-            key = find(externalName);
-        }
-
+        EditorColorKey key = find(externalName);
         key.myFallbackColorKey = key;
         return fallbackColor;
     }
 
     public static EditorColorKey createColorKey(String externalName, ColorValue defaultColor) {
-        EditorColorKey key = ourRegistry.get(externalName);
-        if (key == null) {
-            key = find(externalName);
-        }
-
+        EditorColorKey key = find(externalName);
         if (key.getDefaultColorValue() == null) {
             key.myDefaultColorValue = defaultColor;
         }

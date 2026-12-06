@@ -4,6 +4,8 @@
  */
 module consulo.it {
     requires java.desktop;
+    requires java.management;
+    requires jdk.management;
     requires consulo.annotation;
     requires jakarta.inject;
     requires consulo.container.api;
