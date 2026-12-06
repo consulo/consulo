@@ -14,9 +14,8 @@
  * limitations under the License.
  */
 
-package consulo.ide.impl.idea.ide.util.treeView.smartTree;
+package consulo.project.ui.view.tree.smartTree;
 
-import consulo.ide.impl.idea.ide.structureView.impl.StructureViewElementWrapper;
 import consulo.project.ui.view.tree.AbstractTreeNode;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.fileEditor.structureView.tree.*;
@@ -31,8 +30,7 @@ public abstract class CachingChildrenTreeNode <Value> extends AbstractTreeNode<V
   protected final TreeModel myTreeModel;
 
   public CachingChildrenTreeNode(Project project, Value value, TreeModel treeModel) {
-    super(project,
-          value instanceof StructureViewElementWrapper ? (Value) ((StructureViewElementWrapper) value).getWrappedElement() : value);
+    super(project, value);
     myTreeModel = treeModel;
   }
 

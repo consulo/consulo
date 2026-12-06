@@ -16,6 +16,7 @@ import consulo.language.psi.scope.GlobalSearchScope;
 import consulo.module.Module;
 import consulo.project.DumbService;
 import consulo.project.Project;
+import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.CopyPasteSupport;
 import consulo.ui.ex.CopyProvider;
@@ -31,23 +32,35 @@ import org.jspecify.annotations.Nullable;
 import javax.swing.*;
 import java.io.File;
 import java.util.List;
+import java.util.function.Supplier;
 
 public class CopyPasteDelegator implements CopyPasteSupport {
     public static final Key<Boolean> SHOW_CHOOSER_KEY = RefactoringInternalHelper.COPY_PASTE_DELEGATE_SHOW_CHOOSER_KEY;
 
     private final Project myProject;
-    private final JComponent myKeyReceiver;
+    private final Supplier<DataContext> myDataContext;
+    private final Runnable myViewUpdater;
     private final MyEditable myEditable;
 
     public CopyPasteDelegator(Project project, JComponent keyReceiver) {
+        this(project, () -> DataManager.getInstance().getDataContext(keyReceiver), keyReceiver::repaint);
+    }
+
+    public CopyPasteDelegator(Project project, Component keyReceiver) {
+        this(project, () -> DataManager.getInstance().getDataContext(keyReceiver), () -> {
+        });
+    }
+
+    private CopyPasteDelegator(Project project, Supplier<DataContext> dataContext, Runnable viewUpdater) {
         myProject = project;
-        myKeyReceiver = keyReceiver;
+        myDataContext = dataContext;
+        myViewUpdater = viewUpdater;
         myEditable = new MyEditable();
     }
 
     @RequiredUIAccess
     protected PsiElement[] getSelectedElements() {
-        DataContext dataContext = DataManager.getInstance().getDataContext(myKeyReceiver);
+        DataContext dataContext = myDataContext.get();
         return ObjectUtil.notNull(dataContext.getData(PsiElement.KEY_OF_ARRAY), PsiElement.EMPTY_ARRAY);
     }
 
@@ -63,7 +76,7 @@ public class CopyPasteDelegator implements CopyPasteSupport {
     }
 
     private void updateView() {
-        myKeyReceiver.repaint();
+        myViewUpdater.run();
     }
 
     @Override

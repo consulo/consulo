@@ -25,13 +25,12 @@ import consulo.fileEditor.structureView.StructureViewTreeElement;
 import consulo.fileEditor.structureView.tree.TreeElement;
 import consulo.localize.LocalizeValue;
 import consulo.navigation.ItemPresentation;
+import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.image.Image;
 import consulo.util.collection.ArrayUtil;
 
 import org.jspecify.annotations.Nullable;
-
-import javax.swing.*;
 
 /**
  * @author cdr
@@ -101,9 +100,9 @@ public class StructureViewComposite implements StructureView {
     }
 
     @Override
-    public JComponent getComponent() {
+    public @Nullable Component getUIComponent() {
         StructureView view = getSelectedStructureView();
-        return view == null ? null : view.getComponent();
+        return view == null ? null : view.getUIComponent();
     }
 
     @Override

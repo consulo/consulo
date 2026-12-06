@@ -14,28 +14,10 @@
  * limitations under the License.
  */
 
-package consulo.ide.impl.idea.ide.structureView.impl;
+package consulo.language.editor.impl.internal.structureView;
 
-/**
- * @author Yura Cangea
- */
-public final class StructureViewState {
-  private Object[] myExpandedElements;
-  private Object[] mySelectedElements;
+public interface TreeActionsOwner {
+  void setActionActive(String name, boolean state);
 
-  public Object[] getExpandedElements() {
-    return myExpandedElements;
-  }
-
-  public void setExpandedElements(Object[] expandedElements) {
-    myExpandedElements = expandedElements;
-  }
-
-  public Object[] getSelectedElements() {
-    return mySelectedElements;
-  }
-
-  public void setSelectedElements(Object[] selectedElements) {
-    mySelectedElements = selectedElements;
-  }
+  boolean isActionActive(String name);
 }

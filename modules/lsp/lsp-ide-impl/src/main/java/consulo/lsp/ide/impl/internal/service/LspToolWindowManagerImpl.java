@@ -25,6 +25,7 @@ import consulo.project.Project;
 import consulo.project.ui.impl.internal.wm.ToolWindowManagerBase;
 import consulo.project.ui.wm.WindowManager;
 import consulo.ui.UIAccess;
+import consulo.ui.annotation.RequiredUIAccess;
 import jakarta.inject.Inject;
 import jakarta.inject.Provider;
 import jakarta.inject.Singleton;
@@ -32,7 +33,7 @@ import jakarta.inject.Singleton;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Tool windows have nowhere to be shown, so none is created.
+ * Tool windows have nowhere to be shown, so none is filled.
  *
  * @author VISTALL
  */
@@ -48,5 +49,15 @@ public class LspToolWindowManagerImpl extends HeadlessToolWindowManagerImpl {
     @Override
     public CompletableFuture<?> registerToolWindowsFromBeans(UIAccess uiAccess) {
         return CompletableFuture.completedFuture(null);
+    }
+
+    /**
+     * Tool windows are still registered later, as when the roots of the project change, and a build puts its results into
+     * the one it has. Nobody sees them, so none gets the content of its factory - which may need another frontend, or start
+     * processes.
+     */
+    @Override
+    @RequiredUIAccess
+    protected void initContent(boolean visible, Object label, Runnable runnable) {
     }
 }

@@ -34,6 +34,8 @@ module consulo.language.editor.impl {
     requires consulo.language.code.style.impl;
     requires consulo.language.editor.refactoring.api;
     requires consulo.project.ui.impl;
+    requires consulo.project.ui.view.api;
+    requires consulo.ui.ex.impl;
 
     exports consulo.language.editor.impl.action;
     exports consulo.language.editor.impl.codeVision;
@@ -147,6 +149,7 @@ module consulo.language.editor.impl {
     opens consulo.language.editor.impl.internal.hierarchy to consulo.util.xml.serializer;
     opens consulo.language.editor.impl.internal.inlay.setting to consulo.util.xml.serializer;
     opens consulo.language.editor.impl.internal.readerMode to consulo.util.xml.serializer;
+    opens consulo.language.editor.impl.internal.structureView to consulo.util.xml.serializer;
     opens consulo.language.editor.impl.internal.template to
         consulo.application.impl,
         consulo.util.xml.serializer;

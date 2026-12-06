@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.ide.impl.idea.ide.structureView.impl;
+package consulo.language.editor.impl.internal.structureView;
 
 import consulo.annotation.component.ExtensionImpl;
 import consulo.fileEditor.structureView.StructureViewFactory;
@@ -26,7 +26,6 @@ import consulo.project.ProjectType;
 import consulo.project.ui.wm.ToolWindowId;
 import consulo.ui.ex.toolWindow.ToolWindow;
 import consulo.project.ui.wm.ToolWindowFactory;
-import consulo.ui.ex.internal.ToolWindowEx;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.toolWindow.ToolWindowAnchor;
 import consulo.ui.image.Image;
@@ -51,7 +50,7 @@ public class StructureViewToolWindowFactory implements ToolWindowFactory, DumbAw
     @Override
     public void createToolWindowContent(Project project, ToolWindow toolWindow) {
         StructureViewFactoryImpl factory = (StructureViewFactoryImpl) StructureViewFactory.getInstance(project);
-        factory.initToolWindow((ToolWindowEx) toolWindow);
+        factory.initToolWindow(toolWindow);
     }
 
     

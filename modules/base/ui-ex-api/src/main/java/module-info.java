@@ -83,6 +83,7 @@ module consulo.ui.ex.api {
         consulo.headless.ide.impl,
         consulo.it,
         consulo.language.editor.api,
+        consulo.language.editor.impl,
         consulo.language.editor.refactoring.impl,
         consulo.language.inject.advanced.impl,
         consulo.module.content.api,

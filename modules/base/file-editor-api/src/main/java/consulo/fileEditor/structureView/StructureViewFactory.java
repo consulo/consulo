@@ -17,36 +17,55 @@ package consulo.fileEditor.structureView;
 
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
+import consulo.dataContext.UiDataProvider;
 import consulo.fileEditor.FileEditor;
 import consulo.project.Project;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.ex.action.AnAction;
+import org.jspecify.annotations.Nullable;
 
 /**
- * Factory interface for creating instances of the standard structure view component.
+ * Creates the standard structure view. The view itself is not a part of the api: what a file type adds to it is told to the
+ * {@link Builder}.
  */
 @ServiceAPI(ComponentScope.PROJECT)
 public abstract class StructureViewFactory {
-  public static StructureViewFactory getInstance(Project project) {
-    return project.getInstance(StructureViewFactory.class);
-  }
+    public static StructureViewFactory getInstance(Project project) {
+        return project.getInstance(StructureViewFactory.class);
+    }
 
-  /**
-   * Creates a structure view component instance for the specified editor.
-   *
-   * @param fileEditor the editor to which the structure view is linked.
-   * @param treeModel  the model defining the data shown in the structure view.
-   * @param project    the project containing the file for which the structure view is requested.
-   * @return the structure view instance.
-   */
-  public abstract StructureView createStructureView(FileEditor fileEditor, StructureViewModel treeModel, Project project);
+    /**
+     * @param fileEditor the editor the view is linked to
+     * @param treeModel  the data the view shows, disposed with the view
+     */
+    public abstract Builder newBuilder(@Nullable FileEditor fileEditor, StructureViewModel treeModel);
 
-  /**
-   * Creates a structure view component instance for the specified editor.
-   *
-   * @param fileEditor   the editor to which the structure view is linked.
-   * @param treeModel    the model defining the data shown in the structure view.
-   * @param project      the project containing the file for which the structure view is requested.
-   * @param showRootNode pass <code>false</code> if root node of the structure built should not actually be shown in result tree.
-   * @return the structure view instance.
-   */
-  public abstract StructureView createStructureView(FileEditor fileEditor, StructureViewModel treeModel, Project project, boolean showRootNode);
+    public interface Builder {
+        /**
+         * Whether the root of the model is a row of the tree, {@code true} by default.
+         */
+        Builder showRootNode(boolean value);
+
+        /**
+         * Whether the toolbar has the toggles which scroll the editor to the selected element, and the view to the element at the
+         * caret. {@code true} by default; a view without them never scrolls on its own, whatever is set for the others.
+         */
+        Builder showScrollToFromSourceActions(boolean value);
+
+        /**
+         * Adds an action to the toolbar, after the groupers of the model. The action finds the view it is called for by
+         * {@link StructureView#KEY}.
+         */
+        Builder addGroupByAction(AnAction action);
+
+        /**
+         * Adds to the data the actions called on the view get, as the file it shows.
+         */
+        Builder addDataProvider(UiDataProvider dataProvider);
+
+        Builder helpId(String helpId);
+
+        @RequiredUIAccess
+        StructureView build();
+    }
 }

@@ -24,6 +24,7 @@ import consulo.colorScheme.EditorColorsScheme;
 import consulo.colorScheme.TextAttributesKey;
 import consulo.configurable.Configurable;
 import consulo.configurable.UnnamedConfigurable;
+import consulo.disposer.Disposable;
 import consulo.document.Document;
 import consulo.document.util.TextRange;
 import consulo.language.Language;
@@ -33,7 +34,9 @@ import consulo.language.editor.gutter.LineMarkerInfo;
 import consulo.language.editor.rawHighlight.HighlightInfo;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
+import consulo.module.Module;
 import consulo.project.Project;
+import consulo.ui.Component;
 import consulo.ui.RelativePoint2D;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.ColoredTextContainer;
@@ -42,11 +45,11 @@ import consulo.ui.image.Image;
 import consulo.util.lang.Pair;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
 import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
+import javax.swing.*;
 
 /**
  * @author VISTALL
@@ -147,5 +150,13 @@ public interface LanguageEditorInternalHelper {
         @RequiredUIAccess Runnable advancedInitialization
     ) {
         return CompletableFuture.completedFuture(null);
+    }
+
+    /**
+     * @return what shows the structure of the module, or null when this frontend has nothing for that
+     */
+    @RequiredUIAccess
+    default @Nullable Component createModuleStructureComponent(Module module, Disposable parentDisposable) {
+        return null;
     }
 }

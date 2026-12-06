@@ -16,12 +16,15 @@
 
 package consulo.language.editor.structureView;
 
+import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.structureView.StructureViewFactory;
+import consulo.fileEditor.structureView.StructureViewModel;
 import consulo.fileEditor.structureView.StructureViewWrapper;
 import consulo.language.psi.PsiElement;
 import consulo.project.Project;
-
+import consulo.ui.annotation.RequiredUIAccess;
 import org.jspecify.annotations.Nullable;
+
 import java.util.Collection;
 
 /**
@@ -37,9 +40,32 @@ public abstract class StructureViewFactoryEx extends StructureViewFactory {
 
   public abstract boolean isActionActive(String name);
 
+  /**
+   * @return changes whenever an action is turned on or off, so that what was built with the actions before is built again
+   */
+  public long getActiveActionsModificationCount() {
+    return 0;
+  }
+
   public static StructureViewFactoryEx getInstanceEx(Project project) {
     return (StructureViewFactoryEx)getInstance(project);
   }
 
   public abstract void runWhenInitialized(Runnable runnable);
+
+  /**
+   * Shows the structure of the file of the editor in a popup. Nothing is shown when the file has none.
+   */
+  @RequiredUIAccess
+  public void showPopup(FileEditor fileEditor, String title) {
+  }
+
+  /**
+   * Shows the structure in a popup.
+   *
+   * @param treeModel disposed with the popup
+   */
+  @RequiredUIAccess
+  public void showPopup(FileEditor fileEditor, StructureViewModel treeModel, String title) {
+  }
 }

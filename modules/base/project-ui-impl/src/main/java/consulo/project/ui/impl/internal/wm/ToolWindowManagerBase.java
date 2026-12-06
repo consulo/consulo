@@ -1125,6 +1125,14 @@ public abstract class ToolWindowManagerBase extends ToolWindowManagerEx implemen
 
             toolWindow.ensureContentInitialized();
         };
+        initContent(visible, label, runnable);
+    }
+
+    /**
+     * Creates the content of a registered tool window: at once when it is visible, otherwise once it is first shown.
+     */
+    @RequiredUIAccess
+    protected void initContent(boolean visible, Object label, Runnable runnable) {
         if (visible) {
             runnable.run();
         }

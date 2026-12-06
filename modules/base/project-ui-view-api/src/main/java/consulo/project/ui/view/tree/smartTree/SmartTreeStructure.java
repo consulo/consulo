@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package consulo.ide.impl.idea.ide.util.treeView.smartTree;
+package consulo.project.ui.view.tree.smartTree;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.project.ui.view.tree.AbstractTreeNode;

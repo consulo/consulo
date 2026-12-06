@@ -15,6 +15,7 @@ import consulo.fileEditor.FileEditorManager;
 import consulo.fileEditor.impl.internal.OpenFileDescriptorImpl;
 import consulo.fileEditor.structureView.StructureView;
 import consulo.fileEditor.structureView.StructureViewBuilder;
+import consulo.fileEditor.structureView.StructureViewFactory;
 import consulo.fileEditor.structureView.StructureViewTreeElement;
 import consulo.fileEditor.structureView.tree.TreeElement;
 import consulo.ide.impl.idea.ide.actions.searcheverywhere.ClassSearchEverywhereContributor;
@@ -90,7 +91,8 @@ public class GotoClassAction extends SearchEverywhereBaseAction implements DumbA
             return null;
         }
 
-        StructureView view = builder.createStructureView(editors[0], psiElement.getProject());
+        Project project = psiElement.getProject();
+        StructureView view = builder.createStructureView(StructureViewFactory.getInstance(project), editors[0], project);
         try {
             StructureViewTreeElement element = findElement(view.getTreeModel().getRoot(), psiElement, 4);
             if (element == null) {

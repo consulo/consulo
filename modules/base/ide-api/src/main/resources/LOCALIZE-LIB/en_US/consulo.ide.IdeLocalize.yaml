@@ -550,8 +550,6 @@ checkbox.insert.at.override:
     text: Insert @&Override
 checkbox.left.toolwindow.layout:
     text: Side-by-side layout on the left
-checkbox.narrow.down.on.typing:
-    text: '&Narrow down on typing'
 checkbox.narrow.down.the.list.on.typing:
     text: '&Narrow down the list on typing'
 checkbox.other.included:
@@ -1474,8 +1472,6 @@ message.no.targets.available:
     text: No targets available in this context
 message.non.commercial.use.only:
     text: Non-commercial use only
-message.nothing.to.show.in.structure.view:
-    text: Nothing to show in the Structure View
 message.occurrence.N.of.M:
     text: Occurrence {0} of {1}
 message.open.file.is.project:

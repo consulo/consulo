@@ -26,6 +26,7 @@ import consulo.document.util.TextRange;
 import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorManager;
 import consulo.fileEditor.TextEditor;
+import consulo.fileEditor.internal.FileEditorManagerEx;
 import consulo.navigation.Navigatable;
 import consulo.navigation.OpenFileDescriptor;
 import consulo.project.Project;
@@ -45,12 +46,6 @@ import java.util.List;
 import java.util.Objects;
 
 public class OpenFileDescriptorImpl extends UnprotectedUserDataHolder implements Navigatable, OpenFileDescriptor {
-    /**
-     * Tells descriptor to navigate in specific editor rather than file editor in main IDEA window.
-     * For example if you want to navigate in editor embedded into modal dialog, you should provide this data.
-     */
-    public static final Key<Editor> NAVIGATE_IN_EDITOR = Key.create("NAVIGATE_IN_EDITOR");
-
     private final Project myProject;
     private final VirtualFile myFile;
     private final int myLogicalLine;
@@ -172,7 +167,7 @@ public class OpenFileDescriptorImpl extends UnprotectedUserDataHolder implements
 
     private boolean navigateInRequestedEditor() {
         @SuppressWarnings("deprecation") DataContext ctx = DataManager.getInstance().getDataContext();
-        Editor e = ctx.getData(NAVIGATE_IN_EDITOR);
+        Editor e = ctx.getData(FileEditorManagerEx.NAVIGATE_IN_EDITOR);
         if (e == null) {
             return false;
         }

@@ -103,6 +103,16 @@ public class ContentImpl extends UserDataHolderBase implements ContentEx {
   }
 
   @Override
+  public void setUIPreferredFocusableComponent(consulo.ui.Component component) {
+    setUIPreferredFocusedComponent(() -> component);
+  }
+
+  @Override
+  public void setUIPreferredFocusedComponent(Supplier<consulo.ui.Component> computable) {
+    setPreferredFocusedComponent(() -> (JComponent)TargetAWT.to(computable.get()));
+  }
+
+  @Override
   public void setIcon(Image icon) {
     Image oldValue = getIcon();
     myIcon = icon;

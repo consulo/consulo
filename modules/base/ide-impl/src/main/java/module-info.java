@@ -308,15 +308,12 @@ open module consulo.ide.impl {
     exports consulo.ide.impl.idea.ide.scopeView.nodes;
     exports consulo.ide.impl.idea.ide.scratch;
     exports consulo.ide.impl.idea.ide.script;
-    exports consulo.ide.impl.idea.ide.structureView.impl;
-    exports consulo.ide.impl.idea.ide.structureView.newStructureView;
     exports consulo.ide.impl.idea.ide.ui;
     exports consulo.ide.impl.idea.ide.ui.customization;
     exports consulo.ide.impl.idea.ide.ui.search;
     exports consulo.ide.impl.idea.ide.util;
     exports consulo.ide.impl.idea.ide.util.gotoByName;
     exports consulo.ide.impl.idea.ide.util.scopeChooser;
-    exports consulo.ide.impl.idea.ide.util.treeView.smartTree;
     exports consulo.ide.impl.idea.ide.wizard;
     exports consulo.ide.impl.idea.internal;
     exports consulo.ide.impl.idea.internal.anomalies;

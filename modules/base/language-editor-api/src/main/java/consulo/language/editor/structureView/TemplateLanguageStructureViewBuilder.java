@@ -5,6 +5,7 @@ import consulo.codeEditor.Editor;
 import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.structureView.StructureView;
 import consulo.fileEditor.structureView.StructureViewBuilder;
+import consulo.fileEditor.structureView.StructureViewFactory;
 import consulo.fileEditor.structureView.StructureViewModel;
 import consulo.fileEditor.structureView.TreeBasedStructureViewBuilder;
 import consulo.language.Language;
@@ -69,7 +70,7 @@ public abstract class TemplateLanguageStructureViewBuilder extends TreeBasedStru
 
   @Override
   
-  public StructureView createStructureView(FileEditor fileEditor, Project project) {
+  public StructureView createStructureView(StructureViewFactory factory, FileEditor fileEditor, Project project) {
     List<StructureViewComposite.StructureViewDescriptor> viewDescriptors = new ArrayList<>();
     VirtualFile file = fileEditor == null ? null : fileEditor.getFile();
     PsiFile psiFile = file == null || !file.isValid() ? null : PsiManager.getInstance(project).findFile(file);
@@ -77,7 +78,7 @@ public abstract class TemplateLanguageStructureViewBuilder extends TreeBasedStru
     for (Language language : languages) {
       StructureViewBuilder builder = getBuilder(ObjectUtil.notNull(psiFile), language);
       if (builder == null) continue;
-      StructureView structureView = builder.createStructureView(fileEditor, project);
+      StructureView structureView = builder.createStructureView(factory, fileEditor, project);
       LocalizeValue title = language.getDisplayName();
       Image icon = ObjectUtil.notNull(LanguageUtil.getLanguageFileType(language), UnknownFileType.INSTANCE).getIcon();
       viewDescriptors.add(new StructureViewComposite.StructureViewDescriptor(title, structureView, icon));

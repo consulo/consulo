@@ -21,20 +21,23 @@ import consulo.codeEditor.Editor;
 import consulo.colorScheme.TextAttributesKey;
 import consulo.configurable.Configurable;
 import consulo.configurable.UnnamedConfigurable;
+import consulo.disposer.Disposable;
+import consulo.disposer.Disposer;
 import consulo.document.Document;
 import consulo.document.util.TextRange;
 import consulo.ide.impl.idea.codeInsight.editorActions.EnterHandler;
 import consulo.ide.impl.idea.codeInsight.highlighting.HighlightUsagesHandler;
-import consulo.language.editor.impl.internal.inspection.setting.ProjectInspectionToolsConfigurable;
+import consulo.ide.impl.idea.ide.impl.ModuleStructureComponent;
 import consulo.ide.setting.ShowSettingsUtil;
 import consulo.language.Language;
 import consulo.language.editor.gutter.LineMarkerInfo;
 import consulo.language.editor.highlight.HighlightManager;
 import consulo.language.editor.impl.internal.BaseLanguageEditorInternalHelper;
+import consulo.language.editor.impl.internal.inspection.setting.ProjectInspectionToolsConfigurable;
 import consulo.language.psi.PsiElement;
+import consulo.module.Module;
 import consulo.project.Project;
 import consulo.ui.RelativePoint2D;
-import consulo.usage.ShowUsagesManager;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.ColoredTextContainer;
 import consulo.ui.ex.SimpleTextAttributes;
@@ -42,15 +45,17 @@ import consulo.ui.ex.awt.JBLabel;
 import consulo.ui.ex.awt.JBUI;
 import consulo.ui.ex.awt.SelectionAwareListCellRenderer;
 import consulo.ui.ex.awt.speedSearch.SpeedSearchUtil;
+import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.ui.image.Image;
+import consulo.usage.ShowUsagesManager;
 import consulo.util.lang.Pair;
 import jakarta.inject.Singleton;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
+import javax.swing.*;
 
 /**
  * @author VISTALL
@@ -127,5 +132,13 @@ public class LanguageEditorInternalHelperImpl extends BaseLanguageEditorInternal
         @RequiredUIAccess Runnable advancedInitialization
     ) {
         return ShowSettingsUtil.getInstance().editConfigurable(project, configurable, advancedInitialization);
+    }
+
+    @Override
+    @RequiredUIAccess
+    public consulo.ui.Component createModuleStructureComponent(Module module, Disposable parentDisposable) {
+        ModuleStructureComponent component = new ModuleStructureComponent(module);
+        Disposer.register(parentDisposable, component);
+        return TargetAWT.wrap(component);
     }
 }

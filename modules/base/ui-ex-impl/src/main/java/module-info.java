@@ -42,6 +42,7 @@ module consulo.ui.ex.impl {
     exports consulo.ui.ex.impl.internal.util to consulo.ide.impl;
 
     exports consulo.ui.ex.impl.internal.action to
+        consulo.language.editor.impl,
         consulo.desktop.awt.editor.impl,
         consulo.desktop.awt.ide.impl,
         consulo.desktop.awt.ui.impl,

@@ -18,20 +18,24 @@ package consulo.fileEditor.structureView;
 import consulo.disposer.Disposable;
 import consulo.fileEditor.FileEditor;
 import consulo.project.Project;
+import consulo.ui.Component;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.dataholder.Key;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.awt.*;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Defines the implementation of a custom structure view or file structure popup component.
  * The structure view is linked to a file editor and displays the structure of the file
  * contained in that editor.
  *
- * @see StructureViewBuilder#createStructureView(FileEditor, Project)
+ * @see StructureViewBuilder#createStructureView(StructureViewFactory, FileEditor, Project)
  * @see TreeBasedStructureViewBuilder
  */
 public interface StructureView extends Disposable {
+  Key<StructureView> KEY = Key.create(StructureView.class);
+
   /**
    * Returns the editor whose structure is displayed in the structure view.
    *
@@ -49,11 +53,9 @@ public interface StructureView extends Disposable {
   boolean navigateToSelectedElement(boolean requestFocus);
 
   /**
-   * Returns the Swing component representing the structure view.
-   *
-   * @return the structure view component.
+   * @return the component representing the structure view, or null when there is nothing to show
    */
-  JComponent getComponent();
+  @Nullable Component getUIComponent();
 
   // TODO: remove from OpenAPI?
   void centerSelectedRow();
@@ -80,8 +82,38 @@ public interface StructureView extends Disposable {
   
   StructureViewModel getTreeModel();
 
-  interface Scrollable extends StructureView {
-    Dimension getCurrentSize();
-    void setReferenceSizeWhileInitializing(Dimension size);
+  /**
+   * Turns on or off a sorter, a grouper, a filter or a node provider of the model, and builds the structure again.
+   *
+   * @param name the name of the action
+   */
+  @RequiredUIAccess
+  default void setActionActive(String name, boolean state) {
+  }
+
+  /**
+   * @return the value of the selected element of the structure, null when none or several are
+   * @see StructureViewTreeElement#getValue()
+   */
+  @RequiredUIAccess
+  default @Nullable Object getSelectedValue() {
+    return null;
+  }
+
+  /**
+   * Selects the element with the value, once the structure is built as far as it.
+   *
+   * @return whether there is such an element
+   */
+  @RequiredUIAccess
+  default CompletableFuture<Boolean> select(Object value, boolean requestFocus) {
+    return CompletableFuture.completedFuture(false);
+  }
+
+  /**
+   * The listener is called on the ui thread, and is removed with the view.
+   */
+  @RequiredUIAccess
+  default void addSelectionListener(Runnable listener) {
   }
 }

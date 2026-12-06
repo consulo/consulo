@@ -93,6 +93,10 @@ public class HeadlessContent extends UserDataHolderBase implements Content {
     }
 
     @Override
+    public void setUIPreferredFocusedComponent(Supplier<Component> computable) {
+    }
+
+    @Override
     @SuppressWarnings("NullAway")
     public JComponent getComponent() {
         return null;

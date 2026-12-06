@@ -16,7 +16,6 @@
 package consulo.fileEditor.structureView;
 
 import consulo.codeEditor.Editor;
-import consulo.disposer.Disposer;
 import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.TextEditor;
 import consulo.project.Project;
@@ -30,7 +29,6 @@ import org.jspecify.annotations.Nullable;
  *
  * @see StructureViewModel
  * @see TextEditorBasedStructureViewModel
- * @see consulo.ide.impl.idea.lang.LanguageStructureViewBuilder#getStructureViewBuilder(PsiFile)
  */
 public abstract class TreeBasedStructureViewBuilder implements StructureViewBuilder {
   /**
@@ -44,11 +42,19 @@ public abstract class TreeBasedStructureViewBuilder implements StructureViewBuil
 
   @Override
   
-  public StructureView createStructureView(FileEditor fileEditor, Project project) {
+  public StructureView createStructureView(StructureViewFactory factory, FileEditor fileEditor, Project project) {
     StructureViewModel model = createStructureViewModel(fileEditor instanceof TextEditor ? ((TextEditor)fileEditor).getEditor() : null);
-    StructureView view = StructureViewFactory.getInstance(project).createStructureView(fileEditor, model, project, isRootNodeShown());
-    Disposer.register(view, model);
-    return view;
+    StructureViewFactory.Builder builder = factory.newBuilder(fileEditor, model).showRootNode(isRootNodeShown());
+    customizeStructureView(builder, model);
+    return builder.build();
+  }
+
+  /**
+   * Override to add to the standard structure view.
+   *
+   * @param model what {@link #createStructureViewModel(Editor)} returned for this view.
+   */
+  protected void customizeStructureView(StructureViewFactory.Builder builder, StructureViewModel model) {
   }
 
   /**

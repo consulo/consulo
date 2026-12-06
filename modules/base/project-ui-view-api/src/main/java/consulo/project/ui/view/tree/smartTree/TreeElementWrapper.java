@@ -14,41 +14,51 @@
  * limitations under the License.
  */
 
-package consulo.ide.impl.idea.ide.util.treeView.smartTree;
+package consulo.project.ui.view.tree.smartTree;
 
 import consulo.ui.ex.tree.PresentationData;
-import consulo.fileEditor.structureView.tree.Group;
+import consulo.fileEditor.structureView.StructureViewTreeElement;
+import consulo.fileEditor.structureView.tree.NodeProvider;
+import consulo.fileEditor.structureView.tree.ProvidingTreeModel;
 import consulo.fileEditor.structureView.tree.TreeElement;
 import consulo.fileEditor.structureView.tree.TreeModel;
 import consulo.project.Project;
 
 import java.util.Collection;
 
-public class GroupWrapper extends CachingChildrenTreeNode<Group> {
-  public GroupWrapper(Project project, Group value, TreeModel treeModel) {
+public class TreeElementWrapper extends CachingChildrenTreeNode<TreeElement> {
+  public TreeElementWrapper(Project project, TreeElement value, TreeModel treeModel) {
     super(project, value, treeModel);
-    clearChildren();
   }
 
   @Override
-  public void copyFromNewInstance(CachingChildrenTreeNode newInstance) {
-    clearChildren();
-    setChildren(newInstance.getChildren());
-    synchronizeChildren();
+  public void copyFromNewInstance(CachingChildrenTreeNode oldInstance) {
   }
 
   @Override
   public void update(PresentationData presentation) {
-    presentation.updateFrom(getValue().getPresentation());
+    if (((StructureViewTreeElement)getValue()).getValue() != null) {
+      presentation.updateFrom(getValue().getPresentation());
+    }
   }
 
   @Override
   public void initChildren() {
     clearChildren();
-    Collection<TreeElement> children = getValue().getChildren();
+    TreeElement[] children = getValue().getChildren();
     for (TreeElement child : children) {
-      TreeElementWrapper childNode = createChildNode(child);
-      addSubElement(childNode);
+      addSubElement(createChildNode(child));
+    }
+    if (myTreeModel instanceof ProvidingTreeModel) {
+      Collection<NodeProvider> providers = ((ProvidingTreeModel)myTreeModel).getNodeProviders();
+      for (NodeProvider provider : providers) {
+        if (((ProvidingTreeModel)myTreeModel).isEnabled(provider)) {
+          Collection<TreeElement> nodes = provider.provideNodes(getValue());
+          for (TreeElement node : nodes) {
+            addSubElement(createChildNode(node));
+          }
+        }
+      }
     }
   }
 

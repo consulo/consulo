@@ -46,6 +46,10 @@ settings.inlay.java.exclude.list:
     text: Exclude list…
 settings.inlay.parameter.hints.panel.name:
     text: Parameter hints
+structure.popup.narrow.down:
+    text: '&Narrow down on typing'
+structure.view.nothing.to.show:
+    text: Nothing to show in the Structure View
 toolwindow.structure.display.name:
     text: Structure
 navigation.context.notification.text:

@@ -15,40 +15,24 @@
  */
 package consulo.ide.impl.idea.ide.actions;
 
-import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ActionImpl;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.internal.InternalEditorKeys;
-import consulo.disposer.Disposer;
 import consulo.externalService.statistic.FeatureUsageTracker;
 import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.TextEditor;
-import consulo.fileEditor.structureView.StructureView;
-import consulo.fileEditor.structureView.StructureViewBuilder;
-import consulo.fileEditor.structureView.StructureViewModel;
-import consulo.fileEditor.structureView.TreeBasedStructureViewBuilder;
-import consulo.fileEditor.util.FileEditorUtil;
-import consulo.ide.impl.idea.ide.util.FileStructurePopup;
-import consulo.ide.impl.idea.ide.util.treeView.smartTree.TreeStructureUtil;
-import consulo.language.editor.structureView.StructureViewComposite;
-import consulo.language.editor.structureView.StructureViewCompositeModel;
+import consulo.language.editor.structureView.StructureViewFactoryEx;
 import consulo.language.psi.PsiDocumentManager;
-import consulo.language.psi.PsiFile;
-import consulo.language.psi.PsiManager;
 import consulo.platform.base.localize.ActionLocalize;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.PlaceHolder;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.AnActionWithAsyncUpdate;
 import consulo.ui.ex.action.DumbAwareAction;
 import consulo.ui.ex.action.coroutine.ActionSafeReadLock;
 import consulo.util.concurrent.coroutine.Coroutine;
 import consulo.virtualFileSystem.VirtualFile;
-import org.jspecify.annotations.Nullable;
 
-import java.util.Arrays;
-import java.util.Objects;
 
 @ActionImpl(id = "FileStructurePopup")
 public class ViewStructureAction extends DumbAwareAction implements AnActionWithAsyncUpdate {
@@ -74,42 +58,8 @@ public class ViewStructureAction extends DumbAwareAction implements AnActionWith
 
         FeatureUsageTracker.getInstance().triggerFeatureUsed("navigation.popup.file.structure");
 
-        FileStructurePopup popup = createPopup(project, fileEditor);
-        if (popup == null) {
-            return;
-        }
-
         String title = virtualFile == null ? fileEditor.getName() : virtualFile.getName();
-        popup.setTitle(title);
-        popup.show();
-    }
-
-    @RequiredReadAction
-    public static @Nullable FileStructurePopup createPopup(Project project, FileEditor fileEditor) {
-        PsiDocumentManager.getInstance(project).commitAllDocuments();
-        StructureViewBuilder builder = fileEditor.getStructureViewBuilder();
-        if (builder == null) {
-            return null;
-        }
-        StructureView structureView;
-        StructureViewModel treeModel;
-        if (builder instanceof TreeBasedStructureViewBuilder treeBasedStructureViewBuilder) {
-            structureView = null;
-            treeModel = treeBasedStructureViewBuilder.createStructureViewModel(FileEditorUtil.getEditorEx(fileEditor));
-        }
-        else {
-            structureView = builder.createStructureView(fileEditor, project);
-            treeModel = createStructureViewModel(project, fileEditor, structureView);
-        }
-        if (treeModel instanceof PlaceHolder placeHolder) {
-            //noinspection unchecked
-            placeHolder.setPlace(TreeStructureUtil.PLACE);
-        }
-        FileStructurePopup popup = new FileStructurePopup(project, fileEditor, treeModel);
-        if (structureView != null) {
-            Disposer.register(popup, structureView);
-        }
-        return popup;
+        StructureViewFactoryEx.getInstanceEx(project).showPopup(fileEditor, title);
     }
 
     @Override
@@ -126,21 +76,5 @@ public class ViewStructureAction extends DumbAwareAction implements AnActionWith
                 && fileEditor.getStructureViewBuilder() != null;
             e.getPresentation().setEnabled(enabled);
         }).toCoroutine();
-    }
-
-    @RequiredReadAction
-    public static StructureViewModel createStructureViewModel(Project project, FileEditor fileEditor, StructureView structureView) {
-        StructureViewModel treeModel;
-        VirtualFile virtualFile = fileEditor.getFile();
-        if (structureView instanceof StructureViewComposite structureViewComposite && virtualFile != null) {
-            StructureViewComposite.StructureViewDescriptor[] views = structureViewComposite.getStructureViews();
-            PsiFile psiFile = Objects.requireNonNull(PsiManager.getInstance(project).findFile(virtualFile));
-            treeModel = new StructureViewCompositeModel(psiFile, FileEditorUtil.getEditorEx(fileEditor), Arrays.asList(views));
-            Disposer.register(structureViewComposite, treeModel);
-        }
-        else {
-            treeModel = structureView.getTreeModel();
-        }
-        return treeModel;
     }
 }

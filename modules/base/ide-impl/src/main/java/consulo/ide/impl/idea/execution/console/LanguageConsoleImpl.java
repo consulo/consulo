@@ -23,7 +23,7 @@ import consulo.execution.ui.console.ConsoleViewUtil;
 import consulo.execution.ui.console.language.LanguageConsoleBuilder;
 import consulo.execution.ui.console.language.LanguageConsoleView;
 import consulo.fileEditor.FileEditorManager;
-import consulo.fileEditor.impl.internal.OpenFileDescriptorImpl;
+import consulo.fileEditor.internal.FileEditorManagerEx;
 import consulo.fileEditor.util.FileContentUtil;
 import consulo.ide.impl.idea.execution.impl.ConsoleViewImpl;
 import consulo.language.Language;
@@ -50,11 +50,11 @@ import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
 import java.awt.*;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.util.Collections;
+import javax.swing.*;
 
 /**
  * @author Gregory.Shrago
@@ -488,7 +488,7 @@ public class LanguageConsoleImpl extends ConsoleViewImpl implements LanguageCons
             editorSettings.setAdditionalColumnsCount(1);
 
             ClientProperty.put(editor.getComponent(), UiDataProvider.KEY, sink -> {
-                sink.set(OpenFileDescriptorImpl.NAVIGATE_IN_EDITOR, editor);
+                sink.set(FileEditorManagerEx.NAVIGATE_IN_EDITOR, editor);
             });
         }
 

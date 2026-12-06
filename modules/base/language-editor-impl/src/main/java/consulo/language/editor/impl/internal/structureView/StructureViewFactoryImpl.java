@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package consulo.ide.impl.idea.ide.structureView.impl;
+package consulo.language.editor.impl.internal.structureView;
 
 import consulo.annotation.component.ServiceImpl;
 import consulo.component.extension.ExtensionPointCacheKey;
@@ -23,12 +23,10 @@ import consulo.component.persist.State;
 import consulo.component.persist.Storage;
 import consulo.component.persist.StoragePathMacros;
 import consulo.fileEditor.FileEditor;
-import consulo.fileEditor.structureView.StructureView;
 import consulo.fileEditor.structureView.StructureViewModel;
 import consulo.fileEditor.structureView.StructureViewWrapper;
-import consulo.ide.impl.idea.ide.impl.StructureViewWrapperImpl;
-import consulo.ide.impl.idea.ide.structureView.newStructureView.StructureViewComponent;
-import consulo.ui.ex.internal.ToolWindowEx;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.ex.toolWindow.ToolWindow;
 import consulo.language.editor.structureView.StructureViewExtension;
 import consulo.language.editor.structureView.StructureViewFactoryEx;
 import consulo.language.psi.PsiElement;
@@ -39,11 +37,13 @@ import consulo.util.lang.StringUtil;
 import consulo.util.lang.reflect.ReflectionUtil;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * @author Eugene Belyaev
@@ -65,6 +65,7 @@ public final class StructureViewFactoryImpl extends StructureViewFactoryEx imple
   private final Project myProject;
   private StructureViewWrapperImpl myStructureViewWrapperImpl;
   private State myState = new State();
+  private final AtomicLong myActiveActionsModificationCount = new AtomicLong();
   private Runnable myRunWhenInitialized = null;
 
   private static final ExtensionPointCacheKey<StructureViewExtension, MultiMap<Class<? extends PsiElement>, StructureViewExtension>>
@@ -98,7 +99,8 @@ public final class StructureViewFactoryImpl extends StructureViewFactoryEx imple
     myState = state;
   }
 
-  public void initToolWindow(ToolWindowEx toolWindow) {
+  @RequiredUIAccess
+  public void initToolWindow(ToolWindow toolWindow) {
     myStructureViewWrapperImpl = new StructureViewWrapperImpl(myProject, toolWindow);
     if (myRunWhenInitialized != null) {
       myRunWhenInitialized.run();
@@ -138,6 +140,12 @@ public final class StructureViewFactoryImpl extends StructureViewFactoryEx imple
     }
 
     myState.ACTIVE_ACTIONS = toString(activeActions);
+    myActiveActionsModificationCount.incrementAndGet();
+  }
+
+  @Override
+  public long getActiveActionsModificationCount() {
+    return myActiveActionsModificationCount.get();
   }
 
   private static String toString(Collection<String> activeActions) {
@@ -165,15 +173,25 @@ public final class StructureViewFactoryImpl extends StructureViewFactoryEx imple
   }
 
   @Override
-  public StructureView createStructureView(FileEditor fileEditor, StructureViewModel treeModel, Project project) {
-    return createStructureView(fileEditor, treeModel, project, true);
+  public Builder newBuilder(@Nullable FileEditor fileEditor, StructureViewModel treeModel) {
+    return new StructureViewBuilderImpl(myProject, fileEditor, treeModel);
   }
 
   @Override
-  public StructureView createStructureView(FileEditor fileEditor,
-                                           StructureViewModel treeModel,
-                                           Project project,
-                                           boolean showRootNode) {
-    return new StructureViewComponent(fileEditor, treeModel, project, showRootNode);
+  @RequiredUIAccess
+  public void showPopup(FileEditor fileEditor, String title) {
+    FileStructurePopup popup = FileStructurePopup.create(myProject, fileEditor);
+    if (popup != null) {
+      popup.setTitle(title);
+      popup.show();
+    }
+  }
+
+  @Override
+  @RequiredUIAccess
+  public void showPopup(FileEditor fileEditor, StructureViewModel treeModel, String title) {
+    FileStructurePopup popup = new FileStructurePopup(myProject, fileEditor, treeModel);
+    popup.setTitle(title);
+    popup.show();
   }
 }

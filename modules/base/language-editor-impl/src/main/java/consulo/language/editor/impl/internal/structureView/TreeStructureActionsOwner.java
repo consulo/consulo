@@ -13,10 +13,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.ide.impl.idea.ide.util;
+package consulo.language.editor.impl.internal.structureView;
 
 import consulo.fileEditor.structureView.StructureViewModel;
-import consulo.ide.impl.idea.ide.structureView.newStructureView.TreeActionsOwner;
 import consulo.fileEditor.structureView.tree.Sorter;
 import consulo.fileEditor.structureView.tree.TreeAction;
 

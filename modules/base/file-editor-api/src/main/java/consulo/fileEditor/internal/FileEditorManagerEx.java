@@ -15,11 +15,19 @@
  */
 package consulo.fileEditor.internal;
 
+import consulo.codeEditor.Editor;
 import consulo.component.util.BusyObject;
 import consulo.fileEditor.FileEditorManager;
 import consulo.project.Project;
+import consulo.util.dataholder.Key;
 
 public abstract class FileEditorManagerEx extends FileEditorManager implements BusyObject {
+    /**
+     * Tells descriptor to navigate in specific editor rather than file editor in main IDEA window.
+     * For example if you want to navigate in editor embedded into modal dialog, you should provide this data.
+     */
+    public static final Key<Editor> NAVIGATE_IN_EDITOR = Key.create("NAVIGATE_IN_EDITOR");
+
     public static FileEditorManagerEx getInstanceEx(Project project) {
         return (FileEditorManagerEx) getInstance(project);
     }

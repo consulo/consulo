@@ -31,10 +31,11 @@ public interface StructureViewBuilder {
    * Returns the structure view implementation for the file displayed in the specified
    * editor.
    *
+   * @param factory    creates the standard structure view.
    * @param fileEditor the editor for which the structure view is requested.
    * @param project    the project containing the file for which the structure view is requested.
    * @return the structure view implementation.
    * @see TreeBasedStructureViewBuilder
    */
-  StructureView createStructureView(FileEditor fileEditor, Project project);
+  StructureView createStructureView(StructureViewFactory factory, FileEditor fileEditor, Project project);
 }
