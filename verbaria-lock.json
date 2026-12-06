@@ -3,7 +3,7 @@
   "project" : "consulo",
   "projectVersion" : "master",
   "sourceLocale" : "en-US",
-  "generatedAt" : "2026-12-02T22:03:49.199875219Z",
+  "generatedAt" : "2026-12-06T14:13:52.377985363Z",
   "documents" : {
     "consulo.accountManagement.AccountManagementLocalize" : {
       "source" : {
@@ -362,7 +362,7 @@
     },
     "consulo.ui.ex.UILocalize" : {
       "source" : {
-        "sig" : "7f6af92fad113bf84d669240a561d760"
+        "sig" : "5503be1937dea32f7a7bf6f1f16173a4"
       }
     },
     "consulo.ui.ex.UnicodeShortcutLocalize" : {
