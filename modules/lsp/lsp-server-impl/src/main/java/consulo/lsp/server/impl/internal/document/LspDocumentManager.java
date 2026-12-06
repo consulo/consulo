@@ -33,6 +33,7 @@ import consulo.lsp.server.impl.internal.protocol.ApplyWorkspaceEditParams;
 import consulo.lsp.server.impl.internal.protocol.DidChangeTextDocumentParams;
 import consulo.lsp.server.impl.internal.protocol.DidCloseTextDocumentParams;
 import consulo.lsp.server.impl.internal.protocol.DidOpenTextDocumentParams;
+import consulo.lsp.server.impl.internal.protocol.DidSaveTextDocumentParams;
 import consulo.lsp.server.impl.internal.protocol.TextDocumentContentChangeEvent;
 import consulo.lsp.server.impl.internal.protocol.TextDocumentItem;
 import consulo.lsp.server.protocol.ChangeAnnotation;
@@ -50,10 +51,13 @@ import consulo.undoRedo.CommandProcessor;
 import consulo.util.concurrent.coroutine.Coroutine;
 import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.LocalFileSystem;
+import consulo.virtualFileSystem.RefreshQueue;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
+import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -101,6 +105,11 @@ public class LspDocumentManager {
         myApplication = application;
         myUIAccess = uiAccess;
         myClient = client;
+        // the client owns the text of its documents and loads the changes of their files on disk itself - a server has
+        // nobody to ask which text to keep
+        application.getInstance(FileDocumentManager.class)
+            .overrideConflictResolution(FileDocumentManager.ConflictResolution.KEEP_MEMORY_CHANGES, disposable);
+        Disposer.register(disposable, this::releaseAll);
         application.getInstance(EditorFactory.class).getEventMulticaster().addDocumentListener(new DocumentListener() {
             @Override
             public void beforeDocumentChange(DocumentEvent event) {
@@ -182,6 +191,7 @@ public class LspDocumentManager {
             if (document != null) {
                 myEditorManager.open(openDocument, document);
                 if (text != null) {
+                    document.putUserData(LspOpenDocument.KEY, openDocument);
                     follow(openDocument, document);
                 }
             }
@@ -237,11 +247,101 @@ public class LspDocumentManager {
         }
 
         return LspActions.run(openDocument.getProject(), Coroutine.first(UIAction.<Object, Boolean>apply(ignored -> {
-            Disposer.dispose(openDocument.getDisposable());
-            myEditorManager.close(openDocument);
-            reloadFromDisk(openDocument);
+            release(openDocument);
             return Boolean.TRUE;
         })));
+    }
+
+    /**
+     * The client is gone without closing its documents: they are released as if it had, so that the server saves and
+     * reloads them again - the unsaved text of the client goes with the client.
+     */
+    private void releaseAll() {
+        List<LspOpenDocument> documents = new ArrayList<>(myDocuments.values());
+        myDocuments.clear();
+        if (!documents.isEmpty()) {
+            myUIAccess.give(() -> documents.forEach(this::release));
+        }
+    }
+
+    @RequiredUIAccess
+    private void release(LspOpenDocument openDocument) {
+        Disposer.dispose(openDocument.getDisposable());
+        if (openDocument.getProject().isDisposed()) {
+            return;
+        }
+        myEditorManager.close(openDocument);
+        Document document = FileDocumentManager.getInstance().getCachedDocument(openDocument.getFile());
+        if (document != null && LspOpenDocument.of(document) == openDocument) {
+            document.putUserData(LspOpenDocument.KEY, null);
+        }
+        reloadFromDisk(openDocument);
+    }
+
+    /**
+     * The client saved the document: what is on disk now is the text the server has, so the document of the server is saved
+     * as well - without writing it, the client did that.
+     */
+    public CompletableFuture<?> didSave(DidSaveTextDocumentParams params) {
+        LspOpenDocument openDocument = myDocuments.get(params.textDocument.uri);
+        if (openDocument == null || !openDocument.getFile().isInLocalFileSystem()) {
+            return CompletableFuture.completedFuture(null);
+        }
+
+        VirtualFile file = openDocument.getFile();
+        CompletableFuture<Object> refreshed = new CompletableFuture<>();
+        RefreshQueue.getInstance().refresh(true, false, () -> refreshed.complete(file), file);
+        return refreshed.thenCompose(ignored -> LspActions.run(
+            openDocument.getProject(),
+            Coroutine.first(UIAction.<Object, Boolean>apply(input -> {
+                markSaved(openDocument);
+                return Boolean.TRUE;
+            }))
+        ));
+    }
+
+    @RequiredUIAccess
+    private void markSaved(LspOpenDocument openDocument) {
+        if (!isOpen(openDocument)) {
+            return;
+        }
+
+        VirtualFile file = openDocument.getFile();
+        FileDocumentManager fileDocumentManager = FileDocumentManager.getInstance();
+        Document document = fileDocumentManager.getCachedDocument(file);
+        if (document == null || !fileDocumentManager.isDocumentUnsaved(document)) {
+            return;
+        }
+
+        String saved;
+        try {
+            saved = loadText(file);
+        }
+        catch (IOException e) {
+            LOG.warn("Cannot read the saved " + file.getPath(), e);
+            return;
+        }
+
+        // a change of the client which did not come yet: the document is saved once it did, with the next save
+        if (!StringUtil.equals(document.getCharsSequence(), saved)) {
+            return;
+        }
+
+        openDocument.setClientSaved(true);
+        try {
+            fileDocumentManager.saveDocument(document);
+        }
+        finally {
+            openDocument.setClientSaved(false);
+        }
+    }
+
+    private static String loadText(VirtualFile file) throws IOException {
+        byte[] bytes = file.contentsToByteArray();
+        byte[] bom = file.getBOM();
+        int offset = bom != null && bytes.length >= bom.length ? bom.length : 0;
+        Charset charset = file.getCharset();
+        return StringUtil.convertLineSeparators(new String(bytes, offset, bytes.length - offset, charset));
     }
 
     @RequiredUIAccess

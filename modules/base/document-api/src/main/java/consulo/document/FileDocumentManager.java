@@ -6,6 +6,7 @@ import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.application.Application;
 import consulo.component.ComponentManager;
+import consulo.disposer.Disposable;
 import consulo.document.localize.DocumentLocalize;
 import consulo.localize.LocalizeValue;
 import consulo.ui.UIAccess;
@@ -166,6 +167,37 @@ public interface FileDocumentManager extends SavingRequestor {
      * @param files the files to discard the changes for.
      */
     public abstract void reloadFiles(VirtualFile... files);
+
+    /**
+     * What to do when a file is changed on disk while the document for it has unsaved changes.
+     */
+    enum ConflictResolution {
+        /**
+         * Let the user choose, through the "File Cache Conflict" dialog. The default.
+         */
+        ASK,
+        /**
+         * Merge the external change into the unsaved changes, keeping both. The platform saves the merge, so the writer of
+         * the file can read it back.
+         */
+        MERGE,
+        /**
+         * Keep the unsaved changes and act as if the file had not changed, which is what the "Keep memory changes" button of the
+         * dialog does. The external change is then lost as soon as the document is saved over it.
+         */
+        KEEP_MEMORY_CHANGES
+    }
+
+    /**
+     * Overrides how file content conflicts are resolved until {@code parentDisposable} is disposed. Intended for clients that
+     * write files behind the user's back, such as an AI agent, or that own document contents themselves.
+     * <p>
+     * The most recent override wins, with one exception: {@link ConflictResolution#MERGE} is the only resolution that changes a
+     * document without asking, so it never overrides an active {@link ConflictResolution#KEEP_MEMORY_CHANGES}. In other words,
+     * opting out of having documents changed is sticky, while opting in is not.
+     */
+    default void overrideConflictResolution(ConflictResolution resolution, Disposable parentDisposable) {
+    }
 
     /**
      * Stores the write access status (true if the document has the write access; false otherwise)

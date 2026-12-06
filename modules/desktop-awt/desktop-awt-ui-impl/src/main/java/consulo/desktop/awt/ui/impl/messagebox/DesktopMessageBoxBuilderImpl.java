@@ -18,6 +18,7 @@ package consulo.desktop.awt.ui.impl.messagebox;
 import consulo.desktop.awt.ui.impl.DesktopCheckBoxImpl;
 import consulo.desktop.awt.ui.impl.util.OwnerOptional;
 import consulo.platform.base.localize.CommonLocalize;
+import consulo.ui.MessageLinkHandler;
 import consulo.ui.MessageTextFormat;
 import consulo.ui.UIAccess;
 import consulo.ui.Window;
@@ -31,6 +32,7 @@ import consulo.ui.impl.MessagePresentation;
 import org.jspecify.annotations.Nullable;
 
 import javax.swing.*;
+import javax.swing.event.HyperlinkEvent;
 import javax.swing.plaf.basic.BasicHTML;
 import javax.swing.text.html.HTMLEditorKit;
 import java.awt.*;
@@ -121,7 +123,19 @@ public class DesktopMessageBoxBuilderImpl<V> extends BaseMessageBoxBuilder<V> {
                 editorKit.getStyleSheet().addRule(UIUtil.displayPropertiesToCSS(UIUtil.getLabelFont(), UIUtil.getLabelForeground()));
                 pane.setEditorKit(editorKit);
                 pane.setContentType(UIUtil.HTML_MIME);
-                pane.addHyperlinkListener(BrowserHyperlinkListener.INSTANCE);
+                MessageLinkHandler linkHandler = myLinkHandler;
+                if (linkHandler != null) {
+                    pane.addHyperlinkListener(new HyperlinkAdapter() {
+                        @Override
+                        @RequiredUIAccess
+                        protected void hyperlinkActivated(HyperlinkEvent e) {
+                            linkHandler.linkActivated(e.getDescription());
+                        }
+                    });
+                }
+                else {
+                    pane.addHyperlinkListener(BrowserHyperlinkListener.INSTANCE);
+                }
             }
 
             pane.setText(text);

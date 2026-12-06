@@ -21,6 +21,7 @@ import consulo.document.Document;
 import consulo.document.internal.RecomputeFileTypeMarker;
 import consulo.document.FileDocumentManager;
 import consulo.document.impl.DocumentImpl;
+import consulo.logging.Logger;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.lang.ObjectUtil;
@@ -38,6 +39,8 @@ import java.util.Map;
 
 @ExtensionImpl
 public final class FileDocumentAsyncFileListener implements AsyncFileListener {
+    private static final Logger LOG = Logger.getInstance(FileDocumentAsyncFileListener.class);
+
     private final FileDocumentManagerImpl myFileDocumentManager;
 
     private final FileTypeRegistry myFileTypeRegistry;
@@ -50,8 +53,11 @@ public final class FileDocumentAsyncFileListener implements AsyncFileListener {
 
     @Override
     public ChangeApplier prepareChange(List<? extends VFileEvent> events) {
+        MemoryDiskConflictResolver conflictResolver = myFileDocumentManager.myConflictResolver;
+        ContentPrefetcher prefetcher = new ContentPrefetcher(myFileDocumentManager);
         List<VirtualFile> toRecompute = new ArrayList<>();
         Map<VirtualFile, Document> strongRefsToDocuments = new HashMap<>();
+        Map<VirtualFile, MergeAttempt> mergeAttempts = new HashMap<>();
         List<VFileContentChangeEvent> contentChanges = ContainerUtil.findAll(events, VFileContentChangeEvent.class);
         for (VFileContentChangeEvent event : contentChanges) {
             ProgressManager.checkCanceled();
@@ -64,6 +70,13 @@ public final class FileDocumentAsyncFileListener implements AsyncFileListener {
             }
 
             prepareForRangeMarkerUpdate(strongRefsToDocuments, virtualFile);
+            // read the new content here, in a read action, to keep the disk read out of the write action below
+            PrefetchedContent prefetched = prefetcher.prefetch(event, toRecompute);
+
+            MergeAttempt attempt = conflictResolver.tryMerge(event, prefetched);
+            if (attempt != null) {
+                mergeAttempts.put(virtualFile, attempt);
+            }
         }
 
         return new ChangeApplier() {
@@ -73,7 +86,7 @@ public final class FileDocumentAsyncFileListener implements AsyncFileListener {
                     // new range markers could've appeared after "prepareChange" in some read action
                     prepareForRangeMarkerUpdate(strongRefsToDocuments, event.getFile());
                     if (FileDocumentManagerImpl.ourConflictsSolverEnabled) {
-                        myFileDocumentManager.myConflictResolver.beforeContentChange(event);
+                        conflictResolver.scheduleConflictDialog(event);
                     }
                 }
 
@@ -87,7 +100,15 @@ public final class FileDocumentAsyncFileListener implements AsyncFileListener {
             public void afterVfsChange() {
                 for (VFileEvent event : events) {
                     if (event instanceof VFileContentChangeEvent cce && cce.getFile().isValid()) {
-                        myFileDocumentManager.contentsChanged(cce);
+                        VirtualFile changedFile = cce.getFile();
+                        PrefetchedContent prefetched = prefetcher.getPrefetched(changedFile);
+                        // removes, so that each attempt reports once
+                        MergeAttempt attempt = mergeAttempts.remove(changedFile);
+                        ResolvedConflict resolved = attempt instanceof ResolvedConflict conflict ? conflict : null;
+                        myFileDocumentManager.contentsChanged(cce, prefetched, resolved);
+                        if (attempt != null) {
+                            LOG.info("automerge of " + changedFile.getName() + ": " + attempt.result());
+                        }
                     }
                     else if (event instanceof VFileDeleteEvent de && de.getFile().isValid()) {
                         myFileDocumentManager.fileDeleted(de);

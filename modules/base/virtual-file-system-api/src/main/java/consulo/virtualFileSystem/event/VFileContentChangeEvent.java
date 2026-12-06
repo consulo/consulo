@@ -32,7 +32,7 @@ public final class VFileContentChangeEvent extends VFileExistingFileEvent {
   private final long myOldLength;
   private final long myNewLength;
 
-  private static final int UNDEFINED_TIMESTAMP_OR_LENGTH = -1;
+  public static final int UNDEFINED_TIMESTAMP_OR_LENGTH = -1;
 
   public VFileContentChangeEvent(
     @Nullable Object requestor,

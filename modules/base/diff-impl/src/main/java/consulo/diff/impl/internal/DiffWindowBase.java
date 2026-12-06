@@ -37,6 +37,8 @@ import consulo.ui.ex.dialog.DialogDescriptor;
 import consulo.ui.ex.dialog.DialogService;
 import org.jspecify.annotations.Nullable;
 
+import java.util.concurrent.CompletableFuture;
+
 public abstract class DiffWindowBase {
     private static final WidthAndHeight DEFAULT_SIZE = WidthAndHeight.ofFont(60, 42);
 
@@ -120,21 +122,25 @@ public abstract class DiffWindowBase {
         }.registerCustomShortcutSet(CommonShortcuts.getCloseActiveWindow(), processor.getComponent());
     }
 
+    /**
+     * @return a result which completes once the window is closed, however it was closed
+     */
     @RequiredUIAccess
-    public void show() {
+    public CompletableFuture<?> show() {
         init();
 
         DiffRequestProcessor processor = myProcessor;
         Dialog dialog = myDialog;
         if (processor == null || dialog == null) {
-            return;
+            return CompletableFuture.completedFuture(null);
         }
 
-        dialog.showAsync();
+        CompletableFuture<?> closed = dialog.showAsync().handle((value, error) -> null);
         UIAccess.current().give(() -> {
             processor.updateRequest();
             processor.requestFocus();
         });
+        return closed;
     }
 
     @RequiredUIAccess

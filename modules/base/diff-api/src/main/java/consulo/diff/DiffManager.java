@@ -28,6 +28,8 @@ import consulo.ui.annotation.RequiredUIAccess;
 import org.jspecify.annotations.Nullable;
 import consulo.ui.Window;
 
+import java.util.concurrent.CompletableFuture;
+
 @ServiceAPI(ComponentScope.APPLICATION)
 public abstract class DiffManager {
   
@@ -47,6 +49,15 @@ public abstract class DiffManager {
 
   @RequiredUIAccess
   public abstract void showDiff(@Nullable Project project, DiffRequestChain requests, DiffDialogHints hints);
+
+  /**
+   * Shows the difference as {@link #showDiff(Project, DiffRequest, DiffDialogHints)} does.
+   *
+   * @return a result which completes once the window of the difference is closed - at once when the difference is not
+   * shown in a window of its own, but in an editor tab or an external tool
+   */
+  @RequiredUIAccess
+  public abstract CompletableFuture<?> showDiffAsync(@Nullable Project project, DiffRequest request, DiffDialogHints hints);
 
   
   public abstract DiffRequestPanel createRequestPanel(@Nullable Project project, Disposable parent, @Nullable Window window);

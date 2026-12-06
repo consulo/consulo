@@ -45,6 +45,7 @@ import jakarta.inject.Singleton;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 @Singleton
 @ServiceImpl
@@ -72,12 +73,23 @@ public class DiffManagerImpl extends DiffManagerEx {
     @Override
     @RequiredUIAccess
     public void showDiff(@Nullable Project project, DiffRequestChain requests, DiffDialogHints hints) {
+        showDiffAsync(project, requests, hints);
+    }
+
+    @Override
+    @RequiredUIAccess
+    public CompletableFuture<?> showDiffAsync(@Nullable Project project, DiffRequest request, DiffDialogHints hints) {
+        return showDiffAsync(project, new SimpleDiffRequestChain(request), hints);
+    }
+
+    @RequiredUIAccess
+    private CompletableFuture<?> showDiffAsync(@Nullable Project project, DiffRequestChain requests, DiffDialogHints hints) {
         if (ExternalDiffTool.isDefault()) {
             ExternalDiffTool.show(project, requests, hints);
-            return;
+            return CompletableFuture.completedFuture(null);
         }
 
-        showDiffBuiltin(project, requests, hints);
+        return showDiffBuiltinAsync(project, requests, hints);
     }
 
     @Override
@@ -96,6 +108,11 @@ public class DiffManagerImpl extends DiffManagerEx {
     @Override
     @RequiredUIAccess
     public void showDiffBuiltin(@Nullable Project project, DiffRequestChain requests, DiffDialogHints hints) {
+        showDiffBuiltinAsync(project, requests, hints);
+    }
+
+    @RequiredUIAccess
+    private CompletableFuture<?> showDiffBuiltinAsync(@Nullable Project project, DiffRequestChain requests, DiffDialogHints hints) {
         DiffEditorTabFilesManager diffEditorTabFilesManager = project != null ? DiffEditorTabFilesManager.getInstance(project) : null;
         if (diffEditorTabFilesManager != null
             && DiffSettingsHolder.DiffSettings.getSettings().isShowDiffInEditor()
@@ -103,10 +120,10 @@ public class DiffManagerImpl extends DiffManagerEx {
             && !UIAccess.current().isInModalContext()) {
             ChainDiffVirtualFile diffFile = new ChainDiffVirtualFile(requests, DiffLocalize.labelDefaultDiffEditorTabName().get());
             diffEditorTabFilesManager.showDiffFile(diffFile, true);
-            return;
+            return CompletableFuture.completedFuture(null);
         }
 
-        new DiffWindow(project, requests, hints).show();
+        return new DiffWindow(project, requests, hints).show();
     }
 
     @Override

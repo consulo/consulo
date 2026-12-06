@@ -280,6 +280,7 @@ public class FileDocumentManagerImpl implements FileDocumentManagerEx, SafeWrite
                 }
             }
 
+            FileDocumentCommonText.rememberLastCommonText(file, document);
             myMultiCaster.fileContentLoaded(file, document);
         }
 
@@ -754,10 +755,11 @@ public class FileDocumentManagerImpl implements FileDocumentManagerEx, SafeWrite
         LOG.trace("  writing...");
         WriteAction.run(() -> doSaveDocumentInWriteAction(document, file));
         LOG.trace("  done");
+        FileDocumentCommonText.rememberLastCommonText(file, document);
     }
 
     private boolean maySaveDocument(VirtualFile file, Document document, boolean isExplicit) {
-        return !myConflictResolver.hasConflict(file)
+        return !myConflictResolver.isInConflictQueue(file)
             && Application.get().getExtensionPoint(FileDocumentSynchronizationVetoer.class)
             .allMatchSafe(vetoer -> vetoer.maySaveDocument(document, isExplicit));
     }
@@ -978,6 +980,11 @@ public class FileDocumentManagerImpl implements FileDocumentManagerEx, SafeWrite
 
     @RequiredUIAccess
     public void contentsChanged(VFileContentChangeEvent event) {
+        contentsChanged(event, null, null);
+    }
+
+    @RequiredUIAccess
+    void contentsChanged(VFileContentChangeEvent event, @Nullable PrefetchedContent prefetched, @Nullable ResolvedConflict resolved) {
         VirtualFile virtualFile = event.getFile();
         Document document = getCachedDocument(virtualFile);
 
@@ -989,14 +996,22 @@ public class FileDocumentManagerImpl implements FileDocumentManagerEx, SafeWrite
             myMultiCaster.fileWithNoDocumentChanged(virtualFile); // This will generate PSI event at FileManagerImpl
         }
 
-        if (document != null && (document.getModificationStamp() == event.getOldModificationStamp() || !isDocumentUnsaved(document))) {
-            reloadFromDisk(document);
+        if (document != null
+            && (document.getModificationStamp() == event.getOldModificationStamp()
+            || !isDocumentUnsaved(document)
+            || canApplyMerge(virtualFile, document, prefetched, resolved))) {
+            reloadFromDisk(document, prefetched, resolved);
         }
     }
 
     @Override
     @RequiredUIAccess
     public void reloadFromDisk(Document document) {
+        reloadFromDisk(document, null, null);
+    }
+
+    @RequiredUIAccess
+    private void reloadFromDisk(Document document, @Nullable PrefetchedContent prefetched, @Nullable ResolvedConflict resolved) {
         UIAccess.assertIsUIThread();
 
         VirtualFile file = getFile(document);
@@ -1007,6 +1022,8 @@ public class FileDocumentManagerImpl implements FileDocumentManagerEx, SafeWrite
         }
 
         Project project = ProjectLocator.getInstance().guessProjectForFile(file);
+        // asked before the reload, which gives the document the stamp of the file
+        boolean canApplyMerge = canApplyMerge(file, document, prefetched, resolved);
         SimpleReference<Boolean> isReloadable = SimpleReference.create(isReloadable(file, document, project));
         if (isReloadable.get()) {
             CommandProcessor.getInstance().newCommand()
@@ -1038,6 +1055,7 @@ public class FileDocumentManagerImpl implements FileDocumentManagerEx, SafeWrite
                 });
         }
         if (isReloadable.get()) {
+            FileDocumentCommonText.rememberLastCommonText(file, document);
             myMultiCaster.fileContentReloaded(file, document);
         }
         else {
@@ -1047,6 +1065,40 @@ public class FileDocumentManagerImpl implements FileDocumentManagerEx, SafeWrite
         myUnsavedDocuments.remove(document);
         myOfflineDocuments.remove(document);
         myBackups.remove(file);
+
+        boolean shouldApplyMerge = canApplyMerge && isReloadable.get() && !isBinaryWithoutDecompiler(file);
+        if (resolved != null && !shouldApplyMerge) {
+            LOG.debug("reloadFromDisk: the merge of " + file + " is dropped; the conflict dialog asks instead");
+        }
+        if (shouldApplyMerge) {
+            // after fileContentReloaded, because its listeners read the document as the content of the file
+            CommandProcessor.getInstance().newCommand()
+                .project(project)
+                .name(UILocalize.fileCacheConflictAutomergeAction())
+                .undoConfirmationPolicy(UndoConfirmationPolicy.REQUEST_CONFIRMATION)
+                .inWriteAction()
+                .run(() -> resolved.applyTo(document));
+            myConflictResolver.cancelConflictDialog(file);
+            // a save in this write action would refresh the VFS re-entrantly, so it waits for a write-safe context
+            Application.get().invokeLater(() -> saveDocument(document));
+        }
+    }
+
+    /**
+     * The decision to reload and the merge both ask this, so they agree.
+     * Call it before the reload, which gives the document the stamp of the file.
+     */
+    private static boolean canApplyMerge(
+        VirtualFile file,
+        Document document,
+        @Nullable PrefetchedContent prefetched,
+        @Nullable ResolvedConflict resolved
+    ) {
+        return resolved != null
+            && prefetched != null
+            && resolved.isUpToDate(document)
+            && prefetched.isUpToDate(file)
+            && document.isWritable();
     }
 
     private static boolean isReloadable(VirtualFile file, Document document, @Nullable Project project) {
@@ -1076,6 +1128,11 @@ public class FileDocumentManagerImpl implements FileDocumentManagerEx, SafeWrite
 
     private void fireUnsavedDocumentsDropped() {
         myMultiCaster.unsavedDocumentsDropped();
+    }
+
+    @Override
+    public void overrideConflictResolution(ConflictResolution resolution, Disposable parentDisposable) {
+        myConflictResolver.overrideConflictResolution(resolution, parentDisposable);
     }
 
     private boolean fireBeforeFileContentReload(VirtualFile file, Document document) {

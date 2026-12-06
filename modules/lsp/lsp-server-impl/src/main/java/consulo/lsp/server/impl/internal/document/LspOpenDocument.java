@@ -18,7 +18,9 @@ package consulo.lsp.server.impl.internal.document;
 import consulo.codeEditor.Editor;
 import consulo.disposer.Disposable;
 import consulo.lsp.server.LspDocument;
+import consulo.document.Document;
 import consulo.project.Project;
+import consulo.util.dataholder.Key;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
@@ -30,6 +32,11 @@ import org.jspecify.annotations.Nullable;
  * @since 2026-11-29
  */
 public class LspOpenDocument implements LspDocument {
+    /**
+     * The open document of the client a document of the server stands for: the client saves it, the server does not.
+     */
+    public static final Key<LspOpenDocument> KEY = Key.create("LspOpenDocument");
+
     private final String myUri;
     private final VirtualFile myFile;
     private final Project myProject;
@@ -40,6 +47,8 @@ public class LspOpenDocument implements LspDocument {
     private final Disposable myDisposable = Disposable.newDisposable("LspOpenDocument");
 
     private @Nullable String myClientText;
+
+    private boolean myClientSaved;
 
     public LspOpenDocument(String uri, VirtualFile file, Project project, int version) {
         myUri = uri;
@@ -97,5 +106,20 @@ public class LspOpenDocument implements LspDocument {
 
     public void setClientText(@Nullable String clientText) {
         myClientText = clientText;
+    }
+
+    /**
+     * @return whether the document of the server is being marked saved after the client saved its text
+     */
+    public boolean isClientSaved() {
+        return myClientSaved;
+    }
+
+    public void setClientSaved(boolean clientSaved) {
+        myClientSaved = clientSaved;
+    }
+
+    public static @Nullable LspOpenDocument of(Document document) {
+        return document.getUserData(KEY);
     }
 }

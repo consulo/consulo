@@ -154,6 +154,6 @@ public class ComparisonMergeUtil {
     }
 
     public static @Nullable CharSequence tryResolveConflict(CharSequence leftText, CharSequence baseText, CharSequence rightText) {
-        return MergeResolveUtil.tryResolveConflict(leftText, baseText, rightText);
+        return MergeResolveUtil.tryResolve(leftText, baseText, rightText);
     }
 }

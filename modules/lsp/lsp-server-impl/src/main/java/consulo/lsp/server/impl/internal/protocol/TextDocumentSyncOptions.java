@@ -26,6 +26,6 @@ public final class TextDocumentSyncOptions {
     public int change = INCREMENTAL;
     public boolean willSave = false;
     public boolean willSaveWaitUntil = false;
-    // textDocument/didSave is not served
-    public boolean save = false;
+    // textDocument/didSave: the server takes the saves of the client as its own, without the text
+    public boolean save = true;
 }

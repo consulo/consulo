@@ -34,6 +34,7 @@ import consulo.ui.Window;
 import consulo.ui.WindowOptions;
 
 import java.util.Collection;
+import java.util.List;
 
 /**
  * The {@link consulo.ui.internal.UIInternal} of integration tests: the shared headless components, the single
@@ -50,6 +51,12 @@ public class HeadlessUIInternal extends HeadlessUIInternalBase {
     @Override
     public boolean _UIAccess_isUIThread() {
         return HeadlessUIAccess.INSTANCE.isUIThread();
+    }
+
+    @Override
+    public List<UIAccess> _UIAccess_all() {
+        // one ui, as a frontend with a single window: the questions it shows are answered by HeadlessAnswers
+        return List.of(HeadlessUIAccess.INSTANCE);
     }
 
     @Override

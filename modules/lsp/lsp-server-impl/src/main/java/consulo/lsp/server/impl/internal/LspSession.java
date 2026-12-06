@@ -69,6 +69,7 @@ import consulo.lsp.server.impl.internal.protocol.CompletionParams;
 import consulo.lsp.server.impl.internal.protocol.DidChangeTextDocumentParams;
 import consulo.lsp.server.impl.internal.protocol.DidChangeWatchedFilesParams;
 import consulo.lsp.server.impl.internal.protocol.DidCloseTextDocumentParams;
+import consulo.lsp.server.impl.internal.protocol.DidSaveTextDocumentParams;
 import consulo.lsp.server.impl.internal.protocol.DidOpenTextDocumentParams;
 import consulo.lsp.server.impl.internal.protocol.DocumentFormattingParams;
 import consulo.lsp.server.impl.internal.protocol.DocumentHighlightParams;
@@ -209,6 +210,10 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
         myHandlers.put(
             "workspace/didChangeWatchedFiles",
             params -> watchedFilesHandler.handle(parse(params, DidChangeWatchedFilesParams.class))
+        );
+        myHandlers.put(
+            "textDocument/didSave",
+            params -> myDocumentManager.didSave(parse(params, DidSaveTextDocumentParams.class))
         );
         myHandlers.put(
             "textDocument/didClose",

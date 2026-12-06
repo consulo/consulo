@@ -80,6 +80,8 @@ error.tree.prefix.line:
     text: line ({0})
 file.cache.conflict.action:
     text: Reload From Disk
+file.cache.conflict.automerge.action:
+    text: Merge External Changes
 file.cache.conflict.dialog.title:
     text: File Cache Conflict
 file.cache.conflict.diff.content.file.system.content:
