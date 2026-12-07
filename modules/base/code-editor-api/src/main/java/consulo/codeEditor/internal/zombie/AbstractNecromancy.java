@@ -1,6 +1,8 @@
 // Copyright 2000-2026 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.codeEditor.internal.zombie;
 
+import consulo.ui.image.Image;
+import consulo.ui.image.ImageKey;
 import org.jspecify.annotations.Nullable;
 
 import java.io.DataInput;
@@ -141,6 +143,34 @@ public abstract class AbstractNecromancy<Z extends Zombie> implements Necromancy
             list.add(read.read(input));
         }
         return list;
+    }
+
+    /**
+     * Writes the image when it is an image of an icon library, such image is found again by its group and id.
+     * An image which is made at runtime, a layered one for example, is written as no image.
+     */
+    protected static void writeImageOrNull(DataOutput output, @Nullable Image image) throws IOException {
+        if (image instanceof ImageKey imageKey) {
+            writeBool(output, true);
+            writeString(output, imageKey.getGroupId());
+            writeString(output, imageKey.getImageId());
+            writeInt(output, imageKey.getWidth());
+            writeInt(output, imageKey.getHeight());
+        }
+        else {
+            writeBool(output, false);
+        }
+    }
+
+    protected static @Nullable Image readImageOrNull(DataInput input) throws IOException {
+        if (!readBool(input)) {
+            return null;
+        }
+        String groupId = readString(input);
+        String imageId = readString(input);
+        int width = readInt(input);
+        int height = readInt(input);
+        return ImageKey.of(groupId, imageId, width, height);
     }
 
     protected static <E extends Enum<E>> void writeEnum(DataOutput output, E value) throws IOException {

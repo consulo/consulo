@@ -13,6 +13,7 @@ import consulo.codeEditor.internal.zombie.Necropolis;
 import consulo.codeEditor.internal.zombie.Recipe;
 import consulo.codeEditor.internal.zombie.SpawnRecipe;
 import consulo.codeEditor.internal.zombie.TurningRecipe;
+import consulo.codeEditor.markup.GutterIconRenderer;
 import consulo.codeEditor.markup.MarkupEditorFilter;
 import consulo.codeEditor.markup.MarkupModelEx;
 import consulo.codeEditor.markup.RangeHighlighter;
@@ -33,6 +34,7 @@ import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiFile;
 import consulo.logging.Logger;
 import consulo.project.Project;
+import consulo.ui.image.Image;
 import consulo.util.dataholder.Key;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.VirtualFileWithId;
@@ -207,8 +209,12 @@ public class HighlightingNecromancer extends CleaverNecromancer<HighlightingZomb
         }
         HighlightInfo info = HighlightInfo.fromRangeHighlighter(highlighter);
         HighlightSeverity severity = info == null ? null : info.getSeverity();
-        return severity == HighlightInfoType.SYMBOL_TYPE_SEVERITY
-            || severity != null && severity.compareTo(HighlightSeverity.INFORMATION) >= 0;
+        if (severity == HighlightInfoType.SYMBOL_TYPE_SEVERITY
+            || severity != null && severity.compareTo(HighlightSeverity.INFORMATION) >= 0) {
+            return true;
+        }
+        // or a line marker with a gutter icon
+        return LineMarkersUtil.getLineMarkerInfo(highlighter) != null && highlighter.getGutterIconRenderer() != null;
     }
 
     private void putDownActiveZombiesInFile(int fileId, Document document) {
@@ -243,11 +249,46 @@ public class HighlightingNecromancer extends CleaverNecromancer<HighlightingZomb
                     highlighter.setTextAttributes(limb.textAttributes());
                 }
                 highlighter.putUserData(IS_ZOMBIE, true);
+                // the mark on the error stripe has the color of the severity, which is not in the attributes
+                if (limb.errorStripeColor() != null) {
+                    highlighter.setErrorStripeMarkColor(limb.errorStripeColor());
+                    highlighter.setThinErrorStripeMark(limb.thinErrorStripeMark());
+                }
+                Image gutterIcon = limb.gutterIcon();
+                if (gutterIcon != null) {
+                    highlighter.setGutterIconRenderer(new ZombieIcon(gutterIcon));
+                }
                 if (StickyLinesModelImpl.isStickyLine(highlighter)) {
                     StickyLinesModelImpl.skipInAllEditors(highlighter);
                 }
             }
         );
+    }
+
+    /**
+     * Shows the icon a line marker had, it is replaced by the renderer of the line marker when the marker is made again
+     */
+    private static final class ZombieIcon extends GutterIconRenderer {
+        private final Image myIcon;
+
+        private ZombieIcon(Image icon) {
+            myIcon = icon;
+        }
+
+        @Override
+        public boolean equals(@Nullable Object other) {
+            return false;
+        }
+
+        @Override
+        public int hashCode() {
+            return 0;
+        }
+
+        @Override
+        public Image getIcon() {
+            return myIcon;
+        }
     }
 
     private static GraveDecision getGraveDecision(HighlightingZombie newZombie, @Nullable Status oldZombie) {

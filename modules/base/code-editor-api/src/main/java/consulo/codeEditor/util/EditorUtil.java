@@ -21,7 +21,11 @@ import consulo.application.util.Dumpable;
 import consulo.codeEditor.*;
 import consulo.codeEditor.event.EditorFactoryAdapter;
 import consulo.codeEditor.event.EditorFactoryEvent;
+import consulo.colorScheme.EditorColorsManager;
+import consulo.colorScheme.EditorColorsScheme;
+import consulo.colorScheme.EditorFontType;
 import consulo.colorScheme.TextAttributes;
+import consulo.colorScheme.TextAttributesKey;
 import consulo.dataContext.DataContext;
 import consulo.dataContext.DataManager;
 import consulo.disposer.Disposable;
@@ -46,6 +50,43 @@ import java.util.List;
 import java.util.function.Supplier;
 
 public class EditorUtil {
+    private static final char RIGHT_ARROW = '\u2192';
+    private static final String RIGHT_ARROW_FALLBACK = "->";
+
+    /**
+     * Returns the right arrow to show in a placeholder of a folded region: the arrow char,
+     * or {@code ->} when the editor font cannot display it.
+     */
+    public static String rightArrow() {
+        return rightArrow(EditorColors.FOLDED_TEXT_ATTRIBUTES);
+    }
+
+    /**
+     * Returns the right arrow to show in a text drawn with the given attributes: the arrow char,
+     * or {@code ->} when the editor font cannot display it.
+     */
+    public static String rightArrow(TextAttributesKey textAttributesKey) {
+        return displayCharInEditor(RIGHT_ARROW, textAttributesKey, RIGHT_ARROW_FALLBACK);
+    }
+
+    /**
+     * Returns the char when the editor font of the global scheme can display it, otherwise the fallback text.
+     * The font is taken with the font type of the given attributes, for example to choose between an arrow
+     * and its ASCII form in a placeholder of a folded region.
+     */
+    public static String displayCharInEditor(char c, TextAttributesKey textAttributesKey, String fallback) {
+        EditorColorsScheme scheme = EditorColorsManager.getInstance().getGlobalScheme();
+        TextAttributes textAttributes = scheme.getAttributes(textAttributesKey);
+        int style = textAttributes != null ? textAttributes.getFontType() : 0;
+        EditorFontType fontType = switch (style & 3) {
+            case 1 -> EditorFontType.BOLD;
+            case 2 -> EditorFontType.ITALIC;
+            case 3 -> EditorFontType.BOLD_ITALIC;
+            default -> EditorFontType.PLAIN;
+        };
+        return scheme.getFont(fontType).canDisplay(c) ? String.valueOf(c) : fallback;
+    }
+
     private static final Logger LOG = Logger.getInstance(EditorUtil.class);
 
     /**

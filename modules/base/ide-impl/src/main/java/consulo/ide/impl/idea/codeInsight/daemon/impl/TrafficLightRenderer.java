@@ -1,6 +1,7 @@
 // Copyright 2000-2020 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.ide.impl.idea.codeInsight.daemon.impl;
 
+import consulo.language.editor.impl.internal.daemon.TrafficLightZombie;
 import consulo.application.HeavyProcessLatch;
 import consulo.application.PowerSaveMode;
 import consulo.application.ReadAction;
@@ -424,6 +425,24 @@ public class TrafficLightRenderer implements ErrorStripeRenderer, Disposable {
         }
     }
 
+    /**
+     * Finds the icon of the severity by the type of a status item, which is the lower cased name of the severity
+     * in the singular or in the plural
+     */
+    private @Nullable Image findSeverityIcon(String type) {
+        for (int i = mySeverityRegistrar.getSeveritiesCount() - 1; i >= 0; i--) {
+            HighlightSeverity severity = mySeverityRegistrar.getSeverityByIndex(i);
+            if (severity == null) {
+                continue;
+            }
+            String name = StringUtil.toLowerCase(severity.getName());
+            if (type.equals(name) || type.equals(StringUtil.pluralize(name))) {
+                return mySeverityRegistrar.getRendererIconByIndex(i);
+            }
+        }
+        return null;
+    }
+
     @Override
     
     public AnalyzerStatus getStatus(Editor editor) {
@@ -437,6 +456,18 @@ public class TrafficLightRenderer implements ErrorStripeRenderer, Disposable {
         }
         else {
             DaemonCodeAnalyzerStatus status = getDaemonCodeAnalyzerStatus(mySeverityRegistrar);
+
+            // the status the editor had when it was closed is shown until the first analysis of the file is done
+            TrafficLightZombie zombie = TrafficLightZombie.get(editor);
+            if (zombie != null) {
+                if (status.errorAnalyzingFinished) {
+                    TrafficLightZombie.set(editor, null);
+                }
+                else {
+                    return zombie.toStatus(() -> createUIController(editor), this::findSeverityIcon);
+                }
+            }
+
             List<StatusItem> statusItems = new ArrayList<>();
             Image mainIcon = null;
 

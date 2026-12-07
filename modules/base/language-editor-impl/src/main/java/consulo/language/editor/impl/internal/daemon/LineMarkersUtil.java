@@ -50,6 +50,8 @@ public class LineMarkersUtil {
       toReuse.recycleHighlighter(info.highlighter);
       return true;
     });
+    // (recycle) zombie line marker immediately because similar-looking line markers don't merge, unlike regular HighlightInfos
+    recycleZombieLineMarkers(markupModel, bounds.getStartOffset(), bounds.getEndOffset(), toReuse);
 
     if (LOG.isDebugEnabled()) {
       List<LineMarkerInfo<?>> oldMarkers = DaemonCodeAnalyzerImpl.getLineMarkers(document, project);
@@ -100,6 +102,7 @@ public class LineMarkersUtil {
 
     if (!newHighlighter) {
       highlighter.putUserData(LINE_MARKER_INFO, info);
+      HighlightingNecromancer.unmarkZombieMarkup(highlighter);
 
       LineMarkerInfo.LineMarkerGutterIconRenderer<?> oldRenderer =
               highlighter.getGutterIconRenderer() instanceof LineMarkerInfo.LineMarkerGutterIconRenderer ? (LineMarkerInfo.LineMarkerGutterIconRenderer<?>)highlighter.getGutterIconRenderer() : null;
@@ -133,14 +136,25 @@ public class LineMarkersUtil {
     LineMarkerInfo<?>[] markerInTheWay = {null};
     boolean allIsClear = markupModel.processRangeHighlightersOverlappingWith(marker.startOffset, marker.endOffset, highlighter -> (markerInTheWay[0] = getLineMarkerInfo(highlighter)) == null);
     if (allIsClear) {
-      createOrReuseLineMarker(marker, markupModel, null);
+      HighlightersRecycler toReuse = new HighlightersRecycler();
+      recycleZombieLineMarkers(markupModel, marker.startOffset, marker.endOffset, toReuse);
+      createOrReuseLineMarker(marker, markupModel, toReuse);
     }
     if (LOG.isDebugEnabled()) {
       LOG.debug("LineMarkersUtil.addLineMarkerToEditorIncrementally: " + marker + " " + (allIsClear ? "created" : " (was not added because " + markerInTheWay[0] + " was in the way)"));
     }
   }
 
-  private static LineMarkerInfo<?> getLineMarkerInfo(RangeHighlighter highlighter) {
+  private static void recycleZombieLineMarkers(MarkupModelEx markupModel, int startOffset, int endOffset, HighlightersRecycler toReuse) {
+    markupModel.processRangeHighlightersOverlappingWith(startOffset, endOffset, highlighter -> {
+      if (HighlightingNecromancer.isZombieMarkup(highlighter) && highlighter.getGutterIconRenderer() != null) {
+        toReuse.recycleHighlighter(highlighter);
+      }
+      return true;
+    });
+  }
+
+  static @Nullable LineMarkerInfo<?> getLineMarkerInfo(RangeHighlighter highlighter) {
     return highlighter.getUserData(LINE_MARKER_INFO);
   }
 

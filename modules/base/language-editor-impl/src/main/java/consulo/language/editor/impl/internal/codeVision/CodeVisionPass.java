@@ -110,13 +110,13 @@ public class CodeVisionPass extends EditorBoundHighlightingPass {
                 }
 
                 if (key.anchor() == CodeVisionAnchorKind.Top) {
-                    addBlockInlay(inlayModel, offset, range, entries);
+                    addBlockInlay(myEditor, inlayModel, offset, range, entries);
                 }
                 else {
                     // Right (or any other — default Right behaviour like JB)
                     int lineNumber = document.getLineNumber(offset);
                     int lineEndOffset = document.getLineEndOffset(lineNumber);
-                    addAfterLineEndInlay(inlayModel, lineEndOffset, range, entries);
+                    addAfterLineEndInlay(myEditor, inlayModel, lineEndOffset, range, entries);
                 }
             }
         });
@@ -150,7 +150,7 @@ public class CodeVisionPass extends EditorBoundHighlightingPass {
         return settings.getDefaultPosition();
     }
 
-    private void addBlockInlay(InlayModel inlayModel, int offset, TextRange range,
+    static void addBlockInlay(Editor editor, InlayModel inlayModel, int offset, TextRange range,
                                 List<CodeVisionEntry> entries) {
         BlockCodeVisionInlayRenderer renderer = new BlockCodeVisionInlayRenderer();
         Inlay<BlockCodeVisionInlayRenderer> inlay = inlayModel.addBlockElement(
@@ -159,11 +159,11 @@ public class CodeVisionPass extends EditorBoundHighlightingPass {
             renderer
         );
         if (inlay != null) {
-            initInlay(inlay, entries, range, CodeVisionAnchorKind.Top, renderer);
+            initInlay(editor, inlay, entries, range, CodeVisionAnchorKind.Top, renderer);
         }
     }
 
-    private void addAfterLineEndInlay(InlayModel inlayModel, int lineEndOffset, TextRange range,
+    static void addAfterLineEndInlay(Editor editor, InlayModel inlayModel, int lineEndOffset, TextRange range,
                                        List<CodeVisionEntry> entries) {
         InlineCodeVisionInlayRenderer renderer = new InlineCodeVisionInlayRenderer();
         Inlay<InlineCodeVisionInlayRenderer> inlay = inlayModel.addAfterLineEndElement(
@@ -172,18 +172,18 @@ public class CodeVisionPass extends EditorBoundHighlightingPass {
             renderer
         );
         if (inlay != null) {
-            initInlay(inlay, entries, range, CodeVisionAnchorKind.Right, renderer);
+            initInlay(editor, inlay, entries, range, CodeVisionAnchorKind.Right, renderer);
         }
     }
 
-    private <T extends CodeVisionInlayRendererBase> void initInlay(Inlay<T> inlay,
+    private static <T extends CodeVisionInlayRendererBase> void initInlay(Editor editor, Inlay<T> inlay,
                                                                      List<CodeVisionEntry> entries,
                                                                      TextRange range,
                                                                      CodeVisionAnchorKind anchor,
                                                                      T renderer) {
         Map<CodeVisionAnchorKind, List<CodeVisionEntry>> lensMap = Map.of(anchor, entries);
         RangeCodeVisionModel rangeModel = new RangeCodeVisionModel(
-            myEditor.getProject(), myEditor, lensMap, range, ""
+            editor.getProject(), editor, lensMap, range, ""
         );
         CodeVisionListData listData = new CodeVisionListData(rangeModel, inlay, entries, anchor);
         inlay.putUserData(CodeVisionListData.KEY, listData);

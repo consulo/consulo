@@ -100,6 +100,7 @@ public class AnalyzerStatus {
             && a.getTitle().equals(b.getTitle())
             && a.getDetails().equals(b.getDetails())
             && a.isShowNavigation() == b.isShowNavigation()
+            && a.getAnalyzingType() == b.getAnalyzingType()
             && Objects.equals(a.passes, b.passes);
     }
 
