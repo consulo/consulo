@@ -183,7 +183,10 @@ public class PsiNamesElementSignatureProvider extends AbstractElementSignaturePr
       if (StringUtil.isEmpty(name)) {
         return null;
       }
-      int index = getChildIndex(named, element.getParent(), name, (Class<PsiNamedElement>)named.getClass());
+      PsiElement parent = element.getParent();
+      if (parent == null) return null;
+      int index = getChildIndex(named, parent, name, (Class<PsiNamedElement>)named.getClass());
+      if (index < 0) return null;
       StringBuilder bufferToUse = buffer;
       if (bufferToUse == null) {
         bufferToUse = new StringBuilder();

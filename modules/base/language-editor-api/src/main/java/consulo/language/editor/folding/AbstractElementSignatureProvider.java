@@ -17,11 +17,15 @@ package consulo.language.editor.folding;
 
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
+import consulo.application.util.CachedValueProvider;
 import consulo.language.psi.PsiNamedElement;
+import consulo.language.psi.util.LanguageCachedValueUtil;
+import consulo.util.collection.Sets;
 import consulo.util.lang.Comparing;
 import consulo.util.lang.reflect.ReflectionUtil;
 
 import org.jspecify.annotations.Nullable;
+import java.util.Set;
 import java.util.StringTokenizer;
 
 /**
@@ -29,6 +33,7 @@ import java.util.StringTokenizer;
  * @since 11/7/11 12:00 PM
  */
 public abstract class AbstractElementSignatureProvider implements ElementSignatureProvider {
+  private static final int CHILDREN_COUNT_LIMIT = 100;
 
   protected static final char ELEMENTS_SEPARATOR = ';';
   protected static final String ELEMENT_TOKENS_SEPARATOR = "#";
@@ -73,8 +78,23 @@ public abstract class AbstractElementSignatureProvider implements ElementSignatu
                                                          StringTokenizer tokenizer,
                                                          @Nullable StringBuilder processingInfoStorage);
 
-  protected static <T extends PsiNamedElement> int getChildIndex(T element, PsiElement parent, String name, Class<T> hisClass) {
+  /**
+   * @return -1, if {@code parent} has too many children and calculating child index would be too slow
+   */
+  protected static <T extends PsiNamedElement> int getChildIndex(@Nullable T element,
+                                                                 PsiElement parent,
+                                                                 @Nullable String name,
+                                                                 Class<? extends T> hisClass) {
+    PsiFile file = parent.getContainingFile();
+    Set<PsiElement> cache = file == null ? null :
+      LanguageCachedValueUtil.getCachedValue(file, () -> CachedValueProvider.Result.create(Sets.<PsiElement>newWeakHashSet(), file));
+    if (cache != null && cache.contains(parent)) return -1;
     PsiElement[] children = parent.getChildren();
+    if (children.length > CHILDREN_COUNT_LIMIT) {
+      if (cache != null) cache.add(parent);
+      return -1;
+    }
+
     int index = 0;
 
     for (PsiElement child : children) {
