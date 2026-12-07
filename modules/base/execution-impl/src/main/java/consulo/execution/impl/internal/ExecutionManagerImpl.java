@@ -329,7 +329,7 @@ public class ExecutionManagerImpl implements ExecutionManager, Disposable {
                     );
                 }
                 LOG.info(e);
-                processNotStarted(entry, executor, environment);
+                processNotStarted(entry, executor, environment, e);
             };
 
             try {
@@ -389,7 +389,7 @@ public class ExecutionManagerImpl implements ExecutionManager, Disposable {
                         environment.setContentToReuse(descriptor);
                     }
                     else {
-                        processNotStarted(entry, executor, environment);
+                        processNotStarted(entry, executor, environment, null);
                     }
                 }));
             }
@@ -400,7 +400,7 @@ public class ExecutionManagerImpl implements ExecutionManager, Disposable {
 
         compileAndRun(project.getUIAccess(), startRunnable, environment, () -> {
             if (!project.isDisposed()) {
-                processNotStarted(entry, executor, environment);
+                processNotStarted(entry, executor, environment, null);
             }
         });
     }
@@ -409,10 +409,15 @@ public class ExecutionManagerImpl implements ExecutionManager, Disposable {
      * A run which never produced a process leaves nothing to answer for it, so what marked it as starting has to
      * be taken back - an executor still counted as starting refuses every later run of the same configuration.
      */
-    private void processNotStarted(InProgressEntry entry, Executor executor, ExecutionEnvironment environment) {
+    private void processNotStarted(
+        InProgressEntry entry,
+        Executor executor,
+        ExecutionEnvironment environment,
+        @Nullable Throwable cause
+    ) {
         myInProgress.remove(entry);
 
-        myProject.getMessageBus().syncPublisher(ExecutionListener.class).processNotStarted(executor.getId(), environment);
+        myProject.getMessageBus().syncPublisher(ExecutionListener.class).processNotStarted(executor.getId(), environment, cause);
     }
 
     @Override

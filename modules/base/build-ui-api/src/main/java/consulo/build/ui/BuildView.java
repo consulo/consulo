@@ -13,27 +13,21 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.ide.impl.idea.build;
+package consulo.build.ui;
 
-import consulo.build.ui.BuildDescriptor;
-import consulo.build.ui.event.BuildEvent;
-import consulo.disposer.Disposable;
-import consulo.ui.ex.content.Content;
-
-import java.util.Set;
+import consulo.execution.ui.console.ConsoleView;
+import consulo.ui.ex.action.ActionGroup;
 
 /**
- * What the manager of builds needs from whatever shows them, with nothing of the toolkit drawing it.
+ * One build: the tree of its steps beside what its process printed. What a console is asked for goes to the console of the
+ * process, the events of the build go to the tree.
  *
  * @author VISTALL
- * @since 2026-09-23
+ * @since 2026-12-07
  */
-public interface BuildsView extends Disposable {
-    Content getContent();
-
-    Set<BuildDescriptor> getBuildDescriptors();
-
-    boolean shouldConsume(Object buildId);
-
-    void onEvent(Object buildId, BuildEvent event);
+public interface BuildView extends ConsoleView, BuildConsoleView {
+    /**
+     * @return the actions which choose the steps the tree shows, for a toolbar
+     */
+    ActionGroup createFilteringActions();
 }

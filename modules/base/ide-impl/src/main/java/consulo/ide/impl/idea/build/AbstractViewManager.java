@@ -5,9 +5,11 @@ import consulo.application.util.AtomicClearableLazyValue;
 import consulo.build.ui.*;
 import consulo.build.ui.event.*;
 import consulo.build.ui.internal.BuildProgressObservableListener;
+import consulo.build.ui.process.BuildProcessHandler;
 import consulo.build.ui.progress.BuildProgressListener;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
+import consulo.ide.impl.idea.execution.actions.StopProcessAction;
 import consulo.ide.impl.idea.util.containers.DisposableWrapperList;
 import consulo.ide.localize.IdeLocalize;
 import consulo.language.localize.LanguageLocalize;
@@ -21,9 +23,10 @@ import consulo.ui.ex.SystemNotifications;
 import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.DefaultActionGroup;
+import consulo.ui.ex.action.IdeActions;
 import consulo.ui.ex.action.LegacyDumbAwareAction;
 import consulo.ui.ex.action.Toggleable;
-import consulo.ui.ex.awt.UIUtil;
+import consulo.ui.ex.action.util.ActionUtil;
 import consulo.ui.ex.content.Content;
 import consulo.ui.ex.content.ContentManager;
 import consulo.ui.ex.localize.UILocalize;
@@ -36,7 +39,6 @@ import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -54,8 +56,8 @@ public abstract class AbstractViewManager implements ViewManager, BuildProgressL
 
     protected final Project myProject;
     protected final BuildContentManager myBuildContentManager;
-    private final AtomicClearableLazyValue<BuildsView> myBuildsViewValue;
-    private final Set<BuildsView> myPinnedViews;
+    private final AtomicClearableLazyValue<MultipleBuildsView> myBuildsViewValue;
+    private final Set<MultipleBuildsView> myPinnedViews;
     private final AtomicBoolean isDisposed = new AtomicBoolean(false);
     private final DisposableWrapperList<BuildProgressListener> myListeners = new DisposableWrapperList<>();
 
@@ -64,9 +66,8 @@ public abstract class AbstractViewManager implements ViewManager, BuildProgressL
         myBuildContentManager = buildContentManager;
         myBuildsViewValue = new AtomicClearableLazyValue<>() {
             @Override
-            protected BuildsView compute() {
-                BuildsView buildsView = BuildsViewFactory.getInstance()
-                    .createBuildsView(myProject, myBuildContentManager, AbstractViewManager.this);
+            protected MultipleBuildsView compute() {
+                MultipleBuildsView buildsView = new MultipleBuildsView(myProject, myBuildContentManager, AbstractViewManager.this);
                 Disposer.register(AbstractViewManager.this, buildsView);
                 return buildsView;
             }
@@ -95,19 +96,13 @@ public abstract class AbstractViewManager implements ViewManager, BuildProgressL
         myListeners.add(listener, disposable);
     }
 
-    protected Map<BuildDescriptor, BuildView> getBuildsMap() {
-        BuildsView buildsView = myBuildsViewValue.getValue();
-
-        return buildsView instanceof MultipleBuildsView multipleBuildsView ? multipleBuildsView.getBuildsMap() : Map.of();
-    }
-
     @Override
     public void onEvent(Object buildId, BuildEvent event) {
         if (isDisposed.get()) {
             return;
         }
 
-        BuildsView buildsView;
+        MultipleBuildsView buildsView;
         if (event instanceof StartBuildEvent) {
             configurePinnedContent();
             buildsView = myBuildsViewValue.getValue();
@@ -129,32 +124,56 @@ public abstract class AbstractViewManager implements ViewManager, BuildProgressL
         }
     }
 
-    private @Nullable BuildsView getMultipleBuildsView(Object buildId) {
-        BuildsView buildsView = myBuildsViewValue.getValue();
+    private @Nullable MultipleBuildsView getMultipleBuildsView(Object buildId) {
+        MultipleBuildsView buildsView = myBuildsViewValue.getValue();
         if (!buildsView.shouldConsume(buildId)) {
             buildsView = ContainerUtil.find(myPinnedViews, pinnedView -> pinnedView.shouldConsume(buildId));
         }
         return buildsView;
     }
 
-    /**
-     * The view of a build is a component of awt, so a frontend drawing anything else answers that it has none.
-     */
-    public @Nullable BuildView getBuildView(Object buildId) {
-        return getMultipleBuildsView(buildId) instanceof MultipleBuildsView multipleBuildsView
-            ? multipleBuildsView.getBuildView(buildId)
-            : null;
+    public @Nullable BuildViewImpl getBuildView(Object buildId) {
+        MultipleBuildsView buildsView = getMultipleBuildsView(buildId);
+        return buildsView == null ? null : buildsView.getBuildView(buildId);
     }
 
-    void configureToolbar(DefaultActionGroup toolbarActions, MultipleBuildsView buildsView, BuildView view) {
-        configureToolbar(toolbarActions, buildsView, view.createConsoleActions());
-        toolbarActions.add(BuildTreeFilters.createFilteringActionsGroup(view));
-    }
-
-    void configureToolbar(DefaultActionGroup toolbarActions, BuildsView buildsView, AnAction[] consoleActions) {
+    void configureToolbar(DefaultActionGroup toolbarActions, MultipleBuildsView buildsView, BuildInfo buildInfo) {
         toolbarActions.removeAll();
-        toolbarActions.addAll(consoleActions);
+        if (isBuildContentView()) {
+            toolbarActions.addAll(createBuildActions(buildInfo));
+        }
         toolbarActions.add(new PinBuildViewAction(buildsView));
+    }
+
+    /**
+     * What runs the build again and stops it, and the actions it brings along.
+     */
+    private static AnAction[] createBuildActions(DefaultBuildDescriptor buildDescriptor) {
+        DefaultActionGroup rerunActionGroup = new DefaultActionGroup();
+        for (AnAction restartAction : buildDescriptor.getRestartActions()) {
+            rerunActionGroup.add(restartAction);
+        }
+
+        BuildProcessHandler processHandler = buildDescriptor.getProcessHandler();
+        if (processHandler != null) {
+            AnAction stopAction = new StopProcessAction(
+                IdeLocalize.actionDumbawareBuildviewTextStop(),
+                IdeLocalize.actionDumbawareCopyrightprofilespanelDescriptionStop(),
+                processHandler
+            );
+            ActionUtil.copyFrom(stopAction, IdeActions.ACTION_STOP_PROGRAM);
+            rerunActionGroup.add(stopAction);
+        }
+
+        DefaultActionGroup otherActionGroup = new DefaultActionGroup();
+        List<AnAction> otherActions = buildDescriptor.getActions();
+        if (!otherActions.isEmpty()) {
+            otherActionGroup.addSeparator();
+            otherActionGroup.addAll(otherActions);
+            otherActionGroup.addSeparator();
+        }
+
+        return new AnAction[]{rerunActionGroup, otherActionGroup};
     }
 
     protected @Nullable Image getContentIcon() {
@@ -190,7 +209,7 @@ public abstract class AbstractViewManager implements ViewManager, BuildProgressL
         myBuildsViewValue.drop();
     }
 
-    void onBuildsViewRemove(BuildsView buildsView) {
+    void onBuildsViewRemove(MultipleBuildsView buildsView) {
         if (isDisposed.get()) {
             return;
         }
@@ -224,11 +243,11 @@ public abstract class AbstractViewManager implements ViewManager, BuildProgressL
     }
 
     private void configurePinnedContent() {
-        BuildsView buildsView = myBuildsViewValue.getValue();
+        MultipleBuildsView buildsView = myBuildsViewValue.getValue();
         Content content = buildsView.getContent();
         if (content != null && content.isPinned()) {
             String tabName = getPinnedTabName(buildsView);
-            UIUtil.invokeLaterIfNeeded(() -> {
+            myProject.getUIAccess().giveIfNeed(() -> {
                 content.setPinnable(false);
                 if (content.getIcon() == null) {
                     content.setIcon(Image.empty(8));
@@ -242,7 +261,7 @@ public abstract class AbstractViewManager implements ViewManager, BuildProgressL
         }
     }
 
-    private String getPinnedTabName(BuildsView buildsView) {
+    private String getPinnedTabName(MultipleBuildsView buildsView) {
         BuildDescriptor buildInfo = buildsView.getBuildDescriptors().stream()
             .reduce((b1, b2) -> b1.getStartTime() <= b2.getStartTime() ? b1 : b2)
             .orElse(null);
@@ -262,7 +281,7 @@ public abstract class AbstractViewManager implements ViewManager, BuildProgressL
     static class PinBuildViewAction extends LegacyDumbAwareAction implements Toggleable {
         private final Content myContent;
 
-        PinBuildViewAction(BuildsView buildsView) {
+        PinBuildViewAction(MultipleBuildsView buildsView) {
             super(PlatformIconGroup.generalPin_tab());
             myContent = buildsView.getContent();
         }

@@ -17,12 +17,12 @@ import consulo.project.ui.notification.Notification;
 import consulo.project.ui.notification.NotificationGroup;
 import consulo.project.ui.notification.NotificationService;
 import consulo.project.ui.notification.event.NotificationListener;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.event.HyperlinkEvent;
+import consulo.ui.ex.ComponentContainer;
 import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
 
-import java.awt.*;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -58,13 +58,8 @@ public final class BuildConsoleUtils {
         Map<String, NotificationListener> listenerMap = new LinkedHashMap<>();
         for (BuildIssueQuickFix quickFix : buildIssue.getQuickFixes()) {
             listenerMap.put(quickFix.getId(), (notification, event) -> {
-                // the quick fix is offered the context of the view around the console, which only a swing
-                // hierarchy can be walked for
-                BuildView buildView = consoleView instanceof Component component ? findBuildView(component) : null;
-                quickFix.runQuickFix(
-                    project,
-                    buildView != null ? dataId -> DataManager.getInstance().getDataContext(buildView).getData(dataId) : dataId -> null
-                );
+                // the quick fix is offered the context of the view around the console
+                quickFix.runQuickFix(project, getDataProvider(consoleView));
             });
         }
 
@@ -104,7 +99,7 @@ public final class BuildConsoleUtils {
                         public void navigate(Project project) {
                             if (notification != null && notification.getListener() != null) {
                                 notification.getListener()
-                                    .hyperlinkActivated(notification, new consulo.ui.event.HyperlinkEvent(TargetAWT.wrap(consoleView.getComponent()), href));
+                                    .hyperlinkActivated(notification, new HyperlinkEvent(consoleView.getUIComponent(), href));
                             }
                         }
                     });
@@ -137,35 +132,19 @@ public final class BuildConsoleUtils {
         return StringUtil.trimEnd(message.trim(), '.');
     }
 
-    public static DataProvider getDataProvider(Object buildId, AbstractViewManager buildListener) {
-        BuildView buildView = buildListener.getBuildView(buildId);
-        return buildView != null
-            ? dataId -> DataManager.getInstance().getDataContext(buildView).getData(dataId)
-            : dataId -> null;
-    }
-
     public static DataProvider getDataProvider(Object buildId, BuildProgressListener buildListener) {
-        DataProvider provider;
-        if (buildListener instanceof BuildView buildView) {
-            provider = dataId -> DataManager.getInstance().getDataContext(buildView).getData(dataId);
+        if (buildListener instanceof BuildViewImpl buildView) {
+            return getDataProvider(buildView);
         }
-        else if (buildListener instanceof AbstractViewManager abstractViewManager) {
-            provider = getDataProvider(buildId, abstractViewManager);
+        if (buildListener instanceof AbstractViewManager viewManager) {
+            BuildViewImpl buildView = viewManager.getBuildView(buildId);
+            return buildView == null ? dataId -> null : getDataProvider(buildView);
         }
-        else {
-            LOG.error("BuildView or AbstractViewManager expected to obtain proper DataProvider for build console quick fixes");
-            provider = dataId -> null;
-        }
-        return provider;
+        LOG.error("BuildView or AbstractViewManager expected to obtain proper DataProvider for build console quick fixes");
+        return dataId -> null;
     }
 
-    private static @Nullable BuildView findBuildView(Component component) {
-        Component parent = component;
-        while ((parent = parent.getParent()) != null) {
-            if (parent instanceof BuildView buildView) {
-                return buildView;
-            }
-        }
-        return null;
+    private static DataProvider getDataProvider(ComponentContainer container) {
+        return dataId -> DataManager.getInstance().getDataContext(container.getUIComponent()).getData(dataId);
     }
 }

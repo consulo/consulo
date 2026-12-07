@@ -3,13 +3,17 @@ package consulo.ide.impl.idea.build;
 
 import consulo.annotation.component.ServiceImpl;
 import consulo.build.ui.BuildContentManager;
+import consulo.build.ui.BuildDescriptor;
+import consulo.build.ui.BuildView;
 import consulo.build.ui.BuildViewManager;
 import consulo.build.ui.impl.internal.BuildRootProgressImpl;
 import consulo.build.ui.localize.BuildLocalize;
 import consulo.build.ui.progress.BuildProgress;
 import consulo.build.ui.progress.BuildProgressDescriptor;
+import consulo.execution.ui.console.ConsoleView;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
+import consulo.ui.annotation.RequiredUIAccess;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 
@@ -39,5 +43,11 @@ public class BuildViewManagerImpl extends AbstractViewManager implements BuildVi
         BuildRootProgressImpl progress = new BuildRootProgressImpl();
         progress.addListener(this);
         return progress;
+    }
+
+    @Override
+    @RequiredUIAccess
+    public BuildView createBuildView(ConsoleView console, BuildDescriptor buildDescriptor) {
+        return new BuildViewImpl(myProject, console, buildDescriptor);
     }
 }

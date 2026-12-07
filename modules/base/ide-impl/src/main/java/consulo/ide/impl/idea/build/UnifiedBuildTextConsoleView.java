@@ -23,7 +23,7 @@ import consulo.project.Project;
 import java.util.List;
 
 /**
- * Analog of {@link BuildTextConsoleView} for the frontends which render {@link consulo.ui} components rather
+ * Analog of {@link AWTBuildTextConsoleView} for the frontends which render {@link consulo.ui} components rather
  * than swing - the same text, written by {@link BuildTextConsole}, into a console they can draw.
  *
  * @author VISTALL

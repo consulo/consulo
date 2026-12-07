@@ -17,23 +17,21 @@ package consulo.ide.impl.idea.build;
 
 import consulo.annotation.component.ComponentProfiles;
 import consulo.annotation.component.ServiceImpl;
-import consulo.build.ui.BuildContentManager;
+import consulo.execution.ui.console.Filter;
 import consulo.project.Project;
 import jakarta.inject.Singleton;
 
+import java.util.List;
+
 /**
  * @author VISTALL
- * @since 2026-09-23
+ * @since 2026-12-07
  */
 @Singleton
-@ServiceImpl(profiles = ComponentProfiles.AWT)
-public class AWTBuildsViewFactory implements BuildsViewFactory {
+@ServiceImpl(profiles = ComponentProfiles.UNIFIED)
+public class UnifiedBuildTextConsoleFactory implements BuildTextConsoleFactory {
     @Override
-    public BuildsView createBuildsView(
-        Project project,
-        BuildContentManager buildContentManager,
-        AbstractViewManager viewManager
-    ) {
-        return new MultipleBuildsView(project, buildContentManager, viewManager);
+    public BuildTextConsole create(Project project, boolean viewer, List<Filter> executionFilters) {
+        return new UnifiedBuildTextConsoleView(project, viewer, executionFilters);
     }
 }

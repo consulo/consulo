@@ -137,7 +137,7 @@ public abstract class BaseBuildTreeConsoleView implements ConsoleView, BuildCons
 
     protected abstract void selectNode(ExecutionNodeImpl node);
 
-    protected abstract void installContextMenu();
+    protected abstract void buildStarted();
 
     protected abstract BuildNodeConsoleHandler getConsoleHandler();
 
@@ -246,7 +246,7 @@ public abstract class BaseBuildTreeConsoleView implements ConsoleView, BuildCons
                 }
                 if (event instanceof StartBuildEvent) {
                     currentNode = buildProgressRootNode;
-                    installContextMenu();
+                    buildStarted();
                     currentNode.setTitle(myBuildDescriptor.getTitle());
                 }
                 else {

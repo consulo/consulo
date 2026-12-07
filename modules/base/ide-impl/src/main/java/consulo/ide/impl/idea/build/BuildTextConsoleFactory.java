@@ -18,20 +18,23 @@ package consulo.ide.impl.idea.build;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.application.Application;
-import consulo.build.ui.BuildContentManager;
+import consulo.execution.ui.console.Filter;
 import consulo.project.Project;
 
+import java.util.List;
+
 /**
- * Builds the view of builds which the frontend in use can actually draw.
+ * Creates the console of one node of a build: the view around it is the same everywhere, what prints the text belongs to the
+ * frontend.
  *
  * @author VISTALL
- * @since 2026-09-23
+ * @since 2026-12-07
  */
 @ServiceAPI(ComponentScope.APPLICATION)
-public interface BuildsViewFactory {
-    static BuildsViewFactory getInstance() {
-        return Application.get().getInstance(BuildsViewFactory.class);
+public interface BuildTextConsoleFactory {
+    static BuildTextConsoleFactory getInstance() {
+        return Application.get().getInstance(BuildTextConsoleFactory.class);
     }
 
-    BuildsView createBuildsView(Project project, BuildContentManager buildContentManager, AbstractViewManager viewManager);
+    BuildTextConsole create(Project project, boolean viewer, List<Filter> executionFilters);
 }

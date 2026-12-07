@@ -34,12 +34,12 @@ import consulo.project.ProjectPropertiesComponent;
 import consulo.project.ui.notification.NotificationService;
 import consulo.project.ui.notification.NotificationType;
 import consulo.project.ui.wm.ToolWindowManager;
+import consulo.ui.MessageBoxes;
 import consulo.ui.ex.BadgeIconSupplier;
-import consulo.ui.ex.awt.Messages;
-import consulo.ui.ex.awt.UIUtil;
 import consulo.ui.ex.content.Content;
 import consulo.ui.image.Image;
 import consulo.ui.style.ComponentColors;
+import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
 
 import javax.swing.*;
@@ -125,7 +125,7 @@ public class ExecutionUtil {
                 );
             }
             else {
-                Messages.showErrorDialog(project, UIUtil.toHtml(fullMessage), "");
+                MessageBoxes.okError(LocalizeValue.of(StringUtil.stripHtml(finalDescription, true))).title(title).showAsync(project);
             }
             NotificationService.getInstance()
                 .newError(ExecutionNotificationGroupHolder.BASE)

@@ -2,7 +2,6 @@
 package consulo.ide.impl.idea.build;
 
 import consulo.annotation.component.ServiceImpl;
-import consulo.application.impl.internal.IdeaModalityState;
 import consulo.build.ui.BuildContentManager;
 import consulo.build.ui.BuildDescriptor;
 import consulo.build.ui.localize.BuildLocalize;
@@ -20,7 +19,6 @@ import consulo.project.internal.StartupManagerEx;
 import consulo.project.ui.wm.ToolWindowManager;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.application.Application;
-import consulo.ui.ex.awt.internal.GuiUtils;
 import consulo.ui.ex.content.Content;
 import consulo.ui.ex.content.ContentManager;
 import consulo.ui.ex.content.ContentUtilEx;
@@ -99,7 +97,11 @@ public final class BuildContentManagerImpl implements BuildContentManager {
             return;
         }
         StartupManagerEx.getInstanceEx(myProject).runAfterOpened(
-            () -> GuiUtils.invokeLaterIfNeeded(runnable, IdeaModalityState.defaultModalityState(), myProject.getDisposed())
+            () -> myProject.getUIAccess().giveIfNeed(() -> {
+                if (!myProject.isDisposed()) {
+                    runnable.run();
+                }
+            })
         );
     }
 

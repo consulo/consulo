@@ -12,10 +12,10 @@ import java.util.List;
 /**
  * @author Vladislav.Soroka
  */
-public class BuildTextConsoleView extends ConsoleViewImpl implements BuildTextConsole {
+public class AWTBuildTextConsoleView extends ConsoleViewImpl implements BuildTextConsole {
     private final AnsiEscapeDecoder myAnsiEscapeDecoder = new AnsiEscapeDecoder();
 
-    public BuildTextConsoleView(Project project, boolean viewer, List<Filter> executionFilters) {
+    public AWTBuildTextConsoleView(Project project, boolean viewer, List<Filter> executionFilters) {
         super(project, GlobalSearchScope.allScope(project), viewer, true);
         executionFilters.forEach(this::addMessageFilter);
     }

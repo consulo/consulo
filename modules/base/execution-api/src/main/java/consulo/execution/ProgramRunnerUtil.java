@@ -213,9 +213,12 @@ public class ProgramRunnerUtil {
             }
 
             @Override
-            public void processNotStarted(String executorId, ExecutionEnvironment env) {
+            public void processNotStarted(String executorId, ExecutionEnvironment env, @Nullable Throwable cause) {
                 if (env == environment) {
-                    started.completeExceptionally(new ExecutionException("'" + settings.getName() + "' did not start"));
+                    String message = "'" + settings.getName() + "' did not start";
+                    started.completeExceptionally(cause == null
+                        ? new ExecutionException(message)
+                        : new ExecutionException(message + ": " + (cause.getMessage() == null ? cause.toString() : cause.getMessage()), cause));
                 }
             }
         });

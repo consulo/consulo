@@ -65,6 +65,8 @@ import consulo.lsp.server.LspErrorCodes;
 import consulo.lsp.server.LspRequestContext;
 import consulo.lsp.server.LspResponseException;
 import consulo.lsp.server.protocol.Position;
+import consulo.execution.ui.console.ConsoleViewContentType;
+import consulo.execution.ui.console.ObservableConsoleView;
 import consulo.process.ProcessHandler;
 import consulo.process.ProcessOutputType;
 import consulo.process.ProcessOutputTypes;
@@ -586,10 +588,24 @@ public final class LspDapSession {
 
     private void follow(ProcessHandler processHandler) {
         myProcessHandler = processHandler;
+
+        // what the console prints, the way it shows it; without a console, the process as it prints
+        ObservableConsoleView console = processHandler.getUserData(ObservableConsoleView.PROCESS_CONSOLE);
+        if (console != null) {
+            console.addChangeListener(new ObservableConsoleView.ChangeListener() {
+                @Override
+                public void textAdded(String text, ConsoleViewContentType contentType) {
+                    event("output", Map.of("category", category(contentType), "output", text));
+                }
+            }, myDisposable);
+        }
+
         processHandler.addProcessListener(new ProcessListener() {
             @Override
             public void onTextAvailable(ProcessEvent event, Key outputType) {
-                event("output", Map.of("category", category(outputType), "output", event.getText()));
+                if (console == null) {
+                    event("output", Map.of("category", category(outputType), "output", event.getText()));
+                }
             }
 
             @Override
@@ -991,6 +1007,16 @@ public final class LspDapSession {
             throw new LspResponseException(LspErrorCodes.REQUEST_FAILED, "The debug session has not been launched");
         }
         return project;
+    }
+
+    private static String category(ConsoleViewContentType contentType) {
+        if (contentType == ConsoleViewContentType.ERROR_OUTPUT) {
+            return "stderr";
+        }
+        if (contentType == ConsoleViewContentType.SYSTEM_OUTPUT) {
+            return "console";
+        }
+        return "stdout";
     }
 
     private static String category(@Nullable Key outputType) {

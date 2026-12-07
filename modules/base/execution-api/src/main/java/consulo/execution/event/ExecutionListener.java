@@ -21,6 +21,7 @@ import consulo.annotation.component.TopicBroadcastDirection;
 import consulo.execution.configuration.RunProfile;
 import consulo.execution.runner.ExecutionEnvironment;
 import consulo.process.ProcessHandler;
+import org.jspecify.annotations.Nullable;
 
 import java.util.EventListener;
 
@@ -37,6 +38,10 @@ public interface ExecutionListener extends EventListener {
   }
 
   default void processNotStarted(String executorId, ExecutionEnvironment env) {
+  }
+
+  default void processNotStarted(String executorId, ExecutionEnvironment env, @Nullable Throwable cause) {
+    processNotStarted(executorId, env);
   }
 
   /**

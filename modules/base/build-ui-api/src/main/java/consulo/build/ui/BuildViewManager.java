@@ -21,7 +21,9 @@ import consulo.build.ui.progress.BuildProgress;
 import consulo.build.ui.progress.BuildProgressDescriptor;
 import consulo.build.ui.progress.BuildProgressListener;
 import consulo.disposer.Disposable;
+import consulo.execution.ui.console.ConsoleView;
 import consulo.project.Project;
+import consulo.ui.annotation.RequiredUIAccess;
 
 /**
  * @author VISTALL
@@ -34,4 +36,12 @@ public interface BuildViewManager extends ViewManager, BuildProgressListener, Bu
   }
 
   BuildProgress<BuildProgressDescriptor> createBuildProgress();
+
+  /**
+   * Creates the view of one build to be shown outside the Build tool window, as the console of a run configuration.
+   *
+   * @param console the console the process of the build prints to
+   */
+  @RequiredUIAccess
+  BuildView createBuildView(ConsoleView console, BuildDescriptor buildDescriptor);
 }
