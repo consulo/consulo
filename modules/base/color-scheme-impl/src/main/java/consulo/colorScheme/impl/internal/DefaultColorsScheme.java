@@ -65,6 +65,13 @@ public class DefaultColorsScheme extends AbstractColorsScheme implements ReadOnl
         if (color != null) {
             return color;
         }
+        // a fallback defined here goes before the one of the parent scheme
+        if (findSchemeDefiningColor(key) == null) {
+            color = getFallbackColor(key);
+            if (color != null) {
+                return color;
+            }
+        }
         if (myParentScheme != null) {
             color = myParentScheme.getColor(key);
             if (color != null) {
@@ -72,11 +79,9 @@ public class DefaultColorsScheme extends AbstractColorsScheme implements ReadOnl
             }
         }
 
+        ColorValue defaultColor = key.getDefaultColorValue();
         EditorColorKey fallbackColorKey = key.getFallbackColorKey();
-        if (fallbackColorKey != null) {
-            return getColor(fallbackColorKey);
-        }
-        return key.getDefaultColorValue();
+        return defaultColor != null || fallbackColorKey == null ? defaultColor : fallbackColorKey.getDefaultColorValue();
     }
 
     @Override

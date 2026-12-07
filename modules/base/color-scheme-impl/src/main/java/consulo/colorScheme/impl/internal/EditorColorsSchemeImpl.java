@@ -76,9 +76,13 @@ public class EditorColorsSchemeImpl extends AbstractColorsScheme implements Exte
     if (myColorsMap.containsKey(key)) {
       return myColorsMap.get(key);
     }
-    else {
-      return myParentScheme.getColor(key);
+    if (key != null && key.getFallbackColorKey() != null && findSchemeDefiningColor(key) == null) {
+      ColorValue color = getFallbackColor(key);
+      if (color != null) {
+        return color;
+      }
     }
+    return myParentScheme.getColor(key);
   }
 
   @Override

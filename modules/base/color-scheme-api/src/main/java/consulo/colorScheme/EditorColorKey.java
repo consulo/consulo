@@ -15,6 +15,7 @@
  */
 package consulo.colorScheme;
 
+import consulo.logging.Logger;
 import consulo.ui.color.ColorValue;
 import consulo.ui.color.RGBColor;
 import consulo.ui.style.StandardColors;
@@ -33,12 +34,13 @@ import java.util.function.Function;
 public final class EditorColorKey implements ColorValue, Comparable<EditorColorKey> {
     public static final Key<Function<EditorColorKey, ColorValue>> FUNCTION_KEY = Key.create("COLOR_KEY_FUNCTION");
 
+    private static final Logger LOG = Logger.getInstance(EditorColorKey.class);
     private static final ConcurrentMap<String, EditorColorKey> ourRegistry = new ConcurrentHashMap<>();
 
     private final String myExternalName;
 
-    private @Nullable ColorValue myDefaultColorValue = null;
-    private @Nullable EditorColorKey myFallbackColorKey = null;
+    private volatile @Nullable ColorValue myDefaultColorValue = null;
+    private volatile @Nullable EditorColorKey myFallbackColorKey = null;
 
     private EditorColorKey(String externalName) {
         myExternalName = externalName;
@@ -74,10 +76,19 @@ public final class EditorColorKey implements ColorValue, Comparable<EditorColorK
         return find(externalName);
     }
 
-    public static EditorColorKey createColorKeyWithFallback(String externalName, EditorColorKey fallbackColor) {
+    /**
+     * @param fallbackColorKey the key which gives the color when no scheme defines one for the created key
+     */
+    public static EditorColorKey createColorKeyWithFallback(String externalName, EditorColorKey fallbackColorKey) {
         EditorColorKey key = find(externalName);
-        key.myFallbackColorKey = key;
-        return fallbackColor;
+        for (EditorColorKey current = fallbackColorKey; current != null; current = current.myFallbackColorKey) {
+            if (current == key) {
+                LOG.error("Fallback " + fallbackColorKey + " of " + key + " leads back to it");
+                return key;
+            }
+        }
+        key.myFallbackColorKey = fallbackColorKey;
+        return key;
     }
 
     public static EditorColorKey createColorKey(String externalName, ColorValue defaultColor) {

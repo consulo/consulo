@@ -746,6 +746,31 @@ public abstract class AbstractColorsScheme implements EditorColorsScheme {
         return getFallbackAttributes(fallbackKey.getFallbackAttributeKey());
     }
 
+    /**
+     * @return the closest scheme, from this one up, which defines the color of the key itself. That color may be {@code null}.
+     */
+    protected @Nullable AbstractColorsScheme findSchemeDefiningColor(EditorColorKey key) {
+        if (myColorsMap.containsKey(key)) {
+            return this;
+        }
+        return myParentScheme instanceof AbstractColorsScheme parentScheme ? parentScheme.findSchemeDefiningColor(key) : null;
+    }
+
+    /**
+     * @return the color of the first fallback of the key any scheme, from this one up, defines
+     */
+    protected @Nullable ColorValue getFallbackColor(EditorColorKey key) {
+        EditorColorKey fallbackKey = key.getFallbackColorKey();
+        while (fallbackKey != null) {
+            AbstractColorsScheme scheme = findSchemeDefiningColor(fallbackKey);
+            if (scheme != null) {
+                return scheme.getOwnColor(fallbackKey);
+            }
+            fallbackKey = fallbackKey.getFallbackColorKey();
+        }
+        return null;
+    }
+
     public boolean containsKey(TextAttributesKey key) {
         return myAttributesMap.containsKey(key);
     }
