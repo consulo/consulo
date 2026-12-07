@@ -42,6 +42,7 @@ import consulo.language.editor.localize.LanguageEditorLocalize;
 import consulo.language.psi.*;
 import consulo.language.psi.event.PsiTreeChangeAdapter;
 import consulo.language.psi.event.PsiTreeChangeEvent;
+import consulo.language.psi.event.UiThreadPsiTreeChangeListener;
 import consulo.localHistory.LocalHistory;
 import consulo.localHistory.LocalHistoryAction;
 import consulo.localize.LocalizeValue;
@@ -199,7 +200,7 @@ public class DesktopAWTHierarchyBrowser extends DesktopAWTHierarchyBrowserBase i
         }
         buildUi(createToolbar(myModel.getKind().getActionPlace(), HELP_ID).getComponent(), contentPanel);
 
-        PsiManager.getInstance(project).addPsiTreeChangeListener(new MyPsiTreeChangeListener(), this);
+        UiThreadPsiTreeChangeListener.register(project, new MyPsiTreeChangeListener(), this);
         FileStatusManager.getInstance(project).addFileStatusListener(new MyFileStatusListener(), this);
     }
 

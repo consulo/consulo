@@ -28,10 +28,12 @@ import consulo.virtualFileSystem.VirtualFile;
 import javax.swing.tree.DefaultMutableTreeNode;
 
 import static consulo.util.lang.ObjectUtil.notNull;
+import org.jspecify.annotations.Nullable;
 
 public abstract class ProjectViewPsiTreeChangeListener extends PsiTreeChangeAdapter {
   private final PsiModificationTracker myModificationTracker;
   private long myModificationCount;
+  private @Nullable PsiElement myLastChangedParent;
 
   protected ProjectViewPsiTreeChangeListener(Project project) {
     myModificationTracker = PsiManager.getInstance(project).getModificationTracker();
@@ -84,9 +86,11 @@ public abstract class ProjectViewPsiTreeChangeListener extends PsiTreeChangeAdap
     }
 
     long newModificationCount = myModificationTracker.getModificationCount();
-    if (newModificationCount == myModificationCount) return;
+    // the events can come in a batch, after the changes: the count is the same for all of them, the parents are not
+    if (newModificationCount == myModificationCount && parent == myLastChangedParent) return;
     if (stopProcessingForThisModificationCount) {
       myModificationCount = newModificationCount;
+      myLastChangedParent = parent;
     }
 
     while (true) {

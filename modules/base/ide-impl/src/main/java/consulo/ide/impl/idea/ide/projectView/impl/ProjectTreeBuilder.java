@@ -27,6 +27,7 @@ import consulo.ide.impl.idea.ide.projectView.ProjectViewPsiTreeChangeListener;
 import consulo.language.editor.wolfAnalyzer.ProblemListener;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiManager;
+import consulo.language.psi.event.UiThreadPsiTreeChangeListener;
 import consulo.module.content.layer.event.ModuleRootEvent;
 import consulo.module.content.layer.event.ModuleRootListener;
 import consulo.project.Project;
@@ -65,7 +66,7 @@ public class ProjectTreeBuilder extends BaseProjectTreeBuilder {
 
     connection.subscribe(BookmarksListener.class, new MyBookmarksListener());
 
-    PsiManager.getInstance(project).addPsiTreeChangeListener(createPsiTreeChangeListener(project), this);
+    UiThreadPsiTreeChangeListener.register(project, createPsiTreeChangeListener(project), this);
     FileStatusManager.getInstance(project).addFileStatusListener(new MyFileStatusListener(), this);
     CopyPasteUtil.addDefaultListener(this, element -> getUpdater().addSubtreeToUpdateByElement(element));
 

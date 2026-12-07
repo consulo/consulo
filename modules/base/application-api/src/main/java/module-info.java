@@ -76,6 +76,7 @@ module consulo.application.api {
         consulo.desktop.qt.ui.impl,
         consulo.external.system.impl,
         consulo.document.impl,
+        consulo.language.api,
         consulo.language.impl,
         consulo.language.index.impl,
         consulo.application.impl,

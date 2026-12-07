@@ -29,6 +29,7 @@ import consulo.language.editor.util.IdeView;
 import consulo.language.psi.*;
 import consulo.language.psi.event.PsiTreeChangeAdapter;
 import consulo.language.psi.event.PsiTreeChangeEvent;
+import consulo.language.psi.event.UiThreadPsiTreeChangeListener;
 import consulo.logging.Logger;
 import consulo.module.Module;
 import consulo.module.content.ModuleRootManager;
@@ -169,7 +170,7 @@ public class UnifiedProjectViewTreePaneView implements UnifiedProjectViewPaneVie
             }
         }, this);
 
-        PsiManager.getInstance(project).addPsiTreeChangeListener(new MyPsiTreeChangeListener(), this);
+        UiThreadPsiTreeChangeListener.register(project, new MyPsiTreeChangeListener(), this);
     }
 
     @Override
@@ -537,6 +538,7 @@ public class UnifiedProjectViewTreePaneView implements UnifiedProjectViewPaneVie
         private final PsiModificationTracker myModificationTracker = PsiManager.getInstance(myProject).getModificationTracker();
 
         private long myModificationCount = -1;
+        private @Nullable PsiFile myLastChangedFile;
 
         @Override
         public void childAdded(PsiTreeChangeEvent event) {
@@ -584,10 +586,12 @@ public class UnifiedProjectViewTreePaneView implements UnifiedProjectViewPaneVie
 
         private void structureChanged(@Nullable PsiFile psiFile) {
             long newModificationCount = myModificationTracker.getModificationCount();
-            if (newModificationCount == myModificationCount) {
+            // the events come in a batch, after the changes: the count is the same for all of them, the files are not
+            if (newModificationCount == myModificationCount && psiFile == myLastChangedFile) {
                 return;
             }
             myModificationCount = newModificationCount;
+            myLastChangedFile = psiFile;
 
             VirtualFile file = psiFile != null ? psiFile.getVirtualFile() : null;
             if (file != null) {

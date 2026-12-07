@@ -54,6 +54,7 @@ import consulo.language.inject.InjectedLanguageManager;
 import consulo.language.psi.*;
 import consulo.language.psi.event.PsiTreeChangeAdapter;
 import consulo.language.psi.event.PsiTreeChangeEvent;
+import consulo.language.psi.event.UiThreadPsiTreeChangeListener;
 import consulo.localHistory.LocalHistory;
 import consulo.localHistory.LocalHistoryAction;
 import consulo.logging.Logger;
@@ -224,7 +225,8 @@ public class ScopeTreeViewPanel extends JPanel implements Disposable {
         MessageBusConnection connection = myProject.getMessageBus().connect(this);
         connection.subscribe(ModuleRootListener.class, new MyModuleRootListener());
         connection.subscribe(ProblemListener.class, myProblemListener);
-        myPsiManager.addPsiTreeChangeListener(myPsiTreeChangeAdapter);
+        // a file or a directory is taken out of the tree before it is removed or moved
+        UiThreadPsiTreeChangeListener.register(myProject, myPsiTreeChangeAdapter, true, this);
         ChangeListManager.getInstance(myProject).addChangeListListener(myChangesListListener);
         FileStatusManager.getInstance(myProject).addFileStatusListener(myFileStatusListener, myProject);
     }
@@ -232,7 +234,6 @@ public class ScopeTreeViewPanel extends JPanel implements Disposable {
     @Override
     public void dispose() {
         FileTreeModelBuilder.clearCaches(myProject);
-        myPsiManager.removePsiTreeChangeListener(myPsiTreeChangeAdapter);
         ChangeListManager.getInstance(myProject).removeChangeListListener(myChangesListListener);
     }
 

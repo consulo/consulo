@@ -24,12 +24,9 @@ import consulo.codeEditor.Editor;
 import consulo.codeEditor.EditorEx;
 import consulo.codeEditor.EditorFactory;
 import consulo.component.messagebus.MessageBusConnection;
-import consulo.document.Document;
 import consulo.fileEditor.FileEditor;
-import consulo.language.editor.inject.InjectedEditorManager;
 import consulo.language.editor.wolfAnalyzer.ProblemListener;
 import consulo.language.editor.wolfAnalyzer.WolfTheProblemSolver;
-import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiManager;
 import consulo.language.psi.event.PsiTreeChangeAdapter;
@@ -118,18 +115,6 @@ public abstract class PsiAwareFileEditorManagerImpl extends FileEditorManagerImp
     }
     tooltipText.append(UserHomeFileUtil.getLocationRelativeToUserHome(file.getPresentableUrl()));
     return tooltipText.toString();
-  }
-
-  @Override
-  protected Editor getOpenedEditor(Editor editor, boolean focusEditor) {
-    PsiDocumentManager documentManager = PsiDocumentManager.getInstance(getProject());
-    Document document = editor.getDocument();
-    PsiFile psiFile = documentManager.getPsiFile(document);
-    if (!focusEditor || documentManager.isUncommited(document)) {
-      return editor;
-    }
-
-    return InjectedEditorManager.getInstance(myProject).getEditorForInjectedLanguageNoCommit(editor, psiFile);
   }
 
   /**
