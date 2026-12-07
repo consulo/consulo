@@ -153,6 +153,11 @@ public class WebUIInternalImpl extends UIInternal implements UIInternalEx {
     }
 
     @Override
+    public Component _Components_editorSkeleton() {
+        return new WebEditorSkeletonImpl();
+    }
+
+    @Override
     public PlaceholderLayout _Layouts_placeholder() {
         return new WebPlaceholderLayoutImpl();
     }

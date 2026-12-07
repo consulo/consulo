@@ -6,6 +6,7 @@ import consulo.application.dumb.IndexNotReadyException;
 import consulo.application.progress.ProgressManager;
 import consulo.codeEditor.*;
 import consulo.codeEditor.impl.CodeEditorFoldingModelBase;
+import consulo.codeEditor.internal.FoldingKeys;
 import consulo.codeEditor.internal.FoldingUtil;
 import consulo.document.util.TextRange;
 import consulo.codeEditor.util.EditorUtil;
@@ -22,6 +23,8 @@ import consulo.util.dataholder.Key;
 import consulo.util.lang.ObjectUtil;
 import consulo.util.lang.StringUtil;
 import consulo.util.lang.ref.Ref;
+
+import org.jspecify.annotations.Nullable;
 
 import java.util.*;
 
@@ -93,6 +96,7 @@ class UpdateFoldRegionsOperation implements Runnable {
     applyExpandStatus(newRegions, shouldExpand, groupExpand);
 
     foldingModel.clearDocumentRangesModificationStatus();
+    CodeFoldingZombieUtils.postponeAndScheduleCleanupZombieRegions(myEditor);
   }
 
   private static void applyExpandStatus(List<? extends FoldRegion> newRegions, Map<FoldRegion, Boolean> shouldExpand, Map<FoldingGroup, Boolean> groupExpand) {
@@ -128,7 +132,7 @@ class UpdateFoldRegionsOperation implements Runnable {
         LOG.error(String.format("Invalid folding descriptor detected (%s). It ends beyond the document range (%d)", descriptor, myEditor.getDocument().getTextLength()));
         continue;
       }
-      FoldRegion region = foldingModel.createFoldRegion(range.getStartOffset(), range.getEndOffset(), StringUtil.notNullize(placeholder, "..."), group, descriptor.isNonExpandable());
+      FoldRegion region = createOrMergeWithZombie(foldingModel, range, StringUtil.notNullize(placeholder, "..."), group, descriptor.isNonExpandable());
       if (region == null) continue;
 
       if (descriptor.isNonExpandable()) region.putUserData(CodeEditorFoldingModelBase.SELECT_REGION_ON_CARET_NEARBY, Boolean.TRUE);
@@ -162,6 +166,33 @@ class UpdateFoldRegionsOperation implements Runnable {
     return newRegions;
   }
 
+  private static @Nullable FoldRegion createOrMergeWithZombie(FoldingModelEx foldingModel,
+                                                              TextRange range,
+                                                              String placeholder,
+                                                              @Nullable FoldingGroup group,
+                                                              boolean shouldNeverExpand) {
+    FoldRegion region = null;
+
+    FoldRegion zombieFoldRegion = foldingModel.getFoldRegion(range.getStartOffset(), range.getEndOffset());
+    if (zombieFoldRegion != null && zombieFoldRegion.getUserData(FoldingKeys.ZOMBIE_REGION_KEY) != null) {
+      // check zombie for reuse to avoid blinking
+      if (placeholder.equals(zombieFoldRegion.getPlaceholderText())
+          && group == zombieFoldRegion.getGroup()
+          && shouldNeverExpand == zombieFoldRegion.shouldNeverExpand()) {
+        region = zombieFoldRegion;
+        region.putUserData(FoldingKeys.ZOMBIE_REGION_KEY, null); // bless a zombie for a new life
+      }
+      else {
+        foldingModel.removeFoldRegion(zombieFoldRegion);
+      }
+    }
+
+    if (region == null) {
+      region = foldingModel.createFoldRegion(range.getStartOffset(), range.getEndOffset(), placeholder, group, shouldNeverExpand);
+    }
+    return region;
+  }
+
   private boolean shouldExpandNewRegion(TextRange range, Map<TextRange, Boolean> rangeToExpandStatusMap, boolean collapsedByDefault) {
     if (myApplyDefaultState != ApplyDefaultStateMode.NO) {
       // Considering that this code is executed only on initial fold regions construction on editor opening.
@@ -190,14 +221,16 @@ class UpdateFoldRegionsOperation implements Runnable {
       List<FoldRegion> regionsToProcess = group == null ? Collections.singletonList(region) : foldingModel.getGroupedRegions(group);
       matchedInfos.clear();
       boolean shouldRemove = false;
+      boolean isLight = true;
       for (FoldRegion regionToProcess : regionsToProcess) {
         if (!regionToProcess.isValid() || shouldRemoveRegion(regionToProcess, info, rangeToExpandStatusMap, infoRef)) {
           shouldRemove = true;
         }
+        isLight &= regionToProcess.getUserData(SIGNATURE) == null;
         FoldingUpdate.RegionInfo regionInfo = infoRef.get();
         matchedInfos.add(regionInfo);
       }
-      if (!shouldRemove && group != null) {
+      if (!shouldRemove && group != null && !isLight) {
         FoldingGroup requestedGroup = null;
         for (FoldingUpdate.RegionInfo matchedInfo : matchedInfos) {
           if (matchedInfo == null) {

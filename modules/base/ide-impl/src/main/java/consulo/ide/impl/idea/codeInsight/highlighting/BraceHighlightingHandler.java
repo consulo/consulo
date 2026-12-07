@@ -98,19 +98,23 @@ public class BraceHighlightingHandler {
         if (!isValidEditor(editor)) {
             return;
         }
-        int offset = editor.getCaretModel().getOffset();
+        Caret caret = editor.getCaretModel().getCurrentCaret();
+        int offset = caret.getOffset();
+        int languageOffset = offset == caret.getSelectionEnd() ? caret.getSelectionStart() : offset;
         Project project = editor.getProject();
-        PsiFile psiFile = PsiUtilBase.getPsiFileInEditor(editor, project);
-        if (!isValidFile(psiFile)) {
-            return;
-        }
+        Document document = editor.getDocument();
+        // finding the file at the caret loads the tree of the file, it must not be done on the UI thread
         ReadAction.nonBlocking(() -> {
-                if (psiFile instanceof PsiBinaryFile || !isValidEditor(editor) || !isValidFile(psiFile)) {
+                if (!isValidEditor(editor)) {
+                    return null;
+                }
+                PsiFile psiFile = getPsiFileAtOffset(project, document, languageOffset);
+                if (psiFile instanceof PsiBinaryFile || !isValidFile(psiFile)) {
                     return null;
                 }
                 return getInjectedFileIfAny(editor, project, offset, psiFile, alarm);
             })
-            .expireWhen(() -> !isValidEditor(editor) || !isValidFile(psiFile))
+            .expireWhen(() -> !isValidEditor(editor))
             .coalesceBy(BraceHighlightingHandler.class, editor)
             .finishOnUiThread(
                 app -> app.getModalityStateForComponent(editor.getComponent()),
@@ -125,8 +129,26 @@ public class BraceHighlightingHandler {
             .submitDefault();
     }
 
+    /**
+     * The file at the offset: the file of the document, or the file of another language which the offset is inside of
+     */
     @RequiredReadAction
-    private static boolean isValidFile(PsiFile file) {
+    private static @Nullable PsiFile getPsiFileAtOffset(Project project, Document document, int offset) {
+        PsiFile file = PsiDocumentManager.getInstance(project).getPsiFile(document);
+        if (file == null || !file.isValid()) {
+            return null;
+        }
+        if (offset < 0 || offset > file.getTextLength()) {
+            return file;
+        }
+        if (PsiUtilCore.getLanguageAtOffset(file, offset) == file.getLanguage()) {
+            return file;
+        }
+        return PsiUtilBase.getPsiFileAtOffset(file, offset);
+    }
+
+    @RequiredReadAction
+    private static boolean isValidFile(@Nullable PsiFile file) {
         return file != null && file.isValid() && !file.getProject().isDisposed();
     }
 

@@ -8,6 +8,7 @@
 module consulo.desktop.qt.ui.impl {
     requires consulo.annotation;
     requires consulo.application.api;
+    requires consulo.code.editor.api;
     requires consulo.color.scheme.api;
     requires consulo.component.api;
     requires consulo.datacontext.api;

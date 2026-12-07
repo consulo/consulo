@@ -446,6 +446,11 @@ public class DesktopUIInternalImpl extends UIInternal implements UIInternalEx {
     }
 
     @Override
+    public Component _Components_editorSkeleton() {
+        return new DesktopEditorSkeletonImpl();
+    }
+
+    @Override
     public PlaceholderLayout _Layouts_placeholder() {
         return new DesktopPlaceholderLayoutImpl();
     }

@@ -16,6 +16,7 @@ module consulo.code.editor.impl {
     requires transitive consulo.language.code.style.api;
 
     requires consulo.ui.ex.impl;
+    requires com.dynatrace.hash4j;
 
     exports consulo.codeEditor.impl to
         consulo.desktop.awt.editor.impl,

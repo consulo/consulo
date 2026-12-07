@@ -15,12 +15,14 @@
  */
 package consulo.fileEditor.impl.internal.text;
 
+import consulo.codeEditor.internal.EditorSkeleton;
 import consulo.codeEditor.Caret;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.EditorEx;
 import consulo.codeEditor.EditorFactory;
 import consulo.codeEditor.EditorKind;
 import consulo.codeEditor.impl.CodeEditorBase;
+import consulo.colorScheme.event.EditorColorsListener;
 import consulo.component.messagebus.MessageBusConnection;
 import consulo.dataContext.DataSink;
 import consulo.dataContext.UiDataProvider;
@@ -42,9 +44,9 @@ import consulo.project.ui.wm.WindowManager;
 import consulo.ui.Component;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.color.ColorValue;
 import consulo.ui.ex.action.IdeActions;
-import consulo.ui.layout.DockLayout;
-import consulo.ui.layout.LoadingLayout;
+import consulo.ui.layout.PlaceholderLayout;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.event.VirtualFileEvent;
 import consulo.virtualFileSystem.event.VirtualFileListener;
@@ -85,7 +87,12 @@ public class TextEditorComponent implements UiDataProvider, Disposable {
 
   private final EditorHighlighterUpdater myEditorHighlighterUpdater;
 
-  private final LoadingLayout<DockLayout> myLoadingLayout;
+  /**
+   * Shows the skeleton of the editor while the editor is loading, and the editor after that
+   */
+  private final PlaceholderLayout myLayout;
+  private final Component mySkeleton;
+  private boolean myLoading;
 
   public TextEditorComponent(Project project, VirtualFile file, TextEditorImpl textEditor) {
 
@@ -102,15 +109,20 @@ public class TextEditorComponent implements UiDataProvider, Disposable {
     myValid = isEditorValidImpl();
     LOG.assertTrue(myValid);
 
-    myLoadingLayout = LoadingLayout.create(DockLayout.create(), this);
-    myLoadingLayout.putUserData(UiDataProvider.KEY, this);
-    myLoadingLayout.setBackgroundColor(myEditor.getColorsScheme().getDefaultBackground());
+    mySkeleton = EditorSkeleton.create();
+    myLayout = PlaceholderLayout.create();
+    myLayout.putUserData(UiDataProvider.KEY, this);
+    myLayout.setPlaceholder(mySkeleton);
+    myLayout.setPlaceholderVisibility(() -> myLoading);
+    updateBackgroundColor();
 
     MyVirtualFileListener myVirtualFileListener = new MyVirtualFileListener();
     myFile.getFileSystem().addVirtualFileListener(myVirtualFileListener);
     Disposer.register(this, () -> myFile.getFileSystem().removeVirtualFileListener(myVirtualFileListener));
     MessageBusConnection myConnection = project.getMessageBus().connect(this);
     myConnection.subscribe(FileTypeListener.class, new MyFileTypeListener());
+    // the skeleton is painted on its background, keep it the same as the background of the scheme
+    project.getApplication().getMessageBus().connect(this).subscribe(EditorColorsListener.class, scheme -> updateBackgroundColor());
 
     myEditorHighlighterUpdater = new EditorHighlighterUpdater(myProject, this, (EditorEx)myEditor, myFile);
   }
@@ -325,16 +337,25 @@ public class TextEditorComponent implements UiDataProvider, Disposable {
 
   @RequiredUIAccess
   public void startLoading() {
-    myLoadingLayout.startLoading();
+    myLoading = true;
+    myLayout.testPlaceholder();
   }
 
   @RequiredUIAccess
   public void loadingFinished() {
-    myLoadingLayout.stopLoading(content -> content.center(myEditor.getUIComponent()));
+    myLayout.setContent(myEditor.getUIComponent());
+    myLoading = false;
+    myLayout.testPlaceholder();
+  }
+
+  private void updateBackgroundColor() {
+    ColorValue background = myEditor.getColorsScheme().getDefaultBackground();
+    myLayout.setBackgroundColor(background);
+    mySkeleton.setBackgroundColor(background);
   }
 
   public Component getUIComponent() {
-    return myLoadingLayout;
+    return myLayout;
   }
 
   public VirtualFile getFile() {

@@ -125,7 +125,9 @@ public class MarkupModelImpl extends UserDataHolderBase implements MarkupModelEx
     
     @Override
     public RangeHighlighter[] getAllHighlighters() {
-        if (myCachedHighlighters == null) {
+        // the cache is dropped by any thread which adds or removes a highlighter, so it is read only once here
+        RangeHighlighter[] cachedHighlighters = myCachedHighlighters;
+        if (cachedHighlighters == null) {
             int size = myHighlighterTree.size() + myHighlighterTreeForLines.size();
             if (size == 0) {
                 return RangeHighlighter.EMPTY_ARRAY;
@@ -134,9 +136,10 @@ public class MarkupModelImpl extends UserDataHolderBase implements MarkupModelEx
             CommonProcessors.CollectProcessor<RangeHighlighterEx> collectProcessor = new CommonProcessors.CollectProcessor<>(list);
             myHighlighterTree.processAll(collectProcessor);
             myHighlighterTreeForLines.processAll(collectProcessor);
-            myCachedHighlighters = list.toArray(RangeHighlighter.EMPTY_ARRAY);
+            cachedHighlighters = list.toArray(RangeHighlighter.EMPTY_ARRAY);
+            myCachedHighlighters = cachedHighlighters;
         }
-        return myCachedHighlighters;
+        return cachedHighlighters;
     }
 
     @Override

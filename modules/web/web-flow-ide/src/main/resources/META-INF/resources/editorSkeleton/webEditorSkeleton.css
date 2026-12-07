@@ -1,0 +1,67 @@
+.consulo-editor-skeleton
+{
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* the blocks fade in and then pulse between the full and the 30% opacity, the same timeline as other frontends have */
+.consulo-editor-skeleton-blocks
+{
+  position: absolute;
+  left: 0;
+  top: 0;
+  animation: consulo-editor-skeleton-fade-in var(--consulo-editor-skeleton-fade-in, 1000ms) ease-in-out,
+  consulo-editor-skeleton-pulse var(--consulo-editor-skeleton-pulse, 1500ms) ease-in-out var(--consulo-editor-skeleton-fade-in, 1000ms) infinite;
+}
+
+.consulo-editor-skeleton-block,
+.consulo-editor-skeleton-border
+{
+  position: absolute;
+  background-color: var(--consulo-editor-skeleton-block, rgba(128, 128, 128, 0.25));
+}
+
+.consulo-editor-skeleton-block
+{
+  border-radius: 4px;
+}
+
+@keyframes consulo-editor-skeleton-fade-in
+{
+  from
+  {
+    opacity: 0;
+  }
+  to
+  {
+    opacity: 1;
+  }
+}
+
+@keyframes consulo-editor-skeleton-pulse
+{
+  0%
+  {
+    opacity: 1;
+  }
+  50%
+  {
+    opacity: 0.3;
+  }
+  100%
+  {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce)
+{
+  .consulo-editor-skeleton-blocks
+  {
+    animation: none;
+  }
+}

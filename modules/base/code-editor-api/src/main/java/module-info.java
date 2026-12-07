@@ -48,6 +48,17 @@ module consulo.code.editor.api {
         consulo.ide.impl,
         consulo.language.editor.impl;
 
+    exports consulo.codeEditor.internal.skeleton to
+        consulo.desktop.awt.ui.impl,
+        consulo.desktop.qt.ui.impl,
+        consulo.web.ui.impl;
+
+    exports consulo.codeEditor.internal.zombie to
+        consulo.code.editor.impl,
+        consulo.file.editor.impl,
+        consulo.ide.impl,
+        consulo.language.editor.impl;
+
     exports consulo.codeEditor.internal to
         consulo.code.editor.impl,
         consulo.desktop.awt.editor.impl,

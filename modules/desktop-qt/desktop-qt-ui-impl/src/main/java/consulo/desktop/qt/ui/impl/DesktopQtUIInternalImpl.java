@@ -199,6 +199,11 @@ public class DesktopQtUIInternalImpl extends UIInternal implements UIInternalEx 
     }
 
     @Override
+    public Component _Components_editorSkeleton() {
+        return new DesktopQtEditorSkeletonImpl();
+    }
+
+    @Override
     public PlaceholderLayout _Layouts_placeholder() {
         return new DesktopQtPlaceholderLayoutImpl();
     }

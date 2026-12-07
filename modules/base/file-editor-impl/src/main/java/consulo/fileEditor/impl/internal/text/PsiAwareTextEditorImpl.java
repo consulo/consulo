@@ -15,17 +15,18 @@
  */
 package consulo.fileEditor.impl.internal.text;
 
+import consulo.codeEditor.EditorEx;
+import consulo.codeEditor.internal.zombie.Necropolis;
 import consulo.document.Document;
 import consulo.document.FileDocumentManager;
 import consulo.fileEditor.EditorNotifications;
 import consulo.fileEditor.highlight.BackgroundEditorHighlighter;
 import consulo.fileEditor.internal.AsyncEditorLoader;
-import consulo.fileEditor.text.CodeFoldingState;
 import consulo.language.editor.DaemonCodeAnalyzer;
+import consulo.language.editor.folding.CodeFoldingManager;
 import consulo.language.editor.LangDataKeys;
 import consulo.language.editor.completion.lookup.LookupEx;
 import consulo.language.editor.completion.lookup.LookupManager;
-import consulo.language.editor.folding.CodeFoldingManager;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiManager;
 import consulo.language.util.ModuleUtilCore;
@@ -53,13 +54,14 @@ public class PsiAwareTextEditorImpl extends TextEditorImpl {
     Runnable baseAction = super.loadEditorInBackground();
     PsiFile psiFile = PsiManager.getInstance(myProject).findFile(myFile);
     Document document = FileDocumentManager.getInstance().getDocument(myFile);
-    CodeFoldingState foldingState = document != null && !myProject.isDefault()
-      ? CodeFoldingManager.getInstance(myProject).buildInitialFoldings(document)
+    // the cached markup of the file (code folding and so on) is applied before the real one is computed
+    Runnable spawnZombies = document != null && !myProject.isDefault()
+      ? Necropolis.getInstance(myProject).spawnZombies(myProject, myFile, document, () -> (EditorEx) getEditor())
       : null;
     return () -> {
       baseAction.run();
-      if (foldingState != null) {
-        foldingState.setToEditor(getEditor());
+      if (spawnZombies != null) {
+        spawnZombies.run();
       }
       if (psiFile != null && psiFile.isValid()) {
         DaemonCodeAnalyzer.getInstance(myProject).restart(psiFile);

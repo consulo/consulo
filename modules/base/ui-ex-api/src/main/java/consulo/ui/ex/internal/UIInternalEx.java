@@ -23,6 +23,7 @@ import consulo.ui.TreeModel;
 import consulo.ui.ex.ComboBoxWithCustomPopup;
 import consulo.ui.ex.action.AnAction;
 import consulo.ui.internal.UIInternal;
+import consulo.ui.layout.DockLayout;
 import consulo.ui.model.FlatDataModel;
 
 import java.util.ArrayList;
@@ -47,6 +48,10 @@ public interface UIInternalEx {
 
     default <E> Tree<E> _Components_popupTree(TreeModel<E> model) {
         return Tree.create(model);
+    }
+
+    default Component _Components_editorSkeleton() {
+        return DockLayout.create();
     }
 
     default MemoryIndicator _Components_memoryIndicator(LocalizeValue widestText) {

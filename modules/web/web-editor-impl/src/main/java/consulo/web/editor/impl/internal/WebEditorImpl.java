@@ -554,7 +554,9 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
             }
         }, myDisposable);
 
-        VirtualFile file = FileDocumentManager.getInstance().getFile(myDocument);
+        // the highlighter of a main editor is made and filled in background by the loader of its text editor,
+        // the lexer of a big file must not run here, on the UI thread
+        VirtualFile file = kind == EditorKind.MAIN_EDITOR ? null : FileDocumentManager.getInstance().getFile(myDocument);
         if (file != null) {
             setHighlighter(EditorHighlighterFactory.getInstance().createEditorHighlighter(file, getColorsScheme(), project));
         }
@@ -2127,7 +2129,14 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
             boolean scheduled = giveUILater(() -> {
                 myStyleWindowUpdateScheduled.set(false);
 
-                Application.get().runReadAction((Runnable) this::updateWindowedStyles);
+                Application.get().runReadAction((Runnable) () -> {
+                    // the open fold regions and the gutter marks follow the same window as the styles do
+                    updateFoldRegions();
+
+                    if (updateWindowedStyles()) {
+                        updateGutterMarks();
+                    }
+                });
             });
 
             if (!scheduled) {
@@ -2410,6 +2419,13 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
 
         StringBuilder regions = new StringBuilder("[");
 
+        // a collapsed region changes the layout of the whole text, so all of them are pushed. an open one only
+        // draws its anchors, and those are needed near the visible lines alone - the regions of a big file are
+        // too many for the browser to take at once
+        updateStyleWindow(myDocument.getTextLength());
+        int windowStart = myStyleWindowStart;
+        int windowEnd = myStyleWindowEnd;
+
         for (FoldRegion region : myFoldingModel.getAllFoldRegions()) {
             if (!region.isValid()) {
                 continue;
@@ -2417,6 +2433,10 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
 
             int start = region.getStartOffset();
             int end = region.getEndOffset();
+
+            if (region.isExpanded() && (end < windowStart || start > windowEnd)) {
+                continue;
+            }
 
             if (regions.length() > 1) {
                 regions.append(',');
@@ -2866,17 +2886,27 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
         StringBuilder marks = new StringBuilder("[");
 
         // the marks of the document - breakpoints, line markers - and those of this editor alone, as the desktop
-        // gutters paint both
+        // gutters paint both. only the marks near the visible lines are pushed, the browser builds an element
+        // for each of them and a big file has thousands
+        int textLength = myDocument.getTextLength();
+        int windowStart = Math.max(0, Math.min(textLength, myStyleWindowStart));
+        int windowEnd = myStyleWindowLastLine < 0 ? textLength : Math.max(windowStart, Math.min(textLength, myStyleWindowEnd));
+
         List<RangeHighlighter> highlighters = new ArrayList<>();
         if (myProject != null) {
-            highlighters.addAll(Arrays.asList(DocumentMarkupModel.forDocument(myDocument, myProject, true).getAllHighlighters()));
+            DocumentMarkupModel.forDocument(myDocument, myProject, true)
+                .processRangeHighlightersOverlappingWith(windowStart, windowEnd, highlighters::add);
         }
-        highlighters.addAll(Arrays.asList(getMarkupModel().getAllHighlighters()));
+        ((MarkupModelEx) getMarkupModel()).processRangeHighlightersOverlappingWith(windowStart, windowEnd, highlighters::add);
 
         for (RangeHighlighter highlighter : highlighters) {
             GutterMark renderer = highlighter.getGutterIconRenderer();
             if (renderer != null) {
-                appendGutterMark(marks, renderer, myDocument.getLineNumber(highlighter.getStartOffset()), null);
+                int startOffset = highlighter.getStartOffset();
+                if (startOffset < windowStart || startOffset > windowEnd) {
+                    continue;
+                }
+                appendGutterMark(marks, renderer, myDocument.getLineNumber(startOffset), null);
             }
         }
 
