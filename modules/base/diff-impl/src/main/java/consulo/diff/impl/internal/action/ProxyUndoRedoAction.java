@@ -19,21 +19,24 @@ import consulo.codeEditor.Editor;
 import consulo.fileEditor.TextEditor;
 import consulo.fileEditor.text.TextEditorProvider;
 import consulo.project.Project;
+import consulo.ui.UIAction;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.action.AnActionEvent;
-import consulo.ui.ex.action.LegacyDumbAwareAction;
+import consulo.ui.ex.action.AnActionWithAsyncUpdate;
+import consulo.ui.ex.action.DumbAwareAction;
 import consulo.ui.ex.action.EmptyAction;
 import consulo.ui.ex.action.IdeActions;
 import consulo.ui.ex.action.util.ActionUtil;
 import consulo.undoRedo.ApplicationUndoManager;
 import consulo.undoRedo.ProjectUndoManager;
 import consulo.undoRedo.UndoManager;
+import consulo.util.concurrent.coroutine.Coroutine;
 import org.jspecify.annotations.Nullable;
 
 import javax.swing.*;
 
-public class ProxyUndoRedoAction extends LegacyDumbAwareAction {
+public class ProxyUndoRedoAction extends DumbAwareAction implements AnActionWithAsyncUpdate {
   
   private final UndoManager myUndoManager;
   
@@ -68,8 +71,11 @@ public class ProxyUndoRedoAction extends LegacyDumbAwareAction {
   }
 
   @Override
-  public void update(AnActionEvent e) {
-    e.getPresentation().setEnabled(myUndo ? myUndoManager.isUndoAvailable(myEditor) : myUndoManager.isRedoAvailable(myEditor));
+  public Coroutine<?, ?> updateAsync(AnActionEvent e) {
+    return UIAction.apply(o -> {
+      e.getPresentation().setEnabled(myUndo ? myUndoManager.isUndoAvailable(myEditor) : myUndoManager.isRedoAvailable(myEditor));
+      return null;
+    }).toCoroutine();
   }
 
   @Override
