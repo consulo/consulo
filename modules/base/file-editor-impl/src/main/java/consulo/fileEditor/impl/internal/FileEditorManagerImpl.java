@@ -1218,16 +1218,13 @@ public abstract class FileEditorManagerImpl extends FileEditorManagerEx implemen
         for (FileEditor fileEditor : fileEditors) {
             if (fileEditor instanceof TextEditor textEditor) {
                 setSelectedEditor(descriptor.getFile(), TextEditorProvider.getInstance().getEditorTypeId());
-                Editor editor = textEditor.getEditor();
-                return getOpenedEditor(editor, focusEditor);
+                // the editor of the file itself: looking for an editor of an injected fragment at the caret means reading PSI here,
+                // on the UI thread - the code which needs that editor asks for it
+                return textEditor.getEditor();
             }
         }
 
         return null;
-    }
-
-    protected Editor getOpenedEditor(Editor editor, boolean focusEditor) {
-        return editor;
     }
 
     @Override

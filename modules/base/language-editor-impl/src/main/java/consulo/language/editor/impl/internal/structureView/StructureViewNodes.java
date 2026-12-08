@@ -32,6 +32,7 @@ import consulo.language.editor.structureView.StructureViewFactoryEx;
 import consulo.language.psi.*;
 import consulo.language.psi.event.PsiTreeChangeAdapter;
 import consulo.language.psi.event.PsiTreeChangeEvent;
+import consulo.language.psi.event.UiThreadPsiTreeChangeListener;
 import consulo.navigation.LocationPresentation;
 import consulo.project.Project;
 import consulo.project.ui.view.tree.AbstractTreeNode;
@@ -78,7 +79,11 @@ public final class StructureViewNodes {
 
     public static void registerPsiListener(Project project, Disposable disposable, Runnable onChange) {
         PsiManager psiManager = PsiManager.getInstance(project);
-        psiManager.addPsiTreeChangeListener(new MyPsiTreeChangeListener(psiManager.getModificationTracker(), onChange), disposable);
+        UiThreadPsiTreeChangeListener.register(
+            project,
+            new MyPsiTreeChangeListener(psiManager.getModificationTracker(), onChange),
+            disposable
+        );
     }
 
     public static Object unwrapValue(Object o) {

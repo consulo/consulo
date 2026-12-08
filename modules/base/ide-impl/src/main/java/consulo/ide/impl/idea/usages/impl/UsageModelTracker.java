@@ -22,6 +22,7 @@ import consulo.language.psi.PsiManager;
 import consulo.language.psi.event.PsiTreeChangeAdapter;
 import consulo.language.psi.event.PsiTreeChangeEvent;
 import consulo.language.psi.event.PsiTreeChangeListener;
+import consulo.language.psi.event.UiThreadPsiTreeChangeListener;
 import consulo.project.Project;
 import consulo.util.collection.Lists;
 
@@ -70,7 +71,7 @@ class UsageModelTracker implements Disposable {
                 doFire(event, true);
             }
         };
-        PsiManager.getInstance(project).addPsiTreeChangeListener(myPsiListener, this);
+        UiThreadPsiTreeChangeListener.register(project, myPsiListener, this);
     }
 
     private void doFire(PsiTreeChangeEvent event, boolean propertyChange) {

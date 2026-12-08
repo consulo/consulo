@@ -30,6 +30,7 @@ import consulo.language.file.light.LightVirtualFile;
 import consulo.language.psi.*;
 import consulo.language.psi.event.PsiTreeChangeAdapter;
 import consulo.language.psi.event.PsiTreeChangeEvent;
+import consulo.language.psi.event.UiThreadPsiTreeChangeListener;
 import consulo.language.psi.search.PsiTodoSearchHelper;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.logging.Logger;
@@ -112,7 +113,8 @@ public abstract class TodoTreeBuilder implements Disposable {
 
         PsiManager psiManager = PsiManager.getInstance(myProject);
         mySearchHelper = PsiTodoSearchHelper.getInstance(myProject);
-        psiManager.addPsiTreeChangeListener(new MyPsiTreeChangeListener());
+        // a file or a directory is marked dirty before it is removed
+        UiThreadPsiTreeChangeListener.register(myProject, new MyPsiTreeChangeListener(), true, this);
 
         myFileStatusListener = new MyFileStatusListener();
 
@@ -690,12 +692,20 @@ public abstract class TodoTreeBuilder implements Disposable {
 
         @Override
         @RequiredUIAccess
-        public void beforeChildRemoval(PsiTreeChangeEvent e) {
+        public void childRemoved(PsiTreeChangeEvent e) {
             // local modification
             PsiFile file = e.getFile();
             if (file != null) {
                 markFileAsDirty(file);
                 updateTree();
+            }
+        }
+
+        @Override
+        @RequiredUIAccess
+        public void beforeChildRemoval(PsiTreeChangeEvent e) {
+            // a local modification is handled once it is made, see childRemoved
+            if (e.getFile() != null) {
                 return;
             }
             PsiElement child = e.getChild();

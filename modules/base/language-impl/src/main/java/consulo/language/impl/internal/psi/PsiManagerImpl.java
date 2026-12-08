@@ -517,9 +517,12 @@ public class PsiManagerImpl extends PsiManagerEx implements Disposable {
         }
     }
 
+    // The runnables below drop caches which are read from any thread: they run in place, on the thread which changes the PSI,
+    // and that thread never waits for the UI thread to run them.
+
     @Override
     public void registerRunnableToRunOnChange(Runnable runnable) {
-        myProject.getMessageBus().connect().subscribe(AnyPsiChangeListener.class, new AnyPsiChangeListener() {
+        myProject.getMessageBus().connect().subscribe(AnyPsiChangeListenerBackgroundable.class, new AnyPsiChangeListenerBackgroundable() {
             @Override
             public void beforePsiChanged(boolean isPhysical) {
                 if (isPhysical) {
@@ -531,7 +534,7 @@ public class PsiManagerImpl extends PsiManagerEx implements Disposable {
 
     @Override
     public void registerRunnableToRunOnAnyChange(Runnable runnable) { // includes non-physical changes
-        myProject.getMessageBus().connect().subscribe(AnyPsiChangeListener.class, new AnyPsiChangeListener() {
+        myProject.getMessageBus().connect().subscribe(AnyPsiChangeListenerBackgroundable.class, new AnyPsiChangeListenerBackgroundable() {
             @Override
             public void beforePsiChanged(boolean isPhysical) {
                 runnable.run();
@@ -541,7 +544,7 @@ public class PsiManagerImpl extends PsiManagerEx implements Disposable {
 
     @Override
     public void registerRunnableToRunAfterAnyChange(Runnable runnable) { // includes non-physical changes
-        myProject.getMessageBus().connect().subscribe(AnyPsiChangeListener.class, new AnyPsiChangeListener() {
+        myProject.getMessageBus().connect().subscribe(AnyPsiChangeListenerBackgroundable.class, new AnyPsiChangeListenerBackgroundable() {
             @Override
             public void afterPsiChanged(boolean isPhysical) {
                 runnable.run();

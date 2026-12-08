@@ -35,6 +35,7 @@ import consulo.language.editor.util.PsiUtilBase;
 import consulo.language.psi.*;
 import consulo.language.psi.event.PsiTreeChangeAdapter;
 import consulo.language.psi.event.PsiTreeChangeEvent;
+import consulo.language.psi.event.UiThreadPsiTreeChangeListener;
 import consulo.module.Module;
 import consulo.module.content.ModuleRootManager;
 import consulo.module.content.ProjectFileIndex;
@@ -183,7 +184,8 @@ public class FavoritesManagerImpl implements FavoritesManager, PersistentStateCo
             .forEach(provider -> myProviders.put(provider.getListName(myProject), provider));
         MyRootsChangeAdapter myPsiTreeChangeAdapter = new MyRootsChangeAdapter();
 
-        PsiManager.getInstance(myProject).addPsiTreeChangeListener(myPsiTreeChangeAdapter, myProject);
+        // the roots follow a file or a directory which is about to be moved or renamed
+        UiThreadPsiTreeChangeListener.register(myProject, myPsiTreeChangeAdapter, true, myProject);
         if (myName2FavoritesRoots.isEmpty()) {
             myDescriptions.put(myProject.getName(), "auto-added");
             createNewList(myProject.getName());

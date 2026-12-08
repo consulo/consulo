@@ -8,6 +8,7 @@ import consulo.ide.impl.idea.ide.CopyPasteUtil;
 import consulo.ide.impl.idea.ide.projectView.BaseProjectTreeBuilder;
 import consulo.ide.impl.idea.ide.projectView.ProjectViewPsiTreeChangeListener;
 import consulo.ide.impl.idea.ide.projectView.impl.ProjectAbstractTreeStructureBase;
+import consulo.language.psi.event.UiThreadPsiTreeChangeListener;
 import consulo.project.ui.view.tree.AbstractTreeNode;
 import consulo.ui.ex.tree.AbstractTreeStructure;
 import consulo.ui.ex.awt.tree.AbstractTreeUpdater;
@@ -73,7 +74,7 @@ public class FavoritesViewTreeBuilder extends BaseProjectTreeBuilder {
         queueUpdate(true);
       }
     });
-    PsiManager.getInstance(myProject).addPsiTreeChangeListener(psiTreeChangeListener, this);
+    UiThreadPsiTreeChangeListener.register(myProject, psiTreeChangeListener, this);
     FileStatusListener fileStatusListener = new MyFileStatusListener();
     FileStatusManager.getInstance(myProject).addFileStatusListener(fileStatusListener, this);
     CopyPasteUtil.addDefaultListener(this, this::addSubtreeToUpdateByElement);
