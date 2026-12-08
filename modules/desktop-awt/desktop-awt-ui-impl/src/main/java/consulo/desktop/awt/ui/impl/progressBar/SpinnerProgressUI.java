@@ -96,6 +96,14 @@ public class SpinnerProgressUI extends FlatProgressBarUI {
         propertyChangeListener = null;
     }
 
+    /**
+     * A spinner is a circle of one size - a layout which squeezes what is able to give way must not take it for that.
+     */
+    @Override
+    public Dimension getMinimumSize(JComponent c) {
+        return getPreferredSize(c);
+    }
+
     @Override
     public Dimension getPreferredSize(JComponent c) {
 

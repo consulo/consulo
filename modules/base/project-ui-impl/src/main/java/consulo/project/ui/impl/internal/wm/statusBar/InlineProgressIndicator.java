@@ -89,6 +89,9 @@ public class InlineProgressIndicator extends ProgressIndicatorBase implements Di
         myText.addStyle(LabelStyle.TRANSPARENT_BACKGROUND);
         myProcessName.addStyle(LabelStyle.TRANSPARENT_BACKGROUND);
 
+        myText.addStyle(LabelStyle.TRIM_MIDDLE);
+        myProcessName.addStyle(LabelStyle.TRIM_END);
+
         myProgress = ProgressBar.create();
         myProgress.addStyle(ProgressBarStyle.TRANSPARENT_BACKGROUND);
 

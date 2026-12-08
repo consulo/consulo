@@ -15,9 +15,15 @@
  */
 package consulo.desktop.qt.ui.impl.base;
 
+import consulo.ui.LabelStyle;
+import consulo.ui.ex.internal.LabelTrim;
 import io.qt.core.QMargins;
+import io.qt.core.QRect;
 import io.qt.core.QSize;
 import io.qt.core.Qt;
+import io.qt.gui.QFontMetrics;
+import io.qt.gui.QPaintEvent;
+import io.qt.gui.QPainter;
 import io.qt.gui.QTextDocument;
 import io.qt.widgets.QLabel;
 import io.qt.widgets.QWidget;
@@ -26,8 +32,69 @@ import org.jspecify.annotations.Nullable;
 public class DesktopQtWrappingLabel extends QLabel {
     private @Nullable QTextDocument myMeasureDocument;
 
+    private @Nullable LabelStyle myTrim;
+
     public DesktopQtWrappingLabel(@Nullable QWidget parent) {
         super(parent);
+    }
+
+    /**
+     * @param trim {@link LabelStyle#TRIM_END} or {@link LabelStyle#TRIM_MIDDLE}
+     */
+    public void setTrim(LabelStyle trim) {
+        myTrim = trim;
+
+        updateGeometry();
+        update();
+    }
+
+    @Override
+    public QSize minimumSizeHint() {
+        QSize hint = super.minimumSizeHint();
+        return myTrim == null ? hint : new QSize(0, hint.height());
+    }
+
+    /**
+     * A trimmed label keeps the whole text - the size it asks for comes from it - and draws the piece which fits.
+     */
+    @Override
+    protected void paintEvent(@Nullable QPaintEvent event) {
+        LabelStyle trim = myTrim;
+        String text = text();
+        if (trim == null || text.isEmpty() || wordWrap() || isRichText(text)) {
+            super.paintEvent(event);
+            return;
+        }
+
+        QRect rect = contentsRect();
+        QFontMetrics metrics = fontMetrics();
+        String shown = LabelTrim.trim(text, trim == LabelStyle.TRIM_MIDDLE, rect.width(), metrics::horizontalAdvance);
+        if (shown.isEmpty()) {
+            return;
+        }
+
+        QPainter painter = new QPainter(this);
+        try {
+            style().drawItemText(painter, rect, alignment().value(), palette(), isEnabled(), shown, foregroundRole());
+        }
+        finally {
+            painter.end();
+        }
+    }
+
+    private boolean isRichText(String text) {
+        Qt.TextFormat format = textFormat();
+        return format == Qt.TextFormat.RichText
+            || format == Qt.TextFormat.MarkdownText
+            || format == Qt.TextFormat.AutoText && mightBeMarkup(text);
+    }
+
+    /**
+     * A text which could be markup is left to the label: an auto format label decides by the tags it finds.
+     */
+    private static boolean mightBeMarkup(String text) {
+        int open = text.indexOf('<');
+        return open >= 0 && text.indexOf('>', open) > open;
     }
 
     @Override

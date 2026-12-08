@@ -178,7 +178,29 @@ public class IdeStatusBarImpl extends JPanel implements StatusBarEx, UiDataProvi
     @RequiredUIAccess
     public IdeStatusBarImpl(Application application, @Nullable IdeStatusBarImpl master) {
         myApplication = application;
-        setLayout(new BorderLayout());
+        setLayout(new BorderLayout() {
+            /**
+             * The widgets are a side of the bar, and a side gets the width it asks for whatever the bar has, so a
+             * widget with a long text - a running task - drew over the tool window buttons on the left. The
+             * widgets get the room which is left instead, and the ones able to give way do.
+             */
+            @Override
+            public void layoutContainer(Container target) {
+                super.layoutContainer(target);
+
+                JPanel right = myRightPanel;
+                if (right == null || !right.isVisible()) {
+                    return;
+                }
+
+                JPanel left = myLeftPanel;
+                int start = left != null && left.isVisible() ? left.getX() + left.getWidth() : target.getInsets().left;
+                if (right.getX() < start) {
+                    int end = right.getX() + right.getWidth();
+                    right.setBounds(start, right.getY(), Math.max(0, end - start), right.getHeight());
+                }
+            }
+        });
         setBorder(JBUI.Borders.empty(1, 0, 0, 6));
 
         setOpaque(true);

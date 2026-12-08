@@ -323,6 +323,53 @@ vaadin-split-layout.web-split-layout-no-divider::part(splitter)
   align-items: center;
 }
 
+/* a trimmed label gives way: the head of the text is cut with an ellipsis, the tail - when the ellipsis goes
+   in the middle - keeps its width */
+.web-label.web-label-trim
+{
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.web-label-trim-head
+{
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.web-label-trim-tail
+{
+  flex: none;
+  white-space: pre;
+}
+
+.web-label-trim-hidden > .web-label-trim-head,
+.web-label-trim-hidden > .web-label-trim-tail
+{
+  visibility: hidden;
+}
+
+/* the side of a dock keeps the width of what it holds, unless that is a trimmed label which can do with less.
+   the center gives up its room first, so the label is only cut once nothing else is left */
+.consulo-dock-side:has(.web-label-trim)
+{
+  flex: 0 1 auto !important;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.consulo-dock-center:has(~ .consulo-dock-side .web-label-trim),
+.consulo-dock-side:has(.web-label-trim) ~ .consulo-dock-center
+{
+  flex-shrink: 100000;
+}
+
 .web-label-with-image > :first-child
 {
   vertical-align: middle;

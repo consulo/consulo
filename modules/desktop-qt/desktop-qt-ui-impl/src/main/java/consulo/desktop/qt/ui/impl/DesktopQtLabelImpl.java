@@ -259,6 +259,7 @@ public class DesktopQtLabelImpl extends QtComponentDelegate<DesktopQtIconLabel> 
 
         switch (style) {
             case TRANSPARENT_BACKGROUND -> myComponent.setAutoFillBackground(false);
+            case TRIM_END, TRIM_MIDDLE -> myComponent.setTrim(style);
             case FONT_BOLD -> {
                 QFont font = myComponent.font();
                 font.setBold(true);

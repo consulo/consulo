@@ -15,6 +15,7 @@
  */
 package consulo.desktop.qt.ui.impl.base;
 
+import consulo.ui.LabelStyle;
 import consulo.ui.image.Image;
 import io.qt.core.QEvent;
 import io.qt.core.Qt;
@@ -28,7 +29,7 @@ public class DesktopQtIconLabel extends QFrame {
     private static final int ICON_TEXT_GAP = 4;
 
     private final DesktopQtImageWidget myImageWidget;
-    private final QLabel myTextLabel;
+    private final DesktopQtWrappingLabel myTextLabel;
 
     private @Nullable Image myImage;
 
@@ -93,6 +94,10 @@ public class DesktopQtIconLabel extends QFrame {
     public void setWordWrap(boolean wordWrap) {
         myTextLabel.setWordWrap(wordWrap);
         myTextLabel.setMinimumWidth(wordWrap ? 1 : 0);
+    }
+
+    public void setTrim(LabelStyle trim) {
+        myTextLabel.setTrim(trim);
     }
 
     public void setTextInteractionFlags(Qt.TextInteractionFlag... flags) {

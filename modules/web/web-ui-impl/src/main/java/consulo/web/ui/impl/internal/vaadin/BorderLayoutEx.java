@@ -74,6 +74,11 @@ public class BorderLayoutEx extends VerticalLayout {
     myWestHolder.getStyle().set("flex", "0 0 auto");
     myEastHolder.getStyle().set("flex", "0 0 auto");
 
+    // what a side holds may be able to give way - a trimmed label does - and the stylesheet then lets the side shrink
+    myWestHolder.addClassName("consulo-dock-side");
+    myEastHolder.addClassName("consulo-dock-side");
+    myCenterHolder.addClassName("consulo-dock-center");
+
     centerContent(myWestHolder);
     centerContent(myEastHolder);
 

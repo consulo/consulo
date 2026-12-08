@@ -154,7 +154,18 @@ public final class HorizontalLayout implements LayoutManager2 {
 
   @Override
   public Dimension minimumLayoutSize(Container container) {
+    if (myShrinkToFit) {
+      // the layout cuts a component down to its minimum width when it is given less than it asks for, so it can
+      // do with the sum of those widths itself - otherwise nothing above it would ever give it less
+      return getSize(container, false, HorizontalLayout::shrunkSize);
+    }
     return getPreferredSize(container, false);
+  }
+
+  private static Dimension shrunkSize(Component component) {
+    Dimension size = component.getPreferredSize();
+    size.width = Math.min(size.width, component.getMinimumSize().width);
+    return size;
   }
 
   @Override

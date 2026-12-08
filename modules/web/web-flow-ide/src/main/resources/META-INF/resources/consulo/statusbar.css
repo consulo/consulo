@@ -24,6 +24,12 @@
   flex: 0 0 auto;
 }
 
+.web-status-bar .web-label.web-label-trim
+{
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
 .web-status-bar .web-label img,
 .web-status-bar .web-label canvas
 {

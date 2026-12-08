@@ -78,6 +78,8 @@ public class UnifiedInfoAndProgressPanel implements Disposable {
 
         myMultiProcessLabel = Label.create();
         myMultiProcessLabel.addStyle(LabelStyle.TRANSPARENT_BACKGROUND);
+        // the count of the other tasks closes the text, and it has to survive the cut
+        myMultiProcessLabel.addStyle(LabelStyle.TRIM_MIDDLE);
 
         myMultiProcess = HorizontalLayout.create();
         myMultiProcess.addStyle(HorizontalLayoutStyle.TRANSPARENT_BACKGROUND);
@@ -282,8 +284,7 @@ public class UnifiedInfoAndProgressPanel implements Disposable {
         }
 
         int others = myOriginals.size() - 1;
-        String trimmed = StringUtil.truncateWithEllipsis(latestText, 50);
-        return LocalizeValue.localizeTODO(trimmed + " (" + others + " more" + pluralizeProcess(others) + ")");
+        return LocalizeValue.localizeTODO(latestText + " (" + others + " more" + pluralizeProcess(others) + ")");
     }
 
     private static String pluralizeProcess(int count) {

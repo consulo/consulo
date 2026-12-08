@@ -30,7 +30,17 @@ public enum LabelStyle implements ComponentStyle, FontSizeStyle {
     FONT_LARGE(1),
     FONT_X_LARGE(3),
     FONT_XX_LARGE(5),
-    FONT_BOLD(0);
+    FONT_BOLD(0),
+    /**
+     * The label may be given less room than its text needs: the end of the text is then replaced by an ellipsis, and
+     * nothing is drawn at all once there is no room for a readable piece of it. The label still asks for the room of
+     * the whole text.
+     */
+    TRIM_END(0),
+    /**
+     * Same as {@link #TRIM_END}, but the ellipsis replaces the middle of the text, so the start and the end stay visible.
+     */
+    TRIM_MIDDLE(0);
 
     private final int myFontPointDelta;
 

@@ -32,6 +32,7 @@ import consulo.ui.ex.awt.JBLabel;
 import consulo.ui.ex.awt.JBUI;
 import consulo.ui.ex.awt.UIUtil;
 import consulo.ui.ex.awtUnsafe.TargetAWT;
+import consulo.ui.ex.internal.LabelTrim;
 import consulo.ui.ex.internal.LocalizeValueWithMnemonic;
 import consulo.ui.image.Image;
 import consulo.ui.internal.SearchHighlightUtil;
@@ -39,8 +40,12 @@ import consulo.ui.util.TextWithMnemonic;
 import org.jspecify.annotations.Nullable;
 
 import javax.swing.*;
+import javax.swing.plaf.basic.BasicHTML;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.Graphics;
+import java.awt.Insets;
 
 /**
  * @author VISTALL
@@ -57,6 +62,10 @@ class DesktopLabelImpl extends SwingComponentDelegate<DesktopLabelImpl.MyJLabel>
         private @Nullable Length myMinWidth;
 
         private @Nullable String mySearchHighlight;
+
+        private @Nullable LabelStyle myTrim;
+
+        private @Nullable String myPaintedText;
 
         MyJLabel(LocalizeValue text, LabelOptions options) {
             super("");
@@ -101,7 +110,54 @@ class DesktopLabelImpl extends SwingComponentDelegate<DesktopLabelImpl.MyJLabel>
 
         @Override
         public Dimension getMinimumSize() {
-            return withMinWidth(super.getMinimumSize());
+            Dimension size = super.getMinimumSize();
+            if (myTrim != null) {
+                size.width = 0;
+            }
+            return withMinWidth(size);
+        }
+
+        public void setTrim(LabelStyle trim) {
+            myTrim = trim;
+
+            revalidate();
+            repaint();
+        }
+
+        /**
+         * The label ui reads the text while it paints, so a trimmed label answers with the piece which fits for the
+         * time of the paint only - the size it asks for stays the size of the whole text.
+         */
+        @Override
+        public String getText() {
+            String painted = myPaintedText;
+            return painted != null ? painted : super.getText();
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            LabelStyle trim = myTrim;
+            String text = super.getText();
+            if (trim == null || text == null || text.isEmpty() || BasicHTML.isHTMLString(text)) {
+                super.paintComponent(g);
+                return;
+            }
+
+            Insets insets = getInsets();
+            int width = getWidth() - insets.left - insets.right;
+            Icon icon = getIcon();
+            if (icon != null) {
+                width -= icon.getIconWidth() + getIconTextGap();
+            }
+
+            FontMetrics metrics = getFontMetrics(getFont());
+            myPaintedText = LabelTrim.trim(text, trim == LabelStyle.TRIM_MIDDLE, width, metrics::stringWidth);
+            try {
+                super.paintComponent(g);
+            }
+            finally {
+                myPaintedText = null;
+            }
         }
 
         private Dimension withMinWidth(Dimension size) {
@@ -216,6 +272,7 @@ class DesktopLabelImpl extends SwingComponentDelegate<DesktopLabelImpl.MyJLabel>
         switch (style) {
             case TRANSPARENT_BACKGROUND -> label.setOpaque(false);
             case FONT_BOLD -> label.setFont(label.getFont().deriveFont(Font.BOLD));
+            case TRIM_END, TRIM_MIDDLE -> label.setTrim(style);
             default -> {
                 Font base = UIUtil.getLabelFont();
                 label.setFont(base.deriveFont(label.getFont().getStyle(), base.getSize2D() + JBUI.scale((float) style.getFontPointDelta())));

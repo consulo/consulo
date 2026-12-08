@@ -25,6 +25,8 @@ import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.Layout;
 import consulo.ui.layout.LayoutStyle;
 
+import org.jspecify.annotations.Nullable;
+
 import javax.swing.*;
 import java.awt.*;
 import java.util.function.Consumer;
@@ -36,7 +38,47 @@ import java.util.function.Consumer;
 public class DesktopDockLayoutImpl extends DesktopLayoutBase<JPanel, StaticPosition> implements DockLayout {
     public DesktopDockLayoutImpl(Space gap) {
         int gapInPixels = DesktopSpace.toPixels(gap);
-        initDefaultPanel(new BorderLayout(gapInPixels, gapInPixels));
+        initDefaultPanel(new FittingBorderLayout(gapInPixels));
+    }
+
+    /**
+     * A border layout hands a side its preferred width whatever the width of the container is, so a side wider
+     * than the container hangs out of it. Here such a side is cut down to the room there is - what it holds can
+     * then shrink or trim itself.
+     */
+    private static class FittingBorderLayout extends BorderLayout {
+        FittingBorderLayout(int gap) {
+            super(gap, gap);
+        }
+
+        @Override
+        public void layoutContainer(Container target) {
+            super.layoutContainer(target);
+
+            synchronized (target.getTreeLock()) {
+                Insets insets = target.getInsets();
+                int left = insets.left;
+                int right = target.getWidth() - insets.right;
+
+                java.awt.Component west = visible(getLayoutComponent(target, WEST));
+                java.awt.Component east = visible(getLayoutComponent(target, EAST));
+
+                if (west != null && west.getX() + west.getWidth() > right) {
+                    west.setBounds(west.getX(), west.getY(), Math.max(0, right - west.getX()), west.getHeight());
+                }
+
+                if (east != null) {
+                    int start = west == null ? left : Math.min(right, west.getX() + west.getWidth() + getHgap());
+                    if (east.getX() < start) {
+                        east.setBounds(start, east.getY(), Math.max(0, right - start), east.getHeight());
+                    }
+                }
+            }
+        }
+
+        private static java.awt.@Nullable Component visible(java.awt.@Nullable Component component) {
+            return component != null && component.isVisible() ? component : null;
+        }
     }
 
     @Override

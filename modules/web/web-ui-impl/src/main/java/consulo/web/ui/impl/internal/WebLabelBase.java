@@ -57,6 +57,7 @@ public abstract class WebLabelBase<V extends VaadinLabelComponentBase> extends V
         switch (style) {
             case TRANSPARENT_BACKGROUND -> {
             }
+            case TRIM_END, TRIM_MIDDLE -> getVaadinComponent().setTrim(style);
             case FONT_BOLD -> getVaadinComponent().getStyle().set("font-weight", "bold");
             default -> {
                 int delta = style.getFontPointDelta();
