@@ -18,7 +18,7 @@ package consulo.ide.impl.idea.openapi.command.impl;
 import consulo.undoRedo.BasicUndoableAction;
 import consulo.undoRedo.UnexpectedUndoException;
 import consulo.document.event.DocumentEvent;
-import consulo.document.internal.DocumentEx;
+import consulo.document.impl.DocumentImpl;
 import consulo.project.Project;
 import consulo.project.ProjectManager;
 import consulo.virtualFileSystem.status.FileStatusManager;
@@ -29,85 +29,60 @@ import consulo.index.io.CompressionUtil;
 
 public class EditorChangeAction extends BasicUndoableAction {
   private final int myOffset;
+  private final int myMoveOffset;
   private final Object myOldString;
   private final Object myNewString;
   private final long myOldTimeStamp;
   private final long myNewTimeStamp;
-  private final int myOldLength;
-  private final int myNewLength;
+  private final int myOldDocumentLength;
+  private final int myNewDocumentLength;
 
   public EditorChangeAction(DocumentEvent e) {
-    this((DocumentEx)e.getDocument(), e.getOffset(), e.getOldFragment(), e.getNewFragment(), e.getOldTimeStamp());
+    this((DocumentImpl)e.getDocument(), e.getOffset(), e.getMoveOffset(), e.getOldFragment(), e.getNewFragment(), e.getOldTimeStamp());
   }
 
-  public EditorChangeAction(DocumentEx document,
-                            int offset,
-                            CharSequence oldString,
-                            CharSequence newString,
-                            long oldTimeStamp) {
+  private EditorChangeAction(DocumentImpl document,
+                             int offset,
+                             int moveOffset,
+                             CharSequence oldString,
+                             CharSequence newString,
+                             long oldTimeStamp) {
     super(document);
     myOffset = offset;
+    myMoveOffset = moveOffset;
     myOldString = CompressionUtil.compressStringRawBytes(oldString);
     myNewString = CompressionUtil.compressStringRawBytes(newString);
     myOldTimeStamp = oldTimeStamp;
     myNewTimeStamp = document.getModificationStamp();
-    myNewLength = document.getTextLength();
-    myOldLength = myNewLength - newString.length() + oldString.length();
+    myNewDocumentLength = document.getTextLength();
+    myOldDocumentLength = myNewDocumentLength - newString.length() + oldString.length();
   }
 
   @Override
   public void undo() throws UnexpectedUndoException {
-    validateDocumentLength(myNewLength);
-    DocumentUndoProvider.startDocumentUndo(getDocument());
-    try {
-      performUndo();
-    }
-    finally {
-      DocumentUndoProvider.finishDocumentUndo(getDocument());
-    }
-
-    getDocument().setModificationStamp(myOldTimeStamp);
-    refreshFileStatus();
-  }
-
-  public void performUndo() {
-    CharSequence oldString = CompressionUtil.uncompressStringRawBytes(myOldString);
-    CharSequence newString = CompressionUtil.uncompressStringRawBytes(myNewString);
-    exchangeStrings(newString, oldString);
+    doChange(myNewDocumentLength, myOldString, myOldDocumentLength, myOldTimeStamp);
   }
 
   @Override
   public void redo() throws UnexpectedUndoException {
-    validateDocumentLength(myOldLength);
-    DocumentUndoProvider.startDocumentUndo(getDocument());
+    doChange(myOldDocumentLength, myNewString, myNewDocumentLength, myNewTimeStamp);
+  }
+
+  private void doChange(int fromLength, Object to, int toLength, long toTimeStamp) throws UnexpectedUndoException {
+    DocumentImpl document = getDocument();
+    if (document.getTextLength() != fromLength) throw new UnexpectedUndoException("Unexpected document state");
+
+    DocumentUndoProvider.startDocumentUndo(document);
     try {
-      CharSequence oldString = CompressionUtil.uncompressStringRawBytes(myOldString);
-      CharSequence newString = CompressionUtil.uncompressStringRawBytes(myNewString);
-      exchangeStrings(oldString, newString);
+      CharSequence toString = CompressionUtil.uncompressStringRawBytes(to);
+      int fromStringLength = toString.length() - toLength + fromLength;
+      // the stamp is restored by the change itself, so its listeners already see the document with the stamp it is left with
+      document.replaceString(myOffset, myOffset + fromStringLength, myMoveOffset, toString, toTimeStamp, false);
     }
     finally {
-      DocumentUndoProvider.finishDocumentUndo(getDocument());
+      DocumentUndoProvider.finishDocumentUndo(document);
     }
-    getDocument().setModificationStamp(myNewTimeStamp);
     refreshFileStatus();
-  }
-
-  private void exchangeStrings(CharSequence newString, CharSequence oldString) {
-    DocumentEx d = getDocument();
-
-    if (newString.length() > 0 && oldString.length() == 0) {
-      d.deleteString(myOffset, myOffset + newString.length());
-    }
-    else if (oldString.length() > 0 && newString.length() == 0) {
-      d.insertString(myOffset, oldString);
-    }
-    else if (oldString.length() > 0 && newString.length() > 0) {
-      d.replaceString(myOffset, myOffset + newString.length(), oldString);
-    }
-  }
-
-  private void validateDocumentLength(int expectedLength) throws UnexpectedUndoException {
-    if (getDocument().getTextLength() != expectedLength) throw new UnexpectedUndoException("Unexpected document state");
   }
 
   private void refreshFileStatus() {
@@ -120,8 +95,8 @@ public class EditorChangeAction extends BasicUndoableAction {
     }
   }
 
-  private DocumentEx getDocument() {
-    return (DocumentEx)getAffectedDocuments()[0].getDocument();
+  private DocumentImpl getDocument() {
+    return (DocumentImpl)getAffectedDocuments()[0].getDocument();
   }
 
   @Override
