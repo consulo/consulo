@@ -666,7 +666,14 @@ public class ExternalSystemUtil {
                     ));
                     return;
                 }
-                ensureToolWindowInitialized(project, externalSystemId);
+                // the project is resolved in the background
+                project.getUIAccess().execute(() -> {
+                    if (!project.isDisposed()) {
+                        ensureToolWindowInitialized(project, externalSystemId);
+                    }
+                });
+                // a storable service, which must not be created inside the write action that imports the data below
+                ExternalSystemApiUtil.getLocalSettings(project, externalSystemId);
                 ExternalSystemApiUtil.executeProjectChangeAction(true, new DisposeAwareProjectChange(project) {
                     @RequiredUIAccess
                     @Override

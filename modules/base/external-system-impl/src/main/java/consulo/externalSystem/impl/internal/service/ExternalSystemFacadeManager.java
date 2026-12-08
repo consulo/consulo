@@ -258,7 +258,7 @@ public class ExternalSystemFacadeManager {
 
         @Override
         public @Nullable Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
-            if ("consume".equals(method.getName())) {
+            if ("accept".equals(method.getName())) {
                 myKey.set((IntegrationKey) args[0]);
                 return null;
             }
