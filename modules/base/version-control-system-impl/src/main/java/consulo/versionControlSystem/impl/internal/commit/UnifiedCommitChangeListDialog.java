@@ -298,6 +298,7 @@ public class UnifiedCommitChangeListDialog extends DialogDescriptor implements U
             .placeholder(VcsLocalize.commitPanelMessagePlaceholder())
             .build();
         myMessageBox = messageBox;
+        CommitMessageImpl.setChangesSupplier(messageBox, this::getDisplayedChanges);
 
         handler.activate();
         if (myComment != null) {

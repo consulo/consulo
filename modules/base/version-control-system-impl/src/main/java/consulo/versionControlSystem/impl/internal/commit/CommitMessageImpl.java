@@ -16,8 +16,6 @@
 package consulo.versionControlSystem.impl.internal.commit;
 
 import consulo.codeEditor.EditorEx;
-import consulo.dataContext.DataContext;
-import consulo.dataContext.DataManager;
 import consulo.dataContext.UiDataProvider;
 import consulo.language.editor.ui.AdditionalPageAtBottomEditorCustomization;
 import consulo.language.editor.ui.EditorBox;
@@ -26,6 +24,7 @@ import consulo.language.editor.ui.EditorBoxBuilderFactory;
 import consulo.language.editor.ui.RightMarginEditorCustomization;
 import consulo.language.editor.ui.SoftWrapsEditorCustomization;
 import consulo.language.editor.ui.WrapWhenTypingReachesRightMarginCustomization;
+import consulo.language.plain.PlainTextLanguage;
 import consulo.language.spellchecker.editor.SpellcheckingEditorCustomizationProvider;
 import consulo.project.Project;
 import consulo.ui.Component;
@@ -41,15 +40,17 @@ import consulo.util.dataholder.Key;
 import consulo.versionControlSystem.CommitMessageComponent;
 import consulo.versionControlSystem.VcsConfiguration;
 import consulo.versionControlSystem.VcsDataKeys;
+import consulo.versionControlSystem.change.Change;
 import consulo.versionControlSystem.localize.VcsLocalize;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 public class CommitMessageImpl implements CommitMessageComponent {
-    public static final Key<DataContext> DATA_CONTEXT_KEY = Key.create("commit message data context");
+    public static final Key<Supplier<Iterable<Change>>> CHANGES_SUPPLIER_KEY = Key.create("Vcs.CommitMessage.CompletionContext");
 
     private final EditorBox myEditorBox;
     private final Component myComponent;
@@ -77,7 +78,6 @@ public class CommitMessageImpl implements CommitMessageComponent {
 
         myComponent = withSeparator ? LabeledLayout.create(VcsLocalize.labelCommitComment(), content) : content;
         myComponent.putUserData(UiDataProvider.KEY, sink -> sink.set(VcsDataKeys.COMMIT_MESSAGE_CONTROL, this));
-        myEditorBox.getDocument().putUserData(DATA_CONTEXT_KEY, DataManager.getInstance().getDataContext(myComponent));
     }
 
     @Override
@@ -99,6 +99,20 @@ public class CommitMessageImpl implements CommitMessageComponent {
     @RequiredUIAccess
     public void setCommitMessage(@Nullable String currentDescription) {
         myEditorBox.setValue(currentDescription == null ? "" : currentDescription);
+    }
+
+    /**
+     * Sets the changes whose files are offered by completion inside the commit message.
+     */
+    public void setChangesSupplier(Supplier<Iterable<Change>> changesSupplier) {
+        setChangesSupplier(myEditorBox, changesSupplier);
+    }
+
+    /**
+     * Sets the changes whose files are offered by completion inside the given commit message editor.
+     */
+    public static void setChangesSupplier(EditorBox editorBox, Supplier<Iterable<Change>> changesSupplier) {
+        editorBox.getDocument().putUserData(CHANGES_SUPPLIER_KEY, changesSupplier);
     }
 
     /**
@@ -124,6 +138,7 @@ public class CommitMessageImpl implements CommitMessageComponent {
 
         return project.getApplication().getInstance(EditorBoxBuilderFactory.class)
             .create(project)
+            .language(PlainTextLanguage.INSTANCE)
             .multiline()
             .customize(editor -> features.forEach(feature -> feature.accept(editor)));
     }

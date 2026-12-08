@@ -111,6 +111,7 @@ public class UnifiedCommitPanel implements UnifiedCommitWorkflowUi {
         myMessageBox = CommitMessageImpl.createCommitTextEditor(project, false)
             .placeholder(VcsLocalize.commitPanelMessagePlaceholder())
             .build();
+        CommitMessageImpl.setChangesSupplier(myMessageBox, this::getDisplayedChanges);
 
         myCommitButton = OptionButton.create(VcsLocalize.commitDialogDefaultCommitOperationName(), event -> commit(null));
         myCommitButton.addStyle(ButtonStyle.PRIMARY);

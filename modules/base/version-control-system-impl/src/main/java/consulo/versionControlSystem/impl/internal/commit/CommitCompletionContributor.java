@@ -19,7 +19,6 @@ import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.progress.ProgressManager;
 import consulo.application.util.matcher.PlainPrefixMatcher;
-import consulo.dataContext.DataContext;
 import consulo.document.Document;
 import consulo.language.Language;
 import consulo.language.editor.completion.CamelHumpMatcher;
@@ -34,11 +33,11 @@ import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiManager;
 import consulo.project.Project;
-import consulo.versionControlSystem.VcsDataKeys;
 import consulo.versionControlSystem.change.Change;
-import consulo.versionControlSystem.change.ChangeList;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.VirtualFilePresentation;
+
+import java.util.function.Supplier;
 
 /**
  * @author Dmitry Avdeev
@@ -52,26 +51,21 @@ public class CommitCompletionContributor extends CompletionContributor {
     PsiFile file = parameters.getOriginalFile();
     Document document = PsiDocumentManager.getInstance(file.getProject()).getDocument(file);
     if (document != null) {
-      DataContext dataContext = document.getUserData(CommitMessageImpl.DATA_CONTEXT_KEY);
-      if (dataContext != null) {
+      Supplier<Iterable<Change>> changesSupplier = document.getUserData(CommitMessageImpl.CHANGES_SUPPLIER_KEY);
+      if (changesSupplier != null) {
         result.stopHere();
         if (parameters.getInvocationCount() > 0) {
-          ChangeList[] lists = dataContext.getData(VcsDataKeys.CHANGE_LISTS);
-          if (lists != null) {
-            String prefix = TextFieldWithAutoCompletionListProvider.getCompletionPrefix(parameters);
-            CompletionResultSet insensitive = result.caseInsensitive().withPrefixMatcher(new CamelHumpMatcher(prefix));
-            CompletionResultSet prefixed = result.withPrefixMatcher(new PlainPrefixMatcher(prefix));
-            for (ChangeList list : lists) {
-              for (Change change : list.getChanges()) {
-                ProgressManager.checkCanceled();
+          String prefix = TextFieldWithAutoCompletionListProvider.getCompletionPrefix(parameters);
+          CompletionResultSet insensitive = result.caseInsensitive().withPrefixMatcher(new CamelHumpMatcher(prefix));
+          CompletionResultSet prefixed = result.withPrefixMatcher(new PlainPrefixMatcher(prefix));
+          for (Change change : changesSupplier.get()) {
+            ProgressManager.checkCanceled();
 
-                VirtualFile virtualFile = change.getVirtualFile();
-                if (virtualFile != null) {
-                  LookupElementBuilder element = LookupElementBuilder.create(virtualFile.getName()).withIcon(VirtualFilePresentation.getIcon(virtualFile));
-                  insensitive.addElement(element);
-                  addLanguageSpecificElements(file.getProject(), parameters.getInvocationCount(), prefixed, virtualFile);
-                }
-              }
+            VirtualFile virtualFile = change.getVirtualFile();
+            if (virtualFile != null) {
+              LookupElementBuilder element = LookupElementBuilder.create(virtualFile.getName()).withIcon(VirtualFilePresentation.getIcon(virtualFile));
+              insensitive.addElement(element);
+              addLanguageSpecificElements(file.getProject(), parameters.getInvocationCount(), prefixed, virtualFile);
             }
           }
         }
