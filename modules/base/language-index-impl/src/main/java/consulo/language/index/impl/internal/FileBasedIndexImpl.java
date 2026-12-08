@@ -120,6 +120,8 @@ public final class FileBasedIndexImpl extends FileBasedIndex {
     private static final ThreadLocal<VirtualFile> ourIndexedFile = new ThreadLocal<>();
     private static final ThreadLocal<VirtualFile> ourFileToBeIndexed = new ThreadLocal<>();
     static final Logger LOG = Logger.getInstance(FileBasedIndexImpl.class);
+
+    private static final int MAX_DIRTY_FILES_TO_REMOVE_DATA_OF = 500;
     private static final ThreadLocal<Stack<DumbModeAccessType>> ourDumbModeAccessTypeStack = ThreadLocal.withInitial(Stack::new);
 
     private final Application myApplication;
@@ -341,16 +343,28 @@ public final class FileBasedIndexImpl extends FileBasedIndex {
         }
     }
 
-    void ensureDirtyFileIndexesDeleted(Collection<Integer> dirtyFiles) {
-        if (dirtyFiles.isEmpty()) {
+    /**
+     * Makes the files be indexed again by the scanning which follows. The data of a few files is removed at once; the data of many is
+     * marked outdated, as removing it takes minutes when a library changed while no project with it was open, and indexing the files
+     * again replaces it anyway.
+     */
+    void discardIndexesOfDirtyFiles(Collection<Integer> dirtyFiles) {
+        if (dirtyFiles.size() <= MAX_DIRTY_FILES_TO_REMOVE_DATA_OF) {
+            ProgressManager.getInstance().executeNonCancelableSection(() -> {
+                Collection<ID<?, ?>> indexIDs = requireRegisteredIndexes().getConfigurationState().getIndexIDs();
+                for (int fileId : dirtyFiles) {
+                    removeFileDataFromIndices(indexIDs, fileId, null);
+                }
+            });
             return;
         }
-        ProgressManager.getInstance().executeNonCancelableSection(() -> {
-            Collection<ID<?, ?>> indexIDs = requireRegisteredIndexes().getConfigurationState().getIndexIDs();
-            for (int fileId : dirtyFiles) {
-                removeFileDataFromIndices(indexIDs, fileId, null);
-            }
-        });
+
+        waitUntilIndicesAreInitialized();
+        DirtyFilesProcessing.forEach(dirtyFiles, fileId -> ProgressManager.getInstance().executeNonCancelableSection(() -> {
+            dropNontrivialIndexedStates(fileId);
+            IndexingFlag.cleanProcessingFlag(fileId);
+            IndexingStamp.flushCache(fileId);
+        }));
     }
 
     void registerProject(Project project, Collection<Integer> projectDirtyFileIdsFromLastSession) {

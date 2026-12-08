@@ -854,28 +854,25 @@ public class DaemonCodeAnalyzerImpl extends DaemonCodeAnalyzerInternal implement
         }
 
         Map<FileEditor, HighlightingPass[]> passes = new HashMap<>(editorsWithHighlighters.size());
-        ProgressManager.getInstance().executeProcessUnderProgress(() -> Application.get().runReadAction(() -> {
-            for (Map.Entry<FileEditor, BackgroundEditorHighlighter> entry : editorsWithHighlighters.entrySet()) {
-                FileEditor fileEditor = entry.getKey();
-                if (progress.isCanceled()) {
-                    return;
-                }
-                // Pre-create the HighlightingSession under the read action so that factories implementing
-                // TextEditorHighlightingPassFactoryWithContext can retrieve their EDT-captured context.
-                Document document = editorDocuments.get(fileEditor);
-                if (document != null) {
-                    PsiFile psiFile = myPsiDocumentManager.getPsiFile(document);
-                    if (psiFile != null) {
-                        Map<Class<?>, Object> uiContexts = editorUIContexts.getOrDefault(fileEditor, Map.of());
-                        HighlightingSessionImpl.getOrCreateHighlightingSession(psiFile, progress, editorSchemes.get(fileEditor), uiContexts);
-                    }
-                }
-                HighlightingPass[] highlightingPasses = entry.getValue().createPassesForEditor();
-                passes.put(fileEditor, highlightingPasses);
-            }
-        }), progress);
+        try {
+            ProgressManager.getInstance().executeProcessUnderProgress(
+                () -> Application.get().runReadAction(
+                    () -> createPasses(editorsWithHighlighters, progress, editorDocuments, editorSchemes, editorUIContexts, passes)
+                ),
+                progress
+            );
+        }
+        catch (ProcessCanceledException e) {
+            // nothing else starts the daemon again when it was not the daemon that was cancelled
+            restartIfCurrent(progress, "cancelled while creating passes");
+            return;
+        }
 
         if (progress.isCanceled()) {
+            return;
+        }
+        if (passes.isEmpty()) {
+            restartIfCurrent(progress, "all editors were closed");
             return;
         }
 
@@ -903,6 +900,67 @@ public class DaemonCodeAnalyzerImpl extends DaemonCodeAnalyzerInternal implement
         }
 
         myPassExecutorService.submitPasses(passes, editorDocuments, progress);
+    }
+
+    /**
+     * Creates the passes of each editor which is still open: one may be closed at any time, as that needs no write action.
+     */
+    @RequiredReadAction
+    private void createPasses(
+        Map<FileEditor, BackgroundEditorHighlighter> editorsWithHighlighters,
+        DaemonProgressIndicator progress,
+        Map<FileEditor, Document> editorDocuments,
+        Map<FileEditor, EditorColorsScheme> editorSchemes,
+        Map<FileEditor, Map<Class<?>, Object>> editorUIContexts,
+        Map<FileEditor, HighlightingPass[]> passes
+    ) {
+        if (!progress.isCanceled() && myPsiDocumentManager.hasEventSystemEnabledUncommittedDocuments()) {
+            // a document was changed since the update was started
+            throw new ProcessCanceledException();
+        }
+
+        for (Map.Entry<FileEditor, BackgroundEditorHighlighter> entry : editorsWithHighlighters.entrySet()) {
+            FileEditor fileEditor = entry.getKey();
+            if (progress.isCanceled()) {
+                return;
+            }
+            if (isClosed(fileEditor)) {
+                continue;
+            }
+
+            try {
+                // Pre-create the HighlightingSession under the read action so that factories implementing
+                // TextEditorHighlightingPassFactoryWithContext can retrieve their EDT-captured context.
+                Document document = editorDocuments.get(fileEditor);
+                if (document != null) {
+                    PsiFile psiFile = myPsiDocumentManager.getPsiFile(document);
+                    if (psiFile != null) {
+                        Map<Class<?>, Object> uiContexts = editorUIContexts.getOrDefault(fileEditor, Map.of());
+                        HighlightingSessionImpl.getOrCreateHighlightingSession(psiFile, progress, editorSchemes.get(fileEditor), uiContexts);
+                    }
+                }
+                passes.put(fileEditor, entry.getValue().createPassesForEditor());
+            }
+            catch (ProcessCanceledException e) {
+                throw e;
+            }
+            catch (RuntimeException e) {
+                if (!isClosed(fileEditor)) {
+                    throw e;
+                }
+                LOG.debug("The editor was closed while its passes were created", e);
+            }
+        }
+    }
+
+    private static boolean isClosed(FileEditor fileEditor) {
+        return !fileEditor.isValid() || fileEditor instanceof TextEditor textEditor && textEditor.getEditor().isDisposed();
+    }
+
+    private synchronized void restartIfCurrent(DaemonProgressIndicator progress, String reason) {
+        if (myUpdateProgress == progress) {
+            stopProcess(true, reason);
+        }
     }
 
     @RequiredUIAccess

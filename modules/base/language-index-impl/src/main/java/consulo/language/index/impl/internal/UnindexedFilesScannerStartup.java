@@ -24,7 +24,10 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 
@@ -252,7 +255,7 @@ public final class UnindexedFilesScannerStartup {
                 allProjectDirtyFileIds.add(fileWithId.getId());
             }
         }
-        fileBasedIndex.ensureDirtyFileIndexesDeleted(allProjectDirtyFileIds);
+        fileBasedIndex.discardIndexesOfDirtyFiles(allProjectDirtyFileIds);
 
         int vfToFindLimit = findAllVirtualFiles
             ? -1
@@ -345,31 +348,27 @@ public final class UnindexedFilesScannerStartup {
     private static List<VirtualFile> findProjectFiles(Project project, Collection<Integer> dirtyFilesIds, int limit) {
         ManagingFS fs = ManagingFS.getInstance();
         FileBasedIndexImpl fileBasedIndex = (FileBasedIndexImpl) FileBasedIndex.getInstance();
-        boolean exceptionLogged = false;
-        List<VirtualFile> projectFiles = new ArrayList<>();
+        AtomicBoolean exceptionLogged = new AtomicBoolean();
+        Queue<VirtualFile> projectFiles = new ConcurrentLinkedQueue<>();
         Collection<Integer> idsToProcess = limit <= 0 ? dirtyFilesIds : take(dirtyFilesIds, limit);
-        for (int fileId : idsToProcess) {
+        DirtyFilesProcessing.forEach(idsToProcess, fileId -> {
             try {
                 VirtualFile file = fs.findFileById(fileId);
                 // Blocking read action because the lambda is fast and the number of files can be large.
                 // And the previous solution was de-facto blocking because somebody (me) forgot checkCancelled.
-                Boolean inProject = file == null
-                    ? Boolean.FALSE
-                    : ReadAction.compute(() -> fileBasedIndex.belongsToProjectIndexableFiles(file, project));
-                if (inProject) {
+                if (file != null && ReadAction.compute(() -> fileBasedIndex.belongsToProjectIndexableFiles(file, project))) {
                     projectFiles.add(file);
                 }
             }
             catch (AssertionError e) {
-                if (!exceptionLogged) {
+                if (exceptionLogged.compareAndSet(false, true)) {
                     LOG.debug("VfsRootAccessNotAllowedError occurred. " +
                         "Probably previous test with different rules for project roots saved these files to dirty files queue. " +
                         "Example of error:", e);
-                    exceptionLogged = true;
                 }
             }
-        }
-        return projectFiles;
+        });
+        return new ArrayList<>(projectFiles);
     }
 
     private static void scheduleForIndexing(
