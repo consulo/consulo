@@ -138,7 +138,7 @@ public class LspTemplateExpandHandler implements LspMethodHandler<TemplateExpand
         finally {
             before.dispose();
             after.dispose();
-            restore(project, editor, text);
+            LspEditorTexts.restore(project, editor, text);
         }
         return expansion;
     }
@@ -173,23 +173,6 @@ public class LspTemplateExpandHandler implements LspMethodHandler<TemplateExpand
             if (!state.isFinished()) {
                 CommandProcessor.getInstance().newCommand().project(project).run(state::nextTab);
             }
-        }
-    }
-
-    @RequiredUIAccess
-    private static void restore(Project project, Editor editor, String text) {
-        TemplateStateImpl state = TemplateManagerImpl.getTemplateStateImpl(editor);
-        if (state != null) {
-            CommandProcessor.getInstance().newCommand().project(project).run(() -> state.gotoEnd(true));
-        }
-
-        Document document = editor.getDocument();
-        LspTextDiff diff = LspTextDiff.of(document.getText(), text);
-        if (diff != null) {
-            CommandProcessor.getInstance().newCommand()
-                .project(project)
-                .inWriteAction()
-                .run(() -> document.replaceString(diff.start(), diff.oldEnd(), diff.newFragment()));
         }
     }
 

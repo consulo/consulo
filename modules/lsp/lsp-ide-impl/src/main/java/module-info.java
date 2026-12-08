@@ -15,6 +15,7 @@ module consulo.lsp.ide.impl {
     requires consulo.container.api;
     requires consulo.application.api;
     requires consulo.application.impl;
+    requires consulo.application.ui.api;
     requires consulo.component.api;
     requires consulo.logging.api;
     requires consulo.platform.api;

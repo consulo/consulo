@@ -10,9 +10,15 @@ import consulo.language.psi.PsiDocumentManager;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.undoRedo.CommandProcessor;
+import consulo.util.dataholder.Key;
 
 public class FormatterBasedIndentAdjuster {
     private final static int MAX_SYNCHRONOUS_ADJUSTMENT_DOC_SIZE = 100000;
+
+    /**
+     * Set on a document whose indents are adjusted at once, however long it is.
+     */
+    public static final Key<Boolean> SYNCHRONOUS = Key.create("FormatterBasedIndentAdjuster.SYNCHRONOUS");
 
     private FormatterBasedIndentAdjuster() {
     }
@@ -31,7 +37,9 @@ public class FormatterBasedIndentAdjuster {
     }
 
     private static boolean isSynchronousAdjustment(Document document) {
-        return Application.get().isUnitTestMode() || document.getTextLength() <= MAX_SYNCHRONOUS_ADJUSTMENT_DOC_SIZE;
+        return Application.get().isUnitTestMode()
+            || document.getTextLength() <= MAX_SYNCHRONOUS_ADJUSTMENT_DOC_SIZE
+            || document.getUserData(SYNCHRONOUS) == Boolean.TRUE;
     }
 
     public static class IndentAdjusterRunnable implements Runnable {

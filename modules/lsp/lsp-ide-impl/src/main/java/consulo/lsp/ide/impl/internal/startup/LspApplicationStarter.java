@@ -20,6 +20,7 @@ import consulo.application.impl.internal.start.ApplicationStarter;
 import consulo.application.impl.internal.start.CommandLineArgs;
 import consulo.application.internal.ApplicationEx;
 import consulo.application.internal.StartupProgress;
+import consulo.application.ui.UISettings;
 import consulo.component.internal.ComponentBinding;
 import consulo.container.util.StatCollector;
 import consulo.logging.Logger;
@@ -47,6 +48,7 @@ import java.io.FileOutputStream;
 public class LspApplicationStarter extends ApplicationStarter {
     private static final Logger LOG = Logger.getInstance(LspApplicationStarter.class);
 
+    private static final int EDITOR_TAB_LIMIT = 100_000;
 
     private final LspCommandLineArgs myLspArgs;
 
@@ -73,6 +75,9 @@ public class LspApplicationStarter extends ApplicationStarter {
     @Override
     protected void main(StatCollector stat, Runnable appInitializeMark, ApplicationEx app, boolean newConfigFolder, CommandLineArgs args) {
         appInitializeMark.run();
+
+        // the client has the tabs: the server must not close the editor of a file the client still has open
+        UISettings.getInstance().EDITOR_TAB_LIMIT = EDITOR_TAB_LIMIT;
 
         LspImageExporterImpl imageExporter = new LspImageExporterImpl();
         LspFrontendServices frontendServices = new LspFrontendServices(

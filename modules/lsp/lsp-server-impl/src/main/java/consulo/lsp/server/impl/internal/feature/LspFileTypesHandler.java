@@ -18,6 +18,8 @@ package consulo.lsp.server.impl.internal.feature;
 import consulo.container.plugin.PluginDescriptor;
 import consulo.container.plugin.PluginManager;
 import consulo.language.file.FileTypeManager;
+import consulo.language.file.LanguageFileType;
+import consulo.language.plain.PlainTextLanguage;
 import consulo.lsp.server.impl.internal.LspImageExporter;
 import consulo.lsp.server.impl.internal.protocol.FileTypeInfo;
 import consulo.lsp.server.impl.internal.protocol.IconInfo;
@@ -68,6 +70,9 @@ public class LspFileTypesHandler {
             FileTypeInfo info = new FileTypeInfo();
             info.id = fileType.getId();
             info.name = fileType.getDisplayName().get();
+            if (fileType instanceof LanguageFileType languageFileType && languageFileType.getLanguage() != PlainTextLanguage.INSTANCE) {
+                info.language = languageFileType.getLanguage().getID();
+            }
 
             for (FileNameMatcher matcher : fileTypeManager.getAssociations(fileType)) {
                 if (matcher instanceof ExtensionFileNameMatcher extensionMatcher) {

@@ -110,6 +110,13 @@ public record LspTextDiff(int start, int oldEnd, int newEnd, String oldText, Str
     ) {
         int oldStart = oldStarts[oldLine];
         int newStart = newStarts[newLine];
+        // lines added after the last one, or removed from there, go with the separator before them: the last line has none
+        if (oldLines == 0 && oldLine > 0 && oldStart == oldText.length() && newLine + newLines == newStarts.length - 1) {
+            newStart--;
+        }
+        else if (newLines == 0 && newLine > 0 && newStart == newText.length() && oldLine + oldLines == oldStarts.length - 1) {
+            oldStart--;
+        }
         LspTextDiff diff = of(
             oldText.substring(oldStart, oldStarts[oldLine + oldLines]),
             newText.substring(newStart, newStarts[newLine + newLines])

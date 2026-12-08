@@ -78,6 +78,16 @@ public class LspTextDiffTest {
         assertThat(apply(oldText, LspTextDiff.edits(oldText, newText))).isEqualTo(newText);
     }
 
+    @Test
+    public void linesAtTheEndOfATextWithoutALastSeparatorApply() {
+        List<String> texts = List.of("", "a", "a\n", "a\n\n", "a\nb", "a\nb\n", "a\n    \n}", "\n", "b\na", "a\n}\n}");
+        for (String oldText : texts) {
+            for (String newText : texts) {
+                assertThat(apply(oldText, LspTextDiff.edits(oldText, newText))).as("from <%s>", oldText).isEqualTo(newText);
+            }
+        }
+    }
+
     private static String apply(String text, List<TextEdit> edits) {
         StringBuilder builder = new StringBuilder(text);
         for (int i = edits.size() - 1; i >= 0; i--) {

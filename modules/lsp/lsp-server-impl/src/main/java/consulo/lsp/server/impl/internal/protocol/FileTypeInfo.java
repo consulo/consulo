@@ -29,6 +29,8 @@ import java.util.List;
 public final class FileTypeInfo {
     public String id = "";
     public String name = "";
+    // the language of its files, none when the server knows nothing but the text of them
+    public @Nullable String language;
     public List<String> extensions = new ArrayList<>();
     public List<String> filenames = new ArrayList<>();
     public List<String> patterns = new ArrayList<>();

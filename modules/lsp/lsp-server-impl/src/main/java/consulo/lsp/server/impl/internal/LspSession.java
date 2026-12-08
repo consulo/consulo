@@ -119,6 +119,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * One connected client. Notifications are applied strictly in the order they arrived; a request starts once every
@@ -448,8 +449,9 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
         }
 
         JsonElement params = request.params;
-        CompletableFuture<?> result = myTail.handle((value, error) -> null)
-            .thenCompose(ignored -> invokeRestartable(handler, params, notification ? MAX_ATTEMPTS : 1));
+        CompletableFuture<CompletableFuture<@Nullable Object>> started =
+            myTail.handle((value, error) -> invokeRestartable(handler, params, notification ? MAX_ATTEMPTS : 1));
+        CompletableFuture<?> result = started.thenCompose(Function.identity());
 
         if (notification) {
             myTail = result.whenComplete((value, error) -> {
@@ -459,9 +461,8 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
             });
         }
         else {
-            if (INITIALIZE.equals(method)) {
-                myTail = result;
-            }
+            // what comes after a request waits for it to start, not to finish: a request sees the text it was sent with
+            myTail = INITIALIZE.equals(method) ? result : started;
 
             String key = String.valueOf(id);
             myRunningRequests.put(key, result);

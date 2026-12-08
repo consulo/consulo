@@ -17,6 +17,7 @@ package consulo.lsp.server.impl.internal.feature;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.concurrent.coroutine.ReadLock;
+import consulo.codeEditor.Editor;
 import consulo.codeEditor.EditorHighlighter;
 import consulo.codeEditor.HighlighterIterator;
 import consulo.colorScheme.TextAttributesKey;
@@ -24,6 +25,7 @@ import consulo.document.Document;
 import consulo.document.FileDocumentManager;
 import consulo.document.util.TextRange;
 import consulo.language.editor.highlight.EditorHighlighterFactory;
+import consulo.language.editor.highlight.LexerEditorHighlighter;
 import consulo.language.editor.highlight.SyntaxHighlighter;
 import consulo.language.editor.highlight.SyntaxHighlighterFactory;
 import consulo.language.editor.rawHighlight.HighlightInfo;
@@ -87,9 +89,7 @@ public class LspSemanticTokensHandler {
             return new SemanticTokens();
         }
 
-        EditorHighlighter highlighter =
-            EditorHighlighterFactory.getInstance().createEditorHighlighter(openDocument.getProject(), openDocument.getFile());
-        highlighter.setText(document.getImmutableCharSequence());
+        EditorHighlighter highlighter = getHighlighter(openDocument, document);
 
         int textLength = document.getTextLength();
         int[] types = new int[textLength];
@@ -164,6 +164,23 @@ public class LspSemanticTokensHandler {
         int[] result = new int[size];
         System.arraycopy(data, 0, result, 0, size);
         return new SemanticTokens(result);
+    }
+
+    /**
+     * The highlighter of the editor follows the document and lexes only what changed; the whole text is lexed only until the
+     * editor has got its highlighter.
+     */
+    @RequiredReadAction
+    private static EditorHighlighter getHighlighter(LspOpenDocument openDocument, Document document) {
+        Editor editor = openDocument.getEditor();
+        if (editor != null && !editor.isDisposed() && editor.getHighlighter() instanceof LexerEditorHighlighter highlighter) {
+            return highlighter;
+        }
+
+        EditorHighlighter highlighter =
+            EditorHighlighterFactory.getInstance().createEditorHighlighter(openDocument.getProject(), openDocument.getFile());
+        highlighter.setText(document.getImmutableCharSequence());
+        return highlighter;
     }
 
     /**
