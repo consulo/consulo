@@ -18,21 +18,24 @@ package consulo.ide.impl.idea.codeInsight.daemon.impl;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ActionImpl;
 import consulo.application.ReadAction;
-import consulo.language.editor.DaemonCodeAnalyzer;
-import consulo.platform.base.localize.ActionLocalize;
-import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.action.AnActionEvent;
-import consulo.ui.ex.action.LegacyAnAction;
 import consulo.dataContext.DataContext;
 import consulo.fileEditor.FileEditorManager;
-import consulo.project.Project;
-import consulo.virtualFileSystem.VirtualFile;
+import consulo.language.editor.DaemonCodeAnalyzer;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiManager;
 import consulo.logging.Logger;
+import consulo.platform.base.localize.ActionLocalize;
+import consulo.project.Project;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.ex.action.AnAction;
+import consulo.ui.ex.action.AnActionEvent;
+import consulo.ui.ex.action.AnActionWithAsyncUpdate;
+import consulo.ui.ex.action.coroutine.ActionSafeReadLock;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.virtualFileSystem.VirtualFile;
 
 @ActionImpl(id = "TogglePopupHints")
-public class TogglePopupHintsAction extends LegacyAnAction {
+public class TogglePopupHintsAction extends AnAction implements AnActionWithAsyncUpdate {
     private static final Logger LOG = Logger.getInstance(TogglePopupHintsAction.class);
 
     public TogglePopupHintsAction() {
@@ -55,16 +58,20 @@ public class TogglePopupHintsAction extends LegacyAnAction {
     }
 
     @Override
-    public void update(AnActionEvent e) {
-        PsiFile psiFile = ReadAction.compute(() -> getTargetFile(e.getDataContext()));
-        e.getPresentation().setEnabled(psiFile != null);
+    public Coroutine<?, ?> updateAsync(AnActionEvent e) {
+        return ActionSafeReadLock.run(e, null, presentation -> {
+            PsiFile psiFile = getTargetFile(e.getDataContext());
+            presentation.setEnabled(psiFile != null);
+        }).toCoroutine();
     }
 
     @Override
     @RequiredUIAccess
     public void actionPerformed(AnActionEvent e) {
         PsiFile psiFile = getTargetFile(e.getDataContext());
-        LOG.assertTrue(psiFile != null);
+        if (psiFile == null) {
+            return;
+        }
         Project project = e.getRequiredData(Project.KEY);
         DaemonCodeAnalyzer codeAnalyzer = DaemonCodeAnalyzer.getInstance(project);
         codeAnalyzer.setImportHintsEnabled(psiFile, !codeAnalyzer.isImportHintsEnabled(psiFile));
