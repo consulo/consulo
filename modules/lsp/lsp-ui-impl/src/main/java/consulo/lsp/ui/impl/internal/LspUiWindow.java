@@ -48,6 +48,7 @@ import consulo.ui.TableItemEditor;
 import consulo.ui.TextAttribute;
 import consulo.ui.TextBoxWithExtensions;
 import consulo.ui.TreeNode;
+import consulo.ui.ValueComponent;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.event.ClickEvent;
 import consulo.ui.event.details.ModifiedInputDetails;
@@ -287,6 +288,12 @@ public final class LspUiWindow {
         else if (component instanceof HeadlessValueComponentBase<?> value) {
             node = node("text", value);
             node.put("text", String.valueOf(value.getValue()));
+        }
+        else if (component instanceof ValueComponent<?> value && value.getValue() instanceof String text) {
+            // a text of any kind, such as a box with an editor of its own: the text is what the user edits
+            node = node("input", component);
+            node.put("value", text);
+            node.put("editable", true);
         }
         else {
             node = node("unsupported", component);
@@ -534,6 +541,8 @@ public final class LspUiWindow {
                 }
             }
             case HeadlessTextBox textBox when "change".equals(event) -> textBox.setValue(value == null ? "" : value.toString(), true);
+            case ValueComponent<?> component when "change".equals(event) && component.getValue() instanceof String ->
+                ((ValueComponent<String>) component).setValue(value == null ? "" : value.toString(), true);
             case HeadlessCheckBox checkBox when "change".equals(event) -> checkBox.setValue(Boolean.TRUE.equals(value), true);
             case Tab tab when "select".equals(event) -> tab.select();
             case HeadlessTable<?> table when "select".equals(event) -> selectRow((HeadlessTable<Object>) table, toInt(value));
