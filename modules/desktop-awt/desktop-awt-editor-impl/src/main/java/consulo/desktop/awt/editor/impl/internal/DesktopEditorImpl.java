@@ -1,6 +1,7 @@
 // Copyright 2000-2019 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.desktop.awt.editor.impl.internal;
 
+import consulo.desktop.awt.editor.impl.internal.inlay.DesktopEditorContentInlays;
 import consulo.desktop.awt.ui.impl.components.LeftHandScrollbarLayout;
 import consulo.application.Application;
 import consulo.application.impl.internal.IdeaModalityState;
@@ -175,6 +176,7 @@ public final class DesktopEditorImpl extends CodeEditorBase
     private final JScrollPane myScrollPane;
 
     private final DesktopEditorContentUIComponent myContentUIComponent;
+    private final DesktopEditorContentInlays myContentInlays;
     private final EditorComponentImpl myEditorComponent;
 
     private final EditorGutterComponentImpl myGutterComponent;
@@ -412,6 +414,7 @@ public final class DesktopEditorImpl extends CodeEditorBase
         setHighlighter(highlighter);
 
         new FoldingPopupManager(this);
+        myContentInlays = new DesktopEditorContentInlays(this);
 
         myContentUIComponent = new DesktopEditorContentUIComponent(this);
         myEditorComponent = myContentUIComponent.toAWTComponent();
@@ -4524,5 +4527,14 @@ public final class DesktopEditorImpl extends CodeEditorBase
         @Override
         public void setColorScheme(EditorColorsScheme scheme) {
         }
+    }
+
+    @Override
+    public int getInlayContentWidth(Inlay<?> inlay, ContentInlayRenderer renderer) {
+        return myContentInlays.widthOf(renderer.getContent(inlay));
+    }
+
+    public DesktopEditorContentInlays getContentInlays() {
+        return myContentInlays;
     }
 }

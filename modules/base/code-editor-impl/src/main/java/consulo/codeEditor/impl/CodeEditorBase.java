@@ -1350,4 +1350,11 @@ public abstract class CodeEditorBase extends UserDataHolderBase implements RealE
 
     public void setDropHandler(EditorDropHandler dropHandler) {
     }
+
+    /**
+     * The width of an inline inlay given by its content alone, as this frontend draws the content.
+     */
+    public int getInlayContentWidth(Inlay<?> inlay, ContentInlayRenderer renderer) {
+        return renderer.calcWidthInPixels(inlay);
+    }
 }

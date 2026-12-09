@@ -488,7 +488,12 @@ public final class EditorPainter implements TextDrawingCallback {
                             if (inlay != null) {
                                 TextAttributes attrs = attributes.clone();
                                 Rectangle2D.Double targetRegion = new Rectangle2D.Double(xStart, y, xEnd - xStart, myLineHeight);
-                                myTextDrawingTasks.add(g -> inlay.getRenderer().paint(inlay, g, targetRegion, attrs));
+                                if (inlay.getRenderer() instanceof ContentInlayRenderer contentRenderer) {
+                                    myTextDrawingTasks.add(g -> myEditor.getContentInlays().paint(inlay, contentRenderer, g, targetRegion));
+                                }
+                                else {
+                                    myTextDrawingTasks.add(g -> inlay.getRenderer().paint(inlay, g, targetRegion, attrs));
+                                }
                             }
                             else {
                                 if (foldRegionInnerAttributes != null) {
