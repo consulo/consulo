@@ -21,7 +21,6 @@ import consulo.application.util.CachedValueProvider;
 import consulo.application.util.CachedValuesManager;
 import consulo.application.util.ParameterizedCachedValue;
 import consulo.application.util.ParameterizedCachedValueProvider;
-import consulo.application.util.function.Processor;
 import consulo.component.util.graph.Graph;
 import consulo.component.util.pointer.NamedPointer;
 import consulo.content.TestLikeContentFolderTypeProvider;
@@ -49,6 +48,7 @@ import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
 import java.util.*;
+import java.util.function.Predicate;
 
 public class ModuleUtilCore {
   public static final Key<Module> KEY_MODULE = Key.create("Module");
@@ -145,13 +145,13 @@ public class ModuleUtilCore {
   }
 
   @RequiredReadAction
-  public static boolean visitMeAndDependentModules(Module module, Processor<Module> visitor) {
-    if (!visitor.process(module)) {
+  public static boolean visitMeAndDependentModules(Module module, Predicate<Module> visitor) {
+    if (!visitor.test(module)) {
       return false;
     }
     List<Module> list = getAllDependentModules(module);
     for (Module dependentModule : list) {
-      if (!visitor.process(dependentModule)) {
+      if (!visitor.test(dependentModule)) {
         return false;
       }
     }

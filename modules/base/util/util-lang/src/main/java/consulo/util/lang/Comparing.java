@@ -38,18 +38,21 @@ public class Comparing {
   }
 
   @Contract("null,!null -> false; !null,null -> false; null,null -> true")
+  @Deprecated
   public static boolean equal(@Nullable CharSequence s1, @Nullable CharSequence s2) {
     return StringUtil.equal(s1, s2, true);
   }
 
   @Contract("null,!null,_ -> false; !null,null,_ -> false; null,null,_ -> true")
+  @Deprecated
   public static boolean equal(@Nullable CharSequence s1, @Nullable CharSequence s2, boolean caseSensitive) {
     return StringUtil.equal(s1, s2, caseSensitive);
   }
 
   @Contract("null,!null -> false; !null,null -> false; null,null -> true")
+  @Deprecated
   public static boolean equal(@Nullable String arg1, @Nullable String arg2) {
-    return arg1 == null ? arg2 == null : arg1.equals(arg2);
+    return Objects.equals(arg1, arg2);
   }
 
   @Contract("null,!null,_ -> false; !null,null,_ -> false; null,null,_ -> true")
@@ -76,7 +79,7 @@ public class Comparing {
       return false;
     }
 
-    Set<T> aSet = new HashSet<T>(a);
+    Set<T> aSet = new HashSet<>(a);
     for (T t : b) {
       if (!aSet.contains(t)) {
         return false;

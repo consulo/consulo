@@ -16,10 +16,10 @@
 package consulo.language.editor.scope;
 
 import consulo.annotation.access.RequiredReadAction;
-import consulo.application.ApplicationManager;
+import consulo.application.Application;
+import consulo.application.ReadAction;
 import consulo.application.progress.ProgressIndicator;
 import consulo.application.progress.ProgressManager;
-import consulo.application.util.function.Processor;
 import consulo.content.ContentIterator;
 import consulo.content.FileIndex;
 import consulo.content.scope.SearchScope;
@@ -38,7 +38,6 @@ import consulo.module.ModuleManager;
 import consulo.module.content.ModuleRootManager;
 import consulo.module.content.ProjectFileIndex;
 import consulo.module.content.ProjectRootManager;
-import consulo.module.content.layer.orderEntry.ExportableOrderEntry;
 import consulo.module.content.layer.orderEntry.ModuleOrderEntry;
 import consulo.module.content.layer.orderEntry.OrderEntry;
 import consulo.module.content.library.util.ModuleContentLibraryUtil;
@@ -55,13 +54,12 @@ import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.VirtualFileFilter;
 import consulo.virtualFileSystem.util.VirtualFileUtil;
 import consulo.virtualFileSystem.util.VirtualFileVisitor;
-import org.jspecify.annotations.Nullable;
 import org.intellij.lang.annotations.MagicConstant;
+import org.jspecify.annotations.Nullable;
 
 import java.io.File;
 import java.util.*;
-import java.util.function.Function;
-import java.util.function.Supplier;
+import java.util.function.Predicate;
 
 /**
  * @author max
@@ -224,15 +222,18 @@ public class AnalysisScope {
     return fileIndex;
   }
 
+  @RequiredReadAction
   private static String displayProjectRelativePath(VirtualFile virtualFile, Project project) {
     return ProjectUtilCore.displayUrlRelativeToProject(virtualFile, virtualFile.getPresentableUrl(), project, true, false);
   }
 
+  @RequiredReadAction
   public boolean contains(PsiElement psiElement) {
     VirtualFile file = psiElement.getContainingFile().getVirtualFile();
     return file != null && contains(file);
   }
 
+  @RequiredReadAction
   public boolean contains(VirtualFile file) {
     if (myFilesSet == null) {
       if (myType == CUSTOM) {
@@ -265,7 +266,6 @@ public class AnalysisScope {
       for (Iterator<VirtualFile> iterator = myVFiles.iterator(); iterator.hasNext(); ) {
         VirtualFile vFile = iterator.next();
         VirtualFileUtil.visitChildrenRecursively(vFile, new VirtualFileVisitor() {
-          
           @Override
           public Result visitFileEx(VirtualFile file) {
             boolean ignored = fileIndex.isExcluded(file);
@@ -288,13 +288,14 @@ public class AnalysisScope {
   }
 
   private void accept(PsiElementVisitor visitor, boolean clearResolveCache) {
-    boolean needReadAction = !ApplicationManager.getApplication().isReadAccessAllowed();
+    boolean needReadAction = !Application.get().isReadAccessAllowed();
     PsiManager psiManager = PsiManager.getInstance(myProject);
     FileIndex fileIndex = getFileIndex();
     accept(file -> {
       if (file.isDirectory()) return true;
       if (ProjectCoreUtil.isProjectOrWorkspaceFile(file)) return true;
-      if (fileIndex.isInContent(file) && (myIncludeTestSource || !fileIndex.isInTestSourceContent(file))
+      if (fileIndex.isInContent(file)
+          && (myIncludeTestSource || !fileIndex.isInTestSourceContent(file))
           && !isInGeneratedSources(file, myProject)) {
         return processFile(file, visitor, psiManager, needReadAction, clearResolveCache);
       }
@@ -302,25 +303,25 @@ public class AnalysisScope {
     });
   }
 
-  public boolean accept(Processor<VirtualFile> processor) {
+  public boolean accept(Predicate<VirtualFile> processor) {
     if (myType == VIRTUAL_FILES) {
       if (myFilesSet == null) initFilesSet();
       FileIndex index = ProjectRootManager.getInstance(myProject).getFileIndex();
       for (VirtualFile file : myFilesSet) {
         if (!myIncludeTestSource && index.isInTestSourceContent(file)) continue;
-        if (!processor.process(file)) return false;
+        if (!processor.test(file)) return false;
       }
       return true;
     }
     if (myScope instanceof GlobalSearchScope) {
       FileIndex projectFileIndex = ProjectRootManager.getInstance(myProject).getFileIndex();
       ContentIterator contentIterator = fileOrDir -> {
-        boolean isInScope = ApplicationManager.getApplication().runReadAction((Supplier<Boolean>)() -> {
+        boolean isInScope = ReadAction.compute(() -> {
           if (!myIncludeTestSource && projectFileIndex.isInTestSourceContent(fileOrDir)) return false;
           if (isInGeneratedSources(fileOrDir, myProject)) return false;
           return myScope.contains(fileOrDir);
         });
-        return !isInScope || processor.process(fileOrDir);
+        return !isInScope || processor.test(fileOrDir);
       };
       if (!projectFileIndex.iterateContent(contentIterator)) return false;
       if (mySearchInLibraries) {
@@ -335,18 +336,18 @@ public class AnalysisScope {
       PsiElement[] psiElements = localSearchScope.getScope();
       Set<VirtualFile> files = new HashSet<>();
       for (PsiElement element : psiElements) {
-        VirtualFile file = ApplicationManager.getApplication().runReadAction((Supplier<VirtualFile>)() -> PsiUtilCore.getVirtualFile(element));
+        VirtualFile file = ReadAction.compute(() -> PsiUtilCore.getVirtualFile(element));
         if (file != null && files.add(file)) {
-          if (!processor.process(file)) return false;
+          if (!processor.test(file)) return false;
         }
       }
       return true;
     }
-    List<Module> modules = myModule != null ? Collections.<Module>singletonList(myModule) : myModules;
+    List<Module> modules = myModule != null ? Collections.singletonList(myModule) : myModules;
     if (modules != null) {
       for (Module module : modules) {
         FileIndex moduleFileIndex = ModuleRootManager.getInstance(module).getFileIndex();
-        if (!moduleFileIndex.iterateContent(fileOrDir -> processor.process(fileOrDir))) return false;
+        if (!moduleFileIndex.iterateContent(processor::test)) return false;
       }
       return true;
     }
@@ -355,11 +356,11 @@ public class AnalysisScope {
       return accept(psiDirectory, processor);
     }
     if (myElement != null) {
-      VirtualFile file = ApplicationManager.getApplication().runReadAction((Supplier<VirtualFile>)() -> PsiUtilCore.getVirtualFile(myElement));
-      return file == null || processor.process(file);
+      VirtualFile file = ReadAction.compute(() -> PsiUtilCore.getVirtualFile(myElement));
+      return file == null || processor.test(file);
     }
     FileIndex projectFileIndex = ProjectRootManager.getInstance(myProject).getFileIndex();
-    return projectFileIndex.iterateContent(fileOrDir -> processor.process(fileOrDir));
+    return projectFileIndex.iterateContent(processor::test);
   }
 
   @RequiredReadAction
@@ -374,8 +375,9 @@ public class AnalysisScope {
     boolean needReadAction,
     boolean clearResolveCache
   ) {
+    @RequiredReadAction
     Runnable runnable = () -> doProcessFile(visitor, psiManager, vFile, clearResolveCache);
-    if (needReadAction && !ApplicationManager.getApplication().isDispatchThread()) {
+    if (needReadAction && !Application.get().isDispatchThread()) {
       commitAndRunInSmartMode(runnable, psiManager.getProject());
     }
     else {
@@ -405,20 +407,16 @@ public class AnalysisScope {
   }
 
   public boolean containsModule(Module module) {
-    switch (myType) {
-      case PROJECT:
-        return true;
-      case MODULE:
-        return myModule == module;
-      case MODULES:
-        return myModules.contains(module);
-      default:
-        return false;
-    }
+    return switch (myType) {
+      case PROJECT -> true;
+      case MODULE -> myModule == module;
+      case MODULES -> myModules.contains(module);
+      default -> false;
+    };
   }
 
-  private static void doProcessFile(PsiElementVisitor visitor, PsiManager psiManager, VirtualFile vFile,
-                                    boolean clearResolveCache) {
+  @RequiredReadAction
+  private static void doProcessFile(PsiElementVisitor visitor, PsiManager psiManager, VirtualFile vFile, boolean clearResolveCache) {
     if (!vFile.isValid()) return;
 
     PsiFile psiFile = psiManager.findFile(vFile);
@@ -431,25 +429,30 @@ public class AnalysisScope {
     }
   }
 
-  protected boolean accept(PsiDirectory dir, final Processor<VirtualFile> processor) {
-    final Project project = dir.getProject();
-    final ProjectFileIndex index = ProjectRootManager.getInstance(project).getFileIndex();
+  protected boolean accept(PsiDirectory dir, Predicate<VirtualFile> processor) {
+    Project project = dir.getProject();
+    ProjectFileIndex index = ProjectRootManager.getInstance(project).getFileIndex();
     //we should analyze generated source files only if the action is explicitly invoked for a directory located under generated roots
-    final boolean processGeneratedFiles = isInGeneratedSources(dir.getVirtualFile(), project);
-    return VirtualFileUtil.iterateChildrenRecursively(dir.getVirtualFile(), VirtualFileFilter.ALL, new ContentIterator() {
-      @Override
-      @SuppressWarnings({"SimplifiableIfStatement"})
-      public boolean processFile(VirtualFile fileOrDir) {
-        if (!myIncludeTestSource && index.isInTestSourceContent(fileOrDir)) return true;
-        if (!processGeneratedFiles && isInGeneratedSources(fileOrDir, project)) return true;
+    boolean processGeneratedFiles = isInGeneratedSources(dir.getVirtualFile(), project);
+    return VirtualFileUtil.iterateChildrenRecursively(
+      dir.getVirtualFile(),
+      VirtualFileFilter.ALL,
+      fileOrDir -> {
+        if (!myIncludeTestSource && index.isInTestSourceContent(fileOrDir)) {
+          return true;
+        }
+        if (!processGeneratedFiles && isInGeneratedSources(fileOrDir, project)) {
+          return true;
+        }
         if (!fileOrDir.isDirectory()) {
-          return processor.process(fileOrDir);
+          return processor.test(fileOrDir);
         }
         return true;
       }
-    });
+    );
   }
 
+  @RequiredReadAction
   public boolean isValid() {
     if (myModules != null){
       for (Module module : myModules) {
@@ -470,32 +473,20 @@ public class AnalysisScope {
   }
 
   public String getDisplayName() {
-    switch (myType) {
-      case CUSTOM:
-        return myScope.getDisplayName();
-
-      case MODULE:
-        return AnalysisScopeLocalize.scopeOptionModule(pathToName(myModule.getModuleDirPath())).get();
-
-      case MODULES:
+    return switch (myType) {
+      case CUSTOM -> myScope.getDisplayName();
+      case MODULE -> AnalysisScopeLocalize.scopeOptionModule(pathToName(myModule.getModuleDirPath())).get();
+      case MODULES -> {
         String modules = StringUtil.join(myModules, module -> pathToName(module.getModuleDirPath()), ", ");
 
-        return AnalysisScopeLocalize.scopeModuleList(modules, Integer.valueOf(myModules.size())).get();
-
-      case PROJECT:
-        return AnalysisScopeLocalize.scopeProject(myProject.getName()).get();
-
-      case FILE:
-        return AnalysisScopeLocalize.scopeFile(getPresentableUrl((PsiFileSystemItem)myElement)).get();
-
-      case DIRECTORY:
-        return AnalysisScopeLocalize.scopeDirectory(getPresentableUrl((PsiFileSystemItem)myElement)).get();
-
-      case VIRTUAL_FILES:
-        return AnalysisScopeLocalize.scopeVirtualFiles().get();
-    }
-
-    return "";
+        yield AnalysisScopeLocalize.scopeModuleList(modules, myModules.size()).get();
+      }
+      case PROJECT -> AnalysisScopeLocalize.scopeProject(myProject.getName()).get();
+      case FILE -> AnalysisScopeLocalize.scopeFile(getPresentableUrl((PsiFileSystemItem) myElement)).get();
+      case DIRECTORY -> AnalysisScopeLocalize.scopeDirectory(getPresentableUrl((PsiFileSystemItem) myElement)).get();
+      case VIRTUAL_FILES -> AnalysisScopeLocalize.scopeVirtualFiles().get();
+      default -> "";
+    };
   }
 
   private static String getPresentableUrl(PsiFileSystemItem element) {
@@ -504,42 +495,30 @@ public class AnalysisScope {
     return virtualFile.getPresentableUrl();
   }
 
+  @RequiredReadAction
   public String getShortenName(){
-    switch (myType) {
-      case CUSTOM:
-        return myScope.getDisplayName();
-
-      case MODULE:
-        return AnalysisScopeLocalize.scopeOptionModule(myModule.getName()).get();
-
-      case MODULES:
-        String modules = StringUtil.join(myModules, new Function<>() {
-          @Override
-          
-          public String apply(Module module) {
-            return module.getName();
-          }
-        }, ", ");
-        return AnalysisScopeLocalize.scopeModuleList(modules, Integer.valueOf(myModules.size())).get();
-
-      case PROJECT:
-        return AnalysisScopeLocalize.scopeProject(myProject.getName()).get();
-
-      case FILE:
+    return switch (myType) {
+      case CUSTOM -> myScope.getDisplayName();
+      case MODULE -> AnalysisScopeLocalize.scopeOptionModule(myModule.getName()).get();
+      case MODULES -> {
+        String modules = StringUtil.join(myModules, Module::getName, ", ");
+        yield AnalysisScopeLocalize.scopeModuleList(modules, myModules.size()).get();
+      }
+      case PROJECT -> AnalysisScopeLocalize.scopeProject(myProject.getName()).get();
+      case FILE -> {
         String relativePath = getRelativePath();
-        return relativePath != null ? AnalysisScopeLocalize.scopeFile(relativePath).get() : "Current File";
-
-      case DIRECTORY:
+        yield relativePath != null ? AnalysisScopeLocalize.scopeFile(relativePath).get() : "Current File";
+      }
+      case DIRECTORY -> {
         String relativeDirPath = getRelativePath();
-        return relativeDirPath != null ? AnalysisScopeLocalize.scopeDirectory(relativeDirPath).get() : "Current Directory";
-
-      case VIRTUAL_FILES:
-        return AnalysisScopeLocalize.scopeSelectedFiles().get();
-    }
-
-    return "";
+        yield relativeDirPath != null ? AnalysisScopeLocalize.scopeDirectory(relativeDirPath).get() : "Current Directory";
+      }
+      case VIRTUAL_FILES -> AnalysisScopeLocalize.scopeSelectedFiles().get();
+      default -> "";
+    };
   }
 
+  @RequiredReadAction
   private @Nullable String getRelativePath() {
     String relativePath = displayProjectRelativePath(((PsiFileSystemItem)myElement).getVirtualFile(), myElement.getProject());
     if (relativePath.length() > 100) {
@@ -553,6 +532,7 @@ public class AnalysisScope {
     return FileUtil.getNameWithoutExtension(file);
   }
 
+  @RequiredReadAction
   public int getFileCount() {
     if (myFilesSet == null) initFilesSet();
     ProgressIndicator indicator = ProgressManager.getInstance().getProgressIndicator();
@@ -590,13 +570,13 @@ public class AnalysisScope {
     if (myElement != null) {
       Project project = myElement.getProject();
       ProjectFileIndex index = ProjectRootManager.getInstance(project).getFileIndex();
-      if (myElement instanceof PsiDirectory) {
-        VirtualFile directory = ((PsiFileSystemItem)myElement).getVirtualFile();
+      if (myElement instanceof PsiDirectory psiDirectory) {
+        VirtualFile directory = psiDirectory.getVirtualFile();
         if (index.isInSourceContent(directory)) {
           return isTest ? index.isInTestSourceContent(directory) : !index.isInTestSourceContent(directory);
         }
-      } else if (myElement instanceof PsiFile) {
-        VirtualFile file = ((PsiFileSystemItem)myElement).getVirtualFile();
+      } else if (myElement instanceof PsiFile psiFile) {
+        VirtualFile file = psiFile.getVirtualFile();
         if (file != null) {
           return isTest ? index.isInTestSourceContent(file) : !index.isInTestSourceContent(file);
         }
@@ -641,8 +621,9 @@ public class AnalysisScope {
       ModuleRootManager moduleRootManager = ModuleRootManager.getInstance(module);
       OrderEntry[] orderEntries = moduleRootManager.getOrderEntries();
       for (OrderEntry orderEntry : orderEntries) {
-        if (orderEntry instanceof ModuleOrderEntry moduleOrderEntry && ((ExportableOrderEntry)orderEntry).isExported() &&
-            fromModule == moduleOrderEntry.getModule()) {
+        if (orderEntry instanceof ModuleOrderEntry moduleOrderEntry
+          && moduleOrderEntry.isExported()
+          && fromModule == moduleOrderEntry.getModule()) {
           result.addAll(getDirectBackwardDependencies(module, allModules));
         }
       }
@@ -659,7 +640,6 @@ public class AnalysisScope {
     }
     return result;
   }
-
 
   protected static Set<Module> getAllInterestingModules(ProjectFileIndex fileIndex, VirtualFile vFile) {
     Set<Module> modules = new HashSet<>();
@@ -724,23 +704,22 @@ public class AnalysisScope {
   }
 
   public boolean isAnalyzeTestsByDefault() {
-    switch (myType) {
-      case DIRECTORY:
-        return ProjectRootManager.getInstance(myElement.getProject()).getFileIndex()
-                .isInTestSourceContent(((PsiDirectory)myElement).getVirtualFile());
-      case FILE:
+    return switch (myType) {
+      case DIRECTORY -> ProjectRootManager.getInstance(myElement.getProject()).getFileIndex()
+          .isInTestSourceContent(((PsiDirectory) myElement).getVirtualFile());
+      case FILE -> {
         PsiFile containingFile = myElement.getContainingFile();
-        return ProjectRootManager.getInstance(myElement.getProject()).getFileIndex().isInTestSourceContent(containingFile.getVirtualFile());
-      case MODULE:
-        return isTestOnly(myModule);
-      case MODULES:
+        yield ProjectRootManager.getInstance(myElement.getProject()).getFileIndex().isInTestSourceContent(containingFile.getVirtualFile());
+      }
+      case MODULE -> isTestOnly(myModule);
+      case MODULES -> {
         for (Module module : myModules) {
-          if (!isTestOnly(module)) return false;
+          if (!isTestOnly(module)) yield false;
         }
-        return true;
-
-    }
-    return false;
+        yield true;
+      }
+      default -> false;
+    };
   }
 
   private static boolean isTestOnly(Module module) {

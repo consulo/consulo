@@ -16,7 +16,6 @@
 package consulo.sandboxPlugin.ide;
 
 import consulo.annotation.component.ExtensionImpl;
-import consulo.application.util.function.Processor;
 import consulo.content.scope.SearchScope;
 import consulo.ide.navigation.GotoClassOrTypeContributor;
 import consulo.language.psi.scope.GlobalSearchScope;
@@ -28,26 +27,34 @@ import consulo.language.psi.stub.StubIndex;
 import consulo.navigation.NavigationItem;
 import consulo.sandboxPlugin.lang.psi.SandClass;
 import consulo.sandboxPlugin.lang.psi.stub.SandIndexKeys;
-
 import org.jspecify.annotations.Nullable;
+
+import java.util.function.Predicate;
 
 /**
  * @author VISTALL
- * @since 09-Jul-22
+ * @since 2022-07-09
  */
 @ExtensionImpl
 public class SandClassContributor implements GotoClassOrTypeContributor {
-  @Override
-  public void processNames(Processor<String> processor, SearchScope scope, @Nullable IdFilter filter) {
-    StubIndex.getInstance().processAllKeys(SandIndexKeys.SAND_CLASSES, processor, (GlobalSearchScope)scope, filter);
-  }
+    @Override
+    public void processNames(Predicate<String> processor, SearchScope scope, @Nullable IdFilter filter) {
+        StubIndex.getInstance().processAllKeys(SandIndexKeys.SAND_CLASSES, processor, (GlobalSearchScope) scope, filter);
+    }
 
-  @Override
-  public void processElementsWithName(String name, Processor<NavigationItem> processor, FindSymbolParameters parameters) {
-    ModuleAwareIndexOptions.withSelector(IndexOptionSelector.ALL_VARIANTS, () -> {
-      StubIndex.getInstance()
-              .processElements(SandIndexKeys.SAND_CLASSES, name, parameters.getProject(), (GlobalSearchScope)parameters.getSearchScope(), parameters.getIdFilter(), SandClass.class, processor);
-      return null;
-    });
-  }
+    @Override
+    public void processElementsWithName(String name, Predicate<NavigationItem> processor, FindSymbolParameters parameters) {
+        ModuleAwareIndexOptions.withSelector(IndexOptionSelector.ALL_VARIANTS, () -> {
+            StubIndex.getInstance().processElements(
+                SandIndexKeys.SAND_CLASSES,
+                name,
+                parameters.getProject(),
+                parameters.getSearchScope(),
+                parameters.getIdFilter(),
+                SandClass.class,
+                processor
+            );
+            return null;
+        });
+    }
 }

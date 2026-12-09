@@ -20,7 +20,7 @@ import java.util.function.Predicate;
 /**
  * @author max
  */
-public class FilteringProcessor<T> implements Processor<T> {
+public class FilteringProcessor<T> implements Predicate<T> {
     private final Predicate<T> myFilter;
     private final Predicate<T> myProcessor;
 
@@ -30,7 +30,7 @@ public class FilteringProcessor<T> implements Processor<T> {
     }
 
     @Override
-    public boolean process(T t) {
+    public boolean test(T t) {
         return !myFilter.test(t) || myProcessor.test(t);
     }
 }

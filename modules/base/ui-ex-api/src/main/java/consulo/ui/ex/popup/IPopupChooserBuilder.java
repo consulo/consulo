@@ -1,7 +1,6 @@
 // Copyright 2000-2018 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.ui.ex.popup;
 
-import consulo.application.util.function.Processor;
 import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.popup.event.JBPopupListener;
 import org.jspecify.annotations.Nullable;
@@ -13,25 +12,21 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 public interface IPopupChooserBuilder<T> {
-
     IPopupChooserBuilder<T> setRenderer(ListCellRenderer renderer);
 
-    
     IPopupChooserBuilder<T> setItemChosenCallback(Consumer<? super T> callback);
 
-    
     IPopupChooserBuilder<T> setItemsChosenCallback(Consumer<? super Set<T>> callback);
 
     IPopupChooserBuilder<T> setCancelOnClickOutside(boolean cancelOnClickOutside);
 
-    
     IPopupChooserBuilder<T> setTitle(String title);
 
-    
-    IPopupChooserBuilder<T> setCouldPin(@Nullable Processor<? super JBPopup> callback);
+    IPopupChooserBuilder<T> setCouldPin(@Nullable Predicate<? super JBPopup> callback);
 
     IPopupChooserBuilder<T> setRequestFocus(boolean requestFocus);
 
@@ -55,7 +50,6 @@ public interface IPopupChooserBuilder<T> {
 
     IPopupChooserBuilder<T> setModalContext(boolean modalContext);
 
-    
     JBPopup createPopup();
 
     IPopupChooserBuilder<T> setMinSize(Dimension dimension);
@@ -72,7 +66,6 @@ public interface IPopupChooserBuilder<T> {
 
     IPopupChooserBuilder<T> setCloseOnEnter(boolean closeOnEnter);
 
-    
     IPopupChooserBuilder<T> setAdText(String ad);
 
     IPopupChooserBuilder<T> setAdText(String ad, int alignment);
@@ -93,15 +86,12 @@ public interface IPopupChooserBuilder<T> {
 
     IPopupChooserBuilder<T> setVisibleRowCount(int visibleRowCount);
 
-    
     IPopupChooserBuilder<T> setHeaderLeftActions(List<? extends AnAction> actions);
 
-    
     IPopupChooserBuilder<T> setHeaderRightActions(List<? extends AnAction> actions);
 
     ListComponentUpdater<T> getBackgroundUpdater();
 
-    
     default IPopupChooserBuilder<T> setSouthComponent(JComponent cmp) {
         return this;
     }

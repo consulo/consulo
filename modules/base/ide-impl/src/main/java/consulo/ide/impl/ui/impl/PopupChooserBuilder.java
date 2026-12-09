@@ -2,7 +2,6 @@
 package consulo.ide.impl.ui.impl;
 
 import consulo.annotation.DeprecationInfo;
-import consulo.application.util.function.Processor;
 import consulo.ide.impl.idea.ui.popup.PopupListAdapter;
 import consulo.ide.impl.idea.ui.popup.PopupTableAdapter;
 import consulo.ide.impl.idea.ui.popup.PopupTreeAdapter;
@@ -201,7 +200,7 @@ public class PopupChooserBuilder<T> implements IPopupChooserBuilder<T>, AWTPopup
     }
 
     @Override
-    public PopupChooserBuilder<T> setCouldPin(@Nullable Processor<? super JBPopup> callback) {
+    public PopupChooserBuilder<T> setCouldPin(@Nullable Predicate<? super JBPopup> callback) {
         myCouldPin = callback;
         return this;
     }
@@ -360,10 +359,24 @@ public class PopupChooserBuilder<T> implements IPopupChooserBuilder<T>, AWTPopup
             builder.addListener(each);
         }
 
-        builder.setDimensionServiceKey(null, myDimensionServiceKey, myUseForXYLocation).setRequestFocus(myRequestFocus).setResizable(myForceResizable).setMovable(myForceMovable)
-            .setTitle(myForceMovable ? myTitle : null).setAlpha(myAlpha).setFocusOwners(myFocusOwners).setCancelKeyEnabled(myCancelKeyEnabled).setAdText(myAd, myAdAlignment)
-            .setKeyboardActions(myKeyboardActions).setMayBeParent(myMayBeParent).setLocateWithinScreenBounds(true).setCancelOnOtherWindowOpen(true).setModalContext(myModalContext)
-            .setCancelOnWindowDeactivation(myCancelOnWindowDeactivation).setCancelOnClickOutside(myCancelOnClickOutside).setCouldPin(myCouldPin).setOkHandler(myItemChosenRunnable);
+        builder.setDimensionServiceKey(null, myDimensionServiceKey, myUseForXYLocation)
+            .setRequestFocus(myRequestFocus)
+            .setResizable(myForceResizable)
+            .setMovable(myForceMovable)
+            .setTitle(myForceMovable ? myTitle : null)
+            .setAlpha(myAlpha)
+            .setFocusOwners(myFocusOwners)
+            .setCancelKeyEnabled(myCancelKeyEnabled)
+            .setAdText(myAd, myAdAlignment)
+            .setKeyboardActions(myKeyboardActions)
+            .setMayBeParent(myMayBeParent)
+            .setLocateWithinScreenBounds(true)
+            .setCancelOnOtherWindowOpen(true)
+            .setModalContext(myModalContext)
+            .setCancelOnWindowDeactivation(myCancelOnWindowDeactivation)
+            .setCancelOnClickOutside(myCancelOnClickOutside)
+            .setCouldPin(myCouldPin)
+            .setOkHandler(myItemChosenRunnable);
         if (myCancelCallback != null) {
             builder.setCancelCallback(myCancelCallback);
         }
@@ -433,8 +446,8 @@ public class PopupChooserBuilder<T> implements IPopupChooserBuilder<T>, AWTPopup
     }
 
     @Override
-    public PopupChooserBuilder<T> setAutoSelectIfEmpty(boolean autoselect) {
-        myAutoselect = autoselect;
+    public PopupChooserBuilder<T> setAutoSelectIfEmpty(boolean autoSelect) {
+        myAutoselect = autoSelect;
         return this;
     }
 

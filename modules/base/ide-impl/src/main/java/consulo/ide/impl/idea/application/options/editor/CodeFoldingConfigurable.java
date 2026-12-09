@@ -13,11 +13,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package consulo.ide.impl.idea.application.options.editor;
 
 import consulo.annotation.component.ExtensionImpl;
-import consulo.application.ApplicationManager;
+import consulo.application.Application;
 import consulo.application.impl.internal.IdeaModalityState;
 import consulo.application.localize.ApplicationLocalize;
 import consulo.codeEditor.Editor;
@@ -46,64 +45,64 @@ import java.util.List;
  */
 @ExtensionImpl
 public class CodeFoldingConfigurable extends SimpleConfigurableByProperties implements Configurable, ApplicationConfigurable {
-  
-  @Override
-  public String getId() {
-    return "editor.preferences.folding";
-  }
-
-  @Override
-  public @Nullable String getParentId() {
-    return StandardConfigurableIds.EDITOR_GROUP;
-  }
-
-  
-  @Override
-  public LocalizeValue getDisplayName() {
-    return ApplicationLocalize.groupCodeFolding();
-  }
-
-  @Override
-  public String getHelpTopic() {
-    return "reference.settingsdialog.IDE.editor.code.folding";
-  }
-
-  @RequiredUIAccess
-  
-  @Override
-  protected Component createLayout(PropertyBuilder propertyBuilder, Disposable uiDisposable) {
-    VerticalLayout verticalLayout = VerticalLayout.create();
-
-    CheckBox outlineBox = CheckBox.create(ApplicationLocalize.checkboxShowCodeFoldingOutline());
-    verticalLayout.add(outlineBox);
-    EditorSettingsExternalizable externalizable = EditorSettingsExternalizable.getInstance();
-    propertyBuilder.add(outlineBox, externalizable::isFoldingOutlineShown, externalizable::setFoldingOutlineShown);
-    return verticalLayout;
-  }
-
-  @Override
-  protected void afterApply() {
-    super.afterApply();
-
-    List<Pair<Editor, Project>> toUpdate = new ArrayList<Pair<Editor, Project>>();
-    for (Editor editor : EditorFactory.getInstance().getAllEditors()) {
-      Project project = editor.getProject();
-      if (project != null && !project.isDefault()) {
-        toUpdate.add(Pair.create(editor, project));
-      }
+    @Override
+    public String getId() {
+        return "editor.preferences.folding";
     }
 
-    ApplicationManager.getApplication().invokeLater(() -> {
-      for (Pair<Editor, Project> each : toUpdate) {
-        if (each.second == null || each.second.isDisposed()) {
-          continue;
+    @Override
+    public @Nullable String getParentId() {
+        return StandardConfigurableIds.EDITOR_GROUP;
+    }
+
+    @Override
+    public LocalizeValue getDisplayName() {
+        return ApplicationLocalize.groupCodeFolding();
+    }
+
+    @Override
+    public String getHelpTopic() {
+        return "reference.settingsdialog.IDE.editor.code.folding";
+    }
+
+    @Override
+    @RequiredUIAccess
+    protected Component createLayout(PropertyBuilder propertyBuilder, Disposable uiDisposable) {
+        VerticalLayout verticalLayout = VerticalLayout.create();
+
+        CheckBox outlineBox = CheckBox.create(ApplicationLocalize.checkboxShowCodeFoldingOutline());
+        verticalLayout.add(outlineBox);
+        EditorSettingsExternalizable externalizable = EditorSettingsExternalizable.getInstance();
+        propertyBuilder.add(outlineBox, externalizable::isFoldingOutlineShown, externalizable::setFoldingOutlineShown);
+        return verticalLayout;
+    }
+
+    @Override
+    protected void afterApply() {
+        super.afterApply();
+
+        List<Pair<Editor, Project>> toUpdate = new ArrayList<>();
+        for (Editor editor : EditorFactory.getInstance().getAllEditors()) {
+            Project project = editor.getProject();
+            if (project != null && !project.isDefault()) {
+                toUpdate.add(Pair.create(editor, project));
+            }
         }
-        CodeFoldingManager foldingManager = CodeFoldingManager.getInstance(each.second);
-        if (foldingManager != null) {
-          foldingManager.buildInitialFoldings(each.first);
-        }
-      }
-      EditorFactory.getInstance().refreshAllEditors();
-    }, IdeaModalityState.nonModal());
-  }
+
+        Application.get().invokeLater(
+            () -> {
+                for (Pair<Editor, Project> each : toUpdate) {
+                    if (each.second == null || each.second.isDisposed()) {
+                        continue;
+                    }
+                    CodeFoldingManager foldingManager = CodeFoldingManager.getInstance(each.second);
+                    if (foldingManager != null) {
+                        foldingManager.buildInitialFoldings(each.first);
+                    }
+                }
+                EditorFactory.getInstance().refreshAllEditors();
+            },
+            IdeaModalityState.nonModal()
+        );
+    }
 }

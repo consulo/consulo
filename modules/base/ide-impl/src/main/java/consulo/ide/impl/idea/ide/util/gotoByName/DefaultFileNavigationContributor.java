@@ -15,56 +15,73 @@
  */
 package consulo.ide.impl.idea.ide.util.gotoByName;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
-import consulo.ide.navigation.ChooseByNameContributorEx;
-import consulo.language.psi.search.FilenameIndex;
-import consulo.ide.navigation.GotoFileContributor;
-import consulo.language.psi.search.FindSymbolParameters;
 import consulo.application.dumb.DumbAware;
-import consulo.application.util.function.Processor;
 import consulo.application.util.registry.Registry;
 import consulo.content.scope.SearchScope;
+import consulo.ide.navigation.ChooseByNameContributorEx;
+import consulo.ide.navigation.GotoFileContributor;
 import consulo.language.psi.PsiFileSystemItem;
+import consulo.language.psi.search.FilenameIndex;
+import consulo.language.psi.search.FindSymbolParameters;
 import consulo.language.psi.stub.IdFilter;
 import consulo.logging.Logger;
 import consulo.navigation.NavigationItem;
 import consulo.project.ProjectCoreUtil;
 
+import java.util.function.Predicate;
+
 @ExtensionImpl
 public class DefaultFileNavigationContributor implements GotoFileContributor, ChooseByNameContributorEx, DumbAware {
-  private static final Logger LOG = Logger.getInstance(DefaultFileNavigationContributor.class);
+    private static final Logger LOG = Logger.getInstance(DefaultFileNavigationContributor.class);
 
-  @Override
-  public void processNames(Processor<String> processor, SearchScope scope, IdFilter filter) {
-    long started = System.currentTimeMillis();
-    FilenameIndex.processAllFileNames(processor, scope, filter);
-    if (LOG.isDebugEnabled()) {
-      LOG.debug("All names retrieved:" + (System.currentTimeMillis() - started));
-    }
-  }
-
-  @Override
-  public void processElementsWithName(String name, Processor<NavigationItem> _processor, FindSymbolParameters parameters) {
-    boolean globalSearch = parameters.getSearchScope().isSearchInLibraries();
-    Processor<PsiFileSystemItem> processor = item -> {
-      if (!globalSearch && ProjectCoreUtil.isProjectOrWorkspaceFile(item.getVirtualFile())) {
-        return true;
-      }
-      return _processor.process(item);
-    };
-
-    boolean directoriesOnly = isDirectoryOnlyPattern(parameters);
-    if (!directoriesOnly) {
-      FilenameIndex.processFilesByName(name, false, processor, parameters.getSearchScope(), parameters.getProject(), parameters.getIdFilter());
+    @Override
+    public void processNames(Predicate<String> processor, SearchScope scope, IdFilter filter) {
+        long started = System.currentTimeMillis();
+        FilenameIndex.processAllFileNames(processor, scope, filter);
+        if (LOG.isDebugEnabled()) {
+            LOG.debug("All names retrieved:" + (System.currentTimeMillis() - started));
+        }
     }
 
-    if (directoriesOnly || Registry.is("ide.goto.file.include.directories")) {
-      FilenameIndex.processFilesByName(name, true, processor, parameters.getSearchScope(), parameters.getProject(), parameters.getIdFilter());
-    }
-  }
+    @Override
+    @RequiredReadAction
+    public void processElementsWithName(String name, Predicate<NavigationItem> _processor, FindSymbolParameters parameters) {
+        boolean globalSearch = parameters.getSearchScope().isSearchInLibraries();
+        Predicate<PsiFileSystemItem> processor = item -> {
+            if (!globalSearch && ProjectCoreUtil.isProjectOrWorkspaceFile(item.getVirtualFile())) {
+                return true;
+            }
+            return _processor.test(item);
+        };
 
-  private static boolean isDirectoryOnlyPattern(FindSymbolParameters parameters) {
-    String completePattern = parameters.getCompletePattern();
-    return completePattern.endsWith("/") || completePattern.endsWith("\\");
-  }
+        boolean directoriesOnly = isDirectoryOnlyPattern(parameters);
+        if (!directoriesOnly) {
+            FilenameIndex.processFilesByName(
+                name,
+                false,
+                processor,
+                parameters.getSearchScope(),
+                parameters.getProject(),
+                parameters.getIdFilter()
+            );
+        }
+
+        if (directoriesOnly || Registry.is("ide.goto.file.include.directories")) {
+            FilenameIndex.processFilesByName(
+                name,
+                true,
+                processor,
+                parameters.getSearchScope(),
+                parameters.getProject(),
+                parameters.getIdFilter()
+            );
+        }
+    }
+
+    private static boolean isDirectoryOnlyPattern(FindSymbolParameters parameters) {
+        String completePattern = parameters.getCompletePattern();
+        return completePattern.endsWith("/") || completePattern.endsWith("\\");
+    }
 }

@@ -16,49 +16,44 @@
 package consulo.ide.impl.idea.openapi.roots.ui.configuration.libraries.impl;
 
 import consulo.annotation.component.ExtensionImpl;
+import consulo.content.library.Library;
+import consulo.content.library.LibraryKind;
 import consulo.externalService.statistic.AbstractApplicationUsagesCollector;
 import consulo.externalService.statistic.UsageDescriptor;
 import consulo.module.Module;
 import consulo.module.ModuleManager;
-import consulo.project.Project;
 import consulo.module.content.ModuleRootManager;
-import consulo.content.library.Library;
-import consulo.content.library.LibraryKind;
-import consulo.application.util.function.Processor;
+import consulo.project.Project;
 
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * @author nik
  */
 @ExtensionImpl
 public class LibraryUsageCollector extends AbstractApplicationUsagesCollector {
-  
-  @Override
-  public Set<UsageDescriptor> getProjectUsages(Project project) {
-    final Set<LibraryKind> usedKinds = new HashSet<LibraryKind>();
-    Processor<Library> processor = new Processor<Library>() {
-      @Override
-      public boolean process(Library library) {
-        usedKinds.addAll(LibraryPresentationManagerImpl.getLibraryKinds(library, null));
-        return true;
-      }
-    };
-    for (Module module : ModuleManager.getInstance(project).getModules()) {
-      ModuleRootManager.getInstance(module).orderEntries().librariesOnly().forEachLibrary(processor);
+    @Override
+    public Set<UsageDescriptor> getProjectUsages(Project project) {
+        Set<LibraryKind> usedKinds = new HashSet<>();
+        Predicate<Library> processor = library -> {
+            usedKinds.addAll(LibraryPresentationManagerImpl.getLibraryKinds(library, null));
+            return true;
+        };
+        for (Module module : ModuleManager.getInstance(project).getModules()) {
+            ModuleRootManager.getInstance(module).orderEntries().librariesOnly().forEachLibrary(processor);
+        }
+
+        HashSet<UsageDescriptor> usageDescriptors = new HashSet<>();
+        for (LibraryKind kind : usedKinds) {
+            usageDescriptors.add(new UsageDescriptor(kind.getKindId(), 1));
+        }
+        return usageDescriptors;
     }
 
-    HashSet<UsageDescriptor> usageDescriptors = new HashSet<UsageDescriptor>();
-    for (LibraryKind kind : usedKinds) {
-      usageDescriptors.add(new UsageDescriptor(kind.getKindId(), 1));
+    @Override
+    public String getGroupId() {
+        return "consulo.platform.base:libraries";
     }
-    return usageDescriptors;
-  }
-
-  
-  @Override
-  public String getGroupId() {
-    return "consulo.platform.base:libraries";
-  }
 }

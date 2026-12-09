@@ -18,16 +18,16 @@ package consulo.application.util.function;
 import consulo.application.progress.ProgressIndicatorProvider;
 
 import java.util.Collection;
+import java.util.function.Predicate;
 
 public class Processors {
-  
-  public static <T> Processor<T> cancelableCollectProcessor(Collection<T> collection) {
-    return new CommonProcessors.CollectProcessor<T>(collection){
-      @Override
-      public boolean process(T t) {
-        ProgressIndicatorProvider.checkCanceled();
-        return super.process(t);
-      }
-    };
-  }
+    public static <T> Predicate<T> cancelableCollectProcessor(Collection<T> collection) {
+        return new CommonProcessors.CollectProcessor<>(collection) {
+            @Override
+            public boolean test(T t) {
+                ProgressIndicatorProvider.checkCanceled();
+                return super.test(t);
+            }
+        };
+    }
 }

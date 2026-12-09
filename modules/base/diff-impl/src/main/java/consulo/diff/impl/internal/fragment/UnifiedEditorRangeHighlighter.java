@@ -15,8 +15,8 @@
  */
 package consulo.diff.impl.internal.fragment;
 
-import consulo.application.ApplicationManager;
-import consulo.application.util.function.Processor;
+import consulo.annotation.access.RequiredReadAction;
+import consulo.application.Application;
 import consulo.codeEditor.DocumentMarkupModel;
 import consulo.codeEditor.markup.MarkupModel;
 import consulo.codeEditor.markup.MarkupModelEx;
@@ -33,35 +33,33 @@ import java.util.List;
 public class UnifiedEditorRangeHighlighter {
     public static final Logger LOG = Logger.getInstance(UnifiedEditorRangeHighlighter.class);
 
-    
-    private final List<Element> myPieces = new ArrayList<Element>();
+    private final List<Element> myPieces = new ArrayList<>();
 
+    @RequiredReadAction
     public UnifiedEditorRangeHighlighter(@Nullable Project project, Document document) {
-        ApplicationManager.getApplication().assertReadAccessAllowed();
+        Application.get().assertReadAccessAllowed();
 
-        MarkupModelEx model = (MarkupModelEx) DocumentMarkupModel.forDocument(document, project, false);
+        MarkupModelEx model = DocumentMarkupModel.forDocument(document, project, false);
         if (model == null) {
             return;
         }
 
-        model.processRangeHighlightersOverlappingWith(0, document.getTextLength(), new Processor<RangeHighlighterEx>() {
-            @Override
-            public boolean process(RangeHighlighterEx marker) {
-                int newStart = marker.getStartOffset();
-                int newEnd = marker.getEndOffset();
+        model.processRangeHighlightersOverlappingWith(0, document.getTextLength(), marker -> {
+            int newStart = marker.getStartOffset();
+            int newEnd = marker.getEndOffset();
 
-                myPieces.add(new Element(marker, newStart, newEnd));
+            myPieces.add(new Element(marker, newStart, newEnd));
 
-                return true;
-            }
+            return true;
         });
     }
 
+    @RequiredReadAction
     public UnifiedEditorRangeHighlighter(@Nullable Project project,
                                          Document document1,
                                          Document document2,
                                          List<HighlightRange> ranges) {
-        ApplicationManager.getApplication().assertReadAccessAllowed();
+        Application.get().assertReadAccessAllowed();
 
         MarkupModelEx model1 = DocumentMarkupModel.forDocument(document1, project, false);
         MarkupModelEx model2 = DocumentMarkupModel.forDocument(document2, project, false);
@@ -86,27 +84,24 @@ public class UnifiedEditorRangeHighlighter {
     }
 
     private void processRange(MarkupModelEx model, HighlightRange range) {
-        final TextRange base = range.getBase();
-        final TextRange changed = range.getChanged();
-        final int changedLength = changed.getEndOffset() - changed.getStartOffset();
+        TextRange base = range.getBase();
+        TextRange changed = range.getChanged();
+        int changedLength = changed.getEndOffset() - changed.getStartOffset();
 
-        model.processRangeHighlightersOverlappingWith(changed.getStartOffset(), changed.getEndOffset(), new Processor<RangeHighlighterEx>() {
-            @Override
-            public boolean process(RangeHighlighterEx marker) {
-                int relativeStart = Math.max(marker.getStartOffset() - changed.getStartOffset(), 0);
-                int relativeEnd = Math.min(marker.getEndOffset() - changed.getStartOffset(), changedLength);
+        model.processRangeHighlightersOverlappingWith(changed.getStartOffset(), changed.getEndOffset(), marker -> {
+            int relativeStart = Math.max(marker.getStartOffset() - changed.getStartOffset(), 0);
+            int relativeEnd = Math.min(marker.getEndOffset() - changed.getStartOffset(), changedLength);
 
-                int newStart = base.getStartOffset() + relativeStart;
-                int newEnd = base.getStartOffset() + relativeEnd;
+            int newStart = base.getStartOffset() + relativeStart;
+            int newEnd = base.getStartOffset() + relativeEnd;
 
-                if (newEnd - newStart <= 0) {
-                    return true;
-                }
-
-                myPieces.add(new Element(marker, newStart, newEnd));
-
+            if (newEnd - newStart <= 0) {
                 return true;
             }
+
+            myPieces.add(new Element(marker, newStart, newEnd));
+
+            return true;
         });
     }
 

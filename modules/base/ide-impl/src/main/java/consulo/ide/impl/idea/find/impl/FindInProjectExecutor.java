@@ -15,18 +15,18 @@
  */
 package consulo.ide.impl.idea.find.impl;
 
+import consulo.application.internal.ProgressIndicatorEx;
 import consulo.find.FindModel;
 import consulo.project.Project;
-import consulo.virtualFileSystem.VirtualFile;
-import consulo.application.internal.ProgressIndicatorEx;
 import consulo.usage.FindUsagesProcessPresentation;
 import consulo.usage.UsageInfo2UsageAdapter;
 import consulo.usage.UsageInfoAdapter;
-import consulo.application.util.function.Processor;
-
+import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
+
 import javax.swing.table.TableCellRenderer;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * from kotlin
@@ -34,28 +34,36 @@ import java.util.Set;
  * service stub - we don't allow override
  */
 public class FindInProjectExecutor {
-  private static final FindInProjectExecutor INSTANCE = new FindInProjectExecutor();
+    private static final FindInProjectExecutor INSTANCE = new FindInProjectExecutor();
 
-  public static FindInProjectExecutor getInstance() {
-    return INSTANCE;
-  }
+    public static FindInProjectExecutor getInstance() {
+        return INSTANCE;
+    }
 
-  public @Nullable TableCellRenderer createTableCellRenderer() {
-    return null;
-  }
+    public @Nullable TableCellRenderer createTableCellRenderer() {
+        return null;
+    }
 
-  public void findUsages(Project project,
-                         ProgressIndicatorEx progressIndicator,
-                         FindUsagesProcessPresentation presentation,
-                         FindModel findModel,
-                         Set<VirtualFile> filesToScanInitially,
-                         Processor<UsageInfoAdapter> onResult) {
-    FindInProjectUtil.findUsages(findModel, project, presentation, filesToScanInitially, info -> {
-      UsageInfoAdapter usage = (UsageInfoAdapter)UsageInfo2UsageAdapter.CONVERTER.apply(info);
+    public void findUsages(
+        Project project,
+        ProgressIndicatorEx progressIndicator,
+        FindUsagesProcessPresentation presentation,
+        FindModel findModel,
+        Set<VirtualFile> filesToScanInitially,
+        Predicate<UsageInfoAdapter> onResult
+    ) {
+        FindInProjectUtil.findUsages(
+            findModel,
+            project,
+            presentation,
+            filesToScanInitially,
+            info -> {
+                UsageInfoAdapter usage = (UsageInfoAdapter) UsageInfo2UsageAdapter.CONVERTER.apply(info);
 
-      usage.getPresentation().getIcon(); // cache icon
+                usage.getPresentation().getIcon(); // cache icon
 
-      return onResult.process(usage);
-    });
-  }
+                return onResult.test(usage);
+            }
+        );
+    }
 }

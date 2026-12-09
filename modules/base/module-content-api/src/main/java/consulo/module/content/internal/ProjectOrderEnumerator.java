@@ -15,7 +15,7 @@
  */
 package consulo.module.content.internal;
 
-import consulo.application.util.function.Processor;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.module.Module;
 import consulo.module.ModuleManager;
 import consulo.module.content.layer.ModuleRootModel;
@@ -24,39 +24,44 @@ import consulo.project.Project;
 
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * @author nik
  */
 public class ProjectOrderEnumerator extends OrderEnumeratorBase {
-  private final Project myProject;
+    private final Project myProject;
 
-  public ProjectOrderEnumerator(Project project, OrderRootsCache rootsCache) {
-    super(null, project, rootsCache);
-    myProject = project;
-  }
-
-  @Override
-  public void processRootModules(Processor<Module> processor) {
-    Module[] modules = myModulesProvider != null ? myModulesProvider.getModules() : ModuleManager.getInstance(myProject).getSortedModules();
-    for (Module each : modules) {
-      processor.process(each);
+    public ProjectOrderEnumerator(Project project, OrderRootsCache rootsCache) {
+        super(null, project, rootsCache);
+        myProject = project;
     }
-  }
 
-  @Override
-  public void forEach(Processor<OrderEntry> processor) {
-    myRecursively = false;
-    myWithoutDepModules = true;
-    Set<Module> processed = new HashSet<Module>();
-    processRootModules(module -> {
-      processEntries(getRootModel(module), processor, processed, true);
-      return true;
-    });
-  }
+    @Override
+    @RequiredReadAction
+    public void processRootModules(Predicate<Module> processor) {
+        Module[] modules = myModulesProvider != null
+            ? myModulesProvider.getModules()
+            : ModuleManager.getInstance(myProject).getSortedModules();
+        for (Module each : modules) {
+            processor.test(each);
+        }
+    }
 
-  @Override
-  public boolean isRootModuleModel(ModuleRootModel rootModel) {
-    return true;
-  }
+    @Override
+    @RequiredReadAction
+    public void forEach(Predicate<OrderEntry> processor) {
+        myRecursively = false;
+        myWithoutDepModules = true;
+        Set<Module> processed = new HashSet<>();
+        processRootModules(module -> {
+            processEntries(getRootModel(module), processor, processed, true);
+            return true;
+        });
+    }
+
+    @Override
+    public boolean isRootModuleModel(ModuleRootModel rootModel) {
+        return true;
+    }
 }

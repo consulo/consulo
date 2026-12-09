@@ -82,7 +82,7 @@ public class FileReferenceCompletionImpl extends FileReferenceCompletion {
         PsiElementProcessor<PsiFileSystemItem> processor = fileSystemItem -> new FilteringProcessor<>(
             reference.getFileReferenceSet().getReferenceCompletionFilter(),
             collector
-        ).process(FileReference.getOriginalFile(fileSystemItem));
+        ).test(FileReference.getOriginalFile(fileSystemItem));
         for (PsiFileSystemItem context : reference.getContexts()) {
             for (PsiElement child : context.getChildren()) {
                 if (child instanceof PsiFileSystemItem fileSystemItem) {

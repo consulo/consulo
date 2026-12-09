@@ -2,7 +2,6 @@
 package consulo.document;
 
 import consulo.annotation.access.RequiredWriteAction;
-import consulo.application.util.function.Processor;
 import consulo.disposer.Disposable;
 import consulo.document.event.DocumentListener;
 import consulo.document.util.TextRange;
@@ -11,6 +10,8 @@ import consulo.util.lang.CharArrayUtil;
 import consulo.virtualFileSystem.VirtualFile;
 import kava.beans.PropertyChangeListener;
 import org.jspecify.annotations.Nullable;
+
+import java.util.function.Predicate;
 
 /**
  * Represents the contents of a text file loaded into memory, and possibly opened in an IDE
@@ -393,7 +394,7 @@ public interface Document extends UserDataHolder {
      * Get all range markers
      * and hand them to the {@code processor} in their {@link RangeMarker#getStartOffset()} order
      */
-    default boolean processRangeMarkers(Processor<? super RangeMarker> processor) {
+    default boolean processRangeMarkers(Predicate<? super RangeMarker> processor) {
         return processRangeMarkersOverlappingWith(0, getTextLength(), processor);
     }
 
@@ -401,7 +402,7 @@ public interface Document extends UserDataHolder {
      * Get range markers which {@link TextRange#intersects(int, int)} the specified range
      * and hand them to the {@code processor} in their {@link RangeMarker#getStartOffset()} order
      */
-    default boolean processRangeMarkersOverlappingWith(int start, int end, Processor<? super RangeMarker> processor) {
+    default boolean processRangeMarkersOverlappingWith(int start, int end, Predicate<? super RangeMarker> processor) {
         return true;
     }
 }
