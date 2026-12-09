@@ -28,6 +28,7 @@ import consulo.externalSystem.impl.internal.observable.AtomicOperationTrace;
 import consulo.language.editor.completion.lookup.LookupManager;
 import consulo.logging.Logger;
 import consulo.project.Project;
+import consulo.project.internal.ProjectConfigurationTracker;
 import consulo.ui.ex.awt.util.Alarm;
 import consulo.ui.ex.awt.util.MergingUpdateQueue;
 import consulo.util.lang.Pair;
@@ -42,14 +43,17 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 
 
@@ -84,6 +88,7 @@ public class AutoImportProjectTracker implements ExternalSystemProjectTracker, D
     private final Map<ExternalSystemProjectId, ProjectData> myProjectDataMap = new ConcurrentHashMap<>();
     private final AtomicOperationTrace myProjectChangeOperation = new AtomicOperationTrace("Project change operation");
     private final List<ExternalSystemProjectListener> myReloadListeners = new CopyOnWriteArrayList<>();
+    private final Map<ExternalSystemProjectId, CompletableFuture<ExternalSystemRefreshStatus>> myRequestedReloads = new ConcurrentHashMap<>();
     private final AtomicBoolean myIsProjectLookupActive = new AtomicBoolean(false);
 
     private final ExecutorService myBackgroundExecutor =
@@ -172,9 +177,15 @@ public class AutoImportProjectTracker implements ExternalSystemProjectTracker, D
     }
 
     private ExternalSystemProjectListener createProjectReloadListener(ProjectData projectData) {
+        ExternalSystemProjectId projectId = projectData.projectAware().getProjectId();
+        AtomicReference<@Nullable CompletableFuture<Boolean>> running = new AtomicReference<>();
         return new ExternalSystemProjectListener() {
             @Override
             public void onProjectReloadStart() {
+                CompletableFuture<Boolean> reload = new CompletableFuture<>();
+                if (running.compareAndSet(null, reload)) {
+                    myProject.getInstance(ProjectConfigurationTracker.class).track(reload);
+                }
                 projectData.reloadOperation().traceStart();
                 projectData.status().markSynchronized(Stamp.nextStamp());
                 activate(projectData);
@@ -188,6 +199,15 @@ public class AutoImportProjectTracker implements ExternalSystemProjectTracker, D
                 }
                 projectData.reloadOperation().traceFinish();
                 myReloadListeners.forEach(listener -> listener.onProjectReloadFinish(status));
+
+                CompletableFuture<Boolean> reload = running.getAndSet(null);
+                if (reload != null) {
+                    reload.complete(Boolean.TRUE);
+                }
+                CompletableFuture<ExternalSystemRefreshStatus> requested = myRequestedReloads.remove(projectId);
+                if (requested != null) {
+                    requested.complete(status);
+                }
             }
         };
     }
@@ -200,6 +220,31 @@ public class AutoImportProjectTracker implements ExternalSystemProjectTracker, D
                 scheduleChangeProcessing();
             }
         }
+    }
+
+    /**
+     * Imports every linked build again, even when nothing changed in its files.
+     *
+     * @return the results of the imports by the project, once all of them finished; empty when no build is linked
+     */
+    public CompletableFuture<Map<ExternalSystemProjectId, ExternalSystemRefreshStatus>> reloadAllProjects() {
+        Map<ExternalSystemProjectId, CompletableFuture<ExternalSystemRefreshStatus>> reloads = new LinkedHashMap<>();
+        for (ProjectData projectData : myProjectDataMap.values()) {
+            if (projectData.isActivated()) {
+                ExternalSystemProjectId projectId = projectData.projectAware().getProjectId();
+                reloads.put(projectId, myRequestedReloads.computeIfAbsent(projectId, id -> new CompletableFuture<>()));
+            }
+        }
+        if (!reloads.isEmpty()) {
+            markDirtyAllProjects();
+            scheduleProjectRefresh();
+        }
+
+        return CompletableFuture.allOf(reloads.values().toArray(CompletableFuture[]::new)).thenApply(ignored -> {
+            Map<ExternalSystemProjectId, ExternalSystemRefreshStatus> statuses = new LinkedHashMap<>();
+            reloads.forEach((projectId, reload) -> statuses.put(projectId, reload.join()));
+            return statuses;
+        });
     }
 
     @Override

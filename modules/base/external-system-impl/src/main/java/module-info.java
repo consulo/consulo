@@ -19,6 +19,7 @@ module consulo.external.system.impl {
     requires it.unimi.dsi.fastutil;
 
     requires consulo.lsp.server.api;
+    requires consulo.mcp.server.api;
 
     exports consulo.externalSystem.impl.internal.service.action to consulo.component.impl;
 
