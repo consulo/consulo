@@ -39,10 +39,12 @@ import consulo.headless.ui.impl.HeadlessTwoComponentSplitLayout;
 import consulo.headless.ui.impl.HeadlessValueComponentBase;
 import consulo.localize.LocalizeValue;
 import consulo.ui.Component;
+import consulo.ui.ComponentItemRenderer;
 import consulo.ui.HtmlView;
 import consulo.ui.RenderItem;
 import consulo.ui.StaticPosition;
 import consulo.ui.Tab;
+import consulo.ui.TableItemEditor;
 import consulo.ui.TextAttribute;
 import consulo.ui.TextBoxWithExtensions;
 import consulo.ui.TreeNode;
@@ -378,12 +380,71 @@ public final class LspUiWindow {
 
     @RequiredUIAccess
     private <Value> Map<String, Object> renderCell(TableColumnImpl<Object, Value> column, Object item, boolean selected, int index) {
-        HeadlessTextItemPresentation presentation = new HeadlessTextItemPresentation();
         Value value = column.getValue(item);
-        column.getRenderer().render(presentation, RenderItem.of(value, selected, false, index), item);
+        RenderItem<Value> renderItem = RenderItem.of(value, selected, false, index);
+        TableItemEditor<Object, Value> editor = column.getEditor();
+        boolean editable = editor != null && editor.isEditable(item);
         Map<String, Object> cell = new LinkedHashMap<>();
+
+        // a check box drawn for the value - the column which says whether a row takes part - is a check box of the client
+        ComponentItemRenderer<Value> componentRenderer = column.getComponentRenderer();
+        Component rendered = componentRenderer == null ? null : componentRenderer.render(renderItem);
+        if (value instanceof Boolean || rendered instanceof HeadlessCheckBox) {
+            boolean checked = rendered instanceof HeadlessCheckBox checkBox ? Boolean.TRUE.equals(checkBox.getValue()) : Boolean.TRUE.equals(value);
+            cell.put("check", checked);
+            cell.put("editable", editable);
+            return cell;
+        }
+
+        HeadlessTextItemPresentation presentation = new HeadlessTextItemPresentation();
+        column.getRenderer().render(presentation, renderItem, item);
         putPresentation(cell, presentation, String.valueOf(value));
+        // the text a cell is edited with, which only a text can be
+        if (editable && value instanceof String text) {
+            cell.put("editable", true);
+            cell.put("value", text);
+        }
         return cell;
+    }
+
+    /**
+     * A value the user gave a cell of the table: committed by the editor of its column, as the value the column has - a
+     * check or a text.
+     */
+    @RequiredUIAccess
+    @SuppressWarnings("unchecked")
+    private static void editCell(HeadlessTable<Object> table, @Nullable Object value) {
+        if (!(value instanceof Map<?, ?> edit)) {
+            return;
+        }
+        int rowIndex = toInt(edit.get("row"));
+        int columnIndex = toInt(edit.get("column"));
+        List<TableColumnImpl<Object, ?>> columns = table.getColumnImpls();
+        if (columnIndex < 0 || columnIndex >= columns.size()) {
+            return;
+        }
+        TableColumnImpl<Object, Object> column = (TableColumnImpl<Object, Object>) columns.get(columnIndex);
+        TableItemEditor<Object, Object> editor = column.getEditor();
+        Object item = itemAt(table, rowIndex);
+        if (editor == null || item == null || !editor.isEditable(item)) {
+            return;
+        }
+
+        Object current = column.getValue(item);
+        Object newValue = edit.get("value");
+        if (current instanceof Boolean && newValue instanceof Boolean || current instanceof String && newValue instanceof String) {
+            editor.commit(item, newValue);
+        }
+    }
+
+    private static @Nullable Object itemAt(HeadlessTable<Object> table, int index) {
+        int current = 0;
+        for (Object item : table.getDataModel()) {
+            if (current++ == index) {
+                return item;
+            }
+        }
+        return null;
     }
 
     private void putPresentation(Map<String, Object> target, @Nullable HeadlessTextItemPresentation presentation, String fallback) {
@@ -476,6 +537,7 @@ public final class LspUiWindow {
             case HeadlessCheckBox checkBox when "change".equals(event) -> checkBox.setValue(Boolean.TRUE.equals(value), true);
             case Tab tab when "select".equals(event) -> tab.select();
             case HeadlessTable<?> table when "select".equals(event) -> selectRow((HeadlessTable<Object>) table, toInt(value));
+            case HeadlessTable<?> table when "edit".equals(event) -> editCell((HeadlessTable<Object>) table, value);
             case HeadlessTree<?> tree -> handleTreeEvent((HeadlessTree<Object>) tree, event, value);
             default -> {
                 return false;
@@ -502,12 +564,9 @@ public final class LspUiWindow {
 
     @RequiredUIAccess
     private static void selectRow(HeadlessTable<Object> table, int index) {
-        int current = 0;
-        for (Object item : table.getDataModel()) {
-            if (current++ == index) {
-                table.select(item);
-                return;
-            }
+        Object item = itemAt(table, index);
+        if (item != null) {
+            table.select(item);
         }
     }
 
