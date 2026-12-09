@@ -435,10 +435,25 @@ public class DesktopQtEditorPainter {
 
             double xFrom = myEditor.visualPositionToXY(from).x - scrollX - margin;
             double xTo = myEditor.visualPositionToXY(to).x - scrollX + 1 + margin;
+            // a hint right after the range - the options gear after a name being typed - is drawn after the text
+            // the box frames, and stays out of it
+            if (line == endPosition.line) {
+                xTo -= trailingInlaysWidth(end);
+            }
             int y = rowLayout.visualLineToY(line) - scrollY;
 
             paintBox(painter, xFrom, xTo, y, lineHeight, color, rounded);
         }
+    }
+
+    private double trailingInlaysWidth(int offset) {
+        double width = 0;
+        for (DesktopQtEditorInlays.Rendered rendered : myEditor.getInlays().inlineIn(offset, offset)) {
+            if (rendered.inlay().getOffset() == offset && rendered.inlay().isRelatedToPrecedingText()) {
+                width += rendered.width();
+            }
+        }
+        return width;
     }
 
     private static void paintBox(QPainter painter, double xFrom, double xTo, int y, int height, QColor color, boolean rounded) {

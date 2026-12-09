@@ -619,11 +619,19 @@
 
         element.addEventListener('mouseleave', () => updatePointerOverSelection(false));
 
+        // a press a placeholder or a hint took for itself: its release is no selection gesture of the text
+        let pressTaken = false;
+
         element.addEventListener('mousedown', () => {
             pointerOverSelection = null;
         });
 
         element.addEventListener('mouseup', domEvent => {
+            if (pressTaken) {
+                pressTaken = false;
+                return;
+            }
+
             if (domEvent.button !== 0) {
                 return;
             }
@@ -682,6 +690,8 @@
             }));
         };
 
+        // a capture listener: orion places the caret from the inner text divs on the way down, so a click taken
+        // here - a placeholder, a hint which answers it - has to be taken before them, or the caret moves as well
         element.addEventListener('mousedown', domEvent => {
             // a plain click on a placeholder opens the region, the way the awt editor does - taken before the
             // caret is placed, since the offsets of a projection all map outside the view
@@ -690,6 +700,7 @@
                 if (placeholder) {
                     domEvent.preventDefault();
                     domEvent.stopPropagation();
+                    pressTaken = true;
 
                     element.classList.remove('arquill-fold-hover');
                     placeholder.expand();
@@ -700,6 +711,7 @@
                 if (plainInlayClick >= 0) {
                     domEvent.preventDefault();
                     domEvent.stopPropagation();
+                    pressTaken = true;
 
                     hideTooltip();
                     fireInlayClick(plainInlayClick, domEvent);
@@ -717,6 +729,7 @@
             const inlayClick = inlayActionAt(domEvent);
             if (inlayClick >= 0) {
                 domEvent.preventDefault();
+                pressTaken = true;
                 fireHover(-1);
                 fireInlayClick(inlayClick, domEvent);
                 return;
@@ -730,7 +743,7 @@
             domEvent.preventDefault();
             fireHover(-1);
             element.dispatchEvent(new CustomEvent('arquill-ctrl-click', { detail: { offset: offset } }));
-        });
+        }, { capture: true });
 
         // the awt editor moves the caret to the clicked position before showing its menu, and the group
         // is expanded against the caret - without this every item answers for wherever the caret was
@@ -783,6 +796,20 @@
             // any edit moves the pixels an offset lands on, so the rect the server holds is stale either way -
             // the next caret push has to measure and report again, suppressed edits included
             element.$arquillLastRectOffset = -1;
+
+            // the projection model drops the inlays a replaced range held - the gear after a name whose declaration
+            // a refactoring rewrote - while the server, whose inlays did not move, has nothing new to push. they are
+            // put back once the model is done with the change
+            Promise.resolve().then(() => {
+                const projections = viewModel._projections || [];
+                for (const held of inlayProjections.values()) {
+                    if (!projections.includes(held.projection)) {
+                        renderInlays();
+                        onProjectionChanged();
+                        return;
+                    }
+                }
+            });
 
             if (element.$arquillSuppressChange) {
                 return;
@@ -2334,13 +2361,18 @@
                     const inlay = wanted.get(offset);
 
                     // kept while the anchor is still wanted, still says the same thing, and is still somewhere a
-                    // projection can stand - a region collapsed over it takes the last of those away
-                    if (inlay && inlayText(inlay) === held.text && toViewOffset(offset) >= 0) {
+                    // projection can stand - a region collapsed over it takes the last of those away. the model
+                    // itself drops a projection which a change of the text replaced around it, so it is only kept
+                    // while the model still has it
+                    if (inlay && inlayText(inlay) === held.text && toViewOffset(offset) >= 0
+                        && (viewModel._projections || []).includes(held.projection)) {
                         held.segments = inlay.segments;
                         continue;
                     }
 
-                    viewModel.removeProjection(held.projection);
+                    if ((viewModel._projections || []).includes(held.projection)) {
+                        viewModel.removeProjection(held.projection);
+                    }
                     inlayProjections.delete(offset);
                 }
 
@@ -2724,7 +2756,8 @@
 
             for (const frame of frames) {
                 const viewStart = toViewOffset(frame.start);
-                const viewEnd = toViewOffset(frame.end);
+                // a hint anchored at the end - the options gear after a name being typed - stays out of the frame
+                const viewEnd = frame.end > frame.start ? toViewRangeEnd(frame.end) : toViewOffset(frame.end);
                 if (viewStart < 0 || viewEnd < 0) {
                     continue;
                 }

@@ -85,6 +85,8 @@ public class DesktopQtEditorWidget extends QAbstractScrollArea implements Deskto
     private boolean myCaretBlinkOn = true;
     private boolean mySelecting;
     private boolean myDoubleClicked;
+    // the press went to a hint which answered it: its release is the hint's too, not a gesture of the text
+    private boolean myInlayPressed;
 
     /**
      * Where the current selection is being dragged from. Negative when there is nothing to extend.
@@ -321,6 +323,7 @@ public class DesktopQtEditorWidget extends QAbstractScrollArea implements Deskto
         // offset for - it stands between two characters rather than on one
         DesktopQtEditorCoordinateMapper.InlayHit hit = myEditor.inlayAt(documentPoint(event));
         if (hit != null && event.button() == Qt.MouseButton.LeftButton && clickInlay(event, hit)) {
+            myInlayPressed = true;
             event.accept();
             return;
         }
@@ -492,6 +495,12 @@ public class DesktopQtEditorWidget extends QAbstractScrollArea implements Deskto
     @Override
     protected void mouseReleaseEvent(QMouseEvent event) {
         mySelecting = false;
+
+        if (myInlayPressed) {
+            myInlayPressed = false;
+            event.accept();
+            return;
+        }
 
         if (myEditor.getLineFrameResize().released()) {
             event.accept();
