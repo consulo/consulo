@@ -54,6 +54,7 @@ import consulo.language.editor.completion.lookup.event.LookupListener;
 import consulo.language.editor.internal.LanguageEditorInternalHelper;
 import consulo.language.editor.template.*;
 import consulo.language.editor.template.event.TemplateEditingListener;
+import consulo.language.editor.template.event.TemplateManagerListener;
 import consulo.language.editor.template.macro.MacroCallNode;
 import consulo.language.inject.InjectedLanguageManager;
 import consulo.language.psi.PsiDocumentManager;
@@ -457,12 +458,14 @@ public class TemplateStateImpl implements TemplateState {
             }
 
             if (nextVariableNumber == -1) {
+                fireTemplateStarted();
                 finishTemplateEditing();
             }
             else {
                 setCurrentVariableNumber(nextVariableNumber);
                 initTabStopHighlighters();
                 initListeners();
+                fireTemplateStarted();
                 focusCurrentExpression();
                 currentVariableChanged(-1);
                 if (isMultiCaretMode()) {
@@ -470,6 +473,11 @@ public class TemplateStateImpl implements TemplateState {
                 }
             }
         });
+    }
+
+    @RequiredUIAccess
+    private void fireTemplateStarted() {
+        myProject.getMessageBus().syncPublisher(TemplateManagerListener.class).templateStarted(this);
     }
 
     private String getRangesDebugInfo() {
