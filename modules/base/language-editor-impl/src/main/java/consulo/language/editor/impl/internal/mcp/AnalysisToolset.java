@@ -16,6 +16,7 @@
 package consulo.language.editor.impl.internal.mcp;
 
 import consulo.annotation.component.ExtensionImpl;
+import consulo.component.ProcessCanceledException;
 import consulo.document.Document;
 import consulo.document.FileDocumentManager;
 import consulo.language.editor.DaemonCodeAnalyzer;
@@ -38,6 +39,7 @@ import consulo.mcpServer.McpToolGroup;
 import consulo.mcpServer.McpToolRegistrar;
 import consulo.mcpServer.McpToolset;
 import consulo.project.Project;
+import consulo.util.lang.TimeoutUtil;
 import consulo.virtualFileSystem.VirtualFile;
 import jakarta.inject.Singleton;
 
@@ -55,6 +57,8 @@ import java.util.concurrent.CompletableFuture;
 @ExtensionImpl
 @Singleton
 public class AnalysisToolset implements McpToolset {
+    private static final int MAX_ATTEMPTS = 40;
+    private static final long RESTART_DELAY_MILLIS = 100;
     private static final int DEFAULT_LIMIT = 100;
 
     @Override
@@ -87,8 +91,28 @@ public class AnalysisToolset implements McpToolset {
             PsiDocumentManager.getInstance(project).commitAllDocuments();
             VirtualFile file = McpProjectPaths.resolve(project, path);
             HighlightSeverity minSeverity = errorsOnly ? HighlightSeverity.ERROR : HighlightSeverity.WARNING;
-            return CompletableFuture.supplyAsync(() -> analyze(project, file, path, minSeverity, limit), AppExecutorUtil.getAppExecutorService());
+            return CompletableFuture.supplyAsync(
+                () -> analyzeRestartable(project, file, path, minSeverity, limit),
+                AppExecutorUtil.getAppExecutorService()
+            );
         });
+    }
+
+    /**
+     * A write, such as the refresh after a build, interrupts the analysis: it is begun anew then.
+     */
+    private static McpToolCallResult analyzeRestartable(Project project, VirtualFile file, String path, HighlightSeverity minSeverity, int limit) {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return analyze(project, file, path, minSeverity, limit);
+            }
+            catch (ProcessCanceledException e) {
+                if (attempt == MAX_ATTEMPTS || project.isDisposed()) {
+                    throw e;
+                }
+                TimeoutUtil.sleep(RESTART_DELAY_MILLIS);
+            }
+        }
     }
 
     private static McpToolCallResult analyze(Project project, VirtualFile file, String path, HighlightSeverity minSeverity, int limit) {
