@@ -138,13 +138,18 @@
         }
         event.$consuloComponentShortcut = false;
 
-        if (MODIFIERS[event.code] || menuOpen()) {
+        if (MODIFIERS[event.code]) {
             return false;
         }
 
         const combo = comboOf(event);
         const owner = componentShortcutOwner(event, combo);
         if (!owner) {
+            return false;
+        }
+        // an open menu owns the keys, unless the shortcut is one of a component inside the popup which is open - enter
+        // in the options of an in-place refactoring, say
+        if (menuOpen() && !(owner.closest && owner.closest('vaadin-popover[opened]'))) {
             return false;
         }
 
