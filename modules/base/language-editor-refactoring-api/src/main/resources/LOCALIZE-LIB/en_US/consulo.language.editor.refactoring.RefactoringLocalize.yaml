@@ -106,6 +106,8 @@ New.name.of.method.is.not.java.identifier:
     text: New name of method is not Java identifier
 a.package.local.class.0.will.no.longer.be.accessible.from.1:
     text: A package-local class {0} will no longer be accessible from {1}
+action.select.virtual.template.element.text:
+    text: Show Options Popup for In-place Refactoring
 add.object.as.a.parameter.to.constructors.with.name:
     text: 'Add &object as a parameter to constructors with name:'
 add.object.as.a.parameter.with.name:
@@ -747,6 +749,10 @@ inner.class.name:
     text: '&Inner class name:'
 inner.classes.cannot.have.static.members:
     text: Inner classes cannot have static members.
+inplace.options.tooltip.shortcut:
+    text: Use {0} to navigate to options
+inplace.options.tooltip:
+    text: Show options
 inplace.refactoring.abandon.started:
     text: Abandon Started
 inplace.refactoring.cancel.current:
@@ -755,6 +761,8 @@ inplace.refactoring.continue.started:
     text: Continue Started
 inplace.refactoring.navigate.to.started:
     text: Navigate to Started
+inplace.refactoring.tab.advertisement.text:
+    text: Press {0} to show options popup
 instance.initializer.description:
     text: instance initializer of class {0}
 instances.casted.to.java.lang.object:

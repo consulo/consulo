@@ -408,10 +408,19 @@ public abstract class InplaceRefactoring {
             .inWriteAction()
             .run(() -> startTemplate(builder));
 
+        afterTemplateStart();
+
         if (myBalloon == null) {
             showBalloon();
         }
         return true;
+    }
+
+    /**
+     * The template is running: what goes along with it, such as the gear of its options, can be added now.
+     */
+    @RequiredUIAccess
+    protected void afterTemplateStart() {
     }
 
     @RequiredReadAction
@@ -660,6 +669,22 @@ public abstract class InplaceRefactoring {
         Shortcut[] shortcuts = keymap.getShortcuts(actionId);
         if (shortcuts.length > 0) {
             setAdvertisementText("Press " + KeymapUtil.getShortcutText(shortcuts[0]) + " to show dialog with more options");
+        }
+    }
+
+    /**
+     * The hint of the lookup of a refactoring whose options are behind a gear after the name: the shortcut which shows
+     * them, or null when it has none.
+     */
+    public static @Nullable String getPopupOptionsAdvertisement() {
+        Shortcut shortcut = KeymapUtil.getPrimaryShortcut(VirtualTemplateElement.SELECT_ACTION_ID);
+        return shortcut == null ? null : RefactoringLocalize.inplaceRefactoringTabAdvertisementText(KeymapUtil.getShortcutText(shortcut)).get();
+    }
+
+    protected final void initPopupOptionsAdvertisement() {
+        String advertisement = getPopupOptionsAdvertisement();
+        if (advertisement != null) {
+            setAdvertisementText(advertisement);
         }
     }
 

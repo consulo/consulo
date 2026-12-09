@@ -76,6 +76,14 @@ public interface DefaultLanguageHighlighterColors {
     TextAttributesKey INLINE_PARAMETER_HINT_HIGHLIGHTED = TextAttributesKey.of("INLINE_PARAMETER_HINT_HIGHLIGHTED");
     TextAttributesKey INLINE_PARAMETER_HINT_CURRENT = TextAttributesKey.of("INLINE_PARAMETER_HINT_CURRENT");
 
+    /**
+     * The gear of the options of an in-place refactoring, behind the name being typed: as it is, when the pointer is
+     * over it, and while its options are shown.
+     */
+    TextAttributesKey INLINE_REFACTORING_SETTINGS_DEFAULT = TextAttributesKey.of("INLINE_REFACTORING_SETTINGS_DEFAULT");
+    TextAttributesKey INLINE_REFACTORING_SETTINGS_FOCUSED = TextAttributesKey.of("INLINE_REFACTORING_SETTINGS_FOCUSED");
+    TextAttributesKey INLINE_REFACTORING_SETTINGS_HOVERED = TextAttributesKey.of("INLINE_REFACTORING_SETTINGS_HOVERED");
+
     TextAttributesKey INLAY_DEFAULT = TextAttributesKey.of("INLAY_DEFAULT");
     TextAttributesKey INLAY_BUTTON_DEFAULT = TextAttributesKey.of("INLAY_BUTTON_DEFAULT");
     TextAttributesKey INLAY_BUTTON_FOCUSED = TextAttributesKey.of("INLAY_BUTTON_FOCUSED");

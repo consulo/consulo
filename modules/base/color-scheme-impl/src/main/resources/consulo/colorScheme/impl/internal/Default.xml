@@ -839,6 +839,21 @@
                 <option name="FOREGROUND" value="bc5150"/>
             </value>
         </option>
+        <option name="INLINE_REFACTORING_SETTINGS_DEFAULT">
+            <value>
+                <option name="BACKGROUND" value="e9e9e9"/>
+            </value>
+        </option>
+        <option name="INLINE_REFACTORING_SETTINGS_FOCUSED">
+            <value>
+                <option name="BACKGROUND" value="d5d5d5"/>
+            </value>
+        </option>
+        <option name="INLINE_REFACTORING_SETTINGS_HOVERED">
+            <value>
+                <option name="BACKGROUND" value="d5d5d5"/>
+            </value>
+        </option>
         <option name="INLINE_PARAMETER_HINT">
             <value>
                 <option name="FOREGROUND" value="7a7a7a"/>

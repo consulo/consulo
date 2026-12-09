@@ -114,7 +114,8 @@ module consulo.language.editor.api {
     exports consulo.language.editor.internal.action to
         consulo.desktop.awt.ide.impl,
         consulo.ide.impl,
-        consulo.language.editor.impl;
+        consulo.language.editor.impl,
+        consulo.language.editor.refactoring.impl;
 
     exports consulo.language.editor.internal.hierarchy to
         consulo.desktop.awt.ide.impl,
