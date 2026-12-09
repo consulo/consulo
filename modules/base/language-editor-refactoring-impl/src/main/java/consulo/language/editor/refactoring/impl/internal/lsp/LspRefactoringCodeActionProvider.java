@@ -70,11 +70,12 @@ public class LspRefactoringCodeActionProvider implements LspCodeActionProvider {
 
     private static final String PLACE = "LspCodeActions";
 
-    // the actions offered, by their id, and the kinds of the protocol they go under: only those which need no Swing -
-    // the introduce refactorings show a Swing balloon, Extract Method, Change Signature, Safe Delete and the
-    // generation of code a Swing dialog, which have to be rewritten on the unified UI first
+    // the actions offered, by their id, and the kinds of the protocol they go under: only those which need no Swing, a
+    // unified dialog the client shows in a tab - the introduce refactorings show a Swing balloon, Extract Method, Change
+    // Signature and the generation of code a Swing dialog, which have to be rewritten on the unified UI first
     private static final Map<String, String> ACTIONS = Map.of(
         "Inline", "refactor.inline",
+        "SafeDelete", "refactor.rewrite.safeDelete",
         "OptimizeImports", "source.organizeImports"
     );
 
