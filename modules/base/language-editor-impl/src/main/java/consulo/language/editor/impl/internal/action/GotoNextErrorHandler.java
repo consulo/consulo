@@ -13,10 +13,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package consulo.language.editor.impl.internal.action;
 
-import consulo.application.util.function.Processor;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.ScrollType;
 import consulo.codeEditor.ScrollingModel;
@@ -45,8 +44,8 @@ public class GotoNextErrorHandler implements CodeInsightActionHandler {
         myGoForward = goForward;
     }
 
-    @RequiredUIAccess
     @Override
+    @RequiredUIAccess
     public void invoke(Project project, Editor editor, PsiFile file) {
         int caretOffset = editor.getCaretModel().getOffset();
         gotoNextError(project, editor, file, caretOffset);
@@ -57,6 +56,7 @@ public class GotoNextErrorHandler implements CodeInsightActionHandler {
         return false;
     }
 
+    @RequiredUIAccess
     private void gotoNextError(Project project, Editor editor, PsiFile file, int caretOffset) {
         SeverityRegistrar severityRegistrar = SeverityRegistrarImpl.getSeverityRegistrar(project);
         DaemonCodeAnalyzerSettings settings = DaemonCodeAnalyzerSettings.getInstance();
@@ -73,6 +73,7 @@ public class GotoNextErrorHandler implements CodeInsightActionHandler {
         showMessageWhenNoHighlights(project, file, editor);
     }
 
+    @RequiredReadAction
     private HighlightInfoImpl findInfo(Project project, Editor editor, int caretOffset, HighlightSeverity minSeverity) {
         Document document = editor.getDocument();
         HighlightInfoImpl[][] infoToGo = new HighlightInfoImpl[2][2]; //HighlightInfo[luck-noluck][skip-noskip]
@@ -129,13 +130,13 @@ public class GotoNextErrorHandler implements CodeInsightActionHandler {
         HintManager.getInstance().showInformationHint(editor, message);
     }
 
-    public static void navigateToError(Project project, final Editor editor, HighlightInfoImpl info) {
+    public static void navigateToError(Project project, Editor editor, HighlightInfoImpl info) {
         int oldOffset = editor.getCaretModel().getOffset();
 
-        final int offset = getNavigationPositionFor(info, editor.getDocument());
-        final int endOffset = info.getActualEndOffset();
+        int offset = getNavigationPositionFor(info, editor.getDocument());
+        int endOffset = info.getActualEndOffset();
 
-        final ScrollingModel scrollingModel = editor.getScrollingModel();
+        ScrollingModel scrollingModel = editor.getScrollingModel();
         if (offset != oldOffset) {
             ScrollType scrollType = offset > oldOffset ? ScrollType.CENTER_DOWN : ScrollType.CENTER_UP;
             editor.getSelectionModel().removeSelection();
@@ -144,19 +145,14 @@ public class GotoNextErrorHandler implements CodeInsightActionHandler {
             scrollingModel.scrollToCaret(scrollType);
         }
 
-        scrollingModel.runActionOnScrollingFinished(
-            new Runnable() {
-                @Override
-                public void run() {
-                    int maxOffset = editor.getDocument().getTextLength() - 1;
-                    if (maxOffset == -1) {
-                        return;
-                    }
-                    scrollingModel.scrollTo(editor.offsetToLogicalPosition(Math.min(maxOffset, endOffset)), ScrollType.MAKE_VISIBLE);
-                    scrollingModel.scrollTo(editor.offsetToLogicalPosition(Math.min(maxOffset, offset)), ScrollType.MAKE_VISIBLE);
-                }
+        scrollingModel.runActionOnScrollingFinished(() -> {
+            int maxOffset = editor.getDocument().getTextLength() - 1;
+            if (maxOffset == -1) {
+                return;
             }
-        );
+            scrollingModel.scrollTo(editor.offsetToLogicalPosition(Math.min(maxOffset, endOffset)), ScrollType.MAKE_VISIBLE);
+            scrollingModel.scrollTo(editor.offsetToLogicalPosition(Math.min(maxOffset, offset)), ScrollType.MAKE_VISIBLE);
+        });
 
         IdeDocumentHistory.getInstance(project).includeCurrentCommandAsNavigation();
     }

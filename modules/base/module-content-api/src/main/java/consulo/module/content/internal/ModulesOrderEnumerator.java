@@ -15,7 +15,6 @@
  */
 package consulo.module.content.internal;
 
-import consulo.application.util.function.Processor;
 import consulo.module.Module;
 import consulo.module.content.layer.ModuleRootModel;
 import consulo.module.content.layer.orderEntry.OrderEntry;
@@ -24,37 +23,38 @@ import consulo.project.Project;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * @author nik
  */
 public class ModulesOrderEnumerator extends OrderEnumeratorBase {
-  private final Collection<? extends Module> myModules;
+    private final Collection<? extends Module> myModules;
 
-  public ModulesOrderEnumerator(Project project, Collection<? extends Module> modules) {
-    super(null, project, null);
-    myModules = modules;
-  }
-
-  @Override
-  public void processRootModules(Processor<Module> processor) {
-    for (Module each : myModules) {
-      processor.process(each);
+    public ModulesOrderEnumerator(Project project, Collection<? extends Module> modules) {
+        super(null, project, null);
+        myModules = modules;
     }
-  }
 
-  @Override
-  public void forEach(Processor<OrderEntry> processor) {
-    myRecursivelyExportedOnly = false;
-
-    Set<Module> processed = new HashSet<Module>();
-    for (Module module : myModules) {
-      processEntries(getRootModel(module), processor, processed, true);
+    @Override
+    public void processRootModules(Predicate<Module> processor) {
+        for (Module each : myModules) {
+            processor.test(each);
+        }
     }
-  }
 
-  @Override
-  public boolean isRootModuleModel(ModuleRootModel rootModel) {
-    return myModules.contains(rootModel.getModule());
-  }
+    @Override
+    public void forEach(Predicate<OrderEntry> processor) {
+        myRecursivelyExportedOnly = false;
+
+        Set<Module> processed = new HashSet<>();
+        for (Module module : myModules) {
+            processEntries(getRootModel(module), processor, processed, true);
+        }
+    }
+
+    @Override
+    public boolean isRootModuleModel(ModuleRootModel rootModel) {
+        return myModules.contains(rootModel.getModule());
+    }
 }

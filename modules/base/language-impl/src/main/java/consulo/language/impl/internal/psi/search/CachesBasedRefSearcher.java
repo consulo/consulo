@@ -3,7 +3,6 @@ package consulo.language.impl.internal.psi.search;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
-import consulo.application.util.function.Processor;
 import consulo.content.scope.SearchScope;
 import consulo.language.impl.psi.SyntheticFileSystemItem;
 import consulo.language.psi.PsiElement;

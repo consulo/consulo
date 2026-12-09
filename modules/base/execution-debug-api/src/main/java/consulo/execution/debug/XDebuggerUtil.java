@@ -13,7 +13,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package consulo.execution.debug;
 
 import consulo.annotation.DeprecationInfo;
@@ -21,7 +20,6 @@ import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.application.Application;
-import consulo.application.util.function.Processor;
 import consulo.codeEditor.Editor;
 import consulo.dataContext.DataContext;
 import consulo.document.Document;
@@ -30,7 +28,6 @@ import consulo.execution.debug.breakpoint.ui.XBreakpointGroupingRule;
 import consulo.execution.debug.evaluation.EvaluationMode;
 import consulo.execution.debug.frame.XValueContainer;
 import consulo.execution.debug.setting.XDebuggerSettings;
-import consulo.language.Language;
 import consulo.language.psi.PsiElement;
 import consulo.project.Project;
 import consulo.util.lang.StringUtil;
@@ -39,6 +36,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * @author nik
@@ -136,7 +134,7 @@ public abstract class XDebuggerUtil {
      * @param processor processor
      */
     @RequiredReadAction
-    public abstract void iterateLine(Project project, Document document, int line, Processor<PsiElement> processor);
+    public abstract void iterateLine(Project project, Document document, int line, Predicate<PsiElement> processor);
 
     /**
      * Disable value lookup in specified editor
@@ -144,7 +142,7 @@ public abstract class XDebuggerUtil {
     public abstract void disableValueLookup(Editor editor);
 
     @RequiredReadAction
-    public abstract @Nullable PsiElement findContextElement(VirtualFile virtualFile, int offset, Project projectl);
+    public abstract @Nullable PsiElement findContextElement(VirtualFile virtualFile, int offset, Project project);
 
     @RequiredReadAction
     @Deprecated

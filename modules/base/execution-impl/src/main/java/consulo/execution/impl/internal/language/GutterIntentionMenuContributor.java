@@ -2,7 +2,6 @@
 package consulo.execution.impl.internal.language;
 
 import consulo.annotation.component.ExtensionImpl;
-import consulo.application.util.function.Processor;
 import consulo.application.util.function.Processors;
 import consulo.codeEditor.DocumentMarkupModel;
 import consulo.codeEditor.Editor;
@@ -30,6 +29,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Predicate;
 
 @ExtensionImpl(id = "gutter", order = "after dontShow")
 public class GutterIntentionMenuContributor implements IntentionMenuContributor {
@@ -40,18 +40,24 @@ public class GutterIntentionMenuContributor implements IntentionMenuContributor 
         int line = hostDocument.getLineNumber(offset);
         MarkupModelEx model = DocumentMarkupModel.forDocument(hostDocument, project, true);
         List<RangeHighlighterEx> result = new ArrayList<>();
-        Processor<RangeHighlighterEx> processor = Processors.cancelableCollectProcessor(result);
-        model.processRangeHighlightersOverlappingWith(hostDocument.getLineStartOffset(line), hostDocument.getLineEndOffset(line), processor);
+        Predicate<RangeHighlighterEx> processor = Processors.cancelableCollectProcessor(result);
+        model.processRangeHighlightersOverlappingWith(
+            hostDocument.getLineStartOffset(line),
+            hostDocument.getLineEndOffset(line),
+            processor
+        );
 
         for (RangeHighlighterEx highlighter : result) {
             addActions(project, highlighter, intentions.guttersToShow, hostEditor.getDataContext());
         }
     }
 
-    private static void addActions(Project project,
-                                   RangeHighlighterEx info,
-                                   List<? super IntentionActionDescriptor> descriptors,
-                                   DataContext dataContext) {
+    private static void addActions(
+        Project project,
+        RangeHighlighterEx info,
+        List<? super IntentionActionDescriptor> descriptors,
+        DataContext dataContext
+    ) {
         GutterIconRenderer r = info.getGutterIconRenderer();
         if (r == null || DumbService.isDumb(project) && !DumbService.isDumbAware(r)) {
             return;
@@ -70,19 +76,21 @@ public class GutterIntentionMenuContributor implements IntentionMenuContributor 
         descriptors.addAll(list);
     }
 
-    private static void addActions(AnAction action,
-                                   List<? super IntentionActionDescriptor> descriptors,
-                                   GutterIconRenderer renderer,
-                                   AtomicInteger order,
-                                   DataContext dataContext) {
+    private static void addActions(
+        AnAction action,
+        List<? super IntentionActionDescriptor> descriptors,
+        GutterIconRenderer renderer,
+        AtomicInteger order,
+        DataContext dataContext
+    ) {
         // TODO: remove this hack as soon as IDEA-207986 will be fixed
         // i'm afraid to fix this method for all possible ActionGroups,
         // however i need ExecutorGroup's children to be flatten and shown right after run/debug executors action
         // children wrapped into `LineMarkerActionWrapper` to be sorted correctly and placed as usual executor actions
         // furthermore, we shouldn't show parent action in actions list
         // as quickfix for IDEA-208231, action wrapping was moved into `consulo.ide.impl.idea.execution.lineMarker.LineMarkerActionWrapper.getChildren`
-        if (action instanceof LineMarkerActionWrapper) {
-            List<AnAction> children = Arrays.asList(((LineMarkerActionWrapper) action).getChildren(null));
+        if (action instanceof LineMarkerActionWrapper lineMarkerActionWrapper) {
+            List<AnAction> children = Arrays.asList(lineMarkerActionWrapper.getChildren(null));
             if (children.size() > 0 && ContainerUtil.all(children, o -> o instanceof LineMarkerActionWrapper)) {
                 for (AnAction child : children) {
                     addActions(child, descriptors, renderer, order, dataContext);
@@ -90,8 +98,8 @@ public class GutterIntentionMenuContributor implements IntentionMenuContributor 
                 return;
             }
         }
-        if (action instanceof ActionGroup) {
-            for (AnAction child : ((ActionGroup) action).getChildren(null)) {
+        if (action instanceof ActionGroup actionGroup) {
+            for (AnAction child : actionGroup.getChildren(null)) {
                 addActions(child, descriptors, renderer, order, dataContext);
             }
         }
@@ -104,7 +112,6 @@ public class GutterIntentionMenuContributor implements IntentionMenuContributor 
             return;
         }
         descriptors.add(new IntentionActionDescriptor(gutterAction, Collections.emptyList(), LocalizeValue.empty(), icon) {
-            
             @Override
             public LocalizeValue getDisplayName() {
                 return gutterAction.getText();

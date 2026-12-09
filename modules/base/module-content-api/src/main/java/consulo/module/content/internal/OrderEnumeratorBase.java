@@ -15,8 +15,6 @@
  */
 package consulo.module.content.internal;
 
-import consulo.application.util.function.Processor;
-import consulo.content.OrderRootType;
 import consulo.content.base.BinariesOrderRootType;
 import consulo.content.base.SourcesOrderRootType;
 import consulo.content.library.Library;
@@ -27,8 +25,8 @@ import consulo.module.content.layer.*;
 import consulo.module.content.layer.orderEntry.*;
 import consulo.project.Project;
 import consulo.util.collection.SmartList;
-
 import org.jspecify.annotations.Nullable;
+
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
@@ -195,9 +193,7 @@ public  abstract class OrderEnumeratorBase extends OrderEnumerator implements Or
     return flags;
   }
 
-  protected void processEntries(ModuleRootLayer rootModel,
-                                Processor<OrderEntry> processor,
-                                Set<Module> processed, boolean firstLevel) {
+  protected void processEntries(ModuleRootLayer rootModel, Predicate<OrderEntry> processor, @Nullable Set<Module> processed, boolean firstLevel) {
     if (processed != null && !processed.add(rootModel.getModule())) return;
 
     for (OrderEntry entry : rootModel.getOrderEntries()) {
@@ -207,14 +203,13 @@ public  abstract class OrderEnumeratorBase extends OrderEnumerator implements Or
       if (myWithoutLibraries && entry instanceof LibraryOrderEntry) continue;
       if (myWithoutDepModules) {
         if (!myRecursively && entry instanceof ModuleOrderEntry) continue;
-        if (entry instanceof ModuleSourceOrderEntry && !isRootModuleModel(((ModuleSourceOrderEntry)entry).getRootModel())) continue;
+        if (entry instanceof ModuleSourceOrderEntry moduleSourceOrderEntry && !isRootModuleModel(moduleSourceOrderEntry.getRootModel())) continue;
       }
       if (myWithoutModuleSourceEntries && entry instanceof ModuleSourceOrderEntry) continue;
 
       boolean exported = !(entry instanceof ModuleExtensionWithSdkOrderEntry);
 
-      if (entry instanceof ExportableOrderEntry) {
-        ExportableOrderEntry exportableEntry = (ExportableOrderEntry)entry;
+      if (entry instanceof ExportableOrderEntry exportableEntry) {
         DependencyScope scope = exportableEntry.getScope();
         boolean forTestCompile = scope.isForTestCompile() || scope == DependencyScope.RUNTIME && shouldAddRuntimeDependenciesToTestCompilationClasspath();
         if (myCompileOnly && !scope.isForProductionCompile() && !forTestCompile) continue;
@@ -233,8 +228,7 @@ public  abstract class OrderEnumeratorBase extends OrderEnumerator implements Or
         if (myRecursivelyExportedOnly && !firstLevel) continue;
       }
 
-      if (myRecursively && entry instanceof ModuleOrderEntry) {
-        ModuleOrderEntry moduleOrderEntry = (ModuleOrderEntry)entry;
+      if (myRecursively && entry instanceof ModuleOrderEntry moduleOrderEntry) {
         Module module = moduleOrderEntry.getModule();
         if (module != null && shouldProcessRecursively()) {
           processEntries(getRootModel(module), processor, processed, false);
@@ -243,7 +237,7 @@ public  abstract class OrderEnumeratorBase extends OrderEnumerator implements Or
       }
 
       if (myWithoutDepModules && entry instanceof ModuleOrderEntry) continue;
-      if (!processor.process(entry)) {
+      if (!processor.test(entry)) {
         return;
       }
     }
@@ -268,12 +262,12 @@ public  abstract class OrderEnumeratorBase extends OrderEnumerator implements Or
   }
 
   @Override
-  public void forEachLibrary(Processor<Library> processor) {
+  public void forEachLibrary(Predicate<Library> processor) {
     forEach(orderEntry -> {
-      if (orderEntry instanceof LibraryOrderEntry) {
-        Library library = ((LibraryOrderEntry)orderEntry).getLibrary();
+      if (orderEntry instanceof LibraryOrderEntry libraryOrderEntry) {
+        Library library = libraryOrderEntry.getLibrary();
         if (library != null) {
-          return processor.process(library);
+          return processor.test(library);
         }
       }
       return true;
@@ -281,16 +275,16 @@ public  abstract class OrderEnumeratorBase extends OrderEnumerator implements Or
   }
 
   @Override
-  public void forEachModule(Processor<Module> processor) {
+  public void forEachModule(Predicate<Module> processor) {
     forEach(orderEntry -> {
-      if (myRecursively && orderEntry instanceof ModuleSourceOrderEntry) {
-        Module module = ((ModuleSourceOrderEntry)orderEntry).getRootModel().getModule();
-        return processor.process(module);
+      if (myRecursively && orderEntry instanceof ModuleSourceOrderEntry moduleSourceOrderEntry) {
+        Module module = moduleSourceOrderEntry.getRootModel().getModule();
+        return processor.test(module);
       }
-      else if (orderEntry instanceof ModuleOrderEntry && (!myRecursively || !shouldProcessRecursively())) {
-        Module module = ((ModuleOrderEntry)orderEntry).getModule();
+      else if (orderEntry instanceof ModuleOrderEntry moduleOrderEntry && (!myRecursively || !shouldProcessRecursively())) {
+        Module module = moduleOrderEntry.getModule();
         if (module != null) {
-          return processor.process(module);
+          return processor.test(module);
         }
       }
       return true;
@@ -337,9 +331,9 @@ public  abstract class OrderEnumeratorBase extends OrderEnumerator implements Or
    *
    * @param processor processor
    */
-  public abstract void processRootModules(Processor<Module> processor);
+  public abstract void processRootModules(Predicate<Module> processor);
 
-  private class OrderEntryProcessor<R> implements Processor<OrderEntry> {
+  private class OrderEntryProcessor<R> implements Predicate<OrderEntry> {
     private R myValue;
     private final RootPolicy<R> myPolicy;
 
@@ -349,7 +343,7 @@ public  abstract class OrderEnumeratorBase extends OrderEnumerator implements Or
     }
 
     @Override
-    public boolean process(OrderEntry orderEntry) {
+    public boolean test(OrderEntry orderEntry) {
       myValue = orderEntry.accept(myPolicy, myValue);
       return true;
     }

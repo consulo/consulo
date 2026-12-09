@@ -16,36 +16,35 @@
 package consulo.language.psi.search;
 
 import consulo.application.util.function.CommonProcessors;
-import consulo.application.util.function.Processor;
 import consulo.content.scope.SearchScope;
 import consulo.index.io.ID;
-import consulo.language.psi.scope.GlobalSearchScope;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.fileType.FileType;
 
 import java.util.Collection;
+import java.util.function.Predicate;
 
 /**
  * @author Dmitry Avdeev
  */
 public class FileTypeIndex {
-  /**
-   * @deprecated Use {@link #getFiles(FileType, GlobalSearchScope)},
-   * {@link #containsFileOfType(FileType, GlobalSearchScope)} or
-   * {@link #processFiles(FileType, Processor, GlobalSearchScope)} instead
-   */
-  @Deprecated
-  public static final ID<FileType, Void> NAME = ID.create("filetypes");
+    /**
+     * @deprecated Use {@link #getFiles(FileType, SearchScope)},
+     * {@link #containsFileOfType(FileType, SearchScope)} or
+     * {@link #processFiles(FileType, Predicate, SearchScope)} instead
+     */
+    @Deprecated
+    public static final ID<FileType, Void> NAME = ID.create("filetypes");
 
-  public static Collection<VirtualFile> getFiles(FileType fileType, SearchScope scope) {
-    return FilenameIndex.getService().getFilesWithFileType(fileType, scope);
-  }
+    public static Collection<VirtualFile> getFiles(FileType fileType, SearchScope scope) {
+        return FilenameIndex.getService().getFilesWithFileType(fileType, scope);
+    }
 
-  public static boolean containsFileOfType(FileType type, SearchScope scope) {
-    return !processFiles(type, CommonProcessors.alwaysFalse(), scope);
-  }
+    public static boolean containsFileOfType(FileType type, SearchScope scope) {
+        return !processFiles(type, CommonProcessors.alwaysFalse(), scope);
+    }
 
-  public static boolean processFiles(FileType fileType, Processor<? super VirtualFile> processor, SearchScope scope) {
-    return FilenameIndex.getService().processFilesWithFileType(fileType, processor, scope);
-  }
+    public static boolean processFiles(FileType fileType, Predicate<? super VirtualFile> processor, SearchScope scope) {
+        return FilenameIndex.getService().processFilesWithFileType(fileType, processor, scope);
+    }
 }

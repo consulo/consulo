@@ -13,31 +13,26 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package consulo.application.util;
 
 import consulo.annotation.access.RequiredReadAction;
-import consulo.application.Application;
 import consulo.application.ReadAction;
-import consulo.application.util.function.Processor;
 
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 
 /**
  * @author cdr
  */
-public abstract class ReadActionProcessor<T> implements Processor<T> {
+public abstract class ReadActionProcessor<T> implements Predicate<T> {
     @Override
-    public boolean process(T t) {
+    public boolean test(T t) {
         return ReadAction.compute(() -> processInReadAction(t));
     }
 
     @RequiredReadAction
     public abstract boolean processInReadAction(T t);
 
-    
-    public static <T> Processor<T> wrapInReadAction(Predicate<T> processor) {
+    public static <T> Predicate<T> wrapInReadAction(Predicate<T> processor) {
         return t -> ReadAction.compute(() -> processor.test(t));
     }
 }

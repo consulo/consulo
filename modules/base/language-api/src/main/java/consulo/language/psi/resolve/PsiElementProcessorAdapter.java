@@ -17,13 +17,12 @@ package consulo.language.psi.resolve;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.util.ReadActionProcessor;
-import consulo.application.util.function.Processor;
 import consulo.language.psi.PsiElement;
 
 /**
  * @author max
  */
-public class PsiElementProcessorAdapter<T extends PsiElement> extends ReadActionProcessor<T> implements Processor<T> {
+public class PsiElementProcessorAdapter<T extends PsiElement> extends ReadActionProcessor<T> {
     private final PsiElementProcessor<T> myProcessor;
 
     public PsiElementProcessorAdapter(PsiElementProcessor<T> processor) {

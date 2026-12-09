@@ -18,7 +18,6 @@ package consulo.execution.debug.impl.internal;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ServiceImpl;
 import consulo.application.WriteAction;
-import consulo.application.util.function.Processor;
 import consulo.codeEditor.Caret;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.markup.HighlighterTargetArea;
@@ -51,12 +50,11 @@ import consulo.execution.debug.internal.breakpoint.XExpressionImpl;
 import consulo.execution.debug.setting.XDebuggerSettings;
 import consulo.execution.debug.ui.DebuggerColors;
 import consulo.fileEditor.FileEditorManager;
-import consulo.language.Language;
 import consulo.language.psi.*;
 import consulo.navigation.OpenFileDescriptor;
 import consulo.project.Project;
-import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.RelativePoint2D;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.IdeActions;
 import consulo.ui.ex.popup.BaseListPopupStep;
 import consulo.ui.ex.popup.JBPopupFactory;
@@ -66,11 +64,12 @@ import consulo.ui.image.Image;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.concurrent.AsyncResult;
 import consulo.virtualFileSystem.VirtualFile;
-import org.jspecify.annotations.Nullable;
 import jakarta.inject.Singleton;
+import org.jspecify.annotations.Nullable;
 
 import java.util.*;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * @author nik
@@ -97,6 +96,7 @@ public class XDebuggerUtilImpl extends XDebuggerUtil {
     }
 
     @Override
+    @RequiredReadAction
     public void toggleLineBreakpoint(Project project, VirtualFile file, int line, boolean temporary) {
         XLineBreakpointType<?> breakpointType = XLineBreakpointTypeResolver.forFile(project, file, line);
         if (breakpointType != null) {
@@ -124,7 +124,6 @@ public class XDebuggerUtilImpl extends XDebuggerUtil {
         }
     }
 
-    
     public static <P extends XBreakpointProperties> AsyncResult<XLineBreakpoint> toggleAndReturnLineBreakpoint(
         Project project,
         XLineBreakpointType<P> type,
@@ -436,9 +435,9 @@ public class XDebuggerUtilImpl extends XDebuggerUtil {
         return null;
     }
 
-    @RequiredReadAction
     @Override
-    public void iterateLine(Project project, Document document, int line, Processor<PsiElement> processor) {
+    @RequiredReadAction
+    public void iterateLine(Project project, Document document, int line, Predicate<PsiElement> processor) {
         PsiFile file = PsiDocumentManager.getInstance(project).getPsiFile(document);
         if (file == null) {
             return;
@@ -459,7 +458,7 @@ public class XDebuggerUtilImpl extends XDebuggerUtil {
         while (offset < lineEnd) {
             element = file.findElementAt(offset);
             if (element != null) {
-                if (!processor.process(element)) {
+                if (!processor.test(element)) {
                     return;
                 }
                 else {
@@ -523,6 +522,7 @@ public class XDebuggerUtilImpl extends XDebuggerUtil {
         ValueLookupManagerImpl.DISABLE_VALUE_LOOKUP.set(editor, Boolean.TRUE);
     }
 
+    @RequiredUIAccess
     public static @Nullable Editor createEditor(OpenFileDescriptor descriptor) {
         return descriptor.canNavigate()
             ? FileEditorManager.getInstance((Project) descriptor.getProject()).openTextEditor(descriptor, false) : null;

@@ -15,40 +15,40 @@
  */
 package consulo.module.impl.internal.layer.orderEntry;
 
-import consulo.application.util.function.Processor;
 import consulo.module.Module;
+import consulo.module.content.internal.OrderEnumeratorBase;
+import consulo.module.content.internal.OrderRootsCache;
 import consulo.module.content.layer.ModuleRootLayer;
 import consulo.module.content.layer.ModuleRootModel;
 import consulo.module.content.layer.orderEntry.OrderEntry;
-import consulo.module.content.internal.OrderEnumeratorBase;
 
-import consulo.module.content.internal.OrderRootsCache;
 import java.util.HashSet;
+import java.util.function.Predicate;
 
 /**
  * @author nik
  */
 public class ModuleOrderEnumerator extends OrderEnumeratorBase {
-  private final ModuleRootLayer myRootModel;
+    private final ModuleRootLayer myRootModel;
 
-  public ModuleOrderEnumerator(ModuleRootLayer rootModel, OrderRootsCache cache) {
-    super(rootModel.getModule(), rootModel.getModule().getProject(), cache);
-    myRootModel = rootModel;
-  }
+    public ModuleOrderEnumerator(ModuleRootLayer rootModel, OrderRootsCache cache) {
+        super(rootModel.getModule(), rootModel.getModule().getProject(), cache);
+        myRootModel = rootModel;
+    }
 
-  @Override
-  public void processRootModules(Processor<Module> processor) {
-    processor.process(myRootModel.getModule());
-  }
+    @Override
+    public void processRootModules(Predicate<Module> processor) {
+        processor.test(myRootModel.getModule());
+    }
 
-  @Override
-  public void forEach(Processor<OrderEntry> processor) {
-    processEntries(myRootModel, processor, myRecursively ? new HashSet<Module>() : null, true);
-  }
+    @Override
+    public void forEach(Predicate<OrderEntry> processor) {
+        processEntries(myRootModel, processor, myRecursively ? new HashSet<>() : null, true);
+    }
 
-  @Override
-  public boolean isRootModuleModel(ModuleRootModel rootModel) {
-    return rootModel.equals(myRootModel);
-  }
+    @Override
+    public boolean isRootModuleModel(ModuleRootModel rootModel) {
+        return rootModel.equals(myRootModel);
+    }
 }
 

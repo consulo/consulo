@@ -15,98 +15,95 @@
  */
 package consulo.versionControlSystem.impl.internal.change.ui.awt;
 
-import consulo.application.util.function.Processor;
 import consulo.versionControlSystem.change.Change;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Predicate;
 
 public class ChangeInfoCalculator implements CommitLegendPanel.InfoCalculator {
-  
-  private List<Change> myDisplayedChanges;
-  
-  private List<Change> myIncludedChanges;
-  private int myUnversionedFilesCount;
-  private int myIncludedUnversionedFilesCount;
+    private List<Change> myDisplayedChanges;
+    private List<Change> myIncludedChanges;
+    private int myUnversionedFilesCount;
+    private int myIncludedUnversionedFilesCount;
 
-  public ChangeInfoCalculator() {
-    myDisplayedChanges = Collections.emptyList();
-    myIncludedChanges = Collections.emptyList();
-    myUnversionedFilesCount = 0;
-    myIncludedUnversionedFilesCount = 0;
-  }
-
-  public void update(List<Change> displayedChanges, List<Change> includedChanges) {
-    update(displayedChanges, includedChanges, 0, 0);
-  }
-
-  public void update(List<Change> displayedChanges,
-                     List<Change> includedChanges,
-                     int unversionedFilesCount,
-                     int includedUnversionedFilesCount) {
-    myDisplayedChanges = displayedChanges;
-    myIncludedChanges = includedChanges;
-    myUnversionedFilesCount = unversionedFilesCount;
-    myIncludedUnversionedFilesCount = includedUnversionedFilesCount;
-  }
-
-  public int getNew() {
-    return countMatchingItems(myDisplayedChanges, NEW_FILTER);
-  }
-
-  public int getModified() {
-    return countMatchingItems(myDisplayedChanges, MODIFIED_FILTER);
-  }
-
-  public int getDeleted() {
-    return countMatchingItems(myDisplayedChanges, DELETED_FILTER);
-  }
-
-  @Override
-  public int getUnversioned() {
-    return myUnversionedFilesCount;
-  }
-
-  public int getIncludedNew() {
-    return countMatchingItems(myIncludedChanges, NEW_FILTER);
-  }
-
-  public int getIncludedModified() {
-    return countMatchingItems(myIncludedChanges, MODIFIED_FILTER);
-  }
-
-  public int getIncludedDeleted() {
-    return countMatchingItems(myIncludedChanges, DELETED_FILTER);
-  }
-
-  @Override
-  public int getIncludedUnversioned() {
-    return myIncludedUnversionedFilesCount;
-  }
-
-  private static final Processor<Change> MODIFIED_FILTER = new Processor<Change>() {
-    public boolean process(Change item) {
-      return item.getType() == Change.Type.MODIFICATION || item.getType() == Change.Type.MOVED;
-    }
-  };
-  private static final Processor<Change> NEW_FILTER = new Processor<Change>() {
-    public boolean process(Change item) {
-      return item.getType() == Change.Type.NEW;
-    }
-  };
-  private static final Processor<Change> DELETED_FILTER = new Processor<Change>() {
-    public boolean process(Change item) {
-      return item.getType() == Change.Type.DELETED;
-    }
-  };
-
-  private static <T> int countMatchingItems(List<T> items, Processor<T> filter) {
-    int count = 0;
-
-    for (T item : items) {
-      if (filter.process(item)) count++;
+    public ChangeInfoCalculator() {
+        myDisplayedChanges = Collections.emptyList();
+        myIncludedChanges = Collections.emptyList();
+        myUnversionedFilesCount = 0;
+        myIncludedUnversionedFilesCount = 0;
     }
 
-    return count;
-  }
+    public void update(List<Change> displayedChanges, List<Change> includedChanges) {
+        update(displayedChanges, includedChanges, 0, 0);
+    }
+
+    public void update(
+        List<Change> displayedChanges,
+        List<Change> includedChanges,
+        int unversionedFilesCount,
+        int includedUnversionedFilesCount
+    ) {
+        myDisplayedChanges = displayedChanges;
+        myIncludedChanges = includedChanges;
+        myUnversionedFilesCount = unversionedFilesCount;
+        myIncludedUnversionedFilesCount = includedUnversionedFilesCount;
+    }
+
+    @Override
+    public int getNew() {
+        return countMatchingItems(myDisplayedChanges, NEW_FILTER);
+    }
+
+    @Override
+    public int getModified() {
+        return countMatchingItems(myDisplayedChanges, MODIFIED_FILTER);
+    }
+
+    @Override
+    public int getDeleted() {
+        return countMatchingItems(myDisplayedChanges, DELETED_FILTER);
+    }
+
+    @Override
+    public int getUnversioned() {
+        return myUnversionedFilesCount;
+    }
+
+    @Override
+    public int getIncludedNew() {
+        return countMatchingItems(myIncludedChanges, NEW_FILTER);
+    }
+
+    @Override
+    public int getIncludedModified() {
+        return countMatchingItems(myIncludedChanges, MODIFIED_FILTER);
+    }
+
+    @Override
+    public int getIncludedDeleted() {
+        return countMatchingItems(myIncludedChanges, DELETED_FILTER);
+    }
+
+    @Override
+    public int getIncludedUnversioned() {
+        return myIncludedUnversionedFilesCount;
+    }
+
+    private static final Predicate<Change> MODIFIED_FILTER =
+        item -> item.getType() == Change.Type.MODIFICATION || item.getType() == Change.Type.MOVED;
+    private static final Predicate<Change> NEW_FILTER = item -> item.getType() == Change.Type.NEW;
+    private static final Predicate<Change> DELETED_FILTER = item -> item.getType() == Change.Type.DELETED;
+
+    private static <T> int countMatchingItems(List<T> items, Predicate<T> filter) {
+        int count = 0;
+
+        for (T item : items) {
+            if (filter.test(item)) {
+                count++;
+            }
+        }
+
+        return count;
+    }
 }

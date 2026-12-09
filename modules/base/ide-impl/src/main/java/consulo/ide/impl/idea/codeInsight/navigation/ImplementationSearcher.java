@@ -173,9 +173,9 @@ public class ImplementationSearcher {
         protected PsiElement[] searchDefinitions(PsiElement element, Editor editor) {
             CommonProcessors.CollectProcessor<PsiElement> processor = new CommonProcessors.CollectProcessor<>() {
                 @Override
-                public boolean process(PsiElement element) {
+                public boolean test(PsiElement element) {
                     processElement(element);
-                    return super.process(element);
+                    return super.test(element);
                 }
             };
             try {
@@ -185,7 +185,7 @@ public class ImplementationSearcher {
                 ImplementationSearcher.dumbModeNotification(element);
                 return null;
             }
-            return processor.toArray(PsiElement.EMPTY_ARRAY);
+            return processor.toArray(PsiElement[]::new);
         }
 
         protected abstract void processElement(PsiElement element);

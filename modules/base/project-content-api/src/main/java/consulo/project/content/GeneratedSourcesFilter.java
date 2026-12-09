@@ -40,8 +40,8 @@ public interface GeneratedSourcesFilter {
         return point.findFirstSafe(it -> it.isGeneratedSource(file)) != null;
     }
 
-    @RequiredReadAction
     @Deprecated
+    @RequiredReadAction
     public static boolean isGenerated(Project project, VirtualFile file) {
         return isGeneratedSourceByAnyFilter(file, project);
     }
