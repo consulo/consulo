@@ -16,8 +16,8 @@
 package consulo.language.index.impl.internal;
 
 import consulo.index.io.StorageException;
+import consulo.index.io.forward.DirectInputDataDiffBuilder;
 import consulo.index.io.forward.EmptyInputDataDiffBuilder;
-import consulo.index.io.forward.InputDataDiffBuilder;
 import consulo.index.io.forward.KeyValueUpdateProcessor;
 import consulo.index.io.forward.RemovedKeyProcessor;
 import org.jspecify.annotations.Nullable;
@@ -26,7 +26,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Map;
 
-public class CollectionInputDataDiffBuilder<Key, Value> extends InputDataDiffBuilder<Key, Value> {
+public class CollectionInputDataDiffBuilder<Key, Value> extends DirectInputDataDiffBuilder<Key, Value> {
   private final Collection<Key> mySeq;
 
   public CollectionInputDataDiffBuilder(int inputId, @Nullable Collection<Key> seq) {
@@ -42,7 +42,8 @@ public class CollectionInputDataDiffBuilder<Key, Value> extends InputDataDiffBui
     return differentiateWithKeySeq(mySeq, newData, myInputId, addProcessor, removeProcessor);
   }
 
-  public Collection<Key> getSeq() {
+  @Override
+  public Collection<Key> getKeys() {
     return mySeq;
   }
 

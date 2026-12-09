@@ -20,17 +20,18 @@ import consulo.index.io.forward.EmptyInputDataDiffBuilder;
 import consulo.index.io.forward.KeyValueUpdateProcessor;
 import consulo.index.io.forward.RemovedKeyProcessor;
 import consulo.index.io.internal.DebugAssertions;
-import consulo.index.io.forward.InputDataDiffBuilder;
+import consulo.index.io.forward.DirectInputDataDiffBuilder;
 import consulo.logging.Logger;
 import consulo.util.lang.Comparing;
 import consulo.util.lang.SystemProperties;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
-public class MapInputDataDiffBuilder<Key, Value> extends InputDataDiffBuilder<Key, Value> {
+public class MapInputDataDiffBuilder<Key, Value> extends DirectInputDataDiffBuilder<Key, Value> {
   private static final boolean ourDiffUpdateEnabled = SystemProperties.getBooleanProperty("idea.disable.diff.index.update", true);
 
   private final Map<Key, Value> myMap;
@@ -38,6 +39,11 @@ public class MapInputDataDiffBuilder<Key, Value> extends InputDataDiffBuilder<Ke
   public MapInputDataDiffBuilder(int inputId, @Nullable Map<Key, Value> map) {
     super(inputId);
     myMap = map == null ? Collections.emptyMap() : map;
+  }
+
+  @Override
+  public Collection<Key> getKeys() {
+    return myMap.keySet();
   }
 
   @Override

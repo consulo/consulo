@@ -10,6 +10,7 @@ import consulo.index.io.forward.ForwardIndex;
 import consulo.index.io.forward.ForwardIndexAccessor;
 import consulo.index.io.forward.InputDataDiffBuilder;
 import consulo.index.io.internal.DebugAssertions;
+import consulo.index.io.forward.DirectInputDataDiffBuilder;
 import consulo.language.index.impl.internal.forward.*;
 import consulo.language.internal.psi.stub.IdIndex;
 import consulo.language.psi.stub.FileBasedIndex;
@@ -69,6 +70,14 @@ public class VfsAwareMapReduceIndex<Key, Value, Input, FileIndexMetaData> extend
     super(extension, storage, forwardIndexMap, forwardIndexAccessor, lock);
     mySingleEntryIndex = extension instanceof SingleEntryFileBasedIndexExtension;
     installMemoryModeListener();
+  }
+
+  @Override
+  protected void doClear() throws StorageException, IOException {
+    super.doClear();
+    synchronized (myInMemoryKeysAndValues) {
+      myInMemoryKeysAndValues.clear();
+    }
   }
 
   @Override
@@ -162,21 +171,9 @@ public class VfsAwareMapReduceIndex<Key, Value, Input, FileIndexMetaData> extend
       try {
         removeTransientDataForInMemoryKeys(inputId, keyValueMap);
 
-        InputDataDiffBuilder<Key, Value> builder = getKeysDiffBuilder(inputId);
-        if (builder instanceof CollectionInputDataDiffBuilder<?, ?>) {
-          Collection<Key> keyCollectionFromDisk = ((CollectionInputDataDiffBuilder<Key, Value>)builder).getSeq();
-          if (keyCollectionFromDisk != null) {
-            removeTransientDataForKeys(inputId, keyCollectionFromDisk);
-          }
-        }
-        else {
-          Set<Key> diskKeySet = new HashSet<>();
-
-          builder.differentiate(Collections.emptyMap(), (key, value, inputId1) -> {
-          }, (key, value, inputId1) -> {
-          }, (key, inputId1) -> diskKeySet.add(key));
-          removeTransientDataForKeys(inputId, diskKeySet);
-        }
+        // only asks for the keys: differentiating against no data would remove them, the stubs of a file from the stub indexes on disk
+        Collection<Key> keysFromDisk = ((DirectInputDataDiffBuilder<Key, Value>)getKeysDiffBuilder(inputId)).getKeys();
+        removeTransientDataForKeys(inputId, keysFromDisk);
       }
       catch (Throwable throwable) {
         throw new RuntimeException(throwable);
@@ -213,7 +210,11 @@ public class VfsAwareMapReduceIndex<Key, Value, Input, FileIndexMetaData> extend
   @Override
   public void cleanupMemoryStorage() {
     MemoryIndexStorage<Key, Value> memStorage = (MemoryIndexStorage<Key, Value>)getStorage();
-    ConcurrencyUtil.withLock(getWriteLock(), () -> memStorage.clearMemoryMap());
+    ConcurrencyUtil.withLock(getWriteLock(), () -> {
+      if (memStorage.clearMemoryMap()) {
+        myModificationStamp.incrementAndGet();
+      }
+    });
     memStorage.fireMemoryStorageCleared();
   }
 

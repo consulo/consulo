@@ -23,6 +23,8 @@ import consulo.util.dataholder.UserDataHolderEx;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 /**
  * @author Dmitry Avdeev
@@ -30,13 +32,13 @@ import java.util.List;
  */
 public class PerIndexDocumentVersionMap {
   private static final int INVALID_STAMP = -1; // 0 isn't acceptable as Document has 0 stamp when loaded from unchanged file
-  private volatile int mapVersion;
+  private final ConcurrentMap<ID<?, ?>, Object> mapVersions = new ConcurrentHashMap<>();
   private static class IdVersionInfo {
     private final ID<?,?> id;
-    private int mapVersion;
+    private Object mapVersion;
     private long docVersion;
 
-    private IdVersionInfo(ID<?, ?> id, long docVersion, int mapVersion) {
+    private IdVersionInfo(ID<?, ?> id, long docVersion, Object mapVersion) {
       this.docVersion = docVersion;
       this.mapVersion = mapVersion;
       this.id = id;
@@ -51,13 +53,11 @@ public class PerIndexDocumentVersionMap {
     }
 
     synchronized (list) {
+      Object mapVersion = mapVersions.computeIfAbsent(indexId, id -> new Object());
       for (IdVersionInfo info : list) {
         if (info.id == indexId) {
-          long old = info.docVersion;
-          if (info.mapVersion != mapVersion) {
-            old = INVALID_STAMP;
-            info.mapVersion = mapVersion;
-          }
+          long old = info.mapVersion == mapVersion ? info.docVersion : INVALID_STAMP;
+          info.mapVersion = mapVersion;
           info.docVersion = value;
           return old;
         }
@@ -76,11 +76,7 @@ public class PerIndexDocumentVersionMap {
     synchronized (list) {
       for (IdVersionInfo info : list) {
         if (info.id == indexId) {
-          long old = info.docVersion;
-          if (info.mapVersion != mapVersion) {
-            return INVALID_STAMP;
-          }
-          return old;
+          return info.mapVersion == mapVersions.get(indexId) ? info.docVersion : INVALID_STAMP;
         }
       }
       return INVALID_STAMP;
@@ -90,7 +86,12 @@ public class PerIndexDocumentVersionMap {
   public void clearForDocument(Document document) {
     document.putUserData(KEY, new ArrayList<>());
   }
+
+  public void clearForIndex(ID<?, ?> indexId) {
+    mapVersions.remove(indexId);
+  }
+
   public void clear() {
-    mapVersion++;
+    mapVersions.clear();
   }
 }

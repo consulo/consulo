@@ -5,14 +5,14 @@ import consulo.index.io.StorageException;
 import consulo.index.io.internal.DebugAssertions;
 import consulo.index.io.forward.KeyValueUpdateProcessor;
 import consulo.index.io.forward.RemovedKeyProcessor;
-import consulo.index.io.forward.InputDataDiffBuilder;
+import consulo.index.io.forward.DirectInputDataDiffBuilder;
 import consulo.language.psi.stub.StubIndex;
 import consulo.language.psi.stub.StubIndexKey;
 import org.jspecify.annotations.Nullable;
 
 import java.util.*;
 
-class StubCumulativeInputDiffBuilder extends InputDataDiffBuilder<Integer, SerializedStubTree> {
+class StubCumulativeInputDiffBuilder extends DirectInputDataDiffBuilder<Integer, SerializedStubTree> {
   private final int myInputId;
   private final @Nullable SerializedStubTree myCurrentTree;
 
@@ -20,6 +20,11 @@ class StubCumulativeInputDiffBuilder extends InputDataDiffBuilder<Integer, Seria
     super(inputId);
     myInputId = inputId;
     myCurrentTree = currentTree;
+  }
+
+  @Override
+  public Collection<Integer> getKeys() {
+    return myCurrentTree != null ? Collections.singleton(myInputId) : Collections.emptySet();
   }
 
   @Override

@@ -212,6 +212,13 @@ public class FileContentImpl extends IndexedFileImpl implements PsiDependentFile
     return charset;
   }
 
+  /**
+   * @return whether this is the text of a document, which may differ from the content of the file
+   */
+  public boolean isTransientContent() {
+    return !myPhysicalContent;
+  }
+
   public long getStamp() {
     return myStamp;
   }

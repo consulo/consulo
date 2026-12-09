@@ -68,8 +68,13 @@ public class MemoryIndexStorage<Key, Value> implements VfsAwareIndexStorage<Key,
     }
   }
 
-  public void clearMemoryMap() {
+  /**
+   * @return whether there was something to clear
+   */
+  public boolean clearMemoryMap() {
+    boolean modified = !myMap.isEmpty();
     myMap.clear();
+    return modified;
   }
 
   public boolean clearMemoryMapForId(Key key, int fileId) {

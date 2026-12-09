@@ -3,6 +3,7 @@ package consulo.language.index.impl.internal.forward;
 
 import consulo.application.progress.ProgressManager;
 import consulo.application.util.VolatileNotNullLazyValue;
+import consulo.index.io.forward.DirectInputDataDiffBuilder;
 import consulo.index.io.ID;
 import consulo.index.io.IndexExtension;
 import consulo.index.io.InputData;
@@ -19,6 +20,8 @@ import consulo.util.lang.ref.Ref;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.Map;
 
 public class SingleEntryIndexForwardIndexAccessor<V> implements ForwardIndexAccessor<Integer, V> {
@@ -64,7 +67,7 @@ public class SingleEntryIndexForwardIndexAccessor<V> implements ForwardIndexAcce
     return null;
   }
 
-  public static class SingleValueDiffBuilder<V> extends InputDataDiffBuilder<Integer, V> {
+  public static class SingleValueDiffBuilder<V> extends DirectInputDataDiffBuilder<Integer, V> {
     private final int myInputId;
     private final boolean myContainsValue;
     private final @Nullable V myCurrentValue;
@@ -78,6 +81,11 @@ public class SingleEntryIndexForwardIndexAccessor<V> implements ForwardIndexAcce
       myInputId = inputId;
       myContainsValue = containsValue;
       myCurrentValue = currentValue;
+    }
+
+    @Override
+    public Collection<Integer> getKeys() {
+      return myContainsValue ? Collections.singleton(myInputId) : Collections.emptySet();
     }
 
     @Override

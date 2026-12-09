@@ -17,11 +17,18 @@ package consulo.index.io.forward;
 
 import consulo.index.io.StorageException;
 
+import java.util.Collection;
+import java.util.Collections;
 import java.util.Map;
 
-public class EmptyInputDataDiffBuilder<Key, Value> extends InputDataDiffBuilder<Key, Value> {
+public class EmptyInputDataDiffBuilder<Key, Value> extends DirectInputDataDiffBuilder<Key, Value> {
     public EmptyInputDataDiffBuilder(int inputId) {
         super(inputId);
+    }
+
+    @Override
+    public Collection<Key> getKeys() {
+        return Collections.emptySet();
     }
 
     @Override

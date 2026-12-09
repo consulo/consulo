@@ -1494,7 +1494,7 @@ public final class FileBasedIndexImpl extends FileBasedIndex {
         waitUntilIndicesAreInitialized();
         for (ID<?, ?> indexId : getState().getIndexIDs()) {
             try {
-                RebuildStatus.clearIndexIfNecessary(indexId, getIndex(indexId)::clear);
+                RebuildStatus.clearIndexIfNecessary(indexId, () -> clearIndex(indexId));
             }
             catch (StorageException e) {
                 requestRebuild(indexId);
@@ -1509,6 +1509,9 @@ public final class FileBasedIndexImpl extends FileBasedIndex {
         UpdatableIndex<?, ?, FileContent, ?> index = myState.getIndex(indexId);
         assert index != null : "Index with key " + indexId + " not found or not registered properly";
         index.clear();
+        // the unsaved documents are not in the index anymore either
+        myLastIndexedDocStamps.clearForIndex(indexId);
+        myUpToDateIndicesForUnsavedOrTransactedDocuments.remove(indexId);
     }
 
     private void advanceIndexVersion(ID<?, ?> indexId) {

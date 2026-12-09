@@ -46,6 +46,8 @@ import consulo.language.psi.stub.*;
 import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.project.ProjectLocator;
+import consulo.util.collection.primitive.ints.ConcurrentIntObjectMap;
+import consulo.util.collection.primitive.ints.IntMaps;
 import consulo.util.lang.BitUtil;
 import consulo.virtualFileSystem.FileAttribute;
 import consulo.virtualFileSystem.NewVirtualFile;
@@ -77,6 +79,10 @@ public class StubUpdatingIndex extends SingleEntryFileBasedIndexExtension<Serial
 
     // todo remove once we don't need this for stub-ast mismatch debug info
     private static final FileAttribute INDEXED_STAMP = new FileAttribute("stubIndexStamp", 3, true);
+    /**
+     * The stamps of the stubs of unsaved documents, by file id. They live as long as the transient data of the stub index.
+     */
+    private static final ConcurrentIntObjectMap<IndexingStampInfo> TRANSIENT_STAMPS = IntMaps.newConcurrentIntObjectHashMap();
 
     public static final ID<Integer, SerializedStubTree> INDEX_ID = ID.create("Stubs");
 
@@ -198,7 +204,16 @@ public class StubUpdatingIndex extends SingleEntryFileBasedIndexExtension<Serial
                     int contentLength = isBinary ? -1 : (primaryPsi != null ? primaryPsi : inputData.getPsiFile()).getTextLength();
                     long byteLength = file.getLength();
 
-                    rememberIndexingStamp(file, isBinary, byteLength, contentLength);
+                    if (inputData instanceof FileContentImpl fileContent && fileContent.isTransientContent()) {
+                        // an unsaved document is indexed into the transient storage, so its stamp must not reach the persistent storage
+                        TRANSIENT_STAMPS.put(
+                            SingleEntryFileBasedIndexExtension.getFileKey(file),
+                            new IndexingStampInfo(file.getTimeStamp(), byteLength, contentLength)
+                        );
+                    }
+                    else {
+                        rememberIndexingStamp(file, isBinary, byteLength, contentLength);
+                    }
 
                     if (LOG.isDebugEnabled()) {
                         LOG.debug("Indexing " + file + "; " + IndexingStampInfo.dumpSize(byteLength, contentLength));
@@ -261,6 +276,11 @@ public class StubUpdatingIndex extends SingleEntryFileBasedIndexExtension<Serial
     }
 
     public static @Nullable IndexingStampInfo getIndexingStampInfo(VirtualFile file) {
+        IndexingStampInfo transientStamp = TRANSIENT_STAMPS.get(SingleEntryFileBasedIndexExtension.getFileKey(file));
+        return transientStamp != null ? transientStamp : readIndexingStamp(file);
+    }
+
+    private static @Nullable IndexingStampInfo readIndexingStamp(VirtualFile file) {
         try (DataInputStream stream = INDEXED_STAMP.readAttribute(file)) {
             if (stream == null) {
                 return null;
@@ -382,6 +402,18 @@ public class StubUpdatingIndex extends SingleEntryFileBasedIndexExtension<Serial
         }
 
         @Override
+        public void removeTransientDataForFile(int inputId) {
+            super.removeTransientDataForFile(inputId);
+            TRANSIENT_STAMPS.remove(inputId);
+        }
+
+        @Override
+        public void cleanupMemoryStorage() {
+            super.cleanupMemoryStorage();
+            TRANSIENT_STAMPS.clear();
+        }
+
+        @Override
         protected void removeTransientDataForInMemoryKeys(int inputId, Map<? extends Integer, ? extends SerializedStubTree> map) {
             super.removeTransientDataForInMemoryKeys(inputId, map);
             removeStubIndexKeys(inputId, getStubIndexMaps(map));
@@ -427,6 +459,7 @@ public class StubUpdatingIndex extends SingleEntryFileBasedIndexExtension<Serial
             }
             myStubVersionMap.clear();
             super.doClear();
+            TRANSIENT_STAMPS.clear();
         }
 
         @Override
