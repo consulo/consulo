@@ -22,6 +22,7 @@ import consulo.disposer.Disposable;
 import consulo.logging.Logger;
 import consulo.project.DumbService;
 import consulo.project.Project;
+import consulo.project.internal.ProjectConfigurationTracker;
 import consulo.project.internal.StartupManagerEx;
 import consulo.project.startup.BackgroundStartupActivity;
 import consulo.project.startup.PostStartupActivity;
@@ -36,6 +37,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -316,31 +318,43 @@ public class StartupManagerImpl extends StartupManagerEx implements Disposable {
             return;
         }
 
+        CompletableFuture<Boolean> passed = new CompletableFuture<>();
+        myProject.getInstance(ProjectConfigurationTracker.class).track(passed);
+
         myBackgroundPostStartupScheduledFuture = AppExecutorUtil.getAppScheduledExecutorService().schedule(() -> {
-            if (myProject.isDisposedOrDisposeInProgress()) {
-                return;
+            try {
+                runBackgroundPostStartupActivities(uiAccess);
             }
-
-            List<BackgroundStartupActivity> activities = myApplication.getExtensionPoint(BackgroundStartupActivity.class).getExtensionList();
-            //StartupActivity.BACKGROUND_POST_STARTUP_ACTIVITY.addExtensionPointListener(new ExtensionPointListener<StartupActivity.Background>() {
-            //  @Override
-            //  public void extensionAdded(StartupActivity.Background extension, PluginDescriptor pluginDescriptor) {
-            //    extension.runActivity(myProject);
-            //  }
-            //}, this);
-
-            BackgroundTaskUtil.runUnderDisposeAwareIndicator(this, () -> {
-                for (StartupActivity activity : activities) {
-                    ProgressManager.checkCanceled();
-
-                    if (myProject.isDisposedOrDisposeInProgress()) {
-                        return;
-                    }
-
-                    activity.runActivity(myProject, uiAccess);
-                }
-            });
+            finally {
+                passed.complete(Boolean.TRUE);
+            }
         }, Registry.intValue("ide.background.post.startup.activity.delay"), TimeUnit.MILLISECONDS);
+    }
+
+    private void runBackgroundPostStartupActivities(UIAccess uiAccess) {
+        if (myProject.isDisposedOrDisposeInProgress()) {
+            return;
+        }
+
+        List<BackgroundStartupActivity> activities = myApplication.getExtensionPoint(BackgroundStartupActivity.class).getExtensionList();
+        //StartupActivity.BACKGROUND_POST_STARTUP_ACTIVITY.addExtensionPointListener(new ExtensionPointListener<StartupActivity.Background>() {
+        //  @Override
+        //  public void extensionAdded(StartupActivity.Background extension, PluginDescriptor pluginDescriptor) {
+        //    extension.runActivity(myProject);
+        //  }
+        //}, this);
+
+        BackgroundTaskUtil.runUnderDisposeAwareIndicator(this, () -> {
+            for (StartupActivity activity : activities) {
+                ProgressManager.checkCanceled();
+
+                if (myProject.isDisposedOrDisposeInProgress()) {
+                    return;
+                }
+
+                activity.runActivity(myProject, uiAccess);
+            }
+        });
     }
 
     @Override

@@ -26,6 +26,18 @@ public record McpPrincipal(String id, String displayName) {
      */
     public static final McpPrincipal AI_AGENT = new McpPrincipal("ai-agent", "AI chat agent");
 
+    /**
+     * The client which started the server for itself.
+     */
+    public static final McpPrincipal LAUNCHER = new McpPrincipal("launcher", "Launcher");
+
+    /**
+     * @return whether the client asks the user before it calls a tool, so the server does not ask again about the same call
+     */
+    public boolean asksUser() {
+        return equals(AI_AGENT) || equals(LAUNCHER);
+    }
+
     public static String oauthId(String clientId) {
         return "oauth:" + clientId;
     }

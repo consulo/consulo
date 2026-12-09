@@ -85,7 +85,8 @@ public class LspWorkspaceManager {
 
         for (Project project : myApplication.getInstance(ProjectManager.class).getOpenProjects()) {
             String basePath = project.getBasePath();
-            if (basePath != null && path.equals(Path.of(basePath))) {
+            // a folder inside of an open project is a part of it: a client may tell the directory it happens to be in
+            if (basePath != null && path.startsWith(Path.of(basePath))) {
                 return CompletableFuture.completedFuture(Boolean.TRUE);
             }
         }

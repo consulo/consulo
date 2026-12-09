@@ -22,8 +22,10 @@ import consulo.document.FileDocumentManager;
 import consulo.it.CodeInsightTestFixture;
 import consulo.it.HeadlessProjectExtension;
 import consulo.lsp.server.impl.internal.LspFrontendServices;
+import consulo.lsp.server.impl.internal.LspServerOptions;
 import consulo.lsp.server.impl.internal.transport.LspSocketServer;
 import consulo.project.Project;
+import consulo.project.internal.ProjectConfigurationTracker;
 import consulo.undoRedo.CommandProcessor;
 import org.eclipse.lsp4j.ApplyWorkspaceEditParams;
 import org.eclipse.lsp4j.ApplyWorkspaceEditResponse;
@@ -79,6 +81,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -163,6 +166,34 @@ public class LspServerTest {
 
             get(server.shutdown());
             server.exit();
+        }
+    }
+
+    @Test
+    public void dumbWaitHoldsRequestsUntilProjectIsConfigured(CodeInsightTestFixture fixture) throws Exception {
+        fixture.configureByText("some.sand", ON_DISK);
+        String uri = uri(fixture);
+
+        CompletableFuture<Boolean> activity = new CompletableFuture<>();
+        try (Connection connection = Connection.open(fixture.getProject(), new LspServerOptions(true, true))) {
+            LanguageServer server = connection.server();
+            get(server.initialize(new InitializeParams()));
+            server.initialized(new InitializedParams());
+
+            fixture.getProject().getInstance(ProjectConfigurationTracker.class).track(activity);
+            server.getTextDocumentService().didOpen(new DidOpenTextDocumentParams(new TextDocumentItem(uri, "sand", 1, OPENED)));
+
+            CompletableFuture<List<FoldingRange>> ranges =
+                server.getTextDocumentService().foldingRange(new FoldingRangeRequestParams(new TextDocumentIdentifier(uri)));
+            assertThatThrownBy(() -> ranges.get(1, TimeUnit.SECONDS))
+                .as("not answered while the project is being set up")
+                .isInstanceOf(TimeoutException.class);
+
+            activity.complete(Boolean.TRUE);
+            assertThat(get(ranges)).hasSize(1);
+        }
+        finally {
+            activity.complete(Boolean.TRUE);
         }
     }
 
@@ -407,7 +438,12 @@ public class LspServerTest {
     )
         implements AutoCloseable {
         static Connection open(Project project) throws Exception {
-            LspSocketServer socketServer = new LspSocketServer(project.getApplication(), project.getUIAccess(), LspFrontendServices.NONE);
+            return open(project, LspServerOptions.DEFAULT);
+        }
+
+        static Connection open(Project project, LspServerOptions options) throws Exception {
+            LspSocketServer socketServer =
+                new LspSocketServer(project.getApplication(), project.getUIAccess(), LspFrontendServices.NONE, options);
             int port = socketServer.start(0);
 
             Socket socket = new Socket(InetAddress.getLoopbackAddress(), port);

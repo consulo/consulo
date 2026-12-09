@@ -29,17 +29,26 @@ import consulo.lsp.ide.impl.internal.LspImageExporterImpl;
 import consulo.lsp.ide.impl.internal.LspUsageHighlighterImpl;
 import consulo.lsp.ide.impl.internal.parameterInfo.LspSignatureHelperImpl;
 import consulo.lsp.server.impl.internal.LspFrontendServices;
+import consulo.lsp.server.impl.internal.LspProjects;
+import consulo.lsp.server.impl.internal.LspServerOptions;
 import consulo.lsp.server.impl.internal.transport.LspSocketServer;
-import consulo.lsp.server.impl.internal.transport.LspStdioServer;
+import consulo.lsp.server.impl.internal.transport.LspStreamServer;
 import consulo.lsp.ui.impl.internal.LspApplicationImpl;
 import consulo.lsp.ide.impl.internal.notification.LspClientPrompterImpl;
 import consulo.lsp.ui.impl.internal.LspUIAccess;
+import consulo.mcpServer.impl.internal.McpDispatcher;
+import consulo.mcpServer.impl.internal.stream.McpStreamServer;
 import consulo.util.lang.ref.SimpleReference;
 import org.jspecify.annotations.Nullable;
 
 import java.io.FileDescriptor;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author VISTALL
@@ -91,12 +100,14 @@ public class LspApplicationStarter extends ApplicationStarter {
                 return () -> LspUIAccess.INSTANCE.removePrompter(prompter);
             }
         );
+        LspServerOptions options = new LspServerOptions(myLspArgs.isDumbWait(), !myLspArgs.isNoClientWatch());
         if (myLspArgs.isStdio()) {
             // the standard output belongs to the protocol: the bootstrap has sent what the process prints elsewhere
-            LspStdioServer server = new LspStdioServer(
+            LspStreamServer server = new LspStreamServer(
                 app,
                 LspUIAccess.INSTANCE,
                 frontendServices,
+                options,
                 new FileInputStream(FileDescriptor.in),
                 new FileOutputStream(FileDescriptor.out),
                 () -> LspUIAccess.INSTANCE.give(() -> app.exit(true, true))
@@ -106,7 +117,14 @@ public class LspApplicationStarter extends ApplicationStarter {
             return;
         }
 
-        LspSocketServer server = new LspSocketServer(app, LspUIAccess.INSTANCE, frontendServices);
+        String pipe = myLspArgs.getPipe();
+        if (pipe != null) {
+            // the project is open before a client can ask to open it
+            openProject(app).whenComplete((value, error) -> listen(app, frontendServices, options, Path.of(pipe)));
+            return;
+        }
+
+        LspSocketServer server = new LspSocketServer(app, LspUIAccess.INSTANCE, frontendServices, options);
         try {
             int port = server.start(myLspArgs.getPort());
             LOG.info("LSP server is listening on 127.0.0.1:" + port);
@@ -114,6 +132,41 @@ public class LspApplicationStarter extends ApplicationStarter {
         }
         catch (Exception e) {
             LOG.error("LSP server failed to start", e);
+        }
+    }
+
+    private CompletableFuture<?> openProject(Application app) {
+        String folder = myLspArgs.getFile();
+        if (folder == null) {
+            return CompletableFuture.completedFuture(null);
+        }
+        return LspProjects.open(app, LspUIAccess.INSTANCE, Path.of(folder));
+    }
+
+    private void listen(ApplicationEx app, LspFrontendServices frontendServices, LspServerOptions options, Path pipe) {
+        Runnable exit = () -> LspUIAccess.INSTANCE.give(() -> app.exit(true, true));
+        LspSocketFileServer server = new LspSocketFileServer(exit);
+        try {
+            server.listen(
+                pipe,
+                (input, output, closer) -> new LspStreamServer(app, LspUIAccess.INSTANCE, frontendServices, options, input, output, closer).start()
+            );
+
+            String mcp = myLspArgs.getMcp();
+            if (mcp != null) {
+                McpDispatcher dispatcher = app.getInstance(McpDispatcher.class);
+                String toolNames = myLspArgs.getMcpTools();
+                Set<String> tools = toolNames == null ? null : Set.copyOf(List.of(toolNames.split(",")));
+                server.listen(
+                    Path.of(mcp),
+                    (input, output, closer) -> new McpStreamServer(dispatcher, tools, () -> LspProjects.prepare(app, options), input, output, closer).start()
+                );
+            }
+            LOG.info("LSP server is listening on " + pipe + (mcp == null ? "" : ", its tools on " + mcp));
+        }
+        catch (IOException e) {
+            LOG.error("LSP server failed to start", e);
+            exit.run();
         }
     }
 }

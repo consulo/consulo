@@ -20,6 +20,7 @@ import consulo.module.ModuleManager;
 import consulo.module.content.ModuleRootManager;
 import consulo.module.extension.ModuleExtension;
 import consulo.project.Project;
+import consulo.project.internal.ProjectConfigurationTracker;
 import consulo.project.startup.BackgroundStartupActivity;
 import consulo.ui.UIAccess;
 import consulo.virtualFileSystem.LocalFileSystem;
@@ -211,8 +212,9 @@ public class UnlinkedProjectStartupActivity implements BackgroundStartupActivity
      * Links the build and saves what it imported - the project may have no one to save it, such as one of a server.
      */
     private static void linkAndLoad(Project project, String externalProjectPath, ExternalSystemUnlinkedProjectAware extension) {
-        extension.linkAndLoadProjectAsync(project, externalProjectPath)
-            .thenCompose(result -> project.getApplication().saveAllWithProgress(project.getUIAccess()))
+        CompletableFuture<?> loading = extension.linkAndLoadProjectAsync(project, externalProjectPath);
+        project.getInstance(ProjectConfigurationTracker.class).track(loading);
+        loading.thenCompose(result -> project.getApplication().saveAllWithProgress(project.getUIAccess()))
             .whenComplete((result, error) -> {
                 if (error != null) {
                     LOG.warn(createProjectId(extension, externalProjectPath) + ": the project was not linked", error);

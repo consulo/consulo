@@ -16,6 +16,7 @@
 package consulo.lsp.ide.impl.internal.startup;
 
 import consulo.application.impl.internal.start.CommandLineArgs;
+import org.jspecify.annotations.Nullable;
 import org.kohsuke.args4j.Option;
 
 /**
@@ -33,11 +34,46 @@ public class LspCommandLineArgs extends CommandLineArgs {
     @Option(name = "--port", metaVar = "<port>", usage = "Port to wait for a client on, 0 for any free one")
     private int myPort;
 
+    @Option(name = "--pipe", metaVar = "<file>", usage = "Talk to clients over this socket file, and exit when the last one is gone")
+    private @Nullable String myPipe;
+
+    @Option(name = "--mcp", metaVar = "<file>", usage = "Serve the tools of MCP over this socket file, along with --pipe")
+    private @Nullable String myMcp;
+
+    @Option(name = "--mcp-tools", metaVar = "<names>", usage = "Names of the MCP tools to offer, separated by commas; all by default")
+    private @Nullable String myMcpTools;
+
+    @Option(name = "--dumb-wait", usage = "Answer requests only once the projects are imported and indexed")
+    private boolean myDumbWait;
+
+    @Option(name = "--no-client-watch", usage = "Look for changed files before a request, for a client which does not report them")
+    private boolean myNoClientWatch;
+
     public boolean isStdio() {
         return myStdio;
     }
 
     public int getPort() {
         return myPort;
+    }
+
+    public @Nullable String getPipe() {
+        return myPipe;
+    }
+
+    public @Nullable String getMcp() {
+        return myMcp;
+    }
+
+    public @Nullable String getMcpTools() {
+        return myMcpTools;
+    }
+
+    public boolean isDumbWait() {
+        return myDumbWait;
+    }
+
+    public boolean isNoClientWatch() {
+        return myNoClientWatch;
     }
 }

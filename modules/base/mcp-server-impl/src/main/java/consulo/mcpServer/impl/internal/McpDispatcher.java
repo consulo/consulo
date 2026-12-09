@@ -43,6 +43,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -102,7 +103,7 @@ public class McpDispatcher {
             return switch (method) {
                 case McpProtocol.METHOD_INITIALIZE -> completed(request, initialize(request));
                 case McpProtocol.METHOD_PING -> completed(request, new JsonObject());
-                case McpProtocol.METHOD_TOOLS_LIST -> completed(request, listTools());
+                case McpProtocol.METHOD_TOOLS_LIST -> completed(request, listTools(session));
                 case McpProtocol.METHOD_TOOLS_CALL -> callTool(request, session, callProjectPath);
                 default -> CompletableFuture.completedFuture(
                     JsonRpcResponse.error(request.id, JsonRpcErrorCodes.METHOD_NOT_FOUND, "Unknown method: " + method));
@@ -120,11 +121,21 @@ public class McpDispatcher {
     }
 
     public McpSession openSession(JsonRpcRequest request, McpPrincipal principal, @Nullable String projectPath) {
+        return openSession(request, principal, projectPath, null);
+    }
+
+    /**
+     * @param tools the names of the tools which exist for the client, or null for all of them
+     */
+    public McpSession openSession(JsonRpcRequest request,
+                                  McpPrincipal principal,
+                                  @Nullable String projectPath,
+                                  @Nullable Set<String> tools) {
         InitializeParams params = decode(request.params, InitializeParams.class);
         ImplementationInfo clientInfo = params == null ? null : params.clientInfo;
         String clientName = clientInfo == null || clientInfo.name == null ? "unknown" : clientInfo.name;
         String clientVersion = clientInfo == null || clientInfo.version == null ? "" : clientInfo.version;
-        return mySessionManager.create(negotiate(request), principal, clientName, clientVersion, projectPath);
+        return mySessionManager.create(negotiate(request), principal, clientName, clientVersion, projectPath, tools);
     }
 
     private static String negotiate(JsonRpcRequest request) {
@@ -144,14 +155,18 @@ public class McpDispatcher {
         return new InitializeResult(negotiated, capabilities, serverInfo);
     }
 
-    private ToolsListResult listTools() {
+    private ToolsListResult listTools(@Nullable McpSession session) {
         List<ToolDefinition> definitions = new ArrayList<>();
         for (McpToolRegistration registration : myToolRegistry.getTools()) {
-            if (mySettings.isToolEnabled(registration.getDescriptor().getName())) {
+            if (isAvailable(session, registration.getDescriptor().getName())) {
                 definitions.add(toDefinition(registration));
             }
         }
         return new ToolsListResult(definitions);
+    }
+
+    private boolean isAvailable(@Nullable McpSession session, String toolName) {
+        return mySettings.isToolEnabled(toolName) && (session == null || session.isToolOffered(toolName));
     }
 
     private static ToolDefinition toDefinition(McpToolRegistration registration) {
@@ -187,7 +202,7 @@ public class McpDispatcher {
 
         McpToolRegistration registration = myToolRegistry.findTool(name);
         // a disabled tool is not advertised, so an agent asking for it is asking for something that does not exist
-        if (registration == null || !mySettings.isToolEnabled(name)) {
+        if (registration == null || !isAvailable(session, name)) {
             return CompletableFuture.completedFuture(
                 JsonRpcResponse.error(request.id, JsonRpcErrorCodes.INVALID_PARAMS, "Unknown tool: " + name));
         }
@@ -217,10 +232,8 @@ public class McpDispatcher {
         McpToolCallRecord record = myCallLog.start(clientName, callProject == null ? null : callProject.getName(), name, argumentsText);
 
         CompletableFuture<Boolean> approval;
-        // the agent of an AI chat of the IDE asks the user in the chat before it calls a tool - a second question
-        // here would ask about the same call again
-        boolean askedInChat = session != null && session.belongsTo(McpPrincipal.AI_AGENT);
-        if (!askedInChat && myApprovalService.requiresApproval(registration.getDescriptor()) && !myApprovalService.isPreApproved(session, name)) {
+        boolean askedByClient = session != null && session.getPrincipal().asksUser();
+        if (!askedByClient && myApprovalService.requiresApproval(registration.getDescriptor()) && !myApprovalService.isPreApproved(session, name)) {
             myCallLog.changeStatus(record, McpToolCallStatus.WAITING_FOR_APPROVAL);
             approval = myApprovalService.askApproval(session, callProject, clientName, name, argumentsText)
                 .exceptionally(throwable -> {

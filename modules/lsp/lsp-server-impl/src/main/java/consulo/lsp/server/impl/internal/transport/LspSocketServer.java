@@ -16,6 +16,7 @@
 package consulo.lsp.server.impl.internal.transport;
 
 import consulo.lsp.server.impl.internal.LspFrontendServices;
+import consulo.lsp.server.impl.internal.LspServerOptions;
 import consulo.application.Application;
 import consulo.ui.UIAccess;
 import io.netty.bootstrap.ServerBootstrap;
@@ -40,14 +41,16 @@ public class LspSocketServer {
     private final Application myApplication;
     private final UIAccess myUIAccess;
     private final LspFrontendServices myFrontendServices;
+    private final LspServerOptions myOptions;
 
     private @Nullable EventLoopGroup myEventLoopGroup;
     private @Nullable Channel myChannel;
 
-    public LspSocketServer(Application application, UIAccess uiAccess, LspFrontendServices frontendServices) {
+    public LspSocketServer(Application application, UIAccess uiAccess, LspFrontendServices frontendServices, LspServerOptions options) {
         myApplication = application;
         myUIAccess = uiAccess;
         myFrontendServices = frontendServices;
+        myOptions = options;
     }
 
     /**
@@ -69,7 +72,7 @@ public class LspSocketServer {
                     channel.pipeline().addLast(
                         new LspFrameDecoder(),
                         new LspFrameEncoder(),
-                        new LspChannelHandler(myApplication, myUIAccess, myFrontendServices)
+                        new LspChannelHandler(myApplication, myUIAccess, myFrontendServices, myOptions)
                     );
                 }
             });

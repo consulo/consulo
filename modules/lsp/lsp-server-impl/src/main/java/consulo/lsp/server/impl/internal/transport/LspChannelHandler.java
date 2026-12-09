@@ -18,6 +18,7 @@ package consulo.lsp.server.impl.internal.transport;
 import consulo.application.Application;
 import consulo.logging.Logger;
 import consulo.lsp.server.impl.internal.LspFrontendServices;
+import consulo.lsp.server.impl.internal.LspServerOptions;
 import consulo.lsp.server.impl.internal.LspSession;
 import consulo.ui.UIAccess;
 import io.netty.channel.ChannelHandlerContext;
@@ -36,18 +37,20 @@ public class LspChannelHandler extends SimpleChannelInboundHandler<String> {
     private final Application myApplication;
     private final UIAccess myUIAccess;
     private final LspFrontendServices myFrontendServices;
+    private final LspServerOptions myOptions;
 
     private @Nullable LspSession mySession;
 
-    public LspChannelHandler(Application application, UIAccess uiAccess, LspFrontendServices frontendServices) {
+    public LspChannelHandler(Application application, UIAccess uiAccess, LspFrontendServices frontendServices, LspServerOptions options) {
         myApplication = application;
         myUIAccess = uiAccess;
         myFrontendServices = frontendServices;
+        myOptions = options;
     }
 
     @Override
     public void channelActive(ChannelHandlerContext context) throws Exception {
-        mySession = new LspSession(myApplication, myUIAccess, myFrontendServices, context::writeAndFlush, context::close);
+        mySession = new LspSession(myApplication, myUIAccess, myFrontendServices, myOptions, context::writeAndFlush, context::close);
         super.channelActive(context);
     }
 

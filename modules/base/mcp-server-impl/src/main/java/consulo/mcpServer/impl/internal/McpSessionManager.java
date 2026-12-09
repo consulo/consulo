@@ -21,6 +21,7 @@ import consulo.annotation.component.ServiceImpl;
 import jakarta.inject.Singleton;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -42,9 +43,10 @@ public class McpSessionManager {
                              McpPrincipal principal,
                              String clientName,
                              String clientVersion,
-                             @Nullable String projectPath) {
+                             @Nullable String projectPath,
+                             @Nullable Set<String> tools) {
         expireIdle();
-        McpSession session = new McpSession(UUID.randomUUID().toString(), protocolVersion, principal, clientName, clientVersion, projectPath);
+        McpSession session = new McpSession(UUID.randomUUID().toString(), protocolVersion, principal, clientName, clientVersion, projectPath, tools);
         mySessions.put(session.getId(), session);
         return session;
     }

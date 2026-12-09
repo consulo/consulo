@@ -86,6 +86,7 @@ public class LspDocumentManager {
     private final Application myApplication;
     private final UIAccess myUIAccess;
     private final LspClient myClient;
+    private final boolean myClientWatch;
     private final Map<String, LspOpenDocument> myDocuments = new ConcurrentHashMap<>();
     private final LspEditorManager myEditorManager = new LspEditorManager();
     private final Set<Document> myUnsavedDocuments = new LinkedHashSet<>();
@@ -101,10 +102,11 @@ public class LspDocumentManager {
 
     private boolean mySyncing;
 
-    public LspDocumentManager(Application application, UIAccess uiAccess, LspClient client, Disposable disposable) {
+    public LspDocumentManager(Application application, UIAccess uiAccess, LspClient client, boolean clientWatch, Disposable disposable) {
         myApplication = application;
         myUIAccess = uiAccess;
         myClient = client;
+        myClientWatch = clientWatch;
         // the client owns the text of its documents and loads the changes of their files on disk itself - a server has
         // nobody to ask which text to keep
         application.getInstance(FileDocumentManager.class)
@@ -250,6 +252,49 @@ public class LspDocumentManager {
             release(openDocument);
             return Boolean.TRUE;
         })));
+    }
+
+    /**
+     * For a client which does not tell what changed on disk, and so does not load such a change into its own text either:
+     * the files are right, and not the texts it sent.
+     *
+     * @return completes once the documents of the client have the texts of their files
+     */
+    public CompletableFuture<?> takeTextsOfFiles() {
+        if (myDocuments.isEmpty()) {
+            return CompletableFuture.completedFuture(null);
+        }
+        return CompletableFuture.runAsync(() -> {
+            for (LspOpenDocument openDocument : myDocuments.values()) {
+                takeTextOfFile(openDocument);
+            }
+        }, myUIAccess);
+    }
+
+    @RequiredUIAccess
+    private void takeTextOfFile(LspOpenDocument openDocument) {
+        VirtualFile file = openDocument.getFile();
+        Document document = file.isValid() && file.isInLocalFileSystem() && !openDocument.getProject().isDisposed()
+            ? FileDocumentManager.getInstance().getCachedDocument(file)
+            : null;
+        // without the text of the client the document is still being opened
+        if (document == null || openDocument.getClientText() == null) {
+            return;
+        }
+
+        String text;
+        try {
+            text = loadText(file);
+        }
+        catch (IOException e) {
+            LOG.warn("Cannot read " + file.getPath(), e);
+            return;
+        }
+        openDocument.setClientText(text);
+        if (!StringUtil.equals(document.getCharsSequence(), text)) {
+            takeClientText(openDocument, document);
+            markSaved(openDocument);
+        }
     }
 
     /**
@@ -484,6 +529,10 @@ public class LspDocumentManager {
         Map<String, List<TextEdit>> edits = new LinkedHashMap<>();
         FileDocumentManager fileDocumentManager = FileDocumentManager.getInstance();
         for (LspOpenDocument openDocument : openDocuments) {
+            if (!myClientWatch) {
+                // most likely the document was just loaded from its file again, and the client needs no edit for that
+                takeTextOfFile(openDocument);
+            }
             String clientText = openDocument.getClientText();
             Document document = fileDocumentManager.getCachedDocument(openDocument.getFile());
             if (clientText != null && document != null && isOpen(openDocument)) {

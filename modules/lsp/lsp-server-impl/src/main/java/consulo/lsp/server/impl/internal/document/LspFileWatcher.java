@@ -16,6 +16,12 @@
 package consulo.lsp.server.impl.internal.document;
 
 import consulo.annotation.component.ExtensionImpl;
+import consulo.application.Application;
+import consulo.disposer.Disposable;
+import consulo.disposer.Disposer;
+import consulo.virtualFileSystem.LocalFileSystem;
+import consulo.virtualFileSystem.RefreshQueue;
+import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.ManagingFS;
 import consulo.virtualFileSystem.impl.internal.watcher.FileWatcherNotificationSink;
 import consulo.virtualFileSystem.impl.internal.watcher.PluggableFileWatcher;
@@ -27,7 +33,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.function.Supplier;
 
 /**
  * Watches the local files through the client: the client watches the folders of its workspace and reports what changed
@@ -41,9 +50,15 @@ import java.util.concurrent.CopyOnWriteArraySet;
 public class LspFileWatcher extends PluggableFileWatcher {
     private final Set<Path> myWorkspaceFolders = new CopyOnWriteArraySet<>();
 
+    private final List<Supplier<CompletableFuture<?>>> myRefreshListeners = new CopyOnWriteArrayList<>();
+
     private volatile @Nullable FileWatcherNotificationSink mySink;
     private volatile List<Path> myRecursiveRoots = List.of();
     private volatile List<Path> myFlatRoots = List.of();
+
+    public static LspFileWatcher getInstance(Application application) {
+        return application.getExtensionPoint(PluggableFileWatcher.class).findExtensionOrFail(LspFileWatcher.class);
+    }
 
     /**
      * The client watches the folder from now on.
@@ -72,6 +87,43 @@ public class LspFileWatcher extends PluggableFileWatcher {
         if (sink != null) {
             sink.notifyPathCreatedOrDeleted(path);
         }
+    }
+
+    /**
+     * Looks for changes in the folders of the workspace which nobody told of.
+     *
+     * @return completes once the changes are known
+     */
+    public CompletableFuture<?> refreshWorkspace() {
+        LocalFileSystem fileSystem = LocalFileSystem.getInstance();
+        List<VirtualFile> folders = new ArrayList<>();
+        for (Path path : myWorkspaceFolders) {
+            FileWatcherNotificationSink sink = mySink;
+            if (sink != null) {
+                sink.notifyDirtyPathRecursive(path);
+            }
+            VirtualFile folder = fileSystem.findFileByNioFile(path);
+            if (folder != null) {
+                folders.add(folder);
+            }
+        }
+        if (folders.isEmpty()) {
+            return CompletableFuture.completedFuture(null);
+        }
+
+        CompletableFuture<Boolean> refreshed = new CompletableFuture<>();
+        RefreshQueue.getInstance().refresh(true, true, () -> refreshed.complete(Boolean.TRUE), folders);
+        return refreshed.thenCompose(ignored -> CompletableFuture.allOf(
+            myRefreshListeners.stream().map(Supplier::get).toArray(CompletableFuture[]::new)
+        ));
+    }
+
+    /**
+     * @param listener what is done after the workspace was refreshed, before the refresh counts as completed
+     */
+    public void addRefreshListener(Supplier<CompletableFuture<?>> listener, Disposable parentDisposable) {
+        myRefreshListeners.add(listener);
+        Disposer.register(parentDisposable, () -> myRefreshListeners.remove(listener));
     }
 
     @Override

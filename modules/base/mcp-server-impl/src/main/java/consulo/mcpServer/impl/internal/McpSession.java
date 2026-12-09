@@ -31,6 +31,7 @@ public final class McpSession {
     private final String myClientName;
     private final String myClientVersion;
     private final @Nullable String myProjectPath;
+    private final @Nullable Set<String> myTools;
     private final Set<String> myApprovedTools = ConcurrentHashMap.newKeySet();
 
     private volatile long myLastAccess = System.currentTimeMillis();
@@ -40,13 +41,15 @@ public final class McpSession {
                McpPrincipal principal,
                String clientName,
                String clientVersion,
-               @Nullable String projectPath) {
+               @Nullable String projectPath,
+               @Nullable Set<String> tools) {
         myId = id;
         myProtocolVersion = protocolVersion;
         myPrincipal = principal;
         myClientName = clientName;
         myClientVersion = clientVersion;
         myProjectPath = projectPath;
+        myTools = tools;
     }
 
     public String getId() {
@@ -75,6 +78,13 @@ public final class McpSession {
 
     public @Nullable String getProjectPath() {
         return myProjectPath;
+    }
+
+    /**
+     * @return whether the tool exists for this client
+     */
+    public boolean isToolOffered(String toolName) {
+        return myTools == null || myTools.contains(toolName);
     }
 
     public boolean isToolApproved(String toolName) {

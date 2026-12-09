@@ -17,8 +17,9 @@ module consulo.mcp.server.impl {
     requires consulo.module.content.api;
     requires consulo.project.ui.api;
 
-    exports consulo.mcpServer.impl.internal to consulo.it;
+    exports consulo.mcpServer.impl.internal to consulo.it, consulo.lsp.ide.impl;
     exports consulo.mcpServer.impl.internal.setting to consulo.it;
+    exports consulo.mcpServer.impl.internal.stream to consulo.it, consulo.lsp.ide.impl;
 
     opens consulo.mcpServer.impl.internal.setting to consulo.util.xml.serializer;
 }

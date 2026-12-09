@@ -18,6 +18,7 @@ package consulo.lsp.server.impl.internal.transport;
 import consulo.application.Application;
 import consulo.logging.Logger;
 import consulo.lsp.server.impl.internal.LspFrontendServices;
+import consulo.lsp.server.impl.internal.LspServerOptions;
 import consulo.lsp.server.impl.internal.LspSession;
 import consulo.ui.UIAccess;
 
@@ -30,31 +31,33 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * One client talking over the standard streams of the process, the way a client which starts the server itself
- * talks to it. The streams belong to the protocol alone: whatever else the process prints must not go to them.
- * When the client says exit, or its end of the input is closed, the process is done.
+ * One client talking over a pair of streams: the standard ones of the process, the way a client which starts the server
+ * itself talks to it, or the ones of a connection. The streams belong to the protocol alone: whatever else the process
+ * prints must not go to them.
  *
  * @author VISTALL
  * @since 2026-11-30
  */
-public class LspStdioServer {
-    private static final Logger LOG = Logger.getInstance(LspStdioServer.class);
+public class LspStreamServer {
+    private static final Logger LOG = Logger.getInstance(LspStreamServer.class);
 
     private final Application myApplication;
     private final UIAccess myUIAccess;
     private final LspFrontendServices myFrontendServices;
+    private final LspServerOptions myOptions;
     private final InputStream myInput;
     private final OutputStream myOutput;
     private final Runnable myExit;
     private final AtomicBoolean myClosed = new AtomicBoolean();
 
     /**
-     * @param exit what ends the process, once the client is gone
+     * @param exit told once when the client says exit, or its end of the input is closed
      */
-    public LspStdioServer(
+    public LspStreamServer(
         Application application,
         UIAccess uiAccess,
         LspFrontendServices frontendServices,
+        LspServerOptions options,
         InputStream input,
         OutputStream output,
         Runnable exit
@@ -62,15 +65,16 @@ public class LspStdioServer {
         myApplication = application;
         myUIAccess = uiAccess;
         myFrontendServices = frontendServices;
+        myOptions = options;
         myInput = input;
         myOutput = output;
         myExit = exit;
     }
 
     public void start() {
-        LspSession session = new LspSession(myApplication, myUIAccess, myFrontendServices, this::write, this::close);
+        LspSession session = new LspSession(myApplication, myUIAccess, myFrontendServices, myOptions, this::write, this::close);
 
-        Thread reader = new Thread(() -> read(session), "LSP stdio reader");
+        Thread reader = new Thread(() -> read(session), "LSP stream reader");
         reader.start();
     }
 

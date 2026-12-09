@@ -46,6 +46,7 @@ module consulo.lsp.ide.impl {
     requires consulo.execution.test.api;
     requires consulo.execution.test.sm.api;
     requires consulo.virtual.file.system.api;
+    requires consulo.mcp.server.impl;
     requires args4j;
 
     opens consulo.lsp.ide.impl.internal.startup to args4j;

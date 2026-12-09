@@ -104,7 +104,6 @@ import consulo.util.jsonRpc.JsonRpcError;
 import consulo.util.jsonRpc.JsonRpcErrorCodes;
 import consulo.util.jsonRpc.JsonRpcRequest;
 import consulo.util.jsonRpc.JsonRpcResponse;
-import consulo.virtualFileSystem.impl.internal.watcher.PluggableFileWatcher;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -135,7 +134,9 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
     private static final String CODE_ACTION_RESOLVE = "codeAction/resolve";
 
     private static final String INITIALIZE = "initialize";
+    private static final String SHUTDOWN = "shutdown";
     private static final String EXIT = "exit";
+    private static final String CONSULO_METHOD_PREFIX = "consulo/";
     private static final String CANCEL_REQUEST = "$/cancelRequest";
     private static final int MAX_ATTEMPTS = 40;
     private static final long RESTART_DELAY_MILLIS = 25;
@@ -147,6 +148,7 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
     private final Runnable myCloser;
     private final LspDocumentManager myDocumentManager;
     private final Application myApplication;
+    private final LspServerOptions myOptions;
     private final List<String> myContributedMethods = new ArrayList<>();
     private final Disposable myDisposable = Disposable.newDisposable("LspSession");
     private final LspWorkspaceManager myWorkspaceManager;
@@ -166,10 +168,12 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
         Application application,
         UIAccess uiAccess,
         LspFrontendServices frontendServices,
+        LspServerOptions options,
         Consumer<String> output,
         Runnable closer
     ) {
         myApplication = application;
+        myOptions = options;
         myOutput = output;
         myCloser = closer;
         myProgressSource = frontendServices.progressSource();
@@ -178,10 +182,13 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
             Disposer.register(myDisposable, clientAttacher.attach(this)::run);
         }
         LspImageExporter imageExporter = frontendServices.imageExporter();
-        LspFileWatcher fileWatcher = application.getExtensionPoint(PluggableFileWatcher.class).findExtensionOrFail(LspFileWatcher.class);
+        LspFileWatcher fileWatcher = LspFileWatcher.getInstance(application);
         myWorkspaceManager = new LspWorkspaceManager(application, uiAccess, fileWatcher);
-        myDocumentManager = new LspDocumentManager(application, uiAccess, this, myDisposable);
-        myHighlightManager = new LspHighlightManager(this);
+        myDocumentManager = new LspDocumentManager(application, uiAccess, this, options.clientWatch(), myDisposable);
+        if (!options.clientWatch()) {
+            fileWatcher.addRefreshListener(myDocumentManager::takeTextsOfFiles, myDisposable);
+        }
+        myHighlightManager = new LspHighlightManager(this, options.dumbWait());
 
         if (application.getInstance(LspClients.class) instanceof LspClientsImpl clients) {
             clients.add(this);
@@ -200,7 +207,7 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
 
         myHandlers.put(INITIALIZE, params -> initialize(parse(params, InitializeParams.class)));
         myHandlers.put("initialized", params -> CompletableFuture.completedFuture(null));
-        myHandlers.put("shutdown", params -> CompletableFuture.completedFuture(shutdown()));
+        myHandlers.put(SHUTDOWN, params -> CompletableFuture.completedFuture(shutdown()));
         myHandlers.put(
             "textDocument/didOpen",
             params -> didOpen(parse(params, DidOpenTextDocumentParams.class))
@@ -450,7 +457,10 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
 
         JsonElement params = request.params;
         CompletableFuture<CompletableFuture<@Nullable Object>> started =
-            myTail.handle((value, error) -> invokeRestartable(handler, params, notification ? MAX_ATTEMPTS : 1));
+            myTail.handle((value, error) -> !notification && isProjectRequired(method)
+                // the changes which follow are not held back meanwhile: it is answered for the text there is by then
+                ? LspProjects.prepare(myApplication, myOptions).thenCompose(ignored -> invokeRestartable(handler, params, 1))
+                : invokeRestartable(handler, params, notification ? MAX_ATTEMPTS : 1));
         CompletableFuture<?> result = started.thenCompose(Function.identity());
 
         if (notification) {
@@ -694,6 +704,15 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
             });
         });
         return result;
+    }
+
+    /**
+     * The requests of the protocol ask about the code, the ones of Consulo mostly drive the server.
+     */
+    private boolean isProjectRequired(String method) {
+        return !INITIALIZE.equals(method)
+            && !SHUTDOWN.equals(method)
+            && !method.startsWith(CONSULO_METHOD_PREFIX);
     }
 
     /**

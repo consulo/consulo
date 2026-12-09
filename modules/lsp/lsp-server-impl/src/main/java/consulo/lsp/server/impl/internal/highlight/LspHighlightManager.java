@@ -37,6 +37,7 @@ import consulo.lsp.server.impl.internal.protocol.Diagnostic;
 import consulo.lsp.server.impl.internal.protocol.DocumentDiagnosticReport;
 import consulo.lsp.server.impl.internal.protocol.PublishDiagnosticsParams;
 import consulo.project.Project;
+import consulo.project.internal.ProjectConfigurationTracker;
 import consulo.util.concurrent.coroutine.Coroutine;
 import org.jspecify.annotations.Nullable;
 
@@ -68,6 +69,7 @@ public class LspHighlightManager {
     }
 
     private final LspClient myClient;
+    private final boolean myDumbWait;
     private final Map<String, LspHighlightResult> myResults = new ConcurrentHashMap<>();
     private final Map<String, LspOpenDocument> myDocuments = new ConcurrentHashMap<>();
     private final Set<Project> mySubscribed = ConcurrentHashMap.newKeySet();
@@ -77,11 +79,18 @@ public class LspHighlightManager {
     private final Map<String, String> myReportedIds = new ConcurrentHashMap<>();
     private final AtomicLong myNextResultId = new AtomicLong();
 
+    // the projects whose analysis is told once they are imported and indexed
+    private final Set<Project> myHeldBack = ConcurrentHashMap.newKeySet();
+
     private volatile boolean myPulled;
     private volatile boolean myRefreshed;
 
-    public LspHighlightManager(LspClient client) {
+    /**
+     * @param dumbWait whether what is found before a project is imported and indexed is kept from the client
+     */
+    public LspHighlightManager(LspClient client, boolean dumbWait) {
         myClient = client;
+        myDumbWait = dumbWait;
     }
 
     public void setClientCapabilities(@Nullable ClientCapabilities capabilities) {
@@ -153,7 +162,7 @@ public class LspHighlightManager {
     }
 
     private void collect(Project project) {
-        if (project.isDisposed()) {
+        if (project.isDisposed() || isHeldBack(project)) {
             return;
         }
 
@@ -202,6 +211,31 @@ public class LspHighlightManager {
                     }
                 });
         }
+    }
+
+    /**
+     * An import or indexing which still runs makes the problems found so far false ones. The analysis may have finished
+     * for good by the time the project is ready, so it is looked at again then.
+     */
+    private boolean isHeldBack(Project project) {
+        if (!myDumbWait) {
+            return false;
+        }
+
+        CompletableFuture<?> configured = project.getInstance(ProjectConfigurationTracker.class).whenConfigured();
+        if (configured.isDone()) {
+            return false;
+        }
+
+        if (myHeldBack.add(project)) {
+            configured.whenComplete((value, error) -> {
+                myHeldBack.remove(project);
+                if (error == null) {
+                    collect(project);
+                }
+            });
+        }
+        return true;
     }
 
     /**

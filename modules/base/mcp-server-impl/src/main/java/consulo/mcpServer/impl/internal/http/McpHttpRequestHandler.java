@@ -17,8 +17,6 @@ package consulo.mcpServer.impl.internal.http;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
-import com.google.gson.JsonNull;
-import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import consulo.application.util.concurrent.AppExecutorUtil;
 import consulo.annotation.component.ExtensionImpl;
@@ -37,6 +35,7 @@ import consulo.mcpServer.impl.internal.McpAuthTokenManager;
 import consulo.mcpServer.impl.internal.McpAuthenticator;
 import consulo.mcpServer.impl.internal.McpDispatcher;
 import consulo.mcpServer.impl.internal.McpPrincipal;
+import consulo.mcpServer.impl.internal.McpMessages;
 import consulo.mcpServer.impl.internal.McpProjectResolver;
 import consulo.mcpServer.impl.internal.McpSession;
 import consulo.mcpServer.impl.internal.McpSessionManager;
@@ -222,7 +221,7 @@ public class McpHttpRequestHandler extends HttpRequestHandler {
             for (CompletableFuture<@Nullable JsonRpcResponse> result : results) {
                 JsonRpcResponse response = result.join();
                 if (response != null) {
-                    array.add(toTree(response));
+                    array.add(McpMessages.toTree(response));
                 }
             }
             return batch ? array.toString() : array.isEmpty() ? "" : array.get(0).toString();
@@ -233,14 +232,6 @@ public class McpHttpRequestHandler extends HttpRequestHandler {
             response = response.withHeader(McpProtocol.SESSION_ID_HEADER, newSessionId);
         }
         return response;
-    }
-
-    private static JsonObject toTree(JsonRpcResponse response) {
-        JsonObject tree = JsonParser.parseString(JsonService.getInstance().toJson(response)).getAsJsonObject();
-        if (!tree.has("id")) {
-            tree.add("id", JsonNull.INSTANCE);
-        }
-        return tree;
     }
 
     private static HttpResponse text(int code, String message) {
@@ -285,6 +276,6 @@ public class McpHttpRequestHandler extends HttpRequestHandler {
     }
 
     private static HttpResponse jsonResponse(JsonRpcResponse response) {
-        return HttpResponse.ok(JSON_CONTENT_TYPE, toTree(response).toString().getBytes(StandardCharsets.UTF_8));
+        return HttpResponse.ok(JSON_CONTENT_TYPE, McpMessages.toTree(response).toString().getBytes(StandardCharsets.UTF_8));
     }
 }
