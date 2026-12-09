@@ -21,6 +21,7 @@ import consulo.codeEditor.Editor;
 import consulo.document.Document;
 import consulo.document.util.TextRange;
 import consulo.language.editor.TargetElementUtil;
+import consulo.language.editor.refactoring.rename.AutomaticRenamerFactory;
 import consulo.language.editor.refactoring.rename.RenameProcessor;
 import consulo.language.editor.refactoring.rename.RenamePsiElementProcessor;
 import consulo.language.psi.PsiDocumentManager;
@@ -149,7 +150,21 @@ public class LspRenameHandler {
             throw new LspResponseException(LspErrorCodes.REQUEST_FAILED, "The element cannot be renamed");
         }
 
-        RenameProcessor processor = new RenameProcessor(project, target, newName.trim(), false, false);
+        // as the in-place rename of the editor runs it: what else to rename - variables of the class, its tests - and the
+        // conflicts are asked in dialogs, which the client shows as windows
+        RenamePsiElementProcessor elementProcessor = RenamePsiElementProcessor.forElement(target);
+        RenameProcessor processor = new RenameProcessor(
+            project,
+            target,
+            newName.trim(),
+            elementProcessor.isToSearchInComments(target),
+            elementProcessor.isToSearchForTextOccurrences(target)
+        );
+        for (AutomaticRenamerFactory factory : project.getApplication().getExtensionList(AutomaticRenamerFactory.class)) {
+            if (factory.getOptionName().isNotEmpty() && factory.isApplicable(target)) {
+                processor.addRenamerFactory(factory);
+            }
+        }
         processor.setPreviewUsages(false);
         processor.run();
         return new WorkspaceEdit();
