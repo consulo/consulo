@@ -253,6 +253,15 @@ public class UnifiedLookupUI extends LookupBase {
     @Override
     @RequiredUIAccess
     protected void repaintLookupUi(boolean selectionVisible, boolean itemsChanged, boolean reused, boolean onExplicitAction) {
+        updateAdvertisement();
+    }
+
+    /**
+     * The strip shows the advertisement as soon as there is one: a popup some frontend reports as visible only once its
+     * client has opened it is not repainted by the refresh which follows the advertisement right after the show.
+     */
+    @RequiredUIAccess
+    private void updateAdvertisement() {
         myAdvertisementLabel.setText(LocalizeValue.of(myAdvertiser.currentText()));
     }
 
@@ -266,6 +275,7 @@ public class UnifiedLookupUI extends LookupBase {
         DockLayout content = DockLayout.create();
         content.center(ScrollableLayout.create(myList));
         content.bottom(myAdvertisementLabel);
+        updateAdvertisement();
 
         // the width a completion list is read at is not the width of what happens to be in it - a list which fits
         // itself to its longest item jumps about as the items change, so it opens at the width the user last left it
@@ -435,6 +445,7 @@ public class UnifiedLookupUI extends LookupBase {
     public void addAdvertisement(String text, @Nullable Image icon) {
         if (!containsDummyIdentifier(text)) {
             myAdvertiser.add(text);
+            updateAdvertisement();
             requestResize();
         }
     }
