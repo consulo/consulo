@@ -405,6 +405,19 @@ public abstract class BaseApplication extends PlatformComponentManagerImpl imple
                 .then(CodeExecution.<Object, Void>apply(input -> null)));
     }
 
+    /**
+     * Saves the open projects and the settings, but no document.
+     */
+    protected CompletableFuture<?> saveProjectsAndSettings(UIAccess uiAccess) {
+        if (myDoNotSave) {
+            return CompletableFuture.completedFuture(null);
+        }
+
+        CoroutineScope scope = CoroutineScope.of(coroutineContext());
+        scope.putCopyableUserData(UIAccess.KEY, uiAccess);
+        return saveOpenProjectsAndSettings(uiAccess).runAsync(scope, null).toFuture();
+    }
+
     private Coroutine<Object, Object> saveOpenProjectsAndSettings(UIAccess uiAccess) {
         Coroutine<Object, Object> chain = Coroutine.first(CodeExecution.<Object, Object>apply(input -> input));
 

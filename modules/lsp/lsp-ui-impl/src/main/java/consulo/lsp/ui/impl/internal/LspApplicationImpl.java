@@ -24,6 +24,7 @@ import consulo.ui.UIAccess;
 import consulo.util.lang.ControlFlowException;
 import consulo.util.lang.ref.SimpleReference;
 
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -34,6 +35,8 @@ import java.util.function.BooleanSupplier;
  * @since 2026-11-29
  */
 public class LspApplicationImpl extends UnifiedApplication {
+    private static final long SAVE_TIMEOUT_SECONDS = 10;
+
     public LspApplicationImpl(ComponentBinding componentBinding, SimpleReference<? extends StartupProgress> splashRef) {
         super(componentBinding, splashRef);
     }
@@ -84,17 +87,23 @@ public class LspApplicationImpl extends UnifiedApplication {
 
     @Override
     public void exit(boolean force, boolean exitConfirmed) {
-        try {
-            saveSettings();
-        }
-        catch (Throwable e) {
-            LOG.warn(e);
-        }
-
         // not on the calling thread: that is the UI thread, and the shutdown hooks (the indexes) wait for read access,
         // which a background write action can hold while it waits for the UI thread to deliver its events - the UI
         // thread has to keep running until the process is gone
-        Thread exit = new Thread(() -> System.exit(0), "LSP server exit");
+        Thread exit = new Thread(this::saveAndExit, "LSP server exit");
         exit.start();
+    }
+
+    /**
+     * The documents are not saved: the text of the client is the client's to save.
+     */
+    private void saveAndExit() {
+        try {
+            saveProjectsAndSettings(LspUIAccess.INSTANCE).get(SAVE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        }
+        catch (Throwable e) {
+            LOG.warn("The projects were not saved", e);
+        }
+        System.exit(0);
     }
 }
