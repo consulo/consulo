@@ -34,6 +34,7 @@ import consulo.lsp.server.impl.internal.protocol.DidChangeTextDocumentParams;
 import consulo.lsp.server.impl.internal.protocol.DidCloseTextDocumentParams;
 import consulo.lsp.server.impl.internal.protocol.DidOpenTextDocumentParams;
 import consulo.lsp.server.impl.internal.protocol.DidSaveTextDocumentParams;
+import consulo.lsp.server.impl.internal.protocol.FileMovedParams;
 import consulo.lsp.server.impl.internal.protocol.TextDocumentContentChangeEvent;
 import consulo.lsp.server.impl.internal.protocol.TextDocumentItem;
 import consulo.lsp.server.protocol.ChangeAnnotation;
@@ -60,6 +61,7 @@ import java.net.URI;
 import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -92,6 +94,8 @@ public class LspDocumentManager {
     private final Set<Document> myUnsavedDocuments = new LinkedHashSet<>();
 
     private final Set<LspOpenDocument> myChangedDocuments = new LinkedHashSet<>();
+    // documents open in the client at a place their file was moved from: they went to the new place once, and push no more
+    private final Set<LspOpenDocument> myMovedDocuments = new HashSet<>();
     private final Map<Document, String> myConfirmedElsewhere = new LinkedHashMap<>();
     private @Nullable LocalizeValue myConfirmation;
     private boolean myPushScheduled;
@@ -312,6 +316,7 @@ public class LspDocumentManager {
     @RequiredUIAccess
     private void release(LspOpenDocument openDocument) {
         Disposer.dispose(openDocument.getDisposable());
+        myMovedDocuments.remove(openDocument);
         if (openDocument.getProject().isDisposed()) {
             return;
         }
@@ -320,7 +325,10 @@ public class LspDocumentManager {
         if (document != null && LspOpenDocument.of(document) == openDocument) {
             document.putUserData(LspOpenDocument.KEY, null);
         }
-        reloadFromDisk(openDocument);
+        // a file moved by the server is open at its new place as well, with the text the client has there
+        if (getDocument(openDocument.getFile()) == null) {
+            reloadFromDisk(openDocument);
+        }
     }
 
     /**
@@ -527,8 +535,14 @@ public class LspDocumentManager {
         myConfirmedElsewhere.clear();
 
         Map<String, List<TextEdit>> edits = new LinkedHashMap<>();
+        Map<String, String> moved = new LinkedHashMap<>();
         FileDocumentManager fileDocumentManager = FileDocumentManager.getInstance();
         for (LspOpenDocument openDocument : openDocuments) {
+            String movedUri = movedUri(openDocument);
+            if (movedUri != null) {
+                pushMoved(openDocument, movedUri, edits, moved);
+                continue;
+            }
             if (!myClientWatch) {
                 // most likely the document was just loaded from its file again, and the client needs no edit for that
                 takeTextOfFile(openDocument);
@@ -569,7 +583,59 @@ public class LspDocumentManager {
         myPushing = true;
         myChangedWhilePushing = false;
         myClient.request("workspace/applyEdit", params)
-            .whenCompleteAsync((result, error) -> pushed(openDocuments, elsewhere.keySet(), error), myUIAccess);
+            .whenCompleteAsync((result, error) -> pushed(openDocuments, elsewhere.keySet(), moved, error), myUIAccess);
+    }
+
+    /**
+     * The uri of the place the file of a document open in the client was moved to by the server - renamed with its class,
+     * say - while the client still has it open at the old one, which is gone.
+     */
+    private @Nullable String movedUri(LspOpenDocument openDocument) {
+        VirtualFile file = openDocument.getFile();
+        if (!file.isValid() || !file.isInLocalFileSystem() || !isOpen(openDocument)) {
+            return null;
+        }
+
+        Path openPath;
+        try {
+            openPath = Path.of(URI.create(openDocument.getUri()));
+        }
+        catch (RuntimeException e) {
+            return null;
+        }
+        Path path = file.toNioPath();
+        return openPath.equals(path) ? null : path.toUri().toString();
+    }
+
+    /**
+     * The document goes to the client at its new place, where the file still has the text it was saved with: the whole
+     * text is replaced there. Once the client opened it there, the document at the old place has nothing more to push.
+     */
+    @RequiredUIAccess
+    private void pushMoved(LspOpenDocument openDocument, String movedUri, Map<String, List<TextEdit>> edits, Map<String, String> moved) {
+        VirtualFile file = openDocument.getFile();
+        if (!myMovedDocuments.add(openDocument) || getDocument(movedUri) != null) {
+            return;
+        }
+
+        Document document = FileDocumentManager.getInstance().getCachedDocument(file);
+        if (document == null) {
+            return;
+        }
+
+        String saved;
+        try {
+            saved = loadText(file);
+        }
+        catch (IOException e) {
+            LOG.warn("Cannot read the moved " + file.getPath(), e);
+            return;
+        }
+        List<TextEdit> documentEdits = LspTextDiff.edits(saved, document.getText());
+        if (!documentEdits.isEmpty()) {
+            edits.put(movedUri, documentEdits);
+        }
+        moved.put(openDocument.getUri(), movedUri);
     }
 
     private static WorkspaceEdit confirmedEdit(LocalizeValue confirmation, Map<String, List<TextEdit>> edits) {
@@ -597,7 +663,7 @@ public class LspDocumentManager {
      * The client applied what was pushed, all of it or what the user kept: the server takes the texts of the client.
      */
     @RequiredUIAccess
-    private void pushed(List<LspOpenDocument> openDocuments, Set<Document> elsewhere, @Nullable Throwable error) {
+    private void pushed(List<LspOpenDocument> openDocuments, Set<Document> elsewhere, Map<String, String> moved, @Nullable Throwable error) {
         myPushing = false;
         if (error != null) {
             LOG.warn("The client did not apply the changes", error);
@@ -605,6 +671,9 @@ public class LspDocumentManager {
 
         FileDocumentManager fileDocumentManager = FileDocumentManager.getInstance();
         for (LspOpenDocument openDocument : openDocuments) {
+            if (myMovedDocuments.contains(openDocument)) {
+                continue;
+            }
             Document document = fileDocumentManager.getCachedDocument(openDocument.getFile());
             if (document != null && isOpen(openDocument) && !myChangedDocuments.contains(openDocument)) {
                 takeClientText(openDocument, document);
@@ -623,6 +692,13 @@ public class LspDocumentManager {
                 }
             }
         }
+
+        moved.forEach((oldUri, newUri) -> {
+            FileMovedParams params = new FileMovedParams();
+            params.oldUri = oldUri;
+            params.newUri = newUri;
+            myClient.notify("consulo/fileMoved", params);
+        });
 
         if (myChangedWhilePushing) {
             schedulePush();
