@@ -91,6 +91,7 @@ public class LspDocumentManager {
     private final boolean myClientWatch;
     private final Map<String, LspOpenDocument> myDocuments = new ConcurrentHashMap<>();
     private final LspEditorManager myEditorManager = new LspEditorManager();
+    private final LspInplaceRenames myInplaceRenames;
     private final Set<Document> myUnsavedDocuments = new LinkedHashSet<>();
 
     private final Set<LspOpenDocument> myChangedDocuments = new LinkedHashSet<>();
@@ -111,6 +112,7 @@ public class LspDocumentManager {
         myUIAccess = uiAccess;
         myClient = client;
         myClientWatch = clientWatch;
+        myInplaceRenames = new LspInplaceRenames(this, client, uiAccess, disposable);
         // the client owns the text of its documents and loads the changes of their files on disk itself - a server has
         // nobody to ask which text to keep
         application.getInstance(FileDocumentManager.class)
@@ -168,6 +170,7 @@ public class LspDocumentManager {
 
         LspOpenDocument openDocument = new LspOpenDocument(item.uri, file, project, item.version);
         myDocuments.put(item.uri, openDocument);
+        myInplaceRenames.follow(project);
         return openDocument;
     }
 

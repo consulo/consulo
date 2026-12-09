@@ -21,12 +21,9 @@ import consulo.application.ReadAction;
 import consulo.application.concurrent.coroutine.ReadLock;
 import consulo.codeEditor.Editor;
 import consulo.dataContext.DataContext;
-import consulo.document.util.TextRange;
 import consulo.language.Language;
 import consulo.language.editor.LangDataKeys;
 import consulo.language.editor.TargetElementUtil;
-import consulo.language.editor.template.TemplateManager;
-import consulo.language.editor.template.TemplateState;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
@@ -71,11 +68,12 @@ public class LspRefactoringCodeActionProvider implements LspCodeActionProvider {
     private static final String PLACE = "LspCodeActions";
 
     // the actions offered, by their id, and the kinds of the protocol they go under: only those which need no Swing, a
-    // unified dialog the client shows in a tab - the introduce refactorings show a Swing balloon, Extract Method, Change
+    // unified dialog the client shows in a window - the introduce refactorings show a Swing balloon, Extract Method, Change
     // Signature and the generation of code a Swing dialog, which have to be rewritten on the unified UI first
     private static final Map<String, String> ACTIONS = Map.of(
         "Inline", "refactor.inline",
         "SafeDelete", "refactor.rewrite.safeDelete",
+        "RenameElement", "refactor.rewrite.rename",
         "OptimizeImports", "source.organizeImports"
     );
 
@@ -110,25 +108,9 @@ public class LspRefactoringCodeActionProvider implements LspCodeActionProvider {
         if (action == null || dataContext == null) {
             return -1;
         }
+        // a name the refactoring lets the user type in place goes to the client by itself, as any in-place refactoring
         action.actionPerformed(AnActionEvent.createFromAnAction(action, null, PLACE, dataContext));
-        return finishInplaceRename(project, editor);
-    }
-
-    /**
-     * A refactoring which introduces a name lets the user type it right in the editor, in a template: the client has
-     * its own rename for that, so the template ends here with the suggested name, and the client renames it.
-     *
-     * @return the offset of the name, or -1 when no template was started
-     */
-    @RequiredUIAccess
-    private static int finishInplaceRename(Project project, Editor editor) {
-        TemplateState state = TemplateManager.getInstance(project).getTemplateState(editor);
-        if (state == null || state.isFinished()) {
-            return -1;
-        }
-        TextRange range = state.getCurrentVariableRange();
-        state.gotoEnd(false);
-        return range == null ? -1 : range.getStartOffset();
+        return -1;
     }
 
     /**
