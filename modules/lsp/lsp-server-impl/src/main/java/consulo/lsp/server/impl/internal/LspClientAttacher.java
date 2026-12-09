@@ -25,5 +25,5 @@ public interface LspClientAttacher {
     /**
      * @return detaches the client again, once its connection is gone
      */
-    Runnable attach(LspClient client);
+    Runnable attach(LspSession session);
 }

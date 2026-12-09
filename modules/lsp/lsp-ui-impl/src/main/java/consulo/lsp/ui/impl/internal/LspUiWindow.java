@@ -20,6 +20,7 @@ import consulo.headless.ui.impl.HeadlessCheckBox;
 import consulo.headless.ui.impl.HeadlessComponentBase;
 import consulo.headless.ui.impl.HeadlessDockLayout;
 import consulo.headless.ui.impl.HeadlessHorizontalLayout;
+import consulo.headless.ui.impl.HeadlessHtmlView;
 import consulo.headless.ui.impl.HeadlessHyperlink;
 import consulo.headless.ui.impl.HeadlessLabel;
 import consulo.headless.ui.impl.HeadlessLabeledLayout;
@@ -38,6 +39,7 @@ import consulo.headless.ui.impl.HeadlessTwoComponentSplitLayout;
 import consulo.headless.ui.impl.HeadlessValueComponentBase;
 import consulo.localize.LocalizeValue;
 import consulo.ui.Component;
+import consulo.ui.HtmlView;
 import consulo.ui.RenderItem;
 import consulo.ui.StaticPosition;
 import consulo.ui.Tab;
@@ -88,6 +90,20 @@ public final class LspUiWindow {
         myWindow = new LspWindow(title);
         myWindow.setContent(root);
         fireAttached(root);
+    }
+
+    /**
+     * A window shown by the server, such as a dialog.
+     */
+    @RequiredUIAccess
+    public LspUiWindow(LspWindow window) {
+        Component content = window.getContent();
+        if (content == null) {
+            throw new IllegalArgumentException("The window has no content");
+        }
+        myRoot = content;
+        myWindow = window;
+        fireAttached(content);
     }
 
     public LspWindow getWindow() {
@@ -260,6 +276,11 @@ public final class LspUiWindow {
         else if (component instanceof HeadlessLayoutBase<?> layout) {
             node = node("column", layout);
             node.put("children", children(layout));
+        }
+        else if (component instanceof HeadlessHtmlView htmlView) {
+            node = node("html", htmlView);
+            HtmlView.RenderData renderData = htmlView.getRenderData();
+            node.put("html", renderData == null ? "" : renderData.html());
         }
         else if (component instanceof HeadlessValueComponentBase<?> value) {
             node = node("text", value);

@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.lsp.ide.impl.internal.settings;
+package consulo.lsp.ide.impl.internal.ui;
 
 import org.jspecify.annotations.Nullable;
 

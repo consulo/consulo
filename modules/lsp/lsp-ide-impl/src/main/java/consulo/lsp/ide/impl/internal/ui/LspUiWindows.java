@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.lsp.ide.impl.internal.settings;
+package consulo.lsp.ide.impl.internal.ui;
 
 import com.google.gson.Gson;
 import consulo.application.Application;
@@ -29,6 +29,7 @@ import consulo.lsp.server.LspRequestContext;
 import consulo.lsp.server.LspResponseException;
 import consulo.lsp.ui.impl.internal.LspUIAccess;
 import consulo.lsp.ui.impl.internal.LspUiWindow;
+import consulo.lsp.ui.impl.internal.LspWindow;
 import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.dataholder.Key;
@@ -43,9 +44,12 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * The settings pages a client has open: each one is the component of a configurable, which the client draws from what
- * {@link LspUiWindow} tells of it. What changes in the component without the user - an action enabled, a node loaded,
- * a path picked in a dialog of the client - goes to the client as {@code consulo/ui/update}.
+ * The unified windows a client has open, each in an editor tab which draws the component tree {@link LspUiWindow} tells
+ * of it. There are two kinds: a settings page the client asks for ({@code consulo/ui/open}), which the client closes with
+ * OK or Cancel of its own, and a window the server shows, such as a dialog ({@code consulo/ui/show}), whose buttons are
+ * part of its content. What changes in a window without the user - an action enabled, a node loaded, a path picked in a
+ * dialog of the client - goes to the client as {@code consulo/ui/update}, and a window the server closes as
+ * {@code consulo/ui/closed}.
  *
  * @author VISTALL
  * @since 2026-12-04
@@ -58,7 +62,7 @@ public final class LspUiWindows implements Disposable {
     private static final long POLL_MILLIS = 300;
 
     private final LspRequestContext myContext;
-    private final Map<String, Page> myPages = new ConcurrentHashMap<>();
+    private final Map<String, Entry> myEntries = new ConcurrentHashMap<>();
     private final AtomicInteger myNextId = new AtomicInteger();
     private final Gson myGson = new Gson();
 
@@ -78,19 +82,23 @@ public final class LspUiWindows implements Disposable {
         }
     }
 
-    private final class Page {
+    /**
+     * @param configurable the settings page, or null for a window the server shows
+     * @param disposable   what goes with the window, or null when its owner disposes it
+     */
+    private final class Entry {
         private final String myId;
-        private final Configurable myConfigurable;
         private final LspUiWindow myWindow;
-        private final Disposable myDisposable;
+        private final @Nullable Configurable myConfigurable;
+        private final @Nullable Disposable myDisposable;
 
         private volatile @Nullable String myLastState;
         private volatile @Nullable ScheduledFuture<?> myPolling;
 
-        private Page(String id, Configurable configurable, LspUiWindow window, Disposable disposable) {
+        private Entry(String id, LspUiWindow window, @Nullable Configurable configurable, @Nullable Disposable disposable) {
             myId = id;
-            myConfigurable = configurable;
             myWindow = window;
+            myConfigurable = configurable;
             myDisposable = disposable;
         }
 
@@ -101,9 +109,30 @@ public final class LspUiWindows implements Disposable {
             return root;
         }
 
+        @RequiredUIAccess
+        private Map<String, Object> describe() {
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("windowId", myId);
+            result.put("title", myWindow.getWindow().getTitle());
+            // a settings page has no buttons of its own, the client adds OK and Cancel
+            result.put("footer", myConfigurable != null);
+            LspWindow window = myWindow.getWindow();
+            if (window.getWidth() > 0 && window.getHeight() > 0) {
+                result.put("width", window.getWidth());
+                result.put("height", window.getHeight());
+            }
+            result.put("root", snapshot());
+            return result;
+        }
+
+        private void startPolling() {
+            myPolling = AppExecutorUtil.getAppScheduledExecutorService()
+                .scheduleWithFixedDelay(this::poll, POLL_MILLIS, POLL_MILLIS, TimeUnit.MILLISECONDS);
+        }
+
         private void poll() {
             LspUIAccess.INSTANCE.giveAsync(() -> {
-                if (!myPages.containsKey(myId)) {
+                if (!myEntries.containsKey(myId)) {
                     return null;
                 }
                 Map<String, Object> root = myWindow.serialize();
@@ -115,7 +144,7 @@ public final class LspUiWindows implements Disposable {
                 return root;
             }).whenComplete((root, error) -> {
                 if (error != null) {
-                    LOG.warn("Settings page " + myId + " cannot be told", error);
+                    LOG.warn("Window " + myId + " cannot be told", error);
                 }
                 else if (root != null) {
                     Map<String, Object> params = new LinkedHashMap<>();
@@ -127,20 +156,27 @@ public final class LspUiWindows implements Disposable {
         }
 
         @RequiredUIAccess
-        private void close() {
+        private void release() {
             ScheduledFuture<?> polling = myPolling;
             if (polling != null) {
                 polling.cancel(false);
             }
             try {
-                myConfigurable.disposeUIResources();
+                if (myConfigurable != null) {
+                    myConfigurable.disposeUIResources();
+                }
             }
             finally {
-                Disposer.dispose(myDisposable);
+                if (myDisposable != null) {
+                    Disposer.dispose(myDisposable);
+                }
             }
         }
     }
 
+    /**
+     * Opens a settings page in the client.
+     */
     public CompletableFuture<?> open(String configurableId) {
         ApplicationConfigurable configurable = Application.get().getExtensionPoint(ApplicationConfigurable.class)
             .findFirstSafe(candidate -> configurableId.equals(candidate.getId()));
@@ -160,47 +196,79 @@ public final class LspUiWindows implements Disposable {
             configurable.reset();
 
             String title = configurable.getDisplayName().get();
-            String id = "settings-" + myNextId.incrementAndGet();
-            Page page = new Page(id, configurable, new LspUiWindow(title, component), disposable);
-            myPages.put(id, page);
-            page.myPolling = AppExecutorUtil.getAppScheduledExecutorService()
-                .scheduleWithFixedDelay(page::poll, POLL_MILLIS, POLL_MILLIS, TimeUnit.MILLISECONDS);
-
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put("windowId", id);
-            result.put("title", title);
-            result.put("root", page.snapshot());
-            return result;
+            Entry entry = new Entry(nextId(), new LspUiWindow(title, component), configurable, disposable);
+            myEntries.put(entry.myId, entry);
+            entry.startPolling();
+            return entry.describe();
         });
+    }
+
+    /**
+     * Shows a window of the server, such as a dialog, in the client.
+     */
+    @RequiredUIAccess
+    public void show(LspWindow window) {
+        Entry entry = new Entry(nextId(), new LspUiWindow(window), null, null);
+        myEntries.put(entry.myId, entry);
+        entry.startPolling();
+        myContext.notify("consulo/ui/show", entry.describe());
+    }
+
+    /**
+     * The server closed a window it showed.
+     */
+    @RequiredUIAccess
+    public void closed(LspWindow window) {
+        for (Entry entry : myEntries.values()) {
+            if (entry.myWindow.getWindow() == window && myEntries.remove(entry.myId, entry)) {
+                entry.release();
+                myContext.notify("consulo/ui/closed", Map.of("windowId", entry.myId));
+            }
+        }
     }
 
     public CompletableFuture<?> event(UiEventParams params) {
-        Page page = findPage(params.windowId);
+        Entry entry = findEntry(params.windowId);
         String event = params.event;
-        if (page == null || event == null) {
+        if (entry == null || event == null) {
             return CompletableFuture.completedFuture(null);
         }
 
         return LspUIAccess.INSTANCE.giveAsync(() -> {
-            page.myWindow.handleEvent(params.id, event, params.value);
+            entry.myWindow.handleEvent(params.id, event, params.value);
             Map<String, Object> result = new LinkedHashMap<>();
-            result.put("root", page.snapshot());
+            // the event may have closed the window, a dialog by its OK button
+            if (myEntries.containsKey(entry.myId)) {
+                result.put("root", entry.snapshot());
+            }
             return result;
         });
     }
 
+    /**
+     * The client closes a window: a settings page with OK or Cancel, any window with the close button of its tab.
+     */
     public CompletableFuture<?> close(UiCloseParams params) {
-        String windowId = params.windowId;
-        Page page = findPage(windowId);
-        if (page == null) {
+        Entry entry = findEntry(params.windowId);
+        if (entry == null) {
             return CompletableFuture.completedFuture(null);
         }
 
         return LspUIAccess.INSTANCE.giveAsync(() -> {
             Map<String, Object> result = new LinkedHashMap<>();
-            if (params.apply && page.myConfigurable.isModified()) {
+            Configurable configurable = entry.myConfigurable;
+            if (configurable == null) {
+                myEntries.remove(entry.myId);
+                // the window learns it the way a click on the cross of a window tells it, a dialog answers with cancel
+                entry.myWindow.getWindow().requestClose();
+                entry.release();
+                result.put("closed", true);
+                return result;
+            }
+
+            if (params.apply && configurable.isModified()) {
                 try {
-                    page.myConfigurable.apply();
+                    configurable.apply();
                 }
                 catch (ConfigurationException e) {
                     // the page stays open, so the user can fix what is wrong
@@ -209,22 +277,33 @@ public final class LspUiWindows implements Disposable {
                 }
             }
 
-            myPages.remove(page.myId);
-            page.close();
+            myEntries.remove(entry.myId);
+            entry.release();
             result.put("closed", true);
             return result;
         });
     }
 
-    private @Nullable Page findPage(@Nullable String windowId) {
-        return windowId == null ? null : myPages.get(windowId);
+    private String nextId() {
+        return "window-" + myNextId.incrementAndGet();
+    }
+
+    private @Nullable Entry findEntry(@Nullable String windowId) {
+        return windowId == null ? null : myEntries.get(windowId);
     }
 
     @Override
     public void dispose() {
-        for (Page page : myPages.values()) {
-            LspUIAccess.INSTANCE.give(page::close);
+        for (Entry entry : myEntries.values()) {
+            LspUIAccess.INSTANCE.give(() -> {
+                LspWindow window = entry.myWindow.getWindow();
+                if (entry.myConfigurable == null && !window.isClosed()) {
+                    // the client is gone, a dialog of it answers with cancel
+                    window.requestClose();
+                }
+                entry.release();
+            });
         }
-        myPages.clear();
+        myEntries.clear();
     }
 }

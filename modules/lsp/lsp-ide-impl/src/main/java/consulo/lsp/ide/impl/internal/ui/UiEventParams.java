@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.lsp.ide.impl.internal.settings;
+package consulo.lsp.ide.impl.internal.ui;
 
 import org.jspecify.annotations.Nullable;
 
@@ -21,10 +21,9 @@ import org.jspecify.annotations.Nullable;
  * @author VISTALL
  * @since 2026-12-04
  */
-public class UiCloseParams {
+public class UiEventParams {
     public @Nullable String windowId;
-    /**
-     * Whether what was changed in the window is applied - otherwise it is dropped.
-     */
-    public boolean apply;
+    public int id;
+    public @Nullable String event;
+    public @Nullable Object value;
 }

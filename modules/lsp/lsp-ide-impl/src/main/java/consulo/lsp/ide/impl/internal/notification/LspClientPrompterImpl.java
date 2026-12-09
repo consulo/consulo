@@ -17,12 +17,14 @@ package consulo.lsp.ide.impl.internal.notification;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import consulo.lsp.server.impl.internal.LspClient;
+import consulo.lsp.ide.impl.internal.ui.LspUiWindows;
 import consulo.lsp.server.impl.internal.LspImageExporter;
+import consulo.lsp.server.impl.internal.LspSession;
 import consulo.lsp.server.impl.internal.protocol.MessageActionItem;
 import consulo.lsp.server.impl.internal.protocol.ShowMessageParams;
 import consulo.lsp.server.impl.internal.protocol.ShowMessageRequestParams;
 import consulo.lsp.ui.impl.internal.LspClientPrompter;
+import consulo.lsp.ui.impl.internal.LspWindow;
 import consulo.ui.MessageSeverity;
 import consulo.ui.image.Image;
 import org.jspecify.annotations.Nullable;
@@ -40,10 +42,10 @@ import java.util.concurrent.CompletableFuture;
  * @since 2026-12-02
  */
 public final class LspClientPrompterImpl implements LspClientPrompter {
-    private final LspClient myClient;
+    private final LspSession myClient;
     private final LspImageExporter myImageExporter;
 
-    public LspClientPrompterImpl(LspClient client, LspImageExporter imageExporter) {
+    public LspClientPrompterImpl(LspSession client, LspImageExporter imageExporter) {
         myClient = client;
         myImageExporter = imageExporter;
     }
@@ -138,6 +140,16 @@ public final class LspClientPrompterImpl implements LspClientPrompter {
             }
             return paths;
         });
+    }
+
+    @Override
+    public void showWindow(LspWindow window) {
+        LspUiWindows.of(myClient).show(window);
+    }
+
+    @Override
+    public void windowClosed(LspWindow window) {
+        LspUiWindows.of(myClient).closed(window);
     }
 
     @Override

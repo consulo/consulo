@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.lsp.ide.impl.internal.settings;
+package consulo.lsp.ide.impl.internal.ui;
 
 import consulo.annotation.component.ExtensionImpl;
 import consulo.lsp.server.LspMethodHandler;
@@ -22,29 +22,26 @@ import consulo.lsp.server.LspRequestContext;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Opens a settings page - the application configurable of the id - in the client.
+ * Closes a window of the client: a settings page applies what was changed there or drops it, any other window is
+ * closed the way its cross closes it.
  *
  * @author VISTALL
  * @since 2026-12-04
  */
 @ExtensionImpl
-public class LspUiOpenHandler implements LspMethodHandler<UiOpenParams> {
+public class LspUiCloseHandler implements LspMethodHandler<UiCloseParams> {
     @Override
     public String getMethod() {
-        return "consulo/ui/open";
+        return "consulo/ui/close";
     }
 
     @Override
-    public Class<UiOpenParams> getParamsClass() {
-        return UiOpenParams.class;
+    public Class<UiCloseParams> getParamsClass() {
+        return UiCloseParams.class;
     }
 
     @Override
-    public CompletableFuture<?> handle(LspRequestContext context, UiOpenParams params) {
-        String page = params.page;
-        if (page == null) {
-            return CompletableFuture.completedFuture(null);
-        }
-        return LspUiWindows.of(context).open(page);
+    public CompletableFuture<?> handle(LspRequestContext context, UiCloseParams params) {
+        return LspUiWindows.of(context).close(params);
     }
 }

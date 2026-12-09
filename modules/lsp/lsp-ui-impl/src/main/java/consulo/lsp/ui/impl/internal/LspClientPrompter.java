@@ -71,6 +71,16 @@ public interface LspClientPrompter {
     CompletableFuture<@Nullable String> showNotification(MessageSeverity severity, String message, List<String> buttons);
 
     /**
+     * Puts the window in an editor tab of the client, which draws its content and sends back what the user does.
+     */
+    void showWindow(LspWindow window);
+
+    /**
+     * The window was closed: its tab goes away.
+     */
+    void windowClosed(LspWindow window);
+
+    /**
      * Tells the user something, without asking anything.
      */
     void showMessage(MessageSeverity severity, String message);
