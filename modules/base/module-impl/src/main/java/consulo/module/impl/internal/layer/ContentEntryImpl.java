@@ -67,7 +67,7 @@ public class ContentEntryImpl extends BaseModuleRootLayerChild implements Conten
 
     public ContentEntryImpl(String url, ModuleRootLayerImpl m) {
         super(m);
-        myRoot = VirtualFilePointerManager.getInstance().create(url, this, null);
+        myRoot = VirtualFilePointerManager.getInstance().create(url, this, m.getRootsChangedListener());
     }
 
     public ContentEntryImpl(Element e, ModuleRootLayerImpl m) {

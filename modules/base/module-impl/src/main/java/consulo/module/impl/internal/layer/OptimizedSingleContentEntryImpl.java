@@ -43,7 +43,7 @@ public class OptimizedSingleContentEntryImpl extends BaseModuleRootLayerChild im
 
   public OptimizedSingleContentEntryImpl(String url, ModuleRootLayerImpl m) {
     super(m);
-    myRoot = VirtualFilePointerManager.getInstance().create(url, this, null);
+    myRoot = VirtualFilePointerManager.getInstance().create(url, this, m.getRootsChangedListener());
   }
 
   public OptimizedSingleContentEntryImpl(Element e, ModuleRootLayerImpl m) {
