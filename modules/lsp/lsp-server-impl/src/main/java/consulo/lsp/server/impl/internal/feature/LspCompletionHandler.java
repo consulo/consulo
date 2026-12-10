@@ -80,7 +80,6 @@ import java.util.concurrent.atomic.AtomicReference;
  * @since 2026-11-29
  */
 public class LspCompletionHandler {
-
     private static final String PLACE = "LSP";
     private static final int SNIPPET_FORMAT = 2;
     private static final long POLL_MILLIS = 25;
@@ -91,7 +90,7 @@ public class LspCompletionHandler {
     // how often a completion is asked again for the text the client typed on while it ran
     private static final int MAX_RESTARTS = 5;
     // how long a client which completes asynchronously waits for the first variants
-    private static final long ASYNC_BUDGET_MILLIS = 150;
+    private static final long ASYNC_BUDGET_MILLIS = 50;
     // how long a lookup goes on calculating for such a client after it was answered
     private static final long FOLLOW_MILLIS = 10_000;
     private static final String READY_METHOD = "consulo/completionReady";

@@ -88,12 +88,15 @@ public class CompletionProgressIndicator extends ProgressIndicatorBase implement
     private final LookupEx myLookup;
     private final Alarm mySuppressTimeoutAlarm = new Alarm(this);
     private final MergingUpdateQueue myQueue;
+    // the items are grouped before the lookup shows them so that it does not flicker - unless a client shows them, the
+    // client of the LSP server, which waits for them instead
+    private final boolean myShownByClient;
     private final Update myUpdate = new Update("update") {
         @Override
         @RequiredUIAccess
         public void run() {
             updateLookup(myIsUpdateSuppressed);
-            myQueue.setMergingTimeSpan(ourShowPopupGroupingTime);
+            myQueue.setMergingTimeSpan(myShownByClient ? 0 : ourShowPopupGroupingTime);
         }
     };
     private final Semaphore myFreezeSemaphore = new Semaphore(1);
@@ -137,6 +140,7 @@ public class CompletionProgressIndicator extends ProgressIndicatorBase implement
         LookupEx lookup
     ) {
         myEditor = editor;
+        myShownByClient = EditorWindow.getTopLevelEditor(editor).getUserData(CompletionService.FORBID_AUTO_INSERT) == Boolean.TRUE;
         myCaret = caret;
         myHandler = handler;
         myCompletionType = handler.completionType;
@@ -166,7 +170,7 @@ public class CompletionProgressIndicator extends ProgressIndicatorBase implement
 
         myQueue = new MergingUpdateQueue(
             "completion lookup progress",
-            ourShowPopupAfterFirstItemGroupingTime,
+            myShownByClient ? 0 : ourShowPopupAfterFirstItemGroupingTime,
             true,
             myEditor.getContentComponent()
         );
