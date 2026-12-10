@@ -37,11 +37,28 @@ public final class ClientCapabilities {
         public boolean refreshSupport;
     }
 
+    public static final class Experimental {
+        public @Nullable Consulo consulo;
+    }
+
+    /**
+     * What the client of Consulo itself - its editor extension - handles beyond the protocol.
+     */
+    public static final class Consulo {
+        // the client asks again for a completion the server tells it is ready - see LspCompletionHandler
+        public boolean asyncCompletion;
+    }
+
     public @Nullable TextDocument textDocument;
     public @Nullable Workspace workspace;
+    public @Nullable Experimental experimental;
 
     public boolean pullsDiagnostics() {
         return textDocument != null && textDocument.diagnostic != null;
+    }
+
+    public boolean completesAsync() {
+        return experimental != null && experimental.consulo != null && experimental.consulo.asyncCompletion;
     }
 
     public boolean refreshesDiagnostics() {

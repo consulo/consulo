@@ -153,6 +153,7 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
     private final Disposable myDisposable = Disposable.newDisposable("LspSession");
     private final LspWorkspaceManager myWorkspaceManager;
     private final LspHighlightManager myHighlightManager;
+    private final LspCompletionHandler myCompletionHandler;
     private final Map<String, CompletableFuture<@Nullable JsonElement>> myPendingRequests = new ConcurrentHashMap<>();
     private final AtomicInteger myNextRequestId = new AtomicInteger();
 
@@ -200,7 +201,8 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
         LspSemanticTokensHandler semanticTokensHandler = new LspSemanticTokensHandler(myDocumentManager, myHighlightManager);
 
         LspFormattingHandler formattingHandler = new LspFormattingHandler(myDocumentManager);
-        LspCompletionHandler completionHandler = new LspCompletionHandler(myDocumentManager, imageExporter);
+        LspCompletionHandler completionHandler = new LspCompletionHandler(myDocumentManager, imageExporter, this);
+        myCompletionHandler = completionHandler;
 
         LspFileTypesHandler fileTypesHandler = new LspFileTypesHandler(imageExporter);
         LspStructureHandler structureHandler = new LspStructureHandler(myDocumentManager, imageExporter);
@@ -577,6 +579,7 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
         }
 
         myHighlightManager.setClientCapabilities(params.capabilities);
+        myCompletionHandler.setAsync(params.capabilities != null && params.capabilities.completesAsync());
 
         InitializeResult result = new InitializeResult();
         result.capabilities.semanticTokensProvider.legend.tokenTypes = LspSemanticTokenTypes.getTypes();

@@ -277,7 +277,11 @@ public class CodeCompletionHandlerBase {
             lookup
         );
 
-        if (synchronous && isValidContext) {
+        // the items are waited for here only so that a single one can be inserted at once - which an editor whose client
+        // inserts what is picked itself, an editor of the LSP server, forbids: its completion goes on in the background
+        boolean autoInsertForbidden =
+            EditorWindow.getTopLevelEditor(editor).getUserData(CompletionService.FORBID_AUTO_INSERT) == Boolean.TRUE;
+        if (synchronous && isValidContext && !autoInsertForbidden) {
             OffsetsInFile hostCopyOffsets = withTimeout(calcSyncTimeOut(startingTime), () -> {
                 PsiDocumentManager.getInstance(initContext.getProject()).commitAllDocuments();
                 return ReadAction.compute(() -> CompletionInitializationUtil.insertDummyIdentifier(initContext, indicator))

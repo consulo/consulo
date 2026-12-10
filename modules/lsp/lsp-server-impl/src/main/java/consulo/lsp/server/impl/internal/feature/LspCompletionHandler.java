@@ -29,12 +29,14 @@ import consulo.language.editor.template.Template;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.lsp.server.LspActions;
 import consulo.lsp.server.LspPositions;
+import consulo.lsp.server.impl.internal.LspClient;
 import consulo.lsp.server.impl.internal.LspImageExporter;
 import consulo.lsp.server.impl.internal.document.LspDocumentManager;
 import consulo.lsp.server.impl.internal.document.LspOpenDocument;
 import consulo.lsp.server.impl.internal.protocol.CompletionItem;
 import consulo.lsp.server.impl.internal.protocol.CompletionList;
 import consulo.lsp.server.impl.internal.protocol.CompletionParams;
+import consulo.lsp.server.impl.internal.protocol.CompletionReadyParams;
 import consulo.lsp.server.impl.internal.protocol.TemplateReference;
 import consulo.lsp.server.protocol.Position;
 import consulo.lsp.server.protocol.Range;
@@ -51,10 +53,14 @@ import consulo.util.concurrent.coroutine.Coroutine;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Asks for completion the way a user does: the caret of the editor is put at the position and the completion action
@@ -63,11 +69,18 @@ import java.util.concurrent.atomic.AtomicLong;
  * The answer is always incomplete: what Consulo offers depends on the typed prefix, so the client asks again as the
  * user types instead of filtering a stale list. A completion still calculating when the time budget runs out answers
  * what it has so far; a newer completion request makes an older one answer at once.
+ * <p>
+ * A client which completes asynchronously - the editor extension of Consulo - is answered sooner, with what the lookup
+ * has then, and the lookup goes on calculating. Once it is done the client is told so with
+ * {@code consulo/completionReady}, asks again at the same place and gets the whole list at once: the variants it
+ * already shows first, in their order, and the rest after them - the list grows rather than being sorted anew. A
+ * newer request, or the text changing under the lookup, drops what was still calculating.
  *
  * @author VISTALL
  * @since 2026-11-29
  */
 public class LspCompletionHandler {
+
     private static final String PLACE = "LSP";
     private static final int SNIPPET_FORMAT = 2;
     private static final long POLL_MILLIS = 25;
@@ -77,30 +90,62 @@ public class LspCompletionHandler {
     private static final long NO_LOOKUP_MILLIS = 2000;
     // how often a completion is asked again for the text the client typed on while it ran
     private static final int MAX_RESTARTS = 5;
+    // how long a client which completes asynchronously waits for the first variants
+    private static final long ASYNC_BUDGET_MILLIS = 150;
+    // how long a lookup goes on calculating for such a client after it was answered
+    private static final long FOLLOW_MILLIS = 10_000;
+    private static final String READY_METHOD = "consulo/completionReady";
 
     /**
      * One completion request as it goes: where the client asked, and the text the lookup was last asked on.
      */
     private static final class Request {
         private final long myGeneration;
+        private final String myUri;
+        private final Position myPosition;
         private int myOffset;
+        // the lookup strings the client was answered while the lookup was still calculating, in their order
+        private List<String> myShown = List.of();
         private long myStarted = System.nanoTime();
         private long myStamp;
         private int myRestarts;
 
-        private Request(long generation) {
+        private Request(long generation, String uri, Position position) {
             myGeneration = generation;
+            myUri = uri;
+            myPosition = position;
         }
     }
 
+    /**
+     * The whole list of a completion finished after its client was answered, kept for the client asking again there.
+     */
+    private record Ready(String uri, long stamp, int offset, CompletionList list) {
+    }
+
+    private record Start(boolean invoked, @Nullable CompletionList ready) {
+    }
+
+
     private final LspDocumentManager myDocumentManager;
     private final @Nullable LspImageExporter myImageExporter;
+    private final LspClient myClient;
+    private volatile boolean myAsync;
+    private final AtomicReference<@Nullable Ready> myReady = new AtomicReference<>();
     // the latest completion request: there is one editor per document, so an older request can only give way
     private final AtomicLong myGeneration = new AtomicLong();
 
-    public LspCompletionHandler(LspDocumentManager documentManager, @Nullable LspImageExporter imageExporter) {
+    public LspCompletionHandler(LspDocumentManager documentManager, @Nullable LspImageExporter imageExporter, LspClient client) {
         myDocumentManager = documentManager;
         myImageExporter = imageExporter;
+        myClient = client;
+    }
+
+    /**
+     * @param async whether the client asks again for a completion it is told is ready - see the class
+     */
+    public void setAsync(boolean async) {
+        myAsync = async;
     }
 
     public CompletableFuture<CompletionList> handle(CompletionParams params) {
@@ -109,15 +154,19 @@ public class LspCompletionHandler {
             return CompletableFuture.completedFuture(new CompletionList());
         }
 
-        Request request = new Request(myGeneration.incrementAndGet());
+        Request request = new Request(myGeneration.incrementAndGet(), params.textDocument.uri, params.position);
         Project project = openDocument.getProject();
         return LspActions.run(
                 project,
-                Coroutine.first(UIAction.<Object, Boolean>apply(ignored -> start(openDocument, request, params.position)))
+                Coroutine.first(UIAction.<Object, Start>apply(ignored -> start(openDocument, request)))
             )
-            .thenCompose(invoked -> {
+            .thenCompose(start -> {
+                CompletionList ready = start.ready();
+                if (ready != null) {
+                    return CompletableFuture.completedFuture(ready);
+                }
                 CompletableFuture<CompletionList> result = new CompletableFuture<>();
-                if (invoked) {
+                if (start.invoked()) {
                     poll(openDocument, result, request);
                 }
                 else {
@@ -128,13 +177,23 @@ public class LspCompletionHandler {
     }
 
     @RequiredUIAccess
-    private static Boolean start(LspOpenDocument openDocument, Request request, Position position) {
+    private Start start(LspOpenDocument openDocument, Request request) {
         Editor editor = openDocument.getEditor();
         if (editor == null || editor.isDisposed()) {
-            return Boolean.FALSE;
+            return new Start(false, null);
         }
-        request.myOffset = LspPositions.toOffset(editor.getDocument(), position);
-        return invoke(openDocument, request, request.myOffset);
+        Document document = editor.getDocument();
+        request.myOffset = LspPositions.toOffset(document, request.myPosition);
+
+        // the client asks again where it was told a completion is ready, the text as it was
+        Ready ready = myReady.getAndSet(null);
+        if (ready != null
+            && ready.uri().equals(request.myUri)
+            && ready.stamp() == document.getModificationStamp()
+            && ready.offset() == request.myOffset) {
+            return new Start(false, ready.list());
+        }
+        return new Start(invoke(openDocument, request, request.myOffset), null);
     }
 
     @RequiredUIAccess
@@ -227,18 +286,91 @@ public class LspCompletionHandler {
             return elapsed >= NO_LOOKUP_MILLIS ? Optional.of(incomplete()) : Optional.empty();
         }
 
-        if (lookup.isCalculating() && elapsed < BUDGET_MILLIS) {
-            return Optional.empty();
+        if (lookup.isCalculating()) {
+            // a client which completes asynchronously is answered early once there is something to show it
+            boolean early = myAsync && elapsed >= ASYNC_BUDGET_MILLIS && !lookup.getItems().isEmpty();
+            if (!early && elapsed < BUDGET_MILLIS) {
+                return Optional.empty();
+            }
+            if (myAsync) {
+                // what there is so far, and the lookup goes on: the client is told when the rest is there
+                CompletionList partial = toList(editor, lookup, List.of());
+                request.myShown = partial.items.stream().map(item -> item.filterText).toList();
+                follow(openDocument, request);
+                return Optional.of(partial);
+            }
         }
 
+        CompletionList list = toList(editor, lookup, List.of());
+        lookup.hideLookup(false);
+        return Optional.of(list);
+    }
+
+    private void follow(LspOpenDocument openDocument, Request request) {
+        AppExecutorUtil.getAppScheduledExecutorService().schedule(
+            () -> LspActions.run(
+                openDocument.getProject(),
+                Coroutine.first(UIAction.<Object, Boolean>apply(ignored -> finish(openDocument, request)))
+            ).whenComplete((done, error) -> {
+                if (error == null && !done) {
+                    follow(openDocument, request);
+                }
+            }),
+            POLL_MILLIS,
+            TimeUnit.MILLISECONDS
+        );
+    }
+
+    /**
+     * @return whether the lookup the client was answered early from is done with - finished, or gone
+     */
+    @RequiredUIAccess
+    private Boolean finish(LspOpenDocument openDocument, Request request) {
+        Editor editor = openDocument.getEditor();
+        if (editor == null || editor.isDisposed()) {
+            return Boolean.TRUE;
+        }
+        // a newer request owns the lookup now, or the text changed under it and it closed
+        LookupEx lookup = LookupManager.getActiveLookup(editor);
+        if (lookup == null || request.myGeneration != myGeneration.get()) {
+            return Boolean.TRUE;
+        }
+
+        long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - request.myStarted);
+        if (lookup.isCalculating() && elapsed < FOLLOW_MILLIS) {
+            return Boolean.FALSE;
+        }
+
+        CompletionList list = toList(editor, lookup, request.myShown);
+        lookup.hideLookup(false);
+        if (list.items.size() > request.myShown.size()) {
+            myReady.set(new Ready(request.myUri, editor.getDocument().getModificationStamp(), request.myOffset, list));
+            myClient.notify(READY_METHOD, new CompletionReadyParams(request.myUri, request.myPosition));
+        }
+        return Boolean.TRUE;
+    }
+
+    /**
+     * @param shown the variants the client already shows: they go first, in their order, and the rest after them
+     */
+    @RequiredUIAccess
+    private CompletionList toList(Editor editor, LookupEx lookup, List<String> shown) {
         Document document = editor.getDocument();
         Range range = new Range();
         range.start = LspPositions.toPosition(document, Math.min(lookup.getLookupStart(), document.getTextLength()));
         range.end = LspPositions.toPosition(document, editor.getCaretModel().getOffset());
 
+        List<LookupElement> elements = new ArrayList<>(lookup.getItems());
+        if (!shown.isEmpty()) {
+            elements.sort(Comparator.comparingInt(element -> {
+                int at = shown.indexOf(element.getLookupString());
+                return at < 0 ? Integer.MAX_VALUE : at;
+            }));
+        }
+
         CompletionList list = incomplete();
         int index = 0;
-        for (LookupElement element : lookup.getItems()) {
+        for (LookupElement element : elements) {
             LookupElementPresentation presentation = new LspLookupElementPresentation();
             element.renderElement(presentation);
 
@@ -293,9 +425,7 @@ public class LspCompletionHandler {
             item.textEdit = new TextEdit(range, snippet != null ? snippet : lookupString);
             list.items.add(item);
         }
-
-        lookup.hideLookup(false);
-        return Optional.of(list);
+        return list;
     }
 
     /**
