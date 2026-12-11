@@ -62,6 +62,33 @@ public abstract class ChangeListManager {
 
     public abstract void setDefaultChangeList(LocalChangeList list);
 
+    /**
+     * @param automatic true when the default changelist is switched by an operation, not by the user;
+     *                  then the previous default changelist is not proposed for deletion when it becomes empty
+     */
+    public abstract void setDefaultChangeList(LocalChangeList list, boolean automatic);
+
+    /**
+     * Replaces the {@link LocalChangeList#getData() data} of the changelist.
+     *
+     * @return false if there is no changelist with the name
+     */
+    public abstract boolean editChangeListData(String name, @Nullable Object newData);
+
+    /**
+     * Waits until the changelists are updated, called from a background thread without read access.
+     */
+    public abstract void waitForUpdate();
+
+    public abstract void scheduleAutomaticEmptyChangeListDeletion(LocalChangeList list);
+
+    /**
+     * Schedules the deletion of the changelist after the next update if it stays empty.
+     *
+     * @param silently delete it without the confirmation, even if it has a default name
+     */
+    public abstract void scheduleAutomaticEmptyChangeListDeletion(LocalChangeList list, boolean silently);
+
     public abstract void removeChangeList(String name);
 
     public abstract void removeChangeList(LocalChangeList list);

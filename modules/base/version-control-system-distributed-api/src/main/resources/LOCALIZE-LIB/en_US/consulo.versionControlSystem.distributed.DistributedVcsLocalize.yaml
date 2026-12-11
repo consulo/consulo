@@ -26,6 +26,10 @@ action.push.anyway:
     text: _Push Anyway
 action.push:
     text: _Push
+action.revert.commit.description.cant.revert.merge.commit:
+    text: Reverting merge commits is not allowed
+action.revert.commit:
+    text: Revert {0,choice,1#Commit|2#Commits}
 branch.popup.maximum.branch.length.sample:
     text: 'VCS: Rebasing feature-12345 in custom development branch'
 branch.popup.vcs.name.branches.in.repo:
@@ -130,6 +134,8 @@ notification.synched.branches.content:
     text: You have several {0} roots in the project and they all are checked out at the same branch. We've enabled synchronous branch control for the project.<br/>If you wish to control branches in different roots separately, you may <a href='settings'>disable</a> the setting.
 notification.synched.branches.title:
     text: Synchronous branch control enabled
+progress.title.reverting.n.commits:
+    text: Reverting {0,choice,1#commit|2#commits}
 push.commit.node.tooltip.0.hash.1.date.2.author.3.message:
     text: "{0}  {1}  by {2}\n\n{3}"
 push.dialog.push.anyway.confirmation:

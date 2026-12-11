@@ -2,12 +2,17 @@
 package consulo.versionControlSystem.change;
 
 import consulo.versionControlSystem.FilePath;
+import consulo.versionControlSystem.util.VcsUtil;
 import consulo.virtualFileSystem.VirtualFile;
 
 public interface VcsDirtyScopeBuilder {
   boolean belongsTo(FilePath path);
 
   void addDirtyPathFast(VirtualFile vcsRoot, FilePath filePath, boolean recursively);
+
+  default void markRootDirty(VirtualFile vcsRoot) {
+    addDirtyPathFast(vcsRoot, VcsUtil.getFilePath(vcsRoot), true);
+  }
 
   void markEverythingDirty();
 

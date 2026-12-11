@@ -54,6 +54,12 @@ public class Modifier implements ChangeListsWriteOperations {
     return command.getPrevious();
   }
 
+  public @Nullable String setDefault(String name, boolean automatic) {
+    SetDefault command = new SetDefault(name, automatic);
+    impl(command);
+    return command.getPrevious();
+  }
+
   @Override
   public boolean removeChangeList(String name) {
     RemoveList command = new RemoveList(name);
@@ -82,6 +88,12 @@ public class Modifier implements ChangeListsWriteOperations {
   @Override
   public boolean setReadOnly(String name, boolean value) {
     SetReadOnly command = new SetReadOnly(name, value);
+    impl(command);
+    return command.isResult();
+  }
+
+  public boolean editData(String name, @Nullable Object newData) {
+    EditData command = new EditData(name, newData);
     impl(command);
     return command.isResult();
   }

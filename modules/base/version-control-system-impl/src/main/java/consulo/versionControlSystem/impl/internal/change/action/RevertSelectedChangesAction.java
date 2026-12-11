@@ -15,6 +15,7 @@
  */
 package consulo.versionControlSystem.impl.internal.change.action;
 
+import consulo.annotation.component.ActionImpl;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.ui.ex.action.ActionUpdateThread;
 import consulo.ui.ex.action.AnActionEvent;
@@ -24,6 +25,7 @@ import consulo.versionControlSystem.change.ChangeList;
 import consulo.versionControlSystem.localize.VcsLocalize;
 import consulo.versionControlSystem.versionBrowser.CommittedChangeList;
 
+@ActionImpl(id = "Vcs.RevertSelectedChanges")
 public class RevertSelectedChangesAction extends RevertCommittedStuffAbstractAction {
     @Override
     public void update(AnActionEvent e) {
@@ -61,5 +63,7 @@ public class RevertSelectedChangesAction extends RevertCommittedStuffAbstractAct
             e.getData(VcsDataKeys.CHANGES_WITH_MOVED_CHILDREN);
             return e.getData(VcsDataKeys.SELECTED_CHANGES_IN_DETAILS);
         });
+        getTemplatePresentation().setText(VcsLocalize.actionRevertSelectedChangesText());
+        getTemplatePresentation().setIcon(PlatformIconGroup.actionsRollback());
     }
 }

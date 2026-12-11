@@ -241,6 +241,29 @@ public final class VcsDirtyScopeManagerImpl extends VcsDirtyScopeManager impleme
         filePathsDirty(null, Collections.singleton(path));
     }
 
+    @Override
+    public void rootDirty(VirtualFile root) {
+        VcsRoot vcsRoot = getVcsManager(myProject).getVcsRootObjectFor(root);
+        if (vcsRoot == null) {
+            return;
+        }
+
+        if (LOG.isDebugEnabled()) {
+            LOG.debug("dirty root: " + vcsRoot + "; " + findFirstInterestingCallerClass());
+        }
+
+        boolean hasSomethingDirty = false;
+        synchronized (LOCK) {
+            if (myReady) {
+                hasSomethingDirty = myDirtBuilder.addDirtyRoot(vcsRoot);
+            }
+        }
+
+        if (hasSomethingDirty) {
+            ChangeListManagerEx.getInstanceEx(myProject).scheduleUpdateImpl();
+        }
+    }
+
     /**
      * Take current dirty scope into processing.
      * Should call {@link #changesProcessed} when done to notify {@link #whatFilesDirty} that scope is no longer dirty.

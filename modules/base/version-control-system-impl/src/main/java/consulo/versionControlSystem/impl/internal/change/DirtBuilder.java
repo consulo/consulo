@@ -66,7 +66,19 @@ public class DirtBuilder {
         return !scopesByVcs.isEmpty();
     }
 
-    
+    public boolean addDirtyRoot(VcsRoot vcsRoot) {
+        if (isEverythingDirty) {
+            return true;
+        }
+
+        var vcs = vcsRoot.getVcs();
+        if (vcs != null) {
+            var scope = scopesByVcs.computeIfAbsent(vcs, this::createDirtyScope);
+            scope.markRootDirty(vcsRoot.getPath());
+        }
+        return !scopesByVcs.isEmpty();
+    }
+
     public List<VcsModifiableDirtyScope> buildScopes(Project project) {
         Collection<VcsDirtyScopeBuilder> scopes;
 

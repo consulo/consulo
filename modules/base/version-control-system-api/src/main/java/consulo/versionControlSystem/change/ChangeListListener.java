@@ -56,6 +56,13 @@ public interface ChangeListListener extends EventListener {
   default void defaultListChanged(ChangeList oldDefaultList, ChangeList newDefaultList) {
   }
 
+  /**
+   * @param automatic true when the default changelist was switched by an operation, not by the user
+   */
+  default void defaultListChanged(ChangeList oldDefaultList, ChangeList newDefaultList, boolean automatic) {
+    defaultListChanged(oldDefaultList, newDefaultList);
+  }
+
   default void unchangedFileStatusChanged() {
   }
 

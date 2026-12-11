@@ -129,6 +129,7 @@ public class UnifiedVcsLogUi extends AbstractVcsLogUi {
     private static final int ROOT_COLUMN_WIDTH = 8;
     private static final int REF_LABEL_SIZE = 16;
     private static final int TEXT_FILTER_LENGTH = 20;
+    private static final String CHANGES_POPUP_GROUP = "Vcs.RepositoryChangesBrowserMenu";
     private static final String DETAILS_CSS = """
         body { margin: 8px; }
         """;
@@ -203,6 +204,7 @@ public class UnifiedVcsLogUi extends AbstractVcsLogUi {
             .changesBrowser(project)
             .emptyText(VersionControlSystemLogLocalize.textNoCommitsSelected())
             .viewOptions(ActionManager.getInstance().getAction(ChangesBrowserPresentationSettingsGroup.class))
+            .popupGroup((ActionGroup) ActionManager.getInstance().getAction(CHANGES_POPUP_GROUP))
             .build(this);
 
         myDetailsSplitter = TwoComponentSplitLayout.create(SplitLayoutPosition.VERTICAL).withProportion(70);

@@ -680,7 +680,11 @@ public final class UnifiedChangesTree {
 
         sink.lazy(VcsDataKeys.CHANGES, () -> selectedChanges(snapshot, selectedItems).toArray(Change[]::new));
         sink.set(VcsDataKeys.CHANGE_LEAD_SELECTION, getLeadSelectionChanges().toArray(Change[]::new));
-        sink.set(VcsDataKeys.CHANGE_LISTS, getSelectedChangeLists().toArray(ChangeList[]::new));
+        List<ChangeList> selectedChangeLists = getSelectedChangeLists();
+        // a tree without changelist nodes leaves the changelists to its owner, e.g. the commit of the log
+        if (!selectedChangeLists.isEmpty()) {
+            sink.set(VcsDataKeys.CHANGE_LISTS, selectedChangeLists.toArray(ChangeList[]::new));
+        }
         sink.lazy(VcsDataKeys.HAVE_SELECTED_CHANGES, () -> anyLeaf(snapshot, selectedItems, ChangeTreeItem.class::isInstance));
 
         sink.lazy(VirtualFile.KEY_OF_ARRAY, () -> selectedVirtualFiles(snapshot, selectedItems).toArray(VirtualFile[]::new));

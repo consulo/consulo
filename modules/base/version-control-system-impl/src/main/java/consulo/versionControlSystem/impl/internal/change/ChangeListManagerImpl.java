@@ -19,6 +19,7 @@ import consulo.annotation.component.ServiceImpl;
 import consulo.application.Application;
 import consulo.application.concurrent.ApplicationConcurrency;
 import consulo.application.internal.BackgroundTaskUtil;
+import consulo.application.internal.ProgressIndicatorUtils;
 import consulo.application.progress.EmptyProgressIndicator;
 import consulo.application.progress.ProgressIndicator;
 import consulo.application.progress.ProgressManager;
@@ -76,6 +77,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -171,9 +173,9 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
 
         myListeners.addListener(new ChangeListListener() {
             @Override
-            public void defaultListChanged(ChangeList oldDefaultList, ChangeList newDefaultList) {
+            public void defaultListChanged(ChangeList oldDefaultList, ChangeList newDefaultList, boolean automatic) {
                 LocalChangeList oldList = (LocalChangeList) oldDefaultList;
-                if (oldDefaultList == null || oldList.hasDefaultName() || oldDefaultList.equals(newDefaultList)) {
+                if (automatic || oldDefaultList == null || oldList.hasDefaultName() || oldDefaultList.equals(newDefaultList)) {
                     return;
                 }
 
@@ -1057,6 +1059,58 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
                 }
             }
         });
+    }
+
+    @Override
+    public void setDefaultChangeList(LocalChangeList list, boolean automatic) {
+        myProject.getApplication().runReadAction(() -> {
+            synchronized (myDataLock) {
+                myModifier.setDefault(list.getName(), automatic);
+            }
+        });
+        myChangesViewManager.scheduleRefresh();
+    }
+
+    @Override
+    public boolean editChangeListData(String name, @Nullable Object newData) {
+        return myProject.getApplication().runReadAction((Supplier<Boolean>) () -> {
+            synchronized (myDataLock) {
+                boolean result = myModifier.editData(name, newData);
+                myChangesViewManager.scheduleRefresh();
+                return result;
+            }
+        });
+    }
+
+    @Override
+    public void waitForUpdate() {
+        assert !myProject.getApplication().isReadAccessAllowed();
+        CountDownLatch waiter = new CountDownLatch(1);
+        invokeAfterUpdate(waiter::countDown, InvokeAfterUpdateMode.SILENT_CALLBACK_POOLED, null, null);
+        ProgressIndicatorUtils.awaitWithCheckCanceled(waiter);
+    }
+
+    @Override
+    public void scheduleAutomaticEmptyChangeListDeletion(LocalChangeList list) {
+        scheduleAutomaticEmptyChangeListDeletion(list, false);
+    }
+
+    @Override
+    public void scheduleAutomaticEmptyChangeListDeletion(LocalChangeList oldList, boolean silently) {
+        if (!silently) {
+            if (!oldList.hasDefaultName()) {
+                scheduleAutomaticChangeListDeletionIfEmpty(oldList, myConfig);
+            }
+            return;
+        }
+
+        invokeAfterUpdate(() -> {
+            LocalChangeList actualList = getChangeList(oldList.getId());
+            if (actualList == null || actualList.isDefault() || actualList.isReadOnly() || !actualList.getChanges().isEmpty()) {
+                return;
+            }
+            removeChangeList(actualList);
+        }, InvokeAfterUpdateMode.SILENT, null, null);
     }
 
     @Override

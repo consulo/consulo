@@ -15,6 +15,7 @@
  */
 package consulo.versionControlSystem.impl.internal.change.action;
 
+import consulo.annotation.component.ActionImpl;
 import consulo.language.editor.PlatformDataKeys;
 import consulo.navigation.Navigatable;
 import consulo.navigation.OpenFileDescriptorFactory;
@@ -36,6 +37,7 @@ import java.util.Objects;
 /**
  * @author yole
  */                                                                            
+@ActionImpl(id = "Vcs.OpenRepositoryVersion")
 public class OpenRepositoryVersionAction extends LegacyDumbAwareAction {
   public OpenRepositoryVersionAction() {
     super(VcsLocalize.openRepositoryVersionText(), VcsLocalize.openRepositoryVersionDescription(), PlatformIconGroup.nodesPpweb());

@@ -46,6 +46,7 @@ import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.PlaceholderLayout;
 import consulo.ui.layout.ScrollableLayout;
 import consulo.ui.style.ComponentColors;
+import consulo.versionControlSystem.VcsDataKeys;
 import consulo.versionControlSystem.change.Change;
 import consulo.versionControlSystem.change.ChangeListListener;
 import consulo.versionControlSystem.change.ChangeListManager;
@@ -162,6 +163,9 @@ public class UnifiedVcsChangesBrowser implements VcsChangesBrowser {
         TreeExpander expander = TreeExpander.of(myTree.getComponent());
         myRoot.putUserData(UiDataProvider.KEY, sink -> {
             myTree.uiDataSnapshot(sink);
+            Change[] selectedChanges = myTree.getSelectedChanges().toArray(Change[]::new);
+            sink.set(VcsDataKeys.SELECTED_CHANGES, selectedChanges);
+            sink.set(VcsDataKeys.SELECTED_CHANGES_IN_DETAILS, selectedChanges);
             sink.set(ChangesGroupingSupport.KEY, myGroupingSupport);
             sink.set(PlatformDataKeys.TREE_EXPANDER, expander);
         });

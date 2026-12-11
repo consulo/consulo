@@ -75,6 +75,11 @@ class VcsDirtyScopeManagerProxy extends VcsDirtyScopeManager {
     myDirs.add(path);
   }
 
+  @Override
+  public void rootDirty(VirtualFile root) {
+    myVDirs.add(root);
+  }
+
   
   @Override
   public Collection<FilePath> whatFilesDirty(Collection<? extends FilePath> files) {

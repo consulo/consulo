@@ -66,6 +66,14 @@ public abstract class VcsDirtyScopeManager {
 
     public abstract void dirDirtyRecursively(FilePath path);
 
+    /**
+     * Requests an asynchronous file status update for all files under the specified root.
+     *
+     * @param root the root for which the file status update is requested.
+     * @see consulo.versionControlSystem.ProjectLevelVcsManager#getVcsRootFor(VirtualFile)
+     */
+    public abstract void rootDirty(VirtualFile root);
+
     
     public abstract Collection<FilePath> whatFilesDirty(Collection<? extends FilePath> files);
 

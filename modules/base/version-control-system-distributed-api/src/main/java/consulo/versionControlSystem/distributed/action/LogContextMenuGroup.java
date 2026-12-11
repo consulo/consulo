@@ -32,7 +32,8 @@ import consulo.versionControlSystem.log.localize.VersionControlSystemLogLocalize
     id = "Dvcs.Log.ContextMenu",
     children = {
         @ActionRef(type = AnSeparator.class),
-        @ActionRef(id = VcsActions.ACTION_CHERRY_PICK)
+        @ActionRef(id = VcsActions.ACTION_CHERRY_PICK),
+        @ActionRef(id = "Vcs.RevertCommit")
     },
     parents = @ActionParentRef(@ActionRef(id = "Vcs.Log.ContextMenu"))
 )

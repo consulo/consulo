@@ -302,6 +302,15 @@ public class ChangeListWorker implements ChangeListsWriteOperations {
     return canEdit;
   }
 
+  public boolean editData(String name, @Nullable Object newData) {
+    LocalChangeList list = myMap.get(name);
+    if (list == null) {
+      return false;
+    }
+    ((LocalChangeListImpl)list).setData(newData);
+    return true;
+  }
+
   @Override
   public @Nullable String editComment(String fromName, String newComment) {
     LocalChangeList list = myMap.get(fromName);

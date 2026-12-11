@@ -51,7 +51,7 @@ import consulo.versionControlSystem.*;
 import consulo.versionControlSystem.change.*;
 import consulo.versionControlSystem.change.patch.*;
 import consulo.versionControlSystem.change.shelf.*;
-import consulo.versionControlSystem.impl.internal.change.ChangeListUtil;
+import consulo.versionControlSystem.change.ChangeListUtil;
 import consulo.versionControlSystem.impl.internal.change.patch.ApplyPatchDefaultExecutor;
 import consulo.versionControlSystem.impl.internal.change.patch.PatchNameChecker;
 import consulo.versionControlSystem.impl.internal.change.ui.RollbackWorker;

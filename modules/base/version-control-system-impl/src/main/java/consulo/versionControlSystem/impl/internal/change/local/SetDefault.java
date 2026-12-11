@@ -22,12 +22,18 @@ import consulo.versionControlSystem.impl.internal.change.ChangeListWorker;
 
 public class SetDefault implements ChangeListCommand {
   private final String myNewDefaultName;
+  private final boolean myAutomatic;
   private String myPrevious;
   private LocalChangeList myOldDefaultListCopy;
   private LocalChangeList myNewDefaultListCopy;
 
   public SetDefault(String newDefaultName) {
+    this(newDefaultName, false);
+  }
+
+  public SetDefault(String newDefaultName, boolean automatic) {
     myNewDefaultName = newDefaultName;
+    myAutomatic = automatic;
   }
 
   public void apply(ChangeListWorker worker) {
@@ -37,7 +43,7 @@ public class SetDefault implements ChangeListCommand {
   }
 
   public void doNotify(EventDispatcher<ChangeListListener> dispatcher) {
-    dispatcher.getMulticaster().defaultListChanged(myOldDefaultListCopy, myNewDefaultListCopy);
+    dispatcher.getMulticaster().defaultListChanged(myOldDefaultListCopy, myNewDefaultListCopy, myAutomatic);
   }
 
   public String getPrevious() {

@@ -1126,6 +1126,8 @@ no.ignored.files:
     text: No ignored files
 none.vcs.presentation:
     text: <none>
+notification.title.couldn.t.save.uncommitted.changes:
+    text: Could not save uncommitted changes.
 notification.title.vcs.name.repository.repositories.found:
     text: '{0} {1, choice, 1#Repository|2#Repositories} Found'
 open.repository.version.description:
@@ -1464,6 +1466,8 @@ shelve.changes.delete.multiple.confirm:
     text: Are you sure you want to delete {0} shelved changelists? You will not be able to undo this operation.
 shelve.changes.only.directories:
     text: The selected changes affect only directories and no files, so they cannot be shelved
+shelve.changes.progress.text:
+    text: Shelving changes…
 shelve.changes.rename.duplicate:
     text: A shelved changelist with this name already exists
 shelve.changes.rename.empty:
@@ -1514,6 +1518,8 @@ show.history.action.name.template:
     text: Show History _for {0}
 show.history.dialog.title.template:
     text: History for {0}
+stash.changes.message:
+    text: Uncommitted changes before {0}
 status.group.name.changed:
     text: Changed
 status.group.name.changed.on.server:
@@ -1584,6 +1590,8 @@ unshelve.changes.action:
     text: Unshelve Changes
 unshelve.changes.dialog.title:
     text: Unshelve Changes
+unshelve.changes.progress.title:
+    text: Unshelving changes…
 update.directories.scope.name:
     text: Directories
 update.directory.scope.name:

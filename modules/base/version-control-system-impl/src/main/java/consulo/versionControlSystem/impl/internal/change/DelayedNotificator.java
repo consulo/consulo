@@ -93,6 +93,11 @@ public class DelayedNotificator implements ChangeListListener {
   }
 
   @Override
+  public void defaultListChanged(ChangeList oldDefaultList, ChangeList newDefaultList, boolean automatic) {
+    myScheduler.submit(() -> myDispatcher.getMulticaster().defaultListChanged(oldDefaultList, newDefaultList, automatic));
+  }
+
+  @Override
   public void unchangedFileStatusChanged() {
     myScheduler.submit(() -> myDispatcher.getMulticaster().unchangedFileStatusChanged());
   }

@@ -15,7 +15,6 @@
  */
 package consulo.versionControlSystem.impl.internal.change.ui;
 
-import consulo.component.util.text.UniqueNameGenerator;
 import consulo.language.editor.ui.EditorBox;
 import consulo.language.editor.ui.EditorBoxBuilder;
 import consulo.language.editor.ui.EditorBoxBuilderFactory;
@@ -33,6 +32,7 @@ import consulo.ui.layout.HorizontalLayout;
 import consulo.ui.util.FormBuilder;
 import consulo.versionControlSystem.VcsConfiguration;
 import consulo.versionControlSystem.change.ChangeListManager;
+import consulo.versionControlSystem.change.ChangeListUtil;
 import consulo.versionControlSystem.change.EditChangelistSupport;
 import consulo.versionControlSystem.change.LocalChangeList;
 import consulo.versionControlSystem.localize.VcsLocalize;
@@ -59,7 +59,7 @@ public abstract class NewEditChangelistPanel {
     protected NewEditChangelistPanel(Project project) {
         myProject = project;
         myNameTextField = createComponentWithTextField(project);
-        myNameTextField.setValue(createNameForChangeList(project, VcsLocalize.changesNewChangelist().get()));
+        myNameTextField.setValue(ChangeListUtil.createNameForChangeList(project, VcsLocalize.changesNewChangelist().get()));
         myNameTextField.selectAll();
         myDescriptionTextArea = createEditorField(project, true).build();
         myDescriptionTextArea.setMinHeight(Length.ofFont(5));
@@ -167,16 +167,5 @@ public abstract class NewEditChangelistPanel {
             builder.multiline();
         }
         return builder;
-    }
-
-    /**
-     * The first line of the message, with its runs of spaces collapsed, made unique among the change lists.
-     */
-    public static String createNameForChangeList(Project project, String commitMessage) {
-        ChangeListManager changeListManager = ChangeListManager.getInstance(project);
-        String message = commitMessage.trim();
-        int lineEnd = message.indexOf('\n');
-        String proposedName = (lineEnd >= 0 ? message.substring(0, lineEnd) : message).trim().replaceAll("[ ]{2,}", " ");
-        return UniqueNameGenerator.generateUniqueName(proposedName, "", "", "-", "", name -> changeListManager.findChangeList(name) == null);
     }
 }
