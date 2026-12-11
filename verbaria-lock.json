@@ -3,7 +3,7 @@
   "project" : "consulo",
   "projectVersion" : "master",
   "sourceLocale" : "en-US",
-  "generatedAt" : "2026-12-09T23:49:44.967833317Z",
+  "generatedAt" : "2026-12-11T14:06:16.312585962Z",
   "documents" : {
     "consulo.accountManagement.AccountManagementLocalize" : {
       "source" : {
@@ -382,12 +382,12 @@
     },
     "consulo.versionControlSystem.VcsLocalize" : {
       "source" : {
-        "sig" : "1d095b8134421e37743384f44357b918"
+        "sig" : "1f5de62c24980b9e2947c9339391cc72"
       }
     },
     "consulo.versionControlSystem.distributed.DistributedVcsLocalize" : {
       "source" : {
-        "sig" : "5bbdec65bebf332e5796280a09e4fd25"
+        "sig" : "050f1d9b5b0f855ffa87c40b7fc9c345"
       }
     },
     "consulo.versionControlSystem.log.VersionControlSystemLogLocalize" : {
