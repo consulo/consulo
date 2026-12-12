@@ -34,6 +34,7 @@ module consulo.it {
     requires consulo.document.api;
     requires consulo.code.editor.api;
     requires consulo.code.editor.impl;
+    requires consulo.file.editor.impl;
     requires consulo.language.api;
     requires consulo.language.impl;
     requires consulo.language.index.impl;

@@ -26,6 +26,7 @@ module consulo.file.editor.impl {
         consulo.desktop.awt.ide.impl,
         consulo.desktop.awt.ui.impl,
         consulo.ide.impl,
+        consulo.it,
         consulo.lsp.ide.impl;
 
     opens consulo.fileEditor.impl.internal to

@@ -20,6 +20,7 @@ import consulo.annotation.component.ServiceImpl;
 import consulo.application.Application;
 import consulo.application.progress.ProgressManager;
 import consulo.document.FileDocumentManager;
+import consulo.fileEditor.impl.internal.BaseSaveAndSyncHandler;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 

@@ -386,12 +386,84 @@ public abstract class BaseApplication extends PlatformComponentManagerImpl imple
             .onError(StoreUtil.onSaveError(uiAccess, null));
     }
 
+    private final Object mySaveAllLock = new Object();
+    private @Nullable CompletableFuture<Void> myRunningSaveAll;
+    private @Nullable CompletableFuture<Void> myQueuedSaveAll;
+    private @Nullable UIAccess myQueuedSaveAllUIAccess;
+
+    /**
+     * One "Save All" runs at a time. A request made while one is running does not start a second one next to it - with the
+     * write lock busy they would pile up, one per switch away from the window - it asks for one more run after the running
+     * one, which saves what changed meanwhile. All the requests made during a run share that one.
+     */
     @Override
     public CompletableFuture<Void> saveAllWithProgress(UIAccess uiAccess) {
         if (myDoNotSave) {
             return CompletableFuture.completedFuture(null);
         }
 
+        synchronized (mySaveAllLock) {
+            if (myRunningSaveAll != null) {
+                if (myQueuedSaveAll == null) {
+                    myQueuedSaveAll = new CompletableFuture<>();
+                    myQueuedSaveAllUIAccess = uiAccess;
+                }
+                return myQueuedSaveAll;
+            }
+            return startSaveAll(uiAccess);
+        }
+    }
+
+    // under mySaveAllLock
+    private CompletableFuture<Void> startSaveAll(UIAccess uiAccess) {
+        CompletableFuture<Void> running;
+        try {
+            running = doSaveAllWithProgress(uiAccess);
+        }
+        catch (Throwable e) {
+            running = CompletableFuture.failedFuture(e);
+        }
+        myRunningSaveAll = running;
+        CompletableFuture<Void> started = running;
+        running.whenComplete((result, error) -> saveAllFinished(started));
+        return running;
+    }
+
+    private void saveAllFinished(CompletableFuture<Void> finished) {
+        CompletableFuture<Void> queued;
+        CompletableFuture<Void> next;
+        synchronized (mySaveAllLock) {
+            if (myRunningSaveAll != finished) {
+                return;
+            }
+            myRunningSaveAll = null;
+
+            queued = myQueuedSaveAll;
+            UIAccess uiAccess = myQueuedSaveAllUIAccess;
+            myQueuedSaveAll = null;
+            myQueuedSaveAllUIAccess = null;
+            if (queued == null || uiAccess == null) {
+                return;
+            }
+            if (myDoNotSave || isDisposed()) {
+                next = CompletableFuture.completedFuture(null);
+            }
+            else {
+                next = startSaveAll(uiAccess);
+            }
+        }
+
+        next.whenComplete((result, error) -> {
+            if (error != null) {
+                queued.completeExceptionally(error);
+            }
+            else {
+                queued.complete(null);
+            }
+        });
+    }
+
+    private CompletableFuture<Void> doSaveAllWithProgress(UIAccess uiAccess) {
         ProgressBuilderFactory progressBuilderFactory = getInstance(ProgressBuilderFactory.class);
 
         return progressBuilderFactory

@@ -17,7 +17,7 @@ package consulo.desktop.awt.application;
 
 import consulo.annotation.component.ComponentProfiles;
 import consulo.annotation.component.ServiceImpl;
-import consulo.ide.impl.idea.ide.BaseSaveAndSyncHandler;
+import consulo.fileEditor.impl.internal.BaseSaveAndSyncHandler;
 import consulo.application.Application;
 import consulo.application.SaveAndSyncHandler;
 import consulo.application.impl.internal.LaterInvocator;
@@ -55,6 +55,7 @@ public class DesktopSaveAndSyncHandlerImpl extends BaseSaveAndSyncHandler {
     private final Runnable myIdleListener;
     private final Runnable myBackgroundRefreshIdleListener;
     private final PropertyChangeListener myGeneralSettingsListener;
+    private final GeneralSettings myGeneralSettings;
 
     @Inject
     public DesktopSaveAndSyncHandlerImpl(Application application,
@@ -62,9 +63,10 @@ public class DesktopSaveAndSyncHandlerImpl extends BaseSaveAndSyncHandler {
                                          ProgressManager progressManager,
                                          FileDocumentManager fileDocumentManager) {
         super(application, generalSettings, progressManager, fileDocumentManager);
+        myGeneralSettings = generalSettings;
 
         myIdleListener = this::saveAllDocumentsIfInactive;
-        IdeEventQueue.getInstance().addIdleListener(myIdleListener, mySettings.getInactiveTimeout() * 1000);
+        IdeEventQueue.getInstance().addIdleListener(myIdleListener, myGeneralSettings.getInactiveTimeout() * 1000);
 
         myBackgroundRefreshIdleListener = this::onUserInactive;
         IdeEventQueue.getInstance().addIdleListener(myBackgroundRefreshIdleListener, getBackgroundRefreshIntervalSeconds() * 1000);
@@ -81,13 +83,13 @@ public class DesktopSaveAndSyncHandlerImpl extends BaseSaveAndSyncHandler {
                 }
             }
         };
-        mySettings.addPropertyChangeListener(myGeneralSettingsListener);
+        myGeneralSettings.addPropertyChangeListener(myGeneralSettingsListener);
     }
 
     @Override
     public void dispose() {
         super.dispose();
-        mySettings.removePropertyChangeListener(myGeneralSettingsListener);
+        myGeneralSettings.removePropertyChangeListener(myGeneralSettingsListener);
         IdeEventQueue.getInstance().removeIdleListener(myIdleListener);
         IdeEventQueue.getInstance().removeIdleListener(myBackgroundRefreshIdleListener);
     }

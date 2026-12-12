@@ -13,10 +13,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.ide.impl.idea.ide;
+package consulo.fileEditor.impl.internal;
 
 import consulo.application.Application;
 import consulo.application.SaveAndSyncHandler;
+import consulo.application.internal.SaveAndSyncSettings;
 import consulo.application.progress.ProgressManager;
 import consulo.application.util.registry.Registry;
 import consulo.application.util.concurrent.AppExecutorUtil;
@@ -52,7 +53,7 @@ public abstract class BaseSaveAndSyncHandler implements SaveAndSyncHandler, Disp
     protected static final Logger LOG = Logger.getInstance(SaveAndSyncHandler.class);
 
     protected final Application myApplication;
-    protected final GeneralSettings mySettings;
+    protected final SaveAndSyncSettings mySettings;
     protected final FileDocumentManager myFileDocumentManager;
 
     private final ProgressManager myProgressManager;
@@ -67,19 +68,20 @@ public abstract class BaseSaveAndSyncHandler implements SaveAndSyncHandler, Disp
     private Future<?> myBackgroundRefresh = CompletableFuture.completedFuture(null);
     private final AtomicBoolean myBackgroundRefreshRunning = new AtomicBoolean();
 
-    private UIAccess myStableUIAccess;
-
     protected BaseSaveAndSyncHandler(
         Application application,
-        GeneralSettings generalSettings,
+        SaveAndSyncSettings settings,
         ProgressManager progressManager,
         FileDocumentManager fileDocumentManager
     ) {
         myApplication = application;
-        mySettings = generalSettings;
+        mySettings = settings;
         myProgressManager = progressManager;
         myFileDocumentManager = fileDocumentManager;
-        myStableUIAccess = UIAccess.supportsMultipleUI() ? null : UIAccess.listAll().getFirst();
+    }
+
+    public SaveAndSyncSettings getSettings() {
+        return mySettings;
     }
 
     @Override
@@ -93,7 +95,7 @@ public abstract class BaseSaveAndSyncHandler implements SaveAndSyncHandler, Disp
             cancelBackgroundRefresh();
         }
 
-        if (!myApplication.isDisposed() && mySettings.isSyncOnFrameActivation()) {
+        if (!myApplication.isDisposed() && isSyncOnFrameActivation()) {
             scheduleRefresh();
         }
     }
@@ -198,40 +200,33 @@ public abstract class BaseSaveAndSyncHandler implements SaveAndSyncHandler, Disp
 
     @Override
     public void saveProjectsAndDocuments(UIAccess uiAccess) {
-        if (!myApplication.isDisposed() && mySettings.isSaveOnFrameDeactivation() && myBlockSaveOnFrameDeactivationCount.get() == 0) {
+        if (!myApplication.isDisposed() && isSaveOnFrameDeactivation() && myBlockSaveOnFrameDeactivationCount.get() == 0) {
             myApplication.saveAllWithProgress(uiAccess);
         }
     }
 
     @Override
     public void scheduleRefresh() {
+        // Never from the UI thread, on any frontend: the open files are refreshed synchronously, and the write action which
+        // applies what the refresh found would make the UI thread wait for whatever holds the write lock - indexing for one
         myRefreshDelayAlarm.cancel(false);
-        if (myStableUIAccess == null) {
-            myRefreshDelayAlarm = AppExecutorUtil.getAppScheduledExecutorService()
-                .schedule(this::doScheduledRefreshBackground, 300, TimeUnit.MILLISECONDS);
-        }
-        else {
-            myRefreshDelayAlarm = myStableUIAccess.getScheduler().schedule(this::doScheduledRefreshFromUI, 300, TimeUnit.MILLISECONDS);
-        }
-
+        myRefreshDelayAlarm = AppExecutorUtil.getAppScheduledExecutorService()
+            .schedule(this::doScheduledRefresh, 300, TimeUnit.MILLISECONDS);
     }
 
-    @RequiredUIAccess
-    private void doScheduledRefreshFromUI() {
-        if (canSyncOrSave(UIAccess.current())) {
+    private void doScheduledRefresh() {
+        if (myApplication.isDisposed()) {
+            return;
+        }
+        if (!myProgressManager.hasModalProgressIndicator()) {
             refreshOpenFiles();
         }
-        maybeRefresh(myApplication.getNoneModalityState());
-    }
-
-    private void doScheduledRefreshBackground() {
-        refreshOpenFiles();
 
         maybeRefresh(myApplication.getNoneModalityState());
     }
 
     public void maybeRefresh(ModalityState modalityState) {
-        if (myBlockSyncOnFrameActivationCount.get() == 0 && mySettings.isSyncOnFrameActivation()) {
+        if (myBlockSyncOnFrameActivationCount.get() == 0 && isSyncOnFrameActivation()) {
             RefreshQueue queue = RefreshQueue.getInstance();
             queue.cancelSession(myRefreshSessionId);
 
@@ -242,8 +237,7 @@ public abstract class BaseSaveAndSyncHandler implements SaveAndSyncHandler, Disp
             LOG.debug("vfs refreshed");
         }
         else if (LOG.isDebugEnabled()) {
-            LOG.debug("vfs refresh rejected, blocked: " + (myBlockSyncOnFrameActivationCount.get() != 0) + ", isSyncOnFrameActivation: " + mySettings
-                .isSyncOnFrameActivation());
+            LOG.debug("vfs refresh rejected, blocked: " + (myBlockSyncOnFrameActivationCount.get() != 0) + ", isSyncOnFrameActivation: " + isSyncOnFrameActivation());
         }
     }
 

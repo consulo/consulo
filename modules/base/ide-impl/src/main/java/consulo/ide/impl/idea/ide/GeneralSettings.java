@@ -18,6 +18,7 @@ package consulo.ide.impl.idea.ide;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.annotation.component.ServiceImpl;
+import consulo.application.internal.SaveAndSyncSettings;
 import consulo.component.persist.PersistentStateComponent;
 import consulo.component.persist.State;
 import consulo.component.persist.Storage;
@@ -35,7 +36,7 @@ import org.intellij.lang.annotations.MagicConstant;
 @ServiceAPI(ComponentScope.APPLICATION)
 @ServiceImpl
 @State(name = "GeneralSettings", storages = @Storage("ide.general.xml"))
-public class GeneralSettings implements PersistentStateComponent<GeneralSettings> {
+public class GeneralSettings implements PersistentStateComponent<GeneralSettings>, SaveAndSyncSettings {
     public static final String PROP_SUPPORT_SCREEN_READERS = "supportScreenReaders";
     public static final String PROP_INACTIVE_TIMEOUT = "inactiveTimeout";
 
