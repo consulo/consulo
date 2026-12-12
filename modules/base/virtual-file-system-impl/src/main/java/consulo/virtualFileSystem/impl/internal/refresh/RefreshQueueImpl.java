@@ -82,7 +82,9 @@ public class RefreshQueueImpl extends RefreshQueue implements Disposable {
       queueSession(session, session.getModality());
     }
     else {
-      if (myApplication.isDispatchThread()) {
+      // a write action - which runs on a thread of its own - cannot wait for the refresh: the scan needs read actions,
+      // which wait for that write action to end, so it scans right here, as the UI thread does
+      if (myApplication.isDispatchThread() || myApplication.isWriteAccessAllowed()) {
         doScan(session);
         session.fireEvents(session.getEvents(), null);
       }
