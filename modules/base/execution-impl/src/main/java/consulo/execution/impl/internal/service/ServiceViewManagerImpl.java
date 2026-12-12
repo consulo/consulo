@@ -708,7 +708,7 @@ public final class ServiceViewManagerImpl implements ServiceViewManager, Persist
         content.putUserData(ToolWindow.SHOW_CONTENT_ICON, Boolean.TRUE);
         content.setHelpId(getToolWindowContextHelpId());
         content.setCloseable(true);
-        content.setIcon(presentation.getIcon(false));
+        content.setIcon(presentation.getIcon());
 
         Disposer.register(content, serviceView);
         Disposer.register(content, serviceView.getModel());
@@ -1445,7 +1445,7 @@ public final class ServiceViewManagerImpl implements ServiceViewManager, Persist
                 ExecutionLocalize.serviceViewActivateToolWindowActionName(ServiceViewDragHelper.getDisplayName(contributorPresentation))
             );
             templatePresentation.setDescription(ExecutionLocalize.serviceViewActivateToolWindowActionDescription());
-            templatePresentation.setIcon(contributorPresentation.getIcon(false));
+            templatePresentation.setIcon(contributorPresentation.getIcon());
         }
 
         @Override

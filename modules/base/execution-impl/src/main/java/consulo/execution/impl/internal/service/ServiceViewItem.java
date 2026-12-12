@@ -107,7 +107,7 @@ public abstract class ServiceViewItem implements ColoredItem {
             : getViewDescriptor().getCustomPresentation(viewOptions, state);
         myPresentation = presentation instanceof PresentationData presentationData
             ? presentationData
-            : new PresentationData(presentation.getPresentableText(), presentation.getLocationString(), presentation.getIcon(false), null);
+            : new PresentationData(presentation.getPresentableText(), presentation.getLocationString(), presentation.getIcon(), null);
         return myPresentation;
     }
 

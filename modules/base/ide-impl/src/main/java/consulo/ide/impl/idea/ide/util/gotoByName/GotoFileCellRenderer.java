@@ -133,7 +133,7 @@ public class GotoFileCellRenderer extends PsiElementListCellRenderer<PsiFileSyst
 
         ItemPresentation presentation = Objects.requireNonNull(item.getPresentation());
         renderer.append(LocalizeValue.join(presentation.getPresentableText(), LocalizeValue.space()), nameAttributes);
-        renderer.setIcon(presentation.getIcon(true));
+        renderer.setIcon(presentation.getIcon());
 
         String locationString = presentation.getLocationString();
         if (!StringUtil.isEmpty(locationString)) {

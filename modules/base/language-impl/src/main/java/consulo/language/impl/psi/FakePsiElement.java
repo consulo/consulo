@@ -134,11 +134,6 @@ public abstract class FakePsiElement extends PsiElementBase implements PsiNamedE
     }
 
     @Override
-    public @Nullable String getLocationString() {
-        return null;
-    }
-
-    @Override
     public @Nullable Image getIcon() {
         return null;
     }

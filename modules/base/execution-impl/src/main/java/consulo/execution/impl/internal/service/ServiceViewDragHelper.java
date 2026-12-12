@@ -75,7 +75,7 @@ final class ServiceViewDragHelper {
                     dropTargetContent.setTabColor(item.getColor());
                   }
                   dropTargetContent.setDisplayName(getDisplayName(presentation));
-                  dropTargetContent.setIcon(presentation.getIcon(false));
+                  dropTargetContent.setIcon(presentation.getIcon());
                 }
                 else if (contentManager.getIndexOfContent(dropTargetContent) >= 0) {
                   contentManager.removeContent(dropTargetContent, false);
@@ -224,7 +224,7 @@ final class ServiceViewDragHelper {
       c.setForeground(myServiceView.getForeground());
       c.setBackground(myServiceView.getBackground());
       if (presentation != null) {
-        c.setIcon(presentation.getIcon(false));
+        c.setIcon(presentation.getIcon());
         c.append(getDisplayName(presentation));
       }
       else {

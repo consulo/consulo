@@ -41,23 +41,12 @@ public interface ItemPresentation {
      *
      * @return the location description, or null if none is applicable.
      */
-    @Nullable String getLocationString();
-
-    /**
-     * Returns the icon representing the object.
-     */
-    default @Nullable Image getIcon() {
-        return getIcon(false);
+    default @Nullable String getLocationString() {
+        return null;
     }
 
     /**
      * Returns the icon representing the object.
-     *
-     * @param unused Used to mean if open/close icons for tree renderer. No longer in use. The parameter is only there for API compatibility reason.
      */
-    @Deprecated
-    @DeprecationInfo("Use #getIcon()")
-    default @Nullable Image getIcon(boolean unused) {
-        return getIcon();
-    }
+    @Nullable Image getIcon();
 }

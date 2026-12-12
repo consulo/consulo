@@ -68,11 +68,6 @@ public abstract class PsiTreeElementBase<T extends PsiElement> implements Struct
         return getElement();
     }
 
-    @Override
-    public String getLocationString() {
-        return null;
-    }
-
     public boolean isSearchInLocationString() {
         return false;
     }
