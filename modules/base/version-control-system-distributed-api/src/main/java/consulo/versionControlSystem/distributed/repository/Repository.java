@@ -18,6 +18,7 @@ package consulo.versionControlSystem.distributed.repository;
 import consulo.disposer.Disposable;
 import consulo.project.Project;
 import consulo.versionControlSystem.AbstractVcs;
+import consulo.versionControlSystem.log.Hash;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
@@ -131,6 +132,10 @@ public interface Repository extends Disposable {
    * Returns null only in the case of a fresh repository, when no commit have been made.
    */
   @Nullable String getCurrentRevision();
+
+  default boolean isHead(Hash hash) {
+    return hash.asString().equals(getCurrentRevision());
+  }
 
   /**
    * @return true if current repository is "fresh", i.e. if no commits have been made yet.

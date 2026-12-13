@@ -32,6 +32,8 @@ import consulo.diff.impl.internal.TextDiffSettingsHolder;
 import consulo.diff.impl.internal.action.AllLinesIterator;
 import consulo.diff.impl.internal.action.BufferedLineIterator;
 import consulo.diff.impl.internal.util.PrevNextDifferenceIterableBase;
+import consulo.diff.impl.internal.util.SimpleTextDiffProvider;
+import consulo.diff.impl.internal.util.TwosideTextDiffProvider;
 import consulo.diff.impl.internal.util.UnifiedDiffUtil;
 import consulo.diff.impl.internal.viewer.*;
 import consulo.diff.impl.internal.viewer.side.TwosideTextDiffViewer;
@@ -58,13 +60,16 @@ import consulo.navigation.Navigatable;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.Project;
 import consulo.ui.Component;
+import consulo.ui.Space;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.*;
+import consulo.ui.layout.VerticalLayout;
 import consulo.undoRedo.UndoManager;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.Lists;
 import consulo.util.dataholder.UserDataHolder;
 import consulo.util.lang.Pair;
+import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.fileType.FileType;
 import org.jspecify.annotations.Nullable;
@@ -81,7 +86,9 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
 
     protected final Document myDocument;
 
-    private final UnifiedDiffPanel myPanel;
+    protected final UnifiedDiffPanel myPanel;
+
+    private final UnifiedContentPanel myContentPanel;
 
     private final SetEditorSettingsAction myEditorSettingsAction;
 
@@ -93,9 +100,11 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
 
     private final MyFoldingModel myFoldingModel;
 
+    protected final TwosideTextDiffProvider myTextDiffProvider;
+
     protected Side myMasterSide = Side.RIGHT;
 
-    private @Nullable ChangedBlockData myChangedBlockData;
+    protected final UnifiedDiffModel myModel = new UnifiedDiffModel(this);
 
     private final boolean[] myForceReadOnlyFlags;
     private boolean myReadOnlyLockSet = false;
@@ -127,15 +136,16 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
         myDocument = EditorFactory.getInstance().createDocument("");
         myEditor = DiffImplUtil.createEditor(myDocument, myProject, true, true);
 
-        List<@Nullable Component> titles = UnifiedDiffUtil.createTextTitles(myRequest, Arrays.asList(myEditor, myEditor));
-        UnifiedContentPanel contentPanel = new UnifiedContentPanel(titles, myEditor);
+        myContentPanel = new UnifiedContentPanel(myEditor);
 
-        myPanel = new UnifiedDiffPanel(myProject, contentPanel, this, myContext);
+        myPanel = new UnifiedDiffPanel(myProject, myContentPanel, this, myContext);
 
         myFoldingModel = new MyFoldingModel(myEditor, this);
 
         myEditorSettingsAction = new SetEditorSettingsAction(getTextSettings(), getEditors());
         myEditorSettingsAction.applyDefaults();
+
+        myTextDiffProvider = new MyTextDiffProvider();
 
         new MyOpenInEditorWithMouseAction().install(getEditors());
 
@@ -155,6 +165,7 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
         installTypingSupport();
         myPanel.setLoadingContent(); // We need loading panel only for initial rediff()
         myPanel.setPersistentNotifications(UnifiedDiffUtil.getCustomNotifications(myContext, myRequest));
+        myContentPanel.setTitle(createTitles());
     }
 
     @Override
@@ -182,6 +193,26 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
         super.updateContextHints();
         myInitialScrollHelper.updateContext(myRequest);
         myFoldingModel.updateContext(myRequest, getFoldingModelSettings());
+    }
+
+    @RequiredUIAccess
+    protected @Nullable Component createTitles() {
+        List<@Nullable Component> titles = UnifiedDiffUtil.createTextTitles(myRequest, Arrays.asList(myEditor, myEditor));
+        assert titles.size() == 2;
+
+        Component title1 = titles.get(0);
+        Component title2 = titles.get(1);
+        if (title1 == null) {
+            return title2;
+        }
+        if (title2 == null) {
+            return title1;
+        }
+
+        VerticalLayout panel = VerticalLayout.create(Space.NONE);
+        panel.add(title2);
+        panel.add(title1);
+        return panel;
     }
 
     @RequiredUIAccess
@@ -240,13 +271,8 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
     }
 
     @RequiredUIAccess
-    protected List<AnAction> createEditorPopupActions() {
-        List<AnAction> group = new ArrayList<>();
-
-        if (isEditable(Side.RIGHT, false)) {
-            group.add(new ReplaceSelectedChangesAction(Side.LEFT, false));
-            group.add(new ReplaceSelectedChangesAction(Side.RIGHT, false));
-        }
+    private List<AnAction> createEditorPopupActions() {
+        List<AnAction> group = new ArrayList<>(createEditorPopupChangesActions());
 
         group.add(AnSeparator.getInstance());
         group.addAll(TextDiffViewerUtil.createEditorPopupActions());
@@ -254,9 +280,20 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
         return group;
     }
 
+    protected List<AnAction> createEditorPopupChangesActions() {
+        List<AnAction> actions = new ArrayList<>();
+        actions.add(new ReplaceSelectedChangesAction(Side.LEFT, false));
+        actions.add(new ReplaceSelectedChangesAction(Side.RIGHT, false));
+        return actions;
+    }
+
     @RequiredUIAccess
     protected void installEditorListeners() {
         new TextDiffViewerUtil.EditorActionsPopup(createEditorPopupActions()).install(getEditors(), myPanel.getComponent());
+    }
+
+    protected UnifiedDiffChangeUi createUi(UnifiedDiffChange change) {
+        return new UnifiedDiffChangeUi(this, change);
     }
 
     //
@@ -273,55 +310,7 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
     @Override
     protected Runnable performRediff(ProgressIndicator indicator) {
         try {
-            indicator.checkCanceled();
-
-            Document document1 = getContent1().getDocument();
-            Document document2 = getContent2().getDocument();
-
-            CharSequence[] texts =
-                ReadAction.compute(() -> new CharSequence[]{document1.getImmutableCharSequence(), document2.getImmutableCharSequence()});
-
-            List<LineFragment> fragments = DiffImplUtil.compare(myRequest, texts[0], texts[1], getDiffConfig(), indicator);
-
-            DocumentContent content1 = getContent1();
-            DocumentContent content2 = getContent2();
-
-            indicator.checkCanceled();
-            TwosideDocumentData data = ReadAction.compute(() -> {
-                indicator.checkCanceled();
-                UnifiedFragmentBuilder builder = new UnifiedFragmentBuilder(fragments, document1, document2, myMasterSide);
-                builder.exec();
-
-                indicator.checkCanceled();
-
-                EditorHighlighter highlighter = buildHighlighter(myProject, content1, content2,
-                    texts[0], texts[1], builder.getRanges(),
-                    builder.getText().length()
-                );
-
-                UnifiedEditorRangeHighlighter rangeHighlighter =
-                    new UnifiedEditorRangeHighlighter(myProject, document1, document2, builder.getRanges());
-
-                return new TwosideDocumentData(builder, highlighter, rangeHighlighter);
-            });
-            UnifiedFragmentBuilder builder = data.getBuilder();
-
-            FileType fileType = content2.getContentType() == null ? content1.getContentType() : content2.getContentType();
-
-            LineNumberConvertor converter = builder.getConvertor();
-            List<LineRange> changedLines = builder.getChangedLines();
-            boolean isContentsEqual = builder.isEqual();
-
-            CombinedEditorData editorData = new CombinedEditorData(
-                builder.getText(),
-                data.getHighlighter(),
-                data.getRangeHighlighter(),
-                fileType,
-                converter.createConvertor1(),
-                converter.createConvertor2()
-            );
-
-            return apply(editorData, builder.getBlocks(), converter, changedLines, isContentsEqual);
+            return computeDifferences(indicator);
         }
         catch (DiffTooBigException e) {
             return () -> {
@@ -335,16 +324,37 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
         }
         catch (Throwable e) {
             LOG.error(e);
-            return () -> {
-                //noinspection RequiredXAction
-                clearDiffPresentation();
-                myPanel.setErrorContent();
-            };
+            return applyErrorNotification();
         }
     }
 
+    protected Runnable applyErrorNotification() {
+        return () -> {
+            //noinspection RequiredXAction
+            clearDiffPresentation();
+            myPanel.setErrorContent();
+        };
+    }
+
+    protected Runnable computeDifferences(ProgressIndicator indicator) {
+        Document document1 = getContent1().getDocument();
+        Document document2 = getContent2().getDocument();
+
+        CharSequence[] texts =
+            ReadAction.compute(() -> new CharSequence[]{document1.getImmutableCharSequence(), document2.getImmutableCharSequence()});
+
+        List<LineFragment> fragments = Objects.requireNonNull(myTextDiffProvider.compare(texts[0], texts[1], indicator));
+
+        UnifiedDiffState builder = ReadAction.compute(() -> {
+            indicator.checkCanceled();
+            return new SimpleUnifiedFragmentBuilder(document1, document2, myMasterSide).exec(fragments);
+        });
+
+        return apply(builder, texts, indicator);
+    }
+
     @RequiredUIAccess
-    private void clearDiffPresentation() {
+    protected void clearDiffPresentation() {
         myPanel.resetNotifications();
         myStatusPanel.setBusy(false);
         destroyChangedBlockData();
@@ -363,11 +373,7 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
     @RequiredUIAccess
     protected void markStateIsOutOfDate() {
         myStateIsOutOfDate = true;
-        if (myChangedBlockData != null) {
-            for (UnifiedDiffChange diffChange : myChangedBlockData.getDiffChanges()) {
-                diffChange.updateGutterActions();
-            }
-        }
+        myModel.updateGutterActions();
     }
 
     private @Nullable EditorHighlighter buildHighlighter(
@@ -395,13 +401,28 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
         return new UnifiedEditorHighlighter(myDocument, highlighter1, highlighter2, ranges, textLength);
     }
 
-    private Runnable apply(
-        CombinedEditorData data,
-        List<ChangedBlock> blocks,
-        LineNumberConvertor converter,
-        List<LineRange> changedLines,
-        boolean isContentsEqual
-    ) {
+    protected Runnable apply(UnifiedDiffState builder, CharSequence[] texts, ProgressIndicator indicator) {
+        DocumentContent content1 = getContent1();
+        DocumentContent content2 = getContent2();
+
+        indicator.checkCanceled();
+        TwosideDocumentData data = ReadAction.compute(() -> {
+            indicator.checkCanceled();
+            EditorHighlighter highlighter = buildHighlighter(myProject, content1, content2,
+                texts[0], texts[1], builder.getRanges(),
+                builder.getText().length()
+            );
+            UnifiedEditorRangeHighlighter rangeHighlighter =
+                new UnifiedEditorRangeHighlighter(myProject, content1.getDocument(), content2.getDocument(), builder.getRanges());
+            return new TwosideDocumentData(highlighter, rangeHighlighter);
+        });
+
+        FileType fileType = content2.getContentType() == null ? content1.getContentType() : content2.getContentType();
+
+        LineNumberConvertor convertor = builder.getConvertor();
+        List<LineRange> changedLines = builder.getChangedLines();
+        boolean isContentsEqual = changedLines.isEmpty() && StringUtil.equals(texts[0], texts[1]);
+
         return () -> {
             myFoldingModel.updateContext(myRequest, getFoldingModelSettings());
 
@@ -420,15 +441,15 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
 
             IntUnaryOperator separatorLines = myFoldingModel.getLineNumberConvertor();
             myEditor.getGutterComponentEx().setLineNumberConvertor(
-                mergeConverters(data.getLineConvertor1(), separatorLines),
-                mergeConverters(data.getLineConvertor2(), separatorLines)
+                mergeConverters(convertor.createConvertor1(), separatorLines),
+                mergeConverters(convertor.createConvertor2(), separatorLines)
             );
 
             //noinspection RequiredXAction
             Application.get().runWriteAction(() -> {
                 myDuringOnesideDocumentModification = true;
                 try {
-                    myDocument.setText(data.getText());
+                    myDocument.setText(builder.getText());
                 }
                 finally {
                     myDuringOnesideDocumentModification = false;
@@ -438,21 +459,16 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
             if (data.getHighlighter() != null) {
                 myEditor.setHighlighter(data.getHighlighter());
             }
-            DiffLanguageUtil.setEditorCodeStyle(myProject, myEditor, data.getFileType());
+            DiffLanguageUtil.setEditorCodeStyle(myProject, myEditor, fileType);
 
             if (data.getRangeHighlighter() != null) {
                 data.getRangeHighlighter().apply(myProject, myDocument);
             }
 
-            ArrayList<UnifiedDiffChange> diffChanges = new ArrayList<>(blocks.size());
-            for (ChangedBlock block : blocks) {
-                diffChanges.add(new UnifiedDiffChange(this, block));
-            }
-
             List<RangeMarker> guarderRangeBlocks = new ArrayList<>();
             if (!myEditor.isViewer()) {
-                for (ChangedBlock block : blocks) {
-                    LineRange range = myMasterSide.select(block.getRange2(), block.getRange1());
+                for (UnifiedDiffChange change : builder.getChanges()) {
+                    LineRange range = myMasterSide.selectNotNull(change.getInsertedRange(), change.getDeletedRange());
                     if (range.isEmpty()) {
                         continue;
                     }
@@ -463,7 +479,8 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
                 guarderRangeBlocks.add(createGuardedBlock(textLength, textLength));
             }
 
-            myChangedBlockData = new ChangedBlockData(diffChanges, guarderRangeBlocks, converter, isContentsEqual);
+            //noinspection RequiredXAction
+            myModel.setChanges(builder.getChanges(), isContentsEqual, guarderRangeBlocks, convertor, builder.getRanges());
 
             @SuppressWarnings("RequiredXAction")
             int newCaretLine =
@@ -499,11 +516,10 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
      */
     @RequiredUIAccess
     public int transferLineToOnesideStrict(Side side, int line) {
-        if (myChangedBlockData == null) {
+        LineNumberConvertor lineConverter = myModel.getLineNumberConvertor();
+        if (lineConverter == null) {
             return -1;
         }
-
-        LineNumberConvertor lineConverter = myChangedBlockData.getLineNumberConvertor();
         return side.isLeft() ? lineConverter.convertInv1(line) : lineConverter.convertInv2(line);
     }
 
@@ -512,11 +528,10 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
      */
     @RequiredUIAccess
     public int transferLineFromOnesideStrict(Side side, int line) {
-        if (myChangedBlockData == null) {
+        LineNumberConvertor lineConverter = myModel.getLineNumberConvertor();
+        if (lineConverter == null) {
             return -1;
         }
-
-        LineNumberConvertor lineConverter = myChangedBlockData.getLineNumberConvertor();
         return side.isLeft() ? lineConverter.convert1(line) : lineConverter.convert2(line);
     }
 
@@ -525,12 +540,16 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
      */
     @RequiredUIAccess
     public int transferLineToOneside(Side side, int line) {
-        if (myChangedBlockData == null) {
+        LineNumberConvertor lineConverter = myModel.getLineNumberConvertor();
+        if (lineConverter == null) {
             return line;
         }
-
-        LineNumberConvertor lineConverter = myChangedBlockData.getLineNumberConvertor();
         return side.isLeft() ? lineConverter.convertApproximateInv1(line) : lineConverter.convertApproximateInv2(line);
+    }
+
+    @RequiredUIAccess
+    public int transferLineFromOneside(Side side, int line) {
+        return side.select(transferLineFromOneside(line).first);
     }
 
     @RequiredUIAccess
@@ -541,10 +560,11 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
 
     @RequiredUIAccess
     public boolean scrollToChange(ScrollToPolicy scrollToChangePolicy) {
-        if (myChangedBlockData == null) {
+        List<UnifiedDiffChange> changes = myModel.getDiffChanges();
+        if (changes == null) {
             return false;
         }
-        UnifiedDiffChange targetChange = scrollToChangePolicy.select(myChangedBlockData.getDiffChanges());
+        UnifiedDiffChange targetChange = scrollToChangePolicy.select(changes);
         if (targetChange == null) {
             return false;
         }
@@ -560,13 +580,12 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
     public Pair<int[], Side> transferLineFromOneside(int line) {
         int[] lines = new int[2];
 
-        if (myChangedBlockData == null) {
+        LineNumberConvertor lineConverter = myModel.getLineNumberConvertor();
+        if (lineConverter == null) {
             lines[0] = line;
             lines[1] = line;
             return Pair.create(lines, myMasterSide);
         }
-
-        LineNumberConvertor lineConverter = myChangedBlockData.getLineNumberConvertor();
 
         Side side = myMasterSide;
         lines[0] = lineConverter.convert1(line);
@@ -590,17 +609,7 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
 
     @RequiredUIAccess
     private void destroyChangedBlockData() {
-        if (myChangedBlockData == null) {
-            return;
-        }
-
-        for (UnifiedDiffChange change : myChangedBlockData.getDiffChanges()) {
-            change.destroyHighlighter();
-        }
-        for (RangeMarker block : myChangedBlockData.getGuardedRangeBlocks()) {
-            myDocument.removeGuardedBlock(block);
-        }
-        myChangedBlockData = null;
+        myModel.clear();
 
         UnifiedEditorRangeHighlighter.erase(myProject, myDocument);
 
@@ -620,8 +629,9 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
             if (myDuringOnesideDocumentModification) {
                 return;
             }
-            if (myChangedBlockData == null) {
-                LOG.warn("oneside beforeDocumentChange - myChangedBlockData == null");
+            UnifiedDiffModel.ChangedBlockData blockData = myModel.getData();
+            if (blockData == null) {
+                LOG.warn("oneside beforeDocumentChange - model is invalid");
                 return;
             }
             // TODO: modify Document guard range logic - we can handle case, when whole read-only block is modified (ex: my replacing selection).
@@ -651,11 +661,11 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
                 int twosideEndOffset = twosideDocument.getLineStartOffset(twosideEndLine) + onesideEndPosition.column();
                 twosideDocument.replaceString(twosideStartOffset, twosideEndOffset, e.getNewFragment());
 
-                for (UnifiedDiffChange change : myChangedBlockData.getDiffChanges()) {
+                for (UnifiedDiffChange change : blockData.getDiffChanges()) {
                     change.processChange(line1, line2, shift);
                 }
 
-                LineNumberConvertor lineNumberConvertor = myChangedBlockData.getLineNumberConvertor();
+                LineNumberConvertor lineNumberConvertor = blockData.getLineNumberConvertor();
                 lineNumberConvertor.handleOnesideChange(line1, line2, shift, myMasterSide);
             }
             finally {
@@ -774,11 +784,8 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
         }
 
         protected boolean isSomeChangeSelected() {
-            if (myChangedBlockData == null) {
-                return false;
-            }
-            List<UnifiedDiffChange> changes = myChangedBlockData.getDiffChanges();
-            if (changes.isEmpty()) {
+            List<UnifiedDiffChange> changes = myModel.getDiffChanges();
+            if (changes == null || changes.isEmpty()) {
                 return false;
             }
 
@@ -898,10 +905,6 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
         return TextDiffViewerUtil.getFoldingModelSettings(myContext);
     }
 
-    private DiffImplUtil.DiffConfig getDiffConfig() {
-        return new DiffImplUtil.DiffConfig(getIgnorePolicy(), getHighlightPolicy());
-    }
-
     private HighlightPolicy getHighlightPolicy() {
         HighlightPolicy policy = getTextSettings().getHighlightPolicy();
         if (policy == HighlightPolicy.DO_NOT_HIGHLIGHT) {
@@ -957,9 +960,8 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
         return getContent(Side.RIGHT);
     }
 
-    @RequiredUIAccess
-    protected @Nullable List<UnifiedDiffChange> getDiffChanges() {
-        return myChangedBlockData == null ? null : myChangedBlockData.getDiffChanges();
+    public @Nullable List<UnifiedDiffChange> getDiffChanges() {
+        return myModel.getDiffChanges();
     }
 
     @Override
@@ -991,7 +993,7 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
         return getContent(side).getDocument();
     }
 
-    protected boolean isStateIsOutOfDate() {
+    public boolean isStateIsOutOfDate() {
         return myStateIsOutOfDate;
     }
 
@@ -1007,12 +1009,13 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
 
     @RequiredUIAccess
     protected @Nullable UnifiedDiffChange getCurrentChange() {
-        if (myChangedBlockData == null) {
+        List<UnifiedDiffChange> changes = myModel.getDiffChanges();
+        if (changes == null) {
             return null;
         }
         int caretLine = myEditor.getCaretModel().getLogicalPosition().line;
 
-        for (UnifiedDiffChange change : myChangedBlockData.getDiffChanges()) {
+        for (UnifiedDiffChange change : changes) {
             if (DiffImplUtil.isSelectedByLine(caretLine, change.getLine1(), change.getLine2())) {
                 return change;
             }
@@ -1021,12 +1024,12 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
     }
 
     @RequiredUIAccess
-    private List<UnifiedDiffChange> getSelectedChanges() {
-        if (myChangedBlockData == null) {
+    protected List<UnifiedDiffChange> getSelectedChanges() {
+        List<UnifiedDiffChange> changes = myModel.getDiffChanges();
+        if (changes == null) {
             return Collections.emptyList();
         }
         BitSet lines = DiffImplUtil.getSelectedLines(myEditor);
-        List<UnifiedDiffChange> changes = myChangedBlockData.getDiffChanges();
 
         List<UnifiedDiffChange> affectedChanges = new ArrayList<>();
         for (int i = changes.size() - 1; i >= 0; i--) {
@@ -1057,6 +1060,10 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
             return navigable1;
         }
         return pair.second.select(navigable1, navigable2);
+    }
+
+    public boolean isContentGood() {
+        return myPanel.isGoodContent() && myModel.isValid();
     }
 
     public static boolean canShowRequest(DiffContext context, DiffRequest request) {
@@ -1175,11 +1182,7 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
         @RequiredUIAccess
         protected void doApply(boolean readOnly) {
             myReadOnlyLockSet = readOnly;
-            if (myChangedBlockData != null) {
-                for (UnifiedDiffChange unifiedDiffChange : myChangedBlockData.getDiffChanges()) {
-                    unifiedDiffChange.updateGutterActions();
-                }
-            }
+            myModel.updateGutterActions();
             updateEditorCanBeTyped();
         }
 
@@ -1254,35 +1257,35 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
     private class MyStatusPanel extends StatusPanel {
         @Override
         protected LocalizeValue getMessage() {
-            if (myChangedBlockData == null) {
-                return LocalizeValue.empty();
-            }
-            int changesCount = myChangedBlockData.getDiffChanges().size();
-            if (changesCount == 0 && !myChangedBlockData.isContentsEqual()) {
-                return DiffLocalize.diffAllDifferencesIgnoredText();
-            }
-            return DiffLocalize.diffCountDifferencesStatusText(changesCount);
+            return getStatusTextMessage();
         }
+    }
+
+    protected LocalizeValue getStatusTextMessage() {
+        UnifiedDiffModel.ChangedBlockData blockData = myModel.getData();
+        if (blockData == null) {
+            return LocalizeValue.empty();
+        }
+
+        List<UnifiedDiffChange> allChanges = blockData.getDiffChanges();
+        return DiffImplUtil.getStatusText(
+            allChanges.size(),
+            ContainerUtil.count(allChanges, UnifiedDiffChange::isExcluded),
+            myModel.isContentsEqual()
+        );
+    }
+
+    protected StatusPanel getDiffStatusPanel() {
+        return myStatusPanel;
     }
 
     private static class TwosideDocumentData {
-        private final UnifiedFragmentBuilder myBuilder;
         private final @Nullable EditorHighlighter myHighlighter;
         private final @Nullable UnifiedEditorRangeHighlighter myRangeHighlighter;
 
-        public TwosideDocumentData(
-            UnifiedFragmentBuilder builder,
-            @Nullable EditorHighlighter highlighter,
-            @Nullable UnifiedEditorRangeHighlighter rangeHighlighter
-        ) {
-            myBuilder = builder;
+        public TwosideDocumentData(@Nullable EditorHighlighter highlighter, @Nullable UnifiedEditorRangeHighlighter rangeHighlighter) {
             myHighlighter = highlighter;
             myRangeHighlighter = rangeHighlighter;
-        }
-
-
-        public UnifiedFragmentBuilder getBuilder() {
-            return myBuilder;
         }
 
         public @Nullable EditorHighlighter getHighlighter() {
@@ -1294,91 +1297,19 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
         }
     }
 
-    private static class ChangedBlockData {
-        private final List<UnifiedDiffChange> myDiffChanges;
-
-        private final List<RangeMarker> myGuardedRangeBlocks;
-
-        private final LineNumberConvertor myLineNumberConverter;
-        private final boolean myIsContentsEqual;
-
-        public ChangedBlockData(
-            List<UnifiedDiffChange> diffChanges,
-            List<RangeMarker> guarderRangeBlocks,
-            LineNumberConvertor lineNumberConverter,
-            boolean isContentsEqual
-        ) {
-            myDiffChanges = diffChanges;
-            myGuardedRangeBlocks = guarderRangeBlocks;
-            myLineNumberConverter = lineNumberConverter;
-            myIsContentsEqual = isContentsEqual;
+    private class MyTextDiffProvider extends SimpleTextDiffProvider {
+        private MyTextDiffProvider() {
+            super(getTextSettings(), myRequest.getUserData(DiffUserDataKeys.CUSTOM_DIFF_COMPUTER));
         }
 
-        public List<UnifiedDiffChange> getDiffChanges() {
-            return myDiffChanges;
+        @Override
+        public IgnorePolicy getIgnorePolicy() {
+            return UnifiedDiffViewer.this.getIgnorePolicy();
         }
 
-        public List<RangeMarker> getGuardedRangeBlocks() {
-            return myGuardedRangeBlocks;
-        }
-
-        public LineNumberConvertor getLineNumberConvertor() {
-            return myLineNumberConverter;
-        }
-
-        public boolean isContentsEqual() {
-            return myIsContentsEqual;
-        }
-    }
-
-    private static class CombinedEditorData {
-        private final CharSequence myText;
-        private final @Nullable EditorHighlighter myHighlighter;
-        private final @Nullable UnifiedEditorRangeHighlighter myRangeHighlighter;
-        private final @Nullable FileType myFileType;
-
-        private final IntUnaryOperator myLineConvertor1;
-
-        private final IntUnaryOperator myLineConvertor2;
-
-        public CombinedEditorData(
-            CharSequence text,
-            @Nullable EditorHighlighter highlighter,
-            @Nullable UnifiedEditorRangeHighlighter rangeHighlighter,
-            @Nullable FileType fileType,
-            IntUnaryOperator converter1,
-            IntUnaryOperator converter2
-        ) {
-            myText = text;
-            myHighlighter = highlighter;
-            myRangeHighlighter = rangeHighlighter;
-            myFileType = fileType;
-            myLineConvertor1 = converter1;
-            myLineConvertor2 = converter2;
-        }
-
-        public CharSequence getText() {
-            return myText;
-        }
-
-        public @Nullable EditorHighlighter getHighlighter() {
-            return myHighlighter;
-        }
-
-        public @Nullable UnifiedEditorRangeHighlighter getRangeHighlighter() {
-            return myRangeHighlighter;
-        }
-
-        public @Nullable FileType getFileType() {
-            return myFileType;
-        }
-
-        public IntUnaryOperator getLineConvertor1() {
-            return myLineConvertor1;
-        }
-
-        public IntUnaryOperator getLineConvertor2() {
-            return myLineConvertor2;
+        @Override
+        public HighlightPolicy getHighlightPolicy() {
+            return UnifiedDiffViewer.this.getHighlightPolicy();
         }
     }
 
@@ -1458,10 +1389,10 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
         }
 
         private boolean doScrollToChange(ScrollToPolicy scrollToChangePolicy) {
-            if (myChangedBlockData == null) {
+            List<UnifiedDiffChange> changes = myModel.getDiffChanges();
+            if (changes == null) {
                 return false;
             }
-            List<UnifiedDiffChange> changes = myChangedBlockData.getDiffChanges();
 
             UnifiedDiffChange targetChange = scrollToChangePolicy.select(changes);
             if (targetChange == null) {
@@ -1490,11 +1421,12 @@ public class UnifiedDiffViewer extends ListenerDiffViewerBase implements EditorD
             if (myNavigationContext == null) {
                 return false;
             }
-            if (myChangedBlockData == null) {
+            List<UnifiedDiffChange> changes = myModel.getDiffChanges();
+            if (changes == null) {
                 return false;
             }
 
-            ChangedLinesIterator changedLinesIterator = new ChangedLinesIterator(myChangedBlockData.getDiffChanges());
+            ChangedLinesIterator changedLinesIterator = new ChangedLinesIterator(changes);
             int line = myNavigationContext.contextMatchCheck(changedLinesIterator);
             if (line == -1) {
                 // this will work for the case, when spaces changes are ignored, and corresponding fragments are not reported as changed

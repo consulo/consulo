@@ -31,14 +31,19 @@ module consulo.diff.impl {
     exports consulo.diff.impl.internal.editor to
         consulo.desktop.awt.editor.impl,
         consulo.desktop.awt.ide.impl,
-        consulo.desktop.awt.ui.impl;
+        consulo.desktop.awt.ui.impl,
+        consulo.version.control.system.impl;
 
     exports consulo.diff.impl.internal.fragment to
         consulo.desktop.awt.editor.impl,
         consulo.desktop.awt.ide.impl,
         consulo.desktop.awt.ui.impl,
         consulo.ide.impl,
+        consulo.version.control.system.impl,
         consulo.version.control.system.review.impl;
+
+    exports consulo.diff.impl.internal.comparison to
+        consulo.version.control.system.impl;
 
     exports consulo.diff.impl.internal.combined to
         consulo.ide.impl,
@@ -73,6 +78,7 @@ module consulo.diff.impl {
 
     exports consulo.diff.impl.internal.viewer.simple to
         consulo.desktop.awt.ide.impl,
+        consulo.version.control.system.impl,
         consulo.version.control.system.review.impl;
 
     exports consulo.diff.impl.internal.viewer.binary to

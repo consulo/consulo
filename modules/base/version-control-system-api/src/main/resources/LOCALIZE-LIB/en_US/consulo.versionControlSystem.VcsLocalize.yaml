@@ -1,3 +1,5 @@
+action.NotificationAction.InactiveRangesDamagedNotification.text.view.changes:
+    text: View changes…
 action.NotificationAction.VcsRootProblemNotifier.text.configure:
     text: Configure…
 action.NotificationAction.VcsRootProblemNotifier.text.enable.integration:
@@ -180,10 +182,20 @@ action.update.files.text:
     text: _Update
 acton.name.get.revision:
     text: Get Revision
+activity.name.apply.patch:
+    text: Apply patch
+activity.name.rollback:
+    text: Rollback
+activity.name.unshelve:
+    text: Unshelve
 add.confirmation.label.text:
     text: 'When files are created with {0}:'
 all.vcs.init.message.text:
     text: Initializing VCS...
+amend.action.name:
+    text: Amend {0}
+amend.commit.different.committer.warning:
+    text: Committer of the amended commit differs from default
 amend.commit.load.message.error.text:
     text: |-
         Could not load commit message of the commit to amend.
@@ -192,6 +204,8 @@ amend.commit.load.message.error.title:
     text: Commit Message Not Loaded
 amend.commit.load.message.task.title:
     text: Loading Commit Message
+amend.commit.tree.node.loading:
+    text: Loading amended commit…
 annotate.action.description:
     text: Annotate file
 annotate.action.name:
@@ -473,6 +487,8 @@ changes.view.tab.local.changes:
     text: Local Changes
 changes.view.tab.repository:
     text: Repository
+checkbox.amend:
+    text: A_mend
 checkbox.changelist.move.offer:
     text: Suggest to move uncommitted changes &to another changelist
 checkbox.checkin.options.check.files.up.to.date:
@@ -572,6 +588,8 @@ command.name.open.error.message.view:
     text: Open message view
 command.name.rollback.change:
     text: Rollback Change
+commit.amend.commit:
+    text: Amend commit
 commit.checks.error.indexing:
     text: Code Analysis Is Not Possible Right Now
 commit.checks.error.indexing.message:
@@ -628,6 +646,8 @@ commit.failed.confirm.prompt:
     text: Would you like to move the files that failed to commit to a separate changelist?
 commit.failed.confirm.title:
     text: Commit Failed
+commit.from.gutter.placeholder:
+    text: Commit this change
 commit.legend.deleted:
     text: 'Deleted:'
 commit.legend.modified:
@@ -636,6 +656,8 @@ commit.legend.new:
     text: 'New:'
 commit.legend.unversioned:
     text: 'Unversioned:'
+commit.tooltip.merge.this.commit.with.the.previous.one:
+    text: Merge this commit with the previous one
 commit.wait.util.synced.message:
     text: Please wait until VCS synchronization is finished.
 commit.wait.util.synced.title:
@@ -774,6 +796,8 @@ directory.mapping.add.title:
     text: Add VCS Directory Mapping
 directory.mapping.remove.title:
     text: Edit VCS Directory Mapping
+dropdown.link.amend:
+    text: last commit
 edit.changelist.description:
     text: '&Comment:'
 edit.changelist.name:
@@ -788,6 +812,10 @@ error.executing.commit:
     text: 'Error executing ''''{0}'''': {1}'
 error.updating.changes:
     text: 'Error updating changes: {0}'
+ex.changelists:
+    text: Changelists
+ex.new.changelist:
+    text: New Changelist…
 exception.text.file.should.be.directory:
     text: '{0} isn''t a directory'
 exception.text.internal.error.method.should.not.be.called:
@@ -1008,6 +1036,8 @@ local.version.title:
     text: Local version
 lookup.title.vcs.file.revisions:
     text: File Revisions
+lst.inactive.ranges.damaged.notification:
+    text: Part of the changes were moved to active changelist
 merge.version.title.last.version:
     text: Changes from Server
 merge.version.title.last.version.number:
@@ -1152,6 +1182,10 @@ outdated.version.text.deleted:
     text: 'Outdated version. Deleted by {0} {1}: {2}'
 outdated.version.update.project.action:
     text: Update Project
+patch.apply.aborted.message:
+    text: All files changed during 'Apply Patch' action were rolled back
+patch.apply.aborted.title:
+    text: Apply patch aborted
 patch.apply.added.status:
     text: Added
 patch.apply.already.exists.overwrite.prompt:
@@ -1160,6 +1194,8 @@ patch.apply.already.applied:
     text: All of the changes in the specified patch are already contained in the code
 patch.apply.analyze.from.clipboard.on.the.fly.checkbox:
     text: Analyze and apply patch from clipboard on the fly
+patch.apply.before.patch.label.text:
+    text: Before patch
 patch.apply.base.directory.field:
     text: '&Base directory:'
 patch.apply.cannot.apply.now:
@@ -1204,14 +1240,26 @@ patch.apply.modified.status:
     text: Modified
 patch.apply.new.base.detected.node.description:
     text: New base detected
+patch.apply.notification.title:
+    text: Apply patch
 patch.apply.no.patches.found:
     text: Failed to find any patches in the specified file
 patch.apply.old.new.base.info:
     text: 'was: {0} (base dir: {1}), now: {2} (base dir: {3})'
 patch.apply.open.error:
     text: 'Error opening patch file: {0}'
+patch.apply.overwrite.existing.file.prompt:
+    text: "The following file should be created by patch, but it already exists.\nDo you want to overwrite it?\n{0}"
+patch.apply.overwrite.existing.files.prompt:
+    text: "The following files should be created by patch, but they already exist.\nDo you want to overwrite them?"
+patch.apply.overwrite.existing.title:
+    text: Overwrite Existing Files
 patch.apply.partially.applied:
     text: Some of the changes in the specified patch were skipped because they are already contained in the code
+patch.apply.partly.failed.title:
+    text: Patch Applying Partly Failed
+patch.apply.progress.title:
+    text: Applying patches…
 patch.apply.remove.all.leading.directories.action:
     text: Remove All Leading Directories
 patch.apply.remove.leading.directory.action:
@@ -1220,6 +1268,20 @@ patch.apply.restore.all.leading.directories.action:
     text: Restore All Leading Directories
 patch.apply.restore.leading.directory.action:
     text: Restore Leading Directory
+patch.apply.rollback.failed.message:
+    text: Try using 'Local History' dialog to perform revert manually.
+patch.apply.rollback.failed.title:
+    text: Rollback failed
+patch.apply.rollback.progress:
+    text: Rollback applied changes…
+patch.apply.rollback.progress.title:
+    text: Rollback applied changes…
+patch.apply.rollback.prompt:
+    text: 'Failed to apply {0, choice, 0#patch.|1#patch to file:|2#patch to files:}'
+patch.apply.rollback.prompt.bottom:
+    text: Other changes from the patch have been applied successfully, would you like to rollback them?
+patch.apply.rollback.will.not.affect.binaries.info:
+    text: Rollback will not affect binaries
 patch.apply.select.base.directory.for.a.path.popup:
     text: Select base directory for a path
 patch.apply.select.base.directory.title:
@@ -1592,6 +1654,8 @@ unshelve.changes.dialog.title:
     text: Unshelve Changes
 unshelve.changes.progress.title:
     text: Unshelving changes…
+unshelve.loading.patch.error:
+    text: 'Cannot load patch(es): {0}'
 update.directories.scope.name:
     text: Directories
 update.directory.scope.name:
@@ -1706,3 +1770,23 @@ clone.dialog.unable.create.destination.error:
     text: Unable to create destination directory
 clone.dialog.clone.failed.error:
     text: Clone failed
+change.dialog.title.change.list.name:
+    text: '{0} [{1}]'
+change.dialog.title.in.change.list.name:
+    text: '{0} in {1}'
+changes.move.to.changelist:
+    text: Move to ''{0}'' Changelist
+changes.exclude.lines.from.commit:
+    text: Exclude Lines from Commit
+changes.include.lines.into.commit:
+    text: Include Lines into Commit
+changes.ExcludeChangedLinesFromCommit.chunks.action.text:
+    text: Exclude Selected Chunks from Commit
+changes.IncludeChangedLinesIntoCommit.chunks.action.text:
+    text: Include Selected Chunks into Commit
+commit.editor.diff.preview.title:
+    text: 'Commit: {0}'
+commit.editor.diff.preview.empty.title:
+    text: Commit
+action.diff.show.diff.preview.description:
+    text: Replace diff contents when selection changes

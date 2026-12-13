@@ -69,6 +69,22 @@ public class Change {
         myOtherLayers = new HashMap<>(0);
     }
 
+    public Change(
+        @Nullable ContentRevision beforeRevision,
+        @Nullable ContentRevision afterRevision,
+        @Nullable FileStatus fileStatus,
+        Change change
+    ) {
+        this(beforeRevision, afterRevision, fileStatus);
+        copyFieldsFrom(change);
+    }
+
+    protected void copyFieldsFrom(Change change) {
+        myOtherLayers.clear();
+        myOtherLayers.putAll(change.myOtherLayers);
+        myIsReplaced = change.isIsReplaced();
+    }
+
     private static FileStatus convertStatus(@Nullable ContentRevision beforeRevision, @Nullable ContentRevision afterRevision) {
         if (beforeRevision == null) {
             return FileStatus.ADDED;

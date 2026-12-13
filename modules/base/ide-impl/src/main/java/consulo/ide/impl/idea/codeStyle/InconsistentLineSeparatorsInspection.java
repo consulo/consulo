@@ -21,7 +21,7 @@ import consulo.localize.LocalizeValue;
 import consulo.util.lang.StringUtil;
 import consulo.language.editor.inspection.*;
 import consulo.language.editor.rawHighlight.HighlightDisplayLevel;
-import consulo.virtualFileSystem.internal.LoadTextUtil;
+import consulo.virtualFileSystem.util.LoadTextUtil;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiElementVisitor;
 import consulo.language.psi.PsiFile;

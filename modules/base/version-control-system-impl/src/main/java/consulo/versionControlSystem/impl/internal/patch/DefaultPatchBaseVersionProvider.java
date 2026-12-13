@@ -16,7 +16,7 @@
 package consulo.versionControlSystem.impl.internal.patch;
 
 import consulo.versionControlSystem.history.VcsFileRevisionDvcsSpecific;
-import consulo.virtualFileSystem.internal.LoadTextUtil;
+import consulo.virtualFileSystem.util.LoadTextUtil;
 import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.util.lang.ref.Ref;

@@ -279,6 +279,21 @@ public class GeneralColorsPage implements ColorSettingsPage, ConfigurableWeight 
             ColorDescriptor.Kind.BACKGROUND
         ),
         new ColorDescriptor(
+            ConfigurableLocalize.optionsGeneralColorDescriptorIgnoredAddedLines(),
+            EditorColors.IGNORED_ADDED_LINES_BORDER_COLOR,
+            ColorDescriptor.Kind.BACKGROUND
+        ),
+        new ColorDescriptor(
+            ConfigurableLocalize.optionsGeneralColorDescriptorIgnoredModifiedLines(),
+            EditorColors.IGNORED_MODIFIED_LINES_BORDER_COLOR,
+            ColorDescriptor.Kind.BACKGROUND
+        ),
+        new ColorDescriptor(
+            ConfigurableLocalize.optionsGeneralColorDescriptorIgnoredDeletedLines(),
+            EditorColors.IGNORED_DELETED_LINES_BORDER_COLOR,
+            ColorDescriptor.Kind.BACKGROUND
+        ),
+        new ColorDescriptor(
             ConfigurableLocalize.optionsJavaColorDescriptorMethodSeparatorColor(),
             CodeInsightColors.METHOD_SEPARATORS_COLOR,
             ColorDescriptor.Kind.FOREGROUND

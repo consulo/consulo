@@ -33,7 +33,7 @@ import jakarta.inject.Inject;
 @ExtensionImpl
 public class ChangelistConflictFileStatusProvider implements FileStatusProvider {
 
-  private static final FileStatus MODIFIED_OUTSIDE = FileStatusFactory.getInstance().createFileStatus("modifiedOutside", LocalizeValue.localizeTODO("Modified in not active changelist"), null);
+  public static final FileStatus MODIFIED_OUTSIDE = FileStatusFactory.getInstance().createFileStatus("modifiedOutside", LocalizeValue.localizeTODO("Modified in not active changelist"), null);
   private static final FileStatus ADDED_OUTSIDE = FileStatusFactory.getInstance().createFileStatus("addedOutside", LocalizeValue.localizeTODO("Added in not active changelist"), null);
   private static final FileStatus CHANGELIST_CONFLICT = FileStatusFactory.getInstance().createFileStatus("changelistConflict", LocalizeValue.localizeTODO("Changelist conflict"), null);
 

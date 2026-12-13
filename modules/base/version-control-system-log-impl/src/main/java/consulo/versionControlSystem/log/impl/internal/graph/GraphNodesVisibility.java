@@ -16,7 +16,7 @@
 package consulo.versionControlSystem.log.impl.internal.graph;
 
 import consulo.versionControlSystem.log.graph.LinearGraph;
-import consulo.versionControlSystem.log.impl.internal.util.Flags;
+import consulo.versionControlSystem.log.graph.util.Flags;
 import consulo.versionControlSystem.log.impl.internal.util.UnsignedBitSet;
 
 class GraphNodesVisibility {

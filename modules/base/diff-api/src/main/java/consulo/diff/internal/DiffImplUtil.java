@@ -29,6 +29,7 @@ import consulo.diff.comparison.ComparisonManager;
 import consulo.diff.comparison.ComparisonPolicy;
 import consulo.diff.content.DiffContent;
 import consulo.diff.content.FileContent;
+import consulo.diff.localize.DiffLocalize;
 import consulo.diff.fragment.DiffFragment;
 import consulo.diff.fragment.LineFragment;
 import consulo.diff.fragment.MergeLineFragment;
@@ -40,6 +41,7 @@ import consulo.document.DocumentReference;
 import consulo.document.DocumentReferenceManager;
 import consulo.document.FileDocumentManager;
 import consulo.document.event.DocumentEvent;
+import consulo.document.internal.DocumentEx;
 import consulo.document.util.TextRange;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
@@ -48,7 +50,9 @@ import consulo.project.Project;
 import consulo.project.ProjectManager;
 import consulo.ui.ModalityState;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.ex.action.ActionPlaces;
 import consulo.ui.ex.action.AnAction;
+import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.DefaultActionGroup;
 import consulo.ui.image.Image;
 import consulo.undoRedo.*;
@@ -60,6 +64,7 @@ import consulo.util.dataholder.Key;
 import consulo.util.dataholder.UserDataHolder;
 import consulo.util.dataholder.UserDataHolderBase;
 import consulo.util.lang.StringUtil;
+import consulo.util.lang.ThreeState;
 import consulo.virtualFileSystem.ReadonlyStatusHandler;
 import consulo.virtualFileSystem.RefreshQueue;
 import consulo.virtualFileSystem.VirtualFile;
@@ -460,6 +465,56 @@ public class DiffImplUtil {
         }
     }
 
+    public static String applyModification(CharSequence text,
+                                           LineOffsets lineOffsets,
+                                           CharSequence otherText,
+                                           LineOffsets otherLineOffsets,
+                                           List<? extends Range> ranges) {
+        return new Object() {
+            private final StringBuilder myStringBuilder = new StringBuilder();
+            private boolean myIsEmpty = true;
+
+            public String execute() {
+                int lastLine = 0;
+
+                for (Range range : ranges) {
+                    CharSequence newChunkContent = DiffRangeUtil.getLinesContent(otherText, otherLineOffsets, range.start2(), range.end2());
+
+                    appendOriginal(lastLine, range.start1());
+                    append(newChunkContent, range.end2() - range.start2());
+
+                    lastLine = range.end1();
+                }
+
+                appendOriginal(lastLine, lineOffsets.getLineCount());
+
+                return myStringBuilder.toString();
+            }
+
+            private void appendOriginal(int start, int end) {
+                append(DiffRangeUtil.getLinesContent(text, lineOffsets, start, end), end - start);
+            }
+
+            private void append(CharSequence content, int lineCount) {
+                if (lineCount > 0 && !myIsEmpty) {
+                    myStringBuilder.append('\n');
+                }
+                myStringBuilder.append(content);
+                myIsEmpty &= lineCount == 0;
+            }
+        }.execute();
+    }
+
+    public static void clearLineModificationFlags(Document document, int startLine, int endLine) {
+        if (document.getTextLength() == 0) {
+            return;  // empty document has no lines
+        }
+        if (startLine == endLine) {
+            return;
+        }
+        ((DocumentEx) document).clearLineModificationFlags(startLine, endLine);
+    }
+
     public static CharSequence getLinesContent(Document document, int line1, int line2) {
         TextRange otherRange = getLinesRange(document, line1, line2);
         return document.getImmutableCharSequence().subSequence(otherRange.getStartOffset(), otherRange.getEndOffset());
@@ -505,6 +560,21 @@ public class DiffImplUtil {
 
     public static int getLineCount(Document document) {
         return Math.max(document.getLineCount(), 1);
+    }
+
+    public static LocalizeValue getStatusText(int totalCount, int excludedCount, ThreeState isContentsEqual) {
+        if (totalCount == 0 && isContentsEqual == ThreeState.NO) {
+            return DiffLocalize.diffAllDifferencesIgnoredText();
+        }
+        LocalizeValue message = DiffLocalize.diffCountDifferencesStatusText(totalCount - excludedCount);
+        if (excludedCount > 0) {
+            message = LocalizeValue.join(
+                message,
+                LocalizeValue.space(),
+                DiffLocalize.diffInactiveCountDifferencesStatusText(excludedCount)
+            );
+        }
+        return message;
     }
 
     public static int lineToY(Editor editor, int line) {
@@ -747,6 +817,41 @@ public class DiffImplUtil {
         });
     }
 
+    @RequiredUIAccess
+    public static boolean executeWriteCommand(@Nullable Project project,
+                                              Document document,
+                                              LocalizeValue commandName,
+                                              @Nullable String commandGroupId,
+                                              UndoConfirmationPolicy confirmationPolicy,
+                                              boolean underBulkUpdate,
+                                              boolean shouldRecordCommandForActiveDocument,
+                                              Runnable task) {
+        if (!makeWritable(project, document)) {
+            VirtualFile file = FileDocumentManager.getInstance().getFile(document);
+            String warning = "Document is read-only";
+            if (file != null) {
+                warning += ": " + file.getPresentableName();
+                if (!file.isValid()) {
+                    warning += " (invalid)";
+                }
+            }
+            LOG.warn(warning);
+            return false;
+        }
+
+        CommandProcessor.getInstance().newCommand()
+            .project(project)
+            .document(document)
+            .name(commandName)
+            .groupId(commandGroupId)
+            .undoConfirmationPolicy(confirmationPolicy)
+            .shouldRecordActionForActiveDocument(shouldRecordCommandForActiveDocument)
+            .inWriteAction()
+            .inBulkUpdateIf(underBulkUpdate)
+            .run(task);
+        return true;
+    }
+
     @Deprecated(forRemoval = true)
     @RequiredUIAccess
     public static void executeWriteCommand(
@@ -936,6 +1041,33 @@ public class DiffImplUtil {
 
         List<T> filteredTools = ContainerUtil.filter(tools, tool -> !suppressedTools.contains(tool.getClass()));
         return filteredTools.isEmpty() ? tools : filteredTools;
+    }
+
+    public static @Nullable DiffTool findToolSubstitutor(DiffTool tool, DiffContext context, DiffRequest request) {
+        return Application.get().getExtensionPoint(DiffToolSubstitutor.class).computeSafeIfAny(substitutor -> {
+            DiffTool replacement = substitutor.getReplacement(tool, context, request);
+            if (replacement == null) {
+                return null;
+            }
+
+            boolean canShow = replacement.canShow(context, request);
+            if (!canShow) {
+                LOG.error("DiffTool substitutor returns invalid tool");
+                return null;
+            }
+
+            return replacement;
+        });
+    }
+
+    public static boolean isFromShortcut(AnActionEvent e) {
+        String place = e.getPlace();
+        return ActionPlaces.KEYBOARD_SHORTCUT.equals(place) || ActionPlaces.MOUSE_SHORTCUT.equals(place);
+    }
+
+    public static int lineToOffset(Editor editor, int line) {
+        Document document = editor.getDocument();
+        return line == getLineCount(document) ? document.getTextLength() : document.getLineStartOffset(line);
     }
 
     //

@@ -18,6 +18,7 @@ package consulo.versionControlSystem.util;
 import consulo.versionControlSystem.internal.VcsMappingResolver;
 import consulo.application.Application;
 import consulo.application.ApplicationPropertiesComponent;
+import consulo.application.internal.ProgressIndicatorUtils;
 import consulo.application.progress.ProgressManager;
 import consulo.document.FileDocumentManager;
 import consulo.localize.LocalizeValue;
@@ -53,6 +54,7 @@ import consulo.virtualFileSystem.util.VirtualFileUtil;
 import consulo.virtualFileSystem.util.VirtualFileVisitor;
 import org.jspecify.annotations.Nullable;
 
+import java.util.concurrent.Future;
 import java.io.File;
 import java.nio.file.Path;
 import java.io.IOException;
@@ -752,4 +754,8 @@ public class VcsUtil {
 
     return change.getBeforeRevision().getFile();
   }
+
+    public static <T> T awaitWithCheckCanceled(Future<T> future) {
+        return ProgressIndicatorUtils.awaitWithCheckCanceled(future);
+    }
 }

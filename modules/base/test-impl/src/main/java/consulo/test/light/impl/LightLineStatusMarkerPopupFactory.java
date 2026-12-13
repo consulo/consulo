@@ -22,8 +22,8 @@ import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.event.details.InputDetails;
 import consulo.versionControlSystem.internal.LineStatusMarkerPopup;
 import consulo.versionControlSystem.internal.LineStatusMarkerPopupFactory;
-import consulo.versionControlSystem.internal.LineStatusTrackerI;
-import consulo.versionControlSystem.internal.VcsRange;
+import consulo.versionControlSystem.lineStatus.LineStatusTrackerI;
+import consulo.versionControlSystem.lineStatus.VcsRange;
 import jakarta.inject.Singleton;
 import org.jspecify.annotations.Nullable;
 

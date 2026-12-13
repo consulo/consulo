@@ -16,6 +16,7 @@
 package consulo.versionControlSystem.impl.internal.mcp;
 
 import consulo.annotation.component.ExtensionImpl;
+import consulo.application.progress.ProgressBuilderFactory;
 import consulo.mcp.tool.McpParameter;
 import consulo.mcp.tool.McpToolCallResult;
 import consulo.mcp.tool.McpToolException;
@@ -26,13 +27,16 @@ import consulo.mcpServer.McpToolGroup;
 import consulo.mcpServer.McpToolRegistrar;
 import consulo.mcpServer.McpToolset;
 import consulo.project.Project;
-import consulo.versionControlSystem.change.LocalChangeList;
+import consulo.ui.UIAccess;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.util.concurrent.coroutine.step.CodeExecution;
 import consulo.versionControlSystem.change.patch.ApplyPatchStatus;
 import consulo.versionControlSystem.change.patch.FilePatch;
 import consulo.versionControlSystem.change.patch.TextFilePatch;
 import consulo.versionControlSystem.change.patch.PatchReader;
 import consulo.versionControlSystem.change.patch.PatchSyntaxException;
 import consulo.versionControlSystem.impl.internal.patch.apply.PatchApplier;
+import consulo.versionControlSystem.localize.VcsLocalize;
 import jakarta.inject.Singleton;
 
 import java.util.ArrayList;
@@ -87,10 +91,15 @@ public class PatchToolset implements McpToolset {
             }
 
             List<FilePatch> patches = new ArrayList<>(textPatches);
-            PatchApplier<?> applier = new PatchApplier<>(project, McpProjectPaths.baseDir(project), patches, (LocalChangeList) null, null, null);
+            PatchApplier<?> applier = new PatchApplier<>(project, McpProjectPaths.baseDir(project), patches, null, null);
             applier.setRequireVcsRoot(false);
             applier.setUnattended(true);
-            return applier.execute(false, true).thenApply(status -> describe(status, textPatches, applier.getFailedPatches()));
+            return project.getApplication().getInstance(ProgressBuilderFactory.class)
+                .newProgressBuilder(project, VcsLocalize.patchApplyProgressTitle())
+                .execute(UIAccess.current(), () -> Coroutine.first(CodeExecution.<Object, ApplyPatchStatus>supply(
+                    () -> applier.execute(false, true)
+                )))
+                .thenApply(status -> describe(status, textPatches, applier.getFailedPatches()));
         });
     }
 

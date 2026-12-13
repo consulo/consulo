@@ -42,6 +42,8 @@ public interface VcsLogFilterCollection {
 
   @Nullable VcsLogRangeFilter getRangeFilter();
 
+  @Nullable VcsLogParentFilter getParentFilter();
+
   /**
    * Returns true if there are no filters in this collection.
    */

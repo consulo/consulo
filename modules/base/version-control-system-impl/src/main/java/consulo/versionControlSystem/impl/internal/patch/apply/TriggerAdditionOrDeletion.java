@@ -15,6 +15,7 @@
  */
 package consulo.versionControlSystem.impl.internal.patch.apply;
 
+import consulo.application.Application;
 import consulo.application.util.registry.Registry;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
@@ -83,6 +84,16 @@ public class TriggerAdditionOrDeletion {
         }
     }
 
+    /**
+     * Should be called on EDT after the command is finished.
+     */
+    public void cleanup() {
+        myVcsFileListenerContextHelper.clearContext();
+    }
+
+    /**
+     * Called on pooled thread when all operations are completed.
+     */
     public void processIt() {
         if (myPreparedDeletion != null) {
             for (Map.Entry<VcsRoot, Collection<FilePath>> entry : myPreparedDeletion.entrySet()) {
@@ -237,27 +248,36 @@ public class TriggerAdditionOrDeletion {
             filePaths.clear();
         }
         else if (VcsShowConfirmationOption.Value.SHOW_CONFIRMATION.equals(confirmationOption.getValue())) {
-            String operation = type == VcsConfiguration.StandardConfirmation.ADD ? "addition" : "deletion";
-            String preposition = type == VcsConfiguration.StandardConfirmation.ADD ? " to " : " from ";
-            Collection<FilePath> files = myVcsHelper.selectFilePathsToProcess(
-                filePaths,
-                "Select files to " +
-                    StringUtil.decapitalize(type.getId()) +
-                    preposition +
-                    vcs.getDisplayName(), null,
-                "Schedule for " + operation,
-                "Do you want to schedule the following file for " +
-                    operation +
-                    preposition +
-                    vcs.getDisplayName() +
-                    "\n{0}", confirmationOption
-            );
-            if (files == null) {
-                filePaths.clear();
-            }
-            else {
-                filePaths.retainAll(files);
-            }
+            Application.get().invokeAndWait(() -> askUser(vcs, filePaths, type, confirmationOption));
+        }
+    }
+
+    private void askUser(
+        AbstractVcs vcs,
+        List<FilePath> filePaths,
+        VcsConfiguration.StandardConfirmation type,
+        VcsShowConfirmationOption confirmationOption
+    ) {
+        String operation = type == VcsConfiguration.StandardConfirmation.ADD ? "addition" : "deletion";
+        String preposition = type == VcsConfiguration.StandardConfirmation.ADD ? " to " : " from ";
+        Collection<FilePath> files = myVcsHelper.selectFilePathsToProcess(
+            filePaths,
+            "Select files to " +
+                StringUtil.decapitalize(type.getId()) +
+                preposition +
+                vcs.getDisplayName(), null,
+            "Schedule for " + operation,
+            "Do you want to schedule the following file for " +
+                operation +
+                preposition +
+                vcs.getDisplayName() +
+                "\n{0}", confirmationOption
+        );
+        if (files == null) {
+            filePaths.clear();
+        }
+        else {
+            filePaths.retainAll(files);
         }
     }
 

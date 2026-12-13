@@ -31,15 +31,17 @@ import consulo.document.Document;
 import consulo.document.util.TextRange;
 import consulo.logging.Logger;
 import consulo.project.Project;
+import consulo.ui.Component;
 import consulo.ui.ModalityState;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.event.details.InputDetails;
+import consulo.ui.ex.action.AnAction;
 import consulo.util.collection.PeekableIterator;
 import consulo.util.collection.PeekableIteratorWrapper;
 import consulo.versionControlSystem.internal.LineStatusMarkerPopupFactory;
-import consulo.versionControlSystem.internal.LineStatusTrackerListener;
+import consulo.versionControlSystem.lineStatus.LineStatusTrackerListener;
 import consulo.versionControlSystem.internal.VcsChangePresentation;
-import consulo.versionControlSystem.internal.VcsRange;
+import consulo.versionControlSystem.lineStatus.VcsRange;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -64,7 +66,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class LineStatusGutterMarkerRenderer {
     private static final Logger LOG = Logger.getInstance(LineStatusGutterMarkerRenderer.class);
 
-    private final LineStatusTracker myTracker;
+    private final LocalLineStatusTrackerImpl myTracker;
     private final Document myDocument;
     private final @Nullable Project myProject;
 
@@ -84,7 +86,7 @@ public class LineStatusGutterMarkerRenderer {
 
     // -------------------------------------------------------------------------
 
-    public LineStatusGutterMarkerRenderer(LineStatusTracker tracker) {
+    public LineStatusGutterMarkerRenderer(LocalLineStatusTrackerImpl tracker) {
         myTracker = tracker;
         myDocument = tracker.getDocument();
         myProject = tracker.getProject();
@@ -293,6 +295,44 @@ public class LineStatusGutterMarkerRenderer {
         Disposer.dispose(myDisposable);
     }
 
+    protected LocalLineStatusTrackerImpl getTracker() {
+        return myTracker;
+    }
+
+    // -------------------------------------------------------------------------
+    // -------------------------------------------------------------------------
+
+    protected List<? extends LineMarkerPresentation> paintGutterMarkers(List<VcsRange> ranges, LineMarkerPresentationContext context) {
+        return VcsLineMarkerBuilder.buildPresentations(ranges, DefaultFlagsProvider.DEFAULT, context);
+    }
+
+    @RequiredUIAccess
+    public List<AnAction> createAdditionalToolbarActions(Editor editor,
+                                                         VcsRange range,
+                                                         @Nullable InputDetails details,
+                                                         Disposable popupDisposable) {
+        return List.of();
+    }
+
+    @RequiredUIAccess
+    public @Nullable Component createAdditionalInfoPanel(Editor editor,
+                                                         VcsRange range,
+                                                         @Nullable InputDetails details,
+                                                         Disposable disposable) {
+        return null;
+    }
+
+    @RequiredUIAccess
+    public final void reopenRange(Editor editor, VcsRange range, @Nullable InputDetails details) {
+        VcsRange newRange = myTracker.findRange(range);
+        if (newRange != null) {
+            LineStatusMarkerPopupFactory.getInstance().create(myTracker, editor, newRange).showHintAt(details);
+        }
+        else {
+            LineStatusMarkerPopupPanel.hide(editor);
+        }
+    }
+
     // -------------------------------------------------------------------------
     // Gutter marker renderer (inner class)
     // -------------------------------------------------------------------------
@@ -315,7 +355,7 @@ public class LineStatusGutterMarkerRenderer {
             if (ranges == null) {
                 return List.of();
             }
-            return VcsLineMarkerBuilder.buildPresentations(ranges, context);
+            return paintGutterMarkers(ranges, context);
         }
 
         @Override

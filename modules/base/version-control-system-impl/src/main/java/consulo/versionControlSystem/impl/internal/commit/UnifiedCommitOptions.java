@@ -16,6 +16,7 @@
 package consulo.versionControlSystem.impl.internal.commit;
 
 import consulo.disposer.Disposable;
+import consulo.disposer.Disposer;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.ui.CheckBox;
@@ -83,6 +84,9 @@ public class UnifiedCommitOptions {
                 catch (RuntimeException e) {
                     LOG.warn("Commit options of " + vcs.getId() + " cannot be created", e);
                     continue;
+                }
+                if (option instanceof Disposable disposable) {
+                    Disposer.register(parentDisposable, disposable);
                 }
 
                 VerticalLayout section = VerticalLayout.create();

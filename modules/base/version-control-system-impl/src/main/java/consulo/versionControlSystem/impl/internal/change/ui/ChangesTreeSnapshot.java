@@ -84,7 +84,8 @@ public final class ChangesTreeSnapshot {
             || item instanceof FileGroupTreeItem
             || item instanceof ModuleTreeItem
             || item instanceof RepositoryTreeItem
-            || item instanceof DirectoryTreeItem;
+            || item instanceof DirectoryTreeItem
+            || item instanceof EditedCommitTreeItem;
     }
 
     public int getFileCount(ChangesTreeItem item) {

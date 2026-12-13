@@ -18,6 +18,7 @@ package consulo.versionControlSystem.impl.internal.change.shelf;
 
 import consulo.annotation.component.ServiceImpl;
 import consulo.application.concurrent.ApplicationConcurrency;
+import consulo.application.progress.ProgressBuilderFactory;
 import consulo.application.progress.ProgressIndicator;
 import consulo.application.progress.ProgressManager;
 import consulo.application.progress.Task;
@@ -36,6 +37,8 @@ import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.Presentation;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.SmartList;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.util.concurrent.coroutine.step.CodeExecution;
 import consulo.util.io.FilePermissionCopier;
 import consulo.util.io.FileUtil;
 import consulo.util.io.PathUtil;
@@ -62,6 +65,7 @@ import consulo.versionControlSystem.impl.internal.patch.apply.CustomBinaryPatchA
 import consulo.versionControlSystem.impl.internal.patch.apply.PatchApplier;
 import consulo.versionControlSystem.impl.internal.util.FilesProgress;
 import consulo.versionControlSystem.impl.internal.util.RollbackUtil;
+import consulo.versionControlSystem.internal.ChangeListManagerEx;
 import consulo.versionControlSystem.localize.VcsLocalize;
 import consulo.virtualFileSystem.RawFileLoader;
 import consulo.virtualFileSystem.VirtualFile;
@@ -85,6 +89,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 @Singleton
 @ServiceImpl
@@ -383,8 +388,9 @@ public class ShelveChangesManagerImpl implements ShelveChangesManager, JDOMExter
                     List<ShelvedBinaryFile> binariesForChangelist =
                         ContainerUtil.newArrayList(ContainerUtil.intersection(changeList.getBinaryFiles(), selectedBinaryChanges));
                     boolean shouldUnshelveAllList = changesForChangelist.isEmpty() && binariesForChangelist.isEmpty();
+                    Object status = null;
                     try {
-                        unshelveChangeList(
+                        status = unshelveChangeList(
                             changeList,
                             shouldUnshelveAllList ? null : changesForChangelist,
                             shouldUnshelveAllList ? null : binariesForChangelist,
@@ -394,6 +400,11 @@ public class ShelveChangesManagerImpl implements ShelveChangesManager, JDOMExter
                     }
                     catch (CompletionException | CancellationException e) {
                         LOG.warn(e);
+                    }
+                    ChangeListManagerEx.getInstanceEx(project).waitForUpdate();
+
+                    if (status == ApplyPatchStatus.ABORT) {
+                        break;
                     }
                 }
             }
@@ -621,13 +632,13 @@ public class ShelveChangesManagerImpl implements ShelveChangesManager, JDOMExter
         }
         catch (IOException e) {
             LOG.info(e);
-            PatchApplier.showError(myProject, "Cannot load patch(es): " + e.getMessage(), true);
-            return CompletableFuture.completedFuture(null);
+            PatchApplier.showError(myProject, VcsLocalize.unshelveLoadingPatchError(e.getMessage()), true);
+            return CompletableFuture.completedFuture(ApplyPatchStatus.FAILURE);
         }
         catch (PatchSyntaxException e) {
-            PatchApplier.showError(myProject, "Cannot load patch(es): " + e.getMessage(), true);
             LOG.info(e);
-            return CompletableFuture.completedFuture(null);
+            PatchApplier.showError(myProject, VcsLocalize.unshelveLoadingPatchError(e.getMessage()), true);
+            return CompletableFuture.completedFuture(ApplyPatchStatus.FAILURE);
         }
 
         List<FilePatch> patches = new ArrayList<>(textFilePatches);
@@ -639,40 +650,51 @@ public class ShelveChangesManagerImpl implements ShelveChangesManager, JDOMExter
             patches.add(new ShelvedBinaryFilePatch((ShelvedBinaryFileImpl) shelvedBinaryFile));
         }
 
-        UIAccess uiAccess = myProject.getUIAccess();
-        CompletableFuture<@Nullable Object> result = new CompletableFuture<>();
-        uiAccess.give(() -> {
-            BinaryPatchApplier binaryPatchApplier = new BinaryPatchApplier();
-            PatchApplier<ShelvedBinaryFilePatch> patchApplier = new PatchApplier<>(
-                myProject,
-                myProject.getBaseDir(),
-                patches,
-                targetChangeList,
-                binaryPatchApplier,
-                commitContext,
-                reverse,
-                leftConflictTitle,
-                rightConflictTitle
-            );
-            patchApplier.setIsSystemOperation(systemOperation);
-            patchApplier.execute(showSuccessNotification, systemOperation).whenCompleteAsync((status, error) -> {
-                if (error != null) {
-                    result.completeExceptionally(error);
-                    return;
+        PatchApplier<ShelvedBinaryFilePatch> patchApplier = new PatchApplier<>(
+            myProject,
+            myProject.getBaseDir(),
+            patches,
+            targetChangeList,
+            commitContext,
+            reverse,
+            leftConflictTitle,
+            rightConflictTitle,
+            VcsLocalize.activityNameUnshelve(),
+            VcsActivity.Unshelve
+        );
+        patchApplier.setCustomForBinaries(new BinaryPatchApplier());
+
+        // it must not run on the UI thread
+        Supplier<ApplyPatchStatus> apply = () -> patchApplier.execute(showSuccessNotification, systemOperation);
+        CompletableFuture<ApplyPatchStatus> applied;
+        if (UIAccess.isUIThread()) {
+            applied = myProject.getApplication().getInstance(ProgressBuilderFactory.class)
+                .newProgressBuilder(myProject, VcsLocalize.unshelveChangesProgressTitle())
+                .execute(UIAccess.current(), () -> Coroutine.first(CodeExecution.<Object, ApplyPatchStatus>supply(apply)));
+        }
+        else {
+            try {
+                applied = CompletableFuture.completedFuture(apply.get());
+            }
+            catch (RuntimeException e) {
+                applied = CompletableFuture.failedFuture(e);
+            }
+        }
+
+        return applied.whenCompleteAsync((status, error) -> {
+            if (error != null) {
+                return;
+            }
+            if (isRemoveFilesFromShelf() || systemOperation) {
+                remainingPatches.addAll(patchApplier.getRemainingPatches());
+                if (remainingPatches.isEmpty() && remainingBinaries.isEmpty()) {
+                    recycleChangeList(changeList);
                 }
-                if (isRemoveFilesFromShelf() || systemOperation) {
-                    remainingPatches.addAll(patchApplier.getRemainingPatches());
-                    if (remainingPatches.isEmpty() && remainingBinaries.isEmpty()) {
-                        recycleChangeList(changeList);
-                    }
-                    else {
-                        saveRemainingPatches((ShelvedChangeListImpl) changeList, remainingPatches, remainingBinaries, commitContext);
-                    }
+                else {
+                    saveRemainingPatches((ShelvedChangeListImpl) changeList, remainingPatches, remainingBinaries, commitContext);
                 }
-                result.complete(status);
-            }, uiAccess);
-        });
-        return result;
+            }
+        }, myProject.getUIAccess());
     }
 
     private static List<TextFilePatch> loadTextPatches(

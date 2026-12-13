@@ -18,6 +18,7 @@ package consulo.diff.impl.internal;
 import consulo.application.progress.ProgressIndicator;
 import consulo.component.ProcessCanceledException;
 import consulo.diff.DiffUserDataKeys;
+import consulo.diff.chain.DiffRequestProducer;
 import consulo.diff.chain.DiffRequestProducerException;
 import consulo.diff.impl.internal.util.DiffTaskQueue;
 import consulo.diff.impl.internal.util.SoftHardCacheMap;
@@ -124,6 +125,10 @@ public abstract class CacheDiffRequestProcessor<T> extends DiffRequestProcessor 
         return myRequestCache.get(provider);
     }
 
+    protected void dropCaches() {
+        myRequestCache.clear();
+    }
+
     private DiffRequest doLoadRequest(T provider, ProgressIndicator indicator) {
         String name = getRequestName(provider);
         try {
@@ -168,6 +173,34 @@ public abstract class CacheDiffRequestProcessor<T> extends DiffRequestProcessor 
         public void actionPerformed(AnActionEvent e) {
             myRequestCache.remove(myProducer);
             updateRequest(true);
+        }
+    }
+
+    public abstract static class Simple extends CacheDiffRequestProcessor<DiffRequestProducer> {
+        @RequiredUIAccess
+        protected Simple(@Nullable Project project) {
+            super(project);
+        }
+
+        @RequiredUIAccess
+        protected Simple(@Nullable Project project, String place) {
+            super(project, place);
+        }
+
+        @RequiredUIAccess
+        protected Simple(@Nullable Project project, UserDataHolder context) {
+            super(project, context);
+        }
+
+        @Override
+        protected @Nullable String getRequestName(DiffRequestProducer provider) {
+            return provider.getName();
+        }
+
+        @Override
+        protected DiffRequest loadRequest(DiffRequestProducer provider, ProgressIndicator indicator)
+            throws ProcessCanceledException, DiffRequestProducerException {
+            return provider.process(getContext(), indicator);
         }
     }
 }

@@ -24,6 +24,7 @@ import consulo.disposer.Disposer;
 import consulo.document.Document;
 import consulo.language.plain.PlainTextFileType;
 import consulo.platform.base.icon.PlatformIconGroup;
+import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.event.details.InputDetails;
 import consulo.ui.ex.action.ActionGroup;
@@ -39,7 +40,7 @@ import consulo.versionControlSystem.impl.internal.action.ShowNextChangeMarkerAct
 import consulo.versionControlSystem.impl.internal.action.ShowPrevChangeMarkerAction;
 import consulo.versionControlSystem.internal.LineStatusMarkerPopup;
 import consulo.versionControlSystem.internal.LineStatusMarkerPopupFactory;
-import consulo.versionControlSystem.internal.VcsRange;
+import consulo.versionControlSystem.lineStatus.VcsRange;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.fileType.FileType;
 import org.jspecify.annotations.Nullable;
@@ -50,13 +51,13 @@ import java.util.List;
 import static consulo.diff.internal.DiffImplUtil.getLineCount;
 
 public abstract class LineStatusMarkerPopupBase implements LineStatusMarkerPopup {
-    public final LineStatusTracker myTracker;
+    public final LocalLineStatusTrackerImpl myTracker;
 
     public final Editor myEditor;
 
     public final VcsRange myRange;
 
-    public LineStatusMarkerPopupBase(LineStatusTracker tracker, Editor editor, VcsRange range) {
+    public LineStatusMarkerPopupBase(LocalLineStatusTrackerImpl tracker, Editor editor, VcsRange range) {
         myTracker = tracker;
         myEditor = editor;
         myRange = range;
@@ -93,6 +94,7 @@ public abstract class LineStatusMarkerPopupBase implements LineStatusMarkerPopup
         myEditor.getScrollingModel().runActionOnScrollingFinished(() -> showHintAt(null));
     }
 
+    @RequiredUIAccess
     protected ActionGroup buildActionGroup(@Nullable InputDetails details, Disposable parentDisposable) {
         DefaultActionGroup group = new DefaultActionGroup();
 
@@ -112,6 +114,11 @@ public abstract class LineStatusMarkerPopupBase implements LineStatusMarkerPopup
         group.add(copyRange);
         group.add(toggleWordDiff);
 
+        LineStatusGutterMarkerRenderer renderer = myTracker.getRenderer();
+        if (renderer != null) {
+            group.addAll(renderer.createAdditionalToolbarActions(myEditor, myRange, details, parentDisposable));
+        }
+
         JComponent editorComponent = myEditor.getComponent();
         registerAction(localShowPrevAction, editorComponent);
         registerAction(localShowNextAction, editorComponent);
@@ -129,6 +136,12 @@ public abstract class LineStatusMarkerPopupBase implements LineStatusMarkerPopup
         });
 
         return group;
+    }
+
+    @RequiredUIAccess
+    protected @Nullable Component createAdditionalInfoPanel(@Nullable InputDetails details, Disposable parentDisposable) {
+        LineStatusGutterMarkerRenderer renderer = myTracker.getRenderer();
+        return renderer != null ? renderer.createAdditionalInfoPanel(myEditor, myRange, details, parentDisposable) : null;
     }
 
     private static void registerAction(AnAction action, JComponent component) {
@@ -162,14 +175,14 @@ public abstract class LineStatusMarkerPopupBase implements LineStatusMarkerPopup
 
         private final Editor myEditor;
 
-        private final LineStatusTracker myTracker;
+        private final LocalLineStatusTrackerImpl myTracker;
 
         private final @Nullable InputDetails myDetails;
 
         public ToggleByWordDiffAction(
             VcsRange range,
             Editor editor,
-            LineStatusTracker tracker,
+            LocalLineStatusTrackerImpl tracker,
             @Nullable InputDetails details
         ) {
             super("Highlight Words", null, PlatformIconGroup.generalHighlighting());

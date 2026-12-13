@@ -16,6 +16,7 @@
 package consulo.versionControlSystem.change;
 
 public abstract class CommitExecutorBase implements CommitExecutor {
+    @Override
     public boolean areChangesRequired() {
         return true;
     }

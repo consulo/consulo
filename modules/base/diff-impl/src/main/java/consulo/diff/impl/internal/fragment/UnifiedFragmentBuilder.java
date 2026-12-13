@@ -17,7 +17,10 @@ package consulo.diff.impl.internal.fragment;
 
 import consulo.diff.fragment.LineFragment;
 import consulo.diff.internal.LineNumberConvertor;
+import consulo.diff.util.LineOffsets;
+import consulo.diff.util.LineOffsetsUtil;
 import consulo.diff.util.LineRange;
+import consulo.diff.util.Range;
 import consulo.diff.util.Side;
 import consulo.document.Document;
 import consulo.document.util.TextRange;
@@ -25,184 +28,158 @@ import consulo.document.util.TextRange;
 import java.util.ArrayList;
 import java.util.List;
 
-// This class works incorrectly with non-fair differences (when chunk of matched lines has different length in left/right files)
-public class UnifiedFragmentBuilder {
-  
-  private final List<LineFragment> myFragments;
-  
-  private final Document myDocument1;
-  
-  private final Document myDocument2;
-  
-  private final Side myMasterSide;
+public abstract class UnifiedFragmentBuilder {
+    protected final CharSequence myText1;
+    protected final CharSequence myText2;
+    protected final LineOffsets myLineOffsets1;
+    protected final LineOffsets myLineOffsets2;
+    protected final Side myMasterSide;
 
-  
-  private final StringBuilder myBuilder = new StringBuilder();
-  
-  private final List<ChangedBlock> myBlocks = new ArrayList<ChangedBlock>();
-  
-  private final List<HighlightRange> myRanges = new ArrayList<HighlightRange>();
-  
-  private final LineNumberConvertor.Builder myConvertor = new LineNumberConvertor.Builder();
-  
-  private final List<LineRange> myChangedLines = new ArrayList<LineRange>();
+    protected final StringBuilder myTextBuilder = new StringBuilder();
+    protected final List<UnifiedDiffChange> myChanges = new ArrayList<>();
+    protected final List<HighlightRange> myRanges = new ArrayList<>();
+    protected final LineNumberConvertor.Builder myConvertorBuilder = new LineNumberConvertor.Builder();
+    protected final List<LineRange> myChangedLines = new ArrayList<>();
 
-  public UnifiedFragmentBuilder(List<LineFragment> fragments,
-                                Document document1,
-                                Document document2,
-                                Side masterSide) {
-    myFragments = fragments;
-    myDocument1 = document1;
-    myDocument2 = document2;
-    myMasterSide = masterSide;
-  }
+    private int myLastProcessedLine1 = -1;
+    private int myLastProcessedLine2 = -1;
+    private int myTotalLines = 0;
 
-  private boolean myEqual = false;
-
-  private int lastProcessedLine1 = -1;
-  private int lastProcessedLine2 = -1;
-  private int totalLines = 0;
-
-  public void exec() {
-    if (myFragments.isEmpty()) {
-      myEqual = true;
-      appendTextMaster(0, 0, getLineCount(myDocument1) - 1, getLineCount(myDocument2) - 1);
-      return;
+    protected UnifiedFragmentBuilder(
+        CharSequence text1,
+        CharSequence text2,
+        LineOffsets lineOffsets1,
+        LineOffsets lineOffsets2,
+        Side masterSide
+    ) {
+        myText1 = text1;
+        myText2 = text2;
+        myLineOffsets1 = lineOffsets1;
+        myLineOffsets2 = lineOffsets2;
+        myMasterSide = masterSide;
     }
 
-    for (LineFragment fragment : myFragments) {
-      processEquals(fragment.getStartLine1() - 1, fragment.getStartLine2() - 1);
-      processChanged(fragment);
-    }
-    processEquals(getLineCount(myDocument1) - 1, getLineCount(myDocument2) - 1);
-  }
-
-  private void processEquals(int endLine1, int endLine2) {
-    int startLine1 = lastProcessedLine1 + 1;
-    int startLine2 = lastProcessedLine2 + 1;
-
-    appendTextMaster(startLine1, startLine2, endLine1, endLine2);
-  }
-
-  @SuppressWarnings("UnnecessaryLocalVariable")
-  private void processChanged(LineFragment fragment) {
-    int startLine1 = fragment.getStartLine1();
-    int endLine1 = fragment.getEndLine1() - 1;
-    int lines1 = endLine1 - startLine1;
-
-    int startLine2 = fragment.getStartLine2();
-    int endLine2 = fragment.getEndLine2() - 1;
-    int lines2 = endLine2 - startLine2;
-
-    int linesBefore = totalLines;
-    int linesAfter;
-
-    if (lines1 >= 0) {
-      int startOffset = myDocument1.getLineStartOffset(startLine1);
-      int endOffset = myDocument1.getLineEndOffset(endLine1);
-
-      appendTextSide(Side.LEFT, startOffset, endOffset, lines1, startLine1, -1);
+    protected UnifiedFragmentBuilder(Document document1, Document document2, Side masterSide) {
+        this(
+            document1.getImmutableCharSequence(),
+            document2.getImmutableCharSequence(),
+            LineOffsetsUtil.create(document1),
+            LineOffsetsUtil.create(document2),
+            masterSide
+        );
     }
 
-    int linesBetween = totalLines;
-
-    if (lines2 >= 0) {
-      int startOffset = myDocument2.getLineStartOffset(startLine2);
-      int endOffset = myDocument2.getLineEndOffset(endLine2);
-
-      appendTextSide(Side.RIGHT, startOffset, endOffset, lines2, -1, startLine2);
+    protected void finishDocuments() {
+        processEquals(myLineOffsets1.getLineCount() - 1, myLineOffsets2.getLineCount() - 1);
     }
 
-    linesAfter = totalLines;
+    protected int processEquals(int endLine1, int endLine2) {
+        int startLine1 = myLastProcessedLine1 + 1;
+        int startLine2 = myLastProcessedLine2 + 1;
+        myLastProcessedLine1 = endLine1;
+        myLastProcessedLine2 = endLine2;
 
-    int blockStartLine1 = linesBefore;
-    int blockEndLine1 = linesBetween;
-    int blockStartLine2 = linesBetween;
-    int blockEndLine2 = linesAfter;
-
-    myBlocks.add(new ChangedBlock(linesBefore, linesAfter,
-                                  new LineRange(blockStartLine1, blockEndLine1),
-                                  new LineRange(blockStartLine2, blockEndLine2),
-                                  fragment));
-
-    lastProcessedLine1 = endLine1;
-    lastProcessedLine2 = endLine2;
-  }
-
-  private void appendTextMaster(int startLine1, int startLine2, int endLine1, int endLine2) {
-    int lines = myMasterSide.isLeft() ? endLine1 - startLine1 : endLine2 - startLine2;
-
-    if (lines >= 0) {
-      int startOffset = myMasterSide.isLeft() ? myDocument1.getLineStartOffset(startLine1) : myDocument2.getLineStartOffset(startLine2);
-      int endOffset = myMasterSide.isLeft() ? myDocument1.getLineEndOffset(endLine1) : myDocument2.getLineEndOffset(endLine2);
-
-      appendText(myMasterSide, startOffset, endOffset, lines, startLine1, startLine2);
-    }
-  }
-
-  private void appendTextSide(Side side, int offset1, int offset2, int lines, int startLine1, int startLine2) {
-    int linesBefore = totalLines;
-    appendText(side, offset1, offset2, lines, startLine1, startLine2);
-    int linesAfter = totalLines;
-
-    myChangedLines.add(new LineRange(linesBefore, linesAfter));
-  }
-
-  private void appendText(Side side, int offset1, int offset2, int lines, int startLine1, int startLine2) {
-    Document document = side.select(myDocument1, myDocument2);
-
-    int newline = document.getTextLength() > offset2 + 1 ? 1 : 0;
-    TextRange base = new TextRange(myBuilder.length(), myBuilder.length() + offset2 - offset1 + newline);
-    TextRange changed = new TextRange(offset1, offset2 + newline);
-    myRanges.add(new HighlightRange(side, base, changed));
-
-    myBuilder.append(document.getCharsSequence().subSequence(offset1, offset2));
-    myBuilder.append('\n');
-
-    if (startLine1 != -1) {
-      myConvertor.put1(totalLines, startLine1, lines + 1);
-    }
-    if (startLine2 != -1) {
-      myConvertor.put2(totalLines, startLine2, lines + 1);
+        appendTextMaster(startLine1, startLine2, endLine1, endLine2);
+        return myTotalLines;
     }
 
-    totalLines += lines + 1;
-  }
+    protected BlockLineRange processChanged(Range fragment) {
+        processEquals(fragment.start1() - 1, fragment.start2() - 1);
 
-  private static int getLineCount(Document document) {
-    return Math.max(document.getLineCount(), 1);
-  }
+        int startLine1 = fragment.start1();
+        int endLine1 = fragment.end1() - 1;
+        int lines1 = endLine1 - startLine1;
 
-  //
-  // Result
-  //
+        int startLine2 = fragment.start2();
+        int endLine2 = fragment.end2() - 1;
+        int lines2 = endLine2 - startLine2;
 
-  public boolean isEqual() {
-    return myEqual;
-  }
+        int linesBefore = myTotalLines;
 
-  
-  public CharSequence getText() {
-    return myBuilder;
-  }
+        if (lines1 >= 0) {
+            int startOffset1 = myLineOffsets1.getLineStart(startLine1);
+            int endOffset1 = myLineOffsets1.getLineEnd(endLine1);
+            appendText(Side.LEFT, startOffset1, endOffset1, lines1, lines2, startLine1, -1);
+        }
 
-  
-  public List<ChangedBlock> getBlocks() {
-    return myBlocks;
-  }
+        int linesBetween = myTotalLines;
 
-  
-  public List<HighlightRange> getRanges() {
-    return myRanges;
-  }
+        if (lines2 >= 0) {
+            int startOffset2 = myLineOffsets2.getLineStart(startLine2);
+            int endOffset2 = myLineOffsets2.getLineEnd(endLine2);
+            appendText(Side.RIGHT, startOffset2, endOffset2, lines2, lines2, -1, startLine2);
+        }
 
-  
-  public LineNumberConvertor getConvertor() {
-    return myConvertor.build();
-  }
+        int linesAfter = myTotalLines;
 
-  
-  public List<LineRange> getChangedLines() {
-    return myChangedLines;
-  }
+        myLastProcessedLine1 = endLine1;
+        myLastProcessedLine2 = endLine2;
+
+        return new BlockLineRange(linesBefore, linesBetween, linesAfter);
+    }
+
+    protected void reportChange(UnifiedDiffChange change) {
+        myChanges.add(change);
+        if (!change.isSkipped()) {
+            myChangedLines.add(new LineRange(change.getLine1(), change.getLine2()));
+        }
+    }
+
+    private void appendTextMaster(int startLine1, int startLine2, int endLine1, int endLine2) {
+        // The slave-side line matching might be incomplete for non-fair line fragments (@see FairDiffIterable)
+        // If it ever became an issue, it could be fixed by explicit fair by-line comparing of "equal" regions
+
+        int lines1 = endLine1 - startLine1;
+        int lines2 = endLine2 - startLine2;
+        if (myMasterSide.select(lines1, lines2) >= 0) {
+            int startOffset = myMasterSide.isLeft() ? myLineOffsets1.getLineStart(startLine1) : myLineOffsets2.getLineStart(startLine2);
+            int endOffset = myMasterSide.isLeft() ? myLineOffsets1.getLineEnd(endLine1) : myLineOffsets2.getLineEnd(endLine2);
+
+            appendText(myMasterSide, startOffset, endOffset, lines1, lines2, startLine1, startLine2);
+        }
+    }
+
+    private void appendText(Side side, int offset1, int offset2, int lines1, int lines2, int startLine1, int startLine2) {
+        int lines = side.select(lines1, lines2);
+        boolean notEmpty = lines >= 0;
+
+        int appendix = notEmpty ? 1 : 0;
+        if (startLine1 != -1) {
+            myConvertorBuilder.put1(myTotalLines, startLine1, lines + appendix);
+        }
+        if (startLine2 != -1) {
+            myConvertorBuilder.put2(myTotalLines, startLine2, lines + appendix);
+        }
+
+        if (notEmpty) {
+            LineOffsets lineOffsets = side.selectNotNull(myLineOffsets1, myLineOffsets2);
+            CharSequence text = side.selectNotNull(myText1, myText2);
+
+            int newline = lineOffsets.getTextLength() > offset2 + 1 ? 1 : 0;
+            TextRange base = new TextRange(myTextBuilder.length(), myTextBuilder.length() + offset2 - offset1 + newline);
+            TextRange changed = new TextRange(offset1, offset2 + newline);
+            myRanges.add(new HighlightRange(side, base, changed));
+
+            myTextBuilder.append(text.subSequence(offset1, offset2));
+            myTextBuilder.append('\n');
+
+            myTotalLines += lines + 1;
+        }
+    }
+
+    public static Range asLineRange(LineFragment fragment) {
+        return new Range(fragment.getStartLine1(), fragment.getEndLine1(), fragment.getStartLine2(), fragment.getEndLine2());
+    }
+
+    protected static class BlockLineRange {
+        public final int blockStart;
+        public final int insertedStart;
+        public final int blockEnd;
+
+        public BlockLineRange(int blockStart, int insertedStart, int blockEnd) {
+            this.blockStart = blockStart;
+            this.insertedStart = insertedStart;
+            this.blockEnd = blockEnd;
+        }
+    }
 }

@@ -15,8 +15,13 @@ public final class ListSelection<T> {
   
   private final List<T> myList;
   private final int mySelectedIndex;
+  private final boolean myExplicitSelection;
 
   private ListSelection(List<T> list, int selectedIndex) {
+    this(list, selectedIndex, false);
+  }
+
+  private ListSelection(List<T> list, int selectedIndex, boolean isExplicit) {
     myList = list;
     if (selectedIndex >= 0 && selectedIndex < list.size()) {
       mySelectedIndex = selectedIndex;
@@ -24,6 +29,7 @@ public final class ListSelection<T> {
     else {
       mySelectedIndex = 0;
     }
+    myExplicitSelection = isExplicit;
   }
 
   
@@ -76,6 +82,31 @@ public final class ListSelection<T> {
       V out = converter.apply(myList.get(i));
       if (out != null) result.add(out);
     }
-    return new ListSelection<>(result, newSelectionIndex);
+    return new ListSelection<>(result, newSelectionIndex, myExplicitSelection);
+  }
+
+  public ListSelection<T> asExplicitSelection() {
+    return withExplicitSelection(true);
+  }
+
+  /**
+   * Pass true if selection was performed explicitly (ex: via multiple selection in a tree)
+   */
+  public ListSelection<T> withExplicitSelection(boolean value) {
+    return new ListSelection<>(myList, mySelectedIndex, value);
+  }
+
+  public List<T> getExplicitSelection() {
+    if (myList.isEmpty()) {
+      return Collections.emptyList();
+    }
+    if (myExplicitSelection) {
+      return myList;
+    }
+    return Collections.singletonList(myList.get(mySelectedIndex));
+  }
+
+  public boolean isExplicitSelection() {
+    return myExplicitSelection;
   }
 }

@@ -24,8 +24,8 @@ import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.impl.internal.action.ActionImplUtil;
 import consulo.versionControlSystem.change.Change;
 import consulo.versionControlSystem.impl.internal.history.VcsDiffImplUtil;
-import consulo.versionControlSystem.internal.LineStatusTrackerI;
-import consulo.versionControlSystem.internal.VcsRange;
+import consulo.versionControlSystem.lineStatus.LineStatusTrackerI;
+import consulo.versionControlSystem.lineStatus.VcsRange;
 import consulo.versionControlSystem.internal.VersionControlSystemInternal;
 import consulo.versionControlSystem.util.VcsUtil;
 import consulo.virtualFileSystem.VirtualFile;
@@ -46,7 +46,7 @@ public abstract class BaseVersionControlSystemInternal implements VersionControl
 
     @Override
     public void moveToRange(VcsRange range, Editor editor, LineStatusTrackerI tracker) {
-        LineStatusTrackerDrawing.moveToRange(range, editor, (LineStatusTracker) tracker);
+        LineStatusTrackerDrawing.moveToRange(range, editor, (LocalLineStatusTrackerImpl) tracker);
     }
 
     @Override

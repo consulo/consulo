@@ -30,6 +30,8 @@ import consulo.versionControlSystem.change.ChangeList;
 import consulo.versionControlSystem.change.ChangesUtil;
 import consulo.versionControlSystem.change.ChangesViewModelBuilder;
 import consulo.versionControlSystem.change.LocallyDeletedChange;
+import consulo.versionControlSystem.commit.EditedCommitDetails;
+import consulo.versionControlSystem.commit.EditedCommitPresentation;
 import consulo.versionControlSystem.ui.ChangesGroupingSupport;
 import consulo.versionControlSystem.util.VcsUtil;
 import consulo.virtualFileSystem.VirtualFile;
@@ -182,6 +184,30 @@ public final class ChangesTreeSnapshotBuilder implements ChangesViewModelBuilder
         List<ChangesTreeItem> listChildren = new ArrayList<>(myChildren.getOrDefault(listItem, List.of()));
         listChildren.add(group);
         myChildren.put(listItem, listChildren);
+    }
+
+    public void insertEditedCommitNode(EditedCommitPresentation editedCommit) {
+        EditedCommitTreeItem commitItem = new EditedCommitTreeItem(editedCommit);
+        myRoots.add(commitItem);
+        if (!(editedCommit instanceof EditedCommitDetails details)) {
+            return;
+        }
+
+        List<Leaf> leaves = new ArrayList<>();
+        for (Change change : details.getChanges()) {
+            leaves.add(leaf(new EditedCommitChangeTreeItem(details, change), ChangesUtil.getFilePath(change)));
+        }
+        myFileCounts.put(commitItem, leaves.size());
+
+        if (myFlatten) {
+            List<Leaf> sorted = new ArrayList<>(leaves);
+            sorted.sort(LEAF_ORDER);
+            sorted.forEach(this::putLocation);
+            myChildren.put(commitItem, sorted.stream().map(Leaf::item).toList());
+            return;
+        }
+
+        myChildren.put(commitItem, groupChildren(commitItem, leaves).items());
     }
 
     private void addRootLeaves(List<Leaf> leaves) {

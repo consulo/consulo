@@ -19,7 +19,10 @@ import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.util.lang.function.ThrowableSupplier;
 import org.jspecify.annotations.Nullable;
+
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author VISTALL
@@ -30,6 +33,18 @@ public interface VcsProjectLog {
     static VcsProjectLog getInstance(Project project) {
         return project.getInstance(VcsProjectLog.class);
     }
+
+    @Nullable VcsLogData getDataManager();
+
+    CompletableFuture<@Nullable VcsLogData> awaitLogIsReady();
+
+    /**
+     * If this Log has a full data pack and there are no postponed refreshes. Does not check if there are refreshes in progress.
+     */
+    @RequiredUIAccess
+    boolean isLogUpToDate();
+
+    <T, E extends Throwable> T runWithFreezing(ThrowableSupplier<T, E> operation) throws E;
 
     /**
      * Opens a new log tab in the VCS tool window with the given filters applied.

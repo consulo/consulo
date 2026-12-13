@@ -127,7 +127,6 @@ public class PathsVerifier<BinaryType extends FilePatch> {
     }
   }
 
-  @RequiredUIAccess
   public List<FilePatch> nonWriteActionPreCheck() {
     List<FilePatch> failedToApply = new ArrayList<>();
     myDelayedPrecheckContext = new DelayedPrecheckContext(myProject);
@@ -655,21 +654,23 @@ public class PathsVerifier<BinaryType extends FilePatch> {
     public Collection<FilePatch> doDelayed() {
       List<FilePatch> result = new LinkedList<>();
       if (! myOverrideExisting.isEmpty()) {
-        String title = "Overwrite Existing Files";
-        Collection<FilePath> selected = AbstractVcsHelper.getInstance(myProject).selectFilePathsToProcess(
-                new ArrayList<>(myOverrideExisting.keySet()), title,
-                "\nThe following files should be created by patch, but they already exist.\nDo you want to overwrite them?\n", title,
-                "The following file should be created by patch, but it already exists.\nDo you want to overwrite it?\n{0}",
-                VcsShowConfirmationOption.STATIC_SHOW_CONFIRMATION);
-        if (selected != null) {
-          for (FilePath path : selected) {
-            myOverrideExisting.remove(path);
+        myProject.getApplication().invokeAndWait(() -> {
+          String title = VcsLocalize.patchApplyOverwriteExistingTitle().get();
+          Collection<FilePath> selected = AbstractVcsHelper.getInstance(myProject).selectFilePathsToProcess(
+                  new ArrayList<>(myOverrideExisting.keySet()), title,
+                  VcsLocalize.patchApplyOverwriteExistingFilesPrompt().get(), title,
+                  VcsLocalize.patchApplyOverwriteExistingFilePrompt("{0}").get(),
+                  VcsShowConfirmationOption.STATIC_SHOW_CONFIRMATION);
+          if (selected != null) {
+            for (FilePath path : selected) {
+              myOverrideExisting.remove(path);
+            }
           }
-        }
-        result.addAll(myOverrideExisting.values());
-        if (selected != null) {
-          myOverridenPaths.addAll(selected);
-        }
+          result.addAll(myOverrideExisting.values());
+          if (selected != null) {
+            myOverridenPaths.addAll(selected);
+          }
+        });
       }
       result.addAll(mySkipDeleted.values());
       return result;

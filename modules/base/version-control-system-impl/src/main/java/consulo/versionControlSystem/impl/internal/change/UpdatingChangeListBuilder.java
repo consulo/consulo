@@ -20,6 +20,8 @@ import consulo.component.ProcessCanceledException;
 import consulo.language.file.FileTypeManager;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
+import consulo.project.Project;
+import consulo.versionControlSystem.AbstractVcs;
 import consulo.versionControlSystem.FilePath;
 import consulo.versionControlSystem.ProjectLevelVcsManager;
 import consulo.versionControlSystem.VcsKey;
@@ -33,7 +35,7 @@ import java.util.function.Supplier;
 
 class UpdatingChangeListBuilder implements ChangelistBuilder {
   private static final Logger LOG = Logger.getInstance(UpdatingChangeListBuilder.class);
-  private final ChangeListWorker myChangeListWorker;
+  private final ChangeListWorker.ForUpdate myChangeListUpdater;
   private final FileHolderComposite myComposite;
   // todo +-
   private final Supplier<Boolean> myDisposedGetter;
@@ -41,20 +43,18 @@ class UpdatingChangeListBuilder implements ChangelistBuilder {
   private FoldersCutDownWorker myFoldersCutDownWorker;
   private final ChangeListManager myChangeListManager;
   private final ProjectLevelVcsManager myVcsManager;
-  private final ChangeListManagerGate myGate;
   private @Nullable LocalizeValue myAdditionalInfo;
 
-  UpdatingChangeListBuilder(ChangeListWorker changeListWorker,
+  UpdatingChangeListBuilder(Project project,
+                            ChangeListWorker.ForUpdate changeListUpdater,
                             FileHolderComposite composite,
                             Supplier<Boolean> disposedGetter,
-                            ChangeListManager changeListManager,
-                            ChangeListManagerGate gate) {
-    myChangeListWorker = changeListWorker;
+                            ChangeListManager changeListManager) {
+    myChangeListUpdater = changeListUpdater;
     myComposite = composite;
     myDisposedGetter = disposedGetter;
     myChangeListManager = changeListManager;
-    myGate = gate;
-    myVcsManager = ProjectLevelVcsManager.getInstance(changeListWorker.getProject());
+    myVcsManager = ProjectLevelVcsManager.getInstance(project);
   }
 
   private void checkIfDisposed() {
@@ -84,13 +84,15 @@ class UpdatingChangeListBuilder implements ChangelistBuilder {
     }
 
     if (ChangeListManagerImpl.isUnder(change, myScope)) {
+      AbstractVcs vcs = vcsKey != null ? myVcsManager.findVcsByName(vcsKey.getName()) : null;
+
       if (changeList != null) {
         LOG.debug("[processChangeInList-1] to add change to cl");
-        myChangeListWorker.addChangeToList(changeList.getName(), change, vcsKey);
+        myChangeListUpdater.addChangeToList(changeList.getName(), change, vcs);
       }
       else {
         LOG.debug("[processChangeInList-1] to add to corresponding list");
-        myChangeListWorker.addChangeToCorrespondingList(change, vcsKey);
+        myChangeListUpdater.addChangeToCorrespondingList(change, vcs);
       }
     }
     else {
@@ -104,17 +106,14 @@ class UpdatingChangeListBuilder implements ChangelistBuilder {
 
     LocalChangeList list = null;
     if (changeListName != null) {
-      list = myChangeListWorker.getCopyByName(changeListName);
-      if (list == null) {
-        list = myGate.addChangeList(changeListName, null);
-      }
+      list = myChangeListUpdater.findOrCreateList(changeListName, null);
     }
     processChangeInList(change, list, vcsKey);
   }
 
   @Override
   public void removeRegisteredChangeFor(FilePath path) {
-    myChangeListWorker.removeRegisteredChangeFor(path);
+    myChangeListUpdater.removeRegisteredChangeFor(path);
   }
 
   private boolean isIgnoredByVcs(VirtualFile file) {

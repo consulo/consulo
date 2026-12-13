@@ -57,6 +57,7 @@ import consulo.versionControlSystem.impl.internal.AbstractVcsHelperImpl;
 import consulo.versionControlSystem.impl.internal.ProjectLevelVcsManagerImpl;
 import consulo.versionControlSystem.impl.internal.change.action.ChangeListRemoveConfirmation;
 import consulo.versionControlSystem.impl.internal.change.conflict.ChangelistConflictTracker;
+import consulo.versionControlSystem.impl.internal.change.ui.ChangeListDeltaListener;
 import consulo.versionControlSystem.impl.internal.change.ui.awt.CommitHelper;
 import consulo.versionControlSystem.internal.ChangeListManagerEx;
 import consulo.versionControlSystem.localize.VcsLocalize;
@@ -96,11 +97,11 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
     private final FileStatusManager myFileStatusManager;
     private final UpdateRequestsQueue myUpdater;
 
-    private final Modifier myModifier;
+    private final ChangeListsModifier myModifier;
 
     private FileHolderComposite myComposite;
 
-    private ChangeListWorker myWorker;
+    private final ChangeListWorker.Main myWorker;
     private VcsException myUpdateException;
     private @Nullable LocalizeValue myAdditionalInfo;
 
@@ -114,7 +115,9 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
 
     private volatile ProgressIndicator myUpdateChangesProgressIndicator = createProgressIndicator();
 
-    private boolean myShowLocalChangesInvalidated;
+    private volatile boolean myShowLocalChangesInvalidated;
+
+    private boolean myInitialUpdate = true;
     private final AtomicReference<String> myFreezeName;
 
     // notifies myListeners on the same thread that local changes update is done
@@ -159,9 +162,9 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
         myComposite = new FileHolderComposite(project);
         myUpdater = new UpdateRequestsQueue(myProject, projectLevelVcsManager, startupManager, myScheduler, this::updateImmediately);
 
-        myWorker = new ChangeListWorker(myProject, new MyChangesDeltaForwarder(myProject, myScheduler));
-        myDelayedNotificator = new DelayedNotificator(myListeners, myScheduler);
-        myModifier = new Modifier(myWorker, myDelayedNotificator);
+        myDelayedNotificator = new DelayedNotificator(this, myListeners, myScheduler);
+        myWorker = new ChangeListWorker.Main(myProject, myDelayedNotificator);
+        myModifier = new ChangeListsModifier(myWorker, myDelayedNotificator);
 
         myConflictTracker = new ChangelistConflictTracker(project,
             this,
@@ -215,6 +218,11 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
             }
 
             @Override
+            public void changeListDataChanged(ChangeList list) {
+                topic().changeListDataChanged(list);
+            }
+
+            @Override
             public void changeListRenamed(ChangeList list, String oldName) {
                 topic().changeListRenamed(list, oldName);
             }
@@ -232,6 +240,16 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
             @Override
             public void defaultListChanged(ChangeList oldDefaultList, ChangeList newDefaultList) {
                 topic().defaultListChanged(oldDefaultList, newDefaultList);
+            }
+
+            @Override
+            public void allChangeListsMappingsChanged() {
+                topic().allChangeListsMappingsChanged();
+            }
+
+            @Override
+            public void changeListAvailabilityChanged() {
+                topic().changeListAvailabilityChanged();
             }
 
             @Override
@@ -358,8 +376,6 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
     }
 
     public void projectOpened() {
-        initializeForNewProject();
-
         ProjectLevelVcsManager vcsManager = ProjectLevelVcsManager.getInstance(myProject);
         ((ProjectLevelVcsManagerImpl) vcsManager).addInitializationRequest(VcsInitObject.CHANGE_LIST_MANAGER, () -> {
             myUpdater.initialized();
@@ -372,21 +388,77 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
     }
 
     private void broadcastStateAfterLoad() {
-        List<LocalChangeList> listCopy;
-        synchronized (myDataLock) {
-            listCopy = getChangeListsCopy();
-        }
+        List<LocalChangeList> listCopy = getChangeListsCopy();
         if (!myProject.isDisposed()) {
             myProject.getMessageBus().syncPublisher(LocalChangeListsLoadedListener.class).processLoadedLists(listCopy);
         }
     }
 
-    private void initializeForNewProject() {
+    /**
+     * Registers the {@code tracker} under the current path of the {@code file}.
+     * <p>
+     * The function reads the path under the data lock, and {@link #updateChangeTrackerPath} does the same.
+     * A background write action can rename the file at the same moment. The later of the two calls then reads the new path.
+     */
+    public void registerChangeTracker(VirtualFile file, ChangeListWorker.PartialChangeTracker tracker) {
+        executeUnderDataLock(() -> myWorker.registerChangeTracker(VcsUtil.getFilePath(file), tracker));
+    }
+
+    /**
+     * Does nothing when the {@code tracker} is not registered.
+     */
+    public void unregisterChangeTracker(ChangeListWorker.PartialChangeTracker tracker) {
+        executeUnderDataLock(() -> myWorker.unregisterChangeTracker(tracker));
+    }
+
+    /**
+     * Moves the registration of the {@code tracker} to the current path of the {@code file}. Call it after a rename or a move of the file.
+     * Does nothing when the {@code tracker} is not registered.
+     */
+    public void updateChangeTrackerPath(VirtualFile file, ChangeListWorker.PartialChangeTracker tracker) {
+        executeUnderDataLock(() -> myWorker.changeTrackerPath(tracker, VcsUtil.getFilePath(file)));
+    }
+
+    /**
+     * Runs {@code operation} under the data lock, without taking a read action.
+     * <p>
+     * To avoid deadlocks, the data lock must either be acquired inside a read action,
+     * or no read/write action may be taken while it is held.
+     */
+    private <T extends @Nullable Object> T executeUnderDataLock(Supplier<T> operation) {
+        synchronized (myDataLock) {
+            return operation.get();
+        }
+    }
+
+    private void executeUnderDataLock(Runnable operation) {
+        synchronized (myDataLock) {
+            operation.run();
+        }
+    }
+
+    /**
+     * Runs {@code operation} under a read action and the data lock, acquired in that order.
+     *
+     * @see #executeUnderDataLock(Supplier)
+     */
+    public <T extends @Nullable Object> T executeUnderReadActionDataLock(Supplier<T> operation) {
+        return myProject.getApplication().runReadAction((Supplier<T>) () -> {
+            synchronized (myDataLock) {
+                return operation.get();
+            }
+        });
+    }
+
+    /**
+     * Runs {@code operation} under a read action and the data lock, acquired in that order.
+     *
+     * @see #executeUnderDataLock(Supplier)
+     */
+    public void executeUnderReadActionDataLock(Runnable operation) {
         myProject.getApplication().runReadAction(() -> {
             synchronized (myDataLock) {
-                if (myWorker.isEmpty()) {
-                    setDefaultChangeList(myWorker.addChangeList(LocalChangeList.DEFAULT_NAME, null, null));
-                }
+                operation.run();
             }
         });
     }
@@ -567,55 +639,66 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
             DataHolder dataHolder;
             ProgressIndicator indicator = createProgressIndicator();
             synchronized (myDataLock) {
-                dataHolder = new DataHolder((FileHolderComposite) myComposite.copy(), myWorker.copy(), wasEverythingDirty);
+                dataHolder = new DataHolder((FileHolderComposite) myComposite.copy(), myWorker.copyForUpdate(), wasEverythingDirty);
                 myModifier.enterUpdate();
+                myInitialUpdate = false;
                 if (wasEverythingDirty) {
                     myUpdateException = null;
                     myAdditionalInfo = null;
                 }
                 myUpdateChangesProgressIndicator = indicator;
+                if (LOG.isDebugEnabled()) {
+                    String scopeInString = StringUtil.join(scopes, Object::toString, "->\n");
+                    LOG.debug("refresh procedure started, everything: " + wasEverythingDirty + " dirty scope: " + scopeInString +
+                        "\ncurrent changes: " + myWorker);
+                }
             }
-            if (LOG.isDebugEnabled()) {
-                String scopeInString = StringUtil.join(scopes, Object::toString, "->\n");
-                LOG.debug("refresh procedure started, everything: " + wasEverythingDirty + " dirty scope: " + scopeInString + "\ncurrent changes: " + myWorker);
-            }
-            dataHolder.notifyStart();
             myChangesViewManager.scheduleRefresh();
 
-            ProgressManager.getInstance().runProcess(() -> iterateScopes(dataHolder, scopes, wasEverythingDirty), indicator);
+            ProgressManager.getInstance().runProcess(() -> iterateScopes(dataHolder, scopes), indicator);
 
-            boolean takeChanges = myUpdateException == null;
+            ChangesDeltaForwarder deltaForwarder = new ChangesDeltaForwarder(myProject, myScheduler);
 
             // for the case of project being closed we need a read action here -> to be more consistent
-            myProject.getApplication().runReadAction(() -> {
+            executeUnderReadActionDataLock(() -> {
                 if (myProject.isDisposed()) {
                     return;
                 }
-                synchronized (myDataLock) {
+
+                ChangeListWorker.ForUpdate updatedWorker = dataHolder.getChangeListWorker();
+                boolean takeChanges = myUpdateException == null
+                    && updatedWorker.areChangeListsEnabled() == myWorker.areChangeListsEnabled();
+
+                // update member from copy
+                if (takeChanges) {
+                    dataHolder.finish();
                     // do same modifications to change lists as was done during update + do delayed notifications
-                    dataHolder.notifyEnd();
-                    // should be applied for notifications to be delivered (they were delayed) - anyway whether we take changes or not
-                    myModifier.finishUpdate(dataHolder.getChangeListWorker());
-                    // update member from copy
-                    if (takeChanges) {
-                        ChangeListWorker oldWorker = myWorker;
-                        myWorker = dataHolder.getChangeListWorker();
-                        myWorker.onAfterWorkerSwitch(oldWorker);
-                        myModifier.setWorker(myWorker);
-                        if (LOG.isDebugEnabled()) {
-                            LOG.debug("refresh procedure finished, unversioned size: " + dataHolder.getComposite()
-                                .getUnversionedFileHolder()
-                                .getFiles().size() + "\nchanges: " + myWorker);
-                        }
-                        boolean statusChanged = !myComposite.equals(dataHolder.getComposite());
-                        myComposite = dataHolder.getComposite();
-                        if (statusChanged) {
-                            myDelayedNotificator.unchangedFileStatusChanged();
-                        }
+                    myModifier.finishUpdate(updatedWorker);
+
+                    myWorker.applyChangesFromUpdate(updatedWorker, deltaForwarder);
+
+                    if (LOG.isDebugEnabled()) {
+                        LOG.debug("refresh procedure finished, unversioned size: " + dataHolder.getComposite()
+                            .getUnversionedFileHolder()
+                            .getFiles().size() + "\nchanges: " + myWorker);
                     }
-                    myShowLocalChangesInvalidated = false;
+                    boolean statusChanged = !myComposite.equals(dataHolder.getComposite());
+                    myComposite = dataHolder.getComposite();
+                    if (statusChanged) {
+                        myDelayedNotificator.unchangedFileStatusChanged();
+                    }
+                    LOG.debug("[update] - success");
                 }
+                else {
+                    myModifier.finishUpdate(null);
+                    LOG.debug("[update] - aborted");
+                }
+                myShowLocalChangesInvalidated = false;
             });
+
+            if (deltaForwarder.isSomethingChanged()) {
+                myFileStatusManager.fileStatusesChanged();
+            }
 
             for (VcsDirtyScope scope : scopes) {
                 if (scope.getVcs().isTrackingUnchangedContent()) {
@@ -650,30 +733,36 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
         return invalidated == null || !invalidated.isEverythingDirty() && invalidated.isEmpty();
     }
 
-    private void iterateScopes(DataHolder dataHolder, List<? extends VcsModifiableDirtyScope> scopes, boolean wasEverythingDirty) {
-        ChangeListManagerGate gate = dataHolder.getChangeListWorker().createSelfGate();
+    private void iterateScopes(DataHolder dataHolder, List<? extends VcsModifiableDirtyScope> scopes) {
+        ChangeListWorker.ForUpdate updateWorker = dataHolder.getChangeListWorker();
         // do actual requests about file statuses
         Supplier<Boolean> disposedGetter = () -> myProject.isDisposed() || myUpdater.isStopped();
         UpdatingChangeListBuilder builder =
-            new UpdatingChangeListBuilder(dataHolder.getChangeListWorker(), dataHolder.getComposite(), disposedGetter, this, gate);
+            new UpdatingChangeListBuilder(myProject, updateWorker, dataHolder.getComposite(), disposedGetter, this);
 
-        for (VcsModifiableDirtyScope scope : scopes) {
-            myUpdateChangesProgressIndicator.checkCanceled();
+        dataHolder.notifyStart();
+        try {
+            for (VcsModifiableDirtyScope scope : scopes) {
+                myUpdateChangesProgressIndicator.checkCanceled();
 
-            AbstractVcs vcs = scope.getVcs();
-            if (vcs == null) {
-                continue;
+                AbstractVcs vcs = scope.getVcs();
+                if (vcs == null) {
+                    continue;
+                }
+                scope.setWasEverythingDirty(dataHolder.myWasEverythingDirty);
+
+                myChangesViewManager.setBusy(true);
+                dataHolder.notifyStartProcessingChanges(scope);
+
+                actualUpdate(builder, scope, vcs, dataHolder, updateWorker.getGate());
+
+                if (myUpdateException != null) {
+                    break;
+                }
             }
-            scope.setWasEverythingDirty(wasEverythingDirty);
-
-            myChangesViewManager.setBusy(true);
-            dataHolder.notifyStartProcessingChanges(scope);
-
-            actualUpdate(builder, scope, vcs, dataHolder, gate);
-
-            if (myUpdateException != null) {
-                break;
-            }
+        }
+        finally {
+            dataHolder.notifyEnd();
         }
         synchronized (myDataLock) {
             if (myAdditionalInfo == null) {
@@ -682,7 +771,6 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
         }
     }
 
-    
     private static ProgressIndicator createProgressIndicator() {
         return new EmptyProgressIndicator();
     }
@@ -690,9 +778,9 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
     private class DataHolder {
         private final boolean myWasEverythingDirty;
         private final FileHolderComposite myComposite;
-        private final ChangeListWorker myChangeListWorker;
+        private final ChangeListWorker.ForUpdate myChangeListWorker;
 
-        private DataHolder(FileHolderComposite composite, ChangeListWorker changeListWorker, boolean wasEverythingDirty) {
+        private DataHolder(FileHolderComposite composite, ChangeListWorker.ForUpdate changeListWorker, boolean wasEverythingDirty) {
             myComposite = composite;
             myChangeListWorker = changeListWorker;
             myWasEverythingDirty = wasEverythingDirty;
@@ -712,26 +800,29 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
             }
 
             myComposite.notifyVcsStarted(scope.getVcs());
-            myChangeListWorker.notifyVcsStarted(scope.getVcs());
         }
 
-        private void notifyDoneProcessingChanges() {
+        private void notifyDoneProcessingChanges(VcsDirtyScope scope) {
             if (!myWasEverythingDirty) {
-                myChangeListWorker.notifyDoneProcessingChanges(myDelayedNotificator);
+                myChangeListWorker.notifyDoneProcessingChanges(myDelayedNotificator, scope);
             }
         }
 
         void notifyEnd() {
             if (myWasEverythingDirty) {
-                myChangeListWorker.notifyDoneProcessingChanges(myDelayedNotificator);
+                myChangeListWorker.notifyDoneProcessingChanges(myDelayedNotificator, null);
             }
+        }
+
+        void finish() {
+            myChangeListWorker.finish();
         }
 
         public FileHolderComposite getComposite() {
             return myComposite;
         }
 
-        ChangeListWorker getChangeListWorker() {
+        ChangeListWorker.ForUpdate getChangeListWorker() {
             return myChangeListWorker;
         }
     }
@@ -765,7 +856,7 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
         }
         finally {
             if (!myUpdater.isStopped()) {
-                dataHolder.notifyDoneProcessingChanges();
+                dataHolder.notifyDoneProcessingChanges(scope);
             }
         }
     }
@@ -808,9 +899,7 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
 
     @Override
     public List<LocalChangeList> getChangeListsCopy() {
-        synchronized (myDataLock) {
-            return myWorker.getListsCopy();
-        }
+        return executeUnderDataLock(() -> new ArrayList<>(myWorker.getChangeLists()));
     }
 
     /**
@@ -819,9 +908,7 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
      */
     @Override
     public List<LocalChangeList> getChangeLists() {
-        synchronized (myDataLock) {
-            return getChangeListsCopy();
-        }
+        return getChangeListsCopy();
     }
 
     @Override
@@ -831,27 +918,31 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
 
     @Override
     public List<LocalChangeList> getChangeLists(VirtualFile file) {
-        synchronized (myDataLock) {
-            Change change = myWorker.getChangeForPath(VcsUtil.getFilePath(file));
+        return executeUnderDataLock(() -> {
+            Change change = myWorker.getIdx().getChange(VcsUtil.getFilePath(file));
             if (change == null) {
-                return Collections.emptyList();
+                return Collections.<LocalChangeList>emptyList();
             }
             return getChangeLists(change);
-        }
+        });
     }
 
     @Override
     public List<FilePath> getAffectedPaths() {
-        synchronized (myDataLock) {
-            return myWorker.getAffectedPaths();
-        }
+        return executeUnderDataLock(() -> new ArrayList<>(myWorker.getIdx().getAffectedPaths()));
     }
 
     @Override
     public List<LocalChangeList> getAffectedLists(Collection<? extends Change> changes) {
-        synchronized (myDataLock) {
-            return myWorker.getAffectedLists(changes);
-        }
+        return executeUnderDataLock(() -> myWorker.getAffectedLists(changes));
+    }
+
+    /**
+     * Notifies that the changelists of a file tracked by a {@link ChangeListWorker.PartialChangeTracker} changed.
+     * Called without the data lock.
+     */
+    public void notifyChangelistsChanged(FilePath path, List<String> beforeChangeListsIds, List<String> afterChangeListsIds) {
+        myWorker.notifyChangelistsChanged(path, beforeChangeListsIds, afterChangeListsIds);
     }
 
     /**
@@ -866,16 +957,13 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
 
     @Override
     public List<VirtualFile> getAffectedFiles() {
-        synchronized (myDataLock) {
-            return myWorker.getAffectedFiles();
-        }
+        Set<FilePath> paths = executeUnderDataLock(() -> myWorker.getIdx().getAffectedPaths());
+        return ContainerUtil.mapNotNull(paths, FilePath::getVirtualFile);
     }
 
     @Override
     public Collection<Change> getAllChanges() {
-        synchronized (myDataLock) {
-            return myWorker.getAllChanges();
-        }
+        return executeUnderDataLock(() -> new HashSet<>(myWorker.getIdx().getChanges()));
     }
 
     @Override
@@ -978,23 +1066,17 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
 
     @Override
     public boolean isFileAffected(VirtualFile file) {
-        synchronized (myDataLock) {
-            return myWorker.getStatus(file) != null;
-        }
+        return executeUnderDataLock(() -> myWorker.getIdx().getStatus(VcsUtil.getFilePath(file)) != null);
     }
 
     @Override
     public @Nullable LocalChangeList findChangeList(String name) {
-        synchronized (myDataLock) {
-            return myWorker.getCopyByName(name);
-        }
+        return executeUnderDataLock(() -> myWorker.getChangeListByName(name));
     }
 
     @Override
-    public LocalChangeList getChangeList(String id) {
-        synchronized (myDataLock) {
-            return myWorker.getChangeList(id);
-        }
+    public @Nullable LocalChangeList getChangeList(String id) {
+        return executeUnderDataLock(() -> myWorker.getChangeListById(id));
     }
 
     @Override
@@ -1004,22 +1086,18 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
 
     @Override
     public LocalChangeList addChangeList(String name, @Nullable String comment, @Nullable Object data) {
-        return myProject.getApplication().runReadAction((Supplier<LocalChangeList>) () -> {
-            synchronized (myDataLock) {
-                LocalChangeList changeList = myModifier.addChangeList(name, comment, data);
-                myChangesViewManager.scheduleRefresh();
-                return changeList;
-            }
+        return executeUnderReadActionDataLock(() -> {
+            LocalChangeList changeList = myModifier.addChangeList(name, comment, data);
+            myChangesViewManager.scheduleRefresh();
+            return changeList;
         });
     }
 
     @Override
     public void removeChangeList(String name) {
-        myProject.getApplication().runReadAction(() -> {
-            synchronized (myDataLock) {
-                myModifier.removeChangeList(name);
-                myChangesViewManager.scheduleRefresh();
-            }
+        executeUnderReadActionDataLock(() -> {
+            myModifier.removeChangeList(name);
+            myChangesViewManager.scheduleRefresh();
         });
     }
 
@@ -1034,28 +1112,32 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
     @Override
     public Runnable prepareForChangeDeletion(Collection<Change> changes) {
         Map<String, LocalChangeList> lists = new HashMap<>();
-        Map<String, List<Change>> map;
-        synchronized (myDataLock) {
-            map = myWorker.listsForChanges(changes, lists);
-        }
-        return () -> myProject.getApplication().runReadAction(() -> {
-            synchronized (myDataLock) {
-                for (Map.Entry<String, List<Change>> entry : map.entrySet()) {
-                    List<Change> changes1 = entry.getValue();
-                    for (Iterator<Change> iterator = changes1.iterator(); iterator.hasNext(); ) {
-                        Change change = iterator.next();
-                        if (getChangeList(change) != null) {
-                            // was not actually rolled back
-                            iterator.remove();
-                        }
+        Map<String, List<Change>> map = new HashMap<>();
+        executeUnderDataLock(() -> {
+            LocalChangeList defaultList = myWorker.getDefaultList();
+            for (Change change : changes) {
+                List<LocalChangeList> changeLists = myWorker.getAffectedLists(Collections.singletonList(change));
+                LocalChangeList list = changeLists.isEmpty() ? defaultList : changeLists.get(0);
+                lists.putIfAbsent(list.getName(), list);
+                map.computeIfAbsent(list.getName(), it -> new ArrayList<>()).add(change);
+            }
+        });
+        return () -> executeUnderReadActionDataLock(() -> {
+            for (Map.Entry<String, List<Change>> entry : map.entrySet()) {
+                List<Change> changes1 = entry.getValue();
+                for (Iterator<Change> iterator = changes1.iterator(); iterator.hasNext(); ) {
+                    Change change = iterator.next();
+                    if (getChangeList(change) != null) {
+                        // was not actually rolled back
+                        iterator.remove();
                     }
-                    myDelayedNotificator.changesRemoved(changes1, lists.get(entry.getKey()));
                 }
-                for (String listName : map.keySet()) {
-                    LocalChangeList byName = myWorker.getCopyByName(listName);
-                    if (byName != null && !byName.isDefault()) {
-                        scheduleAutomaticChangeListDeletionIfEmpty(byName, myConfig);
-                    }
+                myDelayedNotificator.changesRemoved(changes1, lists.get(entry.getKey()));
+            }
+            for (String listName : map.keySet()) {
+                LocalChangeList byName = myWorker.getChangeListByName(listName);
+                if (byName != null && !byName.isDefault()) {
+                    scheduleAutomaticChangeListDeletionIfEmpty(byName, myConfig);
                 }
             }
         });
@@ -1063,22 +1145,20 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
 
     @Override
     public void setDefaultChangeList(LocalChangeList list, boolean automatic) {
-        myProject.getApplication().runReadAction(() -> {
-            synchronized (myDataLock) {
-                myModifier.setDefault(list.getName(), automatic);
-            }
-        });
+        setDefaultChangeList(list.getName(), automatic);
+    }
+
+    public void setDefaultChangeList(String name, boolean automatic) {
+        executeUnderReadActionDataLock(() -> myModifier.setDefault(name, automatic));
         myChangesViewManager.scheduleRefresh();
     }
 
     @Override
     public boolean editChangeListData(String name, @Nullable Object newData) {
-        return myProject.getApplication().runReadAction((Supplier<Boolean>) () -> {
-            synchronized (myDataLock) {
-                boolean result = myModifier.editData(name, newData);
-                myChangesViewManager.scheduleRefresh();
-                return result;
-            }
+        return executeUnderReadActionDataLock(() -> {
+            boolean result = myModifier.editData(name, newData);
+            myChangesViewManager.scheduleRefresh();
+            return result;
         });
     }
 
@@ -1115,45 +1195,45 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
 
     @Override
     public void setDefaultChangeList(LocalChangeList list) {
-        myProject.getApplication().runReadAction(() -> {
-            synchronized (myDataLock) {
-                myModifier.setDefault(list.getName());
-            }
-        });
-        myChangesViewManager.scheduleRefresh();
+        setDefaultChangeList(list, false);
     }
 
     @Override
-    public @Nullable LocalChangeList getDefaultChangeList() {
-        synchronized (myDataLock) {
-            return myWorker.getDefaultListCopy();
-        }
+    public LocalChangeList getDefaultChangeList() {
+        return executeUnderDataLock(() -> myWorker.getDefaultList());
     }
 
     @Override
     public boolean isDefaultChangeList(ChangeList list) {
-        return list instanceof LocalChangeList localChangeList && myWorker.isDefaultList(localChangeList);
+        return list instanceof LocalChangeList localChangeList && localChangeList.getId().equals(getDefaultChangeList().getId());
     }
 
     @Override
     public Collection<LocalChangeList> getInvolvedListsFilterChanges(Collection<Change> changes, List<Change> validChanges) {
-        synchronized (myDataLock) {
-            return myWorker.getInvolvedListsFilterChanges(changes, validChanges);
-        }
+        return executeUnderDataLock(() -> {
+            Set<LocalChangeList> result = new HashSet<>();
+            for (Change change : changes) {
+                List<LocalChangeList> changeLists = myWorker.getAffectedLists(Collections.singletonList(change));
+                if (!changeLists.isEmpty()) {
+                    result.addAll(changeLists);
+                    validChanges.add(change);
+                }
+            }
+            return result;
+        });
     }
 
     @Override
     public @Nullable LocalChangeList getChangeList(Change change) {
-        synchronized (myDataLock) {
-            return myWorker.listForChange(change);
-        }
+        return ContainerUtil.getFirstItem(getChangeLists(change));
     }
 
     @Override
-    public String getChangeListNameIfOnlyOne(Change[] changes) {
-        synchronized (myDataLock) {
-            return myWorker.listNameIfOnlyOne(changes);
-        }
+    public @Nullable String getChangeListNameIfOnlyOne(Change[] changes) {
+        return executeUnderDataLock(() -> {
+            List<LocalChangeList> lists = myWorker.getAffectedLists(Arrays.asList(changes));
+            return lists.size() == 1 ? lists.get(0).getName() : null;
+        });
     }
 
     /**
@@ -1161,24 +1241,19 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
      */
     @Override
     public @Nullable LocalChangeList getIdentityChangeList(Change change) {
-        synchronized (myDataLock) {
-            List<LocalChangeList> lists = myWorker.getListsCopy();
-            for (LocalChangeList list : lists) {
-                for (Change oldChange : list.getChanges()) {
-                    if (oldChange == change) {
-                        return list;
-                    }
+        for (LocalChangeList list : getChangeListsCopy()) {
+            for (Change oldChange : list.getChanges()) {
+                if (oldChange == change) {
+                    return list;
                 }
             }
-            return null;
         }
+        return null;
     }
 
     @Override
     public boolean isInUpdate() {
-        synchronized (myDataLock) {
-            return myModifier.isInsideUpdate() || myShowLocalChangesInvalidated;
-        }
+        return myModifier.isInsideUpdate() || myShowLocalChangesInvalidated;
     }
 
     @Override
@@ -1187,17 +1262,13 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
     }
 
     @Override
-    public LocalChangeList getChangeList(VirtualFile file) {
-        synchronized (myDataLock) {
-            return myWorker.getListCopy(file);
-        }
+    public @Nullable LocalChangeList getChangeList(VirtualFile file) {
+        return ContainerUtil.getFirstItem(getChangeLists(file));
     }
 
     @Override
     public @Nullable Change getChange(FilePath file) {
-        synchronized (myDataLock) {
-            return myWorker.getChangeForPath(file);
-        }
+        return executeUnderDataLock(() -> myWorker.getIdx().getChange(file));
     }
 
     @Override
@@ -1226,7 +1297,7 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
             }
 
             boolean switched = myComposite.getSwitchedFileHolder().containsFile(file);
-            FileStatus status = myWorker.getStatus(file);
+            FileStatus status = myWorker.getIdx().getStatus(fp);
             if (status != null) {
                 return FileStatus.NOT_CHANGED.equals(status) && switched ? FileStatus.SWITCHED : status;
             }
@@ -1247,34 +1318,41 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
         if (!vf.isValid() || !vf.isDirectory()) {
             return ThreeState.NO;
         }
-        synchronized (myDataLock) {
-            return myWorker.haveChangesUnder(vf);
-        }
+        FilePath filePath = VcsUtil.getFilePath(vf);
+        return executeUnderDataLock(() -> myWorker.getIdx().haveChangesUnder(filePath));
     }
 
     @Override
     public Collection<Change> getChangesIn(FilePath dirPath) {
-        synchronized (myDataLock) {
-            return myWorker.getChangesIn(dirPath);
+        Set<Change> result = new HashSet<>();
+        for (Change change : getAllChanges()) {
+            if (isChangeUnder(dirPath, change)) {
+                result.add(change);
+            }
         }
+        return result;
+    }
+
+    private static boolean isChangeUnder(FilePath parent, Change change) {
+        FilePath after = ChangesUtil.getAfterPath(change);
+        FilePath before = ChangesUtil.getBeforePath(change);
+        return after != null && after.isUnder(parent, false) ||
+            !Objects.equals(before, after) && before != null && before.isUnder(parent, false);
     }
 
     @Override
     public @Nullable AbstractVcs getVcsFor(Change change) {
-        VcsKey key;
-        synchronized (myDataLock) {
-            key = myWorker.getVcsFor(change);
-        }
-        return key != null ? ProjectLevelVcsManager.getInstance(myProject).findVcsByName(key.getName()) : null;
+        return executeUnderDataLock(() -> myWorker.getIdx().getVcsFor(change));
     }
 
     @Override
     public void moveChangesTo(LocalChangeList list, Change... changes) {
-        myProject.getApplication().runReadAction(() -> {
-            synchronized (myDataLock) {
-                myModifier.moveChangesTo(list.getName(), changes);
-            }
-        });
+        moveChangesTo(list, ContainerUtil.filter(changes, Objects::nonNull));
+    }
+
+    @Override
+    public void moveChangesTo(LocalChangeList list, List<? extends Change> changes) {
+        executeUnderReadActionDataLock(() -> myModifier.moveChangesTo(list.getName(), changes));
         myChangesViewManager.scheduleRefresh();
     }
 
@@ -1491,12 +1569,15 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
             return;
         }
 
-        synchronized (myDataLock) {
-            new ChangeListManagerSerialization(myWorker).readExternal(element);
-            if (!myWorker.isEmpty() && getDefaultChangeList() == null) {
-                setDefaultChangeList(myWorker.getListsCopy().get(0));
+        List<LocalChangeListImpl> changeLists = ChangeListManagerSerialization.readExternal(element, myProject);
+
+        executeUnderDataLock(() -> {
+            if (!myInitialUpdate) {
+                LOG.warn("Local changes overwritten");
+                VcsDirtyScopeManager.getInstance(myProject).markEverythingDirty();
             }
-        }
+            myWorker.setChangeLists(changeLists);
+        });
         myConflictTracker.loadState(element);
     }
 
@@ -1507,11 +1588,13 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
             return element;
         }
 
-        ChangeListWorker worker;
+        boolean areChangeListsEnabled;
+        List<LocalChangeList> changesToSave;
         synchronized (myDataLock) {
-            worker = myWorker.copy();
+            areChangeListsEnabled = myWorker.areChangeListsEnabled();
+            changesToSave = myWorker.getChangeLists();
         }
-        ChangeListManagerSerialization.writeExternal(element, worker);
+        ChangeListManagerSerialization.writeExternal(element, changesToSave, areChangeListsEnabled);
         myConflictTracker.saveState(element);
         return element;
     }
@@ -1602,9 +1685,7 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
 
     @Override
     public String getDefaultListName() {
-        synchronized (myDataLock) {
-            return myWorker.getDefaultListName();
-        }
+        return executeUnderDataLock(() -> myWorker.getDefaultList().getName());
     }
 
     private static VirtualFile[] collectFiles(List<FilePath> paths) {
@@ -1620,34 +1701,28 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
 
     @Override
     public boolean setReadOnly(String name, boolean value) {
-        return myProject.getApplication().runReadAction((Supplier<Boolean>) () -> {
-            synchronized (myDataLock) {
-                boolean result = myModifier.setReadOnly(name, value);
-                myChangesViewManager.scheduleRefresh();
-                return result;
-            }
+        return executeUnderReadActionDataLock(() -> {
+            boolean result = myModifier.setReadOnly(name, value);
+            myChangesViewManager.scheduleRefresh();
+            return result;
         });
     }
 
     @Override
     public boolean editName(String fromName, String toName) {
-        return myProject.getApplication().runReadAction((Supplier<Boolean>) () -> {
-            synchronized (myDataLock) {
-                boolean result = myModifier.editName(fromName, toName);
-                myChangesViewManager.scheduleRefresh();
-                return result;
-            }
+        return executeUnderReadActionDataLock(() -> {
+            boolean result = myModifier.editName(fromName, toName);
+            myChangesViewManager.scheduleRefresh();
+            return result;
         });
     }
 
     @Override
-    public String editComment(String fromName, String newComment) {
-        return myProject.getApplication().runReadAction((Supplier<String>) () -> {
-            synchronized (myDataLock) {
-                String oldComment = myModifier.editComment(fromName, newComment);
-                myChangesViewManager.scheduleRefresh();
-                return oldComment;
-            }
+    public @Nullable String editComment(String fromName, @Nullable String newComment) {
+        return executeUnderReadActionDataLock(() -> {
+            String oldComment = myModifier.editComment(fromName, StringUtil.notNullize(newComment));
+            myChangesViewManager.scheduleRefresh();
+            return oldComment;
         });
     }
 
@@ -1685,9 +1760,12 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
 
     @Override
     public int getChangeListsNumber() {
-        synchronized (myDataLock) {
-            return myWorker.getChangeListsNumber();
-        }
+        return executeUnderDataLock(() -> myWorker.getChangeListsNumber());
+    }
+
+    @Override
+    public boolean areChangeListsEnabled() {
+        return executeUnderDataLock(() -> myWorker.areChangeListsEnabled());
     }
 
     // only a light attempt to show that some dirty scope request is asynchronously coming
@@ -1699,54 +1777,67 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
         }
     }
 
+    @Override
+    public void setIgnoreConflictModifications(boolean value) {
+        myConflictTracker.setIgnoreModifications(value);
+    }
+
     public ChangelistConflictTracker getConflictTracker() {
         return myConflictTracker;
     }
 
-    private static class MyChangesDeltaForwarder implements PlusMinusModify<BaseRevision> {
+    private static class ChangesDeltaForwarder implements ChangeListDeltaListener {
         private final RemoteRevisionsCache myRevisionsCache;
         private final ProjectLevelVcsManager myVcsManager;
         private final Project myProject;
         private final ChangeListScheduler myScheduler;
+        private boolean mySomethingChanged;
 
-        public MyChangesDeltaForwarder(Project project, ChangeListScheduler scheduler) {
+        public ChangesDeltaForwarder(Project project, ChangeListScheduler scheduler) {
             myProject = project;
             myScheduler = scheduler;
             myRevisionsCache = RemoteRevisionsCache.getInstance(project);
             myVcsManager = ProjectLevelVcsManager.getInstance(project);
         }
 
-        @Override
-        public void modify(BaseRevision was, BaseRevision become) {
-            myScheduler.submit(() -> {
-                AbstractVcs vcs = getVcs(was);
-                if (vcs != null) {
-                    myRevisionsCache.plus(Pair.create(was.getPath().getPath(), vcs));
-                }
-                // maybe define modify method?
-                myProject.getMessageBus().syncPublisher(VcsAnnotationRefresher.class).dirty(become);
-            });
+        /**
+         * @return true if a path was added to, removed from or modified in the local changes
+         */
+        public boolean isSomethingChanged() {
+            return mySomethingChanged;
         }
 
         @Override
-        public void plus(BaseRevision baseRevision) {
-            myScheduler.submit(() -> {
-                AbstractVcs vcs = getVcs(baseRevision);
-                if (vcs != null) {
-                    myRevisionsCache.plus(Pair.create(baseRevision.getPath().getPath(), vcs));
-                }
-                myProject.getMessageBus().syncPublisher(VcsAnnotationRefresher.class).dirty(baseRevision);
-            });
+        public void modified(BaseRevision was, BaseRevision become) {
+            mySomethingChanged = true;
+            doModify(was, become);
         }
 
         @Override
-        public void minus(BaseRevision baseRevision) {
+        public void added(BaseRevision baseRevision) {
+            mySomethingChanged = true;
+            doModify(baseRevision, baseRevision);
+        }
+
+        @Override
+        public void removed(BaseRevision baseRevision) {
+            mySomethingChanged = true;
             myScheduler.submit(() -> {
                 AbstractVcs vcs = getVcs(baseRevision);
                 if (vcs != null) {
                     myRevisionsCache.minus(Pair.create(baseRevision.getPath().getPath(), vcs));
                 }
                 myProject.getMessageBus().syncPublisher(VcsAnnotationRefresher.class).dirty(baseRevision.getPath().getPath());
+            });
+        }
+
+        private void doModify(BaseRevision was, BaseRevision become) {
+            myScheduler.submit(() -> {
+                AbstractVcs vcs = getVcs(was);
+                if (vcs != null) {
+                    myRevisionsCache.plus(Pair.create(was.getPath().getPath(), vcs));
+                }
+                myProject.getMessageBus().syncPublisher(VcsAnnotationRefresher.class).dirty(become);
             });
         }
 

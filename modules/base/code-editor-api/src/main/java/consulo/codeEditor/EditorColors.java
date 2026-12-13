@@ -66,6 +66,11 @@ public interface EditorColors {
     EditorColorKey DELETED_LINES_COLOR = EditorColorKey.createColorKey("DELETED_LINES_COLOR");
     EditorColorKey WHITESPACES_MODIFIED_LINES_COLOR = EditorColorKey.createColorKey("WHITESPACES_MODIFIED_LINES_COLOR");
     EditorColorKey BORDER_LINES_COLOR = EditorColorKey.createColorKey("BORDER_LINES_COLOR");
+    EditorColorKey IGNORED_ADDED_LINES_BORDER_COLOR = EditorColorKey.createColorKey("IGNORED_ADDED_LINES_BORDER_COLOR");
+    EditorColorKey IGNORED_MODIFIED_LINES_BORDER_COLOR = EditorColorKey.createColorKey("IGNORED_MODIFIED_LINES_BORDER_COLOR");
+    EditorColorKey IGNORED_DELETED_LINES_BORDER_COLOR = EditorColorKey.createColorKey("IGNORED_DELETED_LINES_BORDER_COLOR");
+    EditorColorKey DIFF_BLOCK_AREA_HIGHLIGHT_MARKER =
+        EditorColorKey.createColorKeyWithFallback("DIFF_BLOCK_AREA_HIGHLIGHT_MARKER", DELETED_LINES_COLOR);
 
     TextAttributesKey BREADCRUMBS_DEFAULT = TextAttributesKey.of("BREADCRUMBS_DEFAULT");
     TextAttributesKey BREADCRUMBS_HOVERED = TextAttributesKey.of("BREADCRUMBS_HOVERED");

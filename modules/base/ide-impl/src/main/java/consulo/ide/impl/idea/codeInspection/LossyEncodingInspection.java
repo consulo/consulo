@@ -47,7 +47,7 @@ import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.SmartList;
 import consulo.util.io.FileUtil;
 import consulo.virtualFileSystem.VirtualFile;
-import consulo.virtualFileSystem.internal.LoadTextUtil;
+import consulo.virtualFileSystem.util.LoadTextUtil;
 import org.jspecify.annotations.Nullable;
 
 import java.awt.*;

@@ -17,8 +17,8 @@ package consulo.versionControlSystem.impl.internal.action;
 
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.LegacyDumbAwareAction;
-import consulo.versionControlSystem.internal.LineStatusTrackerI;
-import consulo.versionControlSystem.internal.VcsRange;
+import consulo.versionControlSystem.lineStatus.LineStatusTrackerI;
+import consulo.versionControlSystem.lineStatus.VcsRange;
 
 /**
  * @author irengrig

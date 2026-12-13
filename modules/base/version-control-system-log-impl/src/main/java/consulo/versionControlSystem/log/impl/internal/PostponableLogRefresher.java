@@ -37,6 +37,8 @@ public class PostponableLogRefresher implements VcsLogRefresher {
   
   private final Set<VcsLogWindow> myLogWindows = new HashSet<>();
 
+  private boolean myFrozen = false;
+
   public PostponableLogRefresher(VcsLogDataImpl logData) {
     myLogData = logData;
     myLogData.addDataPackChangeListener(dataPack -> {
@@ -63,7 +65,19 @@ public class PostponableLogRefresher implements VcsLogRefresher {
   }
 
   protected boolean canRefreshNow() {
-    return keepUpToDate() || isLogVisible();
+    return !myFrozen && (keepUpToDate() || isLogVisible());
+  }
+
+  public boolean isFrozen() {
+    return myFrozen;
+  }
+
+  public void setFrozen(boolean frozen) {
+    myFrozen = frozen;
+  }
+
+  public boolean hasPostponedRoots() {
+    return !myRootsToRefresh.isEmpty();
   }
 
   public boolean isLogVisible() {

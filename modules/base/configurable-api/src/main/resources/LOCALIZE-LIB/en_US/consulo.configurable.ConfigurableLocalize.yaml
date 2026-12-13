@@ -134,6 +134,12 @@ options.general.color.descriptor.hyperlink.inactive:
     text: Hyperlinks//Inactive
 options.general.color.descriptor.hyperlink.new:
     text: Hyperlinks//Unfollowed
+options.general.color.descriptor.ignored.added.lines:
+    text: Editor Gutter//Added ignored lines border
+options.general.color.descriptor.ignored.deleted.lines:
+    text: Editor Gutter//Deleted ignored lines border
+options.general.color.descriptor.ignored.modified.lines:
+    text: Editor Gutter//Modified ignored lines border
 options.general.color.descriptor.indent.guide:
     text: Editor//Guides//Indent guide
 options.general.color.descriptor.indent.guide.selected:

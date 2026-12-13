@@ -1,117 +1,244 @@
-/*
- * Copyright 2000-2016 JetBrains s.r.o.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
+// Copyright 2000-2024 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.versionControlSystem.impl.internal.change;
 
-import consulo.util.lang.Comparing;
+import consulo.project.Project;
+import consulo.util.collection.ContainerUtil;
+import consulo.util.jdom.JDOMUtil;
 import consulo.util.lang.StringUtil;
-import consulo.versionControlSystem.change.*;
+import consulo.util.lang.xml.XmlStringUtil;
+import consulo.versionControlSystem.FilePath;
+import consulo.versionControlSystem.change.Change;
+import consulo.versionControlSystem.change.ContentRevision;
+import consulo.versionControlSystem.change.LocalChangeList;
+import consulo.versionControlSystem.util.VcsUtil;
 import org.jdom.Element;
+import org.jdom.Verifier;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
-public class ChangeListManagerSerialization {
-  static final String ATT_ID = "id";
-  static final String ATT_NAME = "name";
-  static final String ATT_COMMENT = "comment";
-  static final String ATT_DEFAULT = "default";
-  static final String ATT_READONLY = "readonly";
-  static final String ATT_VALUE_TRUE = "true";
-  static final String ATT_CHANGE_TYPE = "type";
-  static final String ATT_CHANGE_BEFORE_PATH = "beforePath";
-  static final String ATT_CHANGE_AFTER_PATH = "afterPath";
-  static final String NODE_LIST = "list";
-  static final String NODE_CHANGE = "change";
+public final class ChangeListManagerSerialization {
+    private static final int DISABLED_CHANGES_THRESHOLD = 100;
 
-  private final ChangeListWorker myWorker;
+    private static final String ATT_ID = "id";
+    private static final String ATT_NAME = "name";
+    private static final String ATT_COMMENT = "comment";
+    private static final String ATT_DEFAULT = "default";
+    private static final String ATT_READONLY = "readonly";
+    private static final String ATT_VALUE_TRUE = "true";
+    private static final String ATT_CHANGE_TYPE = "type";
+    private static final String ATT_CHANGE_BEFORE_PATH = "beforePath";
+    private static final String ATT_CHANGE_AFTER_PATH = "afterPath";
+    private static final String ATT_CHANGE_BEFORE_PATH_ESCAPED = "beforePathEscaped";
+    private static final String ATT_CHANGE_AFTER_PATH_ESCAPED = "afterPathEscaped";
+    private static final String ATT_CHANGE_BEFORE_PATH_IS_DIR = "beforeDir";
+    private static final String ATT_CHANGE_AFTER_PATH_IS_DIR = "afterDir";
+    private static final String NODE_LIST = "list";
+    private static final String NODE_CHANGE = "change";
 
-  public ChangeListManagerSerialization(ChangeListWorker worker) {
-    myWorker = worker;
-  }
-
-  @SuppressWarnings({"unchecked"})
-  public void readExternal(Element element) {
-    List<Element> listNodes = element.getChildren(NODE_LIST);
-    for (Element listNode : listNodes) {
-      readChangeList(listNode);
-    }
-  }
-
-  private void readChangeList(Element listNode) {
-    // workaround for loading incorrect settings (with duplicate changelist names)
-    String changeListName = listNode.getAttributeValue(ATT_NAME);
-    LocalChangeList list = myWorker.getCopyByName(changeListName);
-    if (list == null) {
-      list = myWorker.addChangeList(listNode.getAttributeValue(ATT_ID), changeListName, listNode.getAttributeValue(ATT_COMMENT), false,
-                                    null);
-    }
-    //noinspection unchecked
-    List<Element> changeNodes = listNode.getChildren(NODE_CHANGE);
-    for (Element changeNode : changeNodes) {
-      myWorker.addChangeToList(changeListName, readChange(changeNode), null);
+    private ChangeListManagerSerialization() {
     }
 
-    if (ATT_VALUE_TRUE.equals(listNode.getAttributeValue(ATT_DEFAULT))) {
-      myWorker.setDefault(list.getName());
+    static void writeExternal(Element element, @Nullable List<? extends LocalChangeList> changeLists, boolean areChangeListsEnabled) {
+        if (changeLists == null) {
+            return;
+        }
+        for (LocalChangeList list : changeLists) {
+            element.addContent(writeChangeList(list, areChangeListsEnabled));
+        }
     }
-    if (ATT_VALUE_TRUE.equals(listNode.getAttributeValue(ATT_READONLY))) {
-      list.setReadOnly(true);
+
+    static List<LocalChangeListImpl> readExternal(Element element, Project project) {
+        List<LocalChangeListImpl> lists = new ArrayList<>();
+        for (Element listNode : element.getChildren(NODE_LIST)) {
+            lists.add(readChangeList(listNode, project));
+        }
+        return new ArrayList<>(removeDuplicatedLists(lists));
     }
-  }
 
-  public static void writeExternal(Element element, ChangeListWorker worker) {
-    for (LocalChangeList list : worker.getListsCopy()) {
-      Element listNode = new Element(NODE_LIST);
-      element.addContent(listNode);
-      if (list.isDefault()) {
-        listNode.setAttribute(ATT_DEFAULT, ATT_VALUE_TRUE);
-      }
-      if (list.isReadOnly()) {
-        listNode.setAttribute(ATT_READONLY, ATT_VALUE_TRUE);
-      }
+    private static Collection<LocalChangeListImpl> removeDuplicatedLists(List<LocalChangeListImpl> lists) {
+        // workaround for loading incorrect settings (with duplicate changelist names)
 
-      listNode.setAttribute(ATT_ID, list.getId());
-      listNode.setAttribute(ATT_NAME, list.getName());
-      String comment = list.getComment();
-      if (comment != null) {
-        listNode.setAttribute(ATT_COMMENT, comment);
-      }
-      List<Change> changes = new ArrayList<>(list.getChanges());
-      changes.sort((o1, o2) -> Comparing.compare(o1.toString(), o2.toString()));
-      for (Change change : changes) {
-        writeChange(listNode, change);
-      }
+        boolean hasDefault = false;
+        Map<String, LocalChangeListImpl> map = new HashMap<>();
+
+        for (LocalChangeListImpl readList : lists) {
+            LocalChangeListImpl list = readList;
+            if (list.isDefault() && hasDefault) {
+                list = new LocalChangeListImpl.Builder(list).setDefault(false).build();
+            }
+            hasDefault |= list.isDefault();
+
+            LocalChangeListImpl otherList = map.get(list.getName());
+            if (otherList != null) {
+                list = new LocalChangeListImpl.Builder(otherList)
+                    .setChanges(ContainerUtil.union(list.getChanges(), otherList.getChanges()))
+                    .setDefault(list.isDefault() || otherList.isDefault())
+                    .build();
+            }
+
+            map.put(list.getName(), list);
+        }
+        return map.values();
     }
-  }
 
-  private static void writeChange(Element listNode, Change change) {
-    Element changeNode = new Element(NODE_CHANGE);
-    listNode.addContent(changeNode);
-    changeNode.setAttribute(ATT_CHANGE_TYPE, change.getType().name());
+    private static Element writeChangeList(LocalChangeList list, boolean areChangeListsEnabled) {
+        Element listNode = new Element(NODE_LIST);
 
-    ContentRevision bRev = change.getBeforeRevision();
-    ContentRevision aRev = change.getAfterRevision();
+        if (list.isDefault()) {
+            listNode.setAttribute(ATT_DEFAULT, ATT_VALUE_TRUE);
+        }
+        if (list.isReadOnly()) {
+            listNode.setAttribute(ATT_READONLY, ATT_VALUE_TRUE);
+        }
 
-    changeNode.setAttribute(ATT_CHANGE_BEFORE_PATH, bRev != null ? bRev.getFile().getPath() : "");
-    changeNode.setAttribute(ATT_CHANGE_AFTER_PATH, aRev != null ? aRev.getFile().getPath() : "");
-  }
+        listNode.setAttribute(ATT_ID, list.getId());
+        listNode.setAttribute(ATT_NAME, list.getName());
+        String comment = list.getComment();
+        if (comment != null) {
+            listNode.setAttribute(ATT_COMMENT, comment);
+        }
 
-  private static Change readChange(Element changeNode) {
-    String bRev = changeNode.getAttributeValue(ATT_CHANGE_BEFORE_PATH);
-    String aRev = changeNode.getAttributeValue(ATT_CHANGE_AFTER_PATH);
-    return new Change(StringUtil.isEmpty(bRev) ? null : new FakeRevision(bRev), StringUtil.isEmpty(aRev) ? null : new FakeRevision(aRev));
-  }
+        Collection<Change> changes = list.getChanges();
+        if (areChangeListsEnabled || changes.size() < DISABLED_CHANGES_THRESHOLD) {
+            List<Change> sortedChanges = ContainerUtil.sorted(changes, new ChangeComparator());
+            for (Change change : sortedChanges) {
+                listNode.addContent(writeChange(change));
+            }
+        }
+
+        return listNode;
+    }
+
+    private static class ChangeComparator implements Comparator<Change> {
+        @Override
+        public int compare(Change o1, Change o2) {
+            ContentRevision bRev1 = o1.getBeforeRevision();
+            ContentRevision bRev2 = o2.getBeforeRevision();
+            int delta = compareRevisions(bRev1, bRev2);
+            if (delta != 0) {
+                return delta;
+            }
+
+            ContentRevision aRev1 = o1.getAfterRevision();
+            ContentRevision aRev2 = o2.getAfterRevision();
+            return compareRevisions(aRev1, aRev2);
+        }
+
+        private static int compareRevisions(@Nullable ContentRevision bRev1, @Nullable ContentRevision bRev2) {
+            if (bRev1 == null && bRev2 == null) {
+                return 0;
+            }
+            if (bRev1 == null) {
+                return -1;
+            }
+            if (bRev2 == null) {
+                return 1;
+            }
+            String path1 = bRev1.getFile().getPath();
+            String path2 = bRev2.getFile().getPath();
+            return path1.compareTo(path2);
+        }
+    }
+
+    private static LocalChangeListImpl readChangeList(Element listNode, Project project) {
+        String id = listNode.getAttributeValue(ATT_ID);
+        String name = StringUtil.notNullize(listNode.getAttributeValue(ATT_NAME), LocalChangeList.getDefaultName());
+        String comment = StringUtil.notNullize(listNode.getAttributeValue(ATT_COMMENT));
+        boolean isDefault = ATT_VALUE_TRUE.equals(listNode.getAttributeValue(ATT_DEFAULT));
+        boolean isReadOnly = ATT_VALUE_TRUE.equals(listNode.getAttributeValue(ATT_READONLY));
+
+        List<Change> changes = new ArrayList<>();
+        for (Element changeNode : listNode.getChildren(NODE_CHANGE)) {
+            changes.add(readChange(changeNode));
+        }
+
+        return new LocalChangeListImpl.Builder(project, name)
+            .setId(id)
+            .setComment(comment)
+            .setChanges(changes)
+            .setDefault(isDefault)
+            .setReadOnly(isReadOnly)
+            .build();
+    }
+
+    public static Element writeChange(Change change) {
+        Element changeNode = new Element(NODE_CHANGE);
+        changeNode.setAttribute(ATT_CHANGE_TYPE, change.getType().name());
+        writeContentRevision(changeNode, change.getBeforeRevision(), RevisionSide.BEFORE);
+        writeContentRevision(changeNode, change.getAfterRevision(), RevisionSide.AFTER);
+        return changeNode;
+    }
+
+    public static Change readChange(Element changeNode) {
+        FakeRevision bRev = readContentRevision(changeNode, RevisionSide.BEFORE);
+        FakeRevision aRev = readContentRevision(changeNode, RevisionSide.AFTER);
+        return new Change(bRev, aRev);
+    }
+
+    private static void writeContentRevision(Element changeNode, @Nullable ContentRevision rev, RevisionSide side) {
+        if (rev == null) {
+            return;
+        }
+        FilePath filePath = rev.getFile();
+        String path = filePath.getPath();
+        if (hasIllegalXmlChars(path)) {
+            changeNode.setAttribute(side.getPathKey(), JDOMUtil.removeControlChars(path));
+            changeNode.setAttribute(side.getEscapedPathKey(), XmlStringUtil.escapeIllegalXmlChars(path));
+        }
+        else {
+            changeNode.setAttribute(side.getPathKey(), path);
+        }
+        changeNode.setAttribute(side.getIsDirKey(), String.valueOf(filePath.isDirectory()));
+    }
+
+    private static @Nullable FakeRevision readContentRevision(Element changeNode, RevisionSide side) {
+        String plainPath = changeNode.getAttributeValue(side.getPathKey());
+        String escapedPath = changeNode.getAttributeValue(side.getEscapedPathKey());
+        String path = escapedPath != null ? XmlStringUtil.unescapeIllegalXmlChars(escapedPath) : plainPath;
+        String isDirValue = changeNode.getAttributeValue(side.getIsDirKey());
+        if (StringUtil.isEmpty(path)) {
+            return null;
+        }
+
+        boolean isDirectory = isDirValue != null && Boolean.parseBoolean(isDirValue);
+        FilePath filePath = VcsUtil.getFilePath(path, isDirectory);
+        return new FakeRevision(filePath);
+    }
+
+    private enum RevisionSide {
+        BEFORE(ATT_CHANGE_BEFORE_PATH, ATT_CHANGE_BEFORE_PATH_ESCAPED, ATT_CHANGE_BEFORE_PATH_IS_DIR),
+        AFTER(ATT_CHANGE_AFTER_PATH, ATT_CHANGE_AFTER_PATH_ESCAPED, ATT_CHANGE_AFTER_PATH_IS_DIR);
+
+        private final String myPathKey;
+        private final String myEscapedPathKey;
+        private final String myIsDirKey;
+
+        RevisionSide(String pathKey, String escapedPathKey, String isDirKey) {
+            myPathKey = pathKey;
+            myEscapedPathKey = escapedPathKey;
+            myIsDirKey = isDirKey;
+        }
+
+        public String getPathKey() {
+            return myPathKey;
+        }
+
+        String getEscapedPathKey() {
+            return myEscapedPathKey;
+        }
+
+        public String getIsDirKey() {
+            return myIsDirKey;
+        }
+    }
+
+    private static boolean hasIllegalXmlChars(String text) {
+        return text.chars().anyMatch(c -> !Verifier.isXMLCharacter(c));
+    }
 }

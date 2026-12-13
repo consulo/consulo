@@ -43,7 +43,10 @@ public class VcsFreezingProcess {
   
   private final StoreReloadManager myStoreReloadManager;
 
+  private final Project myProject;
+
   public VcsFreezingProcess(Project project, String operationTitle, Runnable runnable) {
+    myProject = project;
     myReason = operationTitle;
     myRunnable = runnable;
 
@@ -82,11 +85,13 @@ public class VcsFreezingProcess {
       FileDocumentManager.getInstance().saveAllDocuments();
       mySaveAndSyncHandler.blockSaveOnFrameDeactivation();
       mySaveAndSyncHandler.blockSyncOnFrameActivation();
+      myProject.getMessageBus().syncPublisher(VcsFreezingProcessListener.class).onFreeze();
     });
   }
 
   private void unblockInAwt() {
     ApplicationManager.getApplication().invokeAndWait(() -> {
+      myProject.getMessageBus().syncPublisher(VcsFreezingProcessListener.class).onUnfreeze();
       myStoreReloadManager.unblockReloadingProjectOnExternalChanges();
       mySaveAndSyncHandler.unblockSaveOnFrameDeactivation();
       mySaveAndSyncHandler.unblockSyncOnFrameActivation();

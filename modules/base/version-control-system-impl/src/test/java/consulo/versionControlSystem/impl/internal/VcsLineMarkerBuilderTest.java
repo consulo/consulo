@@ -23,7 +23,7 @@ import consulo.colorScheme.TextAttributesKey;
 import consulo.ui.color.ColorValue;
 import consulo.ui.color.RGBColor;
 import consulo.versionControlSystem.internal.VcsChangePresentation;
-import consulo.versionControlSystem.internal.VcsRange;
+import consulo.versionControlSystem.lineStatus.VcsRange;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 

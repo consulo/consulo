@@ -33,7 +33,7 @@ import consulo.test.junit.impl.extension.NoParamDisplayNameGenerator;
 import consulo.util.io.FileUtil;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.fileType.FileType;
-import consulo.virtualFileSystem.internal.LoadTextUtil;
+import consulo.virtualFileSystem.util.LoadTextUtil;
 import consulo.virtualFileSystem.light.TextLightVirtualFileBase;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Assertions;

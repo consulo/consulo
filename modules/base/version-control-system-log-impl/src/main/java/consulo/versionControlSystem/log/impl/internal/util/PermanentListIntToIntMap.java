@@ -15,6 +15,8 @@
  */
 package consulo.versionControlSystem.log.impl.internal.util;
 
+import consulo.versionControlSystem.log.graph.util.Flags;
+
 public class PermanentListIntToIntMap extends AbstractIntToIntMap implements IntToIntMap {
   public static final int DEFAULT_BLOCK_SIZE = 30;
 

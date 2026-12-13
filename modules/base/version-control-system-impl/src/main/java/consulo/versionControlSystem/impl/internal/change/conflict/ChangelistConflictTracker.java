@@ -44,6 +44,8 @@ import java.util.*;
  */
 public class ChangelistConflictTracker {
 
+  private final java.util.concurrent.atomic.AtomicBoolean myShouldIgnoreModifications = new java.util.concurrent.atomic.AtomicBoolean(false);
+
   private final Map<String, Conflict> myConflicts = Collections.synchronizedMap(new LinkedHashMap<String, Conflict>());
 
   private final Options myOptions = new Options();
@@ -91,7 +93,7 @@ public class ChangelistConflictTracker {
     myDocumentListener = new DocumentAdapter() {
       @Override
       public void documentChanged(DocumentEvent e) {
-        if (!myOptions.TRACKING_ENABLED) {
+        if (myShouldIgnoreModifications.get() || !myOptions.TRACKING_ENABLED) {
           return;
         }
         Document document = e.getDocument();
@@ -165,6 +167,10 @@ public class ChangelistConflictTracker {
       myFileStatusManager.fileStatusChanged(file);
       myEditorNotifications.updateNotifications(file);
     }
+  }
+
+  public void setIgnoreModifications(boolean value) {
+    myShouldIgnoreModifications.set(value);
   }
 
   public boolean isWritingAllowed(VirtualFile file) {

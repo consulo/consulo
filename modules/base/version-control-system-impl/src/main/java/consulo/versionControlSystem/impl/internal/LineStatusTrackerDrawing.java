@@ -17,17 +17,17 @@ package consulo.versionControlSystem.impl.internal;
 
 import consulo.codeEditor.Editor;
 import consulo.versionControlSystem.internal.LineStatusMarkerPopupFactory;
-import consulo.versionControlSystem.internal.VcsRange;
+import consulo.versionControlSystem.lineStatus.VcsRange;
 
 public class LineStatusTrackerDrawing {
     private LineStatusTrackerDrawing() {
     }
 
-    public static void moveToRange(VcsRange range, Editor editor, LineStatusTracker tracker) {
+    public static void moveToRange(VcsRange range, Editor editor, LocalLineStatusTrackerImpl tracker) {
         LineStatusMarkerPopupFactory.getInstance().create(tracker, editor, range).scrollAndShow();
     }
 
-    public static void showHint(VcsRange range, Editor editor, LineStatusTracker tracker) {
+    public static void showHint(VcsRange range, Editor editor, LocalLineStatusTrackerImpl tracker) {
         LineStatusMarkerPopupFactory.getInstance().create(tracker, editor, range).showAfterScroll();
     }
 }

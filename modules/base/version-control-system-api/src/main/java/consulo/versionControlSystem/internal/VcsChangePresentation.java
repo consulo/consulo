@@ -15,6 +15,7 @@
  */
 package consulo.versionControlSystem.internal;
 
+import consulo.versionControlSystem.lineStatus.VcsRange;
 import consulo.codeEditor.markup.LineMarkerPresentation;
 import consulo.codeEditor.markup.EditorGutterArea;
 import consulo.ui.color.ColorValue;
@@ -47,6 +48,7 @@ public record VcsChangePresentation(
     @Nullable ColorValue color,
     @Nullable ColorValue borderColor,
     boolean hovered,
+    boolean ignored,
     @Nullable Object payload
 ) implements LineMarkerPresentation {
 

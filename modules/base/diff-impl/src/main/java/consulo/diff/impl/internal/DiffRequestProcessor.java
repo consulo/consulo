@@ -20,6 +20,7 @@ import consulo.application.HelpManager;
 import consulo.application.ui.wm.ApplicationIdeFocusManager;
 import consulo.application.dumb.DumbAware;
 import consulo.codeEditor.Editor;
+import consulo.component.ProcessCanceledException;
 import consulo.dataContext.DataContext;
 import consulo.dataContext.DataSink;
 import consulo.dataContext.UiDataProvider;
@@ -182,43 +183,77 @@ public abstract class DiffRequestProcessor implements DiffEditorViewer, UiDataPr
     public abstract void updateRequest(boolean force, @Nullable ScrollToPolicy scrollToChangePolicy);
 
     private FrameDiffTool getFittedTool() {
-        List<FrameDiffTool> tools = new ArrayList<>();
-        for (DiffTool tool : myToolOrder) {
-            try {
-                if (tool instanceof FrameDiffTool frameDiffTool && tool.canShow(myContext, myActiveRequest)) {
-                    tools.add(frameDiffTool);
-                }
-            }
-            catch (Throwable e) {
-                LOG.error(e);
-            }
+        List<FrameDiffTool> tools = filterFittedTools(myToolOrder, myContext, myActiveRequest);
+        FrameDiffTool tool = tools.isEmpty() ? ErrorDiffTool.INSTANCE : tools.get(0);
+
+        FrameDiffTool substitutor = findToolSubstitutor(tool, myContext, myActiveRequest);
+        if (substitutor != null) {
+            return substitutor;
         }
 
-        tools = DiffImplUtil.filterSuppressedTools(tools);
-
-        return tools.isEmpty() ? ErrorDiffTool.INSTANCE : tools.get(0);
+        return tool;
     }
 
     private List<FrameDiffTool> getAvailableFittedTools() {
-        List<FrameDiffTool> tools = new ArrayList<>();
-        for (DiffTool tool : myAvailableTools) {
+        return filterFittedTools(myAvailableTools, myContext, myActiveRequest);
+    }
+
+    private static List<FrameDiffTool> filterFittedTools(
+        List<? extends DiffTool> tools,
+        DiffContext diffContext,
+        DiffRequest diffRequest
+    ) {
+        List<FrameDiffTool> result = new ArrayList<>();
+        for (DiffTool tool : tools) {
             try {
-                if (tool instanceof FrameDiffTool frameDiffTool && tool.canShow(myContext, myActiveRequest)) {
-                    tools.add(frameDiffTool);
+                if (tool instanceof FrameDiffTool frameDiffTool) {
+                    if (tool.canShow(diffContext, diffRequest)) {
+                        result.add(frameDiffTool);
+                    }
+                    else if (findToolSubstitutor(tool, diffContext, diffRequest) != null) {
+                        result.add(frameDiffTool);
+                    }
                 }
+            }
+            catch (ProcessCanceledException e) {
+                throw e;
             }
             catch (Throwable e) {
                 LOG.error(e);
             }
         }
 
-        return DiffImplUtil.filterSuppressedTools(tools);
+        return DiffImplUtil.filterSuppressedTools(result);
+    }
+
+    private static @Nullable FrameDiffTool findToolSubstitutor(DiffTool tool, DiffContext diffContext, DiffRequest diffRequest) {
+        DiffTool substitutor = DiffImplUtil.findToolSubstitutor(tool, diffContext, diffRequest);
+        return substitutor instanceof FrameDiffTool frameDiffTool ? frameDiffTool : null;
+    }
+
+    private static boolean isSameToolOrSubstitutor(
+        DiffTool tool,
+        DiffTool activeTool,
+        DiffContext diffContext,
+        DiffRequest diffRequest
+    ) {
+        if (tool == activeTool) {
+            return true;
+        }
+        if (findToolSubstitutor(tool, diffContext, diffRequest) == activeTool) {
+            return true;
+        }
+        return false;
     }
 
     private void moveToolOnTop(DiffTool tool) {
-        myToolOrder.remove(tool);
+        List<FrameDiffTool> fittedTools = filterFittedTools(myToolOrder, myContext, myActiveRequest);
+        FrameDiffTool toolToReplace = ContainerUtil.getFirstItem(fittedTools);
+        if (toolToReplace == tool) {
+            return;
+        }
 
-        FrameDiffTool toolToReplace = getFittedTool();
+        myToolOrder.remove(tool);
 
         int index;
         for (index = 0; index < myToolOrder.size(); index++) {
@@ -459,7 +494,7 @@ public abstract class DiffRequestProcessor implements DiffEditorViewer, UiDataPr
 
         List<AnAction> selectToolActions = new ArrayList<>();
         for (DiffTool tool : getAvailableFittedTools()) {
-            if (tool == myState.getActiveTool()) {
+            if (isSameToolOrSubstitutor(tool, myState.getActiveTool(), myContext, myActiveRequest)) {
                 continue;
             }
             selectToolActions.add(myToolChooser.createSelectAction(tool));
@@ -623,7 +658,7 @@ public abstract class DiffRequestProcessor implements DiffEditorViewer, UiDataPr
         @RequiredUIAccess
         @Override
         public void onSelected(@Nullable Project project, DiffTool diffTool) {
-            if (myState.getActiveTool() == diffTool) {
+            if (isSameToolOrSubstitutor(diffTool, myState.getActiveTool(), myContext, myActiveRequest)) {
                 return;
             }
 

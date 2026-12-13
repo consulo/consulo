@@ -26,7 +26,7 @@ import consulo.platform.LineSeparator;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.virtualFileSystem.VirtualFile;
-import consulo.virtualFileSystem.internal.LoadTextUtil;
+import consulo.virtualFileSystem.util.LoadTextUtil;
 import org.jspecify.annotations.Nullable;
 
 public class FileDocumentContentImpl extends DocumentContentImpl implements FileContent {

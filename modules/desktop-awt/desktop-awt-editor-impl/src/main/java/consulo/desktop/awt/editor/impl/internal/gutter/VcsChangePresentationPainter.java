@@ -55,7 +55,7 @@ public class VcsChangePresentationPainter implements AwtLineMarkerPresentationPa
         int barWidth = JBUI.scale(JBUI.getInt("Gutter.VcsChanges.width", 4));
         int endX = bounds.x + bounds.width;
         int x = endX - barWidth;
-        if (presentation.hovered()) {
+        if (presentation.hovered() && !presentation.ignored()) {
             x -= JBUI.scale(HOVER_EXTRA);
         }
 

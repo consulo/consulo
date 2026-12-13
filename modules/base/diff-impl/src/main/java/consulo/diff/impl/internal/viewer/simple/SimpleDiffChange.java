@@ -15,172 +15,38 @@
  */
 package consulo.diff.impl.internal.viewer.simple;
 
-import consulo.codeEditor.Editor;
-import consulo.codeEditor.EditorEx;
-import consulo.codeEditor.markup.GutterIconRenderer;
-import consulo.codeEditor.markup.HighlighterLayer;
-import consulo.codeEditor.markup.HighlighterTargetArea;
-import consulo.codeEditor.markup.RangeHighlighter;
-import consulo.diff.fragment.DiffFragment;
 import consulo.diff.fragment.LineFragment;
-import consulo.diff.impl.internal.util.DiffDrawUtil;
-import consulo.diff.impl.internal.util.DiffGutterRenderer;
 import consulo.diff.internal.DiffImplUtil;
-import consulo.diff.localize.DiffLocalize;
 import consulo.diff.util.Side;
 import consulo.diff.util.TextDiffType;
-import consulo.externalService.statistic.UsageTrigger;
-import consulo.localize.LocalizeValue;
-import consulo.project.Project;
-import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.event.details.ModifiedInputDetails;
-import consulo.ui.ex.action.AnActionEvent;
-import consulo.ui.image.Image;
-import org.jspecify.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Consumer;
 
 public class SimpleDiffChange implements AlignableChange {
-    
-    private final SimpleDiffViewer myViewer;
+    private final int myIndex;
 
-    
     private final LineFragment myFragment;
-    private final @Nullable List<DiffFragment> myInnerFragments;
-
-    
-    private final List<RangeHighlighter> myHighlighters = new ArrayList<>();
-    
-    private final List<MyGutterOperation> myOperations = new ArrayList<>();
+    private final boolean myIsExcluded;
+    private final boolean myIsSkipped;
 
     private boolean myIsValid = true;
-    private int[] myLineStartShifts = new int[2];
-    private int[] myLineEndShifts = new int[2];
+    private boolean myIsDestroyed;
+    private final int[] myLineStartShifts = new int[2];
+    private final int[] myLineEndShifts = new int[2];
 
-    public SimpleDiffChange(
-        SimpleDiffViewer viewer,
-        LineFragment fragment,
-        @Nullable LineFragment previousFragment
-    ) {
-        myViewer = viewer;
+    public SimpleDiffChange(int index, LineFragment fragment) {
+        this(index, fragment, false, false);
+    }
+
+    public SimpleDiffChange(int index, LineFragment fragment, boolean isExcluded, boolean isSkipped) {
+        myIndex = index;
 
         myFragment = fragment;
-        myInnerFragments = fragment.getInnerFragments();
-
-        installHighlighter(previousFragment);
+        myIsExcluded = isExcluded;
+        myIsSkipped = isSkipped;
     }
 
-    public void installHighlighter(@Nullable LineFragment previousFragment) {
-        assert myHighlighters.isEmpty();
-
-        if (myInnerFragments != null) {
-            doInstallHighlighterWithInner();
-        }
-        else {
-            doInstallHighlighterSimple();
-        }
-        doInstallNonSquashedChangesSeparator(previousFragment);
-
-        doInstallActionHighlighters();
+    public int getIndex() {
+        return myIndex;
     }
-
-    public void destroyHighlighter() {
-        for (RangeHighlighter highlighter : myHighlighters) {
-            highlighter.dispose();
-        }
-        myHighlighters.clear();
-
-        for (MyGutterOperation operation : myOperations) {
-            operation.dispose();
-        }
-        myOperations.clear();
-    }
-
-    private void doInstallHighlighterSimple() {
-        createHighlighter(Side.LEFT, false);
-        createHighlighter(Side.RIGHT, false);
-    }
-
-    private void doInstallHighlighterWithInner() {
-        assert myInnerFragments != null;
-
-        createHighlighter(Side.LEFT, true);
-        createHighlighter(Side.RIGHT, true);
-
-        for (DiffFragment fragment : myInnerFragments) {
-            createInlineHighlighter(fragment, Side.LEFT);
-            createInlineHighlighter(fragment, Side.RIGHT);
-        }
-    }
-
-    private void doInstallNonSquashedChangesSeparator(@Nullable LineFragment previousFragment) {
-        createNonSquashedChangesSeparator(previousFragment, Side.LEFT);
-        createNonSquashedChangesSeparator(previousFragment, Side.RIGHT);
-    }
-
-    private void doInstallActionHighlighters() {
-        myOperations.add(createOperation(Side.LEFT));
-        myOperations.add(createOperation(Side.RIGHT));
-    }
-
-    private void createHighlighter(Side side, boolean ignored) {
-        Editor editor = myViewer.getEditor(side);
-
-        TextDiffType type = DiffImplUtil.getLineDiffType(myFragment);
-        int startLine = side.getStartLine(myFragment);
-        int endLine = side.getEndLine(myFragment);
-
-        myHighlighters.addAll(DiffDrawUtil.createHighlighter(editor, startLine, endLine, type, ignored));
-    }
-
-    private void createInlineHighlighter(DiffFragment fragment, Side side) {
-        int start = side.getStartOffset(fragment);
-        int end = side.getEndOffset(fragment);
-        TextDiffType type = DiffImplUtil.getDiffType(fragment);
-
-        int startOffset = side.getStartOffset(myFragment);
-        start += startOffset;
-        end += startOffset;
-
-        Editor editor = myViewer.getEditor(side);
-        myHighlighters.addAll(DiffDrawUtil.createInlineHighlighter(editor, start, end, type));
-    }
-
-    private void createNonSquashedChangesSeparator(@Nullable LineFragment previousFragment, Side side) {
-        if (previousFragment == null) {
-            return;
-        }
-
-        int startLine = side.getStartLine(myFragment);
-        int endLine = side.getEndLine(myFragment);
-
-        int prevStartLine = side.getStartLine(previousFragment);
-        int prevEndLine = side.getEndLine(previousFragment);
-
-        if (startLine == endLine) {
-            return;
-        }
-        if (prevStartLine == prevEndLine) {
-            return;
-        }
-        if (prevEndLine != startLine) {
-            return;
-        }
-
-        myHighlighters.addAll(DiffDrawUtil.createLineMarker(myViewer.getEditor(side), startLine, TextDiffType.MODIFIED));
-    }
-
-    public void updateGutterActions(boolean force) {
-        for (MyGutterOperation operation : myOperations) {
-            operation.update(force);
-        }
-    }
-
-    //
-    // Getters
-    //
 
     @Override
     public int getStartLine(Side side) {
@@ -197,15 +63,34 @@ public class SimpleDiffChange implements AlignableChange {
         return DiffImplUtil.getLineDiffType(myFragment);
     }
 
+    public boolean isExcluded() {
+        return myIsExcluded;
+    }
+
+    public boolean isSkipped() {
+        return myIsSkipped;
+    }
+
     public boolean isValid() {
         return myIsValid;
     }
 
-    //
-    // Shift
-    //
+    public boolean isDestroyed() {
+        return myIsDestroyed;
+    }
 
-    public boolean processChange(int oldLine1, int oldLine2, int shift, Side side) {
+    public LineFragment getFragment() {
+        return myFragment;
+    }
+
+    public boolean isSelectedByLine(int line, Side side) {
+        int line1 = getStartLine(side);
+        int line2 = getEndLine(side);
+
+        return DiffImplUtil.isSelectedByLine(line, line1, line2);
+    }
+
+    public boolean processDocumentChange(int oldLine1, int oldLine2, int shift, Side side) {
         int line1 = getStartLine(side);
         int line2 = getEndLine(side);
         int sideIndex = side.getIndex();
@@ -215,121 +100,13 @@ public class SimpleDiffChange implements AlignableChange {
         myLineEndShifts[sideIndex] += newRange.endLine - line2;
 
         if (newRange.damaged) {
-            for (MyGutterOperation operation : myOperations) {
-                operation.dispose();
-            }
-            myOperations.clear();
-
             myIsValid = false;
         }
 
         return newRange.damaged;
     }
 
-    //
-    // Change applying
-    //
-
-    public boolean isSelectedByLine(int line, Side side) {
-        int line1 = getStartLine(side);
-        int line2 = getEndLine(side);
-
-        return DiffImplUtil.isSelectedByLine(line, line1, line2);
-    }
-
-    //
-    // Helpers
-    //
-
-    
-    private MyGutterOperation createOperation(Side side) {
-        int offset = side.getStartOffset(myFragment);
-        EditorEx editor = myViewer.getEditor(side);
-        RangeHighlighter highlighter = editor.getMarkupModel()
-            .addRangeHighlighter(offset, offset, HighlighterLayer.ADDITIONAL_SYNTAX, null, HighlighterTargetArea.LINES_IN_RANGE);
-        return new MyGutterOperation(side, highlighter);
-    }
-
-    private class MyGutterOperation {
-        private final Side mySide;
-
-        private final RangeHighlighter myHighlighter;
-
-        private MyGutterOperation(Side side, RangeHighlighter highlighter) {
-            mySide = side;
-            myHighlighter = highlighter;
-
-            update(true);
-        }
-
-        public void dispose() {
-            myHighlighter.dispose();
-        }
-
-        public void update(boolean force) {
-            if (!force) {
-                return;
-            }
-            if (myHighlighter.isValid()) {
-                myHighlighter.setGutterIconRenderer(createRenderer());
-            }
-        }
-
-        public @Nullable GutterIconRenderer createRenderer() {
-            boolean isOtherEditable = DiffImplUtil.isEditable(myViewer.getEditor(mySide.other()));
-            if (!isOtherEditable) {
-                return null;
-            }
-
-            boolean isAppendable = myFragment.getStartLine1() != myFragment.getEndLine1() &&
-                myFragment.getStartLine2() != myFragment.getEndLine2();
-            return createApplyRenderer(mySide, isAppendable);
-        }
-    }
-
-    private @Nullable GutterIconRenderer createApplyRenderer(Side side, boolean appendable) {
-        return createIconRenderer(
-            side,
-            DiffLocalize.actionPresentationDiffAcceptText(),
-            DiffImplUtil.getArrowIcon(side),
-            e -> {
-                if (appendable && isAppendRequested(e)) {
-                    UsageTrigger.trigger("diff.SimpleDiffChange.Append");
-                    myViewer.appendChange(this, side);
-                }
-                else {
-                    myViewer.replaceChange(this, side);
-                }
-            }
-        );
-    }
-
-    private static boolean isAppendRequested(AnActionEvent e) {
-        return e.getInputDetails() instanceof ModifiedInputDetails details && details.withCtrl();
-    }
-
-    private @Nullable GutterIconRenderer createIconRenderer(
-        Side sourceSide,
-        LocalizeValue tooltipText,
-        Image icon,
-        Consumer<AnActionEvent> perform
-    ) {
-        if (!DiffImplUtil.isEditable(myViewer.getEditor(sourceSide.other()))) {
-            return null;
-        }
-        return new DiffGutterRenderer(icon, tooltipText) {
-            @Override
-            @RequiredUIAccess
-            protected void performAction(AnActionEvent e) {
-                if (!myIsValid) {
-                    return;
-                }
-                DiffImplUtil.newWriteCommand()
-                    .project(e.getData(Project.KEY))
-                    .document(myViewer.getEditor(sourceSide.other()).getDocument())
-                    .name(DiffLocalize.messageReplaceChangeCommand())
-                    .run(() -> perform.accept(e));
-            }
-        };
+    public void markDestroyed() {
+        myIsDestroyed = true;
     }
 }

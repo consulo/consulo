@@ -20,7 +20,7 @@
 package consulo.versionControlSystem.impl.internal;
 
 import consulo.diff.internal.DiffImplUtil;
-import consulo.versionControlSystem.internal.VcsRange;
+import consulo.versionControlSystem.lineStatus.VcsRange;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -34,24 +34,24 @@ import static consulo.versionControlSystem.UpToDateLineNumberProvider.ABSENT_LIN
  * There is no cached range list: {@link #getBlocks()} returns {@code null} while the tracker is
  * not valid, and every query then returns {@code null} as well.
  */
-public abstract class LineStatusTrackerBlockOperations<B extends BlockI> {
-    private final DocumentTracker myLock;
+public abstract class LineStatusTrackerBlockOperations<R extends VcsRange, B extends BlockI> {
+    private final DocumentTracker.Lock myLock;
 
-    protected LineStatusTrackerBlockOperations(DocumentTracker lock) {
+    protected LineStatusTrackerBlockOperations(DocumentTracker.Lock lock) {
         myLock = lock;
     }
 
     protected abstract @Nullable List<B> getBlocks();
 
-    protected abstract VcsRange toRange(B block);
+    protected abstract R toRange(B block);
 
-    public @Nullable List<VcsRange> getRanges() {
-        return myLock.withRead(() -> {
+    public @Nullable List<R> getRanges() {
+        return myLock.read(() -> {
             List<B> blocks = getNonEmptyBlocks();
             if (blocks == null) {
                 return null;
             }
-            List<VcsRange> result = new ArrayList<>(blocks.size());
+            List<R> result = new ArrayList<>(blocks.size());
             for (B block : blocks) {
                 result.add(toRange(block));
             }
@@ -59,13 +59,13 @@ public abstract class LineStatusTrackerBlockOperations<B extends BlockI> {
         });
     }
 
-    public @Nullable VcsRange findRange(VcsRange range) {
+    public @Nullable R findRange(VcsRange range) {
         B block = findBlock(range);
         return block != null ? toRange(block) : null;
     }
 
     public @Nullable B findBlock(VcsRange range) {
-        return myLock.withRead(() -> {
+        return myLock.read(() -> {
             List<B> blocks = getBlocks();
             if (blocks == null) {
                 return null;
@@ -79,8 +79,8 @@ public abstract class LineStatusTrackerBlockOperations<B extends BlockI> {
         });
     }
 
-    public @Nullable VcsRange getNextRange(int line) {
-        return myLock.withRead(() -> {
+    public @Nullable R getNextRange(int line) {
+        return myLock.read(() -> {
             List<B> blocks = getBlocks();
             if (blocks == null) {
                 return null;
@@ -94,8 +94,8 @@ public abstract class LineStatusTrackerBlockOperations<B extends BlockI> {
         });
     }
 
-    public @Nullable VcsRange getPrevRange(int line) {
-        return myLock.withRead(() -> {
+    public @Nullable R getPrevRange(int line) {
+        return myLock.read(() -> {
             List<B> blocks = getBlocks();
             if (blocks == null) {
                 return null;
@@ -113,8 +113,8 @@ public abstract class LineStatusTrackerBlockOperations<B extends BlockI> {
     /**
      * Consulo-specific: navigates relative to an already obtained range rather than a line number.
      */
-    public @Nullable VcsRange getNextRange(VcsRange range) {
-        return myLock.withRead(() -> {
+    public @Nullable R getNextRange(VcsRange range) {
+        return myLock.read(() -> {
             List<B> blocks = getNonEmptyBlocks();
             if (blocks == null) {
                 return null;
@@ -130,8 +130,8 @@ public abstract class LineStatusTrackerBlockOperations<B extends BlockI> {
     /**
      * Consulo-specific: navigates relative to an already obtained range rather than a line number.
      */
-    public @Nullable VcsRange getPrevRange(VcsRange range) {
-        return myLock.withRead(() -> {
+    public @Nullable R getPrevRange(VcsRange range) {
+        return myLock.read(() -> {
             List<B> blocks = getNonEmptyBlocks();
             if (blocks == null) {
                 return null;
@@ -144,13 +144,13 @@ public abstract class LineStatusTrackerBlockOperations<B extends BlockI> {
         });
     }
 
-    public @Nullable List<VcsRange> getRangesForLines(BitSet lines) {
-        return myLock.withRead(() -> {
+    public @Nullable List<R> getRangesForLines(BitSet lines) {
+        return myLock.read(() -> {
             List<B> blocks = getBlocks();
             if (blocks == null) {
                 return null;
             }
-            List<VcsRange> result = new ArrayList<>();
+            List<R> result = new ArrayList<>();
             for (B block : blocks) {
                 if (isSelectedByLine(block, lines)) {
                     result.add(toRange(block));
@@ -160,8 +160,8 @@ public abstract class LineStatusTrackerBlockOperations<B extends BlockI> {
         });
     }
 
-    public @Nullable VcsRange getRangeForLine(int line) {
-        return myLock.withRead(() -> {
+    public @Nullable R getRangeForLine(int line) {
+        return myLock.read(() -> {
             List<B> blocks = getBlocks();
             if (blocks == null) {
                 return null;
@@ -185,7 +185,7 @@ public abstract class LineStatusTrackerBlockOperations<B extends BlockI> {
         }
         assert startLine < endLine;
 
-        return myLock.withRead(() -> {
+        return myLock.read(() -> {
             List<B> blocks = getBlocks();
             if (blocks == null) {
                 return false;
@@ -211,7 +211,7 @@ public abstract class LineStatusTrackerBlockOperations<B extends BlockI> {
     }
 
     private int transferLine(int line, boolean approximate, boolean fromVcs) {
-        return myLock.withRead(() -> {
+        return myLock.read(() -> {
             List<B> blocks = getBlocks();
             if (blocks == null) {
                 return approximate ? line : ABSENT_LINE_NUMBER;

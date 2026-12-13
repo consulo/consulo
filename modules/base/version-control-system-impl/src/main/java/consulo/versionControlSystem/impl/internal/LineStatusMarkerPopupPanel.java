@@ -75,6 +75,16 @@ public final class LineStatusMarkerPopupPanel {
                             @Nullable Component preview,
                             @Nullable InputDetails details,
                             Disposable disposable) {
+        show(editor, toolbar, preview, null, details, disposable);
+    }
+
+    @RequiredUIAccess
+    public static void show(Editor editor,
+                            ActionToolbar toolbar,
+                            @Nullable Component preview,
+                            @Nullable Component additionalInfo,
+                            @Nullable InputDetails details,
+                            Disposable disposable) {
         LightPopup previous = editor.getUserData(ACTIVE_POPUP);
         if (previous != null) {
             previous.close();
@@ -83,7 +93,15 @@ public final class LineStatusMarkerPopupPanel {
         LightPopup popup = LightPopup.create(PopupOptions.builder().disableRequestFocus().build());
 
         DockLayout content = DockLayout.create(Space.NONE);
-        content.top(toolbar.getUIComponent());
+        if (additionalInfo != null) {
+            DockLayout toolbarPanel = DockLayout.create(Space.NONE);
+            toolbarPanel.left(toolbar.getUIComponent());
+            toolbarPanel.right(additionalInfo);
+            content.top(toolbarPanel);
+        }
+        else {
+            content.top(toolbar.getUIComponent());
+        }
         if (preview != null) {
             content.center(preview);
         }
@@ -109,6 +127,14 @@ public final class LineStatusMarkerPopupPanel {
         }
 
         popup.showAt(editor.getContentUIComponent(), 0, y, lineHeight);
+    }
+
+    @RequiredUIAccess
+    public static void hide(Editor editor) {
+        LightPopup popup = editor.getUserData(ACTIVE_POPUP);
+        if (popup != null) {
+            popup.close();
+        }
     }
 
     @RequiredUIAccess

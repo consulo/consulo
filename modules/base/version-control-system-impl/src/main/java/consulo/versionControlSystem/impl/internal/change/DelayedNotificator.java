@@ -15,23 +15,32 @@
  */
 package consulo.versionControlSystem.impl.internal.change;
 
+import consulo.component.ProcessCanceledException;
 import consulo.logging.Logger;
 import consulo.proxy.EventDispatcher;
+import consulo.versionControlSystem.FilePath;
 import consulo.versionControlSystem.change.Change;
 import consulo.versionControlSystem.change.ChangeList;
 import consulo.versionControlSystem.change.ChangeListListener;
+import consulo.versionControlSystem.change.LocalChangeList;
 import consulo.versionControlSystem.impl.internal.change.local.ChangeListCommand;
 
 import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
 
 public class DelayedNotificator implements ChangeListListener {
   private static final Logger LOG = Logger.getInstance(DelayedNotificator.class);
 
+  private final ChangeListManagerImpl myManager;
   private final EventDispatcher<ChangeListListener> myDispatcher;
   private final ChangeListScheduler myScheduler;
 
-  public DelayedNotificator(EventDispatcher<ChangeListListener> dispatcher,
+  public DelayedNotificator(ChangeListManagerImpl manager,
+                            EventDispatcher<ChangeListListener> dispatcher,
                             ChangeListScheduler scheduler) {
+    myManager = manager;
     myDispatcher = dispatcher;
     myScheduler = scheduler;
   }
@@ -39,7 +48,9 @@ public class DelayedNotificator implements ChangeListListener {
   public void callNotify(ChangeListCommand command) {
     myScheduler.submit(() -> {
       try {
-        command.doNotify(myDispatcher);
+        command.doNotify(myDispatcher.getMulticaster());
+      }
+      catch (ProcessCanceledException ignore) {
       }
       catch (Throwable e) {
         LOG.error(e);
@@ -70,6 +81,11 @@ public class DelayedNotificator implements ChangeListListener {
   @Override
   public void changeListChanged(ChangeList list) {
     myScheduler.submit(() -> myDispatcher.getMulticaster().changeListChanged(list));
+  }
+
+  @Override
+  public void changeListDataChanged(ChangeList list) {
+    myScheduler.submit(() -> myDispatcher.getMulticaster().changeListDataChanged(list));
   }
 
   @Override
@@ -105,5 +121,45 @@ public class DelayedNotificator implements ChangeListListener {
   @Override
   public void changeListUpdateDone() {
     myScheduler.submit(() -> myDispatcher.getMulticaster().changeListUpdateDone());
+  }
+
+  @Override
+  public void allChangeListsMappingsChanged() {
+    myScheduler.submit(() -> myDispatcher.getMulticaster().allChangeListsMappingsChanged());
+  }
+
+  @Override
+  public void changeListAvailabilityChanged() {
+    myScheduler.submit(() -> myDispatcher.getMulticaster().changeListAvailabilityChanged());
+  }
+
+  public void changeListsForFileChanged(FilePath path,
+                                        Set<String> removedChangeListsIds,
+                                        Set<String> addedChangeListsIds) {
+    myScheduler.submit(() -> {
+      if (!myManager.areChangeListsEnabled()) {
+        return;
+      }
+
+      Change change = myManager.getChange(path);
+      if (change == null) {
+        return;
+      }
+      List<Change> changes = Collections.singletonList(change);
+
+      for (String listId : removedChangeListsIds) {
+        LocalChangeList changeList = myManager.getChangeList(listId);
+        if (changeList != null) {
+          myDispatcher.getMulticaster().changesRemoved(changes, changeList);
+        }
+      }
+
+      for (String listId : addedChangeListsIds) {
+        LocalChangeList changeList = myManager.getChangeList(listId);
+        if (changeList != null) {
+          myDispatcher.getMulticaster().changesAdded(changes, changeList);
+        }
+      }
+    });
   }
 }

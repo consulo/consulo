@@ -21,6 +21,7 @@ import consulo.util.lang.Pair;
 import consulo.versionControlSystem.change.Change;
 import consulo.versionControlSystem.change.ChangeList;
 import consulo.versionControlSystem.change.ChangesSelection;
+import consulo.versionControlSystem.commit.CommitWorkflowHandler;
 import consulo.versionControlSystem.history.VcsFileRevision;
 import consulo.versionControlSystem.history.VcsHistoryProvider;
 import consulo.versionControlSystem.history.VcsHistorySession;
@@ -50,6 +51,7 @@ public interface VcsDataKeys {
     Key<Object> FILE_HISTORY_PANEL = Key.create("FILE_HISTORY_PANEL");
     Key<ChangeList[]> CHANGE_LISTS = Key.create("vcs.ChangeList");
     Key<Change> CURRENT_CHANGE = Key.create("vcs.CurrentChange");
+    Key<VirtualFile> CURRENT_UNVERSIONED = Key.create("ChangeListView.CurrentUnversionedFile");
     Key<Change[]> CHANGES = Key.create("vcs.Change");
     Key<ChangesSelection> CHANGES_SELECTION = Key.create("vcs.ChangesSelection");
     Key<Change[]> CHANGES_WITH_MOVED_CHILDREN = Key.create("ChangeListView.ChangesWithDetails");
@@ -68,6 +70,7 @@ public interface VcsDataKeys {
     Key<String> PRESET_COMMIT_MESSAGE = Key.create("PRESET_COMMIT_MESSAGE");
     @Deprecated
     Key<CommitMessage> COMMIT_MESSAGE_CONTROL = CommitMessage.KEY;
+    Key<CommitWorkflowHandler> COMMIT_WORKFLOW_HANDLER = Key.create("Vcs.CommitWorkflowHandler");
     Key<Consumer<String>> REMOTE_HISTORY_CHANGED_LISTENER = Key.create("REMOTE_HISTORY_CHANGED_LISTENER");
     Key<RepositoryLocation> REMOTE_HISTORY_LOCATION = Key.create("REMOTE_HISTORY_LOCATION");
     Key<VcsRevisionNumber> VCS_REVISION_NUMBER = Key.create("VCS_REVISION_NUMBER");

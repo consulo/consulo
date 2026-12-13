@@ -15,6 +15,7 @@
  */
 package consulo.versionControlSystem.impl.internal.change.patch;
 
+import consulo.application.progress.ProgressBuilderFactory;
 import consulo.component.extension.ExtensionPoint;
 import consulo.project.Project;
 import consulo.project.ui.notification.NotificationType;
@@ -22,11 +23,14 @@ import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.MultiMap;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.util.concurrent.coroutine.step.CodeExecution;
 import consulo.util.lang.function.ThrowableSupplier;
 import consulo.versionControlSystem.change.CommitContext;
 import consulo.versionControlSystem.change.LocalChangeList;
 import consulo.versionControlSystem.change.patch.*;
 import consulo.versionControlSystem.impl.internal.patch.apply.PatchApplier;
+import consulo.versionControlSystem.localize.VcsLocalize;
 import consulo.versionControlSystem.ui.VcsBalloonProblemNotifier;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
@@ -59,7 +63,7 @@ public class ApplyPatchDefaultExecutor implements ApplyPatchExecutor<AbstractFil
     ) {
         CommitContext commitContext = new CommitContext();
         applyAdditionalInfoBefore(myProject, additionalInfo, commitContext);
-        Collection<PatchApplier> appliers = getPatchAppliers(patchGroupsToApply, localList, commitContext);
+        Collection<PatchApplier<?>> appliers = getPatchAppliers(patchGroupsToApply, localList, commitContext);
         executeAndApplyAdditionalInfo(localList, additionalInfo, commitContext, appliers);
     }
 
@@ -68,32 +72,36 @@ public class ApplyPatchDefaultExecutor implements ApplyPatchExecutor<AbstractFil
         @Nullable LocalChangeList localList,
         @Nullable ThrowableSupplier<Map<String, Map<String, CharSequence>>, PatchSyntaxException> additionalInfo,
         CommitContext commitContext,
-        Collection<PatchApplier> appliers
+        Collection<PatchApplier<?>> appliers
     ) {
         UIAccess uiAccess = UIAccess.current();
-        return PatchApplier.executePatchGroup(appliers, localList).whenCompleteAsync(
-            (applyPatchStatus, error) -> {
-                if (error == null && applyPatchStatus != ApplyPatchStatus.ABORT) {
-                    applyAdditionalInfo(myProject, additionalInfo, commitContext);
-                }
-            },
-            uiAccess
-        );
+        return myProject.getApplication().getInstance(ProgressBuilderFactory.class)
+            .newProgressBuilder(myProject, VcsLocalize.patchApplyProgressTitle())
+            .execute(uiAccess, () -> Coroutine.first(CodeExecution.<Object, ApplyPatchStatus>supply(
+                () -> PatchApplier.executePatchGroup(appliers, localList)
+            )))
+            .whenCompleteAsync(
+                (applyPatchStatus, error) -> {
+                    if (error == null && applyPatchStatus != ApplyPatchStatus.ABORT) {
+                        applyAdditionalInfo(myProject, additionalInfo, commitContext);
+                    }
+                },
+                uiAccess
+            );
     }
 
-    protected Collection<PatchApplier> getPatchAppliers(
+    protected Collection<PatchApplier<?>> getPatchAppliers(
         MultiMap<VirtualFile, AbstractFilePatchInProgress> patchGroups,
         @Nullable LocalChangeList localList,
         CommitContext commitContext
     ) {
-        Collection<PatchApplier> appliers = new LinkedList<>();
+        Collection<PatchApplier<?>> appliers = new ArrayList<>();
         for (VirtualFile base : patchGroups.keySet()) {
-            appliers.add(new PatchApplier<BinaryFilePatch>(
+            appliers.add(new PatchApplier<>(
                 myProject,
                 base,
-                ContainerUtil.map(patchGroups.get(base), AbstractFilePatchInProgress::getPatch),
+                new ArrayList<>(ContainerUtil.map(patchGroups.get(base), AbstractFilePatchInProgress::getPatch)),
                 localList,
-                null,
                 commitContext
             ));
         }

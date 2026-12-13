@@ -18,9 +18,9 @@ package consulo.versionControlSystem.log.impl.internal.graph;
 
 import consulo.util.collection.SmartList;
 import consulo.versionControlSystem.log.graph.*;
-import consulo.versionControlSystem.log.impl.internal.util.BitSetFlags;
+import consulo.versionControlSystem.log.graph.util.BitSetFlags;
 import consulo.versionControlSystem.log.impl.internal.util.CompressedIntList;
-import consulo.versionControlSystem.log.impl.internal.util.Flags;
+import consulo.versionControlSystem.log.graph.util.Flags;
 import consulo.versionControlSystem.log.impl.internal.util.IntList;
 import org.jetbrains.annotations.TestOnly;
 

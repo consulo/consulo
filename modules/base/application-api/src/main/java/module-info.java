@@ -112,7 +112,8 @@ module consulo.application.api {
         consulo.lsp.server.impl,
         consulo.web.ide,
         consulo.web.ui.impl,
-        consulo.application.content.impl;
+        consulo.application.content.impl,
+        consulo.version.control.system.api;
 
     exports consulo.application.internal.query to
         consulo.application.impl,

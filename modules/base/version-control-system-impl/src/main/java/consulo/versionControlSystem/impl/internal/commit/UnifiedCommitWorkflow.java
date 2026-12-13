@@ -15,15 +15,20 @@
  */
 package consulo.versionControlSystem.impl.internal.commit;
 
+import java.util.function.Supplier;
+import consulo.versionControlSystem.lineStatus.PartialChangesUtil;
+import consulo.versionControlSystem.impl.internal.LineStatusTrackerManager;
 import consulo.application.progress.ProgressBuilder;
 import consulo.application.progress.ProgressBuilderFactory;
 import consulo.application.progress.ProgressIndicator;
 import consulo.component.ProcessCanceledException;
+import consulo.disposer.Disposable;
 import consulo.document.FileDocumentManager;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.DumbService;
 import consulo.project.Project;
+import consulo.proxy.EventDispatcher;
 import consulo.project.ui.notification.Notification;
 import consulo.project.ui.notification.NotificationService;
 import consulo.ui.MessageBoxBuilder;
@@ -82,6 +87,7 @@ public class UnifiedCommitWorkflow {
     private final ProgressBuilderFactory myProgressBuilderFactory;
     private final List<CommitExecutor> myExecutors;
     private final boolean myModalChecks;
+    private final boolean myDefaultCommitEnabled;
     private final @Nullable AbstractVcs mySingleVcs;
     private final @Nullable CommitResultHandler myResultHandler;
 
@@ -94,16 +100,20 @@ public class UnifiedCommitWorkflow {
 
     private boolean myExecuting;
 
+    private final EventDispatcher<CommitResultHandler> myVcsCommitEventDispatcher = EventDispatcher.create(CommitResultHandler.class);
+
     public UnifiedCommitWorkflow(Project project,
                                  ProgressBuilderFactory progressBuilderFactory,
                                  List<CommitExecutor> executors,
                                  boolean modalChecks,
+                                 boolean defaultCommitEnabled,
                                  @Nullable AbstractVcs singleVcs,
                                  @Nullable CommitResultHandler resultHandler) {
         myProject = project;
         myProgressBuilderFactory = progressBuilderFactory;
         myExecutors = List.copyOf(executors);
         myModalChecks = modalChecks;
+        myDefaultCommitEnabled = defaultCommitEnabled;
         mySingleVcs = singleVcs;
         myResultHandler = resultHandler;
     }
@@ -136,8 +146,23 @@ public class UnifiedCommitWorkflow {
         return myModalChecks;
     }
 
+    public boolean isDefaultCommitEnabled() {
+        return myDefaultCommitEnabled;
+    }
+
+    public List<AbstractVcs> getVcses() {
+        if (mySingleVcs != null) {
+            return List.of(mySingleVcs);
+        }
+        return List.of(ProjectLevelVcsManager.getInstance(myProject).getAllActiveVcss());
+    }
+
     public boolean isExecuting() {
         return myExecuting;
+    }
+
+    public void addVcsCommitListener(CommitResultHandler listener, Disposable parent) {
+        myVcsCommitEventDispatcher.addListener(listener, parent);
     }
 
     public void initHandlers(CheckinProjectPanel panel) {
@@ -156,7 +181,9 @@ public class UnifiedCommitWorkflow {
     }
 
     @RequiredUIAccess
-    public CompletableFuture<UnifiedCommitChecksResult> runCommitChecks(UIAccess uiAccess, UnifiedCommitInfo commitInfo) {
+    public CompletableFuture<UnifiedCommitChecksResult> runCommitChecks(UIAccess uiAccess,
+                                                                       UnifiedCommitInfo commitInfo,
+                                                                       @Nullable LocalChangeList beforeCommitChecksChangelist) {
         List<CommitCheck> checks = new ArrayList<>();
         List<CheckinMetaHandler> metaHandlers = new ArrayList<>();
         for (CheckinHandler handler : myHandlers) {
@@ -188,7 +215,7 @@ public class UnifiedCommitWorkflow {
                     .asExitButton()
                     .showAsync()
                     .thenComposeAsync(commit -> commit
-                        ? runCommitChecks(uiAccess, commitInfo, checks, metaHandlers)
+                        ? runCommitChecks(uiAccess, commitInfo, beforeCommitChecksChangelist, checks, metaHandlers)
                         : CompletableFuture.completedFuture(UnifiedCommitChecksResult.cancelled()), uiAccess);
             }
 
@@ -197,12 +224,13 @@ public class UnifiedCommitWorkflow {
         }
         mySmartChecksBlocked = false;
 
-        return runCommitChecks(uiAccess, commitInfo, checks, metaHandlers);
+        return runCommitChecks(uiAccess, commitInfo, beforeCommitChecksChangelist, checks, metaHandlers);
     }
 
     @RequiredUIAccess
     private CompletableFuture<UnifiedCommitChecksResult> runCommitChecks(UIAccess uiAccess,
                                                                         UnifiedCommitInfo commitInfo,
+                                                                        @Nullable LocalChangeList beforeCommitChecksChangelist,
                                                                         List<CommitCheck> checks,
                                                                         List<CheckinMetaHandler> metaHandlers) {
         Map<CommitCheck.ExecutionOrder, List<CommitCheck>> byOrder = new EnumMap<>(CommitCheck.ExecutionOrder.class);
@@ -228,9 +256,11 @@ public class UnifiedCommitWorkflow {
                     return result;
                 }
 
-                runMetaHandlers(uiAccess, metaHandlers);
+                result = runModificationCommitChecks(beforeCommitChecksChangelist, () -> {
+                    runMetaHandlers(uiAccess, metaHandlers);
 
-                result = runSequentialChecks(uiAccess, commitInfo, byOrder.get(CommitCheck.ExecutionOrder.MODIFICATION), myModalChecks, indicator);
+                    return runSequentialChecks(uiAccess, commitInfo, byOrder.get(CommitCheck.ExecutionOrder.MODIFICATION), myModalChecks, indicator);
+                });
                 if (result != null) {
                     return result;
                 }
@@ -259,6 +289,10 @@ public class UnifiedCommitWorkflow {
                 return UnifiedCommitChecksResult.cancelled();
             }
         })));
+    }
+
+    private <T> T runModificationCommitChecks(@Nullable LocalChangeList beforeCommitChecksChangelist, Supplier<T> modifications) {
+        return PartialChangesUtil.computeUnderChangeList(myProject, beforeCommitChecksChangelist, modifications);
     }
 
     private @Nullable UnifiedCommitChecksResult runEarlyChecks(UIAccess uiAccess,
@@ -439,6 +473,8 @@ public class UnifiedCommitWorkflow {
                 @Override
                 public void onSuccess(String commitMessage) {
                     endExecution();
+                    resetExcludedFromCommitIfModal();
+                    myVcsCommitEventDispatcher.getMulticaster().onSuccess(commitMessage);
                     if (resultHandler != null) {
                         resultHandler.onSuccess(commitMessage);
                     }
@@ -450,6 +486,8 @@ public class UnifiedCommitWorkflow {
                 @Override
                 public void onFailure() {
                     endExecution();
+                    resetExcludedFromCommitIfModal();
+                    myVcsCommitEventDispatcher.getMulticaster().onFailure();
                     if (resultHandler != null) {
                         resultHandler.onFailure();
                     }
@@ -477,6 +515,7 @@ public class UnifiedCommitWorkflow {
             })))
             .whenComplete((result, error) -> {
                 endExecution();
+                resetExcludedFromCommitIfModal();
                 if (error == null) {
                     for (CheckinHandler handler : myHandlers) {
                         handler.checkinSuccessful();
@@ -495,6 +534,17 @@ public class UnifiedCommitWorkflow {
                     }
                 }
             });
+    }
+
+    private void resetExcludedFromCommitIfModal() {
+        if (!myModalChecks) {
+            return;
+        }
+        myProject.getApplication().invokeLater(() -> {
+            if (!myProject.isDisposed()) {
+                LineStatusTrackerManager.getInstanceImpl(myProject).resetExcludedFromCommitMarkers();
+            }
+        });
     }
 
     private void endExecution() {

@@ -37,6 +37,7 @@ public class VcsLogFilterCollectionImpl implements VcsLogFilterCollection {
   private final @Nullable VcsLogStructureFilter myStructureFilter;
   private final @Nullable VcsLogRootFilter myRootFilter;
   private final @Nullable VcsLogRangeFilter myRangeFilter;
+  private final @Nullable VcsLogParentFilter myParentFilter;
 
   public VcsLogFilterCollectionImpl(@Nullable VcsLogBranchFilter branchFilter,
                                     @Nullable VcsLogUserFilter userFilter,
@@ -45,7 +46,8 @@ public class VcsLogFilterCollectionImpl implements VcsLogFilterCollection {
                                     @Nullable VcsLogTextFilter textFilter,
                                     @Nullable VcsLogStructureFilter structureFilter,
                                     @Nullable VcsLogRootFilter rootFilter,
-                                    @Nullable VcsLogRangeFilter rangeFilter) {
+                                    @Nullable VcsLogRangeFilter rangeFilter,
+                                    @Nullable VcsLogParentFilter parentFilter) {
     myBranchFilter = branchFilter;
     myUserFilter = userFilter;
     myHashFilter = hashFilter;
@@ -54,6 +56,7 @@ public class VcsLogFilterCollectionImpl implements VcsLogFilterCollection {
     myStructureFilter = structureFilter;
     myRootFilter = rootFilter;
     myRangeFilter = rangeFilter;
+    myParentFilter = parentFilter;
   }
 
   @Override
@@ -97,8 +100,13 @@ public class VcsLogFilterCollectionImpl implements VcsLogFilterCollection {
   }
 
   @Override
+  public @Nullable VcsLogParentFilter getParentFilter() {
+    return myParentFilter;
+  }
+
+  @Override
   public boolean isEmpty() {
-    return myBranchFilter == null && myRangeFilter == null && getDetailsFilters().isEmpty();
+    return myBranchFilter == null && myRangeFilter == null && myParentFilter == null && getDetailsFilters().isEmpty();
   }
 
   
@@ -156,7 +164,8 @@ public class VcsLogFilterCollectionImpl implements VcsLogFilterCollection {
            (myTextFilter != null ? myTextFilter + ", " : "") +
            (myStructureFilter != null ? myStructureFilter + ", " : "") +
            (myRootFilter != null ? myRootFilter + ", " : "") +
-           (myRangeFilter != null ? myRangeFilter : "") + ")";
+           (myRangeFilter != null ? myRangeFilter + ", " : "") +
+           (myParentFilter != null ? myParentFilter : "") + ")";
   }
 
   public static class VcsLogFilterCollectionBuilder {
@@ -168,6 +177,7 @@ public class VcsLogFilterCollectionImpl implements VcsLogFilterCollection {
     private @Nullable VcsLogStructureFilter myStructureFilter;
     private @Nullable VcsLogRootFilter myRootFilter;
     private @Nullable VcsLogRangeFilter myRangeFilter;
+    private @Nullable VcsLogParentFilter myParentFilter;
 
     public VcsLogFilterCollectionBuilder() {
     }
@@ -181,6 +191,7 @@ public class VcsLogFilterCollectionImpl implements VcsLogFilterCollection {
       myStructureFilter = filterCollection.getStructureFilter();
       myRootFilter = filterCollection.getRootFilter();
       myRangeFilter = filterCollection.getRangeFilter();
+      myParentFilter = filterCollection.getParentFilter();
     }
 
     
@@ -231,6 +242,11 @@ public class VcsLogFilterCollectionImpl implements VcsLogFilterCollection {
       return this;
     }
 
+    public VcsLogFilterCollectionBuilder with(@Nullable VcsLogParentFilter filter) {
+      myParentFilter = filter;
+      return this;
+    }
+
     public VcsLogFilterCollectionBuilder with(@Nullable VcsLogFilter filter) {
       if (filter == null) {
         return this;
@@ -259,12 +275,15 @@ public class VcsLogFilterCollectionImpl implements VcsLogFilterCollection {
       if (filter instanceof VcsLogRangeFilter rangeFilter) {
         return with(rangeFilter);
       }
+      if (filter instanceof VcsLogParentFilter parentFilter) {
+        return with(parentFilter);
+      }
       throw new IllegalArgumentException("Unknown filter " + filter);
     }
 
     public VcsLogFilterCollection build() {
       return new VcsLogFilterCollectionImpl(myBranchFilter, myUserFilter, myHashFilter, myDateFilter, myTextFilter, myStructureFilter,
-                                            myRootFilter, myRangeFilter);
+                                            myRootFilter, myRangeFilter, myParentFilter);
     }
   }
 }

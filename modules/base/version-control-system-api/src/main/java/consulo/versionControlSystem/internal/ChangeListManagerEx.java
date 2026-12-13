@@ -71,6 +71,8 @@ public abstract class ChangeListManagerEx extends ChangeListManager {
 
   public abstract void scheduleUpdateImpl();
 
+  public abstract void setIgnoreConflictModifications(boolean value);
+
     @Deprecated
     
     @RequiredUIAccess

@@ -25,9 +25,12 @@ import consulo.diff.DiffViewerWrapper;
 import consulo.diff.chain.DiffRequestProducer;
 import consulo.diff.chain.DiffRequestProducerException;
 import consulo.diff.content.DiffContent;
+import consulo.diff.content.DocumentContent;
+import consulo.diff.content.FileContent;
 import consulo.diff.internal.DiffContentFactoryEx;
 import consulo.diff.internal.DiffRequestFactoryEx;
 import consulo.diff.internal.DiffUserDataKeysEx;
+import consulo.diff.request.ContentDiffRequest;
 import consulo.diff.request.DiffRequest;
 import consulo.diff.request.ErrorDiffRequest;
 import consulo.diff.request.SimpleDiffRequest;
@@ -38,6 +41,7 @@ import consulo.project.Project;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.dataholder.Key;
 import consulo.util.dataholder.UserDataHolder;
+import consulo.util.lang.ObjectUtil;
 import consulo.util.lang.ThreeState;
 import consulo.util.lang.ref.SimpleReference;
 import consulo.versionControlSystem.AbstractVcs;
@@ -46,6 +50,8 @@ import consulo.versionControlSystem.VcsDataKeys;
 import consulo.versionControlSystem.VcsException;
 import consulo.versionControlSystem.change.*;
 import consulo.versionControlSystem.change.PresentableChange;
+import consulo.versionControlSystem.internal.LocalChangeListDiffRequestFactory;
+import consulo.versionControlSystem.lineStatus.LineStatusTrackerManagerI;
 import consulo.versionControlSystem.merge.MergeData;
 import consulo.versionControlSystem.merge.MergeDiffUtil;
 import consulo.virtualFileSystem.LocalFileSystem;
@@ -100,6 +106,12 @@ public class ChangeDiffRequestProducer implements DiffRequestProducer, Presentab
     }
 
     public static boolean isEquals(Change change1, Change change2) {
+        if (!Objects.equals(ChangesUtil.getBeforePath(change1), ChangesUtil.getBeforePath(change2))
+            || !Objects.equals(ChangesUtil.getAfterPath(change1), ChangesUtil.getAfterPath(change2))) {
+            // we use file paths for hashCode, so removing this check might violate comparison contract
+            return false;
+        }
+
         for (ChangeDiffViewerWrapperProvider provider : ChangeDiffViewerWrapperProvider.EP_NAME.getExtensionList()) {
             ThreeState equals = provider.isEquals(change1, change2);
             if (equals == ThreeState.NO) {
@@ -116,9 +128,37 @@ public class ChangeDiffRequestProducer implements DiffRequestProducer, Presentab
             }
         }
 
-        return Objects.equals(change1.getClass(), change2.getClass())
-            && isEquals(change1.getBeforeRevision(), change2.getBeforeRevision())
-            && isEquals(change1.getAfterRevision(), change2.getAfterRevision());
+        if (!Objects.equals(change1.getClass(), change2.getClass())) {
+            return false;
+        }
+        if (!Objects.equals(change1.getFileStatus(), change2.getFileStatus())) {
+            return false;
+        }
+        if (!isEquals(change1.getBeforeRevision(), change2.getBeforeRevision())) {
+            return false;
+        }
+        if (!isEquals(change1.getAfterRevision(), change2.getAfterRevision())) {
+            return false;
+        }
+
+        if (change1 instanceof ChangeListChange || change2 instanceof ChangeListChange) {
+            assert change1 instanceof ChangeListChange && change2 instanceof ChangeListChange;
+            String changelistId1 = ((ChangeListChange) change1).getChangeListId();
+            String changelistId2 = ((ChangeListChange) change2).getChangeListId();
+            if (!Objects.equals(changelistId1, changelistId2)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public static int hashCode(Change change) {
+        return hashCode(change.getBeforeRevision()) + 31 * hashCode(change.getAfterRevision());
+    }
+
+    private static int hashCode(@Nullable ContentRevision revision) {
+        return revision != null ? revision.getFile().hashCode() : 0;
     }
 
     private static boolean isEquals(@Nullable ContentRevision revision1, @Nullable ContentRevision revision2) {
@@ -358,8 +398,54 @@ public class ChangeDiffRequestProducer implements DiffRequestProducer, Presentab
                 request.putUserData(DiffUserDataKeys.MASTER_SIDE, Side.RIGHT);
             }
 
+            DiffRequest localRequest = createLocalChangeListRequest(project, change, request);
+            if (localRequest != null) {
+                return localRequest;
+            }
+
             return request;
         }
+    }
+
+    private static @Nullable DiffRequest createLocalChangeListRequest(
+        @Nullable Project project,
+        Change change,
+        ContentDiffRequest request
+    ) {
+        if (project == null) {
+            return null;
+        }
+        if (!(change instanceof ChangeListChange changeListChange)) {
+            return null;
+        }
+
+        List<DiffContent> contents = request.getContents();
+        if (contents.size() != 2) {
+            return null;
+        }
+        DocumentContent content1 = ObjectUtil.tryCast(Side.LEFT.select(contents), DocumentContent.class);
+        DocumentContent content2 = ObjectUtil.tryCast(Side.RIGHT.select(contents), DocumentContent.class);
+        if (content1 == null || content2 == null) {
+            return null;
+        }
+
+        if (!(content2 instanceof FileContent fileContent)) {
+            return null;
+        }
+        VirtualFile virtualFile = fileContent.getFile();
+
+        if (!LineStatusTrackerManagerI.getInstance(project).arePartialChangelistsEnabled(virtualFile)) {
+            return null;
+        }
+
+        return LocalChangeListDiffRequestFactory.getInstance().create(
+            project,
+            virtualFile,
+            content2.getDocument(),
+            changeListChange.getChangeListId(),
+            changeListChange.getChangeListName(),
+            request
+        );
     }
 
     public static String getRequestTitle(Change change) {
@@ -468,13 +554,12 @@ public class ChangeDiffRequestProducer implements DiffRequestProducer, Presentab
             return false;
         }
 
-        ChangeDiffRequestProducer that = (ChangeDiffRequestProducer)o;
-
-        return myChange.equals(that.myChange);
+        ChangeDiffRequestProducer producer = (ChangeDiffRequestProducer)o;
+        return isEquals(producer.myChange, myChange);
     }
 
     @Override
     public int hashCode() {
-        return myChange.hashCode();
+        return hashCode(myChange);
     }
 }

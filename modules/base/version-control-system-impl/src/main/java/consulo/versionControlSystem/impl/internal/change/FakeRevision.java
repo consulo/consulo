@@ -31,6 +31,10 @@ public class FakeRevision implements ContentRevision {
     myFile = VcsContextFactory.getInstance().createFilePathOn(new File(path));
   }
 
+  public FakeRevision(FilePath file) {
+    myFile = file;
+  }
+
   @Override
   public @Nullable String getContent() { return null; }
 

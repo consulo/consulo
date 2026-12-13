@@ -20,8 +20,8 @@ import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.IdeActions;
 import consulo.ui.ex.action.util.ActionUtil;
 import consulo.ui.ex.CopyPasteManager;
-import consulo.versionControlSystem.internal.LineStatusTrackerI;
-import consulo.versionControlSystem.internal.VcsRange;
+import consulo.versionControlSystem.lineStatus.LineStatusTrackerI;
+import consulo.versionControlSystem.lineStatus.VcsRange;
 
 
 /**

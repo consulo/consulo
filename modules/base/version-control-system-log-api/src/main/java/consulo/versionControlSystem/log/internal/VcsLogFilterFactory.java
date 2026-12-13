@@ -23,6 +23,7 @@ import consulo.versionControlSystem.log.VcsLogDateFilter;
 import consulo.versionControlSystem.log.VcsLogFilter;
 import consulo.versionControlSystem.log.VcsLogFilterCollection;
 import consulo.versionControlSystem.log.VcsLogHashFilter;
+import consulo.versionControlSystem.log.VcsLogParentFilter;
 import consulo.versionControlSystem.log.VcsLogRangeFilter;
 import consulo.versionControlSystem.log.VcsLogRootFilter;
 import consulo.versionControlSystem.log.VcsLogStructureFilter;
@@ -61,6 +62,8 @@ public interface VcsLogFilterFactory {
     VcsLogStructureFilter paths(Collection<FilePath> files);
 
     VcsLogRootFilter roots(Collection<VirtualFile> roots);
+
+    VcsLogParentFilter parentCount(int minParents, int maxParents);
 
     VcsLogFilterCollection collection(List<VcsLogFilter> filters);
 }

@@ -18,9 +18,9 @@ package consulo.versionControlSystem.log.impl.internal.graph.bek;
 import consulo.util.lang.Pair;
 import consulo.versionControlSystem.log.graph.LinearGraph;
 import consulo.versionControlSystem.log.impl.internal.graph.GraphLayoutImpl;
-import consulo.versionControlSystem.log.impl.internal.util.BitSetFlags;
+import consulo.versionControlSystem.log.graph.util.BitSetFlags;
 import consulo.versionControlSystem.log.impl.internal.util.DfsUtil;
-import consulo.versionControlSystem.log.impl.internal.util.Flags;
+import consulo.versionControlSystem.log.graph.util.Flags;
 
 import java.util.ArrayList;
 import java.util.List;

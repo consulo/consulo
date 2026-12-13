@@ -35,15 +35,16 @@ import consulo.logging.Logger;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.collection.PeekableIteratorWrapper;
 import consulo.util.lang.StringUtil;
+import consulo.versionControlSystem.lineStatus.RangeExclusionState;
 import consulo.versionControlSystem.util.RangesBuilder;
 import org.jspecify.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.concurrent.Callable;
+import java.util.*;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.ObjIntConsumer;
+import java.util.function.Supplier;
 
 /**
  * Any external calls (ex: Document modifications) must be avoided under LOCK,
@@ -58,12 +59,12 @@ import java.util.function.Consumer;
 public class DocumentTracker implements Disposable {
     private static final Logger LOG = Logger.getInstance(DocumentTracker.class);
 
-    private final ReentrantLock myLock = new ReentrantLock();
+    private final Lock myLock;
 
     private final List<Handler> myHandlers = new ArrayList<>();
 
-    private final Document myDocument1;
-    private final Document myDocument2;
+    private Document myDocument1;
+    private Document myDocument2;
 
     private final LineTracker myTracker;
     private final FreezeHelper myFreezeHelper = new FreezeHelper();
@@ -75,7 +76,12 @@ public class DocumentTracker implements Disposable {
     private final ApplicationListener myApplicationListener;
 
     public DocumentTracker(Document document1, Document document2) {
+        this(document1, document2, new Lock());
+    }
+
+    public DocumentTracker(Document document1, Document document2, Lock lock) {
         assert document1 != document2;
+        myLock = lock;
         myDocument1 = document1;
         myDocument2 = document2;
 
@@ -95,10 +101,8 @@ public class DocumentTracker implements Disposable {
         }
         myTracker = new LineTracker(myHandlers, changes);
 
-        myDocumentListener1 = new MyDocumentListener(Side.LEFT);
-        myDocumentListener2 = new MyDocumentListener(Side.RIGHT);
-        myDocument1.addDocumentListener(myDocumentListener1);
-        myDocument2.addDocumentListener(myDocumentListener2);
+        myDocumentListener1 = new MyDocumentListener(Side.LEFT, myDocument1);
+        myDocumentListener2 = new MyDocumentListener(Side.RIGHT, myDocument2);
 
         myApplicationListener = new MyApplicationListener();
         Application.get().addApplicationListener(myApplicationListener);
@@ -107,58 +111,49 @@ public class DocumentTracker implements Disposable {
     @RequiredUIAccess
     @Override
     public void dispose() {
-        if (myIsDisposed) return;
+        if (myIsDisposed) {
+            return;
+        }
         myIsDisposed = true;
 
-        myDocument1.removeDocumentListener(myDocumentListener1);
-        myDocument2.removeDocumentListener(myDocumentListener2);
+        myDocumentListener1.detach();
+        myDocumentListener2.detach();
         Application.get().removeApplicationListener(myApplicationListener);
 
-        myLock.lock();
-        try {
-            myTracker.destroy();
-        }
-        finally {
-            myLock.unlock();
-        }
+        myLock.write(() -> myTracker.destroy());
     }
 
-    public void addHandler(Handler handler) {
-        myHandlers.add(handler);
+    @RequiredUIAccess
+    public void addHandler(Handler newHandler) {
+        myHandlers.add(newHandler);
     }
 
     public List<Block> getBlocks() {
         return myTracker.getBlocks();
     }
 
-    public <T> T withRead(Callable<T> task) {
-        myLock.lock();
-        try {
-            return task.call();
-        }
-        catch (RuntimeException e) {
-            throw e;
-        }
-        catch (Exception e) {
-            throw new RuntimeException(e);
-        }
-        finally {
-            myLock.unlock();
-        }
+    public Document getDocument1() {
+        return myDocument1;
     }
 
-    public <T> T readLock(Callable<T> task) {
-        return withRead(task);
+    public Document getDocument2() {
+        return myDocument2;
     }
 
-    public void withWrite(Runnable task) {
-        myLock.lock();
-        try {
-            task.run();
-        }
-        finally {
-            myLock.unlock();
-        }
+    public Document getDocument(Side side) {
+        return side.selectNotNull(myDocument1, myDocument2);
+    }
+
+    public <T> T readLock(Supplier<T> task) {
+        return myLock.read(task);
+    }
+
+    public <T> T writeLock(Supplier<T> task) {
+        return myLock.write(task);
+    }
+
+    public void writeLock(Runnable task) {
+        myLock.write(task);
     }
 
     public boolean isLockHeldByCurrentThread() {
@@ -166,34 +161,16 @@ public class DocumentTracker implements Disposable {
     }
 
     public boolean isFrozen() {
-        myLock.lock();
-        try {
-            return myFreezeHelper.isFrozen();
-        }
-        finally {
-            myLock.unlock();
-        }
+        return myLock.read(() -> myFreezeHelper.isFrozen());
     }
 
     public void freeze(Side side) {
-        myLock.lock();
-        try {
-            myFreezeHelper.freeze(side);
-        }
-        finally {
-            myLock.unlock();
-        }
+        myLock.write(() -> myFreezeHelper.freeze(side));
     }
 
     @RequiredUIAccess
     public void unfreeze(Side side) {
-        myLock.lock();
-        try {
-            myFreezeHelper.unfreeze(side);
-        }
-        finally {
-            myLock.unlock();
-        }
+        myLock.write(() -> myFreezeHelper.unfreeze(side));
     }
 
     @RequiredUIAccess
@@ -212,42 +189,30 @@ public class DocumentTracker implements Disposable {
         }
     }
 
-    @RequiredUIAccess
-    public boolean setFrozenState(List<Range> lineRanges) {
-        if (myIsDisposed) return false;
-        assert myFreezeHelper.isFrozen(Side.LEFT) && myFreezeHelper.isFrozen(Side.RIGHT);
-
-        myLock.lock();
-        try {
-            CharSequence content1 = getContent(Side.LEFT);
-            CharSequence content2 = getContent(Side.RIGHT);
-            if (!RangesBuilder.isValidRanges(content1, content2,
-                LineOffsetsUtil.create(content1), LineOffsetsUtil.create(content2), lineRanges)) {
-                return false;
-            }
-
-            myTracker.setRanges(lineRanges, true);
-            return true;
-        }
-        finally {
-            myLock.unlock();
-        }
-    }
-
     public CharSequence getContent(Side side) {
-        myLock.lock();
-        try {
+        return myLock.read(() -> {
             CharSequence frozenContent = myFreezeHelper.getFrozenContent(side);
-            if (frozenContent != null) return frozenContent;
+            if (frozenContent != null) {
+                return frozenContent;
+            }
             return getDocument(side).getImmutableCharSequence();
-        }
-        finally {
-            myLock.unlock();
-        }
+        });
     }
 
-    public Document getDocument(Side side) {
-        return side.select(myDocument1, myDocument2);
+    @RequiredUIAccess
+    public void replaceDocument(Side side, Document newDocument) {
+        assert !myLock.isHeldByCurrentThread();
+
+        doFrozen(() -> {
+            if (side.isLeft()) {
+                myDocumentListener1.switchDocument(newDocument);
+                myDocument1 = newDocument;
+            }
+            else {
+                myDocumentListener2.switchDocument(newDocument);
+                myDocument2 = newDocument;
+            }
+        });
     }
 
     @RequiredUIAccess
@@ -256,11 +221,14 @@ public class DocumentTracker implements Disposable {
     }
 
     public void refreshDirty(boolean fastRefresh, boolean forceInFrozen) {
-        if (myIsDisposed) return;
-        if (!forceInFrozen && myFreezeHelper.isFrozen()) return;
+        if (myIsDisposed) {
+            return;
+        }
+        if (!forceInFrozen && myFreezeHelper.isFrozen()) {
+            return;
+        }
 
-        myLock.lock();
-        try {
+        myLock.write(() -> {
             if (myTracker.isDirty() &&
                 !getBlocks().isEmpty() &&
                 StringUtil.equals(myDocument1.getImmutableCharSequence(), myDocument2.getImmutableCharSequence())) {
@@ -280,254 +248,270 @@ public class DocumentTracker implements Disposable {
             }
             catch (Throwable e) {
                 LOG.error("document1: " + myDocument1 + ", document2: " + myDocument2 + ", " +
-                    "isFrozen1: " + myFreezeHelper.isFrozen(Side.LEFT) + ", isFrozen2: " + myFreezeHelper.isFrozen(Side.RIGHT), e);
+                    "isFrozen1: " + myFreezeHelper.isFrozen(Side.LEFT) + ", isFrozen2: " + myFreezeHelper.isFrozen(Side.RIGHT) + ", " +
+                    "isBulk1: " + myDocument1.isInBulkUpdate() + ", isBulk2: " + myDocument2.isInBulkUpdate(), e);
 
                 myTracker.resetTrackerState(DiffImplUtil.getLineCount(myDocument1), DiffImplUtil.getLineCount(myDocument2));
             }
-        }
-        finally {
-            myLock.unlock();
-        }
+        });
     }
 
     private void unfreeze(Side side, CharSequence oldText) {
         assert myLock.isHeldByCurrentThread();
-        if (myIsDisposed) return;
+        if (myIsDisposed) {
+            return;
+        }
 
-        Document newDocument = getDocument(side);
-        FairDiffIterable iterable = RangesBuilder.compareLines(oldText, newDocument.getImmutableCharSequence(),
-            LineOffsetsUtil.create(oldText), LineOffsetsUtil.create(newDocument));
+        Document newText = getDocument(side);
+
+        FairDiffIterable iterable = RangesBuilder.compareLines(oldText, newText.getImmutableCharSequence(),
+            LineOffsetsUtil.create(oldText), LineOffsetsUtil.create(newText));
         if (iterable.changes().hasNext()) {
             myTracker.rangesChanged(side, iterable);
         }
     }
 
-    /**
-     * All methods are invoked under LOCK.
-     */
-    public interface Handler {
-        default void onRangeRefreshed(Block before, List<Block> after) {}
-
-        default void onRangesChanged(List<Block> before, Block after) {}
-
-        default void onRangeShifted(Block before, Block after) {}
-
-        /**
-         * In some cases, we might want to refresh multiple adjustent blocks together.
-         * This method allows to veto such merging (ex: if blocks share conflicting sets of flags).
-         *
-         * @return true if blocks are allowed to be merged
-         */
-        default boolean mergeRanges(Block block1, Block block2, Block merged) {
-            return true;
-        }
-
-        default void afterBulkRangeChange(boolean isDirty) {}
-
-        default void onFreeze(Side side) {}
-
-        default void onUnfreeze(Side side) {}
-
-        default void onFreeze() {}
-
-        default void onUnfreeze() {}
+    public void updateFrozenContentIfNeeded() {
+        // ensure blocks are up to date
+        updateFrozenContentIfNeeded(Side.LEFT);
+        updateFrozenContentIfNeeded(Side.RIGHT);
+        refreshDirty(false, true);
     }
 
-    public static final class Block implements BlockI {
-        private final Range myRange;
-        private final boolean myIsDirty;
-        private final boolean myIsTooBig;
-
-        @Nullable
-        private Object myData;
-
-        Block(Range range, boolean isDirty, boolean isTooBig) {
-            myRange = range;
-            myIsDirty = isDirty;
-            myIsTooBig = isTooBig;
+    private void updateFrozenContentIfNeeded(Side side) {
+        assert myLock.isHeldByCurrentThread();
+        if (!myFreezeHelper.isFrozen(side)) {
+            return;
         }
 
-        public Range getRange() {
-            return myRange;
-        }
+        CharSequence frozenContent = myFreezeHelper.getFrozenContent(side);
+        assert frozenContent != null;
+        unfreeze(side, frozenContent);
 
-        @Override
-        public int getStart() {
-            return myRange.start2();
-        }
-
-        @Override
-        public int getEnd() {
-            return myRange.end2();
-        }
-
-        @Override
-        public int getVcsStart() {
-            return myRange.start1();
-        }
-
-        @Override
-        public int getVcsEnd() {
-            return myRange.end1();
-        }
-
-        @Nullable
-        public Object getData() {
-            return myData;
-        }
-
-        public void setData(@Nullable Object data) {
-            myData = data;
-        }
-
-        boolean isDirty() {
-            return myIsDirty;
-        }
-
-        boolean isTooBig() {
-            return myIsTooBig;
-        }
-
-        @Override
-        public String toString() {
-            return "Block" + myRange + (myIsDirty ? " dirty" : "") + (myIsTooBig ? " tooBig" : "");
-        }
+        myFreezeHelper.setFrozenContent(side, getDocument(side).getImmutableCharSequence());
     }
 
-    private class FreezeHelper {
-        @Nullable
-        private FreezeData myData1; // LEFT = VCS/base
-        @Nullable
-        private FreezeData myData2; // RIGHT = current
+    @RequiredUIAccess
+    public void partiallyApplyBlocks(Side side, Function<Block, RangeExclusionState> condition) {
+        partiallyApplyBlocks(side, condition, (range, shift) -> {
+        });
+    }
 
-        boolean isFrozen(Side side) {
-            return getData(side) != null;
+    @RequiredUIAccess
+    public void partiallyApplyBlocks(Side side, Function<Block, RangeExclusionState> condition, ObjIntConsumer<Range> consumer) {
+        if (myIsDisposed) {
+            return;
         }
 
-        boolean isFrozen() {
-            return isFrozen(Side.LEFT) || isFrozen(Side.RIGHT);
+        Side otherSide = side.other();
+        Document document = getDocument(side);
+        Document otherDocument = getDocument(otherSide);
+
+        doFrozen(side, () -> {
+            List<Range> appliedRanges = myLock.write(() -> {
+                updateFrozenContentIfNeeded();
+                return myTracker.partiallyApplyBlocks(side, condition);
+            });
+
+            // We use already filtered blocks here, because conditions might have been changed from other thread.
+            // The documents/blocks themselves did not change though.
+            int shift = 0;
+            for (Range range : appliedRanges) {
+                DiffImplUtil.applyModification(document, rangeStart(range, side) + shift, rangeEnd(range, side) + shift,
+                    otherDocument, rangeStart(range, otherSide), rangeEnd(range, otherSide));
+
+                consumer.accept(range, shift);
+
+                shift += getRangeDelta(range, side);
+            }
+
+            myLock.write(() -> myFreezeHelper.setFrozenContent(side, document.getImmutableCharSequence()));
+        });
+    }
+
+    public @Nullable String getContentWithPartiallyAppliedBlocks(Side side, Function<Block, RangeExclusionState> condition) {
+        if (myIsDisposed) {
+            return null;
         }
 
-        void freeze(Side side) {
-            boolean wasFrozen = isFrozen();
+        Side otherSide = side.other();
+        CharSequence content = getContent(side);
+        CharSequence otherContent = getContent(otherSide);
 
-            FreezeData data = getData(side);
-            if (data == null) {
-                data = new FreezeData(getDocument(side).getImmutableCharSequence());
-                setData(side, data);
-                data.counter++;
+        LineOffsets lineOffsets = LineOffsetsUtil.create(content);
+        LineOffsets otherLineOffsets = LineOffsetsUtil.create(otherContent);
 
-                if (wasFrozen) onFreeze();
-                onFreeze(side);
+        List<Range> ranges = new ArrayList<>();
+        for (Block block : myTracker.getBlocks()) {
+            RangeExclusionState exclusionState = condition.apply(block);
+            List<Range> blockRanges;
+            if (exclusionState instanceof RangeExclusionState.Included) {
+                blockRanges = Collections.singletonList(block.getRange());
+            }
+            else if (exclusionState instanceof RangeExclusionState.Excluded) {
+                blockRanges = Collections.emptyList();
             }
             else {
-                data.counter++;
+                blockRanges = toIncludedRanges(block.getRange(), (RangeExclusionState.Partial) exclusionState);
+            }
+
+            for (Range range : blockRanges) {
+                ranges.add(new Range(rangeStart(range, side), rangeEnd(range, side),
+                    rangeStart(range, otherSide), rangeEnd(range, otherSide)));
             }
         }
 
-        @RequiredUIAccess
-        void unfreeze(Side side) {
-            FreezeData data = getData(side);
-            if (data == null || data.counter == 0) {
-                LOG.error("DocumentTracker is not freezed: " + side + ", " +
-                    (myData1 != null ? myData1.counter : -1) + ", " + (myData2 != null ? myData2.counter : -1));
+        return DiffImplUtil.applyModification(content, lineOffsets, otherContent, otherLineOffsets, ranges);
+    }
+
+    private static List<Range> toIncludedRanges(Range range, RangeExclusionState.Partial exclusionState) {
+        List<Range> result = new ArrayList<>();
+
+        exclusionState.iterateIncludedDeletionRanges(range, result::add);
+        exclusionState.iterateIncludedAdditionRanges(range, result::add);
+
+        return result;
+    }
+
+    public void recreateBlocks(Map<Range, ? extends BlockData> map) {
+        myLock.write(() -> {
+            CharSequence content1 = getContent(Side.LEFT);
+            CharSequence content2 = getContent(Side.RIGHT);
+            List<Range> ranges = new ArrayList<>(map.keySet());
+            ranges.sort(Comparator.comparingInt(Range::start1)
+                .thenComparingInt(Range::end1)
+                .thenComparingInt(Range::start2)
+                .thenComparingInt(Range::end2));
+            if (!RangesBuilder.isValidRanges(content1, content2,
+                LineOffsetsUtil.create(content1), LineOffsetsUtil.create(content2), ranges)) {
+                LOG.error("ranges are invalid in recreateBlocks" +
+                    "document1: " + myDocument1 + ", document2: " + myDocument2 + ", " +
+                    "isFrozen1: " + myFreezeHelper.isFrozen(Side.LEFT) + ", isFrozen2: " + myFreezeHelper.isFrozen(Side.RIGHT) + ", " +
+                    "isBulk1: " + myDocument1.isInBulkUpdate() + ", isBulk2: " + myDocument2.isInBulkUpdate());
                 return;
             }
-
-            data.counter--;
-
-            if (data.counter == 0) {
-                DocumentTracker.this.unfreeze(side, data.textBeforeFreeze);
-
-                setData(side, null);
-                refreshDirty(false);
-                onUnfreeze(side);
-                if (!isFrozen()) onUnfreeze();
+            myTracker.setRanges(ranges, false);
+            for (Block block : myTracker.getBlocks()) {
+                block.setData(map.get(block.getRange()));
             }
-        }
-
-        @Nullable
-        private FreezeData getData(Side side) {
-            return side.select(myData1, myData2);
-        }
-
-        private void setData(Side side, @Nullable FreezeData data) {
-            if (side.isLeft()) {
-                myData1 = data;
-            }
-            else {
-                myData2 = data;
-            }
-        }
-
-        @Nullable
-        CharSequence getFrozenContent(Side side) {
-            FreezeData data = getData(side);
-            return data != null ? data.textBeforeFreeze : null;
-        }
-
-        private void onFreeze(Side side) {
-            for (Handler h : myHandlers) h.onFreeze(side);
-        }
-
-        private void onUnfreeze(Side side) {
-            for (Handler h : myHandlers) h.onUnfreeze(side);
-        }
-
-        private void onFreeze() {
-            for (Handler h : myHandlers) h.onFreeze();
-        }
-
-        private void onUnfreeze() {
-            for (Handler h : myHandlers) h.onUnfreeze();
-        }
+        });
     }
 
-    private static class FreezeData {
-        final CharSequence textBeforeFreeze;
-        int counter;
+    public boolean setFrozenState(CharSequence content1, CharSequence content2, List<Range> lineRanges) {
+        assert myFreezeHelper.isFrozen(Side.LEFT) && myFreezeHelper.isFrozen(Side.RIGHT);
+        if (myIsDisposed) {
+            return false;
+        }
 
-        FreezeData(CharSequence text) {
-            textBeforeFreeze = text;
-            counter = 0;
+        return myLock.write(() -> {
+            if (!RangesBuilder.isValidRanges(content1, content2,
+                LineOffsetsUtil.create(content1), LineOffsetsUtil.create(content2), lineRanges)) {
+                return false;
+            }
+
+            myFreezeHelper.setFrozenContent(Side.LEFT, content1);
+            myFreezeHelper.setFrozenContent(Side.RIGHT, content2);
+            myTracker.setRanges(lineRanges, true);
+
+            return true;
+        });
+    }
+
+    @RequiredUIAccess
+    public boolean setFrozenState(List<Range> lineRanges) {
+        if (myIsDisposed) {
+            return false;
+        }
+        assert myFreezeHelper.isFrozen(Side.LEFT) && myFreezeHelper.isFrozen(Side.RIGHT);
+
+        return myLock.write(() -> {
+            CharSequence content1 = getContent(Side.LEFT);
+            CharSequence content2 = getContent(Side.RIGHT);
+            if (!RangesBuilder.isValidRanges(content1, content2,
+                LineOffsetsUtil.create(content1), LineOffsetsUtil.create(content2), lineRanges)) {
+                return false;
+            }
+
+            myTracker.setRanges(lineRanges, true);
+
+            return true;
+        });
+    }
+
+    private class MyApplicationListener implements ApplicationListener {
+        @Override
+        public void afterWriteActionFinished(Object action) {
+            Application application = Application.get();
+            if (application.isDispatchThread()) {
+                application.runReadAction(() -> refreshDirty(true));
+            }
+            else {
+                application.invokeLater(() -> application.runReadAction(() -> refreshDirty(true)));
+            }
         }
     }
 
     private class MyDocumentListener extends DocumentAdapter {
         private final Side mySide;
+        private Document myDocument;
         private int myLine1 = 0;
         private int myLine2 = 0;
 
-        MyDocumentListener(Side side) {
+        MyDocumentListener(Side side, Document document) {
             mySide = side;
-            if (getDocument(side).isInBulkUpdate()) freeze(side);
+            myDocument = document;
+
+            document.addDocumentListener(this);
+            if (document.isInBulkUpdate()) {
+                freeze(side);
+            }
+        }
+
+        @RequiredUIAccess
+        void switchDocument(Document newDocument) {
+            myDocument.removeDocumentListener(this);
+            if (myDocument.isInBulkUpdate()) {
+                unfreeze(mySide);
+            }
+
+            myDocument = newDocument;
+            newDocument.addDocumentListener(this);
+            if (newDocument.isInBulkUpdate()) {
+                freeze(mySide);
+            }
+        }
+
+        void detach() {
+            myDocument.removeDocumentListener(this);
         }
 
         @Override
         public void beforeDocumentChange(DocumentEvent e) {
-            if (myIsDisposed || myFreezeHelper.isFrozen(mySide)) return;
+            if (myIsDisposed || myFreezeHelper.isFrozen(mySide)) {
+                return;
+            }
 
-            Document document = getDocument(mySide);
-            myLine1 = document.getLineNumber(e.getOffset());
+            myLine1 = myDocument.getLineNumber(e.getOffset());
             if (e.getOldLength() == 0) {
                 myLine2 = myLine1 + 1;
             }
             else {
-                myLine2 = document.getLineNumber(e.getOffset() + e.getOldLength()) + 1;
+                myLine2 = myDocument.getLineNumber(e.getOffset() + e.getOldLength()) + 1;
             }
         }
 
         @Override
         public void documentChanged(DocumentEvent e) {
-            if (myIsDisposed || myFreezeHelper.isFrozen(mySide)) return;
+            if (myIsDisposed || myFreezeHelper.isFrozen(mySide)) {
+                return;
+            }
 
-            Document document = getDocument(mySide);
             int newLine2;
             if (e.getNewLength() == 0) {
                 newLine2 = myLine1 + 1;
             }
             else {
-                newLine2 = document.getLineNumber(e.getOffset() + e.getNewLength()) + 1;
+                newLine2 = myDocument.getLineNumber(e.getOffset() + e.getNewLength()) + 1;
             }
 
             int[] affected = getAffectedRange(myLine1, myLine2, newLine2, e);
@@ -535,13 +519,7 @@ public class DocumentTracker implements Disposable {
             int afterLength = affected[1];
             int beforeLength = affected[2];
 
-            myLock.lock();
-            try {
-                myTracker.rangeChanged(mySide, startLine, beforeLength, afterLength);
-            }
-            finally {
-                myLock.unlock();
-            }
+            myLock.write(() -> myTracker.rangeChanged(mySide, startLine, beforeLength, afterLength));
         }
 
         @Override
@@ -581,26 +559,299 @@ public class DocumentTracker implements Disposable {
         }
 
         private boolean isNewlineBefore(DocumentEvent e) {
-            if (e.getOffset() == 0) return true;
+            if (e.getOffset() == 0) {
+                return true;
+            }
             return e.getDocument().getImmutableCharSequence().charAt(e.getOffset() - 1) == '\n';
         }
 
         private boolean isNewlineAfter(DocumentEvent e) {
             CharSequence text = e.getDocument().getImmutableCharSequence();
-            if (e.getOffset() + e.getNewLength() == text.length()) return true;
+            if (e.getOffset() + e.getNewLength() == text.length()) {
+                return true;
+            }
             return text.charAt(e.getOffset() + e.getNewLength()) == '\n';
         }
     }
 
-    private class MyApplicationListener implements ApplicationListener {
-        @Override
-        public void afterWriteActionFinished(Object action) {
-            Application application = Application.get();
-            if (application.isDispatchThread()) {
-                application.runReadAction(() -> refreshDirty(true));
+    private class FreezeHelper {
+        private @Nullable FreezeData myData1;
+        private @Nullable FreezeData myData2;
+
+        boolean isFrozen(Side side) {
+            return getData(side) != null;
+        }
+
+        boolean isFrozen() {
+            return isFrozen(Side.LEFT) || isFrozen(Side.RIGHT);
+        }
+
+        void freeze(Side side) {
+            boolean wasFrozen = isFrozen();
+
+            FreezeData data = getData(side);
+            if (data == null) {
+                data = new FreezeData(getDocument(side));
+                setData(side, data);
+                data.counter++;
+
+                if (wasFrozen) {
+                    onFreeze();
+                }
+                onFreeze(side);
             }
             else {
-                application.invokeLater(() -> application.runReadAction(() -> refreshDirty(true)));
+                data.counter++;
+            }
+        }
+
+        @RequiredUIAccess
+        void unfreeze(Side side) {
+            FreezeData data = getData(side);
+            if (data == null || data.counter == 0) {
+                LOG.error("DocumentTracker is not freezed: " + side + ", " +
+                    (myData1 != null ? myData1.counter : -1) + ", " + (myData2 != null ? myData2.counter : -1));
+                return;
+            }
+
+            data.counter--;
+
+            if (data.counter == 0) {
+                DocumentTracker.this.unfreeze(side, data.textBeforeFreeze);
+
+                setData(side, null);
+                refreshDirty(false);
+                onUnfreeze(side);
+                if (!isFrozen()) {
+                    onUnfreeze();
+                }
+            }
+        }
+
+        private @Nullable FreezeData getData(Side side) {
+            return side.select(myData1, myData2);
+        }
+
+        private void setData(Side side, @Nullable FreezeData data) {
+            if (side.isLeft()) {
+                myData1 = data;
+            }
+            else {
+                myData2 = data;
+            }
+        }
+
+        @Nullable
+        CharSequence getFrozenContent(Side side) {
+            FreezeData data = getData(side);
+            return data != null ? data.textBeforeFreeze : null;
+        }
+
+        void setFrozenContent(Side side, CharSequence newContent) {
+            FreezeData data = getData(side);
+            assert data != null;
+            setData(side, new FreezeData(data, newContent));
+        }
+
+        private void onFreeze(Side side) {
+            for (Handler h : myHandlers) {
+                h.onFreeze(side);
+            }
+        }
+
+        private void onUnfreeze(Side side) {
+            for (Handler h : myHandlers) {
+                h.onUnfreeze(side);
+            }
+        }
+
+        private void onFreeze() {
+            for (Handler h : myHandlers) {
+                h.onFreeze();
+            }
+        }
+
+        private void onUnfreeze() {
+            for (Handler h : myHandlers) {
+                h.onUnfreeze();
+            }
+        }
+    }
+
+    private static class FreezeData {
+        final CharSequence textBeforeFreeze;
+        int counter;
+
+        FreezeData(CharSequence textBeforeFreeze, int counter) {
+            this.textBeforeFreeze = textBeforeFreeze;
+            this.counter = counter;
+        }
+
+        FreezeData(Document document) {
+            this(document.getImmutableCharSequence(), 0);
+        }
+
+        FreezeData(FreezeData data, CharSequence textBeforeFreeze) {
+            this(textBeforeFreeze, data.counter);
+        }
+    }
+
+    /**
+     * Would be better to implement this with a proper RW-lock, but it's challenging fue to absence of lock upgrade in
+     * {@link java.util.concurrent.locks.ReentrantReadWriteLock}.
+     * Fine to leave it as is for now because it is not that contested.
+     */
+    public static class Lock {
+        private final ReentrantLock myLock = new ReentrantLock();
+
+        public <T> T read(Supplier<T> task) {
+            myLock.lock();
+            try {
+                return task.get();
+            }
+            finally {
+                myLock.unlock();
+            }
+        }
+
+        public void read(Runnable task) {
+            myLock.lock();
+            try {
+                task.run();
+            }
+            finally {
+                myLock.unlock();
+            }
+        }
+
+        public <T> T write(Supplier<T> task) {
+            myLock.lock();
+            try {
+                return task.get();
+            }
+            finally {
+                myLock.unlock();
+            }
+        }
+
+        public void write(Runnable task) {
+            myLock.lock();
+            try {
+                task.run();
+            }
+            finally {
+                myLock.unlock();
+            }
+        }
+
+        public boolean isHeldByCurrentThread() {
+            return myLock.isHeldByCurrentThread();
+        }
+    }
+
+    /**
+     * All methods are invoked under LOCK.
+     */
+    public interface Handler {
+        default void onRangeRefreshed(Block before, List<Block> after) {
+        }
+
+        default void onRangesChanged(List<Block> before, Block after) {
+        }
+
+        default void onRangeShifted(Block before, Block after) {
+        }
+
+        /**
+         * In some cases, we might want to refresh multiple adjustent blocks together.
+         * This method allows to veto such merging (ex: if blocks share conflicting sets of flags).
+         *
+         * @return true if blocks are allowed to be merged
+         */
+        default boolean mergeRanges(Block block1, Block block2, Block merged) {
+            return true;
+        }
+
+        default void afterBulkRangeChange(boolean isDirty) {
+        }
+
+        default void onFreeze(Side side) {
+        }
+
+        default void onUnfreeze(Side side) {
+        }
+
+        default void onFreeze() {
+        }
+
+        default void onUnfreeze() {
+        }
+    }
+
+    public static final class Block implements BlockI {
+        private final Range myRange;
+        private final boolean myIsDirty;
+        private final boolean myIsTooBig;
+
+        private @Nullable BlockData myData;
+
+        Block(Range range, boolean isDirty, boolean isTooBig) {
+            myRange = range;
+            myIsDirty = isDirty;
+            myIsTooBig = isTooBig;
+        }
+
+        public Range getRange() {
+            return myRange;
+        }
+
+        @Override
+        public int getStart() {
+            return myRange.start2();
+        }
+
+        @Override
+        public int getEnd() {
+            return myRange.end2();
+        }
+
+        @Override
+        public int getVcsStart() {
+            return myRange.start1();
+        }
+
+        @Override
+        public int getVcsEnd() {
+            return myRange.end1();
+        }
+
+        public @Nullable BlockData getData() {
+            return myData;
+        }
+
+        public void setData(@Nullable BlockData data) {
+            myData = data;
+        }
+
+        boolean isDirty() {
+            return myIsDirty;
+        }
+
+        boolean isTooBig() {
+            return myIsTooBig;
+        }
+
+        @Override
+        public String toString() {
+            return "Block" + myRange + (myIsDirty ? " dirty" : "") + (myIsTooBig ? " tooBig" : "");
+        }
+    }
+
+    public interface BlockData {
+        final class Empty implements BlockData {
+            public static final Empty INSTANCE = new Empty();
+
+            private Empty() {
             }
         }
     }
@@ -702,6 +953,68 @@ public class DocumentTracker implements Disposable {
             myForceMergeNearbyBlocks = myIsDirty;
 
             afterBulkRangeChange(myIsDirty);
+        }
+
+        List<Range> partiallyApplyBlocks(Side side, Function<Block, RangeExclusionState> condition) {
+            List<Block> newBlocks = new ArrayList<>();
+            List<Range> appliedRanges = new ArrayList<>();
+
+            int shift = 0;
+            for (Block block : myBlocks) {
+                RangeExclusionState exclusionState = condition.apply(block);
+                if (exclusionState instanceof RangeExclusionState.Included) {
+                    appliedRanges.add(block.getRange());
+
+                    shift += getRangeDelta(block.getRange(), side);
+                }
+                else if (exclusionState instanceof RangeExclusionState.Excluded) {
+                    Block newBlock = shiftBlock(block, side, shift);
+                    onRangeShifted(block, newBlock);
+
+                    newBlocks.add(newBlock);
+                }
+                else {
+                    RangeExclusionState.Partial partial = (RangeExclusionState.Partial) exclusionState;
+                    int[] deletedCount = {0};
+                    int[] addedCount = {0};
+
+                    int[] partialShift = {0};
+                    partial.iterateIncludedDeletionRanges(block.getRange(), deletedRange -> {
+                        appliedRanges.add(deletedRange);
+                        deletedCount[0] += deletedRange.end1() - deletedRange.start1();
+                        partialShift[0] += getRangeDelta(deletedRange, side);
+                    });
+                    partial.iterateIncludedAdditionRanges(block.getRange(), addedRange -> {
+                        appliedRanges.add(addedRange);
+                        addedCount[0] += addedRange.end2() - addedRange.start2();
+                        partialShift[0] += getRangeDelta(addedRange, side);
+                    });
+
+                    Range blockRange = block.getRange();
+                    Range newRange;
+                    if (side.isLeft()) {
+                        newRange = new Range(blockRange.start1() + shift, blockRange.end1() + shift + addedCount[0] - deletedCount[0],
+                            blockRange.start2(), blockRange.end2());
+                    }
+                    else {
+                        newRange = new Range(blockRange.start1(), blockRange.end1(),
+                            blockRange.start2() + shift, blockRange.end2() + shift + deletedCount[0] - addedCount[0]);
+                    }
+
+                    Block newBlock = new Block(newRange, true, false);
+                    shift += partialShift[0];
+
+                    onRangesChanged(Collections.singletonList(block), newBlock);
+                    newBlocks.add(newBlock);
+                    myIsDirty = true;
+                }
+            }
+
+            myBlocks = newBlocks;
+
+            afterBulkRangeChange(myIsDirty);
+
+            return appliedRanges;
         }
 
         private void onRangesChanged(List<Block> before, Block after) {

@@ -308,11 +308,15 @@ public class CombinedDiffComponentProcessorImpl implements CombinedDiffComponent
         fittedTools = DiffImplUtil.filterSuppressedTools(fittedTools);
         FrameDiffTool diffTool = fittedTools.isEmpty() ? ErrorDiffTool.INSTANCE : fittedTools.get(0);
 
-        FrameDiffTool.DiffViewer childViewer = diffTool.createComponent(context, request);
+        FrameDiffTool.DiffViewer childViewer = findSubstitutor(diffTool, context, request).createComponent(context, request);
 
         notifyDiffViewerCreated(childViewer, context, request);
 
         return new CombinedDiffBlockContent(childViewer, blockId);
+    }
+
+    private static FrameDiffTool findSubstitutor(FrameDiffTool tool, DiffContext context, DiffRequest request) {
+        return DiffImplUtil.findToolSubstitutor(tool, context, request) instanceof FrameDiffTool substitutor ? substitutor : tool;
     }
 
     private static List<FrameDiffTool> getOrderedDiffTools(

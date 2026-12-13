@@ -132,6 +132,14 @@ public final class VcsLogFilterObject {
         return factory().roots(roots);
     }
 
+    public static VcsLogParentFilter noMerges() {
+        return fromParentCount(null, 1);
+    }
+
+    public static VcsLogParentFilter fromParentCount(@Nullable Integer minParents, @Nullable Integer maxParents) {
+        return factory().parentCount(minParents != null ? minParents : 0, maxParents != null ? maxParents : Integer.MAX_VALUE);
+    }
+
     public static VcsLogFilterCollection collection(@Nullable VcsLogFilter... filters) {
         List<VcsLogFilter> list = new ArrayList<>();
         for (VcsLogFilter filter : filters) {

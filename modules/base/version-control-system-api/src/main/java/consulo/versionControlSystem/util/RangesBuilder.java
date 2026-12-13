@@ -29,7 +29,7 @@ import consulo.diff.util.LineOffsetsUtil;
 import consulo.diff.util.Range;
 import consulo.document.Document;
 import consulo.util.lang.Pair;
-import consulo.versionControlSystem.internal.VcsRange;
+import consulo.versionControlSystem.lineStatus.VcsRange;
 
 import java.util.ArrayList;
 import java.util.Collections;

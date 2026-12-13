@@ -15,6 +15,7 @@
  */
 package consulo.versionControlSystem.impl.internal.commit;
 
+import consulo.disposer.Disposable;
 import consulo.document.FileDocumentManager;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
@@ -36,6 +37,8 @@ import consulo.versionControlSystem.checkin.CheckinHandler;
 import consulo.versionControlSystem.checkin.CommitCheck;
 import consulo.versionControlSystem.checkin.CommitProblem;
 import consulo.versionControlSystem.checkin.TextCommitProblem;
+import consulo.versionControlSystem.commit.CommitToAmend;
+import consulo.versionControlSystem.commit.CommitWorkflowHandler;
 import consulo.versionControlSystem.impl.internal.change.ChangeListManagerImpl;
 import consulo.versionControlSystem.impl.internal.change.ui.SessionDialogDescriptor;
 import consulo.versionControlSystem.internal.ChangeListManagerEx;
@@ -50,7 +53,7 @@ import java.util.concurrent.CompletableFuture;
  * @author VISTALL
  * @since 2026-10-17
  */
-public class UnifiedCommitWorkflowHandler {
+public class UnifiedCommitWorkflowHandler implements CommitWorkflowHandler, Disposable {
     private static final Logger LOG = Logger.getInstance(UnifiedCommitWorkflowHandler.class);
 
     private final Project myProject;
@@ -58,23 +61,107 @@ public class UnifiedCommitWorkflowHandler {
     private final UnifiedCommitWorkflowUi myUi;
     private final UnifiedCommitMessagePolicy myMessagePolicy;
     private final LocalizeValue myCommitActionName;
+    private final AmendCommitHandlerImpl myAmendCommitHandler;
+    private LocalizeValue myDefaultCommitActionName;
 
     public UnifiedCommitWorkflowHandler(UnifiedCommitWorkflow workflow, UnifiedCommitWorkflowUi ui, LocalizeValue commitActionName) {
+        this(workflow, ui, commitActionName, new UnifiedCommitMessagePolicy(workflow.getProject(), workflow.isModalChecks()));
+    }
+
+    public UnifiedCommitWorkflowHandler(UnifiedCommitWorkflow workflow,
+                                        UnifiedCommitWorkflowUi ui,
+                                        LocalizeValue commitActionName,
+                                        UnifiedCommitMessagePolicy messagePolicy) {
         myProject = workflow.getProject();
         myWorkflow = workflow;
         myUi = ui;
         myCommitActionName = commitActionName;
-        myMessagePolicy = new UnifiedCommitMessagePolicy(myProject, workflow.isModalChecks());
+        myDefaultCommitActionName = commitActionName;
+        myMessagePolicy = messagePolicy;
+        myAmendCommitHandler = workflow.isModalChecks() ? new AmendCommitHandlerImpl(this) : new NonModalAmendCommitHandler(this);
     }
 
     public UnifiedCommitWorkflow getWorkflow() {
         return myWorkflow;
     }
 
+    public UnifiedCommitWorkflowUi getUi() {
+        return myUi;
+    }
+
+    @Override
+    public AmendCommitHandlerImpl getAmendCommitHandler() {
+        return myAmendCommitHandler;
+    }
+
+    @Override
+    public @Nullable CommitExecutor getExecutor(String executorId) {
+        for (CommitExecutor executor : myWorkflow.getExecutors()) {
+            if (executorId.equals(executor.getId())) {
+                return executor;
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public boolean isExecutorEnabled(CommitExecutor executor) {
+        return myWorkflow.getExecutors().contains(executor) && isReady();
+    }
+
+    public boolean isReady() {
+        return !myWorkflow.isExecuting()
+            && !(myAmendCommitHandler instanceof NonModalAmendCommitHandler nonModal && nonModal.isLoading());
+    }
+
+    public boolean isCommitEmpty() {
+        return myUi.getIncludedChanges().isEmpty() && myUi.getIncludedUnversionedFiles().isEmpty();
+    }
+
+    public boolean isAmendWithoutChangesAllowed() {
+        return myAmendCommitHandler instanceof NonModalAmendCommitHandler nonModal && nonModal.isAmendWithoutChangesAllowed();
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void execute(CommitExecutor executor) {
+        executorCalled(executor);
+    }
+
+    public String getCommitMessage() {
+        return myUi.getCommitMessage();
+    }
+
+    @RequiredUIAccess
+    public void setCommitMessage(String text) {
+        VcsConfiguration.getInstance(myProject).saveCommitMessage(text);
+        myUi.setCommitMessage(text);
+    }
+
+    @RequiredUIAccess
+    public void updateDefaultCommitActionEnabled() {
+        myUi.updateDefaultCommitActionEnabled();
+    }
+
+    public LocalizeValue getDefaultCommitActionName() {
+        return myDefaultCommitActionName;
+    }
+
+    @RequiredUIAccess
+    public void updateDefaultCommitActionName() {
+        boolean isAmend = !myWorkflow.isModalChecks() && !(myAmendCommitHandler.getCommitToAmend() instanceof CommitToAmend.None);
+        myDefaultCommitActionName = isAmend ? VcsLocalize.amendActionName(myCommitActionName) : myCommitActionName;
+        myUi.setDefaultCommitActionName(myDefaultCommitActionName);
+    }
+
     @RequiredUIAccess
     public void activate() {
-        myWorkflow.initHandlers(new UnifiedCommitProjectPanelAdapter(myProject, myUi, myCommitActionName));
+        myWorkflow.initHandlers(new UnifiedCommitProjectPanelAdapter(myProject, this));
         myUi.setCommitMessage(myMessagePolicy.getInitialMessage(myUi.getChangeList()));
+        updateDefaultCommitActionName();
+        if (myWorkflow.isModalChecks()) {
+            myAmendCommitHandler.setInitialMessage(getCommitMessage());
+        }
     }
 
     @RequiredUIAccess
@@ -90,7 +177,7 @@ public class UnifiedCommitWorkflowHandler {
 
     @RequiredUIAccess
     public CompletableFuture<Boolean> executorCalled(@Nullable CommitExecutor executor) {
-        if (myWorkflow.isExecuting()) {
+        if (!isReady()) {
             return CompletableFuture.completedFuture(Boolean.FALSE);
         }
 
@@ -133,7 +220,8 @@ public class UnifiedCommitWorkflowHandler {
 
     @RequiredUIAccess
     private CompletableFuture<Boolean> runChecksAndCommit(UIAccess uiAccess, @Nullable CommitExecutor executor, LocalChangeList changeList) {
-        if (myUi.getIncludedChanges().isEmpty()) {
+        boolean executorWithoutChangesAllowed = executor != null && !executor.areChangesRequired();
+        if (!isAmendWithoutChangesAllowed() && !executorWithoutChangesAllowed && myUi.getIncludedChanges().isEmpty()) {
             myUi.endBeforeCommitChecks(
                 CheckinHandler.ReturnResult.CANCEL,
                 new TextCommitProblem(VcsLocalize.commitDialogNoChangesDetectedText())
@@ -141,7 +229,7 @@ public class UnifiedCommitWorkflowHandler {
             return CompletableFuture.completedFuture(Boolean.FALSE);
         }
 
-        LocalizeValue actionText = executor != null ? executor.getActionText() : myCommitActionName;
+        LocalizeValue actionText = executor != null ? executor.getActionText() : myDefaultCommitActionName;
         UnifiedCommitInfo commitInfo = new UnifiedCommitInfo(
             myProject,
             myWorkflow.getCommitContext(),
@@ -151,7 +239,7 @@ public class UnifiedCommitWorkflowHandler {
             actionText.removeEllipsis()
         );
 
-        return myWorkflow.runCommitChecks(uiAccess, commitInfo).handleAsync((result, error) -> {
+        return myWorkflow.runCommitChecks(uiAccess, commitInfo, changeList).handleAsync((result, error) -> {
             if (error != null) {
                 LOG.error(error);
                 myUi.endBeforeCommitChecks(CheckinHandler.ReturnResult.CANCEL, CommitProblem.createError(error));
@@ -211,13 +299,16 @@ public class UnifiedCommitWorkflowHandler {
 
         if (session == CommitSession.VCS_COMMIT) {
             CompletableFuture<Boolean> result = new CompletableFuture<>();
-            myWorkflow.performCommit(changeList, changes, commitInfo.getCommitMessage(), myCommitActionName, allIncluded, new CommitResultHandler() {
+            myWorkflow.performCommit(changeList, changes, commitInfo.getCommitMessage(), myDefaultCommitActionName, allIncluded, new CommitResultHandler() {
                 @Override
                 public void onSuccess(String commitMessage) {
                     uiAccess.give(() -> {
                         myMessagePolicy.onCommitSuccess(changeList, allIncluded);
                         myWorkflow.runPostponedChecks(uiAccess, commitInfo, postponedChecks);
                         myUi.deactivate(true);
+                        if (!myWorkflow.isModalChecks()) {
+                            myAmendCommitHandler.setCommitToAmend(CommitToAmend.None.INSTANCE);
+                        }
                     });
                     result.complete(Boolean.TRUE);
                 }
@@ -254,5 +345,9 @@ public class UnifiedCommitWorkflowHandler {
                         return Boolean.TRUE;
                     }, uiAccess);
             }, uiAccess);
+    }
+
+    @Override
+    public void dispose() {
     }
 }

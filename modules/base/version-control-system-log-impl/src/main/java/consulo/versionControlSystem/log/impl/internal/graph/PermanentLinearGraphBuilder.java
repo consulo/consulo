@@ -19,8 +19,8 @@ package consulo.versionControlSystem.log.impl.internal.graph;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.SmartList;
 import consulo.versionControlSystem.log.graph.GraphCommit;
-import consulo.versionControlSystem.log.impl.internal.util.BitSetFlags;
-import consulo.versionControlSystem.log.impl.internal.util.Flags;
+import consulo.versionControlSystem.log.graph.util.BitSetFlags;
+import consulo.versionControlSystem.log.graph.util.Flags;
 import org.jspecify.annotations.Nullable;
 
 import java.util.*;

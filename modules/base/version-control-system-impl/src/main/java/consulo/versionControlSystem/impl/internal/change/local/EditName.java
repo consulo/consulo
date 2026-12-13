@@ -1,53 +1,38 @@
-/*
- * Copyright 2000-2009 JetBrains s.r.o.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
+// Copyright 2000-2024 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.versionControlSystem.impl.internal.change.local;
 
-import consulo.proxy.EventDispatcher;
 import consulo.versionControlSystem.change.ChangeListListener;
 import consulo.versionControlSystem.change.LocalChangeList;
 import consulo.versionControlSystem.impl.internal.change.ChangeListWorker;
+import org.jspecify.annotations.Nullable;
 
 public class EditName implements ChangeListCommand {
-  
-  private final String myFromName;
-  
-  private final String myToName;
-  private boolean myResult;
-  private LocalChangeList myListCopy;
+    private final String myFromName;
+    private final String myToName;
 
-  public EditName(String fromName, String toName) {
-    myFromName = fromName;
-    myToName = toName;
-  }
+    private boolean myResult;
+    private @Nullable LocalChangeList myListCopy;
 
-  public void apply(ChangeListWorker worker) {
-    LocalChangeList fromList = worker.getCopyByName(myFromName);
-    if (fromList != null && (! fromList.isReadOnly())) {
-      myResult = worker.editName(myFromName, myToName);
-      myListCopy = worker.getCopyByName(myToName);
+    public EditName(String fromName, String toName) {
+        myFromName = fromName;
+        myToName = toName;
     }
-  }
 
-  public void doNotify(EventDispatcher<ChangeListListener> dispatcher) {
-    if (myListCopy != null && (! myListCopy.isReadOnly())) {
-      dispatcher.getMulticaster().changeListRenamed(myListCopy, myFromName);
+    @Override
+    public void apply(ChangeListWorker worker) {
+        myResult = worker.editName(myFromName, myToName);
+
+        myListCopy = worker.getChangeListByName(myToName);
     }
-  }
 
-  public boolean isResult() {
-    return myResult;
-  }
+    @Override
+    public void doNotify(ChangeListListener listener) {
+        if (myListCopy != null && myResult) {
+            listener.changeListRenamed(myListCopy, myFromName);
+        }
+    }
+
+    public boolean isResult() {
+        return myResult;
+    }
 }

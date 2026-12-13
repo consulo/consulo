@@ -15,14 +15,19 @@
  */
 package consulo.versionControlSystem.impl.internal.commit;
 
+import consulo.localize.LocalizeValue;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.versionControlSystem.FilePath;
 import consulo.versionControlSystem.change.Change;
+import consulo.versionControlSystem.change.ChangesUtil;
 import consulo.versionControlSystem.change.LocalChangeList;
 import consulo.versionControlSystem.checkin.CheckinHandler;
 import consulo.versionControlSystem.checkin.CommitProblem;
+import consulo.versionControlSystem.util.VcsUtil;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -40,6 +45,17 @@ public interface UnifiedCommitWorkflowUi {
 
     List<VirtualFile> getIncludedUnversionedFiles();
 
+    default List<FilePath> getIncludedPaths() {
+        List<FilePath> paths = new ArrayList<>();
+        for (Change change : getIncludedChanges()) {
+            paths.add(ChangesUtil.getFilePath(change));
+        }
+        for (VirtualFile file : getIncludedUnversionedFiles()) {
+            paths.add(VcsUtil.getFilePath(file));
+        }
+        return paths;
+    }
+
     @RequiredUIAccess
     void includeChanges(Collection<Change> changes);
 
@@ -50,6 +66,15 @@ public interface UnifiedCommitWorkflowUi {
 
     @RequiredUIAccess
     void setCommitMessage(String commitMessage);
+
+    @RequiredUIAccess
+    void focusCommitMessage();
+
+    @RequiredUIAccess
+    void setDefaultCommitActionName(LocalizeValue defaultCommitActionName);
+
+    @RequiredUIAccess
+    void updateDefaultCommitActionEnabled();
 
     @RequiredUIAccess
     void startBeforeCommitChecks();

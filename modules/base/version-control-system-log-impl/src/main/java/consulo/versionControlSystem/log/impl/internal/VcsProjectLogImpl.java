@@ -24,9 +24,11 @@ import consulo.project.Project;
 import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.toolWindow.ToolWindow;
+import consulo.util.lang.function.ThrowableSupplier;
 import consulo.versionControlSystem.ProjectLevelVcsManager;
 import consulo.versionControlSystem.VcsInitObject;
 import consulo.versionControlSystem.internal.ProjectLevelVcsManagerEx;
+import consulo.versionControlSystem.log.VcsLogData;
 import consulo.versionControlSystem.log.VcsLogFilterCollection;
 import consulo.versionControlSystem.log.VcsLogStorage;
 import consulo.versionControlSystem.log.VcsProjectLog;
@@ -44,6 +46,7 @@ import jakarta.inject.Singleton;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
@@ -76,6 +79,7 @@ public class VcsProjectLogImpl implements VcsProjectLog {
         myUiProperties = uiProperties;
     }
 
+    @Override
     public @Nullable VcsLogDataImpl getDataManager() {
         VcsLogManager cached = myLogManager.getCached();
         if (cached == null) {
@@ -214,6 +218,44 @@ public class VcsProjectLogImpl implements VcsProjectLog {
                 }
             })
         );
+    }
+
+    @Override
+    public CompletableFuture<@Nullable VcsLogData> awaitLogIsReady() {
+        CompletableFuture<@Nullable VcsLogData> result = new CompletableFuture<>();
+        ProjectLevelVcsManagerEx.getInstanceEx(myProject).addInitializationRequest(
+            VcsInitObject.AFTER_COMMON,
+            () -> myProject.getUIAccess().give(() -> {
+                if (myProject.isDisposed()) {
+                    result.complete(null);
+                    return;
+                }
+
+                VcsLogManager manager = getLogManager();
+                if (manager == null && hasDvcsRoots()) {
+                    createLog();
+                    manager = getLogManager();
+                }
+                result.complete(manager == null ? null : manager.getDataManager());
+            })
+        );
+        return result;
+    }
+
+    @RequiredUIAccess
+    @Override
+    public boolean isLogUpToDate() {
+        VcsLogManager logManager = getLogManager();
+        return logManager != null && logManager.isLogUpToDate();
+    }
+
+    @Override
+    public <T, E extends Throwable> T runWithFreezing(ThrowableSupplier<T, E> operation) throws E {
+        VcsLogManager logManager = getLogManager();
+        if (logManager == null) {
+            return operation.get();
+        }
+        return logManager.runWithFreezing(operation);
     }
 
     @RequiredUIAccess

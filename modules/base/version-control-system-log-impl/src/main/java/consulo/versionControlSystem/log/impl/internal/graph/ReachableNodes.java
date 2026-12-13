@@ -19,9 +19,9 @@ package consulo.versionControlSystem.log.impl.internal.graph;
 import consulo.versionControlSystem.log.graph.LinearGraph;
 import consulo.versionControlSystem.log.graph.LinearGraphUtils;
 import consulo.versionControlSystem.log.graph.LiteLinearGraph;
-import consulo.versionControlSystem.log.impl.internal.util.BitSetFlags;
+import consulo.versionControlSystem.log.graph.util.BitSetFlags;
 import consulo.versionControlSystem.log.impl.internal.util.DfsUtil;
-import consulo.versionControlSystem.log.impl.internal.util.Flags;
+import consulo.versionControlSystem.log.graph.util.Flags;
 import consulo.versionControlSystem.log.impl.internal.util.UnsignedBitSet;
 import org.jspecify.annotations.Nullable;
 

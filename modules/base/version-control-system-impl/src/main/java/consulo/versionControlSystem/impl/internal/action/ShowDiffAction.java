@@ -16,9 +16,12 @@
 package consulo.versionControlSystem.impl.internal.action;
 
 import consulo.annotation.component.ActionImpl;
+import consulo.diff.DiffDataKeys;
 import consulo.diff.DiffManager;
+import consulo.diff.DiffPreview;
 import consulo.diff.DiffUserDataKeys;
 import consulo.diff.chain.DiffRequestChain;
+import consulo.localize.LocalizeValue;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -55,6 +58,17 @@ public class ShowDiffAction extends DumbAwareAction implements AnActionWithSyncU
     @Override
     @RequiredUIAccess
     public void update(AnActionEvent e) {
+        DiffPreview diffPreview = e.getData(DiffDataKeys.EDITOR_TAB_DIFF_PREVIEW);
+        if (e.getData(Project.KEY) != null && diffPreview != null) {
+            e.getPresentation().setDescription(LocalizeValue.join(
+                " ",
+                getTemplatePresentation().getDescription(),
+                VcsLocalize.actionDiffShowDiffPreviewDescription()
+            ));
+            diffPreview.updateDiffAction(e);
+            return;
+        }
+
         Change[] changes = e.getData(VcsDataKeys.CHANGES);
         Project project = e.getData(Project.KEY);
         if (ActionPlaces.MAIN_MENU.equals(e.getPlace())) {
@@ -84,6 +98,12 @@ public class ShowDiffAction extends DumbAwareAction implements AnActionWithSyncU
     @Override
     @RequiredUIAccess
     public void actionPerformed(AnActionEvent e) {
+        DiffPreview diffPreview = e.getData(DiffDataKeys.EDITOR_TAB_DIFF_PREVIEW);
+        if (e.getData(Project.KEY) != null && diffPreview != null) {
+            diffPreview.performDiffAction();
+            return;
+        }
+
         Project project = e.getData(Project.KEY);
         Change[] changes = e.getData(VcsDataKeys.CHANGES);
         if (project == null || !canShowDiff(project, changes)) {
@@ -95,6 +115,11 @@ public class ShowDiffAction extends DumbAwareAction implements AnActionWithSyncU
 
     @RequiredUIAccess
     public static void showDiff(Project project, Change[] changes, @Nullable List<Change> changesInList) {
+        showDiff(project, changes, changesInList, new ShowDiffContext());
+    }
+
+    @RequiredUIAccess
+    public static void showDiff(Project project, Change[] changes, @Nullable List<Change> changesInList, ShowDiffContext context) {
         if (ChangeListManager.getInstance(project).isFreezedWithNotification(null)) {
             return;
         }
@@ -144,7 +169,7 @@ public class ShowDiffAction extends DumbAwareAction implements AnActionWithSyncU
                 index = Math.max(0, identityIndex >= 0 ? identityIndex : result.indexOf(selectedChane));
             }
 
-            showDiffForChange(project, result, index);
+            showDiffForChange(project, result, index, context);
         };
 
         if (needsConversion) {

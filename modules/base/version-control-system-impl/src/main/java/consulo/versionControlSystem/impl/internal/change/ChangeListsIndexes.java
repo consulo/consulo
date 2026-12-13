@@ -1,174 +1,245 @@
-/*
- * Copyright 2000-2009 JetBrains s.r.o.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
+// Copyright 2000-2024 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.versionControlSystem.impl.internal.change;
 
 import consulo.logging.Logger;
 import consulo.util.lang.BeforeAfter;
-import consulo.util.lang.Comparing;
-import consulo.util.lang.Pair;
+import consulo.util.lang.ThreeState;
+import consulo.versionControlSystem.AbstractVcs;
 import consulo.versionControlSystem.FilePath;
-import consulo.versionControlSystem.VcsKey;
 import consulo.versionControlSystem.change.BaseRevision;
 import consulo.versionControlSystem.change.Change;
 import consulo.versionControlSystem.change.ContentRevision;
 import consulo.versionControlSystem.history.VcsRevisionNumber;
-import consulo.versionControlSystem.util.VcsUtil;
-import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.status.FileStatus;
 import org.jspecify.annotations.Nullable;
 
-import java.util.*;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
-public class ChangeListsIndexes {
-  private static final Logger LOG = Logger.getInstance(ChangeListsIndexes.class);
-  private final TreeMap<FilePath, FileStatus> myFileToStatus;
-  private final Map<FilePath, Pair<VcsKey, VcsRevisionNumber>> myFileToVcs;
+public abstract class ChangeListsIndexes {
+    private static final Logger LOG = Logger.getInstance(ChangeListsIndexes.class);
 
-  ChangeListsIndexes() {
-    myFileToStatus = new TreeMap<>(HierarchicalFilePathComparator.SYSTEM_CASE_SENSITIVE);
-    myFileToVcs = new HashMap<>();
-  }
+    /**
+     * An index with no changed path. {@link ChangeListWorker.Main} starts from it.
+     */
+    public static final Indexed EMPTY = new Indexed();
 
-  ChangeListsIndexes(ChangeListsIndexes idx) {
-    myFileToStatus = new TreeMap<>(idx.myFileToStatus);
-    myFileToVcs = new HashMap<>(idx.myFileToVcs);
-  }
+    private final Map<FilePath, Data> myDataMap;
+    private final Set<Change> myChanges;
 
-  void add(FilePath file, FileStatus status, VcsKey key, VcsRevisionNumber number) {
-    myFileToStatus.put(file, status);
-    myFileToVcs.put(file, Pair.create(key, number));
-    if (LOG.isDebugEnabled()) {
-      LOG.debug("Set status " + status + " for " + file);
+    protected ChangeListsIndexes(Map<FilePath, Data> dataMap, Set<Change> changes) {
+        myDataMap = dataMap;
+        myChanges = changes;
     }
-  }
 
-  void remove(FilePath file) {
-    myFileToStatus.remove(file);
-    myFileToVcs.remove(file);
-  }
-
-  public FileStatus getStatus(VirtualFile file) {
-    return myFileToStatus.get(VcsUtil.getFilePath(file));
-  }
-
-  public FileStatus getStatus(FilePath file) {
-    return myFileToStatus.get(file);
-  }
-
-  public void changeAdded(Change change, VcsKey key) {
-    addChangeToIdx(change, key);
-  }
-
-  public void changeRemoved(Change change) {
-    ContentRevision afterRevision = change.getAfterRevision();
-    ContentRevision beforeRevision = change.getBeforeRevision();
-
-    if (afterRevision != null) {
-      remove(afterRevision.getFile());
+    public Set<Change> getChanges() {
+        return myChanges;
     }
-    if (beforeRevision != null) {
-      remove(beforeRevision.getFile());
-    }
-  }
 
-  public @Nullable VcsKey getVcsFor(Change change) {
-    VcsKey key = getVcsForRevision(change.getAfterRevision());
-    if (key != null) return key;
-    return getVcsForRevision(change.getBeforeRevision());
-  }
-
-  private VcsKey getVcsForRevision(@Nullable ContentRevision revision) {
-    if (revision != null) {
-      Pair<VcsKey, VcsRevisionNumber> pair = myFileToVcs.get(revision.getFile());
-      return pair == null ? null : pair.getFirst();
+    public Set<FilePath> getAffectedPaths() {
+        return myDataMap.keySet();
     }
-    return null;
-  }
 
-  private void addChangeToIdx(Change change, VcsKey key) {
-    ContentRevision afterRevision = change.getAfterRevision();
-    ContentRevision beforeRevision = change.getBeforeRevision();
-    if (afterRevision != null) {
-      add(afterRevision.getFile(), change.getFileStatus(), key, beforeRevision == null ? VcsRevisionNumber.NULL : beforeRevision.getRevisionNumber());
+    public @Nullable Change getChange(FilePath file) {
+        Data data = myDataMap.get(file);
+        return data != null ? data.change : null;
     }
-    if (beforeRevision != null) {
-      if (afterRevision != null) {
-        if (! Comparing.equal(beforeRevision.getFile(), afterRevision.getFile())) {
-          add(beforeRevision.getFile(), FileStatus.DELETED, key, beforeRevision.getRevisionNumber());
+
+    public @Nullable FileStatus getStatus(FilePath file) {
+        Data data = myDataMap.get(file);
+        return data != null ? data.status : null;
+    }
+
+    public @Nullable AbstractVcs getVcsFor(Change change) {
+        AbstractVcs vcs = getVcsForRevision(change.getAfterRevision());
+        if (vcs != null) {
+            return vcs;
         }
-      } else {
-        add(beforeRevision.getFile(), change.getFileStatus(), key, beforeRevision.getRevisionNumber());
-      }
+        return getVcsForRevision(change.getBeforeRevision());
     }
-  }
 
-  /**
-   * this method is called after each local changes refresh and collects all:
-   * - paths that are new in local changes
-   * - paths that are no more changed locally
-   * - paths that were and are changed, but base revision has changed (ex. external update)
-   * (for RemoteRevisionsCache and annotation listener)
-   */
-  public void getDelta(ChangeListsIndexes newIndexes,
-                       Set<BaseRevision> toRemove,
-                       Set<BaseRevision> toAdd,
-                       Set<BeforeAfter<BaseRevision>> toModify) {
-    // this is old
-    Set<FilePath> oldKeySet = new HashSet<>(myFileToVcs.keySet());
-    Set<FilePath> toRemoveSet = new HashSet<>(oldKeySet);
-    Set<FilePath> newKeySet = newIndexes.myFileToVcs.keySet();
-    Set<FilePath> toAddSet = new HashSet<>(newKeySet);
-    toRemoveSet.removeAll(newKeySet);
-    toAddSet.removeAll(oldKeySet);
-    // those that modified
-    oldKeySet.removeAll(toRemoveSet);
-
-    for (FilePath s : toRemoveSet) {
-      Pair<VcsKey, VcsRevisionNumber> pair = myFileToVcs.get(s);
-      toRemove.add(fromPairAndPath(s, pair));
+    private @Nullable AbstractVcs getVcsForRevision(@Nullable ContentRevision revision) {
+        if (revision == null) {
+            return null;
+        }
+        Data data = myDataMap.get(revision.getFile());
+        return data != null ? data.vcs : null;
     }
-    for (FilePath s : toAddSet) {
-      Pair<VcsKey, VcsRevisionNumber> pair = newIndexes.myFileToVcs.get(s);
-      toAdd.add(fromPairAndPath(s, pair));
-    }
-    for (FilePath s : oldKeySet) {
-      Pair<VcsKey, VcsRevisionNumber> old = myFileToVcs.get(s);
-      Pair<VcsKey, VcsRevisionNumber> newOne = newIndexes.myFileToVcs.get(s);
-      assert old != null && newOne != null;
-      if (! old.equals(newOne)) {
-        toModify.add(new BeforeAfter<>(fromPairAndPath(s, old), fromPairAndPath(s, newOne)));
-      }
-    }
-  }
 
-  private static BaseRevision fromPairAndPath(FilePath s, Pair<VcsKey, VcsRevisionNumber> pair) {
-    return new BaseRevision(pair.getFirst(), pair.getSecond(), s);
-  }
+    /**
+     * Collects every path that changed between this index and {@code newIndexes}.
+     * <p>
+     * A local changes refresh calls this method. It collects:
+     * - a path that is new in the local changes
+     * - a path that is no longer changed locally
+     * - a path that stays changed, but got a new base revision, for example after an external update
+     * <p>
+     * {@link RemoteRevisionsCache} and the annotation listener consume the result.
+     */
+    public void getDelta(
+        ChangeListsIndexes newIndexes,
+        Set<? super BaseRevision> toRemove,
+        Set<? super BaseRevision> toAdd,
+        Set<? super BeforeAfter<BaseRevision>> toModify
+    ) {
+        Map<FilePath, Data> oldMap = myDataMap;
+        Map<FilePath, Data> newMap = newIndexes.myDataMap;
 
-  public List<BaseRevision> getAffectedFilesUnderVcs() {
-    List<BaseRevision> result = new ArrayList<>();
-    for (Map.Entry<FilePath, Pair<VcsKey, VcsRevisionNumber>> entry : myFileToVcs.entrySet()) {
-      Pair<VcsKey, VcsRevisionNumber> value = entry.getValue();
-      result.add(fromPairAndPath(entry.getKey(), value));
+        for (Map.Entry<FilePath, Data> entry : oldMap.entrySet()) {
+            FilePath path = entry.getKey();
+            Data oldData = entry.getValue();
+            Data newData = newMap.get(path);
+
+            if (newData != null) {
+                if (!oldData.sameRevisions(newData)) {
+                    toModify.add(new BeforeAfter<>(createBaseRevision(path, oldData), createBaseRevision(path, newData)));
+                }
+            }
+            else {
+                toRemove.add(createBaseRevision(path, oldData));
+            }
+        }
+
+        for (Map.Entry<FilePath, Data> entry : newMap.entrySet()) {
+            if (!oldMap.containsKey(entry.getKey())) {
+                toAdd.add(createBaseRevision(entry.getKey(), entry.getValue()));
+            }
+        }
     }
-    return result;
-  }
 
- 
-  public NavigableSet<FilePath> getAffectedPaths() {
-    return Collections.unmodifiableNavigableSet(myFileToStatus.navigableKeySet());
-  }
+    private static BaseRevision createBaseRevision(FilePath path, Data data) {
+        return new BaseRevision(data.vcs != null ? data.vcs.getKeyInstanceMethod() : null, data.revision, path);
+    }
+
+    public Mutable toMutable() {
+        return new Mutable(this);
+    }
+
+    public Indexed toIndexed() {
+        return new Indexed(this);
+    }
+
+    /**
+     * Immutable thread-safe index where changes are indexed with {@link AffectedPathSet} to allow optimized {@link #haveChangesUnder} queries
+     */
+    public static final class Indexed extends ChangeListsIndexes {
+        private final AffectedPathSet myAffectedPathSet;
+
+        private Indexed(Map<FilePath, Data> dataMap, Set<Change> changes) {
+            super(dataMap, changes);
+            myAffectedPathSet = new AffectedPathSet(dataMap.keySet());
+        }
+
+        public Indexed() {
+            this(Map.of(), Set.of());
+        }
+
+        public Indexed(ChangeListsIndexes other) {
+            this(Collections.unmodifiableMap(new HashMap<>(other.myDataMap)), Collections.unmodifiableSet(new HashSet<>(other.myChanges)));
+        }
+
+        /**
+         * Reports whether a changed file exists under {@code path}.
+         * <p>
+         * {@link ThreeState#NO} - there are no changed files under this directory
+         * {@link ThreeState#YES} - there are modified direct children of this directory
+         * {@link ThreeState#UNSURE} - there are modified non-direct children of this directory
+         */
+        public ThreeState haveChangesUnder(FilePath path) {
+            return myAffectedPathSet.haveChangesUnder(path);
+        }
+    }
+
+    public static final class Mutable extends ChangeListsIndexes {
+        private final Map<FilePath, Data> myMutableDataMap;
+        private final Set<Change> myMutableChanges;
+
+        private Mutable(Map<FilePath, Data> dataMap, Set<Change> changes) {
+            super(dataMap, changes);
+            myMutableDataMap = dataMap;
+            myMutableChanges = changes;
+        }
+
+        public Mutable() {
+            this(new HashMap<>(), new HashSet<>());
+        }
+
+        public Mutable(ChangeListsIndexes other) {
+            this(new HashMap<>(other.myDataMap), new HashSet<>(other.myChanges));
+        }
+
+        public void changeAdded(Change change, @Nullable AbstractVcs key) {
+            myMutableChanges.add(change);
+
+            ContentRevision afterRevision = change.getAfterRevision();
+            ContentRevision beforeRevision = change.getBeforeRevision();
+
+            if (beforeRevision != null && afterRevision != null) {
+                add(afterRevision.getFile(), change, change.getFileStatus(), key, beforeRevision.getRevisionNumber());
+
+                if (!beforeRevision.getFile().equals(afterRevision.getFile())) {
+                    add(beforeRevision.getFile(), change, FileStatus.DELETED, key, beforeRevision.getRevisionNumber());
+                }
+            }
+            else if (afterRevision != null) {
+                add(afterRevision.getFile(), change, change.getFileStatus(), key, VcsRevisionNumber.NULL);
+            }
+            else if (beforeRevision != null) {
+                add(beforeRevision.getFile(), change, change.getFileStatus(), key, beforeRevision.getRevisionNumber());
+            }
+        }
+
+        public void changeRemoved(Change change) {
+            boolean wasRemoved = myMutableChanges.remove(change);
+            if (LOG.isDebugEnabled() && !wasRemoved) {
+                LOG.debug("Change wasn't removed: " + change);
+            }
+
+            ContentRevision afterRevision = change.getAfterRevision();
+            ContentRevision beforeRevision = change.getBeforeRevision();
+
+            if (afterRevision != null) {
+                remove(afterRevision.getFile());
+            }
+            if (beforeRevision != null) {
+                remove(beforeRevision.getFile());
+            }
+        }
+
+        private void add(FilePath file, Change change, FileStatus status, @Nullable AbstractVcs key, VcsRevisionNumber number) {
+            myMutableDataMap.put(file, new Data(status, change, key, number));
+            if (LOG.isDebugEnabled()) {
+                LOG.debug("Set status " + status + " for " + file);
+            }
+        }
+
+        private void remove(FilePath file) {
+            myMutableDataMap.remove(file);
+            if (LOG.isDebugEnabled()) {
+                LOG.debug("Clear status for " + file);
+            }
+        }
+    }
+
+    protected static final class Data {
+        final FileStatus status;
+        final Change change;
+        final @Nullable AbstractVcs vcs;
+        final VcsRevisionNumber revision;
+
+        Data(FileStatus status, Change change, @Nullable AbstractVcs vcs, VcsRevisionNumber revision) {
+            this.status = status;
+            this.change = change;
+            this.vcs = vcs;
+            this.revision = revision;
+        }
+
+        boolean sameRevisions(Data data) {
+            return vcs == data.vcs && Objects.equals(revision, data.revision);
+        }
+    }
 }

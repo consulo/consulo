@@ -25,13 +25,13 @@ import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.LegacyDumbAwareAction;
+import consulo.versionControlSystem.VcsActivity;
 import consulo.versionControlSystem.VcsDataKeys;
 import consulo.versionControlSystem.VcsException;
 import consulo.versionControlSystem.change.Change;
 import consulo.versionControlSystem.change.ChangeList;
 import consulo.versionControlSystem.change.ChangeListManager;
 import consulo.versionControlSystem.change.LocalChangeList;
-import consulo.versionControlSystem.change.patch.BinaryFilePatch;
 import consulo.versionControlSystem.change.patch.FilePatch;
 import consulo.versionControlSystem.change.patch.IdeaTextPatchBuilder;
 import consulo.versionControlSystem.impl.internal.change.ChangesPreprocess;
@@ -93,7 +93,6 @@ abstract class RevertCommittedStuffAbstractAction extends LegacyDumbAwareAction 
 
     @RequiredUIAccess
     private static void revert(Project project, VirtualFile baseDir, List<Change> changesList, LocalChangeList targetList) {
-        List<FilePatch> patches = new ArrayList<>();
         ProgressManager.getInstance().run(new Task.Backgroundable(
             project,
             VcsLocalize.revertChangesTitle(),
@@ -104,7 +103,9 @@ abstract class RevertCommittedStuffAbstractAction extends LegacyDumbAwareAction 
             public void run(ProgressIndicator indicator) {
                 try {
                     List<Change> preprocessed = ChangesPreprocess.preprocessChangesRemoveDeletedForDuplicateMoved(changesList);
-                    patches.addAll(IdeaTextPatchBuilder.buildPatch(project, preprocessed, baseDir.getPresentableUrl(), true));
+                    List<FilePatch> patches = IdeaTextPatchBuilder.buildPatch(project, preprocessed, baseDir.getPresentableUrl(), true);
+                    new PatchApplier<>(project, baseDir, new ArrayList<>(patches), targetList, null, false, null, null,
+                        VcsLocalize.activityNameRollback(), VcsActivity.Rollback).execute();
                 }
                 catch (VcsException ex) {
                     project.getUIAccess().give(
@@ -114,12 +115,6 @@ abstract class RevertCommittedStuffAbstractAction extends LegacyDumbAwareAction 
                     );
                     indicator.cancel();
                 }
-            }
-
-            @RequiredUIAccess
-            @Override
-            public void onSuccess() {
-                new PatchApplier<BinaryFilePatch>(project, baseDir, patches, targetList, null, null).execute();
             }
         });
     }

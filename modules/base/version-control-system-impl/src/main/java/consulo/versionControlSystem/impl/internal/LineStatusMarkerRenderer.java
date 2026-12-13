@@ -22,7 +22,7 @@ import consulo.document.util.TextRange;
 import consulo.localize.LocalizeValue;
 import consulo.ui.color.ColorValue;
 import consulo.util.dataholder.Key;
-import consulo.versionControlSystem.internal.VcsRange;
+import consulo.versionControlSystem.lineStatus.VcsRange;
 import consulo.versionControlSystem.localize.VcsLocalize;
 import org.jspecify.annotations.Nullable;
 

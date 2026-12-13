@@ -51,7 +51,12 @@ public abstract class CheckboxAction extends ToggleAction implements CustomUICom
 
     @RequiredUIAccess
     @Override
-    public CheckBox createCustomComponent(Presentation presentation, String place) {
+    public Component createCustomComponent(Presentation presentation, String place) {
+        return createCheckBox(presentation, place);
+    }
+
+    @RequiredUIAccess
+    protected CheckBox createCheckBox(Presentation presentation, String place) {
         LocalizeValue textValue = presentation.getTextValue();
 
         CheckBox checkBox = CheckBox.create(textValue);

@@ -33,6 +33,7 @@ import consulo.project.ui.notification.NotificationService;
 import consulo.project.ui.notification.NotificationType;
 import consulo.project.util.WaitForProgressToShow;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.awt.Messages;
 import consulo.ui.ex.awt.UIUtil;
@@ -42,6 +43,7 @@ import consulo.versionControlSystem.*;
 import consulo.versionControlSystem.change.*;
 import consulo.versionControlSystem.checkin.CheckinEnvironment;
 import consulo.versionControlSystem.checkin.CheckinHandler;
+import consulo.versionControlSystem.commit.CommitExceptionWithActions;
 import consulo.versionControlSystem.impl.internal.change.ChangeListManagerImpl;
 import consulo.versionControlSystem.impl.internal.change.action.MoveChangesToAnotherListAction;
 import consulo.versionControlSystem.impl.internal.change.commited.CommittedChangesCache;
@@ -49,6 +51,7 @@ import consulo.versionControlSystem.impl.internal.ui.awt.ConfirmationDialog;
 import consulo.versionControlSystem.localize.VcsLocalize;
 import consulo.versionControlSystem.ui.ShareProjectActionProvider;
 import consulo.versionControlSystem.ui.VcsBalloonProblemNotifier;
+import consulo.versionControlSystem.root.VcsRoot;
 import consulo.versionControlSystem.update.RefreshVFsSynchronously;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
@@ -56,6 +59,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -239,7 +243,15 @@ public class CommitHelper {
         if (doesntContainErrors(processor.getVcsExceptions())) {
             addShareProjectActions(builder);
         }
-        new CommitNotification(builder).expirePreviousAndNotify(myProject);
+        CommitNotification notification = new CommitNotification(builder);
+        for (VcsException exception : processor.getVcsExceptions()) {
+            if (exception instanceof CommitExceptionWithActions exceptionWithActions) {
+                for (AnAction action : exceptionWithActions.getActions(notification)) {
+                    notification.addAction(action);
+                }
+            }
+        }
+        notification.expirePreviousAndNotify(myProject);
         return text;
     }
 
@@ -472,10 +484,30 @@ public class CommitHelper {
 
         @Override
         public void callSelf() {
+            Set<AbstractVcs> committedVcses = new HashSet<>();
             if (myVcs != null && myIncludedChanges.isEmpty()) {
+                committedVcses.add(myVcs);
                 process(myVcs, myIncludedChanges);
             }
-            ChangesUtil.processChangesByVcs(myProject, myIncludedChanges, this);
+            ChangesUtil.processChangesByVcs(myProject, myIncludedChanges, (vcs, items) -> {
+                committedVcses.add(vcs);
+                process(vcs, items);
+            });
+            commitWithoutChanges(committedVcses);
+        }
+
+        private void commitWithoutChanges(Set<AbstractVcs> committedVcses) {
+            Set<AbstractVcs> commitWithoutChangesVcses = new LinkedHashSet<>();
+            for (VcsRoot root : myCommitContext.getCommitWithoutChangesRoots()) {
+                AbstractVcs vcs = root.getVcs();
+                if (vcs != null) {
+                    commitWithoutChangesVcses.add(vcs);
+                }
+            }
+            commitWithoutChangesVcses.removeAll(committedVcses);
+            for (AbstractVcs vcs : commitWithoutChangesVcses) {
+                process(vcs, List.of());
+            }
         }
 
         @Override

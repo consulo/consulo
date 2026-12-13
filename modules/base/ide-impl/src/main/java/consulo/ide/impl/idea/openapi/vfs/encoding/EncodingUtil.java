@@ -30,7 +30,7 @@ import consulo.virtualFileSystem.encoding.EncodingProjectManager;
 import consulo.virtualFileSystem.event.VFileContentChangeEvent;
 import consulo.virtualFileSystem.fileType.FileType;
 import consulo.virtualFileSystem.fileType.FileTypeWithPredefinedCharset;
-import consulo.virtualFileSystem.internal.LoadTextUtil;
+import consulo.virtualFileSystem.util.LoadTextUtil;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;

@@ -22,7 +22,7 @@ import consulo.document.Document;
 import consulo.document.FileDocumentManager;
 import consulo.ui.UIAccess;
 import consulo.document.impl.DocumentImpl;
-import consulo.virtualFileSystem.internal.LoadTextUtil;
+import consulo.virtualFileSystem.util.LoadTextUtil;
 import consulo.util.dataholder.Key;
 import consulo.virtualFileSystem.BinaryFileDecompiler;
 import consulo.virtualFileSystem.VirtualFile;

@@ -18,6 +18,7 @@ package consulo.versionControlSystem.change;
 import consulo.versionControlSystem.AbstractVcsHelper;
 
 import java.util.Collection;
+import java.util.EventListener;
 
 /**
  * CommitResultHandler may be passed to {@link AbstractVcsHelper#commitChanges(Collection, LocalChangeList, String, CommitResultHandler)}.
@@ -25,7 +26,7 @@ import java.util.Collection;
  *
  * @author Kirill Likhodedov
  */
-public interface CommitResultHandler {
+public interface CommitResultHandler extends EventListener {
   void onSuccess(String commitMessage);
 
   void onFailure();

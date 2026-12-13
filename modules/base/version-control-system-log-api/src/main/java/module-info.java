@@ -17,6 +17,7 @@ module consulo.version.control.system.log.api {
     exports consulo.versionControlSystem.log.graph;
     exports consulo.versionControlSystem.log.graph.action;
     exports consulo.versionControlSystem.log.graph.paint;
+    exports consulo.versionControlSystem.log.graph.util;
     exports consulo.versionControlSystem.log.paint;
     exports consulo.versionControlSystem.log.localize;
     exports consulo.versionControlSystem.log.ui;

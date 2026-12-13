@@ -53,8 +53,8 @@ public abstract class EditorHeaderToggleAction extends CheckboxAction implements
 
     @RequiredUIAccess
     @Override
-    public CheckBox createCustomComponent(Presentation presentation, String place) {
-        CheckBox customComponent = super.createCustomComponent(presentation, place);
+    protected CheckBox createCheckBox(Presentation presentation, String place) {
+        CheckBox customComponent = super.createCheckBox(presentation, place);
         customComponent.setFocusable(false);
         return customComponent;
     }

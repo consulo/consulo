@@ -47,18 +47,12 @@ public abstract class LocalChangeList implements Cloneable, ChangeList {
     @Override
     public abstract String getName();
 
-    public abstract void setName(String name);
-
     @Override
     public abstract @Nullable String getComment();
-
-    public abstract void setComment(@Nullable String comment);
 
     public abstract boolean isDefault();
 
     public abstract boolean isReadOnly();
-
-    public abstract void setReadOnly(boolean isReadOnly);
 
     /**
      * Get additional data associated with this changelist.
@@ -73,5 +67,9 @@ public abstract class LocalChangeList implements Cloneable, ChangeList {
 
     public boolean isBlank() {
         return hasDefaultName() && getData() == null;
+    }
+
+    public static String getDefaultName() {
+        return DEFAULT_NAME;
     }
 }

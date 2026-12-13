@@ -24,6 +24,7 @@ import consulo.versionControlSystem.VcsConfiguration;
 import consulo.versionControlSystem.change.Change;
 import consulo.versionControlSystem.change.ChangesUtil;
 import consulo.versionControlSystem.checkin.CheckinProjectPanel;
+import consulo.versionControlSystem.commit.CommitWorkflowHandler;
 import consulo.virtualFileSystem.VirtualFile;
 
 import java.io.File;
@@ -38,13 +39,23 @@ import java.util.Set;
  */
 public class UnifiedCommitProjectPanelAdapter implements CheckinProjectPanel {
     private final Project myProject;
+    private final UnifiedCommitWorkflowHandler myWorkflowHandler;
     private final UnifiedCommitWorkflowUi myUi;
-    private final LocalizeValue myCommitActionName;
 
-    public UnifiedCommitProjectPanelAdapter(Project project, UnifiedCommitWorkflowUi ui, LocalizeValue commitActionName) {
+    public UnifiedCommitProjectPanelAdapter(Project project, UnifiedCommitWorkflowHandler workflowHandler) {
         myProject = project;
-        myUi = ui;
-        myCommitActionName = commitActionName;
+        myWorkflowHandler = workflowHandler;
+        myUi = workflowHandler.getUi();
+    }
+
+    @Override
+    public CommitWorkflowHandler getCommitWorkflowHandler() {
+        return myWorkflowHandler;
+    }
+
+    @Override
+    public boolean isNonModalCommit() {
+        return !myWorkflowHandler.getWorkflow().isModalChecks();
     }
 
     @Override
@@ -131,7 +142,7 @@ public class UnifiedCommitProjectPanelAdapter implements CheckinProjectPanel {
 
     @Override
     public LocalizeValue getCommitActionName() {
-        return myCommitActionName;
+        return myWorkflowHandler.getDefaultCommitActionName();
     }
 
     @Override

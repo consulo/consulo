@@ -172,6 +172,16 @@ public class VcsLogDataImpl implements VcsLogData {
         return myRefresher.getCurrentDataPack();
     }
 
+    @Override
+    public VcsLogGraphData getGraphData() {
+        return getDataPack();
+    }
+
+    @Override
+    public List<String> getContainingBranchesSynchronously(VirtualFile root, Hash hash) {
+        return myContainingBranchesGetter.getContainingBranchesSynchronously(root, hash);
+    }
+
     
     public VisiblePackBuilder createVisiblePackBuilder() {
         return new VisiblePackBuilder(myLogProviders, myHashMap, myTopCommitsDetailsCache, myDetailsGetter, myIndex);
@@ -294,6 +304,7 @@ public class VcsLogDataImpl implements VcsLogData {
         myRefresher.refresh(roots);
     }
 
+    @Override
     public CommitDetailsGetter getCommitDetailsGetter() {
         return myDetailsGetter;
     }

@@ -16,14 +16,17 @@
 package consulo.versionControlSystem.log.impl.internal;
 
 import com.google.common.util.concurrent.ServiceManager;
+import consulo.application.Application;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.project.ui.notification.NotificationType;
 import consulo.ui.Component;
+import consulo.ui.ModalityState;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.collection.MultiMap;
+import consulo.util.lang.function.ThrowableSupplier;
 import consulo.versionControlSystem.AbstractVcs;
 import consulo.versionControlSystem.log.VcsLogFilter;
 import consulo.versionControlSystem.log.VcsLogProvider;
@@ -33,9 +36,9 @@ import consulo.versionControlSystem.log.impl.internal.data.MainVcsLogUiPropertie
 import consulo.versionControlSystem.log.impl.internal.data.VcsLogDataImpl;
 import consulo.versionControlSystem.log.impl.internal.data.VcsLogFiltererImpl;
 import consulo.versionControlSystem.log.impl.internal.data.VcsLogTabsProperties;
-import consulo.versionControlSystem.log.impl.internal.ui.VcsLogColorManagerImpl;
 import consulo.versionControlSystem.log.impl.internal.ui.AbstractVcsLogUi;
 import consulo.versionControlSystem.log.impl.internal.ui.UnifiedVcsLogUi;
+import consulo.versionControlSystem.log.impl.internal.ui.VcsLogColorManagerImpl;
 import consulo.versionControlSystem.root.VcsRoot;
 import consulo.versionControlSystem.ui.VcsBalloonProblemNotifier;
 import consulo.virtualFileSystem.VirtualFile;
@@ -114,6 +117,47 @@ public class VcsLogManager implements Disposable {
   @RequiredUIAccess
   public boolean isLogVisible() {
     return myPostponableRefresher.isLogVisible();
+  }
+
+  /**
+   * If this Log has a full data pack and there are no postponed refreshes. Does not check if there are refreshes in progress.
+   */
+  @RequiredUIAccess
+  public boolean isLogUpToDate() {
+    return myLogData.getDataPack().isFull() && !myPostponableRefresher.hasPostponedRoots();
+  }
+
+  @RequiredUIAccess
+  private void freezeLog() {
+    myPostponableRefresher.setFrozen(true);
+  }
+
+  @RequiredUIAccess
+  private void unfreezeLog() {
+    if (myPostponableRefresher.isFrozen()) {
+      myPostponableRefresher.setFrozen(false);
+      scheduleUpdate();
+    }
+  }
+
+  public <T, E extends Throwable> T runWithFreezing(ThrowableSupplier<T, E> operation) throws E {
+    Application application = Application.get();
+    application.invokeAndWait(this::freezeLog, ModalityState.any());
+    try {
+      return operation.get();
+    }
+    finally {
+      application.invokeAndWait(this::unfreezeLog, ModalityState.any());
+    }
+  }
+
+  /**
+   * Schedules Log initialization and update even when none of the log tabs is visible and a power save mode is enabled.
+   */
+  @RequiredUIAccess
+  public void scheduleUpdate() {
+    scheduleInitialization();
+    myPostponableRefresher.refreshPostponedRoots();
   }
 
   

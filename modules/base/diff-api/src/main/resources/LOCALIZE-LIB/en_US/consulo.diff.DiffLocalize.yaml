@@ -306,3 +306,17 @@ diff.files.editors.search.matches:
     text: '{0, choice, 0#0 results|1#1 result|2#{0} results} in {1}'
 diff.files.editors.search.files.count:
     text: '{0,choice,1#{0} file|2#{0} files}'
+action.presentation.diff.include.into.commit.text:
+    text: Include into commit
+action.presentation.diff.include.into.commit.area.marker.text:
+    text: Some changes in this chunk are now ignored in the diff view.<br>By selecting the checkbox, you will include all the lines indicated by this bar to commit.
+diff.included.count.differences.status.text:
+    text: ', {0} included'
+diff.inactive.count.differences.status.text:
+    text: ({0} inactive)
+error.cant.show.diff.message:
+    text: 'Error: Cannot show diff'
+error.cant.show.diff.file.not.found:
+    text: 'Cannot show diff: file not found'
+merge.version.title.current:
+    text: Current version

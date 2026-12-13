@@ -55,6 +55,7 @@ module consulo.version.control.system.api {
     exports consulo.versionControlSystem.versionBrowser.ui.awt;
     exports consulo.versionControlSystem.virtualFileSystem;
     exports consulo.versionControlSystem.workspace;
+    exports consulo.versionControlSystem.lineStatus;
 
     exports consulo.versionControlSystem.internal to
         consulo.desktop.awt.editor.impl,

@@ -16,7 +16,7 @@
 package consulo.fileEditor.impl.internal;
 
 import consulo.virtualFileSystem.VirtualFile;
-import consulo.virtualFileSystem.internal.LoadTextUtil;
+import consulo.virtualFileSystem.util.LoadTextUtil;
 
 /**
  * Read in the read part of a VFS refresh, so the write part does not stall on IO.

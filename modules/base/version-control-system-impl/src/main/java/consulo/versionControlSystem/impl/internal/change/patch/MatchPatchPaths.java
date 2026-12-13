@@ -28,7 +28,7 @@ import consulo.versionControlSystem.impl.internal.change.shelf.ShelvedBinaryFile
 import consulo.versionControlSystem.impl.internal.patch.apply.GenericPatchApplier;
 import consulo.versionControlSystem.util.ObjectsConvertor;
 import consulo.virtualFileSystem.VirtualFile;
-import consulo.virtualFileSystem.internal.LoadTextUtil;
+import consulo.virtualFileSystem.util.LoadTextUtil;
 import consulo.virtualFileSystem.util.VirtualFileUtil;
 import org.jspecify.annotations.Nullable;
 

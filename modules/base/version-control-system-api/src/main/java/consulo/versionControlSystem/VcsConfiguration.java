@@ -131,6 +131,7 @@ public final class VcsConfiguration implements PersistentStateComponent<VcsConfi
   @AbstractCollection(elementTag = "MESSAGE", elementValueAttribute = "value", surroundWithTag = false)
   public List<String> myLastCommitMessages = new ArrayList<>();
   public String LAST_COMMIT_MESSAGE = null;
+  public String LAST_CHUNK_COMMIT_MESSAGE = "";
   public boolean MAKE_NEW_CHANGELIST_ACTIVE = false;
   public boolean PRESELECT_EXISTING_CHANGELIST = false;
 
@@ -180,6 +181,14 @@ public final class VcsConfiguration implements PersistentStateComponent<VcsConfi
       myLastCommitMessages.remove(0);
     }
     myLastCommitMessages.add(comment);
+  }
+
+  public void saveTempChunkCommitMessage(String comment) {
+    LAST_CHUNK_COMMIT_MESSAGE = comment;
+  }
+
+  public String getTempChunkCommitMessage() {
+    return LAST_CHUNK_COMMIT_MESSAGE;
   }
 
   public String getLastNonEmptyCommitMessage() {

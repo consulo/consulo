@@ -36,6 +36,9 @@
         <option name="SELECTION_FOREGROUND" value=""/>
         <option name="TEARLINE_COLOR" value="555555"/>
         <option name="WHITESPACES_MODIFIED_LINES_COLOR" value="52433d"/>
+        <option name="IGNORED_ADDED_LINES_BORDER_COLOR" value="549159"/>
+        <option name="IGNORED_MODIFIED_LINES_BORDER_COLOR" value="375fad"/>
+        <option name="IGNORED_DELETED_LINES_BORDER_COLOR" value="868a91"/>
         <option name="WHITESPACES" value="505050"/>
 
         <option name="VCS_ANNOTATIONS_COLOR_1" value="2f5194"/>

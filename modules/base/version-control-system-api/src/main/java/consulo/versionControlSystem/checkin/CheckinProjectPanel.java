@@ -19,6 +19,7 @@ import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.versionControlSystem.CommitMessage;
 import consulo.versionControlSystem.change.Change;
+import consulo.versionControlSystem.commit.CommitWorkflowHandler;
 import consulo.versionControlSystem.ui.Refreshable;
 import consulo.virtualFileSystem.VirtualFile;
 
@@ -33,6 +34,12 @@ import java.util.Collection;
  * @see BaseCheckinHandlerFactory#createHandler(CommitMessage, CommitContext)
  */
 public interface CheckinProjectPanel extends Refreshable, CommitMessage {
+    CommitWorkflowHandler getCommitWorkflowHandler();
+
+    default boolean isNonModalCommit() {
+        return false;
+    }
+
     /**
      * Checks if the checkin operation has anything to check in.
      *

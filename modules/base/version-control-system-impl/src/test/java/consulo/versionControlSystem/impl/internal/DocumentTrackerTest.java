@@ -6,7 +6,7 @@ import consulo.disposer.AutoDisposable;
 import consulo.document.Document;
 import consulo.document.internal.DocumentFactory;
 import consulo.test.light.LightApplicationBuilder;
-import consulo.versionControlSystem.internal.VcsRange;
+import consulo.versionControlSystem.lineStatus.VcsRange;
 import consulo.versionControlSystem.util.RangesBuilder;
 import org.junit.jupiter.api.Test;
 

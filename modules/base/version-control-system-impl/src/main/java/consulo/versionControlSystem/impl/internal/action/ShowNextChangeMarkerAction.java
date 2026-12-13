@@ -19,8 +19,8 @@ import consulo.annotation.component.ActionImpl;
 import consulo.codeEditor.Editor;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.ui.ex.action.util.ActionUtil;
-import consulo.versionControlSystem.internal.LineStatusTrackerI;
-import consulo.versionControlSystem.internal.VcsRange;
+import consulo.versionControlSystem.lineStatus.LineStatusTrackerI;
+import consulo.versionControlSystem.lineStatus.VcsRange;
 import consulo.versionControlSystem.localize.VcsLocalize;
 import jakarta.inject.Inject;
 

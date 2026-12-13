@@ -107,19 +107,91 @@ public class ExternalDiffTool {
         }
     }
 
-    
+    @RequiredUIAccess
+    public static boolean showIfNeeded(
+        @Nullable Project project,
+        List<? extends DiffRequestProducer> requestProducers,
+        DiffDialogHints hints
+    ) {
+        try {
+            SimpleReference<List<DiffRequest>> requestsRef = new SimpleReference<>();
+            SimpleReference<Throwable> exceptionRef = new SimpleReference<>();
+            ProgressManager.getInstance().run(new Task.Modal(project, LocalizeValue.localizeTODO("Loading Requests"), true) {
+                @Override
+                public void run(ProgressIndicator indicator) {
+                    try {
+                        requestsRef.set(collectRequests(project, requestProducers, indicator));
+                    }
+                    catch (Throwable e) {
+                        exceptionRef.set(e);
+                    }
+                }
+            });
+
+            if (!exceptionRef.isNull()) {
+                throw exceptionRef.get();
+            }
+
+            List<DiffRequest> requests = requestsRef.get();
+            if (requests == null) {
+                return false;
+            }
+
+            List<DiffRequest> showByExternalTool = new ArrayList<>();
+            List<DiffRequest> showInBuiltin = new ArrayList<>();
+            for (DiffRequest request : requests) {
+                if (canShow(request)) {
+                    showByExternalTool.add(request);
+                }
+                else {
+                    showInBuiltin.add(request);
+                }
+            }
+
+            if (showByExternalTool.isEmpty()) {
+                return false; // do not show all in built-in ourselves, let the caller handle the request (ex: show diff-preview)
+            }
+
+            for (DiffRequest request : showByExternalTool) {
+                showRequest(project, request);
+            }
+
+            if (!showInBuiltin.isEmpty()) {
+                DiffManagerEx.getInstanceEx().showDiffBuiltin(project, new SimpleDiffRequestChain(showInBuiltin), hints);
+            }
+
+            return true;
+        }
+        catch (ProcessCanceledException ignore) {
+        }
+        catch (Throwable e) {
+            LOG.warn(e);
+            MessageBoxes.okError(LocalizeValue.ofNullable(e.getMessage()))
+                .title(LocalizeValue.localizeTODO("Can't Show Diff In External Tool"))
+                .showAsync();
+        }
+        return false;
+    }
+
     private static List<DiffRequest> collectRequests(
         @Nullable Project project,
         DiffRequestChain chain,
+        ProgressIndicator indicator
+    ) {
+        // TODO: show all changes on explicit selection
+        List<? extends DiffRequestProducer> producers = Collections.singletonList(chain.getRequests().get(chain.getIndex()));
+        return collectRequests(project, producers, indicator);
+    }
+
+    private static List<DiffRequest> collectRequests(
+        @Nullable Project project,
+        List<? extends DiffRequestProducer> producers,
         ProgressIndicator indicator
     ) {
         List<DiffRequest> requests = new ArrayList<>();
 
         UserDataHolderBase context = new UserDataHolderBase();
         List<String> errorRequests = new ArrayList<>();
-
-        // TODO: show all changes on explicit selection
-        List<? extends DiffRequestProducer> producers = Collections.singletonList(chain.getRequests().get(chain.getIndex()));
 
         for (DiffRequestProducer producer : producers) {
             try {

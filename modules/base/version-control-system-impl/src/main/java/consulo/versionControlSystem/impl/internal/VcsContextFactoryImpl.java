@@ -123,7 +123,7 @@ public class VcsContextFactoryImpl implements VcsContextFactory {
 
   @Override
   public LocalChangeList createLocalChangeList(Project project, String name) {
-    return LocalChangeListImpl.createEmptyChangeListImpl(project, name);
+    return LocalChangeListImpl.createEmptyChangeListImpl(project, name, null);
   }
 
   @Override

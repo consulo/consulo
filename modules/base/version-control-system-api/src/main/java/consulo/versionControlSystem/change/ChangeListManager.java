@@ -95,12 +95,14 @@ public abstract class ChangeListManager {
 
     public abstract void moveChangesTo(LocalChangeList list, Change... changes);
 
+    public abstract void moveChangesTo(LocalChangeList list, List<? extends Change> changes);
+
     // added - since ChangeListManager wouldn't pass internal lists, only copies
     public abstract boolean setReadOnly(String name, boolean value);
 
     public abstract boolean editName(String fromName, String toName);
 
-    public abstract @Nullable String editComment(String fromName, String newComment);
+    public abstract @Nullable String editComment(String fromName, @Nullable String newComment);
 
     @TestOnly
     public abstract boolean ensureUpToDate(boolean canBeCanceled);

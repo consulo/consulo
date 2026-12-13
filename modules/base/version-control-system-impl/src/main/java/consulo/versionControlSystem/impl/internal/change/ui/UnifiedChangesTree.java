@@ -36,14 +36,23 @@ import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.tree.ApplicationTreeExecutorFactory;
 import consulo.util.lang.ThreeState;
+import consulo.util.collection.Lists;
+import consulo.util.collection.Sets;
+import consulo.versionControlSystem.change.ChangeListChange;
+import consulo.versionControlSystem.change.InclusionListener;
+import consulo.versionControlSystem.change.InclusionModel;
 import consulo.versionControlSystem.FilePath;
 import consulo.versionControlSystem.VcsDataKeys;
 import consulo.versionControlSystem.change.Change;
 import consulo.versionControlSystem.change.ChangeList;
 import consulo.versionControlSystem.change.ChangeListDecorator;
 import consulo.versionControlSystem.change.ChangesUtil;
+import consulo.versionControlSystem.change.ContentRevision;
+import consulo.versionControlSystem.change.CurrentContentRevision;
 import consulo.versionControlSystem.change.LocalChangeList;
 import consulo.versionControlSystem.change.LocallyDeletedChange;
+import consulo.versionControlSystem.commit.EditedCommitDetails;
+import consulo.versionControlSystem.impl.internal.change.VcsCurrentRevisionProxy;
 import consulo.versionControlSystem.internal.ChangesListView;
 import consulo.versionControlSystem.localize.VcsLocalize;
 import consulo.versionControlSystem.util.VcsUtil;
@@ -107,15 +116,18 @@ public final class UnifiedChangesTree {
     private volatile ChangesTreeSnapshot mySnapshot = ChangesTreeSnapshot.EMPTY;
     private boolean myExpandedDefault;
 
-    private final Set<FilePath> myIncludedKeys = new LinkedHashSet<>();
-    private final Set<FilePath> myKnownKeys = new HashSet<>();
+    private InclusionModel myInclusionModel = new DefaultInclusionModel(ChangeListChange.HASHING_STRATEGY);
+    private final Set<Object> myKnownKeys = Sets.newHashSet(ChangeListChange.HASHING_STRATEGY);
     private final List<Runnable> myInclusionListeners = new ArrayList<>();
+    private final InclusionListener myInclusionModelListener = this::onInclusionModelChanged;
     private boolean mySyncingChecks;
     private volatile boolean mySyncChecksRequested;
     private boolean myAutoIncludeDefaultList = true;
     private @Nullable Consumer<ChangesTreeItem> myDoubleClickHandler;
     private @Nullable BiConsumer<Change, TextItemPresentation> myChangeDecorator;
     private Predicate<Change> myIncludableFilter = change -> true;
+    private final List<Runnable> myTreeModelListeners = Lists.newLockFreeCopyOnWriteList();
+    private boolean myModelUpdateInProgress;
 
     @RequiredUIAccess
     public UnifiedChangesTree(Project project, boolean checkable, Disposable parent) {
@@ -131,6 +143,7 @@ public final class UnifiedChangesTree {
             return item == null ? "" : speedSearchText(item);
         });
         Disposer.register(parent, myTree.destroyHook());
+        myInclusionModel.addInclusionListener(myInclusionModelListener);
 
         if (myTree instanceof TriStateCheckBoxTree<ChangesTreeItem> checkBoxTree) {
             checkBoxTree.setCheckPolicy(CheckBoxTreePolicy.INDEPENDENT);
@@ -146,6 +159,27 @@ public final class UnifiedChangesTree {
 
     public boolean isCheckable() {
         return myCheckable;
+    }
+
+    public Project getProject() {
+        return myProject;
+    }
+
+    public boolean isModelUpdateInProgress() {
+        return myModelUpdateInProgress;
+    }
+
+    public void addSelectionListener(Runnable listener, Disposable parent) {
+        Disposer.register(parent, myTree.addSelectListener(event -> listener.run()));
+    }
+
+    public void addTreeModelListener(Runnable listener, Disposable parent) {
+        myTreeModelListeners.add(listener);
+        Disposer.register(parent, () -> myTreeModelListeners.remove(listener));
+    }
+
+    public void addFocusListener(Runnable listener, Disposable parent) {
+        Disposer.register(parent, myTree.addFocusListener(event -> listener.run()));
     }
 
     public void setDoubleClickHandler(@Nullable Consumer<ChangesTreeItem> handler) {
@@ -170,31 +204,48 @@ public final class UnifiedChangesTree {
         myAutoIncludeDefaultList = autoIncludeDefaultList;
     }
 
+    public InclusionModel getInclusionModel() {
+        return myInclusionModel;
+    }
+
+    @RequiredUIAccess
+    public void setInclusionModel(InclusionModel inclusionModel) {
+        myInclusionModel.removeInclusionListener(myInclusionModelListener);
+        myInclusionModel = inclusionModel;
+        myInclusionModel.addInclusionListener(myInclusionModelListener);
+        onInclusionModelChanged();
+    }
+
+    private void onInclusionModelChanged() {
+        UIAccess uiAccess = UIAccess.current();
+        if (uiAccess != null) {
+            requestSyncChecks(uiAccess);
+        }
+        fireInclusionChanged();
+    }
+
     @RequiredUIAccess
     public void setIncluded(Collection<?> changesAndFiles) {
-        myIncludedKeys.clear();
+        List<Object> items = new ArrayList<>();
         for (Object item : changesAndFiles) {
-            FilePath key = toKey(item);
-            if (key != null) {
-                myIncludedKeys.add(key);
+            if (myKnownKeys.contains(item)) {
+                items.add(item);
             }
         }
-        myIncludedKeys.retainAll(myKnownKeys);
+        myInclusionModel.setInclusion(items);
         syncChecks();
-        fireInclusionChanged();
     }
 
     public void addInclusionListener(Runnable listener) {
         myInclusionListeners.add(listener);
     }
 
-    private @Nullable FilePath inclusionKey(ChangesTreeItem item) {
+    private @Nullable Object inclusionKey(ChangesTreeItem item) {
         if (item instanceof ChangeTreeItem changeItem) {
-            return ChangesUtil.getFilePath(changeItem.change());
+            return changeItem.change();
         }
         if (item instanceof FileTreeItem fileItem && fileItem.kind() == ChangesTreeGroupKind.UNVERSIONED) {
-            FilePath path = mySnapshot.getPath(fileItem);
-            return path != null ? path : VcsUtil.getFilePath(fileItem.file());
+            return fileItem.file();
         }
         if (item instanceof PathTreeItem pathItem) {
             return pathItem.path();
@@ -202,17 +253,7 @@ public final class UnifiedChangesTree {
         return null;
     }
 
-    private static @Nullable FilePath toKey(Object item) {
-        if (item instanceof Change change) {
-            return ChangesUtil.getFilePath(change);
-        }
-        if (item instanceof VirtualFile file) {
-            return VcsUtil.getFilePath(file);
-        }
-        return item instanceof FilePath path ? path : null;
-    }
-
-    private @Nullable FilePath includableKey(ChangesTreeItem item) {
+    private @Nullable Object includableKey(ChangesTreeItem item) {
         if (item instanceof ChangeTreeItem changeItem && !myIncludableFilter.test(changeItem.change())) {
             return null;
         }
@@ -237,37 +278,46 @@ public final class UnifiedChangesTree {
 
     @RequiredUIAccess
     private void setIncluded(ChangesTreeItem item, boolean included) {
-        boolean changed = false;
+        List<Object> keys = new ArrayList<>();
         for (ChangesTreeItem leaf : mySnapshot.collectLeaves(item)) {
-            FilePath key = includableKey(leaf);
-            if (key == null) {
-                continue;
+            Object key = includableKey(leaf);
+            if (key != null) {
+                keys.add(key);
             }
-            changed |= included ? myIncludedKeys.add(key) : myIncludedKeys.remove(key);
         }
-        if (!changed) {
+        if (keys.isEmpty()) {
             return;
         }
+        if (included) {
+            myInclusionModel.addInclusion(keys);
+        }
+        else {
+            myInclusionModel.removeInclusion(keys);
+        }
         syncChecks();
-        fireInclusionChanged();
     }
 
     @RequiredUIAccess
     public void includeChanges(Collection<Change> changes) {
+        List<Object> keys = new ArrayList<>();
         for (Change change : changes) {
             if (myIncludableFilter.test(change)) {
-                myIncludedKeys.add(ChangesUtil.getFilePath(change));
+                keys.add(change);
             }
         }
+        myInclusionModel.addInclusion(keys);
         syncChecks();
-        fireInclusionChanged();
+    }
+
+    private boolean isIncluded(@Nullable Object key) {
+        return key != null && myInclusionModel.getInclusionState(key) != ThreeState.NO;
     }
 
     public List<Change> getIncludedChanges() {
         List<Change> result = new ArrayList<>();
         for (ChangesTreeItem root : mySnapshot.getRoots()) {
             for (ChangesTreeItem leaf : mySnapshot.collectLeaves(root)) {
-                if (leaf instanceof ChangeTreeItem changeItem && myIncludedKeys.contains(inclusionKey(leaf))) {
+                if (leaf instanceof ChangeTreeItem changeItem && isIncluded(inclusionKey(leaf))) {
                     result.add(changeItem.change());
                 }
             }
@@ -279,7 +329,7 @@ public final class UnifiedChangesTree {
         List<FilePath> result = new ArrayList<>();
         for (ChangesTreeItem root : mySnapshot.getRoots()) {
             for (ChangesTreeItem leaf : mySnapshot.collectLeaves(root)) {
-                if (leaf instanceof PathTreeItem pathItem && myIncludedKeys.contains(pathItem.path())) {
+                if (leaf instanceof PathTreeItem pathItem && isIncluded(pathItem.path())) {
                     result.add(pathItem.path());
                 }
             }
@@ -293,7 +343,7 @@ public final class UnifiedChangesTree {
             for (ChangesTreeItem leaf : mySnapshot.collectLeaves(root)) {
                 if (leaf instanceof FileTreeItem fileItem
                     && fileItem.kind() == ChangesTreeGroupKind.UNVERSIONED
-                    && myIncludedKeys.contains(inclusionKey(leaf))) {
+                    && isIncluded(inclusionKey(leaf))) {
                     result.add(fileItem.file());
                 }
             }
@@ -307,24 +357,29 @@ public final class UnifiedChangesTree {
         }
     }
 
+    @RequiredUIAccess
     private void updateInclusion(ChangesTreeSnapshot snapshot) {
-        Set<FilePath> present = new HashSet<>();
+        Set<Object> present = Sets.newHashSet(ChangeListChange.HASHING_STRATEGY);
+        List<Object> toInclude = new ArrayList<>();
         for (ChangesTreeItem root : snapshot.getRoots()) {
             boolean defaultList = root instanceof ChangeListTreeItem changeList && changeList.isDefault();
             for (ChangesTreeItem leaf : snapshot.collectLeaves(root)) {
-                FilePath key = includableKey(leaf);
+                Object key = includableKey(leaf);
                 if (key == null) {
                     continue;
                 }
                 present.add(key);
                 if (myAutoIncludeDefaultList && defaultList && !myKnownKeys.contains(key)) {
-                    myIncludedKeys.add(key);
+                    toInclude.add(key);
                 }
             }
         }
-        myIncludedKeys.retainAll(present);
         myKnownKeys.clear();
         myKnownKeys.addAll(present);
+        myInclusionModel.retainInclusion(present);
+        if (!toInclude.isEmpty()) {
+            myInclusionModel.addInclusion(toInclude);
+        }
     }
 
     private void requestSyncChecks(UIAccess uiAccess) {
@@ -367,8 +422,8 @@ public final class UnifiedChangesTree {
                 state = syncChecks(tree, child);
             }
             else {
-                FilePath key = includableKey(child);
-                state = key == null ? null : myIncludedKeys.contains(key) ? ThreeState.YES : ThreeState.NO;
+                Object key = includableKey(child);
+                state = key == null ? null : myInclusionModel.getInclusionState(key);
             }
 
             if (state != null && tree.getOwnCheckState(child) != state) {
@@ -410,6 +465,7 @@ public final class UnifiedChangesTree {
             updateInclusion(snapshot);
         }
 
+        myModelUpdateInProgress = true;
         UIAccess uiAccess = UIAccess.current();
         return myTree.refreshAll().thenRun(() -> uiAccess.give(() -> {
             if (!myExpandedDefault) {
@@ -431,6 +487,11 @@ public final class UnifiedChangesTree {
 
             syncChecks();
             fireInclusionChanged();
+
+            myModelUpdateInProgress = false;
+            for (Runnable listener : myTreeModelListeners) {
+                listener.run();
+            }
         }));
     }
 
@@ -520,6 +581,81 @@ public final class UnifiedChangesTree {
         return false;
     }
 
+    public static Object getUserObject(ChangesTreeItem item) {
+        if (item instanceof ChangeListTreeItem changeListItem) {
+            return changeListItem.changeList();
+        }
+        if (item instanceof ChangeTreeItem changeItem) {
+            return changeItem.change();
+        }
+        if (item instanceof FileTreeItem fileItem) {
+            return fileItem.kind() == ChangesTreeGroupKind.UNVERSIONED ? VcsUtil.getFilePath(fileItem.file()) : fileItem.file();
+        }
+        if (item instanceof MissingFileTreeItem missing) {
+            return missing.change();
+        }
+        if (item instanceof FileGroupTreeItem fileGroup) {
+            return fileGroup.kind();
+        }
+        if (item instanceof EditedCommitTreeItem editedCommit) {
+            return editedCommit.editedCommit();
+        }
+        if (item instanceof EditedCommitChangeTreeItem editedCommitChange) {
+            return editedCommitChange.change();
+        }
+        return item;
+    }
+
+    public @Nullable List<ChangesTreeItem> findNodePathInTree(@Nullable Object userObject, @Nullable Object tag) {
+        ChangesTreeSnapshot snapshot = mySnapshot;
+        if (userObject instanceof LocalChangeList) {
+            for (ChangesTreeItem root : snapshot.getRoots()) {
+                if (userObject.equals(getUserObject(root))) {
+                    return List.of(root);
+                }
+            }
+            return null;
+        }
+
+        List<ChangesTreeItem> fromPath = new ArrayList<>();
+        if (tag != null && !findPath(snapshot, null, item -> tag.equals(getUserObject(item)), fromPath)) {
+            return null;
+        }
+
+        ChangesTreeItem fromItem = fromPath.isEmpty() ? null : fromPath.get(fromPath.size() - 1);
+        Predicate<ChangesTreeItem> matcher = userObject instanceof ChangeListChange
+            ? item -> ChangeListChange.HASHING_STRATEGY.equals(getUserObject(item), userObject)
+            : item -> Objects.equals(getUserObject(item), userObject);
+        List<ChangesTreeItem> path = new ArrayList<>(fromPath);
+        return findPath(snapshot, fromItem, matcher, path) ? path : null;
+    }
+
+    private static boolean findPath(ChangesTreeSnapshot snapshot,
+                                    @Nullable ChangesTreeItem parent,
+                                    Predicate<ChangesTreeItem> matcher,
+                                    List<ChangesTreeItem> path) {
+        for (ChangesTreeItem item : snapshot.getChildren(parent)) {
+            path.add(item);
+            if (matcher.test(item)) {
+                return true;
+            }
+            if (snapshot.isGroup(item) && findPath(snapshot, item, matcher, path)) {
+                return true;
+            }
+            path.remove(path.size() - 1);
+        }
+        return false;
+    }
+
+    public static @Nullable Change toHijackedChange(Project project, VirtualFile file) {
+        VcsCurrentRevisionProxy before = VcsCurrentRevisionProxy.create(file, project);
+        if (before != null) {
+            ContentRevision afterRevision = new CurrentContentRevision(VcsUtil.getFilePath(file));
+            return new Change(before, afterRevision, FileStatus.HIJACKED);
+        }
+        return null;
+    }
+
     @RequiredUIAccess
     public void selectFirst() {
         List<ChangesTreeItem> roots = mySnapshot.getRoots();
@@ -538,6 +674,9 @@ public final class UnifiedChangesTree {
             for (ChangesTreeItem leaf : snapshot.collectLeaves(item)) {
                 if (leaf instanceof ChangeTreeItem changeItem) {
                     result.add(changeItem.change());
+                }
+                else if (leaf instanceof EditedCommitChangeTreeItem editedCommitChange) {
+                    result.add(editedCommitChange.change());
                 }
             }
         }
@@ -649,6 +788,9 @@ public final class UnifiedChangesTree {
     private static @Nullable VirtualFile virtualFileOf(ChangesTreeItem item) {
         if (item instanceof ChangeTreeItem changeItem) {
             return ChangesUtil.getFilePath(changeItem.change()).getVirtualFile();
+        }
+        if (item instanceof EditedCommitChangeTreeItem editedCommitChange) {
+            return ChangesUtil.getFilePath(editedCommitChange.change()).getVirtualFile();
         }
         if (item instanceof FileTreeItem fileItem) {
             return fileItem.file();
@@ -778,7 +920,43 @@ public final class UnifiedChangesTree {
             case MissingFileTreeItem missing -> {
                 renderFile(snapshot, item, presentation, missing.change().getPath(), FileStatus.DELETED_FROM_FS);
             }
+            case EditedCommitTreeItem editedCommit -> {
+                if (editedCommit.editedCommit() instanceof EditedCommitDetails details) {
+                    renderEditedCommit(snapshot, item, presentation, details);
+                }
+                else {
+                    presentation.append(VcsLocalize.amendCommitTreeNodeLoading(), TextAttribute.GRAYED);
+                }
+            }
+            case EditedCommitChangeTreeItem change -> {
+                FilePath path = ChangesUtil.getFilePath(change.change());
+                renderFile(snapshot, item, presentation, path, change.change().getFileStatus());
+            }
         }
+    }
+
+    private static void renderEditedCommit(ChangesTreeSnapshot snapshot,
+                                           ChangesTreeItem item,
+                                           TextItemPresentation presentation,
+                                           EditedCommitDetails editedCommit) {
+        if (isDifferentCommitter(editedCommit)) {
+            presentation.withIcon(PlatformIconGroup.generalWarning());
+            presentation.withTooltip(VcsLocalize.amendCommitDifferentCommitterWarning());
+        }
+        else {
+            presentation.withIcon(PlatformIconGroup.actionsCommit());
+        }
+
+        presentation.append(LocalizeValue.of(editedCommit.getSubject()));
+        appendCount(snapshot, item, presentation);
+    }
+
+    private static boolean isDifferentCommitter(EditedCommitDetails editedCommit) {
+        String currentUser = editedCommit.getCurrentUser();
+        if (currentUser == null) {
+            return false;
+        }
+        return !currentUser.equalsIgnoreCase(editedCommit.getCommitter());
     }
 
     private static String speedSearchText(ChangesTreeItem item) {
@@ -793,6 +971,10 @@ public final class UnifiedChangesTree {
             case FileTreeItem file -> file.file().getName();
             case PathTreeItem pathItem -> pathItem.path().getName();
             case MissingFileTreeItem missing -> missing.change().getPath().getName();
+            case EditedCommitTreeItem editedCommit -> editedCommit.editedCommit() instanceof EditedCommitDetails details
+                ? details.getSubject()
+                : VcsLocalize.amendCommitTreeNodeLoading().get();
+            case EditedCommitChangeTreeItem change -> ChangesUtil.getFilePath(change.change()).getName();
         };
     }
 

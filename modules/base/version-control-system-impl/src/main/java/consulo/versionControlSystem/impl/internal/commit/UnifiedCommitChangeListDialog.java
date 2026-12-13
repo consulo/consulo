@@ -15,6 +15,7 @@
  */
 package consulo.versionControlSystem.impl.internal.commit;
 
+import consulo.versionControlSystem.impl.internal.LineStatusTrackerManager;
 import consulo.application.progress.ProgressBuilderFactory;
 import consulo.application.util.concurrent.AppExecutorUtil;
 import consulo.dataContext.UiDataProvider;
@@ -62,7 +63,11 @@ import consulo.ui.layout.SplitLayoutPosition;
 import consulo.ui.layout.TwoComponentSplitLayout;
 import consulo.versionControlSystem.AbstractVcs;
 import consulo.versionControlSystem.ProjectLevelVcsManager;
+import consulo.versionControlSystem.internal.ShowDiffContext;
+import consulo.versionControlSystem.impl.internal.change.diff.lst.LocalChangeListDiffTool;
+import consulo.diff.internal.DiffUserDataKeysEx;
 import consulo.versionControlSystem.VcsConfiguration;
+import consulo.versionControlSystem.VcsDataKeys;
 import consulo.versionControlSystem.change.Change;
 import consulo.versionControlSystem.change.ChangeListListener;
 import consulo.versionControlSystem.change.ChangeListManager;
@@ -96,6 +101,7 @@ import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.status.FileStatus;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -123,6 +129,7 @@ public class UnifiedCommitChangeListDialog extends DialogDescriptor implements U
 
     private final Project myProject;
     private LocalChangeList myChangeList;
+    private @Nullable PartialCommitInclusionModel myInclusionModel;
     private final Collection<?> myInitiallyIncluded;
     private final @Nullable CommitExecutor myExecutor;
     private final List<CommitExecutor> myExecutors;
@@ -250,6 +257,15 @@ public class UnifiedCommitChangeListDialog extends DialogDescriptor implements U
         return executors;
     }
 
+    private boolean isPartialCommitEnabled() {
+        AbstractVcs[] vcses = mySingleVcs != null
+            ? new AbstractVcs[]{mySingleVcs}
+            : ProjectLevelVcsManager.getInstance(myProject).getAllActiveVcss();
+        boolean isDefaultCommitEnabled = myExecutor == null;
+        return Arrays.stream(vcses).anyMatch(AbstractVcs::arePartialChangelistsSupported)
+            && (isDefaultCommitEnabled || myExecutors.stream().anyMatch(CommitExecutor::supportsPartialCommit));
+    }
+
     private static LocalizeValue commitActionName(Project project, @Nullable AbstractVcs singleVcs) {
         AbstractVcs[] vcses = singleVcs != null ? new AbstractVcs[]{singleVcs} : ProjectLevelVcsManager.getInstance(project).getAllActiveVcss();
         if (vcses.length == 1) {
@@ -270,7 +286,10 @@ public class UnifiedCommitChangeListDialog extends DialogDescriptor implements U
         UnifiedChangesTree tree = new UnifiedChangesTree(myProject, true, uiDisposable);
         tree.setDoubleClickHandler(item -> {
             if (item instanceof ChangeTreeItem changeItem) {
-                ShowDiffAction.showDiff(myProject, new Change[]{changeItem.change()}, tree.getChangesInList());
+                ShowDiffContext diffContext = new ShowDiffContext();
+                diffContext.putChainContext(LocalChangeListDiffTool.ALLOW_EXCLUDE_FROM_COMMIT, isPartialCommitEnabled());
+                diffContext.putChainContext(DiffUserDataKeysEx.LAST_REVISION_WITH_LOCAL, true);
+                ShowDiffAction.showDiff(myProject, new Change[]{changeItem.change()}, tree.getChangesInList(), diffContext);
             }
             else {
                 tree.navigate(item, true);
@@ -280,7 +299,14 @@ public class UnifiedCommitChangeListDialog extends DialogDescriptor implements U
         tree.addInclusionListener(this::updateLegend);
         myTree = tree;
 
+        PartialCommitInclusionModel inclusionModel = new PartialCommitInclusionModel(myProject);
+        Disposer.register(uiDisposable, inclusionModel);
+        inclusionModel.setChangeLists(List.of(myChangeList));
+        tree.setInclusionModel(inclusionModel);
+        myInclusionModel = inclusionModel;
+
         tree.setSnapshot(buildSnapshot());
+        LineStatusTrackerManager.getInstanceImpl(myProject).resetExcludedFromCommitMarkers();
         tree.setIncluded(myInitiallyIncluded);
 
         UnifiedCommitWorkflow workflow = new UnifiedCommitWorkflow(
@@ -288,6 +314,7 @@ public class UnifiedCommitChangeListDialog extends DialogDescriptor implements U
             myProject.getApplication().getInstance(ProgressBuilderFactory.class),
             myExecutors,
             true,
+            myExecutor == null,
             mySingleVcs,
             myResultHandler
         );
@@ -303,12 +330,14 @@ public class UnifiedCommitChangeListDialog extends DialogDescriptor implements U
         handler.activate();
         if (myComment != null) {
             messageBox.setValue(myComment);
+            handler.getAmendCommitHandler().setInitialMessage(myComment);
         }
 
         DockLayout left = DockLayout.create();
         left.putUserData(UiDataProvider.KEY, sink -> {
             tree.uiDataSnapshot(sink);
             sink.set(Refreshable.PANEL_KEY, workflow.getProjectPanel());
+            sink.set(VcsDataKeys.COMMIT_WORKFLOW_HANDLER, handler);
         });
         left.top(createHeader(tree, left));
 
@@ -462,6 +491,11 @@ public class UnifiedCommitChangeListDialog extends DialogDescriptor implements U
         LocalChangeList oldList = myChangeList;
         myChangeList = newList;
 
+        PartialCommitInclusionModel inclusionModel = myInclusionModel;
+        if (inclusionModel != null) {
+            inclusionModel.setChangeLists(List.of(newList));
+        }
+
         UnifiedChangesTree tree = myTree;
         if (tree != null) {
             tree.setSnapshot(buildSnapshot());
@@ -613,6 +647,7 @@ public class UnifiedCommitChangeListDialog extends DialogDescriptor implements U
             if (handler != null) {
                 handler.cancelled();
             }
+            LineStatusTrackerManager.getInstanceImpl(myProject).resetExcludedFromCommitMarkers();
         }
         return true;
     }
@@ -680,6 +715,25 @@ public class UnifiedCommitChangeListDialog extends DialogDescriptor implements U
         if (box != null) {
             box.setValue(commitMessage);
         }
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void focusCommitMessage() {
+        EditorBox box = myMessageBox;
+        if (box != null) {
+            box.focus();
+        }
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void setDefaultCommitActionName(LocalizeValue defaultCommitActionName) {
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void updateDefaultCommitActionEnabled() {
     }
 
     @RequiredUIAccess

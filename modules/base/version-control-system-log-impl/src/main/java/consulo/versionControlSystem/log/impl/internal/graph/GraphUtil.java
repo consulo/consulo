@@ -4,7 +4,8 @@ package consulo.versionControlSystem.log.impl.internal.graph;
 import consulo.versionControlSystem.log.graph.LinearGraph;
 import consulo.versionControlSystem.log.graph.LinearGraphUtils;
 import consulo.versionControlSystem.log.graph.LiteLinearGraph;
-import consulo.versionControlSystem.log.impl.internal.util.BitSetFlags;
+import consulo.versionControlSystem.log.graph.util.BfsWalk;
+import consulo.versionControlSystem.log.graph.util.BitSetFlags;
 import consulo.versionControlSystem.log.impl.internal.util.IntHashSetFlags;
 
 import java.util.Set;

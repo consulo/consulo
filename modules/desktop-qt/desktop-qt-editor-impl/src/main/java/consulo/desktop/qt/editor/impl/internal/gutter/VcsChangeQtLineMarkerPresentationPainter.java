@@ -49,7 +49,7 @@ public class VcsChangeQtLineMarkerPresentationPainter implements QtLineMarkerPre
     public void paint(VcsChangePresentation presentation, Editor editor, QPainter painter, QRect bounds) {
         int endX = bounds.x() + bounds.width();
         int x = endX - BAR_WIDTH;
-        if (presentation.hovered()) {
+        if (presentation.hovered() && !presentation.ignored()) {
             x -= HOVER_EXTRA;
         }
 

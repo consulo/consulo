@@ -15,6 +15,8 @@
  */
 package consulo.versionControlSystem.internal;
 
+import consulo.versionControlSystem.lineStatus.LineStatusTrackerI;
+import consulo.versionControlSystem.lineStatus.LineStatusTrackerManagerI;
 import consulo.document.Document;
 import consulo.project.Project;
 import consulo.versionControlSystem.UpToDateLineNumberProvider;

@@ -29,6 +29,7 @@ import consulo.component.ProcessCanceledException;
 import consulo.dataContext.DataSink;
 import consulo.diff.DiffContext;
 import consulo.diff.DiffDataKeys;
+import consulo.diff.DiffUserDataKeys;
 import consulo.diff.DiffNavigationContext;
 import consulo.diff.PrevNextDifferenceIterable;
 import consulo.diff.comparison.DiffTooBigException;
@@ -36,6 +37,8 @@ import consulo.diff.fragment.LineFragment;
 import consulo.diff.impl.internal.action.AllLinesIterator;
 import consulo.diff.impl.internal.action.BufferedLineIterator;
 import consulo.diff.impl.internal.util.PrevNextDifferenceIterableBase;
+import consulo.diff.impl.internal.util.SimpleTextDiffProvider;
+import consulo.diff.impl.internal.util.TwosideTextDiffProvider;
 import consulo.diff.impl.internal.util.UnifiedDiffUtil;
 import consulo.diff.impl.internal.viewer.DiffNotifications;
 import consulo.diff.impl.internal.viewer.FoldingModelSupport;
@@ -44,7 +47,6 @@ import consulo.diff.impl.internal.viewer.TextDiffViewerUtil;
 import consulo.diff.impl.internal.viewer.side.TwosideTextDiffViewer;
 import consulo.diff.internal.DiffImplUtil;
 import consulo.diff.internal.DiffUserDataKeysEx.ScrollToPolicy;
-import consulo.diff.internal.HighlightPolicy;
 import consulo.diff.localize.DiffLocalize;
 import consulo.diff.request.ContentDiffRequest;
 import consulo.diff.request.DiffRequest;
@@ -64,6 +66,7 @@ import consulo.ui.image.Image;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.dataholder.UserDataHolder;
 import consulo.util.lang.StringUtil;
+import consulo.util.lang.ThreeState;
 import org.jspecify.annotations.Nullable;
 
 import java.util.*;
@@ -75,8 +78,11 @@ public class SimpleDiffViewer extends TwosideTextDiffViewer {
     private final PrevNextDifferenceIterable myPrevNextDifferenceIterable;
     private final StatusPanel myStatusPanel;
 
+    protected final TwosideTextDiffProvider myTextDiffProvider;
+
     private final List<SimpleDiffChange> myDiffChanges = new ArrayList<>();
     private final List<SimpleDiffChange> myInvalidDiffChanges = new ArrayList<>();
+    private final List<@Nullable SimpleDiffChangeUi> myPresentations = new ArrayList<>();
     private boolean myIsContentsEqual;
 
     private final MyFoldingModel myFoldingModel;
@@ -86,6 +92,8 @@ public class SimpleDiffViewer extends TwosideTextDiffViewer {
     @RequiredUIAccess
     public SimpleDiffViewer(DiffContext context, DiffRequest request) {
         super(context, (ContentDiffRequest)request);
+
+        myTextDiffProvider = new SimpleTextDiffProvider(getTextSettings(), myRequest.getUserData(DiffUserDataKeys.CUSTOM_DIFF_COMPUTER));
 
         myPrevNextDifferenceIterable = new MyPrevNextDifferenceIterable();
         myStatusPanel = new MyStatusPanel();
@@ -149,14 +157,18 @@ public class SimpleDiffViewer extends TwosideTextDiffViewer {
         return group;
     }
 
+    protected List<AnAction> createEditorPopupChangesActions() {
+        List<AnAction> actions = new ArrayList<>();
+        actions.add(new ReplaceSelectedChangesAction(Side.LEFT, false));
+        actions.add(new AppendSelectedChangesAction(Side.LEFT, false));
+        actions.add(new ReplaceSelectedChangesAction(Side.RIGHT, false));
+        actions.add(new AppendSelectedChangesAction(Side.RIGHT, false));
+        return actions;
+    }
+
     @Override
     protected List<AnAction> createEditorPopupActions() {
-        List<AnAction> group = new ArrayList<>();
-
-        group.add(new ReplaceSelectedChangesAction(Side.LEFT, false));
-        group.add(new AppendSelectedChangesAction(Side.LEFT, false));
-        group.add(new ReplaceSelectedChangesAction(Side.RIGHT, false));
-        group.add(new AppendSelectedChangesAction(Side.RIGHT, false));
+        List<AnAction> group = new ArrayList<>(createEditorPopupChangesActions());
 
         group.add(AnSeparator.getInstance());
         group.addAll(super.createEditorPopupActions());
@@ -207,23 +219,7 @@ public class SimpleDiffViewer extends TwosideTextDiffViewer {
     @Override
     protected Runnable performRediff(ProgressIndicator indicator) {
         try {
-            indicator.checkCanceled();
-
-            Document document1 = getContent1().getDocument();
-            Document document2 = getContent2().getDocument();
-
-            CharSequence[] texts =
-                ReadAction.compute(() -> new CharSequence[]{document1.getImmutableCharSequence(), document2.getImmutableCharSequence()});
-
-            List<LineFragment> lineFragments = null;
-            if (getHighlightPolicy().isShouldCompare()) {
-                lineFragments = DiffImplUtil.compare(myRequest, texts[0], texts[1], getDiffConfig(), indicator);
-            }
-
-            boolean isContentsEqual = (lineFragments == null || lineFragments.isEmpty())
-                && StringUtil.equals(texts[0], texts[1]);
-
-            return apply(new CompareData(lineFragments, isContentsEqual));
+            return computeDifferences(indicator);
         }
         catch (DiffTooBigException e) {
             return applyNotification(DiffNotifications::createDiffTooBig);
@@ -237,26 +233,60 @@ public class SimpleDiffViewer extends TwosideTextDiffViewer {
         }
     }
 
-    private Runnable apply(CompareData data) {
+    protected Runnable computeDifferences(ProgressIndicator indicator) {
+        indicator.checkCanceled();
+
+        Document document1 = getContent1().getDocument();
+        Document document2 = getContent2().getDocument();
+
+        CharSequence[] texts =
+            ReadAction.compute(() -> new CharSequence[]{document1.getImmutableCharSequence(), document2.getImmutableCharSequence()});
+
+        List<LineFragment> lineFragments = myTextDiffProvider.compare(texts[0], texts[1], indicator);
+
+        boolean isContentsEqual = (lineFragments == null || lineFragments.isEmpty())
+            && StringUtil.equals(texts[0], texts[1]);
+
+        if (lineFragments == null) {
+            return apply(null, isContentsEqual);
+        }
+        else {
+            List<SimpleDiffChange> changes = new ArrayList<>();
+            for (LineFragment fragment : lineFragments) {
+                changes.add(new SimpleDiffChange(changes.size(), fragment));
+            }
+            return apply(changes, isContentsEqual);
+        }
+    }
+
+    protected Runnable apply(@Nullable List<? extends SimpleDiffChange> changes, boolean isContentsEqual) {
         return () -> {
             myFoldingModel.updateContext(myRequest, getFoldingModelSettings());
 
             clearDiffPresentation();
 
-            myIsContentsEqual = data.isContentsEqual();
-            if (data.isContentsEqual()) {
+            myIsContentsEqual = isContentsEqual;
+            if (isContentsEqual) {
                 boolean equalCharsets = TextDiffViewerUtil.areEqualCharsets(getContents());
                 boolean equalSeparators = TextDiffViewerUtil.areEqualLineSeparators(getContents());
                 myPanel.addNotification(DiffNotifications.createEqualContents(equalCharsets, equalSeparators));
             }
 
-            List<LineFragment> fragments = data.getFragments();
-            if (fragments != null) {
-                for (int i = 0; i < fragments.size(); i++) {
-                    LineFragment fragment = fragments.get(i);
-                    LineFragment previousFragment = i != 0 ? fragments.get(i - 1) : null;
+            List<LineFragment> fragments = null;
+            if (changes != null) {
+                fragments = new ArrayList<>();
+                for (int i = 0; i < changes.size(); i++) {
+                    SimpleDiffChange change = changes.get(i);
+                    SimpleDiffChange previousChange = i != 0 ? changes.get(i - 1) : null;
 
-                    myDiffChanges.add(new SimpleDiffChange(this, fragment, previousFragment));
+                    SimpleDiffChangeUi changeUi = createUi(change);
+                    changeUi.installHighlighter(previousChange);
+                    myPresentations.add(changeUi);
+
+                    myDiffChanges.add(change);
+                    if (!change.isSkipped()) {
+                        fragments.add(change.getFragment());
+                    }
                 }
             }
 
@@ -273,7 +303,7 @@ public class SimpleDiffViewer extends TwosideTextDiffViewer {
         };
     }
 
-    private Runnable applyNotification(@RequiredUIAccess Supplier<Component> notification) {
+    protected Runnable applyNotification(@RequiredUIAccess Supplier<Component> notification) {
         return () -> {
             clearDiffPresentation();
             myFoldingModel.destroy();
@@ -282,19 +312,11 @@ public class SimpleDiffViewer extends TwosideTextDiffViewer {
     }
 
     @RequiredUIAccess
-    private void clearDiffPresentation() {
+    protected void clearDiffPresentation() {
         myAlignedDiffModel.clear();
         myStatusPanel.setBusy(false);
         myPanel.resetNotifications();
         destroyChangedBlocks();
-    }
-
-    private DiffImplUtil.DiffConfig getDiffConfig() {
-        return new DiffImplUtil.DiffConfig(getTextSettings().getIgnorePolicy(), getHighlightPolicy());
-    }
-
-    private HighlightPolicy getHighlightPolicy() {
-        return getTextSettings().getHighlightPolicy();
     }
 
     //
@@ -305,14 +327,13 @@ public class SimpleDiffViewer extends TwosideTextDiffViewer {
     private void destroyChangedBlocks() {
         myIsContentsEqual = false;
 
-        for (SimpleDiffChange change : myDiffChanges) {
-            change.destroyHighlighter();
+        for (SimpleDiffChangeUi changeUi : myPresentations) {
+            if (changeUi != null) {
+                changeUi.destroyHighlighter();
+            }
         }
+        myPresentations.clear();
         myDiffChanges.clear();
-
-        for (SimpleDiffChange change : myInvalidDiffChanges) {
-            change.destroyHighlighter();
-        }
         myInvalidDiffChanges.clear();
 
         updateBridge();
@@ -339,8 +360,13 @@ public class SimpleDiffViewer extends TwosideTextDiffViewer {
 
         List<SimpleDiffChange> invalid = new ArrayList<>();
         for (SimpleDiffChange change : myDiffChanges) {
-            if (change.processChange(lineRange.start(), lineRange.end(), shift, side)) {
+            if (change.processDocumentChange(lineRange.start(), lineRange.end(), shift, side)) {
                 invalid.add(change);
+
+                SimpleDiffChangeUi changeUi = getChangeUi(change);
+                if (changeUi != null) {
+                    changeUi.invalidate();
+                }
             }
         }
 
@@ -416,9 +442,38 @@ public class SimpleDiffViewer extends TwosideTextDiffViewer {
         return myDiffChanges;
     }
 
+    protected ThreeState isContentsEqual() {
+        return ThreeState.fromBoolean(myIsContentsEqual);
+    }
+
     @Override
     protected Component getStatusPanel() {
         return myStatusPanel.getComponent();
+    }
+
+    protected StatusPanel getDiffStatusPanel() {
+        return myStatusPanel;
+    }
+
+    protected SimpleDiffChangeUi createUi(SimpleDiffChange change) {
+        return new SimpleDiffChangeUi(this, change);
+    }
+
+    private @Nullable SimpleDiffChangeUi getChangeUi(SimpleDiffChange change) {
+        int index = change.getIndex();
+        return index < myPresentations.size() ? myPresentations.get(index) : null;
+    }
+
+    @RequiredUIAccess
+    private void destroyChange(SimpleDiffChange change) {
+        int index = change.getIndex();
+        SimpleDiffChangeUi changeUi = index < myPresentations.size() ? myPresentations.set(index, null) : null;
+        if (changeUi != null) {
+            changeUi.destroyHighlighter();
+        }
+
+        myDiffChanges.remove(change);
+        change.markDestroyed();
     }
 
     protected boolean isEditable(Side side) {
@@ -435,7 +490,7 @@ public class SimpleDiffViewer extends TwosideTextDiffViewer {
     }
 
     @RequiredUIAccess
-    private List<SimpleDiffChange> getSelectedChanges(Side side) {
+    protected List<SimpleDiffChange> getSelectedChanges(Side side) {
         BitSet lines = DiffImplUtil.getSelectedLines(getEditor(side));
 
         List<SimpleDiffChange> affectedChanges = new ArrayList<>();
@@ -506,8 +561,10 @@ public class SimpleDiffViewer extends TwosideTextDiffViewer {
         @Override
         protected void doApply(boolean readOnly) {
             super.doApply(readOnly);
-            for (SimpleDiffChange change : myDiffChanges) {
-                change.updateGutterActions(true);
+            for (SimpleDiffChangeUi changeUi : myPresentations) {
+                if (changeUi != null) {
+                    changeUi.updateGutterActions(true);
+                }
             }
         }
     }
@@ -695,8 +752,7 @@ public class SimpleDiffViewer extends TwosideTextDiffViewer {
             change.getEndLine(sourceSide)
         );
 
-        change.destroyHighlighter();
-        myDiffChanges.remove(change);
+        destroyChange(change);
     }
 
     @RequiredWriteAction
@@ -718,8 +774,7 @@ public class SimpleDiffViewer extends TwosideTextDiffViewer {
             change.getEndLine(sourceSide)
         );
 
-        change.destroyHighlighter();
-        myDiffChanges.remove(change);
+        destroyChange(change);
     }
 
     private class MyHighlightPolicySettingAction extends TextDiffViewerUtil.HighlightPolicySettingAction {
@@ -857,33 +912,19 @@ public class SimpleDiffViewer extends TwosideTextDiffViewer {
     private class MyStatusPanel extends StatusPanel {
         @Override
         protected LocalizeValue getMessage() {
-            if (getHighlightPolicy() == HighlightPolicy.DO_NOT_HIGHLIGHT) {
-                return DiffLocalize.diffHighlightingDisabledText();
-            }
-            int changesCount = myDiffChanges.size() + myInvalidDiffChanges.size();
-            if (changesCount == 0 && !myIsContentsEqual) {
-                return DiffLocalize.diffAllDifferencesIgnoredText();
-            }
-            return DiffLocalize.diffCountDifferencesStatusText(changesCount);
+            return getStatusTextMessage();
         }
     }
 
-    private static class CompareData {
-        private final @Nullable List<LineFragment> myFragments;
-        private final boolean myIsContentsEqual;
-
-        public CompareData(@Nullable List<LineFragment> fragments, boolean isContentsEqual) {
-            myFragments = fragments;
-            myIsContentsEqual = isContentsEqual;
+    protected LocalizeValue getStatusTextMessage() {
+        if (myTextDiffProvider.isHighlightingDisabled()) {
+            return DiffLocalize.diffHighlightingDisabledText();
         }
-
-        public @Nullable List<LineFragment> getFragments() {
-            return myFragments;
+        int changesCount = myDiffChanges.size() + myInvalidDiffChanges.size();
+        if (changesCount == 0 && !myIsContentsEqual) {
+            return DiffLocalize.diffAllDifferencesIgnoredText();
         }
-
-        public boolean isContentsEqual() {
-            return myIsContentsEqual;
-        }
+        return DiffLocalize.diffCountDifferencesStatusText(changesCount);
     }
 
     private class MyFoldingModel extends FoldingModelSupport {

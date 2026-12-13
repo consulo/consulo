@@ -15,6 +15,7 @@
  */
 package consulo.versionControlSystem.impl.internal.commit;
 
+import consulo.versionControlSystem.change.ChangeListListener;
 import consulo.application.progress.ProgressBuilderFactory;
 import consulo.dataContext.UiDataProvider;
 import consulo.disposer.Disposable;
@@ -39,6 +40,7 @@ import consulo.ui.ex.action.ActionManager;
 import consulo.ui.ex.action.ActionPlaces;
 import consulo.ui.ex.action.ActionToolbar;
 import consulo.ui.ex.action.ActionToolbarFactory;
+import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.DefaultActionGroup;
 import consulo.ui.ex.action.DumbAwareAction;
@@ -51,6 +53,7 @@ import consulo.ui.layout.HorizontalLayout;
 import consulo.ui.layout.VerticalLayout;
 import consulo.versionControlSystem.AbstractVcs;
 import consulo.versionControlSystem.ProjectLevelVcsManager;
+import consulo.versionControlSystem.VcsDataKeys;
 import consulo.versionControlSystem.change.Change;
 import consulo.versionControlSystem.change.ChangeListManager;
 import consulo.versionControlSystem.change.CommitExecutor;
@@ -58,6 +61,7 @@ import consulo.versionControlSystem.change.LocalChangeList;
 import consulo.versionControlSystem.checkin.CheckinEnvironment;
 import consulo.versionControlSystem.checkin.CheckinHandler;
 import consulo.versionControlSystem.checkin.CommitProblem;
+import consulo.versionControlSystem.impl.internal.change.ChangesViewWorkflowManager;
 import consulo.versionControlSystem.impl.internal.change.ui.UnifiedChangesTree;
 import consulo.versionControlSystem.localize.VcsLocalize;
 import consulo.versionControlSystem.ui.Refreshable;
@@ -78,6 +82,7 @@ public class UnifiedCommitPanel implements UnifiedCommitWorkflowUi {
     private static final Logger LOG = Logger.getInstance(UnifiedCommitPanel.class);
 
     private static final String MESSAGE_ACTION_GROUP = "Vcs.MessageActionGroup";
+    private static final String TOGGLE_AMEND_COMMIT_MODE_ACTION = "Vcs.ToggleAmendCommitMode";
 
     private final Project myProject;
     private final UnifiedChangesTree myTree;
@@ -128,10 +133,14 @@ public class UnifiedCommitPanel implements UnifiedCommitWorkflowUi {
             UnifiedCommitWorkflowHandler handler = myHandler;
             if (handler != null) {
                 sink.set(Refreshable.PANEL_KEY, handler.getWorkflow().getProjectPanel());
+                sink.set(VcsDataKeys.COMMIT_WORKFLOW_HANDLER, handler);
             }
         });
 
         DefaultActionGroup toolbarGroup = new DefaultActionGroup();
+        if (ActionManager.getInstance().getAction(TOGGLE_AMEND_COMMIT_MODE_ACTION) instanceof AnAction toggleAmendCommitMode) {
+            toolbarGroup.add(toggleAmendCommitMode);
+        }
         if (ActionManager.getInstance().getAction(MESSAGE_ACTION_GROUP) instanceof ActionGroup messageGroup) {
             toolbarGroup.add(messageGroup);
         }
@@ -151,6 +160,17 @@ public class UnifiedCommitPanel implements UnifiedCommitWorkflowUi {
         myRoot.paddingBuilder().allSet(Space.SMALL).apply();
 
         tree.addInclusionListener(this::updateCommitButton);
+
+        PartialCommitInclusionModel inclusionModel = new PartialCommitInclusionModel(project);
+        Disposer.register(parent, inclusionModel);
+        inclusionModel.setChangeLists(ChangeListManager.getInstance(project).getChangeLists());
+        project.getMessageBus().connect(inclusionModel).subscribe(ChangeListListener.class, new ChangeListListener() {
+            @Override
+            public void changeListUpdateDone() {
+                project.getUIAccess().give(() -> inclusionModel.setChangeLists(ChangeListManager.getInstance(project).getChangeLists()));
+            }
+        });
+        tree.setInclusionModel(inclusionModel);
     }
 
     public Component getComponent() {
@@ -175,12 +195,25 @@ public class UnifiedCommitPanel implements UnifiedCommitWorkflowUi {
             myProject.getApplication().getInstance(ProgressBuilderFactory.class),
             List.of(),
             false,
+            true,
             null,
             null
         );
         UnifiedCommitWorkflowHandler handler = new UnifiedCommitWorkflowHandler(workflow, this, actionName);
         resetCommitOptions();
+        UnifiedCommitWorkflowHandler oldHandler = myHandler;
+        if (oldHandler != null) {
+            Disposer.dispose(oldHandler);
+        }
+        ChangesViewWorkflowManager.getInstance(myProject).setEditedCommit(null);
+        Disposer.register(myParentDisposable, handler);
+        Disposer.register(handler, () -> {
+            if (!myProject.isDisposed()) {
+                ChangesViewWorkflowManager.getInstance(myProject).setEditedCommit(null);
+            }
+        });
         myHandler = handler;
+        handler.getAmendCommitHandler().addAmendCommitModeListener(this::updateCommitButton, handler);
         handler.activate();
 
         updateExecutors();
@@ -222,8 +255,7 @@ public class UnifiedCommitPanel implements UnifiedCommitWorkflowUi {
     @RequiredUIAccess
     private void updateCommitButton() {
         UnifiedCommitWorkflowHandler handler = myHandler;
-        boolean executing = handler != null && handler.getWorkflow().isExecuting();
-        boolean enabled = !executing && (!getIncludedChanges().isEmpty() || !getIncludedUnversionedFiles().isEmpty());
+        boolean enabled = handler != null && handler.isReady() && (!handler.isCommitEmpty() || handler.isAmendWithoutChangesAllowed());
         myCommitButton.setEnabled(enabled);
         for (Button button : myExecutorButtons) {
             button.setEnabled(enabled);
@@ -289,6 +321,24 @@ public class UnifiedCommitPanel implements UnifiedCommitWorkflowUi {
     @RequiredUIAccess
     public void focusMessage() {
         myMessageBox.focus();
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void focusCommitMessage() {
+        focusMessage();
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void setDefaultCommitActionName(LocalizeValue defaultCommitActionName) {
+        myCommitButton.setText(defaultCommitActionName);
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void updateDefaultCommitActionEnabled() {
+        updateCommitButton();
     }
 
     @RequiredUIAccess

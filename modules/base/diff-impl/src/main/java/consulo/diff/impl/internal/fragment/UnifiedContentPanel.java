@@ -20,36 +20,22 @@ import consulo.ui.Component;
 import consulo.ui.Space;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.layout.DockLayout;
-import consulo.ui.layout.VerticalLayout;
 import org.jspecify.annotations.Nullable;
 
-import java.util.List;
 
 class UnifiedContentPanel {
     private final DockLayout myPanel;
 
     @RequiredUIAccess
-    public UnifiedContentPanel(List<? extends @Nullable Component> titles, Editor editor) {
+    public UnifiedContentPanel(Editor editor) {
         myPanel = DockLayout.create(Space.NONE);
         myPanel.center(editor.getUIComponent());
+    }
 
-        assert titles.size() == 2;
-        Component title1 = titles.get(0);
-        Component title2 = titles.get(1);
-
-        if (title1 != null || title2 != null) {
-            if (title1 == null) {
-                myPanel.top(title2);
-            }
-            else if (title2 == null) {
-                myPanel.top(title1);
-            }
-            else {
-                VerticalLayout panel = VerticalLayout.create(Space.NONE);
-                panel.add(title2);
-                panel.add(title1);
-                myPanel.top(panel);
-            }
+    @RequiredUIAccess
+    public void setTitle(@Nullable Component title) {
+        if (title != null) {
+            myPanel.top(title);
         }
     }
 

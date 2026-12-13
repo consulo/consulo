@@ -46,6 +46,7 @@ public class DiffDrawUtil {
     public static final int DEFAULT_LAYER = HighlighterLayer.SELECTION - 3;
     public static final int INLINE_LAYER = HighlighterLayer.SELECTION - 2;
     public static final int LINE_MARKER_LAYER = HighlighterLayer.SELECTION - 1;
+    public static final int LST_LINE_MARKER_LAYER = HighlighterLayer.SELECTION - 1;
 
     /**
      * A plain rule in the theme's border colour, signalled by a null colour on the presentation.
@@ -158,23 +159,42 @@ public class DiffDrawUtil {
         Editor editor,
         LineRange deleted,
         LineRange inserted,
-        @Nullable List<DiffFragment> innerFragments
+        @Nullable List<? extends DiffFragment> innerFragments
+    ) {
+        return createUnifiedChunkHighlighters(editor, deleted, inserted, false, false, innerFragments);
+    }
+
+    public static List<RangeHighlighter> createUnifiedChunkHighlighters(
+        Editor editor,
+        LineRange deleted,
+        LineRange inserted,
+        boolean excluded,
+        boolean skipped,
+        @Nullable List<? extends DiffFragment> innerFragments
     ) {
         boolean ignored = innerFragments != null;
 
         List<RangeHighlighter> list = new ArrayList<>();
         if (!inserted.isEmpty() && !deleted.isEmpty()) {
-            list.addAll(createHighlighter(editor, deleted.start(), deleted.end(), TextDiffType.DELETED, ignored));
-            list.addAll(createHighlighter(editor, inserted.start(), inserted.end(), TextDiffType.INSERTED, ignored));
+            list.addAll(
+                createExcludedHighlighter(editor, deleted.start(), deleted.end(), TextDiffType.DELETED, ignored, skipped, excluded)
+            );
+            list.addAll(
+                createExcludedHighlighter(editor, inserted.start(), inserted.end(), TextDiffType.INSERTED, ignored, skipped, excluded)
+            );
         }
         else if (!inserted.isEmpty()) {
-            list.addAll(createHighlighter(editor, inserted.start(), inserted.end(), TextDiffType.INSERTED, ignored));
+            list.addAll(
+                createExcludedHighlighter(editor, inserted.start(), inserted.end(), TextDiffType.INSERTED, ignored, skipped, excluded)
+            );
         }
         else if (!deleted.isEmpty()) {
-            list.addAll(createHighlighter(editor, deleted.start(), deleted.end(), TextDiffType.DELETED, ignored));
+            list.addAll(
+                createExcludedHighlighter(editor, deleted.start(), deleted.end(), TextDiffType.DELETED, ignored, skipped, excluded)
+            );
         }
 
-        if (innerFragments != null) {
+        if (innerFragments != null && !skipped) {
             int deletedStartOffset = editor.getDocument().getLineStartOffset(deleted.start());
             int insertedStartOffset = editor.getDocument().getLineStartOffset(inserted.start());
 
@@ -190,6 +210,22 @@ public class DiffDrawUtil {
         }
 
         return list;
+    }
+
+    private static List<RangeHighlighter> createExcludedHighlighter(
+        Editor editor,
+        int startLine,
+        int endLine,
+        TextDiffType type,
+        boolean ignored,
+        boolean excludedInEditor,
+        boolean excludedInGutter
+    ) {
+        return new LineHighlighterBuilder(editor, startLine, endLine, type)
+            .withIgnored(ignored)
+            .withExcludedInEditor(excludedInEditor)
+            .withExcludedInGutter(excludedInGutter)
+            .done();
     }
 
     
@@ -276,7 +312,7 @@ public class DiffDrawUtil {
         return Collections.singletonList(marker);
     }
 
-    private static class LineHighlighterBuilder {
+    public static final class LineHighlighterBuilder {
         private final Editor editor;
         
         private final TextDiffType type;
@@ -285,9 +321,11 @@ public class DiffDrawUtil {
 
         private boolean ignored = false;
         private boolean resolved = false;
+        private boolean excludedInEditor = false;
+        private boolean excludedInGutter = false;
         private boolean hideWithoutLineNumbers = false;
 
-        private LineHighlighterBuilder(Editor editor, int startLine, int endLine, TextDiffType type) {
+        public LineHighlighterBuilder(Editor editor, int startLine, int endLine, TextDiffType type) {
             this.editor = editor;
             this.type = type;
             this.startLine = startLine;
@@ -301,6 +339,22 @@ public class DiffDrawUtil {
 
         public LineHighlighterBuilder withResolved(boolean resolved) {
             this.resolved = resolved;
+            return this;
+        }
+
+        public LineHighlighterBuilder withExcluded(boolean excluded) {
+            this.excludedInEditor = excluded;
+            this.excludedInGutter = excluded;
+            return this;
+        }
+
+        public LineHighlighterBuilder withExcludedInEditor(boolean excluded) {
+            this.excludedInEditor = excluded;
+            return this;
+        }
+
+        public LineHighlighterBuilder withExcludedInGutter(boolean excluded) {
+            this.excludedInGutter = excluded;
             return this;
         }
 
@@ -319,8 +373,9 @@ public class DiffDrawUtil {
             int start = offsets.getStartOffset();
             int end = offsets.getEndOffset();
 
-            TextAttributes attributes = isEmptyRange || resolved ? null : getTextAttributes(type, editor, ignored);
-            TextAttributes stripeAttributes = isEmptyRange || resolved ? null : getStripeTextAttributes(type, editor);
+            boolean noEditorBackground = resolved || excludedInEditor;
+            TextAttributes attributes = isEmptyRange || noEditorBackground ? null : getTextAttributes(type, editor, ignored);
+            TextAttributes stripeAttributes = isEmptyRange || noEditorBackground ? null : getStripeTextAttributes(type, editor);
 
             RangeHighlighter highlighter = editor.getMarkupModel().addRangeHighlighter(
                 start,
@@ -335,6 +390,7 @@ public class DiffDrawUtil {
                 type,
                 ignored,
                 resolved,
+                excludedInGutter,
                 hideWithoutLineNumbers,
                 isEmptyRange,
                 isLastLine
@@ -348,7 +404,7 @@ public class DiffDrawUtil {
                     highlighters.addAll(createLineMarker(editor, startLine - 1, type, SeparatorPlacement.BOTTOM, true, resolved, false));
                 }
             }
-            else if (resolved) {
+            else if (resolved || excludedInEditor) {
                 highlighters.addAll(createLineMarker(editor, startLine, type, SeparatorPlacement.TOP, false, resolved, false));
                 highlighters.addAll(createLineMarker(editor, endLine - 1, type, SeparatorPlacement.BOTTOM, false, resolved, false));
             }

@@ -108,14 +108,18 @@ clone.url.is.not.directory.error:
     text: Repository URL is not a directory.
 cloning.repository:
     text: Cloning source repository {0}
-commit.amend.tooltip:
-    text: <html>Merge this commit with the previous one</html>
-commit.amend:
-    text: Amend commit
 dialog.message.following.repositories.already.have.specified:
     text: The following repositories already have specified {0} <b>{1}</b>:<br>{2}.<br>Do you want to checkout existing {3}?
 dialog.title.already.exists:
     text: '{0} Already Exists'
+error.message.amend.commit.cant.get.details.for.hash:
+    text: Failed to get commit details {0}
+error.message.amend.no.repository.for.root:
+    text: No repository for {0}
+error.message.amend.no.vcs.log.available:
+    text: No VCS Log available
+error.message.amend.repository.is.empty.for.root:
+    text: Empty repository {0}
 force.push.dialog.title:
     text: Force Push
 multi.message.line.prefix.form:

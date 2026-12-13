@@ -22,7 +22,7 @@ import consulo.versionControlSystem.log.VcsFullCommitDetails;
 import consulo.versionControlSystem.log.VcsRef;
 import consulo.versionControlSystem.log.VcsShortCommitDetails;
 import consulo.versionControlSystem.log.impl.internal.data.CommitIdByStringCondition;
-import consulo.versionControlSystem.log.impl.internal.data.DataGetter;
+import consulo.versionControlSystem.log.DataGetter;
 import consulo.versionControlSystem.log.impl.internal.data.RefsModel;
 import consulo.versionControlSystem.log.impl.internal.data.VcsLogDataImpl;
 import consulo.versionControlSystem.log.impl.internal.data.VcsLogFilterer;

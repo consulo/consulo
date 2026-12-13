@@ -16,14 +16,18 @@
 package consulo.versionControlSystem.impl.internal.patch.apply;
 
 import consulo.annotation.component.ServiceImpl;
+import consulo.application.progress.ProgressBuilderFactory;
 import consulo.project.Project;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.versionControlSystem.change.LocalChangeList;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.util.concurrent.coroutine.step.CodeExecution;
 import consulo.versionControlSystem.change.patch.AppliedPatch;
 import consulo.versionControlSystem.change.patch.ApplyPatchStatus;
 import consulo.versionControlSystem.change.patch.FilePatch;
 import consulo.versionControlSystem.change.patch.PatchApplyService;
 import consulo.versionControlSystem.change.patch.PatchHunk;
+import consulo.versionControlSystem.localize.VcsLocalize;
 import consulo.virtualFileSystem.VirtualFile;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -41,10 +45,12 @@ import java.util.concurrent.CompletableFuture;
 @ServiceImpl
 public class PatchApplyServiceImpl implements PatchApplyService {
     private final Project myProject;
+    private final ProgressBuilderFactory myProgressBuilderFactory;
 
     @Inject
-    public PatchApplyServiceImpl(Project project) {
+    public PatchApplyServiceImpl(Project project, ProgressBuilderFactory progressBuilderFactory) {
         myProject = project;
+        myProgressBuilderFactory = progressBuilderFactory;
     }
 
     @RequiredUIAccess
@@ -53,8 +59,11 @@ public class PatchApplyServiceImpl implements PatchApplyService {
                                                      List<? extends FilePatch> patches,
                                                      boolean showSuccessNotification) {
         List<FilePatch> filePatches = new ArrayList<>(patches);
-        return new PatchApplier<>(myProject, baseDirectory, filePatches, (LocalChangeList) null, null, null)
-            .execute(showSuccessNotification, false);
+        PatchApplier<?> applier = new PatchApplier<>(myProject, baseDirectory, filePatches, null, null);
+        return myProgressBuilderFactory.newProgressBuilder(myProject, VcsLocalize.patchApplyProgressTitle())
+            .execute(UIAccess.current(), () -> Coroutine.first(CodeExecution.<Object, ApplyPatchStatus>supply(
+                () -> applier.execute(showSuccessNotification, false)
+            )));
     }
 
     @Override

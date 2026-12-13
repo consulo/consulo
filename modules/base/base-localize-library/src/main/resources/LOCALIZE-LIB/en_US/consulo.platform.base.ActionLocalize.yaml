@@ -1854,6 +1854,16 @@ action.Vcs.CheckCommitMessageSpelling.description:
     text: Toggle checking commit message spelling errors
 action.Vcs.CheckCommitMessageSpelling.text:
     text: Check commit message spelling
+action.Vcs.Diff.ExcludeChangedLinesFromCommit.template.text:
+    text: '{0,choice,0#|1#Split Chunk and |2#Split Chunks and }Exclude {1,choice,0#Current Line|2#Selected Lines} from Commit'
+action.Vcs.Diff.ExcludeChangedLinesFromCommit.text:
+    text: Split Chunks and Exclude Selected Lines from Commit
+action.Vcs.Diff.IncludeChangedLinesIntoCommit.template.text:
+    text: '{0,choice,0#|1#Split Chunk and |2#Split Chunks and }Include {1,choice,0#Current Line|2#Selected Lines} into Commit'
+action.Vcs.Diff.IncludeChangedLinesIntoCommit.text:
+    text: Split Chunks and Include Selected Lines into Commit
+action.Vcs.Diff.IncludeWholeChangedLinesIntoCommit.text:
+    text: Include Lines into Commit
 action.Vcs.EditSourceAction.description:
     text: Edit source
 action.Vcs.EditSourceAction.text:
@@ -1866,6 +1876,10 @@ action.Vcs.FileView.description:
     text: Show version control related information for all local files
 action.Vcs.FileView.text:
     text: Show Fi_le View
+action.Vcs.MoveChangedLinesToChangelist.description:
+    text: Move changes in selected lines to another changelist
+action.Vcs.MoveChangedLinesToChangelist.text:
+    text: Move Lines to Another Changelist…
 action.Vcs.ProjectStatus.text:
     text: C_heck Project Status
 action.Vcs.Push.text:

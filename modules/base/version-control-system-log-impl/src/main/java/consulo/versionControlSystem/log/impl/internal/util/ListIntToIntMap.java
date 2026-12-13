@@ -16,6 +16,8 @@
 
 package consulo.versionControlSystem.log.impl.internal.util;
 
+import consulo.versionControlSystem.log.graph.util.Flags;
+
 import java.util.function.Predicate;
 
 public class ListIntToIntMap extends AbstractIntToIntMap implements UpdatableIntToIntMap {

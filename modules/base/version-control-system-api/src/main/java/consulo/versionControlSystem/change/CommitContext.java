@@ -18,9 +18,13 @@ package consulo.versionControlSystem.change;
 import consulo.util.dataholder.Key;
 import consulo.util.dataholder.UnprotectedUserDataHolder;
 import consulo.util.dataholder.UserDataHolder;
+import consulo.versionControlSystem.commit.CommitToAmend;
+import consulo.versionControlSystem.root.VcsRoot;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -30,7 +34,9 @@ import java.util.Set;
  * {@link CommitExecutor} or {@link consulo.versionControlSystem.checkin.CheckinHandler} and
  * {@link CommitSession} or {@link consulo.versionControlSystem.checkin.CheckinEnvironment}.
  * <p>
- * For example, if "commit and push" was invoked and so push should start right after commit.
+ * For example:
+ * - if "amend commit" should be performed instead of the usual commit ({@link #isAmendCommitMode()}).
+ * - if "commit and push" was invoked and so push should start right after commit.
  *
  * @author Irina.Chernushina
  * @since 2011-09-15
@@ -38,6 +44,8 @@ import java.util.Set;
 public class CommitContext extends UnprotectedUserDataHolder implements UserDataHolder {
     private static final Key<UserDataHolder> COMMIT_EXECUTOR_PROPERTY_MAP = Key.create("Vcs.Commit.ExecutorPropertyMap");
     private static final Key<Set<VirtualFile>> FRESH_UNHOSTED_ROOTS_KEY = Key.create("Git.Commit.FreshUnhostedRoots");
+    private static final Key<CommitToAmend> COMMIT_TO_AMEND_KEY = Key.create("Vcs.Commit.CommitToAmend");
+    private static final Key<Collection<VcsRoot>> COMMIT_WITHOUT_CHANGES_ROOTS_KEY = Key.create("Vcs.Commit.CommitWithoutChangesRoots");
 
     public CommitContext() {
     }
@@ -70,6 +78,32 @@ public class CommitContext extends UnprotectedUserDataHolder implements UserData
 
     public void setFreshUnhostedRoots(@Nullable Set<VirtualFile> roots) {
         putUserData(FRESH_UNHOSTED_ROOTS_KEY, roots);
+    }
+
+    public CommitToAmend getCommitToAmend() {
+        CommitToAmend value = getUserData(COMMIT_TO_AMEND_KEY);
+        return value == null ? CommitToAmend.None.INSTANCE : value;
+    }
+
+    public void setCommitToAmend(CommitToAmend commitToAmend) {
+        putUserData(COMMIT_TO_AMEND_KEY, commitToAmend);
+    }
+
+    public Collection<VcsRoot> getCommitWithoutChangesRoots() {
+        Collection<VcsRoot> value = getUserData(COMMIT_WITHOUT_CHANGES_ROOTS_KEY);
+        return value == null ? List.of() : value;
+    }
+
+    public void setCommitWithoutChangesRoots(Collection<VcsRoot> roots) {
+        putUserData(COMMIT_WITHOUT_CHANGES_ROOTS_KEY, roots);
+    }
+
+    /**
+     * @deprecated Use {@link #getCommitToAmend()} instead
+     */
+    @Deprecated
+    public boolean isAmendCommitMode() {
+        return getCommitToAmend() instanceof CommitToAmend.Last;
     }
 
     public void cleanExecutorProperties() {

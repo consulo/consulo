@@ -19,6 +19,7 @@ import consulo.disposer.Disposable;
 import consulo.project.Project;
 import consulo.virtualFileSystem.VirtualFile;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -38,4 +39,10 @@ public interface VcsLogData extends Disposable, VcsLogDataProvider {
 
   
   VcsLogProvider getLogProvider(VirtualFile root);
+
+  DataGetter<VcsFullCommitDetails> getCommitDetailsGetter();
+
+  VcsLogGraphData getGraphData();
+
+  List<String> getContainingBranchesSynchronously(VirtualFile root, Hash hash);
 }

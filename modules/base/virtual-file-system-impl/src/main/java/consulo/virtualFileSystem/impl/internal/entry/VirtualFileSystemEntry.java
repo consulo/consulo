@@ -15,6 +15,7 @@ import consulo.virtualFileSystem.impl.internal.PersistentFSImpl;
 import consulo.virtualFileSystem.internal.VfsImplUtil;
 import consulo.virtualFileSystem.internal.*;
 import consulo.virtualFileSystem.localize.VirtualFileSystemLocalize;
+import consulo.virtualFileSystem.util.LoadTextUtil;
 import consulo.virtualFileSystem.util.VirtualFileUtil;
 import org.jspecify.annotations.Nullable;
 

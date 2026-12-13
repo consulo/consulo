@@ -32,7 +32,7 @@ import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.encoding.*;
 import consulo.virtualFileSystem.impl.internal.encoding.BaseApplicationEncodingManager;
 import consulo.virtualFileSystem.impl.internal.encoding.EncodingManagerState;
-import consulo.virtualFileSystem.internal.LoadTextUtil;
+import consulo.virtualFileSystem.util.LoadTextUtil;
 import org.jspecify.annotations.Nullable;
 import jakarta.inject.Singleton;
 

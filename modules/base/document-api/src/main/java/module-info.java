@@ -25,6 +25,7 @@ module consulo.document.api {
         consulo.desktop.qt.editor.impl,
         consulo.desktop.qt.ide.impl,
         consulo.desktop.qt.ui.impl,
+        consulo.diff.api,
         consulo.document.impl,
         consulo.execution.debug.impl,
         consulo.file.editor.impl,

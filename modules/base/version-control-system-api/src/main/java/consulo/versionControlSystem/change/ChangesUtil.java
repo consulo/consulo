@@ -47,6 +47,8 @@ import static java.util.stream.Collectors.toList;
  * @author max
  */
 public class ChangesUtil {
+    public static final int MANY_CHANGES_THRESHOLD = 10_000;
+
     private static final Key<Boolean> INTERNAL_OPERATION_KEY = Key.create("internal vcs operation");
 
     public static final HashingStrategy<FilePath> CASE_SENSITIVE_FILE_PATH_HASHING_STRATEGY = new HashingStrategy<>() {

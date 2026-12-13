@@ -24,7 +24,7 @@ import consulo.versionControlSystem.change.patch.ApplyPatchStatus;
 import consulo.versionControlSystem.change.patch.TextFilePatch;
 import consulo.versionControlSystem.impl.internal.patch.CharsetEP;
 import consulo.virtualFileSystem.VirtualFile;
-import consulo.virtualFileSystem.internal.LoadTextUtil;
+import consulo.virtualFileSystem.util.LoadTextUtil;
 
 import java.io.IOException;
 import java.nio.charset.Charset;

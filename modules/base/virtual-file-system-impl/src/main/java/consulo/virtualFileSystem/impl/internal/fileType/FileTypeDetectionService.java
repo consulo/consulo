@@ -29,7 +29,7 @@ import consulo.virtualFileSystem.fileType.FileType;
 import consulo.virtualFileSystem.fileType.FileTypeDetector;
 import consulo.virtualFileSystem.fileType.PlainTextLikeFileType;
 import consulo.virtualFileSystem.fileType.UnknownFileType;
-import consulo.virtualFileSystem.internal.LoadTextUtil;
+import consulo.virtualFileSystem.util.LoadTextUtil;
 import org.jspecify.annotations.Nullable;
 
 import java.io.BufferedInputStream;

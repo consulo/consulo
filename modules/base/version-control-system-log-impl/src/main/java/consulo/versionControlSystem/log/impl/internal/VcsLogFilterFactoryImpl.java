@@ -22,6 +22,7 @@ import consulo.versionControlSystem.log.VcsLogDateFilter;
 import consulo.versionControlSystem.log.VcsLogFilter;
 import consulo.versionControlSystem.log.VcsLogFilterCollection;
 import consulo.versionControlSystem.log.VcsLogHashFilter;
+import consulo.versionControlSystem.log.VcsLogParentFilter;
 import consulo.versionControlSystem.log.VcsLogRangeFilter;
 import consulo.versionControlSystem.log.VcsLogRootFilter;
 import consulo.versionControlSystem.log.VcsLogStructureFilter;
@@ -30,6 +31,7 @@ import consulo.versionControlSystem.log.VcsLogUserFilter;
 import consulo.versionControlSystem.log.VcsUser;
 import consulo.versionControlSystem.log.impl.internal.data.VcsLogBranchFilterImpl;
 import consulo.versionControlSystem.log.impl.internal.data.VcsLogDateFilterImpl;
+import consulo.versionControlSystem.log.impl.internal.data.VcsLogParentFilterImpl;
 import consulo.versionControlSystem.log.impl.internal.data.VcsLogRangeFilterImpl;
 import consulo.versionControlSystem.log.impl.internal.data.VcsLogStructureFilterImpl;
 import consulo.versionControlSystem.log.impl.internal.ui.VcsLogRootFilterImpl;
@@ -95,6 +97,11 @@ public class VcsLogFilterFactoryImpl implements VcsLogFilterFactory {
     @Override
     public VcsLogRootFilter roots(Collection<VirtualFile> roots) {
         return new VcsLogRootFilterImpl(roots);
+    }
+
+    @Override
+    public VcsLogParentFilter parentCount(int minParents, int maxParents) {
+        return new VcsLogParentFilterImpl(minParents, maxParents);
     }
 
     @Override

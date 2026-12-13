@@ -1,6 +1,8 @@
 // Copyright 2000-2022 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.versionControlSystem.log.impl.internal.util;
 
+import consulo.versionControlSystem.log.graph.util.Flags;
+
 import java.util.HashSet;
 import java.util.Set;
 

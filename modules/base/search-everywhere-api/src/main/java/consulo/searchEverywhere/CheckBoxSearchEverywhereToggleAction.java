@@ -17,8 +17,8 @@ public abstract class CheckBoxSearchEverywhereToggleAction extends CheckboxActio
 
     @RequiredUIAccess
     @Override
-    public CheckBox createCustomComponent(Presentation presentation, String place) {
-        CheckBox box = super.createCustomComponent(presentation, place);
+    protected CheckBox createCheckBox(Presentation presentation, String place) {
+        CheckBox box = super.createCheckBox(presentation, place);
         box.paddingBuilder().topSet(Space.X_SMALL).apply();
         return box;
     }

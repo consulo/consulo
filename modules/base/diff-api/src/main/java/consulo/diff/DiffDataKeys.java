@@ -39,4 +39,6 @@ public interface DiffDataKeys {
   Key<MergeTool.MergeViewer> MERGE_VIEWER = Key.create("merge_viewer");
 
   Key<PrevNextDifferenceIterable> PREV_NEXT_DIFFERENCE_ITERABLE = Key.create("prev_next_difference_iterable");
+
+  Key<DiffPreview> EDITOR_TAB_DIFF_PREVIEW = Key.create("EditorTabDiffPreview");
 }

@@ -22,10 +22,8 @@ import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.LegacyDumbAwareAction;
-import consulo.undoRedo.CommandProcessor;
-import consulo.versionControlSystem.internal.LineStatusTrackerManagerI;
-import consulo.versionControlSystem.internal.VcsRange;
-import consulo.versionControlSystem.localize.VcsLocalize;
+import consulo.versionControlSystem.lineStatus.LineStatusTrackerManagerI;
+import consulo.versionControlSystem.lineStatus.VcsRange;
 import org.jspecify.annotations.Nullable;
 
 import java.util.BitSet;
@@ -53,7 +51,7 @@ public class RollbackLineStatusAction extends LegacyDumbAwareAction {
             e.getPresentation().setEnabledAndVisible(false);
             return;
         }
-        LineStatusTracker tracker = (LineStatusTracker) LineStatusTrackerManagerI.getInstance(project).getLineStatusTracker(editor.getDocument());
+        LocalLineStatusTrackerImpl tracker = (LocalLineStatusTrackerImpl) LineStatusTrackerManagerI.getInstance(project).getLineStatusTracker(editor.getDocument());
         if (tracker == null || !tracker.isValid() || tracker.isSilentMode()) {
             e.getPresentation().setEnabledAndVisible(false);
             return;
@@ -71,13 +69,13 @@ public class RollbackLineStatusAction extends LegacyDumbAwareAction {
     public void actionPerformed(AnActionEvent e) {
         Project project = e.getRequiredData(Project.KEY);
         Editor editor = e.getRequiredData(Editor.KEY);
-        LineStatusTracker tracker = (LineStatusTracker) LineStatusTrackerManagerI.getInstance(project).getLineStatusTracker(editor.getDocument());
+        LocalLineStatusTrackerImpl tracker = (LocalLineStatusTrackerImpl) LineStatusTrackerManagerI.getInstance(project).getLineStatusTracker(editor.getDocument());
         assert tracker != null;
 
         rollback(tracker, editor, null);
     }
 
-    protected static boolean isSomeChangeSelected(Editor editor, LineStatusTracker tracker) {
+    protected static boolean isSomeChangeSelected(Editor editor, LocalLineStatusTrackerImpl tracker) {
         List<Caret> carets = editor.getCaretModel().getAllCarets();
         if (carets.size() != 1) {
             return true;
@@ -94,7 +92,7 @@ public class RollbackLineStatusAction extends LegacyDumbAwareAction {
     }
 
     @RequiredUIAccess
-    protected static void rollback(LineStatusTracker tracker, @Nullable Editor editor, @Nullable VcsRange range) {
+    protected static void rollback(LocalLineStatusTrackerImpl tracker, @Nullable Editor editor, @Nullable VcsRange range) {
         assert editor != null || range != null;
 
         if (range != null) {
@@ -106,22 +104,12 @@ public class RollbackLineStatusAction extends LegacyDumbAwareAction {
     }
 
     @RequiredUIAccess
-    private static void doRollback(LineStatusTracker tracker, VcsRange range) {
-        execute(tracker, () -> tracker.rollbackChanges(range));
+    private static void doRollback(LocalLineStatusTrackerImpl tracker, VcsRange range) {
+        tracker.rollbackChanges(range);
     }
 
     @RequiredUIAccess
-    private static void doRollback(LineStatusTracker tracker, BitSet lines) {
-        execute(tracker, () -> tracker.rollbackChanges(lines));
-    }
-
-    @RequiredUIAccess
-    private static void execute(LineStatusTracker tracker, @RequiredUIAccess Runnable task) {
-        CommandProcessor.getInstance().newCommand()
-            .project(tracker.getProject())
-            .document(tracker.getDocument())
-            .name(VcsLocalize.commandNameRollbackChange())
-            .inWriteAction()
-            .run(task);
+    private static void doRollback(LocalLineStatusTrackerImpl tracker, BitSet lines) {
+        tracker.rollbackChanges(lines);
     }
 }

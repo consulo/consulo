@@ -44,6 +44,9 @@ public interface ChangeListListener extends EventListener {
   default void changeListChanged(ChangeList list) {
   }
 
+  default void changeListDataChanged(ChangeList list) {
+  }
+
   default void changeListRenamed(ChangeList list, String oldName) {
   }
 
@@ -63,9 +66,18 @@ public interface ChangeListListener extends EventListener {
     defaultListChanged(oldDefaultList, newDefaultList);
   }
 
+  default void allChangeListsMappingsChanged() {
+  }
+
   default void unchangedFileStatusChanged() {
   }
 
   default void changeListUpdateDone() {
+  }
+
+  /**
+   * @see ChangeListManager#areChangeListsEnabled
+   */
+  default void changeListAvailabilityChanged() {
   }
 }

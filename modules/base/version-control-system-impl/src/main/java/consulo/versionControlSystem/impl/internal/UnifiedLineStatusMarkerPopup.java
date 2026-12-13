@@ -27,7 +27,7 @@ import consulo.ui.ex.action.ActionGroup;
 import consulo.ui.ex.action.ActionManager;
 import consulo.ui.ex.action.ActionPlaces;
 import consulo.ui.ex.action.ActionToolbar;
-import consulo.versionControlSystem.internal.VcsRange;
+import consulo.versionControlSystem.lineStatus.VcsRange;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -38,7 +38,7 @@ import java.util.List;
  * @since 2026-08-11
  */
 public class UnifiedLineStatusMarkerPopup extends LineStatusMarkerPopupBase {
-    public UnifiedLineStatusMarkerPopup(LineStatusTracker tracker, Editor editor, VcsRange range) {
+    public UnifiedLineStatusMarkerPopup(LocalLineStatusTrackerImpl tracker, Editor editor, VcsRange range) {
         super(tracker, editor, range);
     }
 
@@ -61,16 +61,21 @@ public class UnifiedLineStatusMarkerPopup extends LineStatusMarkerPopupBase {
         toolbar.setTargetUIComponent(myEditor.getContentUIComponent());
 
         Component preview = createPreview(wordDiff, disposable);
+        Component additionalInfo = createAdditionalInfoPanel(details, disposable);
 
         toolbar.updateActionsAsync().whenCompleteAsync(
-            (actions, throwable) -> show(toolbar, preview, details, disposable),
+            (actions, throwable) -> show(toolbar, preview, additionalInfo, details, disposable),
             UIAccess.current()
         );
     }
 
     @RequiredUIAccess
-    private void show(ActionToolbar toolbar, @Nullable Component preview, @Nullable InputDetails details, Disposable disposable) {
-        LineStatusMarkerPopupPanel.show(myEditor, toolbar, preview, details, disposable);
+    private void show(ActionToolbar toolbar,
+                      @Nullable Component preview,
+                      @Nullable Component additionalInfo,
+                      @Nullable InputDetails details,
+                      Disposable disposable) {
+        LineStatusMarkerPopupPanel.show(myEditor, toolbar, preview, additionalInfo, details, disposable);
     }
 
     @RequiredUIAccess

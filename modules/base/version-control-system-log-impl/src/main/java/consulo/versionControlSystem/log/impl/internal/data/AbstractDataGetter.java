@@ -17,6 +17,7 @@ import consulo.versionControlSystem.VcsException;
 import consulo.versionControlSystem.log.CommitId;
 import consulo.versionControlSystem.log.VcsLogProvider;
 import consulo.versionControlSystem.log.VcsLogStorage;
+import consulo.versionControlSystem.log.DataGetter;
 import consulo.versionControlSystem.log.VcsShortCommitDetails;
 import consulo.versionControlSystem.log.impl.internal.data.index.IndexedDetails;
 import consulo.versionControlSystem.log.impl.internal.data.index.VcsLogIndex;

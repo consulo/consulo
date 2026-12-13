@@ -16,6 +16,9 @@
 
 package consulo.versionControlSystem.log.impl.internal.util;
 
+import consulo.versionControlSystem.log.graph.util.BitSetFlags;
+import consulo.versionControlSystem.log.graph.util.Flags;
+
 public class IntDeltaCompressor implements IntList {
 
   

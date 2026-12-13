@@ -35,6 +35,7 @@ public class DiffLineMarkerRenderer implements LineMarkerPresentationProvider {
     private final TextDiffType myDiffType;
     private final boolean myIgnoredFoldingOutline;
     private final boolean myResolved;
+    private final boolean myExcludedInGutter;
     private final boolean myHideWithoutLineNumbers;
 
     private final boolean myEmptyRange;
@@ -44,6 +45,7 @@ public class DiffLineMarkerRenderer implements LineMarkerPresentationProvider {
         TextDiffType diffType,
         boolean ignoredFoldingOutline,
         boolean resolved,
+        boolean excludedInGutter,
         boolean hideWithoutLineNumbers,
         boolean isEmptyRange,
         boolean isLastLine
@@ -51,6 +53,7 @@ public class DiffLineMarkerRenderer implements LineMarkerPresentationProvider {
         myDiffType = diffType;
         myIgnoredFoldingOutline = ignoredFoldingOutline;
         myResolved = resolved;
+        myExcludedInGutter = excludedInGutter;
         myHideWithoutLineNumbers = hideWithoutLineNumbers;
         myEmptyRange = isEmptyRange;
         myLastLine = isLastLine;
@@ -73,6 +76,9 @@ public class DiffLineMarkerRenderer implements LineMarkerPresentationProvider {
         TextAttributes attributes = context.getAttributes(myDiffType.getKey());
         ColorValue borderColor = attributes.getBackgroundColor();
         ColorValue fillColor = myResolved ? null : borderColor;
+        if (!myResolved && myExcludedInGutter) {
+            fillColor = getIgnoredColor(attributes, context);
+        }
 
         int startLine;
         int endLine;

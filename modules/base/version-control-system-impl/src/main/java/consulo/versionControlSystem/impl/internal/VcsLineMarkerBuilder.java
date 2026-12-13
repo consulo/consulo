@@ -19,7 +19,7 @@ import consulo.codeEditor.EditorColors;
 import consulo.codeEditor.markup.LineMarkerPresentationContext;
 import consulo.ui.color.ColorValue;
 import consulo.versionControlSystem.internal.VcsChangePresentation;
-import consulo.versionControlSystem.internal.VcsRange;
+import consulo.versionControlSystem.lineStatus.VcsRange;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -36,14 +36,17 @@ public final class VcsLineMarkerBuilder {
     private VcsLineMarkerBuilder() {
     }
 
-    /**
-     * Builds presentations for every range overlapping the context's visible line window.
-     */
     public static List<VcsChangePresentation> buildPresentations(List<? extends VcsRange> ranges, LineMarkerPresentationContext context) {
+        return buildPresentations(ranges, DefaultFlagsProvider.DEFAULT, context);
+    }
+
+    public static List<VcsChangePresentation> buildPresentations(List<? extends VcsRange> ranges,
+                                                                 FlagsProvider<DefaultLineFlags> flagsProvider,
+                                                                 LineMarkerPresentationContext context) {
         List<VcsChangePresentation> result = new ArrayList<>();
         for (VcsRange range : ranges) {
             if (isVisible(range, context)) {
-                appendRange(range, context, result);
+                appendRange(range, flagsProvider.getFlags(range), flagsProvider, context, result);
             }
         }
         return result;
@@ -57,20 +60,34 @@ public final class VcsLineMarkerBuilder {
         return range.getLine2() >= context.firstVisibleLine() - 1 && range.getLine1() <= context.lastVisibleLine();
     }
 
-    private static void appendRange(VcsRange range, LineMarkerPresentationContext context, List<VcsChangePresentation> result) {
+    private static void appendRange(VcsRange range,
+                                    DefaultLineFlags flags,
+                                    FlagsProvider<DefaultLineFlags> flagsProvider,
+                                    LineMarkerPresentationContext context,
+                                    List<VcsChangePresentation> result) {
         ColorValue borderColor = context.getColor(EditorColors.BORDER_LINES_COLOR);
         boolean hovered = isHovered(range, context.hoveredLine());
         int line1 = range.getLine1();
         int line2 = range.getLine2();
 
-        List<VcsRange.InnerRange> innerRanges = range.getInnerRanges();
+        if (flags.isIgnored()) {
+            VcsChangePresentation.Kind kind = line1 == line2 ? VcsChangePresentation.Kind.DELETION : VcsChangePresentation.Kind.CHANGE;
+            @Nullable ColorValue ignoredBorderColor = borderColor != null ? borderColor : getIgnoredBorderColor(range.getType(), context);
+            result.add(new VcsChangePresentation(
+                line1, line2, kind, range.getType(),
+                null, ignoredBorderColor, hovered, true, range
+            ));
+            return;
+        }
+
+        List<VcsRange.InnerRange> innerRanges = flagsProvider.shouldIgnoreInnerRanges(flags) ? null : range.getInnerRanges();
 
         if (innerRanges == null || line1 == line2) {
             // DEFAULT mode, or a deletion that has no interior to describe
             VcsChangePresentation.Kind kind = line1 == line2 ? VcsChangePresentation.Kind.DELETION : VcsChangePresentation.Kind.CHANGE;
             result.add(new VcsChangePresentation(
                 line1, line2, kind, range.getType(),
-                getGutterColor(range.getType(), context), borderColor, hovered, range
+                getGutterColor(range.getType(), context), borderColor, hovered, false, range
             ));
             return;
         }
@@ -84,13 +101,13 @@ public final class VcsLineMarkerBuilder {
             result.add(new VcsChangePresentation(
                 line1 + inner.getLine1(), line1 + inner.getLine2(),
                 VcsChangePresentation.Kind.CHANGE, inner.getType(),
-                getGutterColor(inner.getType(), context), null, hovered, range
+                getGutterColor(inner.getType(), context), null, hovered, false, range
             ));
         }
 
         result.add(new VcsChangePresentation(
             line1, line2, VcsChangePresentation.Kind.OUTLINE, range.getType(),
-            null, borderColor, hovered, range
+            null, borderColor, hovered, false, range
         ));
 
         for (VcsRange.InnerRange inner : innerRanges) {
@@ -101,7 +118,7 @@ public final class VcsLineMarkerBuilder {
             result.add(new VcsChangePresentation(
                 deletionLine, deletionLine,
                 VcsChangePresentation.Kind.DELETION, inner.getType(),
-                getGutterColor(inner.getType(), context), borderColor, hovered, range
+                getGutterColor(inner.getType(), context), borderColor, hovered, false, range
             ));
         }
     }
@@ -130,6 +147,15 @@ public final class VcsLineMarkerBuilder {
             case VcsRange.MODIFIED -> context.getColor(EditorColors.MODIFIED_LINES_COLOR);
             case VcsRange.EQUAL -> context.getColor(EditorColors.WHITESPACES_MODIFIED_LINES_COLOR);
             default -> throw new AssertionError("Unknown range type: " + type);
+        };
+    }
+
+    private static @Nullable ColorValue getIgnoredBorderColor(byte type, LineMarkerPresentationContext context) {
+        return switch (type) {
+            case VcsRange.INSERTED -> context.getColor(EditorColors.IGNORED_ADDED_LINES_BORDER_COLOR);
+            case VcsRange.DELETED -> context.getColor(EditorColors.IGNORED_DELETED_LINES_BORDER_COLOR);
+            case VcsRange.MODIFIED, VcsRange.EQUAL -> context.getColor(EditorColors.IGNORED_MODIFIED_LINES_BORDER_COLOR);
+            default -> throw new AssertionError("Invalid change type: " + type);
         };
     }
 }

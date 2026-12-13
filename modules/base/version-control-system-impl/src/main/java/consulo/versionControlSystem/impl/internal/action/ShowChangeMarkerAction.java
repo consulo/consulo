@@ -25,9 +25,9 @@ import consulo.ui.ex.action.Presentation;
 import consulo.ui.image.Image;
 import consulo.versionControlSystem.action.AbstractVcsAction;
 import consulo.versionControlSystem.action.VcsContext;
-import consulo.versionControlSystem.internal.LineStatusTrackerI;
-import consulo.versionControlSystem.internal.LineStatusTrackerManagerI;
-import consulo.versionControlSystem.internal.VcsRange;
+import consulo.versionControlSystem.lineStatus.LineStatusTrackerI;
+import consulo.versionControlSystem.lineStatus.LineStatusTrackerManagerI;
+import consulo.versionControlSystem.lineStatus.VcsRange;
 import consulo.versionControlSystem.internal.VersionControlSystemInternal;
 
 /**

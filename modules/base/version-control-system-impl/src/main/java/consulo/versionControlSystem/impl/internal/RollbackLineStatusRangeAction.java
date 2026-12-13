@@ -17,17 +17,17 @@ import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.IdeActions;
 import consulo.ui.ex.action.util.ActionUtil;
-import consulo.versionControlSystem.internal.VcsRange;
+import consulo.versionControlSystem.lineStatus.VcsRange;
 import org.jspecify.annotations.Nullable;
 
 public class RollbackLineStatusRangeAction extends RollbackLineStatusAction {
   
-  private final LineStatusTracker myTracker;
+  private final LocalLineStatusTrackerImpl myTracker;
   private final @Nullable Editor myEditor;
   
   private final VcsRange myRange;
 
-  public RollbackLineStatusRangeAction(LineStatusTracker tracker, VcsRange range, @Nullable Editor editor) {
+  public RollbackLineStatusRangeAction(LocalLineStatusTrackerImpl tracker, VcsRange range, @Nullable Editor editor) {
     ActionUtil.copyFrom(this, IdeActions.SELECTED_CHANGES_ROLLBACK);
 
     myTracker = tracker;

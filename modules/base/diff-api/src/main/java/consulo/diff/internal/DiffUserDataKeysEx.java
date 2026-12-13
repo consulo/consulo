@@ -59,6 +59,10 @@ public interface DiffUserDataKeysEx extends DiffUserDataKeys {
   Key<Component> BOTTOM_PANEL = Key.create("Diff.BottomPanel"); // Could implement Disposable
 
   Key<Boolean> SHOW_READ_ONLY_LOCK = Key.create("Diff.ShowReadOnlyLock");
+  /**
+   * Whether "Local Changes" are shown in this view (and a line status tracker can be used to show diff).
+   */
+  Key<Boolean> LAST_REVISION_WITH_LOCAL = Key.create("Diff.LastWithLocal");
 
   Key<Boolean> EDITORS_HIDE_TITLE = Key.create("Diff.EditorsHideTitle");
 

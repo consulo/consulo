@@ -20,8 +20,8 @@ import consulo.annotation.component.ServiceImpl;
 import consulo.codeEditor.Editor;
 import consulo.versionControlSystem.internal.LineStatusMarkerPopup;
 import consulo.versionControlSystem.internal.LineStatusMarkerPopupFactory;
-import consulo.versionControlSystem.internal.LineStatusTrackerI;
-import consulo.versionControlSystem.internal.VcsRange;
+import consulo.versionControlSystem.lineStatus.LineStatusTrackerI;
+import consulo.versionControlSystem.lineStatus.VcsRange;
 import jakarta.inject.Singleton;
 
 /**
@@ -33,6 +33,6 @@ import jakarta.inject.Singleton;
 public class UnifiedLineStatusMarkerPopupFactory implements LineStatusMarkerPopupFactory {
     @Override
     public LineStatusMarkerPopup create(LineStatusTrackerI tracker, Editor editor, VcsRange range) {
-        return new UnifiedLineStatusMarkerPopup((LineStatusTracker)tracker, editor, range);
+        return new UnifiedLineStatusMarkerPopup((LocalLineStatusTrackerImpl)tracker, editor, range);
     }
 }

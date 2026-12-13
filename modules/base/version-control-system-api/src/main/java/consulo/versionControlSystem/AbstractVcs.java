@@ -563,6 +563,14 @@ public abstract class AbstractVcs<ComList extends CommittedChangeList> extends S
         return false;
     }
 
+    /**
+     * @return whether VCS supports committing only some changes for a particular file.
+     * @see consulo.versionControlSystem.change.ChangeListChange
+     */
+    public boolean arePartialChangelistsSupported() {
+        return false;
+    }
+
     protected @Nullable TreeDiffProvider getTreeDiffProviderImpl() {
         return null;
     }

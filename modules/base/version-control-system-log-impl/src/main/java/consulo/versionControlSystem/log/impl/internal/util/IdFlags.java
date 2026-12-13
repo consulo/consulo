@@ -16,6 +16,8 @@
 
 package consulo.versionControlSystem.log.impl.internal.util;
 
+import consulo.versionControlSystem.log.graph.util.Flags;
+
 public class IdFlags implements Flags {
   private final int mySize;
   private final boolean myValue;

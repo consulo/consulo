@@ -1,64 +1,59 @@
+// Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.versionControlSystem.impl.internal.change;
 
-import consulo.application.ReadAction;
-import consulo.application.util.registry.Registry;
-import consulo.logging.Logger;
 import consulo.project.Project;
-import consulo.util.lang.Comparing;
-import consulo.util.lang.StringUtil;
-import consulo.versionControlSystem.ProjectLevelVcsManager;
-import consulo.versionControlSystem.change.*;
-import consulo.versionControlSystem.history.VcsRevisionNumber;
-import consulo.virtualFileSystem.VirtualFile;
+import consulo.versionControlSystem.change.Change;
+import consulo.versionControlSystem.change.LocalChangeList;
 import org.jspecify.annotations.Nullable;
 
-import java.util.*;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
 
-/**
- * @author yole
- */
-public class LocalChangeListImpl extends LocalChangeList {
-    private static final Logger LOG = Logger.getInstance(LocalChangeListImpl.class);
-
+public final class LocalChangeListImpl extends LocalChangeList {
     private final Project myProject;
-    private Collection<Change> myChanges = new HashSet<>();
-    private Collection<Change> myReadChangesCache = null;
-    private String myId;
+    private final String myId;
+    private final String myName;
+    private final String myComment;
+    private final Set<? extends Change> myChanges;
+    private final @Nullable Object myData;
 
-    private String myName;
-    private String myComment = "";
-    private @Nullable Object myData;
+    private final boolean myIsDefault;
+    private final boolean myIsReadOnly;
 
-    private boolean myIsDefault = false;
-    private boolean myIsReadOnly = false;
-    private Map<Change, Change> myChangesBeforeUpdate;
-
-    public static LocalChangeListImpl createEmptyChangeListImpl(Project project, String name) {
-        return new LocalChangeListImpl(project, name);
+    public static LocalChangeListImpl createEmptyChangeListImpl(Project project, String name, @Nullable String id) {
+        return new Builder(project, name).setId(id).build();
     }
 
-    private LocalChangeListImpl(Project project, String name) {
+    public static String generateChangelistId() {
+        return UUID.randomUUID().toString();
+    }
+
+    private LocalChangeListImpl(
+        Project project,
+        String id,
+        String name,
+        String comment,
+        Set<? extends Change> changes,
+        @Nullable Object data,
+        boolean isDefault,
+        boolean isReadOnly
+    ) {
         myProject = project;
-        myId = UUID.randomUUID().toString();
-        setNameImpl(name);
-    }
-
-    private LocalChangeListImpl(LocalChangeListImpl origin) {
-        myId = origin.getId();
-        myProject = origin.myProject;
-        setNameImpl(origin.myName);
+        myId = id;
+        myName = name;
+        myComment = comment;
+        myChanges = changes;
+        myData = data;
+        myIsDefault = isDefault;
+        myIsReadOnly = isReadOnly;
     }
 
     @Override
-    public Collection<Change> getChanges() {
-        createReadChangesCache();
-        return myReadChangesCache;
-    }
-
-    private void createReadChangesCache() {
-        if (myReadChangesCache == null) {
-            myReadChangesCache = Collections.unmodifiableCollection(new HashSet<>(myChanges));
-        }
+    public Set<Change> getChanges() {
+        return Collections.unmodifiableSet(myChanges);
     }
 
     @Override
@@ -72,43 +67,13 @@ public class LocalChangeListImpl extends LocalChangeList {
     }
 
     @Override
-    public void setName(String name) {
-        if (!myName.equals(name)) {
-            setNameImpl(name);
-        }
-    }
-
-    @Override
     public String getComment() {
         return myComment;
-    }
-
-    // same as for setName()
-    @Override
-    public void setComment(String comment) {
-        if (!Comparing.equal(comment, myComment)) {
-            myComment = comment != null ? comment : "";
-        }
-    }
-
-    void setNameImpl(String name) {
-        if (StringUtil.isEmptyOrSpaces(name) && Registry.is("vcs.log.empty.change.list.creation")) {
-            LOG.info("Creating a changelist with empty name");
-        }
-        myName = name;
-    }
-
-    void setCommentImpl(String comment) {
-        myComment = comment;
     }
 
     @Override
     public boolean isDefault() {
         return myIsDefault;
-    }
-
-    void setDefault(boolean isDefault) {
-        myIsDefault = isDefault;
     }
 
     @Override
@@ -117,130 +82,8 @@ public class LocalChangeListImpl extends LocalChangeList {
     }
 
     @Override
-    public void setReadOnly(boolean isReadOnly) {
-        myIsReadOnly = isReadOnly;
-    }
-
-    void setData(@Nullable Object data) {
-        myData = data;
-    }
-
-    @Override
     public @Nullable Object getData() {
         return myData;
-    }
-
-    void addChange(Change change) {
-        myReadChangesCache = null;
-        myChanges.add(change);
-    }
-
-    Change removeChange(Change change) {
-        for (Change localChange : myChanges) {
-            if (localChange.equals(change)) {
-                myChanges.remove(localChange);
-                myReadChangesCache = null;
-                return localChange;
-            }
-        }
-        return null;
-    }
-
-    Collection<Change> startProcessingChanges(Project project, @Nullable VcsDirtyScope scope) {
-        createReadChangesCache();
-        Collection<Change> result = new ArrayList<>();
-        myChangesBeforeUpdate = new HashMap<>(myChanges.size());
-        myChanges.forEach(it -> myChangesBeforeUpdate.put(it, it));
-
-        for (Change oldBoy : myChangesBeforeUpdate.values()) {
-            ContentRevision before = oldBoy.getBeforeRevision();
-            ContentRevision after = oldBoy.getAfterRevision();
-            if (scope == null || before != null && scope.belongsTo(before.getFile()) || after != null && scope.belongsTo(after.getFile())
-                || isIgnoredChange(oldBoy, project)) {
-                result.add(oldBoy);
-                myChanges.remove(oldBoy);
-                myReadChangesCache = null;
-            }
-        }
-        return result;
-    }
-
-    private static boolean isIgnoredChange(Change change, Project project) {
-        boolean beforeRevIgnored = change.getBeforeRevision() == null || isIgnoredRevision(change.getBeforeRevision(), project);
-        boolean afterRevIgnored = change.getAfterRevision() == null || isIgnoredRevision(change.getAfterRevision(), project);
-        return beforeRevIgnored && afterRevIgnored;
-    }
-
-    private static boolean isIgnoredRevision(ContentRevision revision, Project project) {
-        return ReadAction.compute(() -> {
-            if (project.isDisposed()) {
-                return false;
-            }
-            VirtualFile vFile = revision.getFile().getVirtualFile();
-            return vFile != null && ProjectLevelVcsManager.getInstance(project).isIgnored(vFile);
-        });
-    }
-
-    boolean processChange(Change change) {
-        LOG.debug("[process change] for '" + myName + "' isDefault: " + myIsDefault + " change: " +
-            ChangesUtil.getFilePath(change).getPath());
-        if (myIsDefault) {
-            LOG.debug("[process change] adding because default");
-            addChange(change);
-            return true;
-        }
-
-        for (Change oldChange : myChangesBeforeUpdate.values()) {
-            if (Comparing.equal(oldChange, change)) {
-                LOG.debug("[process change] adding because equal to old: " + ChangesUtil.getFilePath(oldChange).getPath());
-                addChange(change);
-                return true;
-            }
-        }
-        LOG.debug("[process change] not found");
-        return false;
-    }
-
-    boolean doneProcessingChanges(List<Change> removedChanges, List<Change> addedChanges) {
-        boolean changesDetected = (myChanges.size() != myChangesBeforeUpdate.size());
-
-        for (Change newChange : myChanges) {
-            Change oldChange = findOldChange(newChange);
-            if (oldChange == null) {
-                addedChanges.add(newChange);
-            }
-        }
-        changesDetected |= (!addedChanges.isEmpty());
-        List<Change> removed = new ArrayList<>(myChangesBeforeUpdate.values());
-        // since there are SAME objects...
-        removed.removeAll(myChanges);
-        removedChanges.addAll(removed);
-        changesDetected = changesDetected || (!removedChanges.isEmpty());
-
-        myReadChangesCache = null;
-        return changesDetected;
-    }
-
-    private @Nullable Change findOldChange(Change newChange) {
-        Change oldChange = myChangesBeforeUpdate.get(newChange);
-        if (oldChange != null && sameBeforeRevision(oldChange, newChange) &&
-            newChange.getFileStatus().equals(oldChange.getFileStatus())) {
-            return oldChange;
-        }
-        return null;
-    }
-
-    private static boolean sameBeforeRevision(Change change1, Change change2) {
-        ContentRevision b1 = change1.getBeforeRevision();
-        ContentRevision b2 = change2.getBeforeRevision();
-        if (b1 != null && b2 != null) {
-            VcsRevisionNumber rn1 = b1.getRevisionNumber();
-            VcsRevisionNumber rn2 = b2.getRevisionNumber();
-            boolean isBinary1 = (b1 instanceof BinaryContentRevision);
-            boolean isBinary2 = (b2 instanceof BinaryContentRevision);
-            return rn1 != VcsRevisionNumber.NULL && rn2 != VcsRevisionNumber.NULL && rn1.compareTo(rn2) == 0 && isBinary1 == isBinary2;
-        }
-        return b1 == null && b2 == null;
     }
 
     @Override
@@ -262,33 +105,80 @@ public class LocalChangeListImpl extends LocalChangeList {
 
     @Override
     public String toString() {
-        return myName.trim();
+        return myName;
     }
 
     @Override
-    public LocalChangeList copy() {
-        LocalChangeListImpl copy = new LocalChangeListImpl(this);
-        copy.myComment = myComment;
-        copy.myIsDefault = myIsDefault;
-        copy.myIsReadOnly = myIsReadOnly;
-        copy.myData = myData;
-
-        if (myChanges != null) {
-            copy.myChanges = new HashSet<>(myChanges);
-        }
-
-        if (myChangesBeforeUpdate != null) {
-            copy.myChangesBeforeUpdate = new HashMap<>(myChangesBeforeUpdate);
-        }
-
-        if (myReadChangesCache != null) {
-            copy.myReadChangesCache = new HashSet<>(myReadChangesCache);
-        }
-
-        return copy;
+    public LocalChangeListImpl copy() {
+        return this;
     }
 
-    public void setId(String id) {
-        myId = id;
+    public static class Builder {
+        private final Project myProject;
+        private final String myName;
+
+        private @Nullable String myId;
+        private String myComment = "";
+        private Set<Change> myChanges = new HashSet<>();
+        private @Nullable Object myData = null;
+        private boolean myIsDefault = false;
+        private boolean myIsReadOnly = false;
+
+        public Builder(Project project, String name) {
+            myProject = project;
+            myName = name;
+        }
+
+        public Builder(LocalChangeListImpl list) {
+            myProject = list.myProject;
+            myId = list.myId;
+            myName = list.myName;
+            myComment = list.myComment;
+            myChanges = new HashSet<>(list.myChanges);
+            myData = list.myData;
+            myIsDefault = list.myIsDefault;
+            myIsReadOnly = list.myIsReadOnly;
+        }
+
+        public Builder setId(@Nullable String value) {
+            myId = value;
+            return this;
+        }
+
+        public Builder setComment(String value) {
+            myComment = value;
+            return this;
+        }
+
+        public Builder setChanges(Collection<? extends Change> changes) {
+            myChanges.clear();
+            myChanges.addAll(changes);
+            return this;
+        }
+
+        public Builder setChangesCollection(Set<Change> changes) {
+            myChanges = changes;
+            return this;
+        }
+
+        public Builder setData(@Nullable Object value) {
+            myData = value;
+            return this;
+        }
+
+        public Builder setDefault(boolean value) {
+            myIsDefault = value;
+            return this;
+        }
+
+        public Builder setReadOnly(boolean value) {
+            myIsReadOnly = value;
+            return this;
+        }
+
+        public LocalChangeListImpl build() {
+            String id = myId != null ? myId : generateChangelistId();
+            return new LocalChangeListImpl(myProject, id, myName, myComment, myChanges, myData, myIsDefault, myIsReadOnly);
+        }
     }
 }

@@ -35,6 +35,9 @@
         <option name="MODIFIED_LINES_COLOR" value="88adf7"/>
         <option name="DELETED_LINES_COLOR" value="767a8a"/>
         <option name="WHITESPACES_MODIFIED_LINES_COLOR" value="f7e2cb"/>
+        <option name="IGNORED_ADDED_LINES_BORDER_COLOR" value="7fc784"/>
+        <option name="IGNORED_MODIFIED_LINES_BORDER_COLOR" value="88adf7"/>
+        <option name="IGNORED_DELETED_LINES_BORDER_COLOR" value="767a8a"/>
         <option name="CONSOLE_BACKGROUND_KEY" value="ffffff"/>
 
         <option name="VCS_ANNOTATIONS_COLOR_1" value="a1bef7"/>

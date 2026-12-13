@@ -6,6 +6,9 @@ import consulo.fileEditor.FileEditor;
 import consulo.project.Project;
 import consulo.virtualFileSystem.VirtualFile;
 
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+
 @ServiceAPI(ComponentScope.PROJECT)
 public interface DiffEditorTabFilesManager {
 
@@ -15,4 +18,12 @@ public interface DiffEditorTabFilesManager {
   }
 
   FileEditor[] showDiffFile(VirtualFile diffFile, boolean focusEditor);
+
+  /**
+   * Submits an open request of {@code diffFile} and does not wait for its editors. The tab and the focus come later.
+   * The future completes with the editors. A cancel of the future before the tab opens stops the request.
+   */
+  default CompletableFuture<List<FileEditor>> requestShowDiffFile(VirtualFile diffFile, boolean requestFocus) {
+    return CompletableFuture.completedFuture(List.of(showDiffFile(diffFile, requestFocus)));
+  }
 }

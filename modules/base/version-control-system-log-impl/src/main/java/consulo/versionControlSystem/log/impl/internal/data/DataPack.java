@@ -26,7 +26,7 @@ import gnu.trove.TIntHashSet;
 import java.util.*;
 import java.util.function.Function;
 
-public class DataPack extends DataPackBase {
+public class DataPack extends DataPackBase implements VcsLogGraphData {
   public static final DataPack EMPTY = createEmptyInstance();
 
   
