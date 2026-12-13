@@ -377,14 +377,12 @@ public class UpdateHighlightersUtilImpl {
                 finalHighlighter.setTextAttributes(infoAttributes);
             }
 
-            info.setHighlighter(finalHighlighter);
+            // a highlighter recycled from this very info comes back to it - it keeps its highlighter while recycled
+            BackgroundUpdateHighlightersUtilImpl.associateInfoAndHighlighter(info, finalHighlighter);
             finalHighlighter.setAfterEndOfLine(info.isAfterEndOfLine());
 
             ColorValue color = info.getErrorStripeMarkColor(psiFile, colorsScheme);
             finalHighlighter.setErrorStripeMarkColor(color);
-            if (info != finalHighlighter.getErrorStripeTooltip()) {
-                finalHighlighter.setErrorStripeTooltip(info);
-            }
             GutterMark renderer = info.getGutterIconRenderer();
             finalHighlighter.setGutterIconRenderer((GutterIconRenderer) renderer);
 
