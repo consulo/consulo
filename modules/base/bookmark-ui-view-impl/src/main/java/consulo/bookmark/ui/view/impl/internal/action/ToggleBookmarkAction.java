@@ -16,6 +16,9 @@
 package consulo.bookmark.ui.view.impl.internal.action;
 
 import consulo.annotation.component.ActionImpl;
+import consulo.annotation.component.ActionParentRef;
+import consulo.annotation.component.ActionRef;
+import consulo.annotation.component.ActionRefAnchor;
 import consulo.bookmark.BookmarkManager;
 import consulo.bookmark.localize.BookmarkLocalize;
 import consulo.codeEditor.Editor;
@@ -27,7 +30,11 @@ import consulo.ui.ex.action.AnActionEvent;
 import consulo.virtualFileSystem.VirtualFile;
 import jakarta.inject.Inject;
 
-@ActionImpl(id = "ToggleBookmark")
+// on the default touch bar while Cmd is held, as in intellij.platform.bookmarks.xml
+@ActionImpl(
+    id = "ToggleBookmark",
+    parents = @ActionParentRef(value = @ActionRef(id = "TouchBarDefault_cmd"), anchor = ActionRefAnchor.LAST)
+)
 public class ToggleBookmarkAction extends LegacyDumbAwareAction {
     @Inject
     public ToggleBookmarkAction() {

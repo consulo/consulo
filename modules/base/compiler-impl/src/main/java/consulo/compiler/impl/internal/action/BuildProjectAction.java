@@ -17,6 +17,9 @@ package consulo.compiler.impl.internal.action;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ActionImpl;
+import consulo.annotation.component.ActionParentRef;
+import consulo.annotation.component.ActionRef;
+import consulo.annotation.component.ActionRefAnchor;
 import consulo.compiler.CompilerManager;
 import consulo.compiler.CompilerRunner;
 import consulo.compiler.action.CompileActionBase;
@@ -29,7 +32,15 @@ import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.Presentation;
 
-@ActionImpl(id = "CompileDirty")
+// build button on the default touch bar, before the run configuration - as JavaActions.xml does it
+@ActionImpl(
+    id = "CompileDirty",
+    parents = @ActionParentRef(
+        value = @ActionRef(id = "TouchBarDefaultExecution"),
+        anchor = ActionRefAnchor.BEFORE,
+        relatedToAction = @ActionRef(id = "RunConfiguration")
+    )
+)
 public class BuildProjectAction extends CompileActionBase {
     public BuildProjectAction() {
         super(CompilerLocalize.actionCompileDirtyText(), CompilerLocalize.actionCompileDirtyDescription(), PlatformIconGroup.actionsCompile());
