@@ -71,25 +71,30 @@ public class LineMarkersUtil {
             );
         }
 
-        for (LineMarkerInfo<?> info : markers) {
-            PsiElement element = info.getElement();
-            if (element == null) {
-                continue;
+        try {
+            for (LineMarkerInfo<?> info : markers) {
+                PsiElement element = info.getElement();
+                if (element == null) {
+                    continue;
+                }
+
+                TextRange textRange = element.getTextRange();
+                if (textRange == null) {
+                    continue;
+                }
+                TextRange elementRange = InjectedLanguageManager.getInstance(project).injectedToHost(element, textRange);
+                if (!TextRange.containsRange(bounds, elementRange)) {
+                    continue;
+                }
+                createOrReuseLineMarker(info, markupModel, toReuse);
             }
 
-            TextRange textRange = element.getTextRange();
-            if (textRange == null) {
-                continue;
+            for (RangeHighlighter highlighter : toReuse.forAllInGarbageBin()) {
+                highlighter.dispose();
             }
-            TextRange elementRange = InjectedLanguageManager.getInstance(project).injectedToHost(element, textRange);
-            if (!TextRange.containsRange(bounds, elementRange)) {
-                continue;
-            }
-            createOrReuseLineMarker(info, markupModel, toReuse);
         }
-
-        for (RangeHighlighter highlighter : toReuse.forAllInGarbageBin()) {
-            highlighter.dispose();
+        finally {
+            toReuse.releaseHighlighters();
         }
     }
 
@@ -170,8 +175,13 @@ public class LineMarkersUtil {
         );
         if (allIsClear) {
             HighlightersRecycler toReuse = new HighlightersRecycler();
-            recycleZombieLineMarkers(markupModel, marker.startOffset, marker.endOffset, toReuse);
-            createOrReuseLineMarker(marker, markupModel, toReuse);
+            try {
+                recycleZombieLineMarkers(markupModel, marker.startOffset, marker.endOffset, toReuse);
+                createOrReuseLineMarker(marker, markupModel, toReuse);
+            }
+            finally {
+                toReuse.releaseHighlighters();
+            }
         }
         if (LOG.isDebugEnabled()) {
             LOG.debug(

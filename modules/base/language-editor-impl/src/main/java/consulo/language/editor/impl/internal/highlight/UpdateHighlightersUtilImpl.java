@@ -216,15 +216,15 @@ public class UpdateHighlightersUtilImpl {
                 HighlightInfoImpl info = (HighlightInfoImpl) i;
                 if (info.getGroup() == group) {
                     RangeHighlighter highlighter = info.getHighlighter();
+                    if (highlighter == null) {
+                        return true;
+                    }
                     int hiStart = highlighter.getStartOffset();
                     int hiEnd = highlighter.getEndOffset();
                     boolean willBeRemoved = hiEnd == document.getTextLength() && range.getEndOffset() == document.getTextLength()
-                        /*|| range.intersectsStrict(hiStart, hiEnd)*/
-                        || range.containsRange(hiStart, hiEnd)
-                        /*|| hiStart <= range.getStartOffset() && hiEnd >= range.getEndOffset()*/;
+                        || range.containsRange(hiStart, hiEnd);
                     if (willBeRemoved) {
                         infosToRemove.recycleHighlighter(highlighter);
-                        info.setHighlighter(null);
                     }
                 }
                 return true;
@@ -238,48 +238,65 @@ public class UpdateHighlightersUtilImpl {
         PsiFile psiFile = psiFileRef.get();
         DaemonCodeAnalyzerInternal codeAnalyzer = DaemonCodeAnalyzerInternal.getInstanceEx(project);
         boolean[] changed = {false};
+        List<HighlightInfoImpl> infosToCreateHighlightersFor = new ArrayList<>(infos.size());
         SweepProcessor.Generator<HighlightInfo> generator = (Predicate<HighlightInfo> processor) -> ContainerUtil.process(infos, processor);
-        SweepProcessor.sweep(
-            generator,
-            (offset, i, atStart, overlappingIntervals) -> {
-                if (!atStart) {
+        try {
+            SweepProcessor.sweep(
+                generator,
+                (offset, i, atStart, overlappingIntervals) -> {
+                    if (!atStart) {
+                        return true;
+                    }
+                    HighlightInfoImpl info = (HighlightInfoImpl) i;
+                    if (info.isFileLevelAnnotation() && psiFile != null && psiFile.getViewProvider().isPhysical()) {
+                        codeAnalyzer.addFileLevelHighlight(project, group, info, psiFile);
+                        changed[0] = true;
+                        return true;
+                    }
+                    if (isWarningCoveredByError(info, overlappingIntervals, severityRegistrar)) {
+                        return true;
+                    }
+                    if (info.getStartOffset() >= range.getStartOffset() && info.getEndOffset() <= range.getEndOffset() && psiFile != null) {
+                        // have to create RangeHighlighter later, to avoid exposing them to the markup model immediately,
+                        // thus messing the HighlightInfo.getStartOffset() leading to "sweep generator supplied infos in a wrong order" exception
+                        infosToCreateHighlightersFor.add(info);
+                        changed[0] = true;
+                    }
                     return true;
                 }
-                HighlightInfoImpl info = (HighlightInfoImpl) i;
-                if (info.isFileLevelAnnotation() && psiFile != null && psiFile.getViewProvider().isPhysical()) {
-                    codeAnalyzer.addFileLevelHighlight(project, group, info, psiFile);
-                    changed[0] = true;
-                    return true;
-                }
-                if (isWarningCoveredByError(info, overlappingIntervals, severityRegistrar)) {
-                    return true;
-                }
-                if (info.getStartOffset() >= range.getStartOffset() && info.getEndOffset() <= range.getEndOffset() && psiFile != null) {
-                    createOrReuseHighlighterFor(
-                        info,
-                        colorsScheme,
-                        document,
-                        group,
-                        psiFile,
-                        markup,
-                        infosToRemove,
-                        ranges2markersCache,
-                        severityRegistrar
-                    );
-                    changed[0] = true;
-                }
-                return true;
+            );
+            for (HighlightInfoImpl info : infosToCreateHighlightersFor) {
+                createOrReuseHighlighterFor(
+                    info,
+                    colorsScheme,
+                    document,
+                    group,
+                    psiFile,
+                    markup,
+                    infosToRemove,
+                    ranges2markersCache,
+                    severityRegistrar
+                );
             }
-        );
-        for (RangeHighlighter highlighter : infosToRemove.forAllInGarbageBin()) {
-            highlighter.dispose();
-            changed[0] = true;
+            changed[0] |= incinerateObsoleteHighlighters(infosToRemove);
+        }
+        finally {
+            infosToRemove.releaseHighlighters();
         }
 
         if (changed[0]) {
             clearWhiteSpaceOptimizationFlag(document);
         }
         assertMarkupConsistent(markup, project);
+    }
+
+    private static boolean incinerateObsoleteHighlighters(HighlightersRecycler infosToRemove) {
+        boolean changed = false;
+        for (RangeHighlighter highlighter : infosToRemove.forAllInGarbageBin()) {
+            highlighter.dispose();
+            changed = true;
+        }
+        return changed;
     }
 
     static boolean isWarningCoveredByError(
@@ -568,6 +585,9 @@ public class UpdateHighlightersUtilImpl {
             HighlightInfoImpl highlightInfo = (HighlightInfoImpl) info;
             if (highlightInfo.getGroup() == group) {
                 RangeHighlighter highlighter = info.getHighlighter();
+                if (highlighter == null) {
+                    return true;
+                }
                 int hiStart = highlighter.getStartOffset();
                 int hiEnd = highlighter.getEndOffset();
                 if (!highlightInfo.isFromInjection()
@@ -580,65 +600,72 @@ public class UpdateHighlightersUtilImpl {
                     && (hiEnd != document.getTextLength() || priorityRange.getEndOffset() != document.getTextLength());
                 if (toRemove) {
                     infosToRemove.recycleHighlighter(highlighter);
-                    highlightInfo.setHighlighter(null);
                 }
             }
             return true;
         };
-        DaemonCodeAnalyzerInternal.processHighlightsOverlappingOutside(
-            document,
-            project,
-            null,
-            priorityRange.getStartOffset(),
-            priorityRange.getEndOffset(),
-            processor
-        );
-
         Map<TextRange, RangeMarker> ranges2markersCache = new HashMap<>(10);
         boolean[] changed = {false};
+        List<HighlightInfoImpl> infosToCreateHighlightersFor = new ArrayList<>(infos.size());
         SweepProcessor.Generator<HighlightInfo> generator = proc -> ContainerUtil.process(infos, proc);
-        SweepProcessor.sweep(
-            generator,
-            (offset, i, atStart, overlappingIntervals) -> {
-                if (!atStart) {
-                    return true;
-                }
-                HighlightInfoImpl info = (HighlightInfoImpl) i;
+        try {
+            DaemonCodeAnalyzerInternal.processHighlightsOverlappingOutside(
+                document,
+                project,
+                null,
+                priorityRange.getStartOffset(),
+                priorityRange.getEndOffset(),
+                processor
+            );
 
-                if (!info.isFromInjection()
-                    && info.getEndOffset() < document.getTextLength()
-                    && (info.getEndOffset() <= startOffset || info.getStartOffset() >= endOffset)) {
-                    return true; // injections are oblivious to restricting range
-                }
+            SweepProcessor.sweep(
+                generator,
+                (offset, i, atStart, overlappingIntervals) -> {
+                    if (!atStart) {
+                        return true;
+                    }
+                    HighlightInfoImpl info = (HighlightInfoImpl) i;
 
-                if (info.isFileLevelAnnotation()) {
-                    codeAnalyzer.addFileLevelHighlight(project, group, info, psiFile);
-                    changed[0] = true;
+                    if (!info.isFromInjection()
+                        && info.getEndOffset() < document.getTextLength()
+                        && (info.getEndOffset() <= startOffset || info.getStartOffset() >= endOffset)) {
+                        return true; // injections are oblivious to restricting range
+                    }
+
+                    if (info.isFileLevelAnnotation()) {
+                        codeAnalyzer.addFileLevelHighlight(project, group, info, psiFile);
+                        changed[0] = true;
+                        return true;
+                    }
+                    if (isWarningCoveredByError(info, overlappingIntervals, severityRegistrar)) {
+                        return true;
+                    }
+                    if (info.getStartOffset() < priorityRange.getStartOffset() || info.getEndOffset() > priorityRange.getEndOffset()) {
+                        // have to create RangeHighlighter later, to avoid exposing them to the markup model immediately,
+                        // thus messing the HighlightInfo.getStartOffset() leading to "sweep generator supplied infos in a wrong order" exception
+                        infosToCreateHighlightersFor.add(info);
+                        changed[0] = true;
+                    }
                     return true;
                 }
-                if (isWarningCoveredByError(info, overlappingIntervals, severityRegistrar)) {
-                    return true;
-                }
-                if (info.getStartOffset() < priorityRange.getStartOffset() || info.getEndOffset() > priorityRange.getEndOffset()) {
-                    createOrReuseHighlighterFor(
-                        info,
-                        colorsScheme,
-                        document,
-                        group,
-                        psiFile,
-                        (MarkupModelEx) markup,
-                        infosToRemove,
-                        ranges2markersCache,
-                        severityRegistrar
-                    );
-                    changed[0] = true;
-                }
-                return true;
+            );
+            for (HighlightInfoImpl info : infosToCreateHighlightersFor) {
+                createOrReuseHighlighterFor(
+                    info,
+                    colorsScheme,
+                    document,
+                    group,
+                    psiFile,
+                    (MarkupModelEx) markup,
+                    infosToRemove,
+                    ranges2markersCache,
+                    severityRegistrar
+                );
             }
-        );
-        for (RangeHighlighter highlighter : infosToRemove.forAllInGarbageBin()) {
-            highlighter.dispose();
-            changed[0] = true;
+            changed[0] |= incinerateObsoleteHighlighters(infosToRemove);
+        }
+        finally {
+            infosToRemove.releaseHighlighters();
         }
 
         if (changed[0]) {
