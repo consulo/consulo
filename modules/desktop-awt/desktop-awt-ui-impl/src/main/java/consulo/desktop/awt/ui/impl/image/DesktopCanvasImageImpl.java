@@ -22,6 +22,7 @@ import consulo.ui.ex.UIModificationTracker;
 import consulo.desktop.awt.ui.impl.image.canvas.DesktopCanvas2DImpl;
 import consulo.ui.image.Image;
 import consulo.ui.image.canvas.Canvas2D;
+import org.jspecify.annotations.Nullable;
 
 import java.awt.*;
 import java.awt.image.BufferedImage;
@@ -31,20 +32,23 @@ import java.util.function.Consumer;
  * @author VISTALL
  * @since 2018-06-15
  */
-public class DesktopCanvasImageImpl extends JBUI.RasterJBIcon implements Image {
+public class DesktopCanvasImageImpl extends JBUI.RasterJBIcon implements Image, DesktopAWTImage {
   private static final UIModificationTracker ourUIModificationTracker = UIModificationTracker.getInstance();
 
   private final int myWidth;
   private final int myHeight;
   private final Consumer<Canvas2D> myCanvas2DConsumer;
+  // images drawn on the canvas are taken from this icon library (e.g. the inverse one), null - as they are
+  private final @Nullable String myForceLibraryId;
 
   private long myModificationCount;
   private java.awt.Image myImage;
 
-  public DesktopCanvasImageImpl(int width, int height, Consumer<Canvas2D> canvas2DConsumer) {
+  public DesktopCanvasImageImpl(int width, int height, Consumer<Canvas2D> canvas2DConsumer, @Nullable String forceLibraryId) {
     myWidth = width;
     myHeight = height;
     myCanvas2DConsumer = canvas2DConsumer;
+    myForceLibraryId = forceLibraryId;
   }
 
   @Override
@@ -60,7 +64,7 @@ public class DesktopCanvasImageImpl extends JBUI.RasterJBIcon implements Image {
       Graphics graphics = image.createGraphics();
       GraphicsUtil.setupAAPainting(graphics);
 
-      DesktopCanvas2DImpl canvas2D = new DesktopCanvas2DImpl((Graphics2D)graphics);
+      DesktopCanvas2DImpl canvas2D = new DesktopCanvas2DImpl((Graphics2D)graphics, myForceLibraryId);
       myCanvas2DConsumer.accept(canvas2D);
 
       myModificationCount = ourUIModificationTracker.getModificationCount();
@@ -88,5 +92,23 @@ public class DesktopCanvasImageImpl extends JBUI.RasterJBIcon implements Image {
   @Override
   public int getIconHeight() {
     return JBUI.scale(myHeight);
+  }
+
+  @Override
+  public DesktopAWTImage copyWithNewSize(int width, int height) {
+    // canvas scaling is uniform
+    double scale = Math.min((double)width / Math.max(1, myWidth), (double)height / Math.max(1, myHeight));
+    return new DesktopCanvasImageImpl(width, height, canvas -> {
+      canvas.scale(scale);
+      myCanvas2DConsumer.accept(canvas);
+    }, myForceLibraryId);
+  }
+
+  /**
+   * The images the consumer draws follow the library too - a badge overlay of an icon gets the inverse icon.
+   */
+  @Override
+  public DesktopAWTImage copyWithForceLibraryId(String libraryId) {
+    return new DesktopCanvasImageImpl(myWidth, myHeight, myCanvas2DConsumer, libraryId);
   }
 }

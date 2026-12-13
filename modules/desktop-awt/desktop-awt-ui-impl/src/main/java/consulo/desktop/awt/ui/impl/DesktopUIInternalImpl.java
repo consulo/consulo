@@ -295,7 +295,7 @@ public class DesktopUIInternalImpl extends UIInternal implements UIInternalEx {
 
     @Override
     public Image _ImageEffects_canvas(int width, int height, Consumer<Canvas2D> consumer) {
-        return new DesktopCanvasImageImpl(width, height, consumer);
+        return new DesktopCanvasImageImpl(width, height, consumer, null);
     }
 
     @Override

@@ -46,4 +46,12 @@ public class DarkIconLibraryDescriptor implements IconLibraryDescriptor {
     public boolean isDark() {
         return true;
     }
+
+    /**
+     * Used by {@link IconLibraryManager#inverseIcon} - e.g. touch bars, which are always dark.
+     */
+    @Override
+    public @Nullable String getInverseLibraryId() {
+        return IconLibraryManager.LIGHT_LIBRARY_ID;
+    }
 }

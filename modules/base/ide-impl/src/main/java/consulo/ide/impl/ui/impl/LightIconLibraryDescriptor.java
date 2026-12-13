@@ -42,4 +42,12 @@ public class LightIconLibraryDescriptor implements IconLibraryDescriptor {
   public LocalizeValue getName() {
     return LocalizeValue.localizeTODO("Light");
   }
+
+  /**
+   * Used by {@link IconLibraryManager#inverseIcon} - e.g. touch bars, which are always dark.
+   */
+  @Override
+  public @Nullable String getInverseLibraryId() {
+    return IconLibraryManager.DARK_LIBRARY_ID;
+  }
 }

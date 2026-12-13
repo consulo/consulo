@@ -7,7 +7,9 @@ import com.mxgraph.util.mxConstants;
 import com.mxgraph.util.mxLightweightLabel;
 import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.logging.Logger;
+import consulo.desktop.awt.ui.impl.image.DesktopAWTImage;
 import consulo.ui.image.Image;
+import org.jspecify.annotations.Nullable;
 import consulo.ui.image.canvas.Canvas2D;
 import consulo.ui.color.ColorValue;
 import consulo.ui.color.RGBColor;
@@ -245,12 +247,18 @@ public class DesktopCanvas2DImpl implements Canvas2D {
    */
   protected transient Object lastDashPattern = "";
 
+  private final @Nullable String myForceLibraryId;
+
   /**
    * Constructs a new graphics export canvas.
    */
-  public DesktopCanvas2DImpl(Graphics2D g) {
+  /**
+   * @param forceLibraryId icon library the drawn images are taken from (e.g. the inverse one), null - as they are
+   */
+  public DesktopCanvas2DImpl(Graphics2D g, @Nullable String forceLibraryId) {
     graphics = g;
     state.g = g;
+    myForceLibraryId = forceLibraryId;
   }
 
   /**
@@ -559,7 +567,8 @@ public class DesktopCanvas2DImpl implements Canvas2D {
 
   public void drawImageImpl(Image src, double x, double y, double w, double h, boolean aspect, boolean flipH, boolean flipV) {
     if (w > 0 && h > 0) {
-      Icon icon = TargetAWT.to(src);
+      Image image = myForceLibraryId == null ? src : DesktopAWTImage.copyWithForceLibraryId(src, myForceLibraryId);
+      Icon icon = TargetAWT.to(image);
 
       Rectangle bounds = getImageBounds(icon, x, y, w, h, aspect);
 
