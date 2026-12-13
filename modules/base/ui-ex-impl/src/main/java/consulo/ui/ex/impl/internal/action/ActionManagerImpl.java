@@ -66,6 +66,7 @@ import java.awt.*;
 import java.awt.event.InputEvent;
 import java.awt.event.WindowEvent;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -1454,6 +1455,13 @@ public final class ActionManagerImpl extends ActionManagerEx implements Disposab
     }
 
     
+    @Override
+    public CompletableFuture<List<? extends AnAction>> expandActionGroupAsync(
+        ActionGroup group, PresentationFactory presentationFactory, DataContext context, String place
+    ) {
+        return ActionGroupExpander.expandActionGroupAsync(group, presentationFactory, context, place);
+    }
+
     @Override
     @RequiredUIAccess
     public ActionCallback tryToExecute(

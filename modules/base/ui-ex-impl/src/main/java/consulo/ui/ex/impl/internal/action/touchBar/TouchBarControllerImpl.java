@@ -22,7 +22,7 @@ import consulo.disposer.Disposable;
 import consulo.ui.UIAccess;
 import consulo.ui.ex.action.ActionGroup;
 import consulo.ui.ex.internal.TouchBarControllerInternal;
-import consulo.ui.ex.internal.TouchBarFacade;
+import consulo.ui.ex.action.touchBar.TouchBarFacade;
 import consulo.ui.ex.popup.JBPopup;
 import org.jspecify.annotations.Nullable;
 import jakarta.inject.Inject;

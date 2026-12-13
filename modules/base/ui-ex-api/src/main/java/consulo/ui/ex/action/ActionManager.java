@@ -20,6 +20,7 @@ import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.application.Application;
 import consulo.container.plugin.PluginId;
+import consulo.dataContext.DataContext;
 import consulo.disposer.Disposable;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.event.AnActionListener;
@@ -28,7 +29,9 @@ import org.jspecify.annotations.Nullable;
 
 import java.awt.*;
 import java.awt.event.InputEvent;
+import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * A manager for actions. Used to register and unregister actions, also
@@ -149,6 +152,16 @@ public abstract class ActionManager {
     public abstract ActionCallback tryToExecute(
         AnAction action, @Nullable InputEvent inputEvent, @Nullable Component contextComponent,
         @Nullable String place, boolean now
+    );
+
+    /**
+     * Updates the actions of the group in {@code place} and expands its nested non-popup groups.
+     * The presentations of the actions are kept in {@code presentationFactory}.
+     *
+     * @return the visible actions of the group
+     */
+    public abstract CompletableFuture<List<? extends AnAction>> expandActionGroupAsync(
+        ActionGroup group, PresentationFactory presentationFactory, DataContext context, String place
     );
 
     /**

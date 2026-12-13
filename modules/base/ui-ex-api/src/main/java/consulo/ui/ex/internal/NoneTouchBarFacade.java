@@ -19,6 +19,7 @@ import consulo.annotation.component.ExtensionImpl;
 import consulo.disposer.Disposable;
 import consulo.localize.LocalizeValue;
 import consulo.ui.ex.action.ActionGroup;
+import consulo.ui.ex.action.touchBar.TouchBarFacade;
 import consulo.ui.ex.popup.JBPopup;
 import org.jspecify.annotations.Nullable;
 

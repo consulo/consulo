@@ -21,7 +21,7 @@ import consulo.disposer.Disposable;
 import consulo.localize.LocalizeValue;
 import consulo.platform.Platform;
 import consulo.ui.ex.action.ActionGroup;
-import consulo.ui.ex.internal.TouchBarFacade;
+import consulo.ui.ex.action.touchBar.TouchBarFacade;
 import consulo.ui.ex.popup.JBPopup;
 import org.jspecify.annotations.Nullable;
 
