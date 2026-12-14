@@ -51,6 +51,9 @@ import org.eclipse.lsp4j.PublishDiagnosticsParams;
 import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.RelatedFullDocumentDiagnosticReport;
 import org.eclipse.lsp4j.SemanticTokens;
+import org.eclipse.lsp4j.SemanticTokensDelta;
+import org.eclipse.lsp4j.SemanticTokensDeltaParams;
+import org.eclipse.lsp4j.SemanticTokensEdit;
 import org.eclipse.lsp4j.SemanticTokensParams;
 import org.eclipse.lsp4j.ShowMessageRequestParams;
 import org.eclipse.lsp4j.TextDocumentClientCapabilities;
@@ -63,6 +66,7 @@ import org.eclipse.lsp4j.VersionedTextDocumentIdentifier;
 import org.eclipse.lsp4j.WorkspaceClientCapabilities;
 import org.eclipse.lsp4j.jsonrpc.Launcher;
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
+import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.eclipse.lsp4j.jsonrpc.services.JsonRequest;
 import org.eclipse.lsp4j.launch.LSPLauncher;
 import org.eclipse.lsp4j.services.LanguageClient;
@@ -73,6 +77,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.net.InetAddress;
 import java.net.Socket;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
@@ -215,12 +220,113 @@ public class LspServerTest {
 
             server.getTextDocumentService().didOpen(new DidOpenTextDocumentParams(new TextDocumentItem(uri, "sand", 1, OPENED)));
 
-            SemanticTokens tokens =
-                get(server.getTextDocumentService().semanticTokensFull(new SemanticTokensParams(new TextDocumentIdentifier(uri))));
-            assertThat(tokens.getData())
-                .as("the keyword on the first line, then the string on the second, each relative to the one before")
-                .containsExactly(0, 0, 5, keyword, 0, 1, 2, 6, string, 0);
+            SemanticTokens tokens = semanticTokens(server, uri);
+            assertThat(decode(tokens.getData()))
+                .as("the keyword on the first line, then the string on the second")
+                .contains(token(0, 0, 5, keyword), token(1, 2, 6, string));
         }
+    }
+
+    @Test
+    public void analysisColoursSurviveAnEdit(CodeInsightTestFixture fixture) throws Exception {
+        fixture.configureByText("some.sand", ON_DISK);
+        String uri = uri(fixture);
+
+        try (Connection connection = Connection.open(fixture.getProject())) {
+            LanguageServer server = connection.server();
+
+            InitializeResult result = get(server.initialize(new InitializeParams()));
+            int classType = result.getCapabilities().getSemanticTokensProvider().getLegend().getTokenTypes().indexOf("class");
+            assertThat(classType).isNotNegative();
+            server.initialized(new InitializedParams());
+
+            server.getTextDocumentService().didOpen(new DidOpenTextDocumentParams(new TextDocumentItem(uri, "sand", 1, OPENED)));
+            connection.client().nextDiagnostics();
+
+            assertThat(decode(semanticTokens(server, uri).getData()))
+                .as("the name of the class is coloured by the analysis")
+                .contains(token(0, 6, 4, classType));
+
+            TextDocumentContentChangeEvent insertLine = new TextDocumentContentChangeEvent(
+                new Range(new Position(0, 0), new Position(0, 0)),
+                "\n"
+            );
+            server.getTextDocumentService()
+                .didChange(new DidChangeTextDocumentParams(new VersionedTextDocumentIdentifier(uri, 2), List.of(insertLine)));
+
+            assertThat(decode(semanticTokens(server, uri).getData()))
+                .as("the colour of the analysis moves with the edit and does not wait for the next round")
+                .contains(token(1, 6, 4, classType));
+        }
+    }
+
+    @Test
+    public void semanticTokensAreAnsweredAsDelta(CodeInsightTestFixture fixture) throws Exception {
+        fixture.configureByText("some.sand", ON_DISK);
+        String uri = uri(fixture);
+
+        try (Connection connection = Connection.open(fixture.getProject())) {
+            LanguageServer server = connection.server();
+
+            InitializeResult result = get(server.initialize(new InitializeParams()));
+            assertThat(result.getCapabilities().getSemanticTokensProvider().getFull().getRight().getDelta()).isTrue();
+            server.initialized(new InitializedParams());
+
+            server.getTextDocumentService().didOpen(new DidOpenTextDocumentParams(new TextDocumentItem(uri, "sand", 1, OPENED)));
+            connection.client().nextDiagnostics();
+
+            SemanticTokens before = semanticTokens(server, uri);
+            assertThat(before.getResultId()).isNotNull();
+
+            TextDocumentContentChangeEvent extendString = new TextDocumentContentChangeEvent(
+                new Range(new Position(1, 7), new Position(1, 7)),
+                "y"
+            );
+            server.getTextDocumentService()
+                .didChange(new DidChangeTextDocumentParams(new VersionedTextDocumentIdentifier(uri, 2), List.of(extendString)));
+
+            Either<SemanticTokens, SemanticTokensDelta> answer = get(server.getTextDocumentService()
+                .semanticTokensFullDelta(new SemanticTokensDeltaParams(new TextDocumentIdentifier(uri), before.getResultId())));
+            assertThat(answer.isRight()).as("the client has the tokens answered last, so only what changed comes").isTrue();
+            SemanticTokensDelta delta = answer.getRight();
+            assertThat(delta.getEdits()).hasSize(1);
+            assertThat(delta.getEdits().get(0).getData()).as("only the token of the string changed").hasSize(5);
+
+            List<Integer> applied = new ArrayList<>(before.getData());
+            for (SemanticTokensEdit edit : delta.getEdits()) {
+                List<Integer> range = applied.subList(edit.getStart(), edit.getStart() + edit.getDeleteCount());
+                range.clear();
+                range.addAll(edit.getData() == null ? List.of() : edit.getData());
+            }
+            assertThat(applied).isEqualTo(semanticTokens(server, uri).getData());
+
+            Either<SemanticTokens, SemanticTokensDelta> unknown = get(server.getTextDocumentService()
+                .semanticTokensFullDelta(new SemanticTokensDeltaParams(new TextDocumentIdentifier(uri), "unknown")));
+            assertThat(unknown.isLeft()).as("tokens the server does not know are answered in full").isTrue();
+        }
+    }
+
+    private static SemanticTokens semanticTokens(LanguageServer server, String uri) throws Exception {
+        return get(server.getTextDocumentService().semanticTokensFull(new SemanticTokensParams(new TextDocumentIdentifier(uri))));
+    }
+
+    /**
+     * @return the tokens at their lines and columns, as {@link #token}
+     */
+    private static List<String> decode(List<Integer> data) {
+        List<String> tokens = new ArrayList<>();
+        int line = 0;
+        int character = 0;
+        for (int i = 0; i + 4 < data.size(); i += 5) {
+            line += data.get(i);
+            character = data.get(i) == 0 ? character + data.get(i + 1) : data.get(i + 1);
+            tokens.add(token(line, character, data.get(i + 2), data.get(i + 3)));
+        }
+        return tokens;
+    }
+
+    private static String token(int line, int character, int length, int type) {
+        return line + ":" + character + " length " + length + " type " + type;
     }
 
     @Test

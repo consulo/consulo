@@ -15,17 +15,26 @@
  */
 package consulo.lsp.server.impl.internal.protocol;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * @author VISTALL
  * @since 2026-11-29
  */
 public final class SemanticTokens {
+    // names the tokens to a client which asks for what changed since them
+    public @Nullable String resultId;
     public int[] data = new int[0];
 
     public SemanticTokens() {
     }
 
     public SemanticTokens(int[] data) {
+        this.data = data;
+    }
+
+    public SemanticTokens(String resultId, int[] data) {
+        this.resultId = resultId;
         this.data = data;
     }
 }

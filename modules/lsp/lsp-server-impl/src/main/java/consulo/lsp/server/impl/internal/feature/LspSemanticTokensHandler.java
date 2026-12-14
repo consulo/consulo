@@ -24,11 +24,11 @@ import consulo.colorScheme.TextAttributesKey;
 import consulo.document.Document;
 import consulo.document.FileDocumentManager;
 import consulo.document.util.TextRange;
+import consulo.language.editor.DaemonCodeAnalyzer;
 import consulo.language.editor.highlight.EditorHighlighterFactory;
 import consulo.language.editor.highlight.LexerEditorHighlighter;
 import consulo.language.editor.highlight.SyntaxHighlighter;
 import consulo.language.editor.highlight.SyntaxHighlighterFactory;
-import consulo.language.editor.rawHighlight.HighlightInfo;
 import consulo.language.inject.InjectedLanguageManager;
 import consulo.language.internal.InjectedHighlightTokenInfo;
 import consulo.language.internal.InjectedLanguageManagerInternal;
@@ -40,8 +40,10 @@ import consulo.lsp.server.LspActions;
 import consulo.lsp.server.impl.internal.document.LspDocumentManager;
 import consulo.lsp.server.impl.internal.document.LspOpenDocument;
 import consulo.lsp.server.impl.internal.highlight.LspHighlightManager;
-import consulo.lsp.server.impl.internal.highlight.LspHighlightResult;
 import consulo.lsp.server.impl.internal.protocol.SemanticTokens;
+import consulo.lsp.server.impl.internal.protocol.SemanticTokensDelta;
+import consulo.lsp.server.impl.internal.protocol.SemanticTokensDeltaParams;
+import consulo.lsp.server.impl.internal.protocol.SemanticTokensEdit;
 import consulo.lsp.server.impl.internal.protocol.SemanticTokensParams;
 import consulo.project.Project;
 import consulo.util.concurrent.coroutine.Coroutine;
@@ -49,12 +51,16 @@ import consulo.util.concurrent.coroutine.Coroutine;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Answers tokens from the lexer of the language, which needs no tree, no index and no analysis, so the answer never
- * waits for them. What the analysis found for the same version of the document is laid over the lexer tokens.
+ * waits for them. What the analysis left on the document is laid over the lexer tokens. A client which has the tokens
+ * answered last is answered with what changed since them.
  *
  * @author VISTALL
  * @since 2026-11-29
@@ -64,6 +70,9 @@ public class LspSemanticTokensHandler {
 
     private final LspDocumentManager myDocumentManager;
     private final LspHighlightManager myHighlightManager;
+    // the tokens answered last, by the uri of the document
+    private final Map<String, SemanticTokens> myLastTokens = new ConcurrentHashMap<>();
+    private final AtomicLong myNextResultId = new AtomicLong();
 
     public LspSemanticTokensHandler(LspDocumentManager documentManager, LspHighlightManager highlightManager) {
         myDocumentManager = documentManager;
@@ -71,22 +80,91 @@ public class LspSemanticTokensHandler {
     }
 
     public CompletableFuture<SemanticTokens> handle(SemanticTokensParams params) {
-        LspOpenDocument openDocument = myDocumentManager.getDocument(params.textDocument.uri);
+        String uri = params.textDocument.uri;
+        LspOpenDocument openDocument = myDocumentManager.getDocument(uri);
         if (openDocument == null) {
             return CompletableFuture.completedFuture(new SemanticTokens());
         }
 
         return LspActions.run(
             openDocument.getProject(),
-            Coroutine.first(ReadLock.<Object, SemanticTokens>apply(ignored -> build(openDocument)))
+            Coroutine.first(ReadLock.<Object, SemanticTokens>apply(ignored -> remember(uri, nextResultId(), build(openDocument))))
         );
     }
 
+    /**
+     * {@code textDocument/semanticTokens/full/delta}: what changed since the tokens the client has, or all of them when
+     * those are not the ones answered last.
+     */
+    public CompletableFuture<Object> handleDelta(SemanticTokensDeltaParams params) {
+        String uri = params.textDocument.uri;
+        LspOpenDocument openDocument = myDocumentManager.getDocument(uri);
+        if (openDocument == null) {
+            return CompletableFuture.completedFuture(new SemanticTokens());
+        }
+
+        return LspActions.run(
+            openDocument.getProject(),
+            Coroutine.first(ReadLock.<Object, Object>apply(ignored -> {
+                SemanticTokens previous = myLastTokens.get(uri);
+                String resultId = nextResultId();
+                SemanticTokens tokens = remember(uri, resultId, build(openDocument));
+                if (previous == null || !params.previousResultId.equals(previous.resultId)) {
+                    return tokens;
+                }
+                return new SemanticTokensDelta(resultId, diff(previous.data, tokens.data));
+            }))
+        );
+    }
+
+    public void forget(String uri) {
+        myLastTokens.remove(uri);
+    }
+
+    private String nextResultId() {
+        return String.valueOf(myNextResultId.incrementAndGet());
+    }
+
+    private SemanticTokens remember(String uri, String resultId, int[] data) {
+        SemanticTokens tokens = new SemanticTokens(resultId, data);
+        if (myDocumentManager.getDocument(uri) != null) {
+            myLastTokens.put(uri, tokens);
+        }
+        return tokens;
+    }
+
+    /**
+     * The numbers of a token are relative to the token before, so an edit changes only the tokens around it: what is
+     * the same at the start and at the end is kept, in whole tokens.
+     */
+    static List<SemanticTokensEdit> diff(int[] previous, int[] current) {
+        int prefix = 0;
+        int max = Math.min(previous.length, current.length);
+        while (prefix < max && previous[prefix] == current[prefix]) {
+            prefix++;
+        }
+        prefix -= prefix % TOKEN_SIZE;
+
+        int suffix = 0;
+        int maxSuffix = max - prefix;
+        while (suffix < maxSuffix && previous[previous.length - 1 - suffix] == current[current.length - 1 - suffix]) {
+            suffix++;
+        }
+        suffix -= suffix % TOKEN_SIZE;
+
+        int deleteCount = previous.length - prefix - suffix;
+        int insertCount = current.length - prefix - suffix;
+        if (deleteCount == 0 && insertCount == 0) {
+            return List.of();
+        }
+        return List.of(new SemanticTokensEdit(prefix, deleteCount, Arrays.copyOfRange(current, prefix, prefix + insertCount)));
+    }
+
     @RequiredReadAction
-    private SemanticTokens build(LspOpenDocument openDocument) {
+    private int[] build(LspOpenDocument openDocument) {
         Document document = FileDocumentManager.getInstance().getDocument(openDocument.getFile());
         if (document == null) {
-            return new SemanticTokens();
+            return new int[0];
         }
 
         EditorHighlighter highlighter = getHighlighter(openDocument, document);
@@ -106,9 +184,10 @@ public class LspSemanticTokensHandler {
 
         paintInjected(openDocument.getProject(), document, types);
 
-        LspHighlightResult analysis = myHighlightManager.getResult(openDocument.getUri());
-        if (analysis != null && analysis.getVersion() == openDocument.getVersion()) {
-            for (HighlightInfo info : analysis.getInfos()) {
+        // once the analysis was told, what it left on the document is laid over: its highlighters follow the edits and
+        // stay until the next round replaces them, so a keystroke does not take the colours back to the lexer ones
+        if (myHighlightManager.getResult(openDocument.getUri()) != null) {
+            DaemonCodeAnalyzer.processHighlights(document, openDocument.getProject(), null, 0, textLength, info -> {
                 TextAttributesKey forcedKey = info.getForcedTextAttributesKey();
                 TextAttributesKey key = forcedKey != null ? forcedKey : info.getType().getAttributesKey();
                 int type = LspSemanticTokenTypes.find(new TextAttributesKey[]{key});
@@ -119,7 +198,8 @@ public class LspSemanticTokensHandler {
                         Arrays.fill(types, start, end, type);
                     }
                 }
-            }
+                return true;
+            });
         }
 
         int[] data = new int[64];
@@ -161,9 +241,7 @@ public class LspSemanticTokensHandler {
             }
         }
 
-        int[] result = new int[size];
-        System.arraycopy(data, 0, result, 0, size);
-        return new SemanticTokens(result);
+        return Arrays.copyOf(data, size);
     }
 
     /**

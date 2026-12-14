@@ -16,6 +16,7 @@
 package consulo.sandboxPlugin.lang.annotation;
 
 import consulo.annotation.access.RequiredReadAction;
+import consulo.codeEditor.DefaultLanguageHighlighterColors;
 import consulo.language.editor.annotation.AnnotationHolder;
 import consulo.language.editor.annotation.Annotator;
 import consulo.language.editor.annotation.HighlightSeverity;
@@ -32,6 +33,15 @@ public class SandAnnotator implements Annotator {
     @Override
     @RequiredReadAction
     public void annotate(PsiElement element, AnnotationHolder holder) {
+        if (element instanceof SandClass sandClass) {
+            PsiElement nameIdentifier = sandClass.getNameIdentifier();
+            if (nameIdentifier != null) {
+                holder.newSilentAnnotation(HighlightSeverity.INFORMATION)
+                    .range(nameIdentifier)
+                    .textAttributes(DefaultLanguageHighlighterColors.CLASS_NAME)
+                    .create();
+            }
+        }
         if (element instanceof SandFile sandFile && PsiTreeUtil.findChildOfType(sandFile, SandClass.class) == null) {
             holder.newAnnotation(HighlightSeverity.WARNING, LocalizeValue.localizeTODO("Sand file declares no classes"))
                 .fileLevel()

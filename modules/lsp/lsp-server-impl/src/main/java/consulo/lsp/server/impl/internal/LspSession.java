@@ -84,6 +84,7 @@ import consulo.lsp.server.impl.internal.protocol.CodeActionOptions;
 import consulo.lsp.server.impl.internal.protocol.InitializeResult;
 import consulo.lsp.server.impl.internal.protocol.InlayHintParams;
 import consulo.lsp.server.impl.internal.protocol.ReferenceParams;
+import consulo.lsp.server.impl.internal.protocol.SemanticTokensDeltaParams;
 import consulo.lsp.server.impl.internal.protocol.SemanticTokensParams;
 import consulo.lsp.server.impl.internal.protocol.LineMarkersParams;
 import consulo.lsp.server.impl.internal.protocol.ColorPresentationParams;
@@ -229,11 +230,19 @@ public class LspSession extends UserDataHolderBase implements LspClient, LspRequ
         );
         myHandlers.put(
             "textDocument/didClose",
-            params -> didClose(parse(params, DidCloseTextDocumentParams.class))
+            params -> {
+                DidCloseTextDocumentParams closeParams = parse(params, DidCloseTextDocumentParams.class);
+                semanticTokensHandler.forget(closeParams.textDocument.uri);
+                return didClose(closeParams);
+            }
         );
         myHandlers.put(
             "textDocument/semanticTokens/full",
             params -> semanticTokensHandler.handle(parse(params, SemanticTokensParams.class))
+        );
+        myHandlers.put(
+            "textDocument/semanticTokens/full/delta",
+            params -> semanticTokensHandler.handleDelta(parse(params, SemanticTokensDeltaParams.class))
         );
         myHandlers.put("consulo/fileTypes", params -> fileTypesHandler.handle());
         myHandlers.put("textDocument/documentSymbol", params -> structureHandler.documentSymbols(parse(params, StructureParams.class)));
