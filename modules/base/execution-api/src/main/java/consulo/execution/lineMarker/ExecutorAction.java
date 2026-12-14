@@ -202,7 +202,7 @@ public class ExecutorAction extends ActionGroup implements ActionWithDelegate<An
             return LocalizeValue.empty();
         }
         ConfigurationFromContext configuration = list.get(myOrder < list.size() ? myOrder : 0);
-        String actionName = BaseRunConfigurationAction.suggestRunActionName((LocatableConfiguration) configuration.getConfiguration());
+        String actionName = BaseRunConfigurationAction.suggestRunActionName(configuration.getConfiguration());
         return ExecutionActionValue.buildWithConfiguration(executor::getStartActiveText, actionName);
     }
 

@@ -87,7 +87,7 @@ public abstract class BaseRunConfigurationAction extends AsyncActionGroup implem
                     final ConfigurationType configurationType = fromContext.getConfigurationType();
                     RunConfiguration configuration = fromContext.getConfiguration();
                     final LocalizeValue actionName = configuration instanceof LocatableConfiguration
-                        ? LocalizeValue.of(StringUtil.unquoteString(suggestRunActionName((LocatableConfiguration) configuration)))
+                        ? LocalizeValue.of(StringUtil.unquoteString(suggestRunActionName(configuration)))
                         : configurationType.getDisplayName();
                     AnAction anAction = new AnAction(actionName, configurationType.getDisplayName(), configurationType.getIcon()) {
                         @RequiredUIAccess
@@ -224,7 +224,7 @@ public abstract class BaseRunConfigurationAction extends AsyncActionGroup implem
                     //todo[nik,anna] it's dirty fix. Otherwise wrong configuration will be returned from context.getConfiguration()
                     context.setConfiguration(fromContext.get(0).getConfigurationSettings());
                 }
-                String name = suggestRunActionName((LocatableConfiguration) configuration.getConfiguration());
+                String name = suggestRunActionName(configuration.getConfiguration());
                 updatePresentation(presentation, existing != null || fromContext.size() <= 1 ? name : "", context);
             }
         }).toCoroutine();
@@ -235,9 +235,9 @@ public abstract class BaseRunConfigurationAction extends AsyncActionGroup implem
         return false;
     }
 
-    public static String suggestRunActionName(LocatableConfiguration configuration) {
-        if (configuration instanceof LocatableConfigurationBase && configuration.isGeneratedName()) {
-            String actionName = ((LocatableConfigurationBase) configuration).getActionName();
+    public static String suggestRunActionName(RunConfiguration configuration) {
+        if (configuration instanceof LocatableConfigurationBase local && local.isGeneratedName()) {
+            String actionName = local.getActionName();
             if (actionName != null) {
                 return actionName;
             }
