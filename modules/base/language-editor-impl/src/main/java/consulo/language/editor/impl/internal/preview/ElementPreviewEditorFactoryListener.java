@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.ide.impl.idea.codeInsight.preview;
+package consulo.language.editor.impl.internal.preview;
 
 import consulo.annotation.component.ExtensionImpl;
 import consulo.codeEditor.event.EditorFactoryEvent;
@@ -26,21 +26,21 @@ import jakarta.inject.Provider;
  * @since 2025-09-19
  */
 @ExtensionImpl
-public class ImagePreviewEditorFactoryListener implements EditorFactoryListener {
-    private final Provider<ImageOrColorPreviewManager> myImageOrColorPreviewManager;
+public class ElementPreviewEditorFactoryListener implements EditorFactoryListener {
+    private final Provider<ElementPreviewManager> myElementPreviewManager;
 
     @Inject
-    public ImagePreviewEditorFactoryListener(Provider<ImageOrColorPreviewManager> imageOrColorPreviewManager) {
-        myImageOrColorPreviewManager = imageOrColorPreviewManager;
+    public ElementPreviewEditorFactoryListener(Provider<ElementPreviewManager> elementPreviewManager) {
+        myElementPreviewManager = elementPreviewManager;
     }
 
     @Override
     public void editorCreated(EditorFactoryEvent event) {
-        myImageOrColorPreviewManager.get().registerListeners(event.getEditor());
+        myElementPreviewManager.get().registerListeners(event.getEditor());
     }
 
     @Override
     public void editorReleased(EditorFactoryEvent event) {
-        myImageOrColorPreviewManager.get().unregisterEditor(event.getEditor());
+        myElementPreviewManager.get().unregisterEditor(event.getEditor());
     }
 }

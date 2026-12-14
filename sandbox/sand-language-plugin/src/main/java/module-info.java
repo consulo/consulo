@@ -31,6 +31,7 @@ module consulo.sand.language.plugin {
     requires consulo.language.editor.refactoring.api;
     requires consulo.language.spellchecker.editor.api;
     requires consulo.language.impl;
+    requires consulo.language.editor.ui.api;
     requires consulo.module.creation.api;
     requires consulo.module.ui.api;
     requires consulo.remote.server.api;

@@ -14,26 +14,32 @@
  * limitations under the License.
  */
 
-package consulo.ide.impl.idea.codeInsight.preview;
+package consulo.language.editor.ui.preview;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ExtensionAPI;
 import consulo.component.extension.ExtensionPointName;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
+import consulo.ui.Component;
+import consulo.ui.annotation.RequiredUIAccess;
 
 import org.jspecify.annotations.Nullable;
-
-import javax.swing.*;
 
 /**
  * Provides the possibility to display a preview component when holding the Shift key and hovering over a PSI element in the text editor.
  * These preview components are currently used primarily for displaying color values.
+ * <p>
+ * The preview is made in two steps: what to show is found in background under a read lock, and the component is created
+ * from it on the UI thread, where the PSI is not read anymore.
  *
+ * @param <V> what was found for an element, for example a color or an image file
  * @author yole
  */
 @ExtensionAPI(ComponentScope.APPLICATION)
-public interface PreviewHintProvider {
+public interface PreviewHintProvider<V> {
+    @SuppressWarnings("rawtypes")
     ExtensionPointName<PreviewHintProvider> EP_NAME = ExtensionPointName.create(PreviewHintProvider.class);
 
     /**
@@ -42,13 +48,22 @@ public interface PreviewHintProvider {
      * @param file the file to check for preview availability
      * @return true if preview is supported, false otherwise.
      */
+    @RequiredReadAction
     boolean isSupportedFile(PsiFile file);
 
     /**
-     * Returns the Swing component to be displayed in the Shift-preview popup for the specified element.
+     * Finds what the Shift-preview popup shows for the element. Called in background under a read lock.
      *
      * @param element the element for which preview is requested
-     * @return the component or null if no preview is available for the specified element.
+     * @return what to show, or null if no preview is available for the specified element.
      */
-    @Nullable JComponent getPreviewComponent(PsiElement element);
+    @RequiredReadAction
+    @Nullable V findPreview(PsiElement element);
+
+    /**
+     * Creates the component of the Shift-preview popup from what {@link #findPreview(PsiElement)} has found.
+     * The PSI must not be read here.
+     */
+    @RequiredUIAccess
+    Component createPreviewComponent(V preview);
 }

@@ -433,6 +433,22 @@
             element.dispatchEvent(new CustomEvent('arquill-ctrl-hover', { detail: { offset: offset } }));
         };
 
+        // the preview of the element under the pointer is asked for with shift held. the server is told
+        // where the pointer is only while it is, and once more with -1 when the modifier or the pointer goes
+        let shiftHoverOffset = -1;
+
+        // where the pointer was last seen over the text - a key press says nothing about the pointer
+        let pointerOffset = -1;
+
+        const fireShiftHover = offset => {
+            if (shiftHoverOffset === offset) {
+                return;
+            }
+
+            shiftHoverOffset = offset;
+            element.dispatchEvent(new CustomEvent('arquill-shift-hover', { detail: { offset: offset } }));
+        };
+
         // the daemon messages are html, the native title attribute would print the markup, so the
         // tooltip is a floating element of our own. it lives on the body because the editor host is
         // clipped by orion, a tooltip inside it would be cut off
@@ -545,6 +561,10 @@
 
             fireHover(modifier && !overInlayAction ? offset : -1);
 
+            // shift with a button down is a selection being extended, not a question about what is under the pointer
+            pointerOffset = offset;
+            fireShiftHover(domEvent.shiftKey && !modifier && domEvent.buttons === 0 ? offset : -1);
+
             const frameEdge = domEvent.buttons === 0 ? frameEdgeAt(domEvent) : null;
             element.classList.toggle('arquill-frame-resize', !!(frameEdge && frameEdge.frame.resize.enabled));
 
@@ -569,6 +589,8 @@
 
         element.addEventListener('mouseleave', () => {
             fireHover(-1);
+            pointerOffset = -1;
+            fireShiftHover(-1);
             forgetHoveredTooltip();
             hideTooltip();
             if (!frameDrag) {
@@ -647,11 +669,22 @@
 
                 fireHover(-1);
             }
+            else if (domEvent.key === 'Shift') {
+                fireShiftHover(-1);
+            }
         };
 
-        // the modifier can be released while the focus is elsewhere, so the listener is global and
-        // has to be dropped by hand on detach
+        // shift pressed with the pointer already resting over the text asks the same as a move with it held
+        const onKeyDown = domEvent => {
+            if (domEvent.key === 'Shift' && !domEvent.repeat && !domEvent.ctrlKey && !domEvent.metaKey && pointerOffset >= 0) {
+                fireShiftHover(pointerOffset);
+            }
+        };
+
+        // the modifier can be released while the focus is elsewhere, so the listeners are global and
+        // have to be dropped by hand on detach
         document.addEventListener('keyup', onKeyUp);
+        document.addEventListener('keydown', onKeyDown);
 
         // the run of an inlay a pointer is over, if it is one which reaches an action
         const inlayActionAt = domEvent => {
@@ -3793,6 +3826,7 @@
                 tooltip.remove();
 
                 document.removeEventListener('keyup', onKeyUp);
+                document.removeEventListener('keydown', onKeyDown);
 
                 hostResizeObserver.disconnect();
 

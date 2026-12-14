@@ -288,6 +288,23 @@ public class ArquillEditorElement extends Component implements HasSize {
         }
     }
 
+    /**
+     * The pointer over the text with shift held; offset -1 once the modifier is released or the pointer has left.
+     */
+    @DomEvent("arquill-shift-hover")
+    public static class ArquillShiftHoverEvent extends ComponentEvent<ArquillEditorElement> {
+        private final int myOffset;
+
+        public ArquillShiftHoverEvent(ArquillEditorElement source, boolean fromClient, @EventData("event.detail.offset") int offset) {
+            super(source, fromClient);
+            myOffset = offset;
+        }
+
+        public int getOffset() {
+            return myOffset;
+        }
+    }
+
     @DomEvent("arquill-tooltip-request")
     public static class ArquillTooltipRequestEvent extends ComponentEvent<ArquillEditorElement> {
         private final int myOffset;
@@ -1017,6 +1034,10 @@ public class ArquillEditorElement extends Component implements HasSize {
 
     public Registration addCtrlHoverListener(ComponentEventListener<ArquillCtrlHoverEvent> listener) {
         return addListener(ArquillCtrlHoverEvent.class, listener);
+    }
+
+    public Registration addShiftHoverListener(ComponentEventListener<ArquillShiftHoverEvent> listener) {
+        return addListener(ArquillShiftHoverEvent.class, listener);
     }
 
     public Registration addTooltipRequestListener(ComponentEventListener<ArquillTooltipRequestEvent> listener) {

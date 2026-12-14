@@ -447,6 +447,8 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
 
         vaadin.addCtrlHoverListener(event -> fireCtrlHover(event.getOffset()));
 
+        vaadin.addShiftHoverListener(event -> fireShiftHover(event.getOffset()));
+
         vaadin.addCtrlClickListener(event -> navigateTo(event.getOffset()));
 
         vaadin.addAttachListener(event -> {
@@ -833,6 +835,45 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
             && clientEdit.offset() == event.getOffset()
             && clientEdit.oldLength() == event.getOldLength()
             && clientEdit.newText().contentEquals(event.getNewFragment());
+    }
+
+    /**
+     * Routes the browser shift hover into the shared editor mouse pipeline: the listeners get a move with shift held
+     * at the offset under the pointer. Offset -1 arrives once the modifier is released or the pointer has left the
+     * text - the event then carries no modifier and no place in the text, which is what closes a preview.
+     */
+    @RequiredUIAccess
+    private void fireShiftHover(int offset) {
+        boolean overText = offset >= 0 && offset <= myDocument.getTextLength();
+
+        LogicalPosition logicalPosition = overText ? offsetToLogicalPosition(offset) : new LogicalPosition(0, 0);
+        VisualPosition visualPosition = logicalToVisualPosition(logicalPosition);
+
+        MouseInputDetails details = new MouseInputDetails(
+            new Point2D(0, visualLineToY(visualPosition.line)),
+            new Point2D(0, 0),
+            overText ? EnumSet.of(ModifiedInputDetails.Modifier.SHIFT) : EnumSet.noneOf(ModifiedInputDetails.Modifier.class),
+            MouseInputDetails.MouseButton.LEFT
+        );
+
+        EditorMouseEvent event = new EditorMouseEvent(
+            this,
+            fakeEvent,
+            details,
+            false,
+            EditorMouseEventArea.EDITING_AREA,
+            overText ? offset : -1,
+            logicalPosition,
+            visualPosition,
+            overText,
+            null,
+            null,
+            null
+        );
+
+        for (EditorMouseMotionListener listener : myMouseMotionListeners) {
+            listener.mouseMoved(event);
+        }
     }
 
     /**
