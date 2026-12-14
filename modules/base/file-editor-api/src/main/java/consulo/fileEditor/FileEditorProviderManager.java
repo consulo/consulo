@@ -18,8 +18,6 @@ package consulo.fileEditor;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.application.Application;
-import consulo.project.Project;
-import consulo.virtualFileSystem.VirtualFile;
 
 import org.jspecify.annotations.Nullable;
 
@@ -34,16 +32,7 @@ public abstract class FileEditorProviderManager {
   }
 
   /**
-   * @param file cannot be <code>null</code>
-   * @return array of all editors providers that can create editor
-   * for the specified <code>file</code>. The method returns
-   * an empty array if there are no such providers. Please note that returned array
-   * is constructed with respect to editor policies.
-   */
-  public abstract FileEditorProvider[] getProviders(Project project, VirtualFile file);
-
-  /**
    * @return may be null
    */
-  public abstract @Nullable FileEditorProvider getProvider(String editorTypeId);
+  public abstract @Nullable FileEditorProvider<?> getProvider(String editorTypeId);
 }

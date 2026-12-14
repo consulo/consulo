@@ -88,7 +88,7 @@ public abstract class CreateElementActionBase extends CreateInDirectoryActionBas
 
         invokeDialog(project, dir, elements -> {
             for (PsiElement createdElement : elements) {
-                view.selectElement(createdElement);
+                view.selectElement(createdElement, e.getUIEvent());
             }
         });
     }

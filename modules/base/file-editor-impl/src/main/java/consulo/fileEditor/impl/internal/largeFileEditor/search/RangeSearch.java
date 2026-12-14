@@ -15,6 +15,7 @@ import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.SimpleTextAttributes;
 import consulo.ui.ex.action.ActionManager;
@@ -280,7 +281,7 @@ public final class RangeSearch implements RangeSearchTask.Callback {
     private void updateInEdt() {
         try {
             FileDataProviderForSearch fileDataProviderForSearch
-                = myRangeSearchCallback.getFileDataProviderForSearch(false, myProject, myVirtualFile);
+                = myRangeSearchCallback.getFileDataProviderForSearch(myProject, myVirtualFile);
 
             if (fileDataProviderForSearch != null) {
                 myShowingListModel.setSearchFurtherBtnsEnabled(
@@ -319,9 +320,17 @@ public final class RangeSearch implements RangeSearchTask.Callback {
 
     @RequiredUIAccess
     private void launchSearchingFurther(boolean directionForward) {
-        FileDataProviderForSearch fileDataProviderForSearch =
-            myRangeSearchCallback.getFileDataProviderForSearch(true, myProject, myVirtualFile);
+        UIAccess uiAccess = UIAccess.current();
+        myRangeSearchCallback.openFileDataProviderForSearch(myProject, myVirtualFile).whenCompleteAsync((provider, error) -> {
+            if (myProject.isDisposed()) {
+                return;
+            }
+            launchSearchingFurther(directionForward, error == null ? provider : null);
+        }, uiAccess);
+    }
 
+    @RequiredUIAccess
+    private void launchSearchingFurther(boolean directionForward, @Nullable FileDataProviderForSearch fileDataProviderForSearch) {
         if (fileDataProviderForSearch == null) {
             logger.warn("Can't open Large File Editor for target file.");
             Messages.showWarningDialog(
@@ -377,7 +386,7 @@ public final class RangeSearch implements RangeSearchTask.Callback {
 
         long pagesAmount = -1;
         FileDataProviderForSearch fileDataProviderForSearch =
-            myRangeSearchCallback.getFileDataProviderForSearch(false, myProject, myVirtualFile);
+            myRangeSearchCallback.getFileDataProviderForSearch(myProject, myVirtualFile);
         if (fileDataProviderForSearch != null) {
             try {
                 pagesAmount = fileDataProviderForSearch.getPagesAmount();

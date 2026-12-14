@@ -1,6 +1,11 @@
 // Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.endpoint.util;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.EditorPopupHelper;
@@ -23,9 +28,10 @@ public class CommonFakeNavigatablePomTarget extends PomTargetPsiElementImpl {
     }
 
     @Override
-    @RequiredReadAction
-    public void navigate(boolean requestFocus) {
-        showFindUsages();
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.uiNavigation(request -> {
+            showFindUsages();
+        });
     }
 
     @RequiredUIAccess
@@ -49,8 +55,8 @@ public class CommonFakeNavigatablePomTarget extends PomTargetPsiElementImpl {
 
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
-        return true;
+    public NavigateOptions calcNavigateOptions() {
+        return NavigateOptions.of(true, super.calcNavigateOptions().canNavigateToSource());
     }
 
     @Override

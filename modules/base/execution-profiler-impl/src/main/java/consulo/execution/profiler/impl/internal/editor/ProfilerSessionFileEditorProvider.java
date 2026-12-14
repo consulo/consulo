@@ -15,13 +15,15 @@
  */
 package consulo.execution.profiler.impl.internal.editor;
 
+import org.jspecify.annotations.Nullable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.fileEditor.FileEditorRequest;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.dumb.DumbAware;
 import consulo.execution.profiler.impl.internal.session.ProfilerSessionManager;
 import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorPolicy;
 import consulo.fileEditor.FileEditorProvider;
-import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.virtualFileSystem.VirtualFile;
 
@@ -30,16 +32,16 @@ import consulo.virtualFileSystem.VirtualFile;
  * @since 2026-10-03
  */
 @ExtensionImpl
-public class ProfilerSessionFileEditorProvider implements FileEditorProvider, DumbAware {
+public class ProfilerSessionFileEditorProvider implements FileEditorProvider<FileEditorRequest<ProfilerSessionVirtualFile>>, DumbAware {
     @Override
-    public boolean accept(Project project, VirtualFile file) {
-        return file instanceof ProfilerSessionVirtualFile;
+    public Coroutine<FileEditorRequest<VirtualFile>, @Nullable FileEditorRequest<ProfilerSessionVirtualFile>> acceptAsync() {
+        return FileEditorProvider.acceptFile(ProfilerSessionVirtualFile.class);
     }
 
     @RequiredUIAccess
     @Override
-    public FileEditor createEditor(Project project, VirtualFile file) {
-        return new ProfilerSessionFileEditor((ProfilerSessionVirtualFile) file, project.getInstance(ProfilerSessionManager.class));
+    public FileEditor create(FileEditorRequest<ProfilerSessionVirtualFile> request) {
+        return new ProfilerSessionFileEditor(request.file(), request.project().getInstance(ProfilerSessionManager.class));
     }
 
     @Override

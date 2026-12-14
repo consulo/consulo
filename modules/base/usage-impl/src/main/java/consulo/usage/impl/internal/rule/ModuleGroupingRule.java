@@ -15,6 +15,11 @@
  */
 package consulo.usage.impl.internal.rule;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.AllIcons;
 import consulo.dataContext.DataSink;
@@ -101,20 +106,14 @@ public class ModuleGroupingRule implements UsageGroupingRule {
         }
 
         @Override
-        @RequiredUIAccess
-        public void navigate(boolean requestFocus) {
+        public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+            return Navigatable.noNavigation();
         }
 
         @Override
         @RequiredReadAction
-        public boolean canNavigate() {
-            return false;
-        }
-
-        @Override
-        @RequiredReadAction
-        public boolean canNavigateToSource() {
-            return canNavigate();
+        public NavigateOptions calcNavigateOptions() {
+            return NavigateOptions.of(false);
         }
 
         @Override
@@ -178,20 +177,14 @@ public class ModuleGroupingRule implements UsageGroupingRule {
         }
 
         @Override
-        @RequiredUIAccess
-        public void navigate(boolean focus) throws UnsupportedOperationException {
+        public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+            return Navigatable.noNavigation();
         }
 
         @Override
         @RequiredReadAction
-        public boolean canNavigate() {
-            return false;
-        }
-
-        @Override
-        @RequiredReadAction
-        public boolean canNavigateToSource() {
-            return false;
+        public NavigateOptions calcNavigateOptions() {
+            return NavigateOptions.NONE;
         }
 
         @Override

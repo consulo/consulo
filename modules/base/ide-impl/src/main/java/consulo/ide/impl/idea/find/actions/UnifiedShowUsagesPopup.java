@@ -15,6 +15,7 @@
  */
 package consulo.ide.impl.idea.find.actions;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.ReadAction;
 import consulo.application.progress.ProgressIndicator;
@@ -266,7 +267,7 @@ public final class UnifiedShowUsagesPopup {
             }
         }
         else {
-            if (!usage.canNavigate()) {
+            if (!usage.calcNavigateOptions().canNavigate()) {
                 return null;
             }
             navigatable = usage;
@@ -486,25 +487,40 @@ public final class UnifiedShowUsagesPopup {
     @RequiredUIAccess
     private void navigate(@Nullable Navigatable target) {
         if (target != null && !myProject.isDisposed()) {
-            target.navigate(true);
+            NavigationRunner.navigate(myProject, target, true);
         }
     }
 
     @RequiredUIAccess
     private void navigateAndHint(UnifiedShowUsagesItem item, LocalizeValue hint) {
-        navigate(resolveNavigatable(item));
+        Navigatable navigatable = resolveNavigatable(item);
+        if (navigatable == null || myProject.isDisposed()) {
+            return;
+        }
 
         VirtualFile file = item.file();
-        if (file == null || myProject.isDisposed()) {
-            return;
-        }
+        UIAccess uiAccess = UIAccess.current();
+        NavigationRunner.navigate(myProject, navigatable, true)
+            .thenCompose(result -> result.getAsync(Editor.KEY))
+            .whenCompleteAsync((editor, error) -> {
+                if (error != null || myProject.isDisposed()) {
+                    return;
+                }
 
-        Editor target = FileEditorManager.getInstance(myProject).getSelectedTextEditor();
-        if (target == null || target.isDisposed() || !file.equals(FileDocumentManager.getInstance().getFile(target.getDocument()))) {
-            return;
-        }
+                Editor target = editor;
+                if (target == null || target.isDisposed()) {
+                    // the navigation kept no editor: the one which shows the file now
+                    if (file == null) {
+                        return;
+                    }
+                    target = FileEditorManager.getInstance(myProject).getSelectedTextEditor();
+                    if (target == null || target.isDisposed() || !file.equals(FileDocumentManager.getInstance().getFile(target.getDocument()))) {
+                        return;
+                    }
+                }
 
-        showHint(target, EditorPopupHelper.getInstance().guessBestPopupLocation(target), hint);
+                showHint(target, EditorPopupHelper.getInstance().guessBestPopupLocation(target), hint);
+            }, uiAccess);
     }
 
     @RequiredUIAccess

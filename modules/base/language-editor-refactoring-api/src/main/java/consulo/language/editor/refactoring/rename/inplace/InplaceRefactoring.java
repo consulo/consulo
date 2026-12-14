@@ -15,6 +15,7 @@
  */
 package consulo.language.editor.refactoring.rename.inplace;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.localize.ApplicationLocalize;
 import consulo.application.util.function.CommonProcessors;
@@ -533,10 +534,7 @@ public abstract class InplaceRefactoring {
                             if (exitCode == DialogWrapper.OK_EXIT_CODE) {
                                 TextRange range = templateState.getVariableRange(PRIMARY_VARIABLE_NAME);
                                 if (range != null) {
-                                    OpenFileDescriptorFactory.getInstance(project).builder(virtualFile)
-                                        .offset(range.getStartOffset())
-                                        .build()
-                                        .navigate(true);
+                                    NavigationRunner.navigate(project, OpenFileDescriptorFactory.getInstance(project).builder(virtualFile).offset(range.getStartOffset()).build(), true);
                                     return;
                                 }
                             }

@@ -35,6 +35,7 @@ import consulo.fileEditor.SelectInEditorManager;
 import consulo.document.DocumentWindow;
 import consulo.language.file.inject.VirtualFileWindow;
 import consulo.project.Project;
+import consulo.ui.UIAccess;
 import consulo.virtualFileSystem.VirtualFile;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -43,6 +44,7 @@ import org.jspecify.annotations.Nullable;
 import javax.swing.*;
 import java.awt.event.FocusEvent;
 import java.awt.event.FocusListener;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author MYakovlev
@@ -77,17 +79,23 @@ public class SelectInEditorManagerImpl implements SelectInEditorManager, Disposa
     else {
       textRange = new ProperTextRange(startOffset, endOffset);
     }
-    openEditor(file, endOffset);
-    final Editor editor = openEditor(file, textRange.getStartOffset());
-
-    SwingUtilities.invokeLater(new Runnable() { // later to let focus listener chance to handle events
-      @Override
-      public void run() {
-        if (editor != null && !editor.isDisposed()) {
-          doSelect(toUseNormalSelection, editor, toSelectLine, textRange);
+    final VirtualFile fileToOpen = file;
+    UIAccess uiAccess = myProject.getUIAccess();
+    openEditor(fileToOpen, endOffset)
+      .thenCompose(ignored -> openEditor(fileToOpen, textRange.getStartOffset()))
+      .whenCompleteAsync((editor, error) -> {
+        if (error != null || editor == null) {
+          return;
         }
-      }
-    });
+        SwingUtilities.invokeLater(new Runnable() { // later to let focus listener chance to handle events
+          @Override
+          public void run() {
+            if (!myProject.isDisposed() && !editor.isDisposed()) {
+              doSelect(toUseNormalSelection, editor, toSelectLine, textRange);
+            }
+          }
+        });
+      }, uiAccess);
   }
 
   private void doSelect(boolean toUseNormalSelection, Editor editor, boolean toSelectLine, TextRange textRange) {
@@ -160,11 +168,11 @@ public class SelectInEditorManagerImpl implements SelectInEditorManager, Disposa
     }
   }
 
-  private @Nullable Editor openEditor(VirtualFile file, int textOffset) {
+  private CompletableFuture<@Nullable Editor> openEditor(VirtualFile file, int textOffset) {
     if (file == null || !file.isValid()) {
-      return null;
+      return CompletableFuture.completedFuture(null);
     }
     OpenFileDescriptorImpl descriptor = new OpenFileDescriptorImpl(myProject, file, textOffset);
-    return FileEditorManager.getInstance(myProject).openTextEditor(descriptor, false);
+    return FileEditorManager.getInstance(myProject).openTextEditorAsync(descriptor, false);
   }
 }

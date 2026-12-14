@@ -15,6 +15,7 @@
  */
 package consulo.ide.impl.project.ui.view.impl;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.component.ServiceImpl;
 import consulo.compiler.artifact.Artifact;
 import consulo.configurable.Configurable;

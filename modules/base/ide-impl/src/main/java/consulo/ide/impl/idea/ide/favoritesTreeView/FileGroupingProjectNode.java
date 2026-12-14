@@ -15,6 +15,12 @@
  */
 package consulo.ide.impl.idea.ide.favoritesTreeView;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.bookmark.ui.view.ProjectViewNodeWithChildrenList;
 import consulo.platform.base.icon.PlatformIconGroup;
@@ -69,23 +75,20 @@ public class FileGroupingProjectNode extends ProjectViewNodeWithChildrenList<Fil
     }
 
     @Override
-    @RequiredUIAccess
-    public void navigate(boolean requestFocus) {
-        if (myVirtualFile != null) {
-            new OpenFileDescriptorImpl(myProject, myVirtualFile).navigate(requestFocus);
-        }
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.navigationTo(request -> {
+            if (myVirtualFile != null) {
+                return new OpenFileDescriptorImpl(myProject, myVirtualFile);
+            }
+            return null;
+        });
     }
 
     // todo possibly we need file
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
-        return myVirtualFile != null && myVirtualFile.isValid();
+    public NavigateOptions calcNavigateOptions() {
+        return NavigateOptions.of(myVirtualFile != null && myVirtualFile.isValid(), myVirtualFile != null && myVirtualFile.isValid());
     }
 
-    @Override
-    @RequiredReadAction
-    public boolean canNavigateToSource() {
-        return myVirtualFile != null && myVirtualFile.isValid();
-    }
 }

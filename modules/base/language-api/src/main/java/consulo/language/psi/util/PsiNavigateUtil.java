@@ -16,6 +16,8 @@
 
 package consulo.language.psi.util;
 
+import consulo.navigation.Navigatable;
+import consulo.navigation.NavigationRunner;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.navigation.OpenFileDescriptorFactory;
@@ -34,13 +36,24 @@ public class PsiNavigateUtil {
   }
 
   public static void navigate(@Nullable PsiElement psiElement, boolean requestFocus) {
+    Navigatable target = getNavigatable(psiElement);
+    if (target != null && psiElement != null) {
+      NavigationRunner.navigate(psiElement.getProject(), target, requestFocus);
+    }
+  }
+
+  /**
+   * @return what {@link #navigate(PsiElement, boolean)} navigates to, {@code null} when there is nothing
+   */
+  public static @Nullable Navigatable getNavigatable(@Nullable PsiElement psiElement) {
     if (psiElement != null && psiElement.isValid()) {
       PsiElement navigationElement = psiElement.getNavigationElement();
       int offset = navigationElement instanceof PsiFile ? -1 : navigationElement.getTextOffset();
       VirtualFile virtualFile = Objects.requireNonNull(navigationElement.getContainingFile()).getVirtualFile();
       if (virtualFile != null && virtualFile.isValid()) {
-        OpenFileDescriptorFactory.getInstance(navigationElement.getProject()).builder(virtualFile).offset(offset).build().navigate(requestFocus);
+        return OpenFileDescriptorFactory.getInstance(navigationElement.getProject()).builder(virtualFile).offset(offset).build();
       }
     }
+    return null;
   }
 }

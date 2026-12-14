@@ -15,6 +15,10 @@
  */
 package consulo.language.impl.psi;
 
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.content.scope.SearchScope;
@@ -253,9 +257,8 @@ public abstract class LightPsiFileImpl extends PsiElementBase implements PsiFile
     }
 
     @Override
-    @RequiredUIAccess
-    public void navigate(boolean requestFocus) {
-        PsiNavigationSupport.getInstance().getDescriptor(this).navigate(requestFocus);
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return PsiNavigationSupport.getInstance().navigateAsync(this);
     }
 
     @Override

@@ -15,6 +15,7 @@
  */
 package consulo.fileEditor.impl.internal.text;
 
+import consulo.fileEditor.text.TextEditorRequest;
 import consulo.codeEditor.internal.EditorSkeleton;
 import consulo.codeEditor.Caret;
 import consulo.codeEditor.Editor;
@@ -94,14 +95,13 @@ public class TextEditorComponent implements UiDataProvider, Disposable {
   private final Component mySkeleton;
   private boolean myLoading;
 
-  public TextEditorComponent(Project project, VirtualFile file, TextEditorImpl textEditor) {
-
-    myProject = project;
-    myFile = file;
+  public TextEditorComponent(TextEditorRequest request, TextEditorImpl textEditor) {
+    myProject = request.project();
+    myFile = request.file();
     myTextEditor = textEditor;
 
-    myDocument = FileDocumentManager.getInstance().getDocument(myFile);
-    LOG.assertTrue(myDocument != null);
+    // loaded in background by the provider: nothing is read from the disk here, on the UI thread
+    myDocument = request.document();
     myDocument.addDocumentListener(new MyDocumentListener(), this);
 
     myEditor = createEditor();
@@ -119,10 +119,10 @@ public class TextEditorComponent implements UiDataProvider, Disposable {
     MyVirtualFileListener myVirtualFileListener = new MyVirtualFileListener();
     myFile.getFileSystem().addVirtualFileListener(myVirtualFileListener);
     Disposer.register(this, () -> myFile.getFileSystem().removeVirtualFileListener(myVirtualFileListener));
-    MessageBusConnection myConnection = project.getMessageBus().connect(this);
+    MessageBusConnection myConnection = myProject.getMessageBus().connect(this);
     myConnection.subscribe(FileTypeListener.class, new MyFileTypeListener());
     // the skeleton is painted on its background, keep it the same as the background of the scheme
-    project.getApplication().getMessageBus().connect(this).subscribe(EditorColorsListener.class, scheme -> updateBackgroundColor());
+    myProject.getApplication().getMessageBus().connect(this).subscribe(EditorColorsListener.class, scheme -> updateBackgroundColor());
 
     myEditorHighlighterUpdater = new EditorHighlighterUpdater(myProject, this, (EditorEx)myEditor, myFile);
   }

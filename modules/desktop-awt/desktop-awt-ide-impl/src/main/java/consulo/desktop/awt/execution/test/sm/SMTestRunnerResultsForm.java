@@ -142,7 +142,7 @@ public class SMTestRunnerResultsForm extends AWTTestResultsPanel implements SMTe
                 if (ScrollToTestSourceAction.isScrollEnabled(SMTestRunnerResultsForm.this)) {
                     Navigatable descriptor = TestsUIUtil.getOpenFileDescriptor(selectedProxy, SMTestRunnerResultsForm.this);
                     if (descriptor != null) {
-                        OpenSourceUtil.navigate(false, descriptor);
+                        OpenSourceUtil.navigate(myProject, false, descriptor);
                     }
                 }
             }

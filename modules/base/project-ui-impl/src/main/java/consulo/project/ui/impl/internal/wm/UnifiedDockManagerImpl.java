@@ -20,9 +20,8 @@ import consulo.annotation.component.ServiceImpl;
 import consulo.component.persist.State;
 import consulo.component.persist.Storage;
 import consulo.component.persist.StoragePathMacros;
-import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorManager;
-import consulo.fileEditor.FileEditorProvider;
+import consulo.fileEditor.FileEditorOpenResult;
 import consulo.fileEditor.internal.FileEditorDockManager;
 import consulo.project.Project;
 import consulo.project.ui.wm.IdeFrame;
@@ -30,7 +29,6 @@ import consulo.project.ui.wm.dock.BaseDockManager;
 import consulo.project.ui.wm.dock.DockContainer;
 import consulo.project.ui.wm.dock.DockableContent;
 import consulo.project.ui.wm.dock.DragSession;
-import consulo.util.lang.Pair;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jdom.Element;
 import org.jspecify.annotations.Nullable;
@@ -38,6 +36,7 @@ import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 
 import java.awt.event.MouseEvent;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author VISTALL
@@ -84,8 +83,7 @@ public class UnifiedDockManagerImpl extends BaseDockManager implements FileEdito
 
   
   @Override
-  public Pair<FileEditor[], FileEditorProvider[]> createNewDockContainerFor(VirtualFile file,
-                                                                            FileEditorManager fileEditorManager) {
+  public CompletableFuture<FileEditorOpenResult> createNewDockContainerFor(VirtualFile file, FileEditorManager fileEditorManager) {
     throw new UnsupportedOperationException();
   }
 }

@@ -1,6 +1,7 @@
 // Copyright 2000-2019 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.versionControlSystem.change.ignore.action;
 
+import consulo.navigation.NavigationRunner;
 import consulo.navigation.OpenFileDescriptorFactory;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -56,7 +57,7 @@ public class IgnoreFileAction extends DumbAwareAction {
     ) {
         IgnoreFileUtil.addNewElements(project, ignoreFile, ignored, vcs != null ? vcs.getKeyInstanceMethod() : null, ignoreEntryRoot);
         VcsDirtyScopeManager.getInstance(project).markEverythingDirty();
-        OpenFileDescriptorFactory.getInstance(project).newBuilder(ignoreFile).build().navigate(true);
+        NavigationRunner.navigate(project, OpenFileDescriptorFactory.getInstance(project).newBuilder(ignoreFile).build(), true);
     }
 
     static List<IgnoredFileBean> getIgnoredFileBeans(AnActionEvent e, VirtualFile ignoreFileRoot, AbstractVcs vcs) {

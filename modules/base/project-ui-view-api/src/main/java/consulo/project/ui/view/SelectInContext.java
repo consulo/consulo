@@ -21,6 +21,7 @@ import consulo.util.dataholder.Key;
 import consulo.virtualFileSystem.VirtualFile;
 
 import org.jspecify.annotations.Nullable;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
 /**
@@ -37,7 +38,11 @@ public interface SelectInContext {
 
   @Nullable Object getSelectorInFile();
 
-  default @Nullable Supplier<FileEditor> getFileEditorProvider() {
+  /**
+   * @return the supplier which starts opening the file editor of this context; the future is completed with {@code null}
+   * when there is no editor
+   */
+  default @Nullable Supplier<CompletableFuture<@Nullable FileEditor>> getFileEditorProvider() {
     return null;
   }
 

@@ -15,8 +15,12 @@
  */
 package consulo.navigation;
 
+import org.jspecify.annotations.Nullable;
+import consulo.component.ComponentManager;
 import consulo.util.dataholder.Key;
 import consulo.util.dataholder.UserDataHolder;
+
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author VISTALL
@@ -25,13 +29,14 @@ import consulo.util.dataholder.UserDataHolder;
 public class NavigationUtil {
     public static final Key<Boolean> USE_CURRENT_WINDOW = Key.create("OpenFile.searchForOpen");
 
-    public static void navigate(NavigationItem item, boolean requestFocus, boolean useCurrentWindow) {
+    public static void navigate(@Nullable ComponentManager project, NavigationItem item, boolean requestFocus, boolean useCurrentWindow) {
         if (item instanceof UserDataHolder) {
             ((UserDataHolder) item).putUserData(USE_CURRENT_WINDOW, useCurrentWindow);
         }
-        item.navigate(requestFocus);
+        CompletableFuture<NavigationResult> future = NavigationRunner.navigate(project, item, requestFocus);
         if (item instanceof UserDataHolder) {
-            ((UserDataHolder) item).putUserData(USE_CURRENT_WINDOW, null);
+            // the key is read by a later step of the navigation
+            future.whenComplete((result, error) -> ((UserDataHolder) item).putUserData(USE_CURRENT_WINDOW, null));
         }
     }
 }

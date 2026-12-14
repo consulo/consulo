@@ -16,6 +16,7 @@
  */
 package consulo.project.ui.action;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.dumb.DumbAware;
 import consulo.dataContext.DataContext;
@@ -65,8 +66,8 @@ abstract class OccurenceNavigatorActionBase extends AnAction implements DumbAwar
         }
 
         Navigatable descriptor = occurenceInfo.getNavigateable();
-        if (descriptor != null && descriptor.canNavigate()) {
-            descriptor.navigate(false);
+        if (descriptor != null && descriptor.calcNavigateOptions().canNavigate()) {
+            NavigationRunner.navigate(e.getData(Project.KEY), descriptor, false);
         }
     }
 

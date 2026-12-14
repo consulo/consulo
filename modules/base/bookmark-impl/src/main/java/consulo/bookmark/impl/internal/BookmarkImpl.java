@@ -15,6 +15,12 @@
  */
 package consulo.bookmark.impl.internal;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.bookmark.Bookmark;
 import consulo.bookmark.internal.BookmarkIcon;
@@ -180,20 +186,15 @@ public class BookmarkImpl implements Bookmark {
 
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
-        return myTarget.canNavigate();
+    public NavigateOptions calcNavigateOptions() {
+        return myTarget.calcNavigateOptions();
     }
 
     @Override
-    @RequiredReadAction
-    public boolean canNavigateToSource() {
-        return myTarget.canNavigateToSource();
-    }
-
-    @Override
-    @RequiredUIAccess
-    public void navigate(boolean requestFocus) {
-        myTarget.navigate(requestFocus);
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.navigationTo(request -> {
+            return myTarget;
+        });
     }
 
     @Override

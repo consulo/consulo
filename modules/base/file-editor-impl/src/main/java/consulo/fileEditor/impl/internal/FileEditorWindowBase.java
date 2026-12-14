@@ -48,6 +48,7 @@ import javax.swing.*;
 import java.awt.*;
 import java.util.List;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -329,21 +330,12 @@ public abstract class FileEditorWindowBase extends EditorSplitNode implements Fi
 
     @RequiredUIAccess
     public void openDroppedFile(VirtualFile file, boolean pinned) {
-        getManager().openFileImpl2(UIAccess.current(), this, file, true);
-        if (isFileOpen(file)) {
-            setFilePinned(file, pinned);
-        }
+        openDroppedFile(file, -1, pinned);
     }
 
     @RequiredUIAccess
     public void openDroppedFile(VirtualFile file, int index, boolean pinned) {
-        file.putUserData(INITIAL_INDEX_KEY, index);
-        try {
-            openDroppedFile(file, pinned);
-        }
-        finally {
-            file.putUserData(INITIAL_INDEX_KEY, null);
-        }
+        getManager().openFileAsync(file, FileEditorOpenOptions.open(true).withWindow(this).withIndex(index).withPin(pinned));
     }
 
     @Override
@@ -360,7 +352,7 @@ public abstract class FileEditorWindowBase extends EditorSplitNode implements Fi
         VirtualFile file = VirtualFileManager.getInstance().findFileByUrl(info.getFirst());
         Integer second = info.getSecond();
         if (file != null) {
-            getManager().openFileImpl4(UIAccess.current(), this, file, null, true, true, null, second == null ? -1 : second);
+            getManager().openFileAsync(file, FileEditorOpenOptions.open(true).withWindow(this).withIndex(second == null ? -1 : second));
         }
     }
 
@@ -372,7 +364,7 @@ public abstract class FileEditorWindowBase extends EditorSplitNode implements Fi
             VirtualFile file = VirtualFileManager.getInstance().findFileByUrl(info.getFirst());
             Integer second = info.getSecond();
             if (file != null) {
-                getManager().openFileImpl4(UIAccess.current(), this, file, null, true, true, null, second == null ? -1 : second);
+                getManager().openFileAsync(file, FileEditorOpenOptions.open(true).withWindow(this).withIndex(second == null ? -1 : second));
             }
         }
     }
@@ -488,6 +480,34 @@ public abstract class FileEditorWindowBase extends EditorSplitNode implements Fi
     @Override
     @RequiredUIAccess
     public @Nullable FileEditorWindow split(int orientation, boolean forceSplit, @Nullable VirtualFile virtualFile, boolean focusNew) {
+        SplitOpening opening = startSplit(orientation, forceSplit, virtualFile, focusNew);
+        return opening == null ? null : opening.window();
+    }
+
+    /**
+     * Like {@link #split(int, boolean, VirtualFile, boolean)}, but the window is given when the file is shown in it.
+     */
+    @RequiredUIAccess
+    @SuppressWarnings("NullAway")
+    public CompletableFuture<@Nullable FileEditorWindow> splitAsync(
+        int orientation,
+        boolean forceSplit,
+        @Nullable VirtualFile virtualFile,
+        boolean focusNew
+    ) {
+        SplitOpening opening = startSplit(orientation, forceSplit, virtualFile, focusNew);
+        if (opening == null) {
+            return CompletableFuture.completedFuture(null);
+        }
+        FileEditorWindow window = opening.window();
+        return opening.opened().thenApply(ignored -> window);
+    }
+
+    private record SplitOpening(FileEditorWindowBase window, CompletableFuture<?> opened) {
+    }
+
+    @RequiredUIAccess
+    private @Nullable SplitOpening startSplit(int orientation, boolean forceSplit, @Nullable VirtualFile virtualFile, boolean focusNew) {
         checkConsistency();
         FileEditorManagerImpl fileEditorManager = getManager();
         if (getTabCount() < 1) {
@@ -497,11 +517,16 @@ public abstract class FileEditorWindowBase extends EditorSplitNode implements Fi
         UIAccess uiAccess = UIAccess.current();
         if (!forceSplit && inSplitter()) {
             FileEditorWindowBase target = findSiblings()[0];
+            CompletableFuture<?> opened = CompletableFuture.completedFuture(null);
             if (virtualFile != null) {
-                FileEditor[] editors = fileEditorManager.openFileImpl3(uiAccess, target, virtualFile, focusNew, null, true).first;
-                syncCaretIfPossible(editors);
+                opened = fileEditorManager.openFileAsync(uiAccess, virtualFile, FileEditorOpenOptions.open(focusNew).withWindow(target), null)
+                    .whenCompleteAsync((result, error) -> {
+                        if (error == null && !target.isDisposed()) {
+                            syncCaretIfPossible(result.getEditors().toArray(FileEditor[]::new));
+                        }
+                    }, uiAccess);
             }
-            return target;
+            return new SplitOpening(target, opened);
         }
 
         FileEditorWithProviderComposite selectedEditor = getSelectedEditor();
@@ -521,16 +546,24 @@ public abstract class FileEditorWindowBase extends EditorSplitNode implements Fi
             nextFile = file;
         }
 
-        FileEditor[] editors = fileEditorManager.openFileImpl3(uiAccess, res, nextFile, focusNew, null, true).first;
-        syncCaretIfPossible(editors);
-        if (res.isFileOpen(nextFile)) {
-            res.setFilePinned(nextFile, isFilePinned(file));
-        }
-        if (!focusNew) {
-            res.setSelectedEditor(selectedEditor, true);
-            focusEditor(selectedEditor);
-        }
-        return res;
+        VirtualFile fileToOpen = nextFile;
+        boolean pinned = isFilePinned(file);
+        // the new window is returned at once, the file appears in it when its editors are created
+        CompletableFuture<?> opened = fileEditorManager.openFileAsync(uiAccess, fileToOpen, FileEditorOpenOptions.open(focusNew).withWindow(res), null)
+            .whenCompleteAsync((result, error) -> {
+                if (error != null || res.isDisposed()) {
+                    return;
+                }
+                syncCaretIfPossible(result.getEditors().toArray(FileEditor[]::new));
+                if (res.isFileOpen(fileToOpen)) {
+                    res.setFilePinned(fileToOpen, pinned);
+                }
+                if (!focusNew && !isDisposed()) {
+                    res.setSelectedEditor(selectedEditor, true);
+                    focusEditor(selectedEditor);
+                }
+            }, uiAccess);
+        return new SplitOpening(res, opened);
     }
 
     private void syncCaretIfPossible(FileEditor @Nullable [] toSync) {

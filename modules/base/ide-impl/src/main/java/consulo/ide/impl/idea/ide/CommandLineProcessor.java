@@ -15,6 +15,7 @@
  */
 package consulo.ide.impl.idea.ide;
 
+import consulo.navigation.NavigationRunner;
 import consulo.application.Application;
 import consulo.application.impl.internal.start.CommandLineArgs;
 import consulo.application.ui.wm.IdeFocusManager;
@@ -98,7 +99,7 @@ public class CommandLineProcessor {
         builder = builder.line(line - 1);
       }
 
-      builder.build().navigate(true);
+      NavigationRunner.navigate(project, builder.build(), true);
     });
   }
 

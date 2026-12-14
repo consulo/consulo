@@ -1,6 +1,9 @@
 // Copyright 2000-2024 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.navigationBar.impl.internal;
 
+import consulo.navigation.NavigationRequest;
+import consulo.ui.event.ComponentEvent;
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
 import consulo.component.util.pointer.Pointer;
@@ -45,9 +48,9 @@ class NavBarIdeView implements IdeView {
 
     @Override
     @RequiredUIAccess
-    public void selectElement(PsiElement element) {
-        if (element instanceof Navigatable navigatable && navigatable.canNavigate()) {
-            navigatable.navigate(true);
+    public void selectElement(PsiElement element, @Nullable ComponentEvent<?> event) {
+        if (element instanceof Navigatable navigatable && navigatable.calcNavigateOptions().canNavigate()) {
+            NavigationRunner.navigate(navigatable, NavigationRequest.of(element.getProject(), true).withEvent(event));
         }
     }
 }

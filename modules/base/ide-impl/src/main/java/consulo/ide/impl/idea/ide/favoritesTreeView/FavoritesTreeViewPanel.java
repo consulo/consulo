@@ -16,6 +16,8 @@
 
 package consulo.ide.impl.idea.ide.favoritesTreeView;
 
+import consulo.ui.event.ComponentEvent;
+import consulo.ui.UIAccess;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.HelpManager;
 import consulo.bookmark.ui.view.BookmarkNodeProvider;
@@ -597,21 +599,24 @@ public class FavoritesTreeViewPanel extends JPanel implements UiDataProvider, Do
     private final class MyIdeView implements IdeView {
         @Override
         @RequiredUIAccess
-        public void selectElement(PsiElement element) {
+        public void selectElement(PsiElement element, @Nullable ComponentEvent<?> event) {
             if (element != null) {
                 selectPsiElement(element, false);
-                boolean requestFocus = true;
-                boolean isDirectory = element instanceof PsiDirectory;
-                if (!isDirectory) {
-                    Editor editor = EditorHelper.openInEditor(element);
+                if (element instanceof PsiDirectory) {
+                    selectPsiElement(element, true);
+                    return;
+                }
+                EditorHelper.openInEditorAsync(element, event).whenCompleteAsync((editor, error) -> {
+                    if (myProject.isDisposed()) {
+                        return;
+                    }
                     if (editor != null) {
                         ToolWindowManager.getInstance(myProject).activateEditorComponent();
-                        requestFocus = false;
                     }
-                }
-                if (requestFocus) {
-                    selectPsiElement(element, true);
-                }
+                    else if (element.isValid()) {
+                        selectPsiElement(element, true);
+                    }
+                }, UIAccess.current());
             }
         }
 

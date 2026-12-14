@@ -33,11 +33,14 @@ import consulo.ui.ex.keymap.util.KeymapUtil;
 import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.VirtualFile;
 
+import org.jspecify.annotations.Nullable;
+
 import javax.swing.*;
 import javax.swing.event.ListSelectionEvent;
 import javax.swing.event.ListSelectionListener;
 import java.io.IOException;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 public final class LfeSearchManagerImpl implements LfeSearchManager, CloseSearchTask.Callback {
     private static final int CONTEXT_ONE_SIDE_LENGTH = 100;
@@ -498,12 +501,16 @@ public final class LfeSearchManagerImpl implements LfeSearchManager, CloseSearch
             getLargeFileEditor().getFile(), getLargeFileEditor().getProject(),
             new RangeSearchCallback() {
                 @Override
-                public FileDataProviderForSearch getFileDataProviderForSearch(
-                    boolean createIfNotExists,
+                public FileDataProviderForSearch getFileDataProviderForSearch(Project project, VirtualFile virtualFile) {
+                    return fileDataProviderForSearch;
+                }
+
+                @Override
+                public CompletableFuture<@Nullable FileDataProviderForSearch> openFileDataProviderForSearch(
                     Project project,
                     VirtualFile virtualFile
                 ) {
-                    return fileDataProviderForSearch;
+                    return CompletableFuture.completedFuture(fileDataProviderForSearch);
                 }
 
                 @Override

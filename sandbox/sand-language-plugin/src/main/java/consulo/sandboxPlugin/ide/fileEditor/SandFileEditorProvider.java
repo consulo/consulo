@@ -19,28 +19,31 @@ import consulo.annotation.component.ExtensionImpl;
 import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorPolicy;
 import consulo.fileEditor.FileEditorProvider;
+import consulo.fileEditor.FileEditorRequest;
 import consulo.fileEditor.FileEditorState;
 import consulo.project.Project;
 import consulo.sandboxPlugin.lang.SandFileType;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.util.concurrent.coroutine.Coroutine;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jdom.Element;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author VISTALL
  * @since 30.05.14
  */
 @ExtensionImpl
-public class SandFileEditorProvider implements FileEditorProvider {
+public class SandFileEditorProvider implements FileEditorProvider<FileEditorRequest<VirtualFile>> {
   @Override
-  public boolean accept(Project project, VirtualFile file) {
-    return file.getFileType() == SandFileType.INSTANCE;
+  public Coroutine<FileEditorRequest<VirtualFile>, @Nullable FileEditorRequest<VirtualFile>> acceptAsync() {
+    return FileEditorProvider.acceptIf(request -> request.file().getFileType() == SandFileType.INSTANCE ? request : null);
   }
 
   @RequiredUIAccess
   
   @Override
-  public FileEditor createEditor(Project project, VirtualFile file) {
+  public FileEditor create(FileEditorRequest<VirtualFile> request) {
     return new SandFileEditor();
   }
 

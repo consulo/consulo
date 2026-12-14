@@ -15,13 +15,15 @@
  */
 package consulo.configuration.editor.impl.internal;
 
+import org.jspecify.annotations.Nullable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.fileEditor.FileEditorRequest;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.dumb.DumbAware;
 import consulo.configuration.editor.ConfigurationFileEditorProvider;
 import consulo.configuration.editor.impl.internal.file.ConfigurationEditorFileImpl;
 import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorProvider;
-import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.virtualFileSystem.VirtualFile;
 
@@ -30,19 +32,19 @@ import consulo.virtualFileSystem.VirtualFile;
  * @since 2025-01-09
  */
 @ExtensionImpl
-public class ConfigurationFileEditorProviderImpl implements FileEditorProvider, DumbAware {
+public class ConfigurationFileEditorProviderImpl implements FileEditorProvider<FileEditorRequest<ConfigurationEditorFileImpl>>, DumbAware {
     @Override
-    public boolean accept(Project project, VirtualFile file) {
-        return file instanceof ConfigurationEditorFileImpl;
+    public Coroutine<FileEditorRequest<VirtualFile>, @Nullable FileEditorRequest<ConfigurationEditorFileImpl>> acceptAsync() {
+        return FileEditorProvider.acceptFile(ConfigurationEditorFileImpl.class);
     }
 
     @RequiredUIAccess
     
     @Override
-    public FileEditor createEditor(Project project, VirtualFile file) {
-        ConfigurationEditorFileImpl configurationEditorFile = (ConfigurationEditorFileImpl) file;
+    public FileEditor create(FileEditorRequest<ConfigurationEditorFileImpl> request) {
+        ConfigurationEditorFileImpl configurationEditorFile = request.file();
         ConfigurationFileEditorProvider provider = configurationEditorFile.getProvider();
-        return provider.createEditor(project, file);
+        return provider.createEditor(request.project(), request.file());
     }
 
     

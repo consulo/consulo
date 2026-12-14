@@ -19,9 +19,7 @@ import consulo.application.Application;
 import consulo.codeEditor.Editor;
 import consulo.document.Document;
 import consulo.document.FileDocumentManager;
-import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorManager;
-import consulo.fileEditor.TextEditor;
 import consulo.language.codeStyle.CodeStyleManager;
 import consulo.language.editor.inspection.LocalQuickFixAndIntentionActionOnPsiElement;
 import consulo.language.editor.localize.CodeInsightLocalize;
@@ -32,6 +30,8 @@ import consulo.language.psi.*;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
+import consulo.ui.UIAccess;
+import consulo.undoRedo.CommandProcessor;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.VirtualFile;
@@ -41,6 +41,7 @@ import consulo.virtualFileSystem.util.VirtualFileUtil;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 
 /**
@@ -166,23 +167,35 @@ public class CreateFileFix extends LocalQuickFixAndIntentionActionOnPsiElement {
     }
   }
 
-  protected void openFile(Project project, PsiDirectory directory, PsiFile newFile, String text) {
+  /**
+   * Starts opening of the created file, the returned future is completed on UI thread after the text is set
+   */
+  protected CompletableFuture<?> openFile(Project project, PsiDirectory directory, PsiFile newFile, @Nullable String text) {
+    UIAccess uiAccess = UIAccess.current();
     FileEditorManager editorManager = FileEditorManager.getInstance(directory.getProject());
-    FileEditor[] fileEditors = editorManager.openFile(newFile.getVirtualFile(), true);
+    return editorManager.openFileAsync(newFile.getVirtualFile(), true).whenCompleteAsync((result, error) -> {
+      if (error != null || text == null || project.isDisposed() || !newFile.isValid()) {
+        return;
+      }
 
-    if (text != null) {
-      for (FileEditor fileEditor : fileEditors) {
-        if (fileEditor instanceof TextEditor textEditor) { // JSP is not safe to edit via Psi
-          Document document = textEditor.getEditor().getDocument();
+      // JSP is not safe to edit via Psi
+      Editor textEditor = result.getTextEditor();
+      if (textEditor == null || textEditor.isDisposed()) {
+        return;
+      }
+
+      Document document = textEditor.getDocument();
+      CommandProcessor.getInstance().newCommand()
+        .project(project)
+        .inWriteAction()
+        .run(() -> {
           document.setText(text);
 
           if (Application.get().isUnitTestMode()) {
             FileDocumentManager.getInstance().saveDocument(document);
           }
           PsiDocumentManager.getInstance(project).commitDocument(document);
-          break;
-        }
-      }
-    }
+        });
+    }, uiAccess);
   }
 }

@@ -134,7 +134,7 @@ public class OutputFileUtil {
                                 file.refresh(false, false);
                                 Application.get().runReadAction(() -> {
                                     FileEditorManager.getInstance(project)
-                                        .openTextEditor(OpenFileDescriptorFactory.getInstance(project).newBuilder(file).build(), true);
+                                        .openTextEditorAsync(OpenFileDescriptorFactory.getInstance(project).newBuilder(file).build(), true);
                                 });
                             }
                         }

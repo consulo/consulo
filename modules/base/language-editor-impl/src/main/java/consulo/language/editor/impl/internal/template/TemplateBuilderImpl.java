@@ -32,6 +32,8 @@ import consulo.logging.Logger;
 import consulo.navigation.OpenFileDescriptor;
 import consulo.navigation.OpenFileDescriptorFactory;
 import consulo.project.Project;
+import consulo.ui.UIAccess;
+import consulo.undoRedo.CommandProcessor;
 import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.VirtualFile;
 
@@ -328,10 +330,21 @@ public class TemplateBuilderImpl implements TemplateBuilder {
         VirtualFile file = myFile.getVirtualFile();
         assert file != null;
         OpenFileDescriptor descriptor = OpenFileDescriptorFactory.getInstance(project).builder(file).build();
-        Editor editor = FileEditorManager.getInstance(project).openTextEditor(descriptor, true);
-
-        assert editor != null : "Editor is null";
-        run(editor, false);
+        UIAccess uiAccess = UIAccess.current();
+        // the editor is not available at once, the template is started in own command when the file is opened
+        FileEditorManager.getInstance(project).openTextEditorAsync(descriptor, true).whenCompleteAsync((editor, error) -> {
+            if (error != null || project.isDisposed() || !myFile.isValid()) {
+                return;
+            }
+            if (editor == null || editor.isDisposed()) {
+                LOG.error("Editor is null");
+                return;
+            }
+            CommandProcessor.getInstance().newCommand()
+                .project(project)
+                .inWriteAction()
+                .run(() -> run(editor, false));
+        }, uiAccess);
     }
 
     @Override

@@ -211,7 +211,7 @@ public abstract class TodoPanel extends SimpleToolWindowPanel implements Occuren
                     if (!((userObject instanceof NodeDescriptor nodeDescriptor ? nodeDescriptor : null) instanceof TodoItemNode)) {
                         return;
                     }
-                    OpenSourceUtil.openSourcesFrom(DataManager.getInstance().getDataContext(TodoPanel.this), false);
+                    OpenSourceUtil.openSourcesFrom(myProject, DataManager.getInstance().getDataContext(TodoPanel.this), false);
                 }
             }
         });

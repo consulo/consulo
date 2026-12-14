@@ -1,12 +1,17 @@
 // Copyright 2000-2018 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
-package consulo.ide.impl.idea.ide.util;
+package consulo.language.impl.internal.psi;
 
+import consulo.util.dataholder.Key;
+import consulo.application.concurrent.coroutine.ReadLock;
+import consulo.util.concurrent.coroutine.step.CallSubroutine;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NonNavigatable;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.language.psi.stub.ModuleAwareIndexOptions;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ServiceImpl;
-import consulo.ide.impl.idea.ide.impl.ProjectViewSelectInTarget;
-import consulo.ide.impl.idea.ide.projectView.impl.ProjectViewPaneImpl;
 import consulo.language.pom.PomTargetPsiElement;
 import consulo.language.psi.*;
 import consulo.navigation.Navigatable;
@@ -24,6 +29,8 @@ import jakarta.inject.Singleton;
 @Singleton
 @ServiceImpl
 public class PsiNavigationSupportImpl implements PsiNavigationSupport {
+    private static final Key<Navigatable> NAVIGATION_TARGET = Key.create("psi.navigation.target");
+
     @RequiredReadAction
     @Override
     public @Nullable Navigatable getDescriptor(PsiElement element) {
@@ -55,6 +62,18 @@ public class PsiNavigationSupportImpl implements PsiNavigationSupport {
         return builder.build();
     }
 
+    @Override
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync(PsiElement element) {
+        return Coroutine.first(ReadLock.<NavigationRequest, NavigationRequest>apply((request, continuation) -> {
+                continuation.putUserData(NAVIGATION_TARGET, element.isValid() ? getDescriptor(element) : null);
+                return request;
+            }))
+            .then(CallSubroutine.call(continuation -> {
+                Navigatable target = continuation.getUserData(NAVIGATION_TARGET);
+                return (target == null ? NonNavigatable.INSTANCE : target).navigateAsync();
+            }));
+    }
+
     @RequiredReadAction
     @Override
     public boolean canNavigate(@Nullable PsiElement element) {
@@ -64,10 +83,5 @@ public class PsiNavigationSupportImpl implements PsiNavigationSupport {
 
         VirtualFile file = PsiUtilCore.getVirtualFile(element.getNavigationElement());
         return file != null && file.isValid() && !file.is(VFileProperty.SPECIAL) && !VirtualFileUtil.isBrokenLink(file);
-    }
-
-    @Override
-    public void navigateToDirectory(PsiDirectory psiDirectory, boolean requestFocus) {
-        ProjectViewSelectInTarget.select(psiDirectory.getProject(), this, ProjectViewPaneImpl.ID, null, psiDirectory.getVirtualFile(), requestFocus);
     }
 }

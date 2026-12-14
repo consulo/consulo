@@ -1,5 +1,6 @@
 package consulo.endpoint.impl.internal.view;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
 import consulo.application.ReadAction;
@@ -421,7 +422,7 @@ public final class EndpointView implements Disposable, UiDataProvider {
             .coalesceBy(this, EndpointRowNavigatable.class)
             .finishOnUiThread(Application::getDefaultModalityState, navigatable -> {
                 if (navigatable != null) {
-                    navigatable.navigate(requestFocus);
+                    NavigationRunner.navigate(myProject, navigatable, requestFocus);
                 }
             })
             .submitDefault();

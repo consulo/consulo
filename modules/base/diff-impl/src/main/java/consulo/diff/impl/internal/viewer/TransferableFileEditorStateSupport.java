@@ -44,13 +44,17 @@ public class TransferableFileEditorStateSupport {
     private static final Key<Map<String, Map<String, String>>> TRANSFERABLE_FILE_EDITOR_STATE =
         Key.create("Diff.TransferableFileEditorState");
 
-    private static final Predicate<BinaryEditorHolder> IS_SUPPORTED = holder -> getEditorState(holder.getEditor()) != null;
+    // an editor which is not created yet is not supported yet
+    private static final Predicate<BinaryEditorHolder> IS_SUPPORTED = holder -> {
+        FileEditor editor = holder.getEditor();
+        return editor != null && getEditorState(editor) != null;
+    };
 
     
     private final DiffSettingsHolder.DiffSettings mySettings;
     
     private final List<BinaryEditorHolder> myHolders;
-    private final boolean mySupported;
+    private boolean mySynchronizerInstalled;
 
     public TransferableFileEditorStateSupport(
         DiffSettingsHolder.DiffSettings settings,
@@ -59,12 +63,22 @@ public class TransferableFileEditorStateSupport {
     ) {
         mySettings = settings;
         myHolders = holders;
-        mySupported = ContainerUtil.or(myHolders, IS_SUPPORTED);
+        // the editors of files are created later: the states are synchronized when the last one is there
+        for (BinaryEditorHolder holder : myHolders) {
+            holder.whenEditorReady(editor -> installSynchronizer(disposable));
+        }
+    }
+
+    private void installSynchronizer(Disposable disposable) {
+        if (mySynchronizerInstalled || ContainerUtil.exists(myHolders, holder -> holder.getEditor() == null)) {
+            return;
+        }
+        mySynchronizerInstalled = true;
         new MySynchronizer(ContainerUtil.filter(myHolders, IS_SUPPORTED)).install(disposable);
     }
 
     public boolean isSupported() {
-        return mySupported;
+        return ContainerUtil.or(myHolders, IS_SUPPORTED);
     }
 
     public boolean isEnabled() {
@@ -81,11 +95,12 @@ public class TransferableFileEditorStateSupport {
         }
 
         for (BinaryEditorHolder holder : myHolders) {
-            FileEditor editor = holder.getEditor();
-            TransferableFileEditorState state = getEditorState(holder.getEditor());
-            if (state != null) {
-                readContextData(context, editor, state);
-            }
+            holder.whenEditorReady(editor -> {
+                TransferableFileEditorState state = getEditorState(editor);
+                if (state != null) {
+                    readContextData(context, editor, state);
+                }
+            });
         }
     }
 
@@ -97,7 +112,8 @@ public class TransferableFileEditorStateSupport {
         Set<String> updated = new HashSet<>();
 
         for (BinaryEditorHolder holder : myHolders) {
-            TransferableFileEditorState state = getEditorState(holder.getEditor());
+            FileEditor editor = holder.getEditor();
+            TransferableFileEditorState state = editor == null ? null : getEditorState(editor);
             if (state != null) {
                 boolean processed = !updated.add(state.getEditorId());
                 if (!processed) {
@@ -149,7 +165,14 @@ public class TransferableFileEditorStateSupport {
         private boolean myDuringUpdate = false;
 
         public MySynchronizer(List<BinaryEditorHolder> editors) {
-            myEditors = ContainerUtil.map(editors, BinaryEditorHolder::getEditor);
+            List<FileEditor> fileEditors = new ArrayList<>();
+            for (BinaryEditorHolder holder : editors) {
+                FileEditor editor = holder.getEditor();
+                if (editor != null) {
+                    fileEditors.add(editor);
+                }
+            }
+            myEditors = fileEditors;
         }
 
         public void install(Disposable disposable) {

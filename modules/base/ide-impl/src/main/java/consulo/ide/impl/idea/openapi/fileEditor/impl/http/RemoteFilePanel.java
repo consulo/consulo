@@ -15,6 +15,8 @@
  */
 package consulo.ide.impl.idea.openapi.fileEditor.impl.http;
 
+import consulo.fileEditor.text.TextEditorRequest;
+import consulo.fileEditor.FileEditorRequest;
 import com.intellij.uiDesigner.core.GridConstraints;
 import com.intellij.uiDesigner.core.GridLayoutManager;
 import com.intellij.uiDesigner.core.Spacer;
@@ -134,7 +136,11 @@ public class RemoteFilePanel implements PropertyChangeListener {
     private void switchEditor() {
         LOG.debug("Switching editor...");
         Application.get().invokeLater(() -> {
-            TextEditor textEditor = (TextEditor) TextEditorProvider.getInstance().createEditor(myProject, myVirtualFile);
+            TextEditorRequest request = TextEditorProvider.loadDocument(new FileEditorRequest<>(myProject, myVirtualFile));
+            if (request == null) {
+                return;
+            }
+            TextEditor textEditor = (TextEditor) TextEditorProvider.getInstance().create(request);
             textEditor.addPropertyChangeListener(RemoteFilePanel.this);
             myEditorPanel.removeAll();
             myEditorPanel.add(textEditor.getComponent(), BorderLayout.CENTER);

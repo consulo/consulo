@@ -15,6 +15,10 @@
  */
 package consulo.ide.impl.idea.openapi.roots.libraries;
 
+import consulo.navigation.NavigateOptions;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.content.library.Library;
 import consulo.module.Module;
 import consulo.module.content.layer.orderEntry.LibraryOrderEntry;
@@ -42,17 +46,15 @@ public class LibraryNavigatable implements Navigatable {
   }
 
   @Override
-  public void navigate(boolean requestFocus) {
-    ProjectSettingsService.getInstance(module.getProject()).openLibraryOrSdkSettings(element);
+  public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+    return Navigatable.uiNavigation(request -> {
+      ProjectSettingsService.getInstance(module.getProject()).openLibraryOrSdkSettings(element);
+    });
   }
 
   @Override
-  public boolean canNavigate() {
-    return !module.isDisposed() && element != null;
+  public NavigateOptions calcNavigateOptions() {
+    return NavigateOptions.of(!module.isDisposed() && element != null, false);
   }
 
-  @Override
-  public boolean canNavigateToSource() {
-    return false;
-  }
 }

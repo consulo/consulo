@@ -15,7 +15,13 @@
  */
 package consulo.navigation;
 
+import java.util.function.Function;
+import java.util.function.Consumer;
+import org.jspecify.annotations.Nullable;
 import consulo.annotation.access.RequiredReadAction;
+import consulo.ui.UIAction;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.util.concurrent.coroutine.Coroutine;
 import consulo.util.dataholder.Key;
 
 public interface Navigatable {
@@ -26,28 +32,48 @@ public interface Navigatable {
   static Key<Navigatable[]> KEY_OF_ARRAY = Key.create(Navigatable[].class);
 
   /**
-   * Open editor and select/navigate to the object there if possible.
-   * Just do nothing if navigation is not possible like in case of a package
+   * A coroutine which opens an editor and selects/navigates to the object there, if possible; it is not started by this
+   * call. It is run by {@link NavigationRunner}, or as a step of another coroutine.
    *
-   * @param requestFocus <code>true</code> if focus requesting is necessary
+   * @return a coroutine which gives whether the navigation was done, and what it has to show for it
    */
-  @RequiredReadAction
-  void navigate(boolean requestFocus);
+  Coroutine<NavigationRequest, NavigationResult> navigateAsync();
 
   /**
-   * @return <code>false</code> if navigation is not possible for any reason.
+   * A navigation of an object which has no place to show: it does nothing, on no particular thread, and gives
+   * {@link NavigationResult#notDone()}.
    */
-  @RequiredReadAction
-  default boolean canNavigate() {
-    return true;
+  static Coroutine<NavigationRequest, NavigationResult> noNavigation() {
+    return NonNavigatable.INSTANCE.navigateAsync();
   }
 
   /**
-   * @return <code>false</code> if navigation to source is not possible for any reason.
-   * Source means some kind of editor
+   * A navigation which is one piece of work on the UI thread.
+   */
+  static Coroutine<NavigationRequest, NavigationResult> uiNavigation(@RequiredUIAccess Consumer<NavigationRequest> navigation) {
+    return Coroutine.first(UIAction.apply(request -> {
+      navigation.accept(request);
+      return NavigationResult.done();
+    }));
+  }
+
+  /**
+   * A navigation which goes to another navigatable: which one is decided on the UI thread, then its own navigation runs
+   * as a part of this one - so this one is done, and cancelled, together with it.
+   *
+   * @param target gives what to navigate to, {@code null} when there is nothing more to do
+   */
+  static Coroutine<NavigationRequest, NavigationResult> navigationTo(@RequiredUIAccess Function<NavigationRequest, @Nullable Navigatable> target) {
+    return NavigationCoroutines.navigationTo(target);
+  }
+
+  /**
+   * Whether the navigation is possible, and whether it ends in an editor: one stable answer for both, see
+   * {@link NavigateOptions}. It is asked before a navigation is offered to the user - to enable an action, to decide
+   * what a double click does - so it has to be cheap.
    */
   @RequiredReadAction
-  default boolean canNavigateToSource() {
-    return canNavigate();
+  default NavigateOptions calcNavigateOptions() {
+    return NavigateOptions.SOURCE;
   }
 }

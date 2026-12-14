@@ -15,6 +15,11 @@
  */
 package consulo.usage;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.fileEditor.FileEditorLocation;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -49,19 +54,14 @@ public class UsageAdapter implements Usage {
     }
 
     @Override
-    @RequiredUIAccess
-    public void navigate(boolean requestFocus) {
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.noNavigation();
     }
 
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
-        return false;
+    public NavigateOptions calcNavigateOptions() {
+        return NavigateOptions.NONE;
     }
 
-    @Override
-    @RequiredReadAction
-    public boolean canNavigateToSource() {
-        return false;
-    }
 }

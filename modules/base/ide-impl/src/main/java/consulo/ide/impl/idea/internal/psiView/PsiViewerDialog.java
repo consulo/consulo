@@ -15,6 +15,7 @@
  */
 package consulo.ide.impl.idea.internal.psiView;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.AccessToken;
 import consulo.application.WriteAction;
@@ -1101,7 +1102,7 @@ public class PsiViewerDialog extends DialogWrapper implements UiDataProvider, Di
             if (value instanceof String fqn) {
                 PsiFile file = getContainingFileForClass(fqn);
                 if (file != null) {
-                    file.navigate(true);
+                    NavigationRunner.navigate(myProject, file, true);
                 }
             }
         }

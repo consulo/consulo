@@ -15,7 +15,6 @@
  */
 package consulo.ide.impl.idea.codeInsight.intention.impl.config;
 
-import consulo.fileEditor.impl.internal.OpenFileDescriptorImpl;
 import consulo.codeEditor.*;
 import consulo.codeEditor.event.EditorMouseEventArea;
 import consulo.codeEditor.event.EditorMouseListener;
@@ -24,11 +23,15 @@ import consulo.codeEditor.markup.MarkupModel;
 import consulo.colorScheme.EditorColorsScheme;
 import consulo.dataContext.DataContext;
 import consulo.document.Document;
+import consulo.document.FileDocumentManager;
+import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorManager;
+import consulo.fileEditor.TextEditor;
 import consulo.language.psi.PsiFile;
 import consulo.project.Project;
 import consulo.util.dataholder.UserDataHolderBase;
 import consulo.ui.Component;
+import consulo.virtualFileSystem.VirtualFile;
 
 import org.jspecify.annotations.Nullable;
 import javax.swing.*;
@@ -43,6 +46,7 @@ class LazyEditor extends UserDataHolderBase implements Editor {
 
   private final PsiFile myFile;
   private Editor myEditor;
+  private boolean myTemporary;
 
   LazyEditor(PsiFile file) {
     myFile = file;
@@ -51,10 +55,33 @@ class LazyEditor extends UserDataHolderBase implements Editor {
   private Editor getEditor() {
     if (myEditor == null) {
       Project project = myFile.getProject();
-      myEditor = FileEditorManager.getInstance(project).openTextEditor(new OpenFileDescriptorImpl(project, myFile.getVirtualFile(), 0), false);
-      assert myEditor != null;
+      VirtualFile file = myFile.getVirtualFile();
+      FileEditorManager manager = FileEditorManager.getInstance(project);
+      for (FileEditor fileEditor : manager.getEditors(file)) {
+        if (fileEditor instanceof TextEditor textEditor) {
+          myEditor = textEditor.getEditor();
+          break;
+        }
+      }
+      if (myEditor == null) {
+        // opening a file does not block, and the caller needs an editor right now: it gets a temporary one
+        Document document = FileDocumentManager.getInstance().getDocument(file);
+        assert document != null;
+        myEditor = EditorFactory.getInstance().createEditor(document, project, file, false);
+        myTemporary = true;
+        manager.openFileAsync(file, false);
+      }
     }
     return myEditor;
+  }
+
+  /**
+   * Must be called when the editor is not needed anymore.
+   */
+  void release() {
+    if (myTemporary && myEditor != null && !myEditor.isDisposed()) {
+      EditorFactory.getInstance().releaseEditor(myEditor);
+    }
   }
 
   @Override

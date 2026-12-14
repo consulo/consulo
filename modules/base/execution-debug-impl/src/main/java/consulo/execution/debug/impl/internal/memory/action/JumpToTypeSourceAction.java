@@ -15,6 +15,8 @@
  */
 package consulo.execution.debug.impl.internal.memory.action;
 
+import consulo.project.Project;
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.component.ActionImpl;
 import consulo.execution.debug.impl.internal.memory.ui.ClassesTable;
 import consulo.execution.debug.impl.internal.memory.ui.XClassesView;
@@ -48,8 +50,8 @@ public class JumpToTypeSourceAction extends AnAction implements AnActionWithSync
     @RequiredUIAccess
     public void actionPerformed(AnActionEvent e) {
         Navigatable source = getTypeSource(e);
-        if (source != null && source.canNavigate()) {
-            source.navigate(true);
+        if (source != null && source.calcNavigateOptions().canNavigate()) {
+            NavigationRunner.navigate(e.getData(Project.KEY), source, true);
         }
     }
 

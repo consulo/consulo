@@ -15,6 +15,7 @@
  */
 package consulo.execution.test.sm.impl.internal.ui;
 
+import consulo.navigation.NavigationRunner;
 import consulo.execution.test.sm.ui.PropagateSelectionHandler;
 import consulo.execution.test.sm.ui.SMTestRunnerResultsViewer;
 import consulo.execution.test.sm.ui.TestResultsViewer;
@@ -258,8 +259,8 @@ public class UnifiedSMTestRunnerResultsForm implements SMTestRunnerResultsViewer
         ).whenComplete((navigatable, throwable) -> {
             if (navigatable != null) {
                 myProject.getUIAccess().give(() -> {
-                    if (navigatable.canNavigate()) {
-                        navigatable.navigate(true);
+                    if (navigatable.calcNavigateOptions().canNavigate()) {
+                        NavigationRunner.navigate(myProject, navigatable, true);
                     }
                 });
             }

@@ -15,8 +15,11 @@
  */
 package consulo.ide.impl.idea.packageDependencies.ui;
 
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.annotation.access.RequiredReadAction;
-import consulo.codeEditor.Editor;
 import consulo.fileEditor.FileEditorManager;
 import consulo.fileEditor.impl.internal.OpenFileDescriptorImpl;
 import consulo.language.editor.scope.localize.AnalysisScopeLocalize;
@@ -137,39 +140,34 @@ public class PackageDependenciesNode extends DefaultMutableTreeNode implements N
     }
 
     @Override
-    @RequiredUIAccess
-    public void navigate(boolean focus) {
-        if (canNavigate()) {
-            openTextEditor(focus);
-        }
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.uiNavigation(request -> {
+            boolean focus = request.requestFocus();
+            if (calcNavigateOptions().canNavigate()) {
+                openTextEditor(focus);
+            }
+        });
     }
 
-    private @Nullable Editor openTextEditor(boolean focus) {
+    private void openTextEditor(boolean focus) {
         OpenFileDescriptorImpl descriptor = getDescriptor();
         if (descriptor != null) {
-            return FileEditorManager.getInstance(getProject()).openTextEditor(descriptor, focus);
+            FileEditorManager.getInstance(getProject()).openTextEditorAsync(descriptor, focus);
         }
-        return null;
     }
 
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
+    public NavigateOptions calcNavigateOptions() {
         if (getProject() == null) {
-            return false;
+            return NavigateOptions.NONE;
         }
         PsiElement psiElement = getPsiElement();
         if (psiElement == null) {
-            return false;
+            return NavigateOptions.NONE;
         }
         VirtualFile virtualFile = psiElement.getContainingFile().getVirtualFile();
-        return virtualFile != null && virtualFile.isValid();
-    }
-
-    @Override
-    @RequiredReadAction
-    public boolean canNavigateToSource() {
-        return canNavigate();
+        return NavigateOptions.of(virtualFile != null && virtualFile.isValid());
     }
 
     private @Nullable Project getProject() {

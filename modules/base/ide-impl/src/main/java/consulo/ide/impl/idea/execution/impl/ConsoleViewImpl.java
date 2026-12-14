@@ -1,6 +1,7 @@
 // Copyright 2000-2019 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.ide.impl.idea.execution.impl;
 
+import consulo.navigation.NavigationRunner;
 import com.google.common.base.CharMatcher;
 import consulo.application.AccessRule;
 import consulo.application.Application;

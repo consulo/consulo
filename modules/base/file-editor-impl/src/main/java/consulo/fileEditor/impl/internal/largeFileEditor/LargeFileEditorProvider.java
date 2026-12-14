@@ -1,6 +1,9 @@
 // Copyright 2000-2023 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.fileEditor.impl.internal.largeFileEditor;
 
+import org.jspecify.annotations.Nullable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.fileEditor.FileEditorRequest;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.dumb.DumbAware;
 import consulo.fileEditor.FileEditor;
@@ -16,23 +19,26 @@ import consulo.virtualFileSystem.VirtualFile;
 import org.jdom.Element;
 
 @ExtensionImpl(id = LargeFileEditorProvider.PROVIDER_ID)
-public final class LargeFileEditorProvider implements FileEditorProvider, DumbAware {
+public final class LargeFileEditorProvider implements FileEditorProvider<FileEditorRequest<VirtualFile>>, DumbAware {
     public static final String PROVIDER_ID = "LargeFileEditorProvider";
 
     private static final String CARET_PAGE_NUMBER_ATTR = "caret-page-number";
     private static final String CARET_PAGE_SYMBOL_OFFSET_ATTR = "caret-page-symbol-offset";
 
     @Override
-    public boolean accept(Project project, VirtualFile file) {
-        return TextEditorProvider.isTextFile(file)
-            && RawFileLoaderHelper.isTooLargeForContentLoading(file)
-            && !file.getFileType().isBinary()
-            && file.isInLocalFileSystem();
+    public Coroutine<FileEditorRequest<VirtualFile>, @Nullable FileEditorRequest<VirtualFile>> acceptAsync() {
+        return FileEditorProvider.acceptIf(request -> {
+            VirtualFile file = request.file();
+            return TextEditorProvider.isTextFile(file)
+                && RawFileLoaderHelper.isTooLargeForContentLoading(file)
+                && !file.getFileType().isBinary()
+                && file.isInLocalFileSystem() ? request : null;
+        });
     }
 
     @Override
-    public FileEditor createEditor(Project project, VirtualFile file) {
-        return new LargeFileEditorImpl(project, file);
+    public FileEditor create(FileEditorRequest<VirtualFile> request) {
+        return new LargeFileEditorImpl(request.project(), request.file());
     }
 
     @Override

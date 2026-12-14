@@ -15,6 +15,7 @@
  */
 package consulo.language.editor.impl.internal.structureView;
 
+import consulo.navigation.NavigationRunner;
 import consulo.application.dumb.DumbAware;
 import consulo.application.dumb.IndexNotReadyException;
 import consulo.dataContext.DataManager;
@@ -115,9 +116,9 @@ class UnifiedStructureViewComponent implements StructureView, TreeActionsOwner, 
         Disposer.register(this, modelWrapper);
 
         myStructureTree = new StructureViewTree(project, myTreeModel, modelWrapper, builder.myShowRootNode, node -> {
-            boolean canNavigate = node.canNavigateToSource();
+            boolean canNavigate = node.calcNavigateOptions().canNavigateToSource();
             if (canNavigate) {
-                node.navigate(true);
+                NavigationRunner.navigate(project, node, true);
             }
             return canNavigate;
         });
@@ -403,8 +404,8 @@ class UnifiedStructureViewComponent implements StructureView, TreeActionsOwner, 
         cancel(myScrollFuture);
         myScrollFuture = schedule(() -> {
             AbstractTreeNode node = myStructureTree.getSelectedNode();
-            if (myFileEditor != null && node != null && node.canNavigateToSource()) {
-                node.navigate(false);
+            if (myFileEditor != null && node != null && node.calcNavigateOptions().canNavigateToSource()) {
+                NavigationRunner.navigate(myProject, node, false);
             }
         }, SCROLL_TO_SOURCE_DELAY_MILLIS);
     }
@@ -415,7 +416,7 @@ class UnifiedStructureViewComponent implements StructureView, TreeActionsOwner, 
     private void keyPressed(KeyPressedEvent event) {
         KeyCode keyCode = event.getInputDetails().getKeyCode();
         if (keyCode == KeyCode.ENTER) {
-            OpenSourceUtil.openSourcesFrom(DataManager.getInstance().getDataContext(myTree), true);
+            OpenSourceUtil.openSourcesFrom(myProject, DataManager.getInstance().getDataContext(myTree), true);
         }
         else if (keyCode == KeyCode.ESCAPE) {
             PsiCopyPasteManager copyPasteManager = PsiCopyPasteManager.getInstance();

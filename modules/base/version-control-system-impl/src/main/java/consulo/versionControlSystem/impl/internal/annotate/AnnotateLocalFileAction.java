@@ -21,11 +21,10 @@ import consulo.application.progress.Task;
 import consulo.codeEditor.Editor;
 import consulo.component.ProcessCanceledException;
 import consulo.document.FileDocumentManager;
-import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorManager;
-import consulo.fileEditor.TextEditor;
 import consulo.logging.Logger;
 import consulo.project.Project;
+import consulo.ui.UIAccess;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.lang.ref.Ref;
@@ -97,16 +96,23 @@ public class AnnotateLocalFileAction {
       VirtualFile selectedFile = assertNotNull(context.getSelectedFile());
 
       Editor editor = context.getEditor();
-      if (editor == null) {
-        FileEditor[] fileEditors = FileEditorManager.getInstance(project).openFile(selectedFile, false);
-        for (FileEditor fileEditor : fileEditors) {
-          if (fileEditor instanceof TextEditor textEditor) {
-            editor = textEditor.getEditor();
-          }
-        }
+      if (editor != null) {
+        doAnnotate(editor, project);
+        return;
       }
-      LOG.assertTrue(editor != null);
-      doAnnotate(editor, project);
+
+      UIAccess uiAccess = UIAccess.current();
+      FileEditorManager.getInstance(project).openFileAsync(selectedFile, false).whenCompleteAsync((result, error) -> {
+        if (error != null || project.isDisposed()) {
+          return;
+        }
+        Editor openedEditor = result.getTextEditor();
+        if (openedEditor == null || openedEditor.isDisposed()) {
+          LOG.error("No text editor for " + selectedFile);
+          return;
+        }
+        doAnnotate(openedEditor, project);
+      }, uiAccess);
     }
   }
 

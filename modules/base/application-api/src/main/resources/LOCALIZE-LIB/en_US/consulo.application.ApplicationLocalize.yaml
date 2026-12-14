@@ -1082,6 +1082,8 @@ progress.analysing.font:
     text: 'Analysing font: {0}'
 progress.analyzing.fonts:
     text: Analyzing Fonts
+progress.title.opening:
+    text: Opening…
 project.code.style.migration.message:
     text: The code style settings of your project {0} were migrated to the new format. We''re keeping the old format for now, for backwards compatibility.
 project.code.style.migration.title:

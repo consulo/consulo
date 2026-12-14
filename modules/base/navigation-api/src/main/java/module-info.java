@@ -13,6 +13,10 @@ module consulo.navigation.api {
     exports consulo.navigation;
 
     exports consulo.navigation.internal to
+        consulo.navigation.impl,
+        consulo.file.editor.impl,
+        consulo.lsp.ide.impl,
+        consulo.desktop.awt.ide.impl,
         consulo.ui.ex.api,
         consulo.language.api;
 }

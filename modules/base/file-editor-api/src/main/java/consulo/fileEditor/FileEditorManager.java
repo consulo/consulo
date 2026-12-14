@@ -15,6 +15,7 @@
  */
 package consulo.fileEditor;
 
+import consulo.ui.event.ComponentEvent;
 import consulo.annotation.DeprecationInfo;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
@@ -35,6 +36,7 @@ import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 import javax.swing.*;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.Set;
 
 @ServiceAPI(ComponentScope.PROJECT)
@@ -58,23 +60,71 @@ public abstract class FileEditorManager {
   }
 
   /**
-   * @param file file to open. Parameter cannot be null. File should be valid.
-   * @return array of opened editors
+   * Opens the file: starts at once, and never waits on the calling thread - which editors open the file is decided in
+   * background, the editors are created on the UI thread. The future is done when the editors are shown.
+   * <p>
+   * A file with an editor of its own opens while a write action is running; a text file waits for it in background.
+   *
+   * @param file file to open, it must be valid
+   * @return the opened editors, empty when nothing opens the file
    */
-  public FileEditor[] openFile(VirtualFile file, boolean focusEditor) {
-    return openFileWithProviders(file, focusEditor, false).getFirst();
+  public abstract CompletableFuture<FileEditorOpenResult> openFileAsync(VirtualFile file, FileEditorOpenOptions options);
+
+  /**
+   * Opens the file as the current tab of the current window.
+   *
+   * @see #openFileAsync(VirtualFile, FileEditorOpenOptions)
+   */
+  public final CompletableFuture<FileEditorOpenResult> openFileAsync(VirtualFile file, boolean focusEditor) {
+    return openFileAsync(file, FileEditorOpenOptions.open(focusEditor));
   }
 
   /**
-   * Opens a file
+   * Opens the file as the current tab; with {@code searchForOpen} the tab it is already opened in is shown, in any window.
    *
-   * @param file        file to open
-   * @param focusEditor <code>true</code> if need to focus
-   * @return array of opened editors
+   * @see #openFileAsync(VirtualFile, FileEditorOpenOptions)
    */
-  public FileEditor[] openFile(VirtualFile file, boolean focusEditor, boolean searchForOpen) {
-    return openFileWithProviders(file, focusEditor, searchForOpen).getFirst();
+  public final CompletableFuture<FileEditorOpenResult> openFileAsync(VirtualFile file, boolean focusEditor, boolean searchForOpen) {
+    return openFileAsync(file, FileEditorOpenOptions.open(focusEditor).withSearchForOpen(searchForOpen));
   }
+
+  /**
+   * Opens the file of the descriptor, and moves the editor which can navigate to the place of the descriptor.
+   *
+   * @see #openFileAsync(VirtualFile, FileEditorOpenOptions)
+   */
+  public final CompletableFuture<FileEditorOpenResult> openEditorAsync(OpenFileDescriptor descriptor, boolean focusEditor) {
+    return openEditorAsync(descriptor, focusEditor, null);
+  }
+
+  /**
+   * @param event the UI event the open comes from, when there is one
+   * @see #openEditorAsync(OpenFileDescriptor, boolean)
+   */
+  public abstract CompletableFuture<FileEditorOpenResult> openEditorAsync(
+    OpenFileDescriptor descriptor,
+    boolean focusEditor,
+    @Nullable ComponentEvent<?> event
+  );
+
+  /**
+   * Works as {@link #openEditorAsync(OpenFileDescriptor, boolean)} but selects the text editor of the file.
+   *
+   * @return the text editor, {@code null} in case the file has none
+   */
+  public final CompletableFuture<@Nullable Editor> openTextEditorAsync(OpenFileDescriptor descriptor, boolean focusEditor) {
+    return openTextEditorAsync(descriptor, focusEditor, null);
+  }
+
+  /**
+   * @param event the UI event the open comes from, when there is one
+   * @see #openTextEditorAsync(OpenFileDescriptor, boolean)
+   */
+  public abstract CompletableFuture<@Nullable Editor> openTextEditorAsync(
+    OpenFileDescriptor descriptor,
+    boolean focusEditor,
+    @Nullable ComponentEvent<?> event
+  );
 
   /**
    * Closes all editors opened for the file.
@@ -82,14 +132,6 @@ public abstract class FileEditorManager {
    * @param file file to be closed. Cannot be null.
    */
   public abstract void closeFile(VirtualFile file);
-
-  /**
-   * Works as {@link #openFile(VirtualFile, boolean)} but forces opening of text editor.
-   * This method ignores {@link FileEditorPolicy#HIDE_DEFAULT_EDITOR} policy.
-   *
-   * @return opened text editor. The method returns <code>null</code> in case if text editor wasn't opened.
-   */
-  public abstract @Nullable Editor openTextEditor(OpenFileDescriptor descriptor, boolean focusEditor);
 
   /**
    * @return currently selected text editor. The method returns <code>null</code> in case
@@ -184,8 +226,6 @@ public abstract class FileEditorManager {
    */
   public abstract void addFileEditorManagerListener(FileEditorManagerListener listener, Disposable parentDisposable);
 
- 
-  public abstract List<FileEditor> openEditor(OpenFileDescriptor descriptor, boolean focusEditor);
 
   /**
    * Returns the project with which the file editor manager is associated.
@@ -290,12 +330,6 @@ public abstract class FileEditorManager {
  
   public abstract FileEditorsSplitters getSplitters();
 
- 
-  public abstract Pair<FileEditor[], FileEditorProvider[]> openFileWithProviders(VirtualFile file, boolean focusEditor, boolean searchForSplitter);
-
- 
-  @RequiredUIAccess
-  public abstract Pair<FileEditor[], FileEditorProvider[]> openFileWithProviders(VirtualFile file, boolean focusEditor, FileEditorWindow window);
 
   public abstract boolean isChanged(FileEditorComposite editor);
 

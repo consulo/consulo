@@ -1,6 +1,11 @@
 // Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.endpoint.util;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.language.pom.PomRenameableTarget;
 import org.jspecify.annotations.Nullable;
@@ -34,20 +39,14 @@ public class SimpleNamePomTarget implements PomRenameableTarget<@Nullable Object
     }
 
     @Override
-    @RequiredReadAction
-    public void navigate(boolean requestFocus) {
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.noNavigation();
     }
 
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
-        return false;
-    }
-
-    @Override
-    @RequiredReadAction
-    public boolean canNavigateToSource() {
-        return false;
+    public NavigateOptions calcNavigateOptions() {
+        return NavigateOptions.NONE;
     }
 
     @Override

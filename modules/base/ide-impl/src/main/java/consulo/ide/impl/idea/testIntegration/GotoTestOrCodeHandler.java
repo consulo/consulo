@@ -15,6 +15,7 @@
  */
 package consulo.ide.impl.idea.testIntegration;
 
+import consulo.navigation.NavigationRunner;
 import consulo.ide.impl.idea.codeInsight.navigation.GotoTargetHandler;
 import consulo.language.editor.localize.CodeInsightLocalize;
 import consulo.localize.LocalizeValue;
@@ -136,7 +137,7 @@ public class GotoTestOrCodeHandler extends GotoTargetHandler {
       PopupNavigationUtil.activateFileWithPsiElement((PsiElement)element, true);
     }
     else {
-      element.navigate(true);
+      NavigationRunner.navigate(null, element, true);
     }
   }
 }

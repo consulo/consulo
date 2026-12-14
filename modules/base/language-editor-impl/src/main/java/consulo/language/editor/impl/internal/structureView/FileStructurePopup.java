@@ -1,6 +1,7 @@
 // Copyright 2000-2018 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.language.editor.impl.internal.structureView;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
 import consulo.application.ApplicationPropertiesComponent;
@@ -625,11 +626,11 @@ public class FileStructurePopup implements Disposable, UiDataProvider {
             .name(LanguageLocalize.commandNameNavigate())
             .compute(() -> {
                 IdeDocumentHistory.getInstance(myProject).includeCurrentCommandAsNavigation();
-                if (!selectedNode.canNavigateToSource()) {
+                if (!selectedNode.calcNavigateOptions().canNavigateToSource()) {
                     return false;
                 }
                 cancel();
-                selectedNode.navigate(true);
+                NavigationRunner.navigate(myProject, selectedNode, true);
                 return true;
             });
     }

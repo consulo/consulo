@@ -1,6 +1,7 @@
 // Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.endpoint.impl.internal.url.inlay;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.Application;
@@ -47,7 +48,7 @@ public final class FindUsagesUrlPathInlayAction implements UrlPathInlayAction {
             .coalesceBy(file, FindUsagesUrlPathInlayAction.class)
             .finishOnUiThread(Application::getDefaultModalityState, element -> {
                 if (element != null) {
-                    element.navigate(true);
+                    NavigationRunner.navigate(project, element, true);
                 }
             })
             .submit(AppExecutorUtil.getAppExecutorService());

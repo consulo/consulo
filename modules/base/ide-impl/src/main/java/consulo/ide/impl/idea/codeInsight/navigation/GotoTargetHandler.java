@@ -16,6 +16,7 @@
 
 package consulo.ide.impl.idea.codeInsight.navigation;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
 import consulo.application.ReadAction;
@@ -250,7 +251,7 @@ public abstract class GotoTargetHandler implements CodeInsightActionHandler {
 
         try {
             Navigatable nav = element instanceof Navigatable navigatable ? navigatable : EditSourceUtil.getDescriptor(element);
-            if (nav != null && nav.canNavigate()) {
+            if (nav != null && nav.calcNavigateOptions().canNavigate()) {
                 navigateToElement(nav);
             }
         }
@@ -271,7 +272,7 @@ public abstract class GotoTargetHandler implements CodeInsightActionHandler {
 
     protected boolean navigateToElement(PsiElement target) {
         Navigatable descriptor = target instanceof Navigatable navigatable ? navigatable : EditSourceUtil.getDescriptor(target);
-        if (descriptor != null && descriptor.canNavigate()) {
+        if (descriptor != null && descriptor.calcNavigateOptions().canNavigate()) {
             navigateToElement(descriptor);
             return true;
         }
@@ -279,7 +280,7 @@ public abstract class GotoTargetHandler implements CodeInsightActionHandler {
     }
 
     protected void navigateToElement(Navigatable descriptor) {
-        descriptor.navigate(true);
+        NavigationRunner.navigate(null, descriptor, true);
     }
 
     protected boolean shouldSortTargets() {

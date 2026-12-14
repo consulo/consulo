@@ -119,8 +119,7 @@ public class DiffManagerImpl extends DiffManagerEx {
             && UnifiedDiffUtil.getWindowMode(hints) == DiffWindowMode.FRAME
             && !UIAccess.current().isInModalContext()) {
             ChainDiffVirtualFile diffFile = new ChainDiffVirtualFile(requests, DiffLocalize.labelDefaultDiffEditorTabName().get());
-            diffEditorTabFilesManager.showDiffFile(diffFile, true);
-            return CompletableFuture.completedFuture(null);
+            return diffEditorTabFilesManager.showDiffFile(diffFile, true);
         }
 
         return new DiffWindow(project, requests, hints).show();

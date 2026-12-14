@@ -15,6 +15,11 @@
  */
 package consulo.execution.debug.impl.internal;
 
+import consulo.navigation.NavigateOptions;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.component.ServiceImpl;
 import consulo.execution.debug.XSourcePosition;
 import consulo.execution.debug.XSourcePositionFactory;
@@ -42,19 +47,17 @@ public class XSourcePositionFactoryImpl implements XSourcePositionFactory {
         }
 
         @Override
-        public void navigate(boolean requestFocus) {
-            XSourcePositionImpl.createOpenFileDescriptor(myProject, myPosition).navigate(requestFocus);
+        public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+            return Navigatable.navigationTo(request -> {
+                return XSourcePositionImpl.createOpenFileDescriptor(myProject, myPosition);
+            });
         }
 
         @Override
-        public boolean canNavigate() {
-            return myPosition.getFile().isValid();
+        public NavigateOptions calcNavigateOptions() {
+            return NavigateOptions.of(myPosition.getFile().isValid());
         }
 
-        @Override
-        public boolean canNavigateToSource() {
-            return canNavigate();
-        }
     }
 
     @Override

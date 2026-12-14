@@ -15,6 +15,7 @@
  */
 package consulo.execution.debug.impl.internal.ui.tree.action;
 
+import consulo.navigation.NavigationRunner;
 import consulo.execution.debug.frame.XNavigatable;
 import consulo.execution.debug.frame.XValue;
 import consulo.execution.debug.impl.internal.ui.tree.node.XValueNodeImpl;
@@ -42,7 +43,7 @@ public abstract class XJumpToSourceActionBase extends XDebuggerTreeActionBase {
                         return;
                     }
 
-                    sourcePosition.createNavigatable(project).navigate(true);
+                    NavigationRunner.navigate(project, sourcePosition.createNavigatable(project), true);
                 });
             }
         };

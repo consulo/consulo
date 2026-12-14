@@ -1,6 +1,7 @@
 // Copyright 2000-2019 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.fileEditor.impl.internal;
 
+import consulo.ui.UIAccess;
 import consulo.annotation.component.ServiceImpl;
 import consulo.application.Application;
 import consulo.application.concurrent.ApplicationConcurrency;
@@ -64,6 +65,7 @@ import java.io.IOException;
 import java.lang.ref.Reference;
 import java.lang.ref.WeakReference;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
 @Singleton
@@ -83,8 +85,10 @@ public class IdeDocumentHistoryImpl extends IdeDocumentHistory implements Dispos
 
     private final LinkedList<PlaceInfo> myBackPlaces = new LinkedList<>(); // LinkedList of PlaceInfo's
     private final LinkedList<PlaceInfo> myForwardPlaces = new LinkedList<>(); // LinkedList of PlaceInfo's
-    private boolean myBackInProgress;
-    private boolean myForwardInProgress;
+    // counters: the file is opened later than back()/forward() return, and they may be asked again meanwhile
+    private int myBackInProgress;
+    private int myPlaceRestoreInProgress;
+    private int myForwardInProgress;
     private @Nullable Reference<Object> myLastGroupId;
     private boolean myRegisteredBackPlaceInLastGroup;
 
@@ -308,13 +312,14 @@ public class IdeDocumentHistoryImpl extends IdeDocumentHistory implements Dispos
         }
 
         if (myCommandStartPlace != null && myCurrentCommandIsNavigation && myCurrentCommandHasMoves) {
-            if (!myBackInProgress) {
+            // the place left was registered by the command which opened the file: restoring the caret is not one more move
+            if (myBackInProgress == 0 && myPlaceRestoreInProgress == 0) {
                 if (!myRegisteredBackPlaceInLastGroup) {
                     myRegisteredBackPlaceInLastGroup = true;
                     putLastOrMerge(myCommandStartPlace, BACK_QUEUE_LIMIT, false);
                     registerViewed(myCommandStartPlace.getFile());
                 }
-                if (!myForwardInProgress) {
+                if (myForwardInProgress == 0) {
                     myForwardPlaces.clear();
                 }
             }
@@ -416,13 +421,9 @@ public class IdeDocumentHistoryImpl extends IdeDocumentHistory implements Dispos
             myForwardPlaces.add(current);
         }
 
-        myBackInProgress = true;
-        try {
-            CommandProcessor.getInstance().newCommand().project(myProject).run(() -> gotoPlaceInfo(info));
-        }
-        finally {
-            myBackInProgress = false;
-        }
+        // kept until the file is open: the command which opens it runs later
+        myBackInProgress++;
+        gotoPlaceInfo(info, () -> myBackInProgress--);
     }
 
     @Override
@@ -435,13 +436,8 @@ public class IdeDocumentHistoryImpl extends IdeDocumentHistory implements Dispos
             return;
         }
 
-        myForwardInProgress = true;
-        try {
-            CommandProcessor.getInstance().newCommand().project(myProject).run(() -> gotoPlaceInfo(target));
-        }
-        finally {
-            myForwardInProgress = false;
-        }
+        myForwardInProgress++;
+        gotoPlaceInfo(target, () -> myForwardInProgress--);
     }
 
     private PlaceInfo getTargetForwardInfo() {
@@ -484,8 +480,9 @@ public class IdeDocumentHistoryImpl extends IdeDocumentHistory implements Dispos
         for (int i = myCurrentIndex - 1; i >= 0; i--) {
             PlaceInfo info = myChangePlaces.get(i);
             if (currentPlace == null || !isSame(currentPlace, info)) {
-                CommandProcessor.getInstance().newCommand().project(myProject).run(() -> gotoPlaceInfo(info));
-                myCurrentIndex = i;
+                int index = i;
+                // the commands of the open move the index to the end, so it is set after them
+                gotoPlaceInfo(info, () -> myCurrentIndex = index);
                 break;
             }
         }
@@ -543,8 +540,8 @@ public class IdeDocumentHistoryImpl extends IdeDocumentHistory implements Dispos
         for (int i = myCurrentIndex; i < myChangePlaces.size(); i++) {
             PlaceInfo info = myChangePlaces.get(i);
             if (currentPlace == null || !isSame(currentPlace, info)) {
-                CommandProcessor.getInstance().newCommand().project(myProject).run(() -> gotoPlaceInfo(info));
-                myCurrentIndex = i + 1;
+                int index = i + 1;
+                gotoPlaceInfo(info, () -> myCurrentIndex = index);
                 break;
             }
         }
@@ -562,23 +559,54 @@ public class IdeDocumentHistoryImpl extends IdeDocumentHistory implements Dispos
     @Override
     @RequiredUIAccess
     public void gotoPlaceInfo(PlaceInfo info) {
+        gotoPlaceInfo(info, () -> {
+        });
+    }
+
+    /**
+     * @param finished run on the UI thread when the place is shown, or when it could not be
+     * @return the future which is done after {@code finished} was run
+     */
+    @RequiredUIAccess
+    private CompletableFuture<FileEditorOpenResult> gotoPlaceInfo(PlaceInfo info, Runnable finished) {
         boolean wasActive = ToolWindowManager.getInstance(myProject).isEditorComponentActive();
         FileEditorWindow wnd = info.getWindow();
         FileEditorManagerEx editorManager = myFileEditorManager;
-        Pair<FileEditor[], FileEditorProvider[]> editorsWithProviders = wnd != null && wnd.isValid()
-            ? editorManager.openFileWithProviders(info.getFile(), wasActive, wnd)
-            : editorManager.openFileWithProviders(info.getFile(), wasActive, false);
-
-        editorManager.setSelectedEditor(info.getFile(), info.getEditorTypeId());
-
-        FileEditor[] editors = editorsWithProviders.getFirst();
-        FileEditorProvider[] providers = editorsWithProviders.getSecond();
-        for (int i = 0; i < editors.length; i++) {
-            String typeId = providers[i].getEditorTypeId();
-            if (typeId.equals(info.getEditorTypeId())) {
-                editors[i].setState(info.getNavigationState());
-            }
+        FileEditorOpenOptions options = FileEditorOpenOptions.open(wasActive);
+        if (wnd != null && wnd.isValid()) {
+            options.withWindow(wnd);
         }
+
+        return editorManager.openFileAsync(info.getFile(), options).whenCompleteAsync((result, error) -> {
+            try {
+                if (error != null || myProject.isDisposed()) {
+                    return;
+                }
+                myPlaceRestoreInProgress++;
+                try {
+                    restorePlace(editorManager, info, result);
+                }
+                finally {
+                    myPlaceRestoreInProgress--;
+                }
+            }
+            finally {
+                finished.run();
+            }
+        }, UIAccess.current());
+    }
+
+    @RequiredUIAccess
+    private void restorePlace(FileEditorManagerEx editorManager, PlaceInfo info, FileEditorOpenResult result) {
+        CommandProcessor.getInstance().newCommand().project(myProject).run(() -> {
+            editorManager.setSelectedEditor(info.getFile(), info.getEditorTypeId());
+
+            for (FileEditorWithProvider entry : result.getEntries()) {
+                if (entry.provider().getEditorTypeId().equals(info.getEditorTypeId())) {
+                    entry.fileEditor().setState(info.getNavigationState());
+                }
+            }
+        });
     }
 
     /**

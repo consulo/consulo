@@ -15,6 +15,11 @@
  */
 package consulo.language.impl.psi;
 
+import consulo.navigation.NavigateOptions;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRunner;
 import com.uber.nullaway.annotations.Contract;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
@@ -305,21 +310,13 @@ public class LeafPsiElement extends LeafElement implements consulo.language.psi.
   }
 
   @Override
-  public void navigate(boolean requestFocus) {
-    Navigatable descriptor = PsiNavigationSupport.getInstance().getDescriptor(this);
-    if (descriptor != null) {
-      descriptor.navigate(requestFocus);
-    }
+  public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+    return PsiNavigationSupport.getInstance().navigateAsync(this);
   }
 
   @Override
-  public boolean canNavigate() {
-    return PsiNavigationSupport.getInstance().canNavigate(this);
-  }
-
-  @Override
-  public boolean canNavigateToSource() {
-    return canNavigate();
+  public NavigateOptions calcNavigateOptions() {
+    return NavigateOptions.of(PsiNavigationSupport.getInstance().canNavigate(this));
   }
 
   @Override

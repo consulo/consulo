@@ -15,6 +15,11 @@
  */
 package consulo.usage.impl.internal.rule;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.module.content.ProjectFileIndex;
 import consulo.module.content.ProjectRootManager;
@@ -118,20 +123,14 @@ public class UsageScopeGroupingRule implements UsageGroupingRule {
         }
 
         @Override
-        @RequiredUIAccess
-        public void navigate(boolean focus) {
+        public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+            return Navigatable.noNavigation();
         }
 
         @Override
         @RequiredReadAction
-        public boolean canNavigate() {
-            return false;
-        }
-
-        @Override
-        @RequiredReadAction
-        public boolean canNavigateToSource() {
-            return false;
+        public NavigateOptions calcNavigateOptions() {
+            return NavigateOptions.NONE;
         }
 
         @Override

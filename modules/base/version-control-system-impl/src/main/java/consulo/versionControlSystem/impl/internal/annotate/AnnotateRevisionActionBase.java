@@ -161,7 +161,7 @@ public abstract class AnnotateRevisionActionBase extends LegacyAnAction {
 
                 OpenFileDescriptor openFileDescriptor = OpenFileDescriptorFactory.getInstance(vcs.getProject()).newBuilder(file).line(newLine).build();
 
-                FileEditorManager.getInstance(vcs.getProject()).openTextEditor(openFileDescriptor, true);
+                FileEditorManager.getInstance(vcs.getProject()).openTextEditorAsync(openFileDescriptor, true);
             }
         }
         catch (InterruptedException ignore) {

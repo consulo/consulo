@@ -15,6 +15,9 @@
  */
 package consulo.ide.impl.idea.openapi.module;
 
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.module.content.layer.orderEntry.OrderEntry;
 import consulo.project.ui.view.internal.ProjectSettingsService;
 import consulo.navigation.Navigatable;
@@ -33,7 +36,9 @@ public class OrderEntryNavigatable implements Navigatable {
   }
 
   @Override
-  public void navigate(boolean requestFocus) {
-    ProjectSettingsService.getInstance(myModule.getProject()).openModuleDependenciesSettings(myModule, myOrderEntry);
+  public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+    return Navigatable.uiNavigation(request -> {
+      ProjectSettingsService.getInstance(myModule.getProject()).openModuleDependenciesSettings(myModule, myOrderEntry);
+    });
   }
 }

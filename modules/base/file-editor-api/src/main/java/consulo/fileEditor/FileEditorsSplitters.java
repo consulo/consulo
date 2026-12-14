@@ -127,6 +127,17 @@ public interface FileEditorsSplitters extends AWTComponentProvider {
     return window.split(SwingConstants.VERTICAL, true, file, true);
   }
 
+  /**
+   * Like {@link #openInRightSplit(VirtualFile, boolean)}, but the window is given when the file is shown in it.
+   *
+   * @return the window of the right split, {@code null} when the file was not opened in one
+   */
+  @RequiredUIAccess
+  @SuppressWarnings("NullAway")
+  default CompletableFuture<@Nullable FileEditorWindow> openInRightSplitAsync(VirtualFile file, boolean requestFocus) {
+    return CompletableFuture.completedFuture(openInRightSplit(file, requestFocus));
+  }
+
   
   default Component getUIComponent() {
     throw new UnsupportedOperationException("Unsupported platform");

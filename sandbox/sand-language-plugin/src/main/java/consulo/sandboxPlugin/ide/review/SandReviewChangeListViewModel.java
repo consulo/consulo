@@ -89,7 +89,7 @@ public class SandReviewChangeListViewModel extends CodeReviewChangeListViewModel
         RefComparisonChange selected = selection == null ? null : selection.getSelectedChange();
         SandReviewService service = myProject.getInstance(SandReviewService.class);
         service.getDiffVm(myReviewNumber).showChanges(ListSelection.create(changeList.changes(), selected));
-        FileEditorManager.getInstance(myProject).openFile(service.getDiffFile(myReviewNumber), true);
+        FileEditorManager.getInstance(myProject).openFileAsync(service.getDiffFile(myReviewNumber), true);
         if (selected != null) {
             setViewedState(List.of(selected), true);
         }

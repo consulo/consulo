@@ -1,6 +1,12 @@
 // Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.endpoint.impl.internal.url.reference;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.NavigationRunner;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.endpoint.url.reference.UrlSegmentReferenceTarget;
 import consulo.endpoint.util.CommonFakeNavigatablePomTarget;
@@ -17,18 +23,20 @@ public class AuthorityReferenceFakeElement extends CommonFakeNavigatablePomTarge
 
     @Override
     @RequiredReadAction
-    public boolean canNavigateToSource() {
-        return myCustomNavigate != null || super.canNavigateToSource();
+    public NavigateOptions calcNavigateOptions() {
+        NavigateOptions options = super.calcNavigateOptions();
+        return NavigateOptions.of(options.canNavigate(), myCustomNavigate != null || options.canNavigateToSource());
     }
 
     @Override
-    @RequiredReadAction
-    public void navigate(boolean requestFocus) {
-        if (myCustomNavigate != null) {
-            myCustomNavigate.run();
-            return;
-        }
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.navigationTo(request -> {
+            if (myCustomNavigate != null) {
+                myCustomNavigate.run();
+                return null;
+            }
 
-        super.navigate(requestFocus);
+            return () -> super.navigateAsync();
+        });
     }
 }

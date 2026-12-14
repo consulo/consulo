@@ -173,7 +173,7 @@ public abstract class AbstractProjectViewPSIPane extends AbstractProjectViewPane
                     }
                     else {
                         DataContext dataContext = DataManager.getInstance().getDataContext(myTree);
-                        OpenSourceUtil.openSourcesFrom(dataContext, ScreenReader.isActive());
+                        OpenSourceUtil.openSourcesFrom(myProject, dataContext, ScreenReader.isActive());
                     }
                 }
                 else if (KeyEvent.VK_ESCAPE == e.getKeyCode()) {

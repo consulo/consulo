@@ -15,6 +15,11 @@
  */
 package consulo.ide.impl.idea.ide.projectView.impl.nodes;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.content.OrderRootType;
 import consulo.content.bundle.Sdk;
@@ -145,15 +150,17 @@ public class NamedLibraryElementNode extends ProjectViewNode<NamedLibraryElement
     @Override
     @RequiredUIAccess
     @SuppressWarnings("unchecked")
-    public void navigate(boolean requestFocus) {
-        OrderEntryType type = getValue().getOrderEntry().getType();
-        OrderEntryTypeEditor editor = OrderEntryTypeEditor.getEditor(type.getId());
-        editor.navigate(getValue().getOrderEntry());
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.uiNavigation(request -> {
+            OrderEntryType type = getValue().getOrderEntry().getType();
+            OrderEntryTypeEditor editor = OrderEntryTypeEditor.getEditor(type.getId());
+            editor.navigate(getValue().getOrderEntry());
+        });
     }
 
     @Override
-    public boolean canNavigate() {
-        return true;
+    public NavigateOptions calcNavigateOptions() {
+        return NavigateOptions.NAVIGATE;
     }
 
     

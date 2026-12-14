@@ -15,6 +15,7 @@
  */
 package consulo.web.internal.wm;
 
+import consulo.navigation.NavigationRunner;
 import consulo.logging.Logger;
 import consulo.application.util.concurrent.AppExecutorUtil;
 import consulo.codeEditor.EditorFactory;

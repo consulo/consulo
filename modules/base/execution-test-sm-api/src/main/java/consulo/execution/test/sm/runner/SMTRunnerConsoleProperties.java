@@ -15,6 +15,11 @@
  */
 package consulo.execution.test.sm.runner;
 
+import consulo.navigation.NavigateOptions;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.ApplicationPropertiesComponent;
 import consulo.component.util.config.Storage;
@@ -143,20 +148,17 @@ public class SMTRunnerConsoleProperties extends TestConsoleProperties implements
                 // otherwise
                 return new Navigatable() {
                     @Override
-                    @RequiredUIAccess
-                    public void navigate(boolean requestFocus) {
-                        info.navigate(project);
+                    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+                        return Navigatable.uiNavigation(request -> {
+                            info.navigate(project);
+                        });
                     }
 
                     @Override
-                    public boolean canNavigate() {
-                        return true;
+                    public NavigateOptions calcNavigateOptions() {
+                        return NavigateOptions.SOURCE;
                     }
 
-                    @Override
-                    public boolean canNavigateToSource() {
-                        return true;
-                    }
                 };
             }
         }

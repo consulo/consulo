@@ -44,6 +44,6 @@ public class EditSourceUtil {
     }
 
     public static void navigate(NavigationItem item, boolean requestFocus, boolean useCurrentWindow) {
-        NavigationUtil.navigate(item, requestFocus, useCurrentWindow);
+        NavigationUtil.navigate(item instanceof PsiElement element ? element.getProject() : null, item, requestFocus, useCurrentWindow);
     }
 }

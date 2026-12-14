@@ -1,6 +1,7 @@
 // Copyright 2000-2023 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.execution.service;
 
+import consulo.navigation.NavigationRunner;
 import consulo.navigation.ItemPresentation;
 import consulo.navigation.Navigatable;
 import consulo.ui.ex.action.ActionGroup;
@@ -56,8 +57,8 @@ public interface ServiceViewDescriptor {
 
     default boolean handleDoubleClick(MouseEvent event) {
         Navigatable navigatable = getNavigatable();
-        if (navigatable != null && navigatable.canNavigateToSource()) {
-            navigatable.navigate(true);
+        if (navigatable != null && navigatable.calcNavigateOptions().canNavigateToSource()) {
+            NavigationRunner.navigate(null, navigatable, true);
             return true;
         }
         return false;

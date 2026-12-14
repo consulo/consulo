@@ -317,7 +317,7 @@ public class AIAgentInstructionsConfigurable implements ProjectConfigurable {
             }
             refresh();
             if (file != null) {
-                FileEditorManager.getInstance(myProject).openFile(file, true);
+                FileEditorManager.getInstance(myProject).openFileAsync(file, true);
             }
         }, uiAccess);
     }
@@ -367,7 +367,7 @@ public class AIAgentInstructionsConfigurable implements ProjectConfigurable {
         CompletableFuture.supplyAsync(() -> LocalFileSystem.getInstance().refreshAndFindFileByNioFile(file), myConcurrency.executor())
             .whenCompleteAsync((virtualFile, error) -> {
                 if (virtualFile != null && !myProject.isDisposed()) {
-                    FileEditorManager.getInstance(myProject).openFile(virtualFile, true);
+                    FileEditorManager.getInstance(myProject).openFileAsync(virtualFile, true);
                 }
             }, uiAccess);
     }

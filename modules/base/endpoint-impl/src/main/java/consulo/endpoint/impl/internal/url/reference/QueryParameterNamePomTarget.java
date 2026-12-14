@@ -1,6 +1,11 @@
 // Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.endpoint.impl.internal.url.reference;
 
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.endpoint.url.UrlQueryParameter;
 import consulo.endpoint.url.UrlTargetInfo;
@@ -47,22 +52,23 @@ public class QueryParameterNamePomTarget extends SimpleNamePomTarget implements 
     }
 
     @Override
-    @RequiredReadAction
-    public void navigate(boolean requestFocus) {
-        @Nullable PsiElement psiElement = getNavigatablePsiElement();
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.navigationTo(request -> {
+            @Nullable PsiElement psiElement = getNavigatablePsiElement();
 
-        if (psiElement instanceof Navigatable navigatable && navigatable.canNavigate()) {
-            navigatable.navigate(requestFocus);
-        }
-        else {
-            myUrlPathReferenceUnifiedPomTarget.navigate(requestFocus);
-        }
+            if (psiElement instanceof Navigatable navigatable && navigatable.calcNavigateOptions().canNavigate()) {
+                return navigatable;
+            }
+            else {
+                return myUrlPathReferenceUnifiedPomTarget;
+            }
+        });
     }
 
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
-        return myUrlPathReferenceUnifiedPomTarget.canNavigate();
+    public NavigateOptions calcNavigateOptions() {
+        return NavigateOptions.of(myUrlPathReferenceUnifiedPomTarget.calcNavigateOptions().canNavigate(), false);
     }
 
     @Override

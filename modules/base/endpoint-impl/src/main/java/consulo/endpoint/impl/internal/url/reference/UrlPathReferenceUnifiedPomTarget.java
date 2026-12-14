@@ -1,6 +1,12 @@
 // Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.endpoint.impl.internal.url.reference;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
 import consulo.endpoint.impl.internal.util.ReferenceResolveUtil;
@@ -125,12 +131,14 @@ public final class UrlPathReferenceUnifiedPomTarget implements UrlPathReferenceT
     }
 
     @Override
-    @RequiredReadAction
-    public void navigate(boolean requestFocus) {
-        @Nullable NavigatablePsiElement element = getNavigatablePsiElement();
-        if (element != null) {
-            element.navigate(requestFocus);
-        }
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.navigationTo(request -> {
+            @Nullable NavigatablePsiElement element = getNavigatablePsiElement();
+            if (element != null) {
+                return element;
+            }
+            return null;
+        });
     }
 
     @Override
@@ -140,9 +148,9 @@ public final class UrlPathReferenceUnifiedPomTarget implements UrlPathReferenceT
 
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
+    public NavigateOptions calcNavigateOptions() {
         @Nullable NavigatablePsiElement element = getNavigatablePsiElement();
-        return element != null && element.canNavigate();
+        return element != null ? element.calcNavigateOptions() : NavigateOptions.NONE;
     }
 
     private UrlPath.@Nullable PathSegment getLastPathSegment() {
@@ -160,13 +168,6 @@ public final class UrlPathReferenceUnifiedPomTarget implements UrlPathReferenceT
         return UrlPath.FULL_PATH_VARIABLE_PRESENTATION.patternMatch(
             lastPathSegment != null ? lastPathSegment : UrlPath.PathSegment.Undefined.INSTANCE
         );
-    }
-
-    @Override
-    @RequiredReadAction
-    public boolean canNavigateToSource() {
-        @Nullable NavigatablePsiElement element = getNavigatablePsiElement();
-        return element != null && element.canNavigateToSource();
     }
 
     @Override

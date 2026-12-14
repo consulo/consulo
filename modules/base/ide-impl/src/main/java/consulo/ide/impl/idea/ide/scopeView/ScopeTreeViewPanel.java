@@ -15,6 +15,8 @@
  */
 package consulo.ide.impl.idea.ide.scopeView;
 
+import consulo.ui.event.ComponentEvent;
+import consulo.ui.UIAccess;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
 import consulo.application.dumb.IndexNotReadyException;
@@ -313,7 +315,7 @@ public class ScopeTreeViewPanel extends JPanel implements Disposable {
                 if (KeyEvent.VK_ENTER == e.getKeyCode()
                     && myTree.getLastSelectedPathComponent() instanceof DefaultMutableTreeNode selectedNode
                     && selectedNode.isLeaf()) {
-                    OpenSourceUtil.openSourcesFrom(DataManager.getInstance().getDataContext(myTree), false);
+                    OpenSourceUtil.openSourcesFrom(myProject, DataManager.getInstance().getDataContext(myTree), false);
                 }
             }
         });
@@ -821,7 +823,7 @@ public class ScopeTreeViewPanel extends JPanel implements Disposable {
     private class MyIdeView implements IdeView {
         @Override
         @RequiredUIAccess
-        public void selectElement(PsiElement element) {
+        public void selectElement(PsiElement element, @Nullable ComponentEvent<?> event) {
             if (element != null) {
                 PackageSet packageSet = getCurrentScope().getValue();
                 PsiFile psiFile = element.getContainingFile();
@@ -837,10 +839,11 @@ public class ScopeTreeViewPanel extends JPanel implements Disposable {
                     }
                     myProjectView.select(element, virtualFile, false);
                 }
-                Editor editor = EditorHelper.openInEditor(element);
-                if (editor != null) {
-                    ToolWindowManager.getInstance(myProject).activateEditorComponent();
-                }
+                EditorHelper.openInEditorAsync(element, event).whenCompleteAsync((editor, error) -> {
+                    if (editor != null && !myProject.isDisposed()) {
+                        ToolWindowManager.getInstance(myProject).activateEditorComponent();
+                    }
+                }, UIAccess.current());
             }
         }
 

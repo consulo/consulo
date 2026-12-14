@@ -1,6 +1,12 @@
 // Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.endpoint.impl.internal.util;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.endpoint.util.SimpleNamePomTarget;
 import consulo.language.pom.PomTarget;
@@ -33,21 +39,16 @@ class DelegateSimpleNamePomTarget extends SimpleNamePomTarget {
     }
 
     @Override
-    @RequiredReadAction
-    public void navigate(boolean requestFocus) {
-        myDelegate.navigate(requestFocus);
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.navigationTo(request -> {
+            return myDelegate;
+        });
     }
 
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
-        return myDelegate.canNavigate();
-    }
-
-    @Override
-    @RequiredReadAction
-    public boolean canNavigateToSource() {
-        return myDelegate.canNavigateToSource();
+    public NavigateOptions calcNavigateOptions() {
+        return myDelegate.calcNavigateOptions();
     }
 
     @Override

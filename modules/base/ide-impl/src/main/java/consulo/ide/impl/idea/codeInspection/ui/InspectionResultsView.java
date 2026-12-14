@@ -19,7 +19,6 @@ import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
 import consulo.application.HelpManager;
 import consulo.application.dumb.DumbAware;
-import consulo.codeEditor.Editor;
 import consulo.codeEditor.EditorColors;
 import consulo.colorScheme.TextAttributesKey;
 import consulo.dataContext.DataManager;
@@ -65,6 +64,7 @@ import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
 import consulo.project.ui.wm.ToolWindowId;
 import consulo.project.ui.wm.ToolWindowManager;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.event.details.KeyCode;
 import consulo.ui.event.details.KeyStroke;
@@ -167,18 +167,23 @@ public class InspectionResultsView extends JPanel implements Disposable, Occuren
                 RefElement refElement = e.getClickedElement();
                 OpenFileDescriptorImpl descriptor = getOpenFileDescriptor(refElement);
                 if (descriptor != null) {
-                    FileEditorManager.getInstance(project).openTextEditor(descriptor, false);
+                    FileEditorManager.getInstance(project).openTextEditorAsync(descriptor, false);
                 }
             }
             else if (e.getEventType() == Browser.ClickEvent.FILE_OFFSET) {
                 VirtualFile file = e.getFile();
                 OpenFileDescriptorImpl descriptor = new OpenFileDescriptorImpl(project, file, e.getStartOffset());
-                Editor editor = FileEditorManager.getInstance(project).openTextEditor(descriptor, true);
-                if (editor != null) {
+                int startOffset = e.getStartOffset();
+                int endOffset = e.getEndOffset();
+                UIAccess uiAccess = UIAccess.current();
+                FileEditorManager.getInstance(project).openTextEditorAsync(descriptor, true).whenCompleteAsync((editor, error) -> {
+                    if (error != null || editor == null || project.isDisposed() || editor.isDisposed()) {
+                        return;
+                    }
                     TextAttributesKey selectionAttributesKey = EditorColors.SEARCH_RESULT_ATTRIBUTES;
                     HighlightManager.getInstance(project)
-                        .addRangeHighlight(editor, e.getStartOffset(), e.getEndOffset(), selectionAttributesKey, true, null);
-                }
+                        .addRangeHighlight(editor, startOffset, endOffset, selectionAttributesKey, true, null);
+                }, uiAccess);
             }
         });
 
@@ -190,14 +195,14 @@ public class InspectionResultsView extends JPanel implements Disposable, Occuren
         myTree.getSelectionModel().addTreeSelectionListener(e -> {
             syncBrowser();
             if (isAutoScrollMode()) {
-                OpenSourceUtil.openSourcesFrom(DataManager.getInstance().getDataContext(InspectionResultsView.this), false);
+                OpenSourceUtil.openSourcesFrom(myProject, DataManager.getInstance().getDataContext(InspectionResultsView.this), false);
             }
         });
 
         new DoubleClickListener() {
             @Override
             protected boolean onDoubleClick(MouseEvent e) {
-                OpenSourceUtil.openSourcesFrom(DataManager.getInstance().getDataContext(InspectionResultsView.this), true);
+                OpenSourceUtil.openSourcesFrom(myProject, DataManager.getInstance().getDataContext(InspectionResultsView.this), true);
                 return true;
             }
         }.installOn(myTree);
@@ -206,7 +211,7 @@ public class InspectionResultsView extends JPanel implements Disposable, Occuren
             @Override
             public void keyPressed(KeyEvent e) {
                 if (e.getKeyCode() == KeyEvent.VK_ENTER) {
-                    OpenSourceUtil.openSourcesFrom(DataManager.getInstance().getDataContext(InspectionResultsView.this), false);
+                    OpenSourceUtil.openSourcesFrom(myProject, DataManager.getInstance().getDataContext(InspectionResultsView.this), false);
                 }
             }
         });

@@ -16,6 +16,7 @@
  */
 package consulo.versionControlSystem.review.details.model;
 
+import consulo.navigation.NavigationRunner;
 import consulo.disposer.Disposable;
 import consulo.navigation.OpenFileDescriptorFactory;
 import consulo.project.Project;
@@ -73,6 +74,6 @@ public interface CodeReviewChangeListViewModel {
         if (file == null) {
             return;
         }
-        OpenFileDescriptorFactory.getInstance(getProject()).builder(file).build().navigate(true);
+        NavigationRunner.navigate(getProject(), OpenFileDescriptorFactory.getInstance(getProject()).builder(file).build(), true);
     }
 }

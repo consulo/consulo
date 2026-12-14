@@ -15,6 +15,12 @@
  */
 package consulo.language.editor.structureView;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
 import consulo.disposer.Disposable;
@@ -73,21 +79,16 @@ public class StructureViewCompositeModel extends StructureViewModelBase implemen
             }
 
             @Override
-            @RequiredUIAccess
-            public void navigate(boolean requestFocus) {
-                file.navigate(requestFocus);
+            public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+                return Navigatable.navigationTo(request -> {
+                    return file;
+                });
             }
 
             @Override
             @RequiredReadAction
-            public boolean canNavigate() {
-                return file.canNavigate();
-            }
-
-            @Override
-            @RequiredReadAction
-            public boolean canNavigateToSource() {
-                return file.canNavigateToSource();
+            public NavigateOptions calcNavigateOptions() {
+                return file.calcNavigateOptions();
             }
 
             @Override
@@ -167,21 +168,16 @@ public class StructureViewCompositeModel extends StructureViewModelBase implemen
             }
 
             @Override
-            @RequiredUIAccess
-            public void navigate(boolean requestFocus) {
-                file.navigate(requestFocus);
+            public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+                return Navigatable.navigationTo(request -> {
+                    return file;
+                });
             }
 
             @Override
             @RequiredReadAction
-            public boolean canNavigate() {
-                return file.canNavigate();
-            }
-
-            @Override
-            @RequiredReadAction
-            public boolean canNavigateToSource() {
-                return file.canNavigateToSource();
+            public NavigateOptions calcNavigateOptions() {
+                return file.calcNavigateOptions();
             }
 
             @Override

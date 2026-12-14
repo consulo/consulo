@@ -15,6 +15,7 @@
  */
 package consulo.ui.ex.action;
 
+import consulo.component.ComponentManager;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.ReadAction;
 import consulo.application.dumb.DumbAware;
@@ -52,11 +53,18 @@ public abstract class BaseNavigateToSourceAction extends AnAction implements Dum
         myFocusEditor = focusEditor;
     }
 
+    /**
+     * @return the project the action works in; the navigation is shown as its progress when it takes long
+     */
+    protected @Nullable ComponentManager getProject(DataContext dataContext) {
+        return null;
+    }
+
     @Override
     @RequiredUIAccess
     public void actionPerformed(AnActionEvent e) {
         DataContext dataContext = e.getDataContext();
-        OpenSourceUtil.navigate(myFocusEditor, getNavigatables(dataContext));
+        OpenSourceUtil.navigate(getProject(dataContext), myFocusEditor, getNavigatables(dataContext));
     }
 
     @Override
@@ -95,7 +103,7 @@ public abstract class BaseNavigateToSourceAction extends AnAction implements Dum
         }
 
         for (Navigatable navigatable : navigatables) {
-            if (navigatable.canNavigate()) {
+            if (navigatable.calcNavigateOptions().canNavigate()) {
                 return navigatable instanceof NavigateWithDelegate delegate ? delegate.getDelegate() : navigatable;
             }
         }

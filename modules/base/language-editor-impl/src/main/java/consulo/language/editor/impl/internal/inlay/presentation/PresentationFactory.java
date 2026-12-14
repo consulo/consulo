@@ -1,6 +1,7 @@
 // Copyright 2000-2023 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.language.editor.impl.internal.inlay.presentation;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
 import consulo.codeEditor.CodeInsightColors;
@@ -27,7 +28,6 @@ import consulo.ui.ex.awt.JBUI;
 import consulo.ui.ex.awt.hint.LightweightHint;
 import consulo.ui.ex.awt.hint.LightweightHintFactory;
 import consulo.ui.image.Image;
-import consulo.undoRedo.CommandProcessor;
 import consulo.util.io.URLUtil;
 import consulo.util.lang.Couple;
 import consulo.util.lang.Pair;
@@ -499,9 +499,7 @@ public class PresentationFactory implements InlayPresentationFactory {
     private void navigateInternal(Supplier<PsiElement> resolve) {
         PsiElement element = resolve.get();
         if (element instanceof Navigatable navigatable) {
-            CommandProcessor.getInstance().newCommand()
-                .project(element.getProject())
-                .run(() -> navigatable.navigate(true));
+            NavigationRunner.navigate(element.getProject(), navigatable, true);
         }
     }
 

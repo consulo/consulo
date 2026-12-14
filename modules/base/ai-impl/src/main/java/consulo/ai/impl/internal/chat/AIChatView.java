@@ -283,7 +283,7 @@ public class AIChatView {
 
     @RequiredUIAccess
     public void openChat(AIChatEntry chat, boolean focus) {
-        myFileEditorManager.get().openFile(file(chat), focus);
+        myFileEditorManager.get().openFileAsync(file(chat), focus);
     }
 
     /**

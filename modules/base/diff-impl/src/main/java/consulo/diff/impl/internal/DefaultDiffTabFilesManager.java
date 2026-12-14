@@ -19,10 +19,14 @@ import consulo.annotation.component.ServiceImpl;
 import consulo.diff.DiffEditorTabFilesManager;
 import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorManager;
+import consulo.fileEditor.FileEditorOpenResult;
 import consulo.project.Project;
 import consulo.virtualFileSystem.VirtualFile;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
+
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 /**
 * @author VISTALL
@@ -39,7 +43,7 @@ public class DefaultDiffTabFilesManager implements DiffEditorTabFilesManager {
   }
 
   @Override
-  public FileEditor[] showDiffFile(VirtualFile diffFile, boolean focusEditor) {
-    return FileEditorManager.getInstance(myProject).openFile(diffFile, true);
+  public CompletableFuture<List<FileEditor>> showDiffFile(VirtualFile diffFile, boolean focusEditor) {
+    return FileEditorManager.getInstance(myProject).openFileAsync(diffFile, true).thenApply(FileEditorOpenResult::getEditors);
   }
 }

@@ -25,6 +25,8 @@ import org.jspecify.annotations.Nullable;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 
+import java.util.concurrent.CompletableFuture;
+
 /**
  * @author VISTALL
  * @since 20-Apr-22
@@ -40,8 +42,8 @@ public class InjectedEditorManagerImpl implements InjectedEditorManager {
     }
 
     @Override
-    public @Nullable Editor openEditorFor(PsiFile file) {
-        return InjectedLanguageUtil.openEditorFor(file, myProject);
+    public CompletableFuture<@Nullable Editor> openEditorForAsync(PsiFile file) {
+        return InjectedLanguageUtil.openEditorForAsync(file, myProject);
     }
 
     @Override

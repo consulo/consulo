@@ -15,6 +15,7 @@
  */
 package consulo.execution.profiler.impl.internal.view;
 
+import consulo.navigation.NavigationRunner;
 import consulo.execution.profiler.BaseCallStackElement;
 import consulo.execution.profiler.impl.internal.calltree.CallTreeNode;
 import consulo.execution.profiler.ui.BaseCallStackElementRenderer;

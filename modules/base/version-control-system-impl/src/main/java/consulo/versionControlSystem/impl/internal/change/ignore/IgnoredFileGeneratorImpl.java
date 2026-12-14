@@ -1,6 +1,7 @@
 // Copyright 2000-2024 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.versionControlSystem.impl.internal.change.ignore;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.component.ServiceImpl;
 import consulo.application.WriteAction;
 import consulo.logging.Logger;
@@ -161,7 +162,7 @@ public class IgnoredFileGeneratorImpl implements IgnoredFileGenerator {
             if (vFile == null) {
                 return;
             }
-            OpenFileDescriptorFactory.getInstance(myProject).newBuilder(vFile).build().navigate(true);
+            NavigationRunner.navigate(myProject, OpenFileDescriptorFactory.getInstance(myProject).newBuilder(vFile).build(), true);
         });
     }
 

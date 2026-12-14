@@ -1,6 +1,7 @@
 // Copyright 2000-2018 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.ide.impl.idea.ide.actions.searcheverywhere;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
 import consulo.application.ReadAction;
@@ -330,8 +331,8 @@ public abstract class AbstractGotoSEContributor implements WeightedSearchEverywh
 
             PsiElement psiElement = preparePsi(element, modifiers, searchText);
             Navigatable extNavigatable = createExtendedNavigatable(psiElement, searchText, modifiers);
-            if (extNavigatable != null && extNavigatable.canNavigate()) {
-                extNavigatable.navigate(true);
+            if (extNavigatable != null && extNavigatable.calcNavigateOptions().canNavigate()) {
+                NavigationRunner.navigate(myProject, extNavigatable, true);
                 return true;
             }
 

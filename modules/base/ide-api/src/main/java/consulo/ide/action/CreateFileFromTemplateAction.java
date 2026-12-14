@@ -95,7 +95,7 @@ public abstract class CreateFileFromTemplateAction extends CreateFromTemplateAct
                         CreateFromTemplateActionBase.startLiveTemplate(psiFile, liveTemplateDefaultValues);
                     }
                     else {
-                        FileEditorManager.getInstance(project).openFile(virtualFile, true);
+                        FileEditorManager.getInstance(project).openFileAsync(virtualFile, true);
                     }
                 }
                 if (defaultTemplateProperty != null) {

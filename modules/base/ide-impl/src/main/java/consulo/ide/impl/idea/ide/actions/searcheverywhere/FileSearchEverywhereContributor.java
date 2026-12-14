@@ -1,6 +1,7 @@
 // Copyright 2000-2018 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.ide.impl.idea.ide.actions.searcheverywhere;
 
+import consulo.navigation.NavigationRunner;
 import consulo.fileEditor.impl.internal.OpenFileDescriptorImpl;
 import consulo.ide.impl.idea.ide.actions.GotoFileAction;
 import consulo.ide.impl.idea.ide.util.gotoByName.FilteringGotoByModel;
@@ -102,8 +103,8 @@ public class FileSearchEverywhereContributor extends AbstractGotoSEContributor {
                 Couple<Integer> pos = getLineAndColumn(searchText);
                 OpenFileDescriptorImpl descriptor = new OpenFileDescriptorImpl(myProject, virtualFile, pos.first, pos.second);
                 descriptor.setUseCurrentWindow(openInCurrentWindow(modifiers));
-                if (descriptor.canNavigate()) {
-                    descriptor.navigate(true);
+                if (descriptor.calcNavigateOptions().canNavigate()) {
+                    NavigationRunner.navigate(myProject, descriptor, true);
                     return true;
                 }
             }

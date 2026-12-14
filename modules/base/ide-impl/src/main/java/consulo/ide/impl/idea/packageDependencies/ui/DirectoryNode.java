@@ -15,6 +15,7 @@
  */
 package consulo.ide.impl.idea.packageDependencies.ui;
 
+import consulo.navigation.NavigateOptions;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.module.content.impl.internal.scope.FilePatternPackageSet;
 import consulo.language.content.ProjectRootsUtil;
@@ -256,8 +257,8 @@ public class DirectoryNode extends PackageDependenciesNode {
 
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
-        return false;
+    public NavigateOptions calcNavigateOptions() {
+        return NavigateOptions.NONE;
     }
 
     @Override

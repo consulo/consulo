@@ -128,11 +128,15 @@ public class IntentionManagerImpl extends IntentionManager implements Disposable
             @RequiredReadAction
             public void applyFix(Project project, ProblemDescriptor descriptor) {
                 PsiFile psiFile = descriptor.getPsiElement().getContainingFile();
+                LazyEditor editor = new LazyEditor(psiFile);
                 try {
-                    action.invoke(project, new LazyEditor(psiFile), psiFile);
+                    action.invoke(project, editor, psiFile);
                 }
                 catch (IncorrectOperationException e) {
                     LOG.error(e);
+                }
+                finally {
+                    editor.release();
                 }
             }
         };

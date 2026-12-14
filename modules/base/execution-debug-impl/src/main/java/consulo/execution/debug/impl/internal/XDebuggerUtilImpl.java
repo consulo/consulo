@@ -68,6 +68,7 @@ import jakarta.inject.Singleton;
 import org.jspecify.annotations.Nullable;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
@@ -523,9 +524,10 @@ public class XDebuggerUtilImpl extends XDebuggerUtil {
     }
 
     @RequiredUIAccess
-    public static @Nullable Editor createEditor(OpenFileDescriptor descriptor) {
-        return descriptor.canNavigate()
-            ? FileEditorManager.getInstance((Project) descriptor.getProject()).openTextEditor(descriptor, false) : null;
+    public static CompletableFuture<@Nullable Editor> createEditorAsync(OpenFileDescriptor descriptor) {
+        return descriptor.calcNavigateOptions().canNavigate()
+            ? FileEditorManager.getInstance((Project) descriptor.getProject()).openTextEditorAsync(descriptor, false)
+            : CompletableFuture.completedFuture(null);
     }
 
     @Override

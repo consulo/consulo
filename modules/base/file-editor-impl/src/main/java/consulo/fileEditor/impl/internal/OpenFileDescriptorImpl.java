@@ -15,6 +15,20 @@
  */
 package consulo.fileEditor.impl.internal;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.NavigationRunner;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import consulo.logging.Logger;
+import consulo.fileEditor.FileEditorOpenResult;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.UIAccess;
+import consulo.ui.UIAction;
+import consulo.util.concurrent.coroutine.step.CompletableFutureStep;
+import consulo.util.concurrent.coroutine.CoroutineScope;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.codeEditor.*;
 import consulo.codeEditor.util.EditorUtil;
 import consulo.dataContext.DataContext;
@@ -46,6 +60,8 @@ import java.util.List;
 import java.util.Objects;
 
 public class OpenFileDescriptorImpl extends UnprotectedUserDataHolder implements Navigatable, OpenFileDescriptor {
+    private static final Logger LOG = Logger.getInstance(OpenFileDescriptorImpl.class);
+
     private final Project myProject;
     private final VirtualFile myFile;
     private final int myLogicalLine;
@@ -130,39 +146,123 @@ public class OpenFileDescriptorImpl extends UnprotectedUserDataHolder implements
     }
 
     @Override
-    public void navigate(boolean requestFocus) {
-        if (!canNavigate()) {
-            throw new IllegalStateException("target not valid");
-        }
-
-        if (!myFile.isDirectory() && navigateInEditorOrNativeApp(myProject, requestFocus)) {
-            return;
-        }
-
-        navigateInProjectView(requestFocus);
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return navigationCoroutine(true);
     }
 
-    private boolean navigateInEditorOrNativeApp(Project project, boolean requestFocus) {
-        FileType type = FileTypeRegistry.getInstance().getKnownFileTypeOrAssociate(myFile, project);
-        if (type == null || !myFile.isValid()) {
-            return false;
-        }
-
-        if (type instanceof INativeFileType) {
-            ((INativeFileType) type).openFileInAssociatedApplication(project, myFile);
-            return true;
-        }
-
-        return navigateInEditor(project, requestFocus);
-    }
-
-    public boolean navigateInEditor(Project project, boolean requestFocus) {
-        return navigateInRequestedEditor() || navigateInAnyFileEditor(project, requestFocus);
-    }
-
+    /**
+     * Starts opening the file in an editor and returns at once.
+     *
+     * @return whether there is a file to open
+     */
     @Override
     public boolean navigateInEditor(boolean requestFocus) {
-        return navigateInEditor(myProject, requestFocus);
+        if (!myFile.isValid()) {
+            return false;
+        }
+        NavigationRunner.run(myProject, navigationCoroutine(false), requestFocus);
+        return true;
+    }
+
+    /**
+     * On the UI thread: what needs no editor is done (another application for the file, the editor which asked for the
+     * navigation). Then the file is opened, and the editor is moved to the place.
+     *
+     * @param fallbackToProjectView show the file in the project view when no editor opens it
+     */
+    private Coroutine<NavigationRequest, NavigationResult> navigationCoroutine(boolean fallbackToProjectView) {
+        return Coroutine.first(UIAction.<NavigationRequest, Navigation>apply(request -> prepareNavigation(request, fallbackToProjectView)))
+            .then(CompletableFutureStep.<Navigation, Navigation>await(navigation -> {
+                if (!navigation.myOpenEditor) {
+                    return CompletableFuture.completedFuture(navigation);
+                }
+                // whoever runs the navigation shows the progress
+                return FileEditorManagerEx.getInstanceEx(myProject).openEditorWithoutProgressAsync(this, navigation.myRequestFocus).thenApply(result -> {
+                    navigation.myResult = result;
+                    return navigation;
+                });
+            }))
+            .then(UIAction.apply(this::finishNavigation));
+    }
+
+    @RequiredUIAccess
+    private Navigation prepareNavigation(NavigationRequest request, boolean fallbackToProjectView) {
+        Navigation navigation = new Navigation(request.requestFocus(), fallbackToProjectView);
+        if (myProject.isDisposed() || !myFile.isValid()) {
+            return navigation;
+        }
+
+        if (myFile.isDirectory()) {
+            return navigation;
+        }
+
+        FileType type = FileTypeRegistry.getInstance().getKnownFileTypeOrAssociate(myFile, myProject);
+        if (type == null || !myFile.isValid()) {
+            return navigation;
+        }
+
+        if (type instanceof INativeFileType nativeFileType) {
+            nativeFileType.openFileInAssociatedApplication(myProject, myFile);
+            navigation.myDone = true;
+            return navigation;
+        }
+
+        if (navigateInRequestedEditor()) {
+            navigation.myDone = true;
+            return navigation;
+        }
+
+        navigation.myOpenEditor = true;
+        return navigation;
+    }
+
+    @RequiredUIAccess
+    private NavigationResult finishNavigation(Navigation navigation) {
+        if (navigation.myDone) {
+            return NavigationResult.done();
+        }
+        if (myProject.isDisposed()) {
+            return NavigationResult.notDone();
+        }
+
+        FileEditorOpenResult result = navigation.myResult;
+        if (result != null && !result.isEmpty()) {
+            for (FileEditor editor : result.getEditors()) {
+                if (editor instanceof TextEditor textEditor) {
+                    Editor e = textEditor.getEditor();
+                    unfoldCurrentLine(e);
+                    if (navigation.myRequestFocus && myProject.getApplication().isSwingApplication()) {
+                        ProjectIdeFocusManager.getInstance(myProject).requestFocus(e.getContentComponent(), true);
+                    }
+                }
+            }
+            // whoever started the navigation finds the editors in its result
+            NavigationResult done = NavigationResult.done().hold(FileEditorOpenResult.KEY, result);
+            Editor textEditor = result.getTextEditor();
+            if (textEditor != null) {
+                done.hold(Editor.KEY, textEditor);
+            }
+            return done;
+        }
+
+        if (navigation.myFallbackToProjectView && myFile.isValid()) {
+            navigateInProjectView(navigation.myRequestFocus);
+            return NavigationResult.done();
+        }
+        return NavigationResult.notDone();
+    }
+
+    private static final class Navigation {
+        private final boolean myRequestFocus;
+        private final boolean myFallbackToProjectView;
+        private boolean myDone;
+        private boolean myOpenEditor;
+        private @Nullable FileEditorOpenResult myResult;
+
+        private Navigation(boolean requestFocus, boolean fallbackToProjectView) {
+            myRequestFocus = requestFocus;
+            myFallbackToProjectView = fallbackToProjectView;
+        }
     }
 
     private boolean navigateInRequestedEditor() {
@@ -177,22 +277,6 @@ public class OpenFileDescriptorImpl extends UnprotectedUserDataHolder implements
 
         navigateIn(e);
         return true;
-    }
-
-    private boolean navigateInAnyFileEditor(Project project, boolean focusEditor) {
-        List<FileEditor> editors = FileEditorManager.getInstance(project).openEditor(this, focusEditor);
-        for (FileEditor editor : editors) {
-            if (editor instanceof TextEditor) {
-                Editor e = ((TextEditor) editor).getEditor();
-                unfoldCurrentLine(e);
-                if (focusEditor) {
-                    if (project.getApplication().isSwingApplication()) {
-                        ProjectIdeFocusManager.getInstance(myProject).requestFocus(e.getContentComponent(), true);
-                    }
-                }
-            }
-        }
-        return !editors.isEmpty();
     }
 
     private void navigateInProjectView(boolean requestFocus) {
@@ -274,13 +358,8 @@ public class OpenFileDescriptorImpl extends UnprotectedUserDataHolder implements
     }
 
     @Override
-    public boolean canNavigate() {
-        return myFile.isValid();
-    }
-
-    @Override
-    public boolean canNavigateToSource() {
-        return canNavigate();
+    public NavigateOptions calcNavigateOptions() {
+        return NavigateOptions.of(myFile.isValid());
     }
 
     @Override

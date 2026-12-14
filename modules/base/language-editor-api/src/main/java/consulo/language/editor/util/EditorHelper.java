@@ -16,6 +16,9 @@
 
 package consulo.language.editor.util;
 
+import consulo.ui.event.ComponentEvent;
+import consulo.annotation.access.RequiredReadAction;
+import java.util.concurrent.CompletableFuture;
 import consulo.application.ui.UISettings;
 import consulo.codeEditor.Editor;
 import consulo.fileEditor.*;
@@ -33,16 +36,48 @@ public class EditorHelper {
     int limit = UISettings.getInstance().getEditorTabLimit();
     int max = Math.min(limit, elements.length);
     for (int i = 0; i < max; i++) {
-      openInEditor(elements[i], true);
+      openInEditorAsync(elements[i], true);
     }
   }
 
-  public static Editor openInEditor(PsiElement element) {
-    FileEditor editor = openInEditor(element, true);
-    return editor instanceof TextEditor ? ((TextEditor)editor).getEditor() : null;
+  /**
+   * Starts opening the file of the element, and returns at once.
+   *
+   * @return the text editor of the file, {@code null} when it has none
+   */
+  public static CompletableFuture<@Nullable Editor> openInEditorAsync(PsiElement element) {
+    return openInEditorAsync(element, (ComponentEvent<?>) null);
   }
 
-  public static @Nullable FileEditor openInEditor(PsiElement element, boolean switchToText) {
+  /**
+   * @param event the UI event the open comes from, when there is one
+   */
+  public static CompletableFuture<@Nullable Editor> openInEditorAsync(PsiElement element, @Nullable ComponentEvent<?> event) {
+    return openInEditorAsync(element, true, event).thenApply(editor -> editor instanceof TextEditor textEditor ? textEditor.getEditor() : null);
+  }
+
+  /**
+   * Starts opening the file of the element, and returns at once.
+   *
+   * @return the selected editor of the file, {@code null} when it was not opened
+   */
+  @RequiredReadAction
+  public static CompletableFuture<@Nullable FileEditor> openInEditorAsync(PsiElement element, boolean switchToText) {
+    return openInEditorAsync(element, switchToText, null);
+  }
+
+  /**
+   * Starts opening the file of the element, and returns at once.
+   *
+   * @param event the UI event the open comes from, when there is one
+   * @return the selected editor of the file, {@code null} when it was not opened
+   */
+  @RequiredReadAction
+  public static CompletableFuture<@Nullable FileEditor> openInEditorAsync(
+    PsiElement element,
+    boolean switchToText,
+    @Nullable ComponentEvent<?> event
+  ) {
     PsiFile file;
     int offset;
     if (element instanceof PsiFile) {
@@ -53,17 +88,15 @@ public class EditorHelper {
       file = element.getContainingFile();
       offset = element.getTextOffset();
     }
-    if (file == null) return null;
+    if (file == null) return CompletableFuture.completedFuture(null);
     VirtualFile virtualFile = file.getVirtualFile();
-    if (virtualFile == null) return null;
+    if (virtualFile == null) return CompletableFuture.completedFuture(null);
     OpenFileDescriptor descriptor = OpenFileDescriptorFactory.getInstance(element.getProject()).builder(virtualFile).offset(offset).build();
     Project project = element.getProject();
-    if (offset == -1 && !switchToText) {
-      FileEditorManager.getInstance(project).openEditor(descriptor, false);
-    }
-    else {
-      FileEditorManager.getInstance(project).openTextEditor(descriptor, false);
-    }
-    return FileEditorManager.getInstance(project).getSelectedEditor(virtualFile);
+    FileEditorManager manager = FileEditorManager.getInstance(project);
+    CompletableFuture<?> opened = offset == -1 && !switchToText
+      ? manager.openEditorAsync(descriptor, false, event)
+      : manager.openTextEditorAsync(descriptor, false, event);
+    return opened.thenApply(ignored -> project.isDisposed() ? null : manager.getSelectedEditor(virtualFile));
   }
 }

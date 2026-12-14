@@ -15,7 +15,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.ide.impl.navigation;
+package consulo.navigation.impl.internal;
 
 import consulo.localize.LocalizeValue;
 import consulo.navigation.TargetPresentation;

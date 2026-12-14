@@ -1,6 +1,7 @@
 // Copyright 2000-2019 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.ide.impl.idea.ide.actions;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.component.ActionImpl;
 import consulo.application.Application;
 import consulo.application.dumb.DumbAware;
@@ -17,6 +18,7 @@ import consulo.dataContext.UiDataProvider;
 import consulo.externalService.statistic.FeatureUsageTracker;
 import consulo.fileEditor.EditorTabPresentationUtil;
 import consulo.fileEditor.FileEditorManager;
+import consulo.fileEditor.FileEditorOpenOptions;
 import consulo.fileEditor.FileEditorWindow;
 import consulo.fileEditor.history.IdeDocumentHistory;
 import consulo.fileEditor.impl.internal.EditorHistoryManagerImpl;
@@ -1167,20 +1169,28 @@ public class Switcher extends LegacyDumbAwareAction {
                                 else if (info.second != null) {
                                     FileEditorWindow wnd = findAppropriateWindow(info);
                                     if (wnd != null) {
-                                        manager.openFileImpl2(UIAccess.current(), wnd, file, true);
-                                        manager.addSelectionRecord(file, wnd);
+                                        UIAccess uiAccess = UIAccess.current();
+                                        manager.openFileAsync(file, FileEditorOpenOptions.open(true).withWindow(wnd))
+                                            .whenCompleteAsync((result, error) -> {
+                                                if (error != null || project.isDisposed() || wnd.isDisposed()) {
+                                                    return;
+                                                }
+                                                manager.addSelectionRecord(file, wnd);
+                                            }, uiAccess);
                                     }
                                 }
                                 else {
                                     UISettings settings = UISettings.getInstance().getState();
                                     boolean oldValue = settings.getReuseNotModifiedTabs();
                                     settings.setReuseNotModifiedTabs(false);
-                                    manager.openFile(file, true, true);
-                                    if (oldValue) {
-                                        CommandProcessor.getInstance().newCommand()
-                                            .project(project)
-                                            .run(() -> settings.setReuseNotModifiedTabs(true));
-                                    }
+                                    // the setting is restored when the tab is there: it is read while the file is shown
+                                    manager.openFileAsync(file, true, true).whenCompleteAsync((result, error) -> {
+                                        if (oldValue) {
+                                            CommandProcessor.getInstance().newCommand()
+                                                .project(project)
+                                                .run(() -> settings.setReuseNotModifiedTabs(true));
+                                        }
+                                    }, UIAccess.current());
                                 }
                             }
                         }

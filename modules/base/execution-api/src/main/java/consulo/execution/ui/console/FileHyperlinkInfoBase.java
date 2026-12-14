@@ -90,7 +90,7 @@ public abstract class FileHyperlinkInfoBase implements FileHyperlinkInfo {
     Application.get().runReadAction(() -> {
       OpenFileDescriptor descriptor = getDescriptor();
       if (descriptor != null) {
-        FileEditorManager.getInstance(project).openTextEditor(descriptor, true);
+        FileEditorManager.getInstance(project).openTextEditorAsync(descriptor, true);
       }
     });
   }

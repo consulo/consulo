@@ -26,6 +26,7 @@ import consulo.diff.util.Side;
 import consulo.fileEditor.FileEditor;
 import consulo.logging.Logger;
 import consulo.ui.annotation.RequiredUIAccess;
+import org.jspecify.annotations.Nullable;
 
 public class OnesideBinaryDiffViewer extends OnesideDiffViewer<BinaryEditorHolder> {
     public static final Logger LOG = Logger.getInstance(OnesideBinaryDiffViewer.class);
@@ -56,7 +57,7 @@ public class OnesideBinaryDiffViewer extends OnesideDiffViewer<BinaryEditorHolde
     //
 
     
-    FileEditor getEditor() {
+    @Nullable FileEditor getEditor() {
         return getEditorHolder().getEditor();
     }
 

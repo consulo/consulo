@@ -94,7 +94,7 @@ public final class DocumentationPageBuilder {
 
         PsiElement originalElement = DocumentationManagerHelper.getOriginalElement(element);
         boolean externalDocumentation = provider != null && CompositeDocumentationProvider.hasUrlsFor(provider, element, originalElement);
-        boolean editableSource = element instanceof Navigatable navigatable && navigatable.canNavigateToSource();
+        boolean editableSource = element instanceof Navigatable navigatable && navigatable.calcNavigateOptions().canNavigateToSource();
 
         return new DocumentationPage(
             pointer,

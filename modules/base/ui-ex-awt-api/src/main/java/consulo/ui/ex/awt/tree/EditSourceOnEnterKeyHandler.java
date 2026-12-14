@@ -39,7 +39,7 @@ public class EditSourceOnEnterKeyHandler{
 
             if (!dataContext.hasData(Project.KEY)) return;
 
-            OpenSourceUtil.openSourcesFrom(dataContext, false);
+            OpenSourceUtil.openSourcesFrom(dataContext.getData(Project.KEY), dataContext, false);
           }
         }
       }
@@ -50,7 +50,7 @@ public class EditSourceOnEnterKeyHandler{
     component.registerKeyboardAction(
       e -> {
         DataContext dataContext = DataManager.getInstance().getDataContext(component);
-        OpenSourceUtil.openSourcesFrom(dataContext, true);
+        OpenSourceUtil.openSourcesFrom(dataContext.getData(Project.KEY), dataContext, true);
         if (whenPerformed != null) whenPerformed.run();
       },
       KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0),
@@ -67,7 +67,7 @@ public class EditSourceOnEnterKeyHandler{
       e -> {
         DataContext dataContext = DataManager.getInstance().getDataContext(component);
         if (before != null) before.run();
-        OpenSourceUtil.openSourcesFrom(dataContext, true);
+        OpenSourceUtil.openSourcesFrom(dataContext.getData(Project.KEY), dataContext, true);
         if (whenPerformed != null) whenPerformed.run();
       },
       KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0),

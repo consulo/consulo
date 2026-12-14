@@ -55,11 +55,11 @@ public class CodeReviewTimelineVirtualFile extends LightVirtualFileBase {
                 if (owner != null) {
                     Disposer.dispose(owner);
                 }
-                manager.openFile(file, true);
+                manager.openFileAsync(file, true);
                 return;
             }
         }
-        manager.openFile(new CodeReviewTimelineVirtualFile(name, tabVm, timelineVm, owner), true);
+        manager.openFileAsync(new CodeReviewTimelineVirtualFile(name, tabVm, timelineVm, owner), true);
     }
 
     @RequiredUIAccess

@@ -16,6 +16,11 @@
 
 package consulo.project.ui.view.tree.smartTree;
 
+import consulo.navigation.NavigateOptions;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRunner;
 import consulo.project.ui.view.tree.AbstractTreeNode;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.fileEditor.structureView.tree.*;
@@ -230,18 +235,15 @@ public abstract class CachingChildrenTreeNode <Value> extends AbstractTreeNode<V
   protected abstract void initChildren();
 
   @Override
-  public void navigate(boolean requestFocus) {
-    ((Navigatable)getValue()).navigate(requestFocus);
+  public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+    return Navigatable.navigationTo(request -> {
+      return ((Navigatable)getValue());
+    });
   }
 
   @Override
-  public boolean canNavigate() {
-    return getValue() instanceof Navigatable && ((Navigatable)getValue()).canNavigate();
-  }
-
-  @Override
-  public boolean canNavigateToSource() {
-    return getValue() instanceof Navigatable && ((Navigatable)getValue()).canNavigateToSource();
+  public NavigateOptions calcNavigateOptions() {
+    return getValue() instanceof Navigatable navigatable ? navigatable.calcNavigateOptions() : NavigateOptions.NONE;
   }
 
   protected void clearChildren() {

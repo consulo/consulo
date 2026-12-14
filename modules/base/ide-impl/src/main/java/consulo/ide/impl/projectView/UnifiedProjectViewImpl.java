@@ -15,6 +15,7 @@
  */
 package consulo.ide.impl.projectView;
 
+import consulo.ui.event.ComponentEvent;
 import consulo.annotation.component.ComponentProfiles;
 import consulo.annotation.component.ServiceImpl;
 import consulo.application.HelpManager;
@@ -361,11 +362,11 @@ public class UnifiedProjectViewImpl extends BaseProjectViewImpl {
 
         @Override
         @RequiredUIAccess
-        public void selectElement(PsiElement element) {
+        public void selectElement(PsiElement element, @Nullable ComponentEvent<?> event) {
             selectPsiElement(element, false);
 
             if (element != null && !(element instanceof PsiDirectory)) {
-                EditorHelper.openInEditor(element, false);
+                EditorHelper.openInEditorAsync(element, false, event);
             }
         }
 

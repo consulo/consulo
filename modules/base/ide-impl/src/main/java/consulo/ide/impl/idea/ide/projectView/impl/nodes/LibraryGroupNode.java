@@ -15,6 +15,11 @@
  */
 package consulo.ide.impl.idea.ide.projectView.impl.nodes;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.content.base.BinariesOrderRootType;
 import consulo.content.bundle.Sdk;
@@ -142,15 +147,16 @@ public class LibraryGroupNode extends ProjectViewNode<LibraryGroupElement> {
 
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
-        return ProjectSettingsService.getInstance(myProject).canOpenModuleLibrarySettings();
+    public NavigateOptions calcNavigateOptions() {
+        return NavigateOptions.of(ProjectSettingsService.getInstance(myProject).canOpenModuleLibrarySettings(), false);
     }
 
     @Override
-    @RequiredUIAccess
-    public void navigate(boolean requestFocus) {
-        Module module = getValue().getModule();
-        ProjectSettingsService.getInstance(myProject).openModuleLibrarySettings(module);
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.uiNavigation(request -> {
+            Module module = getValue().getModule();
+            ProjectSettingsService.getInstance(myProject).openModuleLibrarySettings(module);
+        });
     }
 
     static VirtualFile[] getLibraryRoots(LibraryOrderEntry orderEntry) {

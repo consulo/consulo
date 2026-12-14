@@ -2,6 +2,11 @@
 
 package consulo.ide.impl.idea.find.impl;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
 import consulo.application.ReadAction;
@@ -569,18 +574,15 @@ public class FindInProjectUtil {
         }
 
         @Override
-        public boolean canNavigate() {
-            return false;
+        public NavigateOptions calcNavigateOptions() {
+            return NavigateOptions.NONE;
         }
 
         @Override
-        public boolean canNavigateToSource() {
-            return false;
-        }
-
-        @Override
-        public void navigate(boolean requestFocus) {
-            throw new UnsupportedOperationException();
+        public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+            return Navigatable.uiNavigation(request -> {
+                throw new UnsupportedOperationException();
+            });
         }
 
         @Override

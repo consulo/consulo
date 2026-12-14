@@ -24,6 +24,8 @@ import consulo.language.psi.PsiFile;
 import consulo.project.Project;
 import org.jspecify.annotations.Nullable;
 
+import java.util.concurrent.CompletableFuture;
+
 /**
  * @author VISTALL
  * @since 2022-04-20
@@ -34,7 +36,11 @@ public interface InjectedEditorManager {
         return project.getInstance(InjectedEditorManager.class);
     }
 
-    @Nullable Editor openEditorFor(PsiFile file);
+    /**
+     * Starts opening of the editor of the file (the injected one, if the file is injected). Must be called on UI thread,
+     * the future is completed on UI thread too.
+     */
+    CompletableFuture<@Nullable Editor> openEditorForAsync(PsiFile file);
 
     /**
      * Invocation of this method on uncommitted {@code file} can lead to unexpected results, including throwing an exception!

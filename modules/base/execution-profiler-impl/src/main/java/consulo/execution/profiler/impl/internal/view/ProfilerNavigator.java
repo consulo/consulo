@@ -15,6 +15,7 @@
  */
 package consulo.execution.profiler.impl.internal.view;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.concurrent.coroutine.ReadLock;
 import consulo.component.ProcessCanceledException;
@@ -60,7 +61,7 @@ public final class ProfilerNavigator {
                 .then(ReadLock.<NavigatablePsiElement[], Optional<NavigatablePsiElement>>apply(this::findTarget))
                 .then(UIAction.<Optional<NavigatablePsiElement>, Optional<NavigatablePsiElement>>apply(target -> {
                     if (!myProject.isDisposed()) {
-                        target.ifPresent(it -> it.navigate(true));
+                        target.ifPresent(it -> NavigationRunner.navigate(myProject, it, true));
                     }
                     return target;
                 }))
@@ -91,7 +92,7 @@ public final class ProfilerNavigator {
         }
 
         for (NavigatablePsiElement target : targets) {
-            if (target.isValid() && target.canNavigate()) {
+            if (target.isValid() && target.calcNavigateOptions().canNavigate()) {
                 return Optional.of(target);
             }
         }

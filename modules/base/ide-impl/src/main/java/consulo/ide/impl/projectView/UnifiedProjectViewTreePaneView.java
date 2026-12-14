@@ -15,6 +15,7 @@
  */
 package consulo.ide.impl.projectView;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.dataContext.DataSink;
 import consulo.disposer.Disposer;
@@ -116,7 +117,7 @@ public class UnifiedProjectViewTreePaneView implements UnifiedProjectViewPaneVie
                 if (node.isLeaf()) {
                     AbstractTreeNode value = (AbstractTreeNode) node.getValue();
 
-                    value.navigate(true);
+                    NavigationRunner.navigate(project, value, true);
 
                     return false;
                 }

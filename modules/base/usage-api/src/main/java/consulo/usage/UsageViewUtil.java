@@ -195,7 +195,7 @@ public class UsageViewUtil {
         Project project = info.getProject();
         if (file != null) {
             FileEditorManager.getInstance(project)
-                .openTextEditor(OpenFileDescriptorFactory.getInstance(project).builder(file).offset(offset).build(), requestFocus);
+                .openTextEditorAsync(OpenFileDescriptorFactory.getInstance(project).builder(file).offset(offset).build(), requestFocus);
         }
     }
 

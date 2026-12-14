@@ -15,6 +15,7 @@
  */
 package consulo.ide.impl.idea.build;
 
+import consulo.navigation.NavigationRunner;
 import consulo.application.ApplicationPropertiesComponent;
 import consulo.application.HelpManager;
 import consulo.application.dumb.DumbAware;
@@ -219,10 +220,10 @@ public class BuildTreeConsoleView extends BaseBuildTreeConsoleView implements Oc
         public boolean onDoubleClick(Tree<ExecutionNodeImpl> tree, TreeNode<ExecutionNodeImpl> node) {
             ExecutionNodeImpl value = node.getValue();
             List<Navigatable> navigatables = value == null ? List.of() : value.getNavigatables();
-            if (navigatables.size() != 1 || !navigatables.get(0).canNavigateToSource()) {
+            if (navigatables.size() != 1 || !navigatables.get(0).calcNavigateOptions().canNavigateToSource()) {
                 return true;
             }
-            navigatables.get(0).navigate(true);
+            NavigationRunner.navigate(myProject, navigatables.get(0), true);
             return false;
         }
     }

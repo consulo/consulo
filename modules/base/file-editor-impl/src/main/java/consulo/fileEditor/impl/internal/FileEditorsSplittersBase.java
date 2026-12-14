@@ -268,11 +268,29 @@ public abstract class FileEditorsSplittersBase<W extends FileEditorWindowBase> i
 
         EditorSplitBranch branch = window.getParentBranch();
         if (branch != null && branch.getSecond() != window && branch.getSecond() instanceof FileEditorWindowBase rightSplitWindow) {
-            myManager.openFileWithProviders(file, requestFocus, rightSplitWindow);
+            myManager.openFileAsync(file, FileEditorOpenOptions.open(requestFocus).withWindow(rightSplitWindow));
             return rightSplitWindow;
         }
 
         return window.split(SwingConstants.VERTICAL, true, file, requestFocus);
+    }
+
+    @RequiredUIAccess
+    @Override
+    @SuppressWarnings("NullAway")
+    public CompletableFuture<@Nullable FileEditorWindow> openInRightSplitAsync(VirtualFile file, boolean requestFocus) {
+        W window = getCurrentWindow();
+        if (window == null) {
+            return CompletableFuture.completedFuture(null);
+        }
+
+        EditorSplitBranch branch = window.getParentBranch();
+        if (branch != null && branch.getSecond() != window && branch.getSecond() instanceof FileEditorWindowBase rightSplitWindow) {
+            return myManager.openFileAsync(file, FileEditorOpenOptions.open(requestFocus).withWindow(rightSplitWindow))
+                .<FileEditorWindow>thenApply(result -> rightSplitWindow);
+        }
+
+        return window.splitAsync(SwingConstants.VERTICAL, true, file, requestFocus);
     }
 
     @RequiredUIAccess
@@ -565,25 +583,50 @@ public abstract class FileEditorsSplittersBase<W extends FileEditorWindowBase> i
     public void closeFile(VirtualFile file, boolean moveFocus) {
         List<W> windows = findWindows(file);
         if (!windows.isEmpty()) {
+            UIAccess uiAccess = UIAccess.current();
             VirtualFile nextFile = findNextFile(file);
+            List<W> emptyWindows = new ArrayList<>();
             for (W window : windows) {
                 LOG.assertTrue(window.getSelectedEditor() != null);
                 window.closeFile(file, false, moveFocus);
                 if (window.getTabCount() == 0 && nextFile != null && myProject.isOpen()) {
-                    FileEditorWithProviderComposite newComposite = myManager.newEditorComposite(nextFile);
-                    window.setEditor(newComposite, moveFocus); // newComposite can be null
+                    // the window stays until its editor is there: it is cleaned up after that
+                    myManager.newEditorComposite(nextFile)
+                        .whenCompleteAsync((newComposite, error) -> showInEmptyWindow(window, newComposite, moveFocus), uiAccess);
+                }
+                else {
+                    emptyWindows.add(window);
                 }
             }
             // cleanup windows with no tabs
-            for (W window : windows) {
-                if (window.isDisposed()) {
-                    // call to window.unsplit() which might make its sibling disposed
-                    continue;
-                }
-                if (window.getTabCount() == 0) {
-                    window.unsplit(false);
-                }
+            for (W window : emptyWindows) {
+                unsplitIfEmpty(window);
             }
+        }
+    }
+
+    /**
+     * Shows the composite in a window which lost its last tab; a window which is still empty after that is removed.
+     */
+    @RequiredUIAccess
+    private void showInEmptyWindow(W window, @Nullable FileEditorWithProviderComposite composite, boolean moveFocus) {
+        if (composite != null) {
+            // while the providers were asked the window was closed, or something else was opened in it
+            if (window.isDisposed() || myProject.isDisposed() || window.getTabCount() != 0 || !composite.getFile().isValid()) {
+                myManager.disposeDetachedComposite(composite);
+            }
+            else {
+                window.setEditor(composite, moveFocus);
+            }
+        }
+        unsplitIfEmpty(window);
+    }
+
+    @RequiredUIAccess
+    private void unsplitIfEmpty(W window) {
+        // call to window.unsplit() might make its sibling disposed
+        if (!window.isDisposed() && !myProject.isDisposed() && window.getTabCount() == 0) {
+            window.unsplit(false);
         }
     }
 

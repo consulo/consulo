@@ -15,6 +15,11 @@
  */
 package consulo.execution.debug.impl.internal.action.handler;
 
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRunner;
 import consulo.application.WriteAction;
 import consulo.codeEditor.util.popup.DetailView;
 import consulo.execution.debug.XSourcePosition;
@@ -129,23 +134,20 @@ class XBreakpointItem extends BreakpointItem {
   }
 
   @Override
-  public void navigate(boolean requestFocus) {
-    Navigatable navigatable = myBreakpoint.getNavigatable();
-    if (navigatable != null && navigatable.canNavigate()) {
-      navigatable.navigate(requestFocus);
-    }
+  public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+    return Navigatable.navigationTo(request -> {
+      Navigatable navigatable = myBreakpoint.getNavigatable();
+      if (navigatable != null && navigatable.calcNavigateOptions().canNavigate()) {
+        return navigatable;
+      }
+      return null;
+    });
   }
 
   @Override
-  public boolean canNavigate() {
+  public NavigateOptions calcNavigateOptions() {
     Navigatable navigatable = myBreakpoint.getNavigatable();
-    return navigatable != null && navigatable.canNavigate();
-  }
-
-  @Override
-  public boolean canNavigateToSource() {
-    Navigatable navigatable = myBreakpoint.getNavigatable();
-    return navigatable != null && navigatable.canNavigateToSource();
+    return navigatable != null ? navigatable.calcNavigateOptions() : NavigateOptions.NONE;
   }
 
   private XBreakpointManagerImpl getManager() {

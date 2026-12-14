@@ -15,6 +15,9 @@
  */
 package consulo.fileEditor.internal;
 
+import java.util.concurrent.CompletableFuture;
+import consulo.navigation.OpenFileDescriptor;
+import consulo.fileEditor.FileEditorOpenResult;
 import consulo.codeEditor.Editor;
 import consulo.component.util.BusyObject;
 import consulo.fileEditor.FileEditorManager;
@@ -22,6 +25,11 @@ import consulo.project.Project;
 import consulo.util.dataholder.Key;
 
 public abstract class FileEditorManagerEx extends FileEditorManager implements BusyObject {
+    /**
+     * As {@link #openEditorAsync(OpenFileDescriptor, boolean)}, without a progress: for a caller which shows its own.
+     */
+    public abstract CompletableFuture<FileEditorOpenResult> openEditorWithoutProgressAsync(OpenFileDescriptor descriptor, boolean focusEditor);
+
     /**
      * Tells descriptor to navigate in specific editor rather than file editor in main IDEA window.
      * For example if you want to navigate in editor embedded into modal dialog, you should provide this data.

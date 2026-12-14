@@ -15,6 +15,10 @@
  */
 package consulo.diff.impl.internal.content;
 
+import consulo.navigation.NavigateOptions;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.util.diff.Diff;
 import consulo.application.util.diff.FilesTooBigForDiffException;
@@ -131,28 +135,23 @@ public class DocumentContentImpl extends DiffContentBase implements DocumentCont
     }
 
     @Override
-    @RequiredReadAction
-    public void navigate(boolean requestFocus) {
-      Document targetDocument = FileDocumentManager.getInstance().getDocument(myTargetFile);
-      LineCol targetPosition = translatePosition(myDocument, targetDocument, myPosition);
-      OpenFileDescriptor descriptor = OpenFileDescriptorFactory.getInstance(myProject)
-                                                               .newBuilder(myTargetFile)
-                                                               .line(targetPosition.line())
-                                                               .column(targetPosition.column())
-                                                               .build();
-      if (descriptor.canNavigate()) descriptor.navigate(true);
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.navigationTo(request -> {
+          Document targetDocument = FileDocumentManager.getInstance().getDocument(myTargetFile);
+          LineCol targetPosition = translatePosition(myDocument, targetDocument, myPosition);
+          OpenFileDescriptor descriptor = OpenFileDescriptorFactory.getInstance(myProject)
+                                                                   .newBuilder(myTargetFile)
+                                                                   .line(targetPosition.line())
+                                                                   .column(targetPosition.column())
+                                                                   .build();
+          return descriptor.calcNavigateOptions().canNavigate() ? descriptor : null;
+        });
     }
 
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
-      return myTargetFile.isValid();
-    }
-
-    @Override
-    @RequiredReadAction
-    public boolean canNavigateToSource() {
-      return false;
+    public NavigateOptions calcNavigateOptions() {
+        return NavigateOptions.of(myTargetFile.isValid(), false);
     }
 
     private static LineCol translatePosition(Document fromDocument, @Nullable Document toDocument, LineCol position) {

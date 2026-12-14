@@ -261,14 +261,19 @@ public class VcsProjectLogImpl implements VcsProjectLog {
     @RequiredUIAccess
     @Override
     public @Nullable AbstractVcsLogUi openLogTab(VcsLogFilterCollection filters) {
-        return openLogTab(filters, VcsLogTabLocation.TOOL_WINDOW);
-    }
-
-    @RequiredUIAccess
-    public @Nullable AbstractVcsLogUi openLogTab(VcsLogFilterCollection filters, VcsLogTabLocation location) {
         myLogManager.getValue();
         VcsLogTabsManager tabsManager = myTabsManager;
-        return tabsManager == null ? null : tabsManager.openAnotherLogTab(filters, location);
+        return tabsManager == null ? null : tabsManager.openAnotherToolWindowLogTab(filters);
+    }
+
+    /**
+     * @return the UI of the new tab; a tab in the editor is opened later
+     */
+    @RequiredUIAccess
+    public CompletableFuture<@Nullable AbstractVcsLogUi> openLogTab(VcsLogFilterCollection filters, VcsLogTabLocation location) {
+        myLogManager.getValue();
+        VcsLogTabsManager tabsManager = myTabsManager;
+        return tabsManager == null ? CompletableFuture.completedFuture(null) : tabsManager.openAnotherLogTab(filters, location);
     }
 
     @RequiredUIAccess

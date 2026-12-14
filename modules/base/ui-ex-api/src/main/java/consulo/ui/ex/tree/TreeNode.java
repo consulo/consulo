@@ -1,6 +1,11 @@
 // Copyright 2000-2018 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.ui.ex.tree;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.util.Queryable;
 import consulo.logging.Logger;
@@ -197,20 +202,14 @@ public abstract class TreeNode<T> extends PresentableNodeDescriptor<TreeNode<T>>
     }
 
     @Override
-    @RequiredUIAccess
-    public void navigate(boolean requestFocus) {
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.noNavigation();
     }
 
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
-        return false;
-    }
-
-    @Override
-    @RequiredReadAction
-    public boolean canNavigateToSource() {
-        return false;
+    public NavigateOptions calcNavigateOptions() {
+        return NavigateOptions.NONE;
     }
 
     protected final @Nullable Object getParentValue() {

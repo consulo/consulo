@@ -1,5 +1,6 @@
 package consulo.execution.coverage.view;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.HelpManager;
 import consulo.dataContext.DataSink;
@@ -243,8 +244,8 @@ public class CoverageView extends JPanel implements UiDataProvider, Disposable {
             return;
         }
         if (treeStructure.getChildElements(element).length == 0) {
-            if (element.canNavigate()) {
-                element.navigate(true);
+            if (element.calcNavigateOptions().canNavigate()) {
+                NavigationRunner.navigate(myProject, element, true);
             }
             return;
         }

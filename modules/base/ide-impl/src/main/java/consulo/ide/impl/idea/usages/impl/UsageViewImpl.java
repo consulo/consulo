@@ -1,6 +1,13 @@
 // Copyright 2000-2019 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.ide.impl.idea.usages.impl;
 
+import consulo.navigation.NavigateOptions;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.util.concurrent.coroutine.step.CallSubroutine;
+import consulo.util.concurrent.coroutine.step.CodeExecution;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRunner;
 import consulo.ui.event.details.KeyCode;
 import consulo.ui.event.details.KeyStroke;
 import consulo.ui.event.details.ModifiedInputDetails.Modifier;
@@ -692,13 +699,16 @@ public class UsageViewImpl implements UsageViewInternal {
                 DefaultMutableTreeNode node = (DefaultMutableTreeNode) leadSelectionPath.getLastPathComponent();
                 if (node instanceof UsageNode usageNode) {
                     Usage usage = usageNode.getUsage();
-                    usage.navigate(false);
-                    usage.highlightInEditor();
+                    NavigationRunner.navigate(myProject, usage, false).whenCompleteAsync((result, error) -> {
+                        if (error == null && !myProject.isDisposed() && usage.isValid()) {
+                            usage.highlightInEditor();
+                        }
+                    }, myProject.getUIAccess());
                 }
                 else if (node.isLeaf()) {
                     Navigatable navigatable = getNavigatableForNode(node, !myPresentation.isReplaceMode());
-                    if (navigatable != null && navigatable.canNavigate()) {
-                        navigatable.navigate(false);
+                    if (navigatable != null && navigatable.calcNavigateOptions().canNavigate()) {
+                        NavigationRunner.navigate(myProject, navigatable, false);
                     }
                 }
             }
@@ -1844,23 +1854,29 @@ public class UsageViewImpl implements UsageViewInternal {
     private static @Nullable Navigatable getNavigatableForNode(DefaultMutableTreeNode node, boolean allowRequestFocus) {
         Object userObject = node.getUserObject();
         if (userObject instanceof Navigatable navigatable) {
-            return navigatable.canNavigate() ? new Navigatable() {
+            return navigatable.calcNavigateOptions().canNavigate() ? new Navigatable() {
                 @Override
-                public void navigate(boolean requestFocus) {
-                    navigatable.navigate(allowRequestFocus && requestFocus);
+                public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+                    if (allowRequestFocus) {
+                        return navigatable.navigateAsync();
+                    }
+                    // the same navigation, asked not to take the focus
+                    return Coroutine.first(CodeExecution.<NavigationRequest, NavigationRequest>apply(request -> {
+                            NavigationRequest withoutFocus = NavigationRequest.of(request.project(), false)
+                                .withPreserveState(request.preserveState())
+                                .withEvent(request.event());
+                            request.copyUserDataTo(withoutFocus);
+                            return withoutFocus;
+                        }))
+                        .then(CallSubroutine.call(navigatable.navigateAsync()));
                 }
 
                 @Override
                 @RequiredReadAction
-                public boolean canNavigate() {
-                    return navigatable.canNavigate();
+                public NavigateOptions calcNavigateOptions() {
+                    return navigatable.calcNavigateOptions();
                 }
 
-                @Override
-                @RequiredReadAction
-                public boolean canNavigateToSource() {
-                    return navigatable.canNavigateToSource();
-                }
             } : null;
         }
         return null;

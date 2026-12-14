@@ -17,22 +17,24 @@ package consulo.lsp.server.impl.internal.document;
 
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.EditorFactory;
+import consulo.disposer.Disposer;
 import consulo.document.Document;
-import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorManager;
-import consulo.fileEditor.TextEditor;
 import consulo.project.Project;
 import consulo.ui.Component;
+import consulo.ui.UIAccess;
 import consulo.ui.Window;
 import consulo.ui.WindowOptions;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.layout.VerticalLayout;
 import consulo.ui.util.TraverseUtil;
+import org.jspecify.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Opens every document the client has open in an editor on the server, through the file editor manager where that
@@ -49,19 +51,41 @@ public class LspEditorManager {
     private final Set<Editor> myOwnEditors = new HashSet<>();
 
     @RequiredUIAccess
-    public void open(LspOpenDocument openDocument, Document document) {
+    public CompletableFuture<Boolean> open(LspOpenDocument openDocument, Document document) {
+        if (openDocument.getEditor() != null) {
+            return CompletableFuture.completedFuture(Boolean.TRUE);
+        }
+
+        UIAccess uiAccess = UIAccess.current();
+        return FileEditorManager.getInstance(openDocument.getProject())
+            .openFileAsync(openDocument.getFile(), false)
+            .handleAsync((result, error) -> {
+                opened(openDocument, document, error == null ? result.getTextEditor() : null);
+                return Boolean.TRUE;
+            }, uiAccess);
+    }
+
+    @RequiredUIAccess
+    private void opened(LspOpenDocument openDocument, Document document, @Nullable Editor editor) {
+        Project project = openDocument.getProject();
+        if (project.isDisposed()) {
+            return;
+        }
+
+        // the client closed the document while its editor was being opened
+        if (Disposer.isDisposed(openDocument.getDisposable())) {
+            if (editor != null) {
+                FileEditorManager.getInstance(project).closeFile(openDocument.getFile());
+            }
+            return;
+        }
+
         if (openDocument.getEditor() != null) {
             return;
         }
 
-        Project project = openDocument.getProject();
-
-        Editor editor = null;
-        for (FileEditor fileEditor : FileEditorManager.getInstance(project).openFile(openDocument.getFile(), false)) {
-            if (fileEditor instanceof TextEditor textEditor) {
-                editor = textEditor.getEditor();
-                break;
-            }
+        if (editor != null && editor.isDisposed()) {
+            editor = null;
         }
 
         if (editor == null) {

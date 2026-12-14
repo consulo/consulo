@@ -15,13 +15,13 @@
  */
 package consulo.lsp.ide.impl.internal.service;
 
+import consulo.navigation.internal.NavigationProgressService;
 import consulo.annotation.component.ComponentProfiles;
 import consulo.annotation.component.ServiceImpl;
 import consulo.application.Application;
 import consulo.application.concurrent.ApplicationConcurrency;
 import consulo.codeEditor.Editor;
-import consulo.fileEditor.FileEditor;
-import consulo.fileEditor.TextEditor;
+import consulo.fileEditor.FileEditorOpenResult;
 import consulo.fileEditor.impl.internal.UnifiedPsiAwareFileEditorManagerImpl;
 import consulo.language.editor.wolfAnalyzer.WolfTheProblemSolver;
 import consulo.language.file.inject.VirtualFileWindow;
@@ -38,10 +38,8 @@ import consulo.ui.annotation.RequiredUIAccess;
 import jakarta.inject.Inject;
 import jakarta.inject.Provider;
 import jakarta.inject.Singleton;
-import org.jspecify.annotations.Nullable;
 
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -66,21 +64,21 @@ public class LspFileEditorManagerImpl extends UnifiedPsiAwareFileEditorManagerIm
         PsiManager psiManager,
         Provider<WolfTheProblemSolver> problemSolver,
         DockManager dockManager,
+        NavigationProgressService navigationProgressService,
         LspClients clients
     ) {
-        super(application, applicationConcurrency, project, psiManager, problemSolver, dockManager);
+        super(application, applicationConcurrency, project, psiManager, problemSolver, dockManager, navigationProgressService);
         myClients = clients;
     }
 
     @Override
     @RequiredUIAccess
-    public List<FileEditor> openEditor(OpenFileDescriptor descriptor, boolean focusEditor) {
-        List<FileEditor> editors = super.openEditor(descriptor, focusEditor);
-        // an injected file is opened as its host, by another call of this method
-        if (focusEditor && !editors.isEmpty() && !(descriptor.getFile() instanceof VirtualFileWindow)) {
-            showInClient(descriptor, editors);
+    protected void editorOpened(OpenFileDescriptor descriptor, boolean focusEditor, FileEditorOpenResult result) {
+        super.editorOpened(descriptor, focusEditor, result);
+        // an injected file is opened as its host
+        if (focusEditor && !result.isEmpty() && !(descriptor.getFile() instanceof VirtualFileWindow)) {
+            showInClient(descriptor, result);
         }
-        return editors;
     }
 
     /**
@@ -88,14 +86,14 @@ public class LspFileEditorManagerImpl extends UnifiedPsiAwareFileEditorManagerIm
      * once that is done and the client has the result, as it would otherwise open a text in between.
      */
     @RequiredUIAccess
-    private void showInClient(OpenFileDescriptor descriptor, List<FileEditor> editors) {
+    private void showInClient(OpenFileDescriptor descriptor, FileEditorOpenResult result) {
         LspRequestContext context = myClients.find(getProject());
         if (context == null) {
             return;
         }
 
         String uri = LspLocations.toUri(descriptor.getFile());
-        Editor editor = descriptor.getOffset() >= 0 || descriptor.getLine() >= 0 ? findTextEditor(editors) : null;
+        Editor editor = descriptor.getOffset() >= 0 || descriptor.getLine() >= 0 ? result.getTextEditor() : null;
         UIAccess uiAccess = getProject().getUIAccess();
         // the second task runs after the one which was scheduled right after the editor was opened
         uiAccess.execute(() -> uiAccess.execute(() -> {
@@ -106,14 +104,5 @@ public class LspFileEditorManagerImpl extends UnifiedPsiAwareFileEditorManagerIm
             }
             context.whenEditsApplied().whenComplete((ignored, error) -> context.notify(SHOW_DOCUMENT, params));
         }));
-    }
-
-    private static @Nullable Editor findTextEditor(List<FileEditor> editors) {
-        for (FileEditor fileEditor : editors) {
-            if (fileEditor instanceof TextEditor textEditor) {
-                return textEditor.getEditor();
-            }
-        }
-        return null;
     }
 }

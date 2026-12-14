@@ -15,6 +15,12 @@
  */
 package consulo.usage.impl.internal.rule;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.AllIcons;
 import consulo.dataContext.DataSink;
@@ -109,12 +115,14 @@ public class DirectoryGroupingRule implements UsageGroupingRule {
         }
 
         @Override
-        @RequiredUIAccess
-        public void navigate(boolean focus) throws UnsupportedOperationException {
-            PsiDirectory directory = getDirectory();
-            if (directory != null && directory.canNavigate()) {
-                directory.navigate(focus);
-            }
+        public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+            return Navigatable.navigationTo(request -> {
+                PsiDirectory directory = getDirectory();
+                if (directory != null && directory.calcNavigateOptions().canNavigate()) {
+                    return directory;
+                }
+                return null;
+            });
         }
 
         @RequiredReadAction
@@ -124,15 +132,9 @@ public class DirectoryGroupingRule implements UsageGroupingRule {
 
         @Override
         @RequiredReadAction
-        public boolean canNavigate() {
+        public NavigateOptions calcNavigateOptions() {
             PsiDirectory directory = getDirectory();
-            return directory != null && directory.canNavigate();
-        }
-
-        @Override
-        @RequiredReadAction
-        public boolean canNavigateToSource() {
-            return false;
+            return NavigateOptions.of(directory != null && directory.calcNavigateOptions().canNavigate(), false);
         }
 
         @Override
@@ -202,21 +204,16 @@ public class DirectoryGroupingRule implements UsageGroupingRule {
         }
 
         @Override
-        @RequiredUIAccess
-        public void navigate(boolean focus) throws UnsupportedOperationException {
-            myPackage.navigate(focus);
+        public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+            return Navigatable.navigationTo(request -> {
+                return myPackage;
+            });
         }
 
         @Override
         @RequiredReadAction
-        public boolean canNavigate() {
-            return myPackage.canNavigate();
-        }
-
-        @Override
-        @RequiredReadAction
-        public boolean canNavigateToSource() {
-            return false;
+        public NavigateOptions calcNavigateOptions() {
+            return NavigateOptions.of(myPackage.calcNavigateOptions().canNavigate(), false);
         }
 
         @Override

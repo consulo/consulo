@@ -173,7 +173,7 @@ public class TwosideBinaryDiffViewer extends TwosideDiffViewer<BinaryEditorHolde
     //
 
     
-    FileEditor getCurrentEditor() {
+    @Nullable FileEditor getCurrentEditor() {
         return getCurrentEditorHolder().getEditor();
     }
 

@@ -125,6 +125,6 @@ abstract class TabNavigationActionBase extends AnAction implements DumbAware, An
         VirtualFile[] files = currentWindow.getFiles();
         int index = ArrayUtil.find(files, selectedFile);
         LOG.assertTrue(index != -1);
-        editorManager.openFile(files[(index + files.length + dir.myDir) % files.length], true);
+        editorManager.openFileAsync(files[(index + files.length + dir.myDir) % files.length], true);
     }
 }

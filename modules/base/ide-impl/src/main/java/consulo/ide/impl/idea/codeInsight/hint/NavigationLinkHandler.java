@@ -15,6 +15,7 @@
  */
 package consulo.ide.impl.idea.codeInsight.hint;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.language.editor.inspection.TooltipLinkHandler;
 import consulo.logging.Logger;
@@ -61,7 +62,7 @@ public class NavigationLinkHandler extends TooltipLinkHandler {
       return true;
     }
 
-    new OpenFileDescriptorImpl(editor.getProject(), vFile, offset).navigate(true);
+    NavigationRunner.navigate(editor.getProject(), new OpenFileDescriptorImpl(editor.getProject(), vFile, offset), true);
     return true;
   }
 }

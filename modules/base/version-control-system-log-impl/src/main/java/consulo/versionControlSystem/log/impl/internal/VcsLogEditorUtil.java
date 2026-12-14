@@ -30,6 +30,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Lookups of the log UIs shown in editor tabs.
@@ -54,7 +55,7 @@ public final class VcsLogEditorUtil {
         return ids;
     }
 
-    public static <T extends VcsLogUi> @Nullable T findVcsLogUi(FileEditor[] editors, Class<T> clazz) {
+    public static <T extends VcsLogUi> @Nullable T findVcsLogUi(List<FileEditor> editors, Class<T> clazz) {
         for (FileEditor editor : editors) {
             for (AbstractVcsLogUi ui : getLogUis(editor)) {
                 if (clazz.isInstance(ui)) {
@@ -66,10 +67,13 @@ public final class VcsLogEditorUtil {
     }
 
     @RequiredUIAccess
-    static boolean selectLogUi(Project project, VcsLogUi ui) {
+    static CompletableFuture<Boolean> selectLogUi(Project project, VcsLogUi ui) {
         FileEditorManager fileEditorManager = FileEditorManager.getInstance(project);
         VirtualFile file = findLogFile(fileEditorManager, ui);
-        return file != null && fileEditorManager.openFile(file, true, true).length > 0;
+        if (file == null) {
+            return CompletableFuture.completedFuture(Boolean.FALSE);
+        }
+        return fileEditorManager.openFileAsync(file, true, true).thenApply(result -> !result.isEmpty());
     }
 
     static void updateTabName(Project project, VcsLogUi ui) {

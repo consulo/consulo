@@ -1,6 +1,8 @@
 // Copyright 2000-2019 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.ide.impl.idea.execution.impl;
 
+import consulo.navigation.Navigatable;
+import consulo.navigation.NavigationRunner;
 import consulo.codeEditor.util.EditorUtil;
 import consulo.execution.ui.console.HyperlinkInfoBase;
 import consulo.ui.ex.OccurenceNavigator;
@@ -350,10 +352,10 @@ public class EditorHyperlinkSupport {
       if (info.includeInOccurenceNavigation()) {
         boolean inCollapsedRegion = editor.getFoldingModel().getCollapsedRegionAtOffset(next.getStartOffset()) != null;
         if (!inCollapsedRegion) {
-          return new OccurenceNavigator.OccurenceInfo(requestFocus -> {
+          return new OccurenceNavigator.OccurenceInfo(() -> Navigatable.uiNavigation(request -> {
             action.accept(next);
             linkFollowed(editor, ranges, next);
-          }, newIndex == -1 ? -1 : newIndex + 1, ranges.size());
+          }), newIndex == -1 ? -1 : newIndex + 1, ranges.size());
         }
       }
       if (newIndex == i) {

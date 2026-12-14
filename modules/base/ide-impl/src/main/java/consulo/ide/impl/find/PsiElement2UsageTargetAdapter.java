@@ -15,6 +15,11 @@
  */
 package consulo.ide.impl.find;
 
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
 import consulo.content.scope.SearchScope;
@@ -92,26 +97,21 @@ public class PsiElement2UsageTargetAdapter implements PsiElementUsageTarget, UiD
     }
 
     @Override
-    @RequiredReadAction
-    public void navigate(boolean requestFocus) {
-        PsiElement element = getElement();
-        if (element instanceof Navigatable navigatable && navigatable.canNavigate()) {
-            navigatable.navigate(requestFocus);
-        }
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.navigationTo(request -> {
+            PsiElement element = getElement();
+            if (element instanceof Navigatable navigatable && navigatable.calcNavigateOptions().canNavigate()) {
+                return navigatable;
+            }
+            return null;
+        });
     }
 
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
+    public NavigateOptions calcNavigateOptions() {
         PsiElement element = getElement();
-        return element instanceof Navigatable navigatable && navigatable.canNavigate();
-    }
-
-    @Override
-    @RequiredReadAction
-    public boolean canNavigateToSource() {
-        PsiElement element = getElement();
-        return element instanceof Navigatable navigatable && navigatable.canNavigateToSource();
+        return element instanceof Navigatable navigatable ? navigatable.calcNavigateOptions() : NavigateOptions.NONE;
     }
 
     @Override

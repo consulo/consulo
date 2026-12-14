@@ -15,6 +15,11 @@
  */
 package consulo.ide.impl.idea.packageDependencies.ui;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.language.editor.scope.localize.AnalysisScopeLocalize;
 import consulo.navigation.NavigatableWithText;
@@ -51,20 +56,15 @@ public class ModuleNode extends PackageDependenciesNode implements NavigatableWi
 
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
-        return myModule != null && !myModule.isDisposed();
+    public NavigateOptions calcNavigateOptions() {
+        return NavigateOptions.of(myModule != null && !myModule.isDisposed(), false);
     }
 
     @Override
-    @RequiredReadAction
-    public boolean canNavigateToSource() {
-        return false;
-    }
-
-    @Override
-    @RequiredUIAccess
-    public void navigate(boolean focus) {
-        ProjectSettingsService.getInstance(myModule.getProject()).openModuleSettings(myModule);
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.uiNavigation(request -> {
+            ProjectSettingsService.getInstance(myModule.getProject()).openModuleSettings(myModule);
+        });
     }
 
     @Override

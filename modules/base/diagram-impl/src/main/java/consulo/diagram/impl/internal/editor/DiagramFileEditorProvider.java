@@ -15,12 +15,14 @@
  */
 package consulo.diagram.impl.internal.editor;
 
+import org.jspecify.annotations.Nullable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.fileEditor.FileEditorRequest;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.dumb.DumbAware;
 import consulo.diagram.impl.internal.virtualFileSystem.DiagramVirtualFile;
 import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorProvider;
-import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.virtualFileSystem.VirtualFile;
 
@@ -29,17 +31,17 @@ import consulo.virtualFileSystem.VirtualFile;
  * @since 2025-09-02
  */
 @ExtensionImpl
-public class DiagramFileEditorProvider implements FileEditorProvider, DumbAware {
+public class DiagramFileEditorProvider implements FileEditorProvider<FileEditorRequest<DiagramVirtualFile>>, DumbAware {
     @Override
-    public boolean accept(Project project, VirtualFile file) {
-        return file instanceof DiagramVirtualFile;
+    public Coroutine<FileEditorRequest<VirtualFile>, @Nullable FileEditorRequest<DiagramVirtualFile>> acceptAsync() {
+        return FileEditorProvider.acceptFile(DiagramVirtualFile.class);
     }
 
     @RequiredUIAccess
     
     @Override
-    public FileEditor createEditor(Project project, VirtualFile file) {
-        return new DiagramFileEditor(project, (DiagramVirtualFile) file);
+    public FileEditor create(FileEditorRequest<DiagramVirtualFile> request) {
+        return new DiagramFileEditor(request.project(), request.file());
     }
 
     

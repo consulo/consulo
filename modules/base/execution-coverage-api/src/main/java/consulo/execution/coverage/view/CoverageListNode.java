@@ -1,5 +1,10 @@
 package consulo.execution.coverage.view;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.execution.coverage.CoverageSuitesBundle;
 import consulo.execution.coverage.CoverageViewManager;
@@ -86,27 +91,23 @@ public class CoverageListNode extends AbstractTreeNode<PsiNamedElement> {
     }
 
     @Override
-    public boolean canNavigate() {
-        return getValue() instanceof PsiElement element && element.isValid() && element.getContainingFile() != null;
+    public NavigateOptions calcNavigateOptions() {
+        return NavigateOptions.of(getValue() instanceof PsiElement element && element.isValid() && element.getContainingFile() != null);
     }
 
     @Override
-    public boolean canNavigateToSource() {
-        return canNavigate();
-    }
-
-    @Override
-    @RequiredUIAccess
-    public void navigate(boolean requestFocus) {
-        if (canNavigate()) {
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.navigationTo(request -> {
+            if (!calcNavigateOptions().canNavigate()) {
+                return null;
+            }
             PsiNamedElement value = getValue();
-            if (requestFocus) {
+            if (request.requestFocus()) {
                 LanguageEditorNavigationUtil.activateFileWithPsiElement(value, true);
+                return null;
             }
-            else if (value instanceof NavigationItem navItem) {
-                navItem.navigate(requestFocus);
-            }
-        }
+            return value instanceof NavigationItem navItem ? navItem : null;
+        });
     }
 
     @Override

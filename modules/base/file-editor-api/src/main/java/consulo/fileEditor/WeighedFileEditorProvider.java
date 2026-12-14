@@ -18,7 +18,7 @@ package consulo.fileEditor;
 /**
  * @author peter
  */
-public abstract class WeighedFileEditorProvider implements FileEditorProvider {
+public abstract class WeighedFileEditorProvider<V> implements FileEditorProvider<V> {
 
   double DEFAULT_WEIGHT = 1;
 

@@ -15,6 +15,9 @@
  */
 package consulo.fileEditor.text;
 
+import consulo.annotation.access.RequiredReadAction;
+import consulo.application.concurrent.coroutine.ReadLock;
+import consulo.util.concurrent.coroutine.Coroutine;
 import consulo.application.dumb.DumbAware;
 import consulo.codeEditor.CaretModel;
 import consulo.codeEditor.CaretState;
@@ -44,7 +47,7 @@ import java.util.List;
  * @author VISTALL
  * @since 2018-05-10
  */
-public abstract class TextEditorProvider implements FileEditorProvider, DumbAware {
+public abstract class TextEditorProvider implements FileEditorProvider<TextEditorRequest>, DumbAware {
     public static TextEditorProvider getInstance() {
         return EP_FILE_EDITOR_PROVIDER.findExtensionOrFail(TextEditorProvider.class);
     }
@@ -77,7 +80,31 @@ public abstract class TextEditorProvider implements FileEditorProvider, DumbAwar
     public abstract TextEditor getTextEditor(Editor editor);
 
     @Override
-    public boolean accept(Project project, VirtualFile file) {
+    @SuppressWarnings("NullAway")
+    public Coroutine<FileEditorRequest<VirtualFile>, @Nullable TextEditorRequest> acceptAsync() {
+        // the cheap check goes first and needs no lock: a file which is not a text one does not wait for a write action
+        return FileEditorProvider.<FileEditorRequest<VirtualFile>>acceptIf(request -> isTextEditorFile(request.file()) ? request : null)
+            .then(ReadLock.apply(TextEditorProvider::loadDocument));
+    }
+
+    /**
+     * Loads the document of the file, the calling thread must hold a read lock.
+     *
+     * @return {@code null} when there is no request, or the file has no document
+     */
+    @RequiredReadAction
+    public static @Nullable TextEditorRequest loadDocument(@Nullable FileEditorRequest<VirtualFile> request) {
+        if (request == null || !request.file().isValid()) {
+            return null;
+        }
+        Document document = FileDocumentManager.getInstance().getDocument(request.file());
+        return document == null ? null : new TextEditorRequest(request.project(), request.file(), document);
+    }
+
+    /**
+     * @return whether the text editor opens the file: a text file which is not too large to be loaded
+     */
+    public static boolean isTextEditorFile(VirtualFile file) {
         return isTextFile(file) && !RawFileLoaderHelper.isTooLargeForContentLoading(file);
     }
 

@@ -15,6 +15,7 @@
  */
 package consulo.desktop.qt.wm.impl;
 
+import consulo.navigation.NavigationRunner;
 import consulo.logging.Logger;
 import consulo.codeEditor.EditorFactory;
 import consulo.codeEditor.event.CaretEvent;

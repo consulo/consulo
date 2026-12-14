@@ -16,6 +16,7 @@
 
 package consulo.language.editor.ui;
 
+import consulo.navigation.NavigationRunner;
 import consulo.dataContext.DataContext;
 import consulo.language.editor.ui.awt.AWTLanguageEditorUtil;
 import consulo.language.editor.ui.internal.LanguageEditorPopupFactory;
@@ -58,8 +59,8 @@ public final class PopupNavigationUtil {
     ) {
         return getPsiElementPopup(elements, renderer, title, element -> {
             Navigatable descriptor = EditSourceUtil.getDescriptor(element);
-            if (descriptor != null && descriptor.canNavigate()) {
-                descriptor.navigate(true);
+            if (descriptor != null && descriptor.calcNavigateOptions().canNavigate()) {
+                NavigationRunner.navigate(element.getProject(), descriptor, true);
             }
             return true;
         });

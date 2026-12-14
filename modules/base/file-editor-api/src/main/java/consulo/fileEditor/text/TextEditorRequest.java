@@ -13,23 +13,18 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.ide.impl.navigation;
+package consulo.fileEditor.text;
 
-import consulo.annotation.component.ServiceImpl;
-import consulo.localize.LocalizeValue;
-import consulo.navigation.NavigationService;
-import consulo.navigation.TargetPresentationBuilder;
-import jakarta.inject.Singleton;
+import consulo.document.Document;
+import consulo.project.Project;
+import consulo.virtualFileSystem.VirtualFile;
 
 /**
+ * A text file together with its document. The document is loaded in background, by the accept step of
+ * {@link TextEditorProvider}, so that creating the editor on the UI thread reads nothing.
+ *
  * @author VISTALL
- * @since 2026-08-27
+ * @since 2026-12-13
  */
-@Singleton
-@ServiceImpl
-public class NavigationServiceImpl implements NavigationService {
-    @Override
-    public TargetPresentationBuilder presentationBuilder(LocalizeValue presentableText) {
-        return TargetPresentationImpl.create(presentableText);
-    }
+public record TextEditorRequest(Project project, VirtualFile file, Document document) {
 }

@@ -1,6 +1,7 @@
 // Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.navigationBar.impl.internal;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.component.ServiceImpl;
 import consulo.application.Application;
 import consulo.application.concurrent.coroutine.ReadLock;
@@ -112,8 +113,8 @@ public class NavBarServiceImpl implements NavBarService {
                 return navBarItem == null ? null : navBarItem.navigationRequest();
             })
             .whenCompleteAsync((navigatable, throwable) -> {
-                if (throwable == null && navigatable != null && navigatable.canNavigate()) {
-                    navigatable.navigate(true);
+                if (throwable == null && navigatable != null && navigatable.calcNavigateOptions().canNavigate()) {
+                    NavigationRunner.navigate(myProject, navigatable, true);
                 }
             }, uiAccess)
             .thenApply(ignored -> null);

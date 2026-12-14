@@ -15,6 +15,7 @@
  */
 package consulo.versionControlSystem.impl.internal.change.ui;
 
+import consulo.navigation.NavigationRunner;
 import consulo.application.HelpManager;
 import consulo.dataContext.DataSink;
 import consulo.disposer.Disposable;
@@ -803,8 +804,8 @@ public final class UnifiedChangesTree {
 
     public void navigate(ChangesTreeItem item, boolean requestFocus) {
         Navigatable navigatable = navigatableOf(item);
-        if (navigatable != null && navigatable.canNavigate()) {
-            navigatable.navigate(requestFocus);
+        if (navigatable != null && navigatable.calcNavigateOptions().canNavigate()) {
+            NavigationRunner.navigate(myProject, navigatable, requestFocus);
         }
     }
 

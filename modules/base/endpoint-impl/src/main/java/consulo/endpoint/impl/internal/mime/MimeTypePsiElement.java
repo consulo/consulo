@@ -1,6 +1,11 @@
 // Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.endpoint.impl.internal.mime;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.EditorPopupHelper;
@@ -69,8 +74,8 @@ public class MimeTypePsiElement extends FakePsiElement implements SyntheticEleme
 
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
-        return true;
+    public NavigateOptions calcNavigateOptions() {
+        return NavigateOptions.SOURCE;
     }
 
     @Override
@@ -103,19 +108,20 @@ public class MimeTypePsiElement extends FakePsiElement implements SyntheticEleme
     }
 
     @Override
-    @RequiredReadAction
-    public void navigate(boolean requestFocus) {
-        Project project = getProject();
-        if (DumbService.getInstance(project).isDumb()) {
-            return;
-        }
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.uiNavigation(request -> {
+            Project project = getProject();
+            if (DumbService.getInstance(project).isDumb()) {
+                return;
+            }
 
-        Editor editor = FileEditorManager.getInstance(project).getSelectedTextEditor();
-        if (editor == null) {
-            return;
-        }
-        RelativePoint2D popupPosition = EditorPopupHelper.getInstance().guessBestPopupLocation(editor);
-        LanguageEditorInternalHelper.getInstance().startFindUsages(editor, project, this, popupPosition);
+            Editor editor = FileEditorManager.getInstance(project).getSelectedTextEditor();
+            if (editor == null) {
+                return;
+            }
+            RelativePoint2D popupPosition = EditorPopupHelper.getInstance().guessBestPopupLocation(editor);
+            LanguageEditorInternalHelper.getInstance().startFindUsages(editor, project, this, popupPosition);
+        });
     }
 
     @Override

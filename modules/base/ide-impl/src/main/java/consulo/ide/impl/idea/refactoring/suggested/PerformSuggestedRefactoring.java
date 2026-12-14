@@ -37,6 +37,7 @@ import consulo.localize.LocalizeValue;
 import consulo.navigation.OpenFileDescriptor;
 import consulo.navigation.OpenFileDescriptorFactory;
 import consulo.project.Project;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.RelativePoint;
 import consulo.ui.ex.action.AnActionEvent;
@@ -107,18 +108,39 @@ public final class PerformSuggestedRefactoring {
             return;
         }
         PsiFile file = declaration.getContainingFile();
-        Editor editor;
         if (originalEditor.getDocument() == file.getViewProvider().getDocument()) {
-            editor = originalEditor;
-        }
-        else {
-            OpenFileDescriptor descriptor = OpenFileDescriptorFactory.getInstance(project).builder(file.getVirtualFile()).build();
-            editor = FileEditorManager.getInstance(project).openTextEditor(descriptor, true);
-            if (editor == null) {
-                return;
-            }
+            performSuggestedRefactoring(
+                state, originalEditor, project, actionPlace, showReviewBalloon, popupAnchorComponent, popupAnchorPoint, refactoringSupport
+            );
+            return;
         }
 
+        OpenFileDescriptor descriptor = OpenFileDescriptorFactory.getInstance(project).builder(file.getVirtualFile()).build();
+        UIAccess uiAccess = UIAccess.current();
+        FileEditorManager.getInstance(project).openTextEditorAsync(descriptor, true).whenCompleteAsync((editor, error) -> {
+            if (error != null || editor == null || project.isDisposed() || editor.isDisposed() || !declaration.isValid()) {
+                return;
+            }
+            // the command of the caller is finished by now
+            CommandProcessor.getInstance().newCommand()
+                .project(project)
+                .run(() -> performSuggestedRefactoring(
+                    state, editor, project, actionPlace, showReviewBalloon, popupAnchorComponent, popupAnchorPoint, refactoringSupport
+                ));
+        }, uiAccess);
+    }
+
+    @RequiredUIAccess
+    private static void performSuggestedRefactoring(
+        SuggestedRefactoringState state,
+        Editor editor,
+        Project project,
+        String actionPlace,
+        boolean showReviewBalloon,
+        @Nullable JComponent popupAnchorComponent,
+        @Nullable Point popupAnchorPoint,
+        SuggestedRefactoringSupport refactoringSupport
+    ) {
         SuggestedRefactoringData refactoringData = refactoringSupport.getAvailability().detectAvailableRefactoring(state);
         if (refactoringData instanceof SuggestedRenameData renameData) {
             Runnable doRefactor = () -> doRefactor(

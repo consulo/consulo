@@ -15,27 +15,29 @@
  */
 package consulo.versionControlSystem.log.impl.internal.ui.editor;
 
+import org.jspecify.annotations.Nullable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.fileEditor.FileEditorRequest;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.dumb.DumbAware;
 import consulo.disposer.Disposer;
 import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorPolicy;
 import consulo.fileEditor.FileEditorProvider;
-import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.virtualFileSystem.VirtualFile;
 
 @ExtensionImpl
-public class VcsLogEditorProvider implements FileEditorProvider, DumbAware {
+public class VcsLogEditorProvider implements FileEditorProvider<FileEditorRequest<VcsLogFile>>, DumbAware {
     @Override
-    public boolean accept(Project project, VirtualFile file) {
-        return file instanceof VcsLogFile;
+    public Coroutine<FileEditorRequest<VirtualFile>, @Nullable FileEditorRequest<VcsLogFile>> acceptAsync() {
+        return FileEditorProvider.acceptFile(VcsLogFile.class);
     }
 
     @RequiredUIAccess
     @Override
-    public FileEditor createEditor(Project project, VirtualFile file) {
-        return new VcsLogEditor(project, (VcsLogFile) file);
+    public FileEditor create(FileEditorRequest<VcsLogFile> request) {
+        return new VcsLogEditor(request.project(), request.file());
     }
 
     @Override

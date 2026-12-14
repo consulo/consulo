@@ -15,6 +15,12 @@
  */
 package consulo.language.impl.psi;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.NavigationRunner;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.document.util.TextRange;
 import consulo.language.pom.PsiDeclaredTarget;
@@ -49,29 +55,21 @@ public class DelegatePsiTarget implements PsiTarget {
     }
 
     @Override
-    @RequiredReadAction
-    public void navigate(boolean requestFocus) {
-        int offset = getTextOffset();
-        VirtualFile virtualFile = PsiUtilCore.getVirtualFile(myElement);
-        if (virtualFile != null && virtualFile.isValid()) {
-            OpenFileDescriptorFactory.getInstance(myElement.getProject())
-                .builder(virtualFile)
-                .offset(offset)
-                .build()
-                .navigate(requestFocus);
-        }
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.navigationTo(request -> {
+            int offset = getTextOffset();
+            VirtualFile virtualFile = PsiUtilCore.getVirtualFile(myElement);
+            if (virtualFile != null && virtualFile.isValid()) {
+                return OpenFileDescriptorFactory.getInstance(myElement.getProject()).builder(virtualFile).offset(offset).build();
+            }
+            return null;
+        });
     }
 
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
-        return EditSourceUtil.canNavigate(myElement);
-    }
-
-    @Override
-    @RequiredReadAction
-    public boolean canNavigateToSource() {
-        return EditSourceUtil.canNavigate(myElement);
+    public NavigateOptions calcNavigateOptions() {
+        return NavigateOptions.of(EditSourceUtil.canNavigate(myElement), EditSourceUtil.canNavigate(myElement));
     }
 
     @Override

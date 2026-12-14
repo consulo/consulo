@@ -284,8 +284,11 @@ public class CopyFilesOrDirectoriesHandler extends CopyHandlerDelegateBase {
             if (firstFile != null && openInEditor) {
                 CopyHandler.updateSelectionInActiveProjectView(firstFile, project, doClone);
                 if (!(firstFile instanceof PsiBinaryFile)) {
-                    EditorHelper.openInEditor(firstFile);
-                    ToolWindowManager.getInstance(project).activateEditorComponent();
+                    EditorHelper.openInEditorAsync(firstFile).whenCompleteAsync((editor, error) -> {
+                        if (error == null && editor != null && !editor.isDisposed() && !project.isDisposed()) {
+                            ToolWindowManager.getInstance(project).activateEditorComponent();
+                        }
+                    }, project.getUIAccess());
                 }
             }
         }

@@ -15,6 +15,7 @@
  */
 package consulo.ide.impl.idea.build;
 
+import consulo.navigation.NavigationRunner;
 import consulo.virtualFileSystem.VirtualFileManager;
 import consulo.application.Application;
 import consulo.application.util.DateFormatUtil;
@@ -466,7 +467,7 @@ public abstract class BaseBuildTreeConsoleView implements ConsoleView, BuildCons
                 if (myNavigateToTheFirstErrorLocation && navigatable != null && navigatable != NonNavigatable.INSTANCE) {
                     Application app = Application.get();
                     app.invokeLater(
-                        () -> navigatable.navigate(true),
+                        () -> NavigationRunner.navigate(myProject, navigatable, true),
                         app.getDefaultModalityState(),
                         myProject.getDisposed()
                     );

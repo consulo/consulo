@@ -15,6 +15,7 @@
  */
 package consulo.ide.impl.navigation;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.ReadAction;
 import consulo.application.concurrent.coroutine.ReadLock;
@@ -344,8 +345,8 @@ class PsiTargetNavigatorImpl<T extends PsiElement> implements PsiTargetNavigator
         }
 
         Navigatable navigatable = element instanceof Navigatable value ? value : EditSourceUtil.getDescriptor(element);
-        if (navigatable != null && navigatable.canNavigate()) {
-            navigatable.navigate(true);
+        if (navigatable != null && navigatable.calcNavigateOptions().canNavigate()) {
+            NavigationRunner.navigate(element.getProject(), navigatable, true);
         }
     }
 }

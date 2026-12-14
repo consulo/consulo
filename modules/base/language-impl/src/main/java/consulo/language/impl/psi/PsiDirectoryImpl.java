@@ -15,6 +15,11 @@
  */
 package consulo.language.impl.psi;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.application.progress.ProgressIndicatorProvider;
@@ -27,6 +32,7 @@ import consulo.language.ast.ASTNode;
 import consulo.language.file.light.LightVirtualFile;
 import consulo.language.impl.ast.ChangeUtil;
 import consulo.language.impl.ast.TreeElement;
+import consulo.language.impl.internal.psi.PsiDirectoryNavigator;
 import consulo.language.impl.internal.psi.PsiManagerImpl;
 import consulo.language.psi.*;
 import consulo.language.psi.resolve.PsiElementProcessor;
@@ -629,8 +635,8 @@ public class PsiDirectoryImpl extends PsiElementBase implements PsiDirectory, Qu
 
     @Override
     @RequiredReadAction
-    public boolean canNavigateToSource() {
-        return false;
+    public NavigateOptions calcNavigateOptions() {
+        return NavigateOptions.of(super.calcNavigateOptions().canNavigate(), false);
     }
 
     @Override
@@ -639,8 +645,8 @@ public class PsiDirectoryImpl extends PsiElementBase implements PsiDirectory, Qu
     }
 
     @Override
-    public void navigate(boolean requestFocus) {
-        PsiNavigationSupport.getInstance().navigateToDirectory(this, requestFocus);
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.uiNavigation(request -> PsiDirectoryNavigator.getInstance().navigate(this, request));
     }
 
     @Override

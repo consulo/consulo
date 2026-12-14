@@ -17,8 +17,8 @@ package consulo.versionControlSystem.log.impl.internal;
 
 import consulo.application.util.registry.Registry;
 import consulo.disposer.Disposable;
-import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorManager;
+import consulo.fileEditor.FileEditorOpenResult;
 import consulo.fileEditor.event.FileEditorManagerListener;
 import consulo.logging.Logger;
 import consulo.project.Project;
@@ -168,34 +168,45 @@ public class VcsLogTabsManager implements Disposable {
     }
 
     @RequiredUIAccess
-    public @Nullable AbstractVcsLogUi openAnotherLogTab(VcsLogFilterCollection filters, VcsLogTabLocation location) {
+    public CompletableFuture<@Nullable AbstractVcsLogUi> openAnotherLogTab(VcsLogFilterCollection filters, VcsLogTabLocation location) {
+        if (location == VcsLogTabLocation.EDITOR) {
+            String tabId = newTabId();
+            return openEditorLogTab(tabId, true, filters)
+                .thenApply(result -> VcsLogEditorUtil.findVcsLogUi(result.getEditors(), AbstractVcsLogUi.class));
+        }
+        else if (location == VcsLogTabLocation.TOOL_WINDOW) {
+            return CompletableFuture.completedFuture(openAnotherToolWindowLogTab(filters));
+        }
+        throw new UnsupportedOperationException("Only log in editor or tool window is supported");
+    }
+
+    @RequiredUIAccess
+    public AbstractVcsLogUi openAnotherToolWindowLogTab(VcsLogFilterCollection filters) {
+        String tabId = newTabId();
+        ToolWindow toolWindow = ToolWindowManager.getInstance(myProject).getToolWindow(VcsToolWindow.ID);
+        if (toolWindow == null) {
+            throw new IllegalStateException("Could not find tool window for id " + VcsToolWindow.ID);
+        }
+        myFutureToolWindow.complete(toolWindow);
+        return openToolWindowLogTab(toolWindow, tabId, true, filters);
+    }
+
+    private String newTabId() {
         if (myDisposed) {
             throw new IllegalStateException("Already disposed");
         }
 
         String tabId = myLogManager.generateNewLogId();
         myUiProperties.resetState(tabId);
-        if (location == VcsLogTabLocation.EDITOR) {
-            FileEditor[] editors = openEditorLogTab(tabId, true, filters);
-            return VcsLogEditorUtil.findVcsLogUi(editors, AbstractVcsLogUi.class);
-        }
-        else if (location == VcsLogTabLocation.TOOL_WINDOW) {
-            ToolWindow toolWindow = ToolWindowManager.getInstance(myProject).getToolWindow(VcsToolWindow.ID);
-            if (toolWindow == null) {
-                throw new IllegalStateException("Could not find tool window for id " + VcsToolWindow.ID);
-            }
-            myFutureToolWindow.complete(toolWindow);
-            return openToolWindowLogTab(toolWindow, tabId, true, filters);
-        }
-        throw new UnsupportedOperationException("Only log in editor or tool window is supported");
+        return tabId;
     }
 
     @RequiredUIAccess
-    private FileEditor[] openEditorLogTab(String tabId, boolean focus, @Nullable VcsLogFilterCollection filters) {
+    private CompletableFuture<FileEditorOpenResult> openEditorLogTab(String tabId, boolean focus, @Nullable VcsLogFilterCollection filters) {
         VirtualFile file = VcsLogVirtualFileSystem.getInstance().createVcsLogFile(myProject, tabId, filters);
         installFilesListener();
         myUiProperties.addTab(tabId, VcsLogTabLocation.EDITOR);
-        return FileEditorManager.getInstance(myProject).openFile(file, focus, true);
+        return FileEditorManager.getInstance(myProject).openFileAsync(file, focus, true);
     }
 
     private void installFilesListener() {

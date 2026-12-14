@@ -15,6 +15,11 @@
  */
 package consulo.ide.impl.idea.usages.impl;
 
+import consulo.navigation.NavigateOptions;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.lang.StringUtil;
@@ -62,21 +67,16 @@ public class UsageNode extends Node implements Comparable<UsageNode>, Navigatabl
     }
 
     @Override
-    @RequiredUIAccess
-    public void navigate(boolean requestFocus) {
-        getUsage().navigate(requestFocus);
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.navigationTo(request -> {
+            return getUsage();
+        });
     }
 
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
-        return getUsage().isValid() && getUsage().canNavigate();
-    }
-
-    @Override
-    @RequiredReadAction
-    public boolean canNavigateToSource() {
-        return getUsage().isValid() && getUsage().canNavigate();
+    public NavigateOptions calcNavigateOptions() {
+        return NavigateOptions.of(getUsage().isValid() && getUsage().calcNavigateOptions().canNavigate());
     }
 
     @Override

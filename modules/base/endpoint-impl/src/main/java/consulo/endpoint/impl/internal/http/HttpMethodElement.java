@@ -1,6 +1,12 @@
 // Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.endpoint.impl.internal.http;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.NavigationRunner;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.content.scope.SearchScope;
 import consulo.document.util.TextRange;
@@ -65,8 +71,8 @@ public class HttpMethodElement extends FakePsiElement implements SyntheticElemen
 
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
-        return true;
+    public NavigateOptions calcNavigateOptions() {
+        return NavigateOptions.SOURCE;
     }
 
     @Override
@@ -110,24 +116,22 @@ public class HttpMethodElement extends FakePsiElement implements SyntheticElemen
     }
 
     @Override
-    @RequiredReadAction
-    public void navigate(boolean requestFocus) {
-        Project project = getProject();
-        if (DumbService.getInstance(project).isDumb()) {
-            return;
-        }
-        PsiFile file = getContainingFile();
-        if (file != null && file.isValid()) {
-            VirtualFile virtualFile = file.getVirtualFile();
-            if (virtualFile == null) {
-                return;
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.navigationTo(request -> {
+            Project project = getProject();
+            if (DumbService.getInstance(project).isDumb()) {
+                return null;
             }
-            OpenFileDescriptorFactory.getInstance(project)
-                .newBuilder(virtualFile)
-                .offset(getTextOffset())
-                .build()
-                .navigate(requestFocus);
-        }
+            PsiFile file = getContainingFile();
+            if (file != null && file.isValid()) {
+                VirtualFile virtualFile = file.getVirtualFile();
+                if (virtualFile == null) {
+                    return null;
+                }
+                return OpenFileDescriptorFactory.getInstance(project).newBuilder(virtualFile).offset(getTextOffset()).build();
+            }
+            return null;
+        });
     }
 
     @Override

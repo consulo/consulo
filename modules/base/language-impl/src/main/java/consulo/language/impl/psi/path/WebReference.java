@@ -15,6 +15,10 @@
  */
 package consulo.language.impl.psi.path;
 
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.document.util.TextRange;
 import consulo.language.impl.psi.FakePsiElement;
@@ -90,9 +94,10 @@ public class WebReference extends PsiReferenceBase<PsiElement> {
         }
 
         @Override
-        @RequiredUIAccess
-        public void navigate(boolean requestFocus) {
-            Platform.current().openInBrowser(getUrl());
+        public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+            return Navigatable.uiNavigation(request -> {
+                Platform.current().openInBrowser(getUrl());
+            });
         }
 
         @Override

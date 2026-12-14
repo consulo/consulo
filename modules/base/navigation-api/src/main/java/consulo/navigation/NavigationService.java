@@ -15,6 +15,8 @@
  */
 package consulo.navigation;
 
+import java.util.concurrent.CompletableFuture;
+import consulo.util.concurrent.coroutine.Coroutine;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.localize.LocalizeValue;
@@ -26,4 +28,25 @@ import consulo.localize.LocalizeValue;
 @ServiceAPI(ComponentScope.APPLICATION)
 public interface NavigationService {
     TargetPresentationBuilder presentationBuilder(LocalizeValue presentableText);
+
+    /**
+     * Starts the navigation to the target and returns at once. Its UI steps run in the UI of the project of the request;
+     * a navigation asked without a project has to be started on the UI thread, and runs in that UI.
+     * <p>
+     * A navigation which is still running after a moment - one which waits for a write action to end - is shown as a
+     * progress, and may be cancelled there.
+     */
+    default CompletableFuture<NavigationResult> navigate(Navigatable target, NavigationRequest request) {
+        return run(target.navigateAsync(), request);
+    }
+
+    /**
+     * Starts a navigation coroutine, as {@link #navigate(Navigatable, NavigationRequest)} does for a navigatable.
+     */
+    CompletableFuture<NavigationResult> run(Coroutine<NavigationRequest, NavigationResult> navigation, NavigationRequest request);
+
+    /**
+     * Runs the navigation and waits for it. Not for the UI thread: its UI steps are waited for.
+     */
+    NavigationResult navigateBlocking(Navigatable target, NavigationRequest request);
 }

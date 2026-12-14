@@ -15,6 +15,12 @@
  */
 package consulo.usage;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.dataContext.DataSink;
 import consulo.dataContext.UiDataProvider;
@@ -87,23 +93,19 @@ public class PsiElementUsageGroupBase<T extends PsiElement & NavigationItem> imp
     }
 
     @Override
-    @RequiredUIAccess
-    public void navigate(boolean focus) throws UnsupportedOperationException {
-        if (canNavigate()) {
-            getElement().navigate(focus);
-        }
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.navigationTo(request -> {
+            if (calcNavigateOptions().canNavigate()) {
+                return getElement();
+            }
+            return null;
+        });
     }
 
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
-        return isValid();
-    }
-
-    @Override
-    @RequiredReadAction
-    public boolean canNavigateToSource() {
-        return canNavigate();
+    public NavigateOptions calcNavigateOptions() {
+        return NavigateOptions.of(isValid());
     }
 
     @Override

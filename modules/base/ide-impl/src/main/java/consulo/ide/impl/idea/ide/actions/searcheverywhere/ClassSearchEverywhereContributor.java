@@ -1,6 +1,13 @@
 // Copyright 2000-2018 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.ide.impl.idea.ide.actions.searcheverywhere;
 
+import consulo.navigation.NavigateOptions;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationUtil;
+import consulo.util.concurrent.coroutine.step.CodeExecution;
+import consulo.util.dataholder.UserDataHolder;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.ide.impl.idea.ide.actions.GotoClassAction;
 import consulo.ide.impl.idea.ide.actions.GotoClassPresentationUpdater;
@@ -10,7 +17,6 @@ import consulo.ide.impl.idea.ide.util.gotoByName.GotoClassSymbolConfiguration;
 import consulo.ide.localize.IdeLocalize;
 import consulo.language.DependentLanguage;
 import consulo.language.Language;
-import consulo.language.editor.ui.PopupNavigationUtil;
 import consulo.language.file.LanguageFileType;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiUtilCore;
@@ -125,21 +131,28 @@ public class ClassSearchEverywhereContributor extends AbstractGotoSEContributor 
             if (delegate != null) {
                 return new Navigatable() {
                     @Override
-                    public void navigate(boolean requestFocus) {
-                        PopupNavigationUtil.activateFileWithPsiElement(psi, openInCurrentWindow(modifiers));
-                        delegate.navigate(true);
-
+                    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+                        // one navigation, straight to the member; the window is chosen as for the class itself
+                        UserDataHolder holder = delegate instanceof UserDataHolder userDataHolder ? userDataHolder : null;
+                        return Navigatable.navigationTo(request -> {
+                                if (holder != null) {
+                                    holder.putUserData(NavigationUtil.USE_CURRENT_WINDOW, openInCurrentWindow(modifiers) ? null : Boolean.TRUE);
+                                }
+                                return delegate;
+                            })
+                            .then(CodeExecution.<NavigationResult, NavigationResult>apply(result -> {
+                                if (holder != null) {
+                                    holder.putUserData(NavigationUtil.USE_CURRENT_WINDOW, null);
+                                }
+                                return result;
+                            }));
                     }
 
                     @Override
-                    public boolean canNavigate() {
-                        return delegate.canNavigate();
+                    public NavigateOptions calcNavigateOptions() {
+                        return delegate.calcNavigateOptions();
                     }
 
-                    @Override
-                    public boolean canNavigateToSource() {
-                        return delegate.canNavigateToSource();
-                    }
                 };
             }
         }

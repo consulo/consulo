@@ -15,6 +15,7 @@
  */
 package consulo.ide.impl.idea.ide.actions;
 
+import consulo.fileEditor.internal.FileEditorProviderManagerEx;
 import consulo.annotation.component.ActionImpl;
 import consulo.application.Application;
 import consulo.application.dumb.DumbAware;
@@ -213,19 +214,24 @@ public class OpenFileAction extends AnAction implements DumbAware {
 
     @RequiredUIAccess
     public static void openFile(VirtualFile virtualFile, Project project) {
-        FileEditorProviderManager editorProviderManager = FileEditorProviderManager.getInstance();
-        if (editorProviderManager.getProviders(project, virtualFile).length == 0) {
-            Messages.showMessageDialog(
-                project,
-                IdeLocalize.errorFilesOfThisTypeCannotBeOpened(Application.get().getName()).get(),
-                IdeLocalize.titleCannotOpenFile().get(),
-                UIUtil.getErrorIcon()
-            );
-            return;
-        }
+        UIAccess uiAccess = UIAccess.current();
+        FileEditorProviderManagerEx.getInstanceEx().findProviders(project, virtualFile).whenCompleteAsync((providers, error) -> {
+            if (error != null || project.isDisposed() || !virtualFile.isValid()) {
+                return;
+            }
+            if (providers.isEmpty()) {
+                Messages.showMessageDialog(
+                    project,
+                    IdeLocalize.errorFilesOfThisTypeCannotBeOpened(Application.get().getName()).get(),
+                    IdeLocalize.titleCannotOpenFile().get(),
+                    UIUtil.getErrorIcon()
+                );
+                return;
+            }
 
-        NonProjectFileWritingAccessProvider.allowWriting(virtualFile);
-        OpenFileDescriptorImpl descriptor = new OpenFileDescriptorImpl(project, virtualFile);
-        FileEditorManager.getInstance(project).openTextEditor(descriptor, true);
+            NonProjectFileWritingAccessProvider.allowWriting(virtualFile);
+            OpenFileDescriptorImpl descriptor = new OpenFileDescriptorImpl(project, virtualFile);
+            FileEditorManager.getInstance(project).openTextEditorAsync(descriptor, true);
+        }, uiAccess);
     }
 }

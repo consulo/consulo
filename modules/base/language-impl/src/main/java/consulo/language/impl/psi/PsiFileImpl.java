@@ -2,6 +2,11 @@
 
 package consulo.language.impl.psi;
 
+import consulo.navigation.NavigateOptions;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.application.Application;
@@ -1002,23 +1007,14 @@ public abstract class PsiFileImpl extends UserDataHolderBase
     }
 
     @Override
-    @RequiredReadAction
-    public void navigate(boolean requestFocus) {
-        assert canNavigate() : this;
-        //noinspection ConstantConditions
-        PsiNavigationSupport.getInstance().getDescriptor(this).navigate(requestFocus);
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return PsiNavigationSupport.getInstance().navigateAsync(this);
     }
 
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
-        return PsiNavigationSupport.getInstance().canNavigate(this);
-    }
-
-    @Override
-    @RequiredReadAction
-    public boolean canNavigateToSource() {
-        return canNavigate();
+    public NavigateOptions calcNavigateOptions() {
+        return NavigateOptions.of(PsiNavigationSupport.getInstance().canNavigate(this));
     }
 
     @Override

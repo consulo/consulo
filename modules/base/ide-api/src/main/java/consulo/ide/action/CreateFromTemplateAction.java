@@ -101,7 +101,7 @@ public abstract class CreateFromTemplateAction<T extends PsiElement> extends AnA
                 }
             },
             createdElement -> {
-                view.selectElement(createdElement);
+                view.selectElement(createdElement, e.getUIEvent());
                 postProcess(createdElement, selectedTemplateName.get(), builder.getCustomProperties());
             }
         );

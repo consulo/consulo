@@ -15,6 +15,12 @@
  */
 package consulo.language.impl.psi;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.application.util.Queryable;
@@ -365,8 +371,8 @@ public abstract class PsiPackageBase extends PsiElementBase implements PsiPackag
 
     @Override
     @RequiredReadAction
-    public boolean canNavigateToSource() {
-        return false;
+    public NavigateOptions calcNavigateOptions() {
+        return NavigateOptions.of(isValid(), false);
     }
 
     @Override
@@ -386,23 +392,19 @@ public abstract class PsiPackageBase extends PsiElementBase implements PsiPackag
     }
 
     @Override
-    @RequiredReadAction
-    public boolean canNavigate() {
-        return isValid();
-    }
-
-    @Override
     public ItemPresentation getPresentation() {
         return ItemPresentationProvider.getItemPresentation(this);
     }
 
     @Override
-    @RequiredUIAccess
-    public void navigate(boolean requestFocus) {
-        Collection<PsiDirectory> allDirectories = getAllDirectories(true);
-        if (!allDirectories.isEmpty()) {
-            allDirectories.iterator().next().navigate(requestFocus);
-        }
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.navigationTo(request -> {
+            Collection<PsiDirectory> allDirectories = getAllDirectories(true);
+            if (!allDirectories.isEmpty()) {
+                return allDirectories.iterator().next();
+            }
+            return null;
+        });
     }
 
     @Override

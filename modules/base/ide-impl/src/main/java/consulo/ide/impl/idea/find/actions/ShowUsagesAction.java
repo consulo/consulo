@@ -15,6 +15,7 @@
  */
 package consulo.ide.impl.idea.find.actions;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ActionImpl;
 import consulo.application.Application;
@@ -761,7 +762,7 @@ public class ShowUsagesAction extends LegacyAnAction implements PopupAction {
                         UsageViewUtil.navigateTo(usageInfo, true);
                     }
                     else if (usage instanceof Navigatable navigatable) {
-                        navigatable.navigate(true);
+                        NavigationRunner.navigate(handler.getProject(), navigatable, true);
                     }
                 }
             }
@@ -1259,15 +1260,19 @@ public class ShowUsagesAction extends LegacyAnAction implements PopupAction {
         int maxUsages,
         FindUsagesOptions options
     ) {
-        usage.navigate(true);
-        if (hint.isEmpty()) {
-            return;
-        }
-        Editor newEditor = getEditorFor(usage);
-        if (newEditor == null) {
-            return;
-        }
-        hint(newEditor, hint, handler, popupPosition, maxUsages, options, false);
+        Project project = handler.getProject();
+        NavigationRunner.navigate(project, usage, true)
+            .thenCompose(result -> result.getAsync(Editor.KEY))
+            .whenCompleteAsync((editor, error) -> {
+                if (error != null || hint.isEmpty() || project.isDisposed()) {
+                    return;
+                }
+                Editor newEditor = editor != null && !editor.isDisposed() ? editor : getEditorFor(usage);
+                if (newEditor == null) {
+                    return;
+                }
+                hint(newEditor, hint, handler, popupPosition, maxUsages, options, false);
+            }, project.getUIAccess());
     }
 
     @RequiredUIAccess

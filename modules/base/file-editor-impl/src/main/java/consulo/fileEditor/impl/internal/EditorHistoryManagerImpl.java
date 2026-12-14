@@ -207,11 +207,9 @@ public final class EditorHistoryManagerImpl implements PersistentStateComponentW
           continue;
         }
 
-        FileEditorState oldState = entry.getState(provider);
-        FileEditorState newState = editor.getState(FileEditorStateLevel.FULL);
-        if (!newState.equals(oldState)) {
-          entry.putState(provider, newState);
-        }
+        // the state kept before is not compared with the new one: a state read from the settings loads its foldings
+        // under a read lock when it is first asked for them, and this is the UI thread
+        entry.putState(provider, editor.getState(FileEditorStateLevel.FULL));
       }
     }
     FileEditorWithProvider selectedEditorWithProvider = editorManager.getSelectedEditorWithProvider(file);

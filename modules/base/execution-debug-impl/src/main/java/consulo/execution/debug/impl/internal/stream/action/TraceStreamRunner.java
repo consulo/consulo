@@ -28,6 +28,7 @@ import consulo.logging.Logger;
 import consulo.navigation.OpenFileDescriptor;
 import consulo.navigation.OpenFileDescriptorFactory;
 import consulo.project.Project;
+import consulo.ui.UIAccess;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 import jakarta.inject.Singleton;
@@ -92,17 +93,23 @@ public final class TraceStreamRunner {
             Project project = session.getProject();
             VirtualFile file = chains.get(0).chain.getContext().getContainingFile().getVirtualFile();
             OpenFileDescriptor descriptor = OpenFileDescriptorFactory.getInstance(project).newBuilder(file).build();
-            Editor editor = FileEditorManager.getInstance(project).openTextEditor(descriptor, true);
-            if (editor == null) {
-                throw new IllegalStateException("Cannot open editor for file: " + file.getName());
-            }
+            UIAccess uiAccess = UIAccess.current();
+            FileEditorManager.getInstance(project).openTextEditorAsync(descriptor, true).whenCompleteAsync((editor, error) -> {
+                if (error != null || project.isDisposed()) {
+                    return;
+                }
+                if (editor == null || editor.isDisposed()) {
+                    LOG.error("Cannot open editor for file: " + file.getName());
+                    return;
+                }
 
-            MyStreamChainChooser chooser = new MyStreamChainChooser(editor);
-            List<StreamChainOption> options = chains.stream()
-                .map(StreamChainOption::new)
-                .collect(Collectors.toList());
+                MyStreamChainChooser chooser = new MyStreamChainChooser(editor);
+                List<StreamChainOption> options = chains.stream()
+                    .map(StreamChainOption::new)
+                    .collect(Collectors.toList());
 
-            chooser.show(options, provider -> runTrace(provider.chain, provider.provider, session));
+                chooser.show(options, provider -> runTrace(provider.chain, provider.provider, session));
+            }, uiAccess);
         }
     }
 

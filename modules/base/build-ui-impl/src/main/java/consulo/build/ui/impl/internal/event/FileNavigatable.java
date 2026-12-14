@@ -1,6 +1,11 @@
 // Copyright 2000-2017 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.build.ui.impl.internal.event;
 
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRunner;
 import consulo.virtualFileSystem.VirtualFileManager;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.build.ui.FilePosition;
@@ -30,26 +35,21 @@ public class FileNavigatable implements Navigatable {
     }
 
     @Override
-    @RequiredUIAccess
-    public void navigate(boolean requestFocus) {
-        Navigatable descriptor = getFileDescriptor();
-        if (descriptor != null) {
-            descriptor.navigate(requestFocus);
-        }
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.navigationTo(request -> {
+            Navigatable descriptor = getFileDescriptor();
+            if (descriptor != null) {
+                return descriptor;
+            }
+            return null;
+        });
     }
 
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
+    public NavigateOptions calcNavigateOptions() {
         Navigatable descriptor = getFileDescriptor();
-        return descriptor != null && descriptor.canNavigate();
-    }
-
-    @Override
-    @RequiredReadAction
-    public boolean canNavigateToSource() {
-        Navigatable descriptor = getFileDescriptor();
-        return descriptor != null && descriptor.canNavigateToSource();
+        return descriptor != null ? descriptor.calcNavigateOptions() : NavigateOptions.NONE;
     }
 
     public @Nullable OpenFileDescriptor getFileDescriptor() {

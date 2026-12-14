@@ -1,6 +1,11 @@
 // Copyright 2000-2020 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.language.editor.structureView;
 
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.component.util.Iconable;
 import consulo.fileEditor.structureView.StructureViewTreeElement;
@@ -96,25 +101,21 @@ public abstract class PsiTreeElementBase<T extends PsiElement> implements Struct
     }
 
     @Override
-    @RequiredReadAction
-    public void navigate(boolean requestFocus) {
-        T element = getElement();
-        if (element != null) {
-            ((Navigatable) element).navigate(requestFocus);
-        }
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.navigationTo(request -> {
+            T element = getElement();
+            if (element != null) {
+                return ((Navigatable) element);
+            }
+            return null;
+        });
     }
 
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
+    public NavigateOptions calcNavigateOptions() {
         T element = getElement();
-        return element instanceof Navigatable navigatable && navigatable.canNavigate();
-    }
-
-    @Override
-    @RequiredReadAction
-    public boolean canNavigateToSource() {
-        return canNavigate();
+        return NavigateOptions.of(element instanceof Navigatable navigatable && navigatable.calcNavigateOptions().canNavigate());
     }
 
     public abstract Collection<StructureViewTreeElement> getChildrenBase();

@@ -1,6 +1,7 @@
 // Copyright 2000-2024 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.language.editor.impl.internal.documentation.render;
 
+import consulo.navigation.NavigationRunner;
 import consulo.codeEditor.CustomFoldRegion;
 import consulo.codeEditor.CustomFoldRegionRenderer;
 import consulo.codeEditor.Editor;
@@ -371,8 +372,8 @@ public class DocRenderer implements CustomFoldRegionRenderer {
             return;
         }
 
-        if (isGotoDeclarationEvent() && target instanceof Navigatable navigatable && navigatable.canNavigate()) {
-            navigatable.navigate(true);
+        if (isGotoDeclarationEvent() && target instanceof Navigatable navigatable && navigatable.calcNavigateOptions().canNavigate()) {
+            NavigationRunner.navigate(project, navigatable, true);
         }
         else {
             DocumentationManager.getInstance(project).showJavaDocInfo(editor, target, context, popupAnchor);

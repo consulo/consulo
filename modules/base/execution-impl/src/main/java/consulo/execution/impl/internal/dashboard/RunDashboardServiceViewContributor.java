@@ -1,6 +1,10 @@
 // Copyright 2000-2023 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.execution.impl.internal.dashboard;
 
+import consulo.navigation.NavigateOptions;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.Application;
 import consulo.application.ReadAction;
@@ -328,19 +332,15 @@ public final class RunDashboardServiceViewContributor
             });
             return new Navigatable() {
                 @Override
-                public void navigate(boolean requestFocus) {
-                    PsiNavigateUtil.navigate(value.get(), requestFocus);
+                public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+                    return Navigatable.navigationTo(request -> PsiNavigateUtil.getNavigatable(value.get()));
                 }
 
                 @Override
-                public boolean canNavigate() {
-                    return value.get() != null;
+                public NavigateOptions calcNavigateOptions() {
+                    return NavigateOptions.of(value.get() != null);
                 }
 
-                @Override
-                public boolean canNavigateToSource() {
-                    return canNavigate();
-                }
             };
         }
 

@@ -33,6 +33,7 @@ import consulo.language.util.ModuleUtilCore;
 import consulo.module.Module;
 import consulo.platform.Platform;
 import consulo.project.Project;
+import consulo.ui.UIAccess;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.fileType.FileType;
 import consulo.virtualFileSystem.fileType.UnknownFileType;
@@ -43,6 +44,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author Maxim.Mossienko
@@ -198,16 +200,21 @@ public class FileReferenceQuickFixProvider {
     }
 
     @Override
-    protected void openFile(Project project, PsiDirectory directory, PsiFile newFile, String text) {
-      super.openFile(project, directory, newFile, text);
-      if (!isDirectory && myNewFileTemplateName != null) {
-        FileTemplateManager fileTemplateManager = FileTemplateManager.getInstance(project);
-        FileTemplate template = findTemplate(fileTemplateManager);
-
-        if (template != null && template.isLiveTemplateEnabled()) {
-          EditorFileTemplateUtil.startLiveTemplate(newFile);
+    protected CompletableFuture<?> openFile(Project project, PsiDirectory directory, PsiFile newFile, @Nullable String text) {
+      UIAccess uiAccess = UIAccess.current();
+      return super.openFile(project, directory, newFile, text).whenCompleteAsync((result, error) -> {
+        if (error != null || project.isDisposed() || !newFile.isValid()) {
+          return;
         }
-      }
+        if (!isDirectory && myNewFileTemplateName != null) {
+          FileTemplateManager fileTemplateManager = FileTemplateManager.getInstance(project);
+          FileTemplate template = findTemplate(fileTemplateManager);
+
+          if (template != null && template.isLiveTemplateEnabled()) {
+            EditorFileTemplateUtil.startLiveTemplate(newFile);
+          }
+        }
+      }, uiAccess);
     }
   }
 }

@@ -15,6 +15,8 @@
  */
 package consulo.fileEditor.impl.internal.text;
 
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.fileEditor.FileEditorRequest;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.codeEditor.Editor;
 import consulo.document.Document;
@@ -25,6 +27,7 @@ import consulo.fileEditor.FileEditorStateLevel;
 import consulo.fileEditor.highlight.BackgroundEditorHighlighter;
 import consulo.fileEditor.internal.AsyncEditorLoader;
 import consulo.fileEditor.text.CodeFoldingState;
+import consulo.fileEditor.text.TextEditorRequest;
 import consulo.fileEditor.text.TextEditorState;
 import consulo.language.editor.folding.CodeFoldingManager;
 import consulo.language.psi.PsiDocumentManager;
@@ -47,8 +50,8 @@ public class PsiAwareTextEditorProviderImpl extends TextEditorProviderImpl {
 
     @Override
     @RequiredUIAccess
-    public FileEditor createEditor(Project project, VirtualFile file) {
-        return new PsiAwareTextEditorImpl(project, file, this);
+    public FileEditor create(TextEditorRequest request) {
+        return new PsiAwareTextEditorImpl(request, this);
     }
 
     @Override

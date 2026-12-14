@@ -1,6 +1,11 @@
 // Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.endpoint.url.parameter;
 
+import consulo.navigation.NavigationRunner;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.document.util.TextRange;
 import consulo.endpoint.localize.EndpointLocalize;
@@ -100,21 +105,17 @@ public class PathVariablePsiElement extends CommonFakeNavigatablePomTarget {
     }
 
     @Override
-    @RequiredReadAction
-    public void navigate(boolean requestFocus) {
-        if (myForceFindUsages) {
-            super.navigate(requestFocus);
-            return;
-        }
-        VirtualFile file = PsiUtilCore.getVirtualFile(myVariablePomTarget.getScope());
-        if (file == null) {
-            return;
-        }
-        OpenFileDescriptorFactory.getInstance(getProject())
-            .newBuilder(file)
-            .offset(getTextOffset())
-            .build()
-            .navigate(requestFocus);
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.navigationTo(request -> {
+            if (myForceFindUsages) {
+                return () -> super.navigateAsync();
+            }
+            VirtualFile file = PsiUtilCore.getVirtualFile(myVariablePomTarget.getScope());
+            if (file == null) {
+                return null;
+            }
+            return OpenFileDescriptorFactory.getInstance(getProject()).newBuilder(file).offset(getTextOffset()).build();
+        });
     }
 
     @Override
@@ -136,12 +137,6 @@ public class PathVariablePsiElement extends CommonFakeNavigatablePomTarget {
     @RequiredReadAction
     public int getTextOffset() {
         return requireNonNull(getParent()).getTextOffset() + myVariablePomTarget.getTextRange().getStartOffset();
-    }
-
-    @Override
-    @RequiredReadAction
-    public boolean canNavigate() {
-        return true;
     }
 
     @Override

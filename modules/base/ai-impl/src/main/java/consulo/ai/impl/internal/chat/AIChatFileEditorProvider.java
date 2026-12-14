@@ -15,12 +15,14 @@
  */
 package consulo.ai.impl.internal.chat;
 
+import org.jspecify.annotations.Nullable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.fileEditor.FileEditorRequest;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.dumb.DumbAware;
 import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorPolicy;
 import consulo.fileEditor.FileEditorProvider;
-import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.virtualFileSystem.VirtualFile;
 
@@ -29,16 +31,16 @@ import consulo.virtualFileSystem.VirtualFile;
  * @since 2026-11-10
  */
 @ExtensionImpl
-public class AIChatFileEditorProvider implements FileEditorProvider, DumbAware {
+public class AIChatFileEditorProvider implements FileEditorProvider<FileEditorRequest<AIChatVirtualFile>>, DumbAware {
     @Override
-    public boolean accept(Project project, VirtualFile file) {
-        return file instanceof AIChatVirtualFile;
+    public Coroutine<FileEditorRequest<VirtualFile>, @Nullable FileEditorRequest<AIChatVirtualFile>> acceptAsync() {
+        return FileEditorProvider.acceptFile(AIChatVirtualFile.class);
     }
 
     @RequiredUIAccess
     @Override
-    public FileEditor createEditor(Project project, VirtualFile file) {
-        return new AIChatFileEditor((AIChatVirtualFile) file, project.getInstance(AIChatView.class));
+    public FileEditor create(FileEditorRequest<AIChatVirtualFile> request) {
+        return new AIChatFileEditor(request.file(), request.project().getInstance(AIChatView.class));
     }
 
     @Override

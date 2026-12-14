@@ -152,7 +152,7 @@ public class ProfilerSessionManager implements Disposable {
         if (session.isDisposed() || myProject.isDisposed()) {
             return;
         }
-        myFileEditorManager.get().openFile(session.getVirtualFile(), focus, true);
+        myFileEditorManager.get().openFileAsync(session.getVirtualFile(), focus, true);
     }
 
     @RequiredUIAccess
@@ -162,7 +162,7 @@ public class ProfilerSessionManager implements Disposable {
             return;
         }
         capture.markShown();
-        myFileEditorManager.get().openFile(capture.getVirtualFile(), focus, true);
+        myFileEditorManager.get().openFileAsync(capture.getVirtualFile(), focus, true);
     }
 
     @RequiredUIAccess

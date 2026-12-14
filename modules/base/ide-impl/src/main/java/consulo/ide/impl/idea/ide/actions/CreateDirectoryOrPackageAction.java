@@ -110,7 +110,7 @@ public class CreateDirectoryOrPackageAction extends LegacyDumbAwareAction {
             defaultValue,
             element -> {
                 if (element != null) {
-                    view.selectElement(element);
+                    view.selectElement(element, e.getUIEvent());
                 }
             }
         ).showCenteredInCurrentWindow(project);

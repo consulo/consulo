@@ -15,6 +15,7 @@
  */
 package consulo.ide.impl.idea.codeInsight.navigation.actions;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ActionImpl;
 import consulo.application.Application;
@@ -73,7 +74,6 @@ import consulo.ui.ex.action.coroutine.ActionSafeReadLock;
 import consulo.ui.UIAction;
 import consulo.util.concurrent.coroutine.Coroutine;
 import consulo.ui.ex.popup.JBPopup;
-import consulo.undoRedo.CommandProcessor;
 import consulo.util.lang.ObjectUtil;
 import consulo.util.lang.Pair;
 import org.jspecify.annotations.Nullable;
@@ -170,13 +170,11 @@ public class GotoDeclarationAction extends BaseCodeInsightAction implements Code
             }
         });
 
-        if (navigatable == null || !navigatable.canNavigate()) {
+        if (navigatable == null || !navigatable.calcNavigateOptions().canNavigate()) {
             return;
         }
 
-        CommandProcessor.getInstance().newCommand()
-            .project(project)
-            .run(() -> navigatable.navigate(true));
+        NavigationRunner.navigate(project, navigatable, true);
     }
 
     @RequiredReadAction
@@ -241,28 +239,31 @@ public class GotoDeclarationAction extends BaseCodeInsightAction implements Code
 
     private static void gotoTargetElement(PsiElement element) {
         Navigatable navigatable = element instanceof Navigatable nav ? nav : EditSourceUtil.getDescriptor(element);
-        if (navigatable != null && navigatable.canNavigate()) {
-            navigatable.navigate(true);
-            stampNavigationContexts(element);
-        }
-    }
-
-    private static void stampNavigationContexts(PsiElement element) {
-        List<Object> contexts = NavigationContexts.currentContexts();
-        if (contexts.isEmpty()) {
-            return;
-        }
-
-        PsiFile targetPsiFile = element.getContainingFile();
-        VirtualFile targetFile = targetPsiFile == null ? null : targetPsiFile.getOriginalFile().getVirtualFile();
-        if (targetFile == null) {
+        if (navigatable == null || !navigatable.calcNavigateOptions().canNavigate()) {
             return;
         }
 
         Project project = element.getProject();
-        for (FileEditor fileEditor : FileEditorManager.getInstance(project).getEditors(targetFile)) {
-            fileEditor.putUserData(NavigationContexts.NAVIGATION_CONTEXTS, contexts);
+        // the contexts are those of the caller, they are gone when the navigation is done
+        List<Object> contexts = NavigationContexts.currentContexts();
+        PsiFile targetPsiFile = contexts.isEmpty() ? null : element.getContainingFile();
+        PsiFile originalFile = targetPsiFile == null ? null : targetPsiFile.getOriginalFile();
+        VirtualFile targetFile = originalFile == null ? null : originalFile.getVirtualFile();
+        if (originalFile == null || targetFile == null) {
+            NavigationRunner.navigate(project, navigatable, true);
+            return;
         }
+        navigateWithContexts(project, navigatable, originalFile, targetFile, contexts);
+    }
+
+    private static void navigateWithContexts(
+        Project project,
+        Navigatable navigatable,
+        PsiFile targetPsiFile,
+        VirtualFile targetFile,
+        List<Object> contexts
+    ) {
+        // set before the file is opened
         for (Object context : contexts) {
             if (context instanceof NavigationContext navigationContext) {
                 Map<String, IndexOption> viewOptions = navigationContext.getViewOptions(project, targetFile);
@@ -271,8 +272,24 @@ public class GotoDeclarationAction extends BaseCodeInsightAction implements Code
                 }
             }
         }
+
+        NavigationRunner.navigate(project, navigatable, true).whenCompleteAsync((result, error) -> {
+            if (error != null || project.isDisposed() || !targetFile.isValid()) {
+                return;
+            }
+            stampNavigationContexts(project, targetPsiFile, targetFile, contexts);
+        }, project.getUIAccess());
+    }
+
+    @RequiredUIAccess
+    private static void stampNavigationContexts(Project project, PsiFile targetPsiFile, VirtualFile targetFile, List<Object> contexts) {
+        for (FileEditor fileEditor : FileEditorManager.getInstance(project).getEditors(targetFile)) {
+            fileEditor.putUserData(NavigationContexts.NAVIGATION_CONTEXTS, contexts);
+        }
         EditorNotifications.getInstance(project).updateNotifications(targetFile);
-        DaemonCodeAnalyzer.getInstance(project).restart(targetPsiFile.getOriginalFile());
+        if (targetPsiFile.isValid()) {
+            DaemonCodeAnalyzer.getInstance(project).restart(targetPsiFile);
+        }
     }
 
     @RequiredReadAction

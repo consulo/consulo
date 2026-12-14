@@ -15,6 +15,7 @@
  */
 package consulo.language.editor.impl.internal.documentation;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.concurrent.coroutine.ReadLock;
 import consulo.language.editor.hint.HintManager;
@@ -74,7 +75,7 @@ final class DocumentationEditSourceAction extends DumbAwareAction implements AnA
                 .first(ReadLock.<Object, Optional<Navigatable>>apply(ignored -> Optional.ofNullable(findNavigatable(element))))
                 .then(UIAction.<Optional<Navigatable>, Optional<Navigatable>>apply(navigatable -> {
                     navigatable.ifPresent(it -> {
-                        it.navigate(true);
+                        NavigationRunner.navigate(browser.getProject(), it, true);
                         myAfterNavigate.run();
                     });
                     return navigatable;

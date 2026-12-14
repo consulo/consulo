@@ -32,6 +32,7 @@ module consulo.file.editor.api {
     exports consulo.fileEditor.util;
 
     exports consulo.fileEditor.internal to
+        consulo.diff.impl,
         consulo.configuration.editor.api,
         consulo.desktop.awt.editor.impl,
         consulo.desktop.awt.ide.impl,

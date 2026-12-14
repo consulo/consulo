@@ -15,6 +15,10 @@
  */
 package consulo.ide.impl.idea.openapi.module;
 
+import consulo.navigation.NavigateOptions;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.project.ui.view.internal.ProjectSettingsService;
 import consulo.navigation.Navigatable;
 import consulo.module.Module;
@@ -30,17 +34,15 @@ public class ModuleNavigatable implements Navigatable {
   }
 
   @Override
-  public void navigate(boolean requestFocus) {
-    ProjectSettingsService.getInstance(module.getProject()).openContentEntriesSettings(module);
+  public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+    return Navigatable.uiNavigation(request -> {
+      ProjectSettingsService.getInstance(module.getProject()).openContentEntriesSettings(module);
+    });
   }
 
   @Override
-  public boolean canNavigate() {
-    return !module.isDisposed();
+  public NavigateOptions calcNavigateOptions() {
+    return NavigateOptions.of(!module.isDisposed(), false);
   }
 
-  @Override
-  public boolean canNavigateToSource() {
-    return false;
-  }
 }

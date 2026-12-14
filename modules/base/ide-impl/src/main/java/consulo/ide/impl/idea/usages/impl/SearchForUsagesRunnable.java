@@ -15,6 +15,7 @@
  */
 package consulo.ide.impl.idea.usages.impl;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
 import consulo.application.ReadAction;
@@ -26,7 +27,6 @@ import consulo.application.progress.ProgressIndicator;
 import consulo.application.progress.ProgressManager;
 import consulo.application.util.function.Processors;
 import consulo.codeEditor.CodeInsightColors;
-import consulo.codeEditor.Editor;
 import consulo.codeEditor.util.RangeBlinker;
 import consulo.colorScheme.EditorColorsManager;
 import consulo.colorScheme.TextAttributes;
@@ -45,6 +45,7 @@ import consulo.project.ui.notification.NotificationType;
 import consulo.project.ui.wm.ToolWindowId;
 import consulo.project.ui.wm.ToolWindowManager;
 import consulo.ui.Component;
+import consulo.ui.UIAccess;
 import consulo.ui.event.ComponentEventListener;
 import consulo.ui.event.HyperlinkEvent;
 import consulo.ui.ex.action.KeyboardShortcut;
@@ -235,19 +236,25 @@ class SearchForUsagesRunnable implements Runnable {
         if (!(usage instanceof UsageInfo2UsageAdapter usageInfo)) {
             return;
         }
-        Editor editor = usageInfo.openTextEditor(true);
-        if (editor == null) {
-            return;
-        }
-        TextAttributes attributes =
-            EditorColorsManager.getInstance().getGlobalScheme().getAttributes(CodeInsightColors.BLINKING_HIGHLIGHTS_ATTRIBUTES);
+        UIAccess uiAccess = UIAccess.current();
+        usageInfo.openTextEditorAsync(true).whenCompleteAsync((editor, error) -> {
+            if (error != null || editor == null || editor.isDisposed()) {
+                return;
+            }
+            TextAttributes attributes =
+                EditorColorsManager.getInstance().getGlobalScheme().getAttributes(CodeInsightColors.BLINKING_HIGHLIGHTS_ATTRIBUTES);
 
-        RangeBlinker rangeBlinker = new RangeBlinker(editor, attributes, 6);
-        List<Segment> segments = new ArrayList<>();
-        Predicate<Segment> processor = Processors.cancelableCollectProcessor(segments);
-        usageInfo.processRangeMarkers(processor);
-        rangeBlinker.resetMarkers(segments);
-        rangeBlinker.startBlinking();
+            RangeBlinker rangeBlinker = new RangeBlinker(editor, attributes, 6);
+            List<Segment> segments = new ArrayList<>();
+            Predicate<Segment> processor = Processors.cancelableCollectProcessor(segments);
+            ReadAction.run(() -> {
+                if (usageInfo.isValid()) {
+                    usageInfo.processRangeMarkers(processor);
+                }
+            });
+            rangeBlinker.resetMarkers(segments);
+            rangeBlinker.startBlinking();
+        }, uiAccess);
     }
 
     private UsageViewInternal getUsageView(ProgressIndicator indicator) {
@@ -456,8 +463,8 @@ class SearchForUsagesRunnable implements Runnable {
             application.invokeLater(
                 () -> {
                     Usage usage = myFirstUsage.get();
-                    if (usage.canNavigate()) {
-                        usage.navigate(true);
+                    if (usage.calcNavigateOptions().canNavigate()) {
+                        NavigationRunner.navigate(myProject, usage, true);
                         flashUsageScriptaculously(usage);
                     }
                     List<String> lines = new ArrayList<>();

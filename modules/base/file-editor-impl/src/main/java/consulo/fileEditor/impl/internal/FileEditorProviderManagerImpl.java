@@ -17,16 +17,21 @@ package consulo.fileEditor.impl.internal;
 
 import consulo.annotation.component.ServiceImpl;
 import consulo.application.Application;
-import consulo.application.ReadAction;
 import consulo.component.persist.PersistentStateComponent;
 import consulo.component.persist.RoamingType;
 import consulo.component.persist.State;
 import consulo.component.persist.Storage;
 import consulo.fileEditor.*;
+import consulo.fileEditor.internal.AcceptedFileEditorProvider;
+import consulo.fileEditor.internal.FileEditorProviderManagerEx;
 import consulo.fileEditor.text.TextEditorProvider;
 import consulo.project.DumbService;
-import consulo.project.Project;
 import consulo.util.collection.ContainerUtil;
+import consulo.util.concurrent.coroutine.Continuation;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.util.concurrent.coroutine.step.CallSubroutine;
+import consulo.util.concurrent.coroutine.step.CodeExecution;
+import consulo.util.dataholder.Key;
 import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.VirtualFile;
 import jakarta.inject.Inject;
@@ -34,9 +39,9 @@ import jakarta.inject.Singleton;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * @author Anton Katilin
@@ -45,8 +50,10 @@ import java.util.List;
 @Singleton
 @ServiceImpl
 @State(name = "FileEditorProviderManager", storages = @Storage(value = "fileEditorProviderManager", roamingType = RoamingType.DISABLED))
-public final class FileEditorProviderManagerImpl extends FileEditorProviderManager
+public final class FileEditorProviderManagerImpl extends FileEditorProviderManagerEx
     implements PersistentStateComponent<FileEditorProviderManagerState> {
+    private static final Key<AcceptState> ACCEPT_STATE = Key.create("file.editor.providers.accept.state");
+
     private final Application myApplication;
     private FileEditorProviderManagerState myState = new FileEditorProviderManagerState();
 
@@ -56,30 +63,89 @@ public final class FileEditorProviderManagerImpl extends FileEditorProviderManag
     }
 
     @Override
-    public FileEditorProvider[] getProviders(Project project, VirtualFile file) {
-        // Collect all possible editors
-        List<FileEditorProvider> sharedProviders = new ArrayList<>();
-        myApplication.getExtensionPoint(FileEditorProvider.class).forEach(provider -> {
-            if (ReadAction.compute(
-                () -> (!DumbService.isDumb(project) || DumbService.isDumbAware(provider)) && provider.accept(project, file)
-            )) {
-                sharedProviders.add(provider);
-            }
-        });
+    public Coroutine<FileEditorRequest<VirtualFile>, List<AcceptedFileEditorProvider<?>>> getProvidersAsync() {
+        Coroutine<FileEditorRequest<VirtualFile>, AcceptState> coroutine = Coroutine.first(
+            CodeExecution.<FileEditorRequest<VirtualFile>, AcceptState>apply((request, continuation) -> {
+                AcceptState state = new AcceptState(request);
+                continuation.putUserData(ACCEPT_STATE, state);
+                return state;
+            })
+        );
 
-        // Throw out default editors provider if necessary
-        if (ContainerUtil.exists(sharedProviders, provider -> provider.getPolicy() == FileEditorPolicy.HIDE_DEFAULT_EDITOR)) {
-            ContainerUtil.retainAll(sharedProviders, provider -> !(provider instanceof TextEditorProvider));
+        // the list is taken when the coroutine is built: a provider registered later is seen by the next open
+        // the text editor is asked last: it loads the document under a read lock, and is not needed at all when another
+        // provider hides it - so a file with its own editor opens while a write action is running
+        List<FileEditorProvider<?>> textProviders = new ArrayList<>();
+        for (FileEditorProvider<?> provider : myApplication.getExtensionPoint(FileEditorProvider.class).getExtensionList()) {
+            if (provider instanceof TextEditorProvider) {
+                textProviders.add(provider);
+            }
+            else {
+                coroutine = coroutine.then(CallSubroutine.call(continuation -> askProvider(provider, continuation)));
+            }
+        }
+        for (FileEditorProvider<?> provider : textProviders) {
+            coroutine = coroutine.then(CallSubroutine.call(continuation -> askProvider(provider, continuation)));
         }
 
-        // Sort editors according policies
-        Collections.sort(sharedProviders, MyComparator.ourInstance);
+        return coroutine.then(CodeExecution.apply(AcceptState::result));
+    }
 
-        return sharedProviders.toArray(new FileEditorProvider[sharedProviders.size()]);
+    /**
+     * The accept coroutine of one provider, followed by a step which keeps its answer. A provider which cannot work
+     * while indexes are being built is not asked at all.
+     */
+    @SuppressWarnings("NullAway")
+    private static <V> Coroutine<AcceptState, AcceptState> askProvider(FileEditorProvider<V> provider, Continuation<?> continuation) {
+        AcceptState acceptState = acceptState(continuation);
+        FileEditorRequest<VirtualFile> request = acceptState.myRequest;
+        if (request.project().isDisposed() || !request.file().isValid()
+            || DumbService.isDumb(request.project()) && !DumbService.isDumbAware(provider)
+            || provider instanceof TextEditorProvider && acceptState.isDefaultEditorHidden()) {
+            return Coroutine.first(CodeExecution.apply(state -> state));
+        }
+
+        return Coroutine.first(CodeExecution.<AcceptState, FileEditorRequest<VirtualFile>>apply(state -> state.myRequest))
+            .then(CallSubroutine.call(provider.acceptAsync()))
+            .then(CodeExecution.<V, AcceptState>apply((result, c) -> {
+                AcceptState state = acceptState(c);
+                if (result != null) {
+                    state.myAccepted.add(new AcceptedFileEditorProvider<>(provider, result));
+                }
+                return state;
+            }));
+    }
+
+    private static AcceptState acceptState(Continuation<?> continuation) {
+        return Objects.requireNonNull(continuation.getUserData(ACCEPT_STATE), "accept state");
+    }
+
+    private static final class AcceptState {
+        private final FileEditorRequest<VirtualFile> myRequest;
+        private final List<AcceptedFileEditorProvider<?>> myAccepted = new ArrayList<>();
+
+        private AcceptState(FileEditorRequest<VirtualFile> request) {
+            myRequest = request;
+        }
+
+        private boolean isDefaultEditorHidden() {
+            return ContainerUtil.exists(myAccepted, it -> it.provider().getPolicy() == FileEditorPolicy.HIDE_DEFAULT_EDITOR);
+        }
+
+        private List<AcceptedFileEditorProvider<?>> result() {
+            List<AcceptedFileEditorProvider<?>> accepted = new ArrayList<>(myAccepted);
+            // Throw out default editors provider if necessary
+            if (ContainerUtil.exists(accepted, it -> it.provider().getPolicy() == FileEditorPolicy.HIDE_DEFAULT_EDITOR)) {
+                accepted.removeIf(it -> it.provider() instanceof TextEditorProvider);
+            }
+            // Sort editors according policies
+            accepted.sort((o1, o2) -> MyComparator.ourInstance.compare(o1.provider(), o2.provider()));
+            return accepted;
+        }
     }
 
     @Override
-    public @Nullable FileEditorProvider getProvider(String editorTypeId) {
+    public @Nullable FileEditorProvider<?> getProvider(String editorTypeId) {
         return myApplication.getExtensionPoint(FileEditorProvider.class)
             .findFirstSafe(provider -> provider.getEditorTypeId().equals(editorTypeId));
     }

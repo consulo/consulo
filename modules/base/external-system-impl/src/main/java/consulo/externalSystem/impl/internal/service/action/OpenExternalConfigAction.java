@@ -65,7 +65,7 @@ public class OpenExternalConfigAction extends LegacyDumbAwareAction {
         }
 
         OpenFileDescriptor descriptor = OpenFileDescriptorFactory.getInstance(project).newBuilder(configFile).build();
-        FileEditorManager.getInstance(project).openTextEditor(descriptor, true);
+        FileEditorManager.getInstance(project).openTextEditorAsync(descriptor, true);
     }
 
     private static @Nullable VirtualFile getExternalConfig(DataContext context) {

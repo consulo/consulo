@@ -15,6 +15,7 @@
  */
 package consulo.fileEditor.impl.internal.text;
 
+import consulo.fileEditor.text.TextEditorRequest;
 import consulo.codeEditor.EditorEx;
 import consulo.codeEditor.internal.zombie.Necropolis;
 import consulo.document.Document;
@@ -44,8 +45,8 @@ public class PsiAwareTextEditorImpl extends TextEditorImpl {
   private TextEditorBackgroundHighlighter myBackgroundHighlighter;
 
   @RequiredUIAccess
-  public PsiAwareTextEditorImpl(Project project, VirtualFile file, TextEditorProviderImpl provider) {
-    super(project, file, provider);
+  public PsiAwareTextEditorImpl(TextEditorRequest request, TextEditorProviderImpl provider) {
+    super(request, provider);
   }
 
   
@@ -72,8 +73,8 @@ public class PsiAwareTextEditorImpl extends TextEditorImpl {
 
   
   @Override
-  protected TextEditorComponent createEditorComponent(Project project, VirtualFile file) {
-    return new PsiAwareTextEditorComponent(project, file, this);
+  protected TextEditorComponent createEditorComponent(TextEditorRequest request) {
+    return new PsiAwareTextEditorComponent(request, this);
   }
 
   @Override
@@ -92,10 +93,10 @@ public class PsiAwareTextEditorImpl extends TextEditorImpl {
     private final Project myProject;
     private final VirtualFile myFile;
 
-    private PsiAwareTextEditorComponent(Project project, VirtualFile file, TextEditorImpl textEditor) {
-      super(project, file, textEditor);
-      myProject = project;
-      myFile = file;
+    private PsiAwareTextEditorComponent(TextEditorRequest request, TextEditorImpl textEditor) {
+      super(request, textEditor);
+      myProject = request.project();
+      myFile = request.file();
     }
 
     @Override

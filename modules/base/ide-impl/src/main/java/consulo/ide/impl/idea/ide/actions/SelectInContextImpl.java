@@ -22,6 +22,7 @@ import consulo.document.Document;
 import consulo.document.FileDocumentManager;
 import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorManager;
+import consulo.fileEditor.FileEditorOpenResult;
 import consulo.fileEditor.TextEditor;
 import consulo.fileEditor.impl.internal.OpenFileDescriptorImpl;
 import consulo.fileEditor.internal.FileEditorManagerEx;
@@ -35,12 +36,12 @@ import consulo.project.Project;
 import consulo.project.ui.view.SelectInContext;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.awt.UIExAWTDataKey;
-import consulo.util.collection.ArrayUtil;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
 import javax.swing.*;
 import java.awt.event.InputEvent;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
 public abstract class SelectInContextImpl implements SelectInContext {
@@ -177,8 +178,8 @@ public abstract class SelectInContextImpl implements SelectInContext {
         }
 
         @Override
-        public Supplier<FileEditor> getFileEditorProvider() {
-            return () -> myEditor;
+        public Supplier<CompletableFuture<@Nullable FileEditor>> getFileEditorProvider() {
+            return () -> CompletableFuture.completedFuture(myEditor);
         }
 
         @Override
@@ -202,8 +203,10 @@ public abstract class SelectInContextImpl implements SelectInContext {
         }
 
         @Override
-        public Supplier<FileEditor> getFileEditorProvider() {
-            return () -> FileEditorManager.getInstance(getProject()).openFile(getVirtualFile(), false)[0];
+        public Supplier<CompletableFuture<@Nullable FileEditor>> getFileEditorProvider() {
+            return () -> FileEditorManager.getInstance(getProject())
+                .openFileAsync(getVirtualFile(), false)
+                .thenApply(FileEditorOpenResult::getFirstEditor);
         }
 
         public static @Nullable SelectInContext create(Project project, VirtualFile file) {
@@ -227,13 +230,15 @@ public abstract class SelectInContextImpl implements SelectInContext {
         }
 
         @Override
-        public Supplier<FileEditor> getFileEditorProvider() {
+        public Supplier<CompletableFuture<@Nullable FileEditor>> getFileEditorProvider() {
             return () -> {
                 VirtualFile file = myElementToSelect.getContainingFile().getVirtualFile();
                 if (file == null) {
-                    return null;
+                    return CompletableFuture.completedFuture(null);
                 }
-                return ArrayUtil.getFirstElement(FileEditorManager.getInstance(getProject()).openFile(file, false));
+                return FileEditorManager.getInstance(getProject())
+                    .openFileAsync(file, false)
+                    .thenApply(FileEditorOpenResult::getFirstEditor);
             };
         }
 

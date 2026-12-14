@@ -1,5 +1,6 @@
 package consulo.endpoint.impl.internal.view.documentation;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.concurrent.coroutine.DisposableCoroutineScope;
 import consulo.application.concurrent.coroutine.ReadLock;
@@ -195,7 +196,7 @@ final class EndpointDocumentationSidePanel implements EndpointSidePanel, Disposa
                 .first(ReadLock.<Object, Optional<Navigatable>>apply(ignored -> Optional.ofNullable(findNavigatable(pointer))))
                 .then(UIAction.<Optional<Navigatable>, Optional<Navigatable>>apply(navigatable -> {
                     if (myNavigationDisposable == navigationDisposable) {
-                        navigatable.ifPresent(it -> it.navigate(true));
+                        navigatable.ifPresent(it -> NavigationRunner.navigate(myProject, it, true));
                     }
                     return navigatable;
                 }))

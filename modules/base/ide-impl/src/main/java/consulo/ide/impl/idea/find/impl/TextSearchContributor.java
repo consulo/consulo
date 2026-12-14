@@ -16,6 +16,7 @@
  */
 package consulo.ide.impl.idea.find.impl;
 
+import consulo.navigation.NavigationRunner;
 import consulo.application.dumb.DumbAware;
 import consulo.application.progress.ProgressIndicator;
 import consulo.application.util.matcher.MinusculeMatcher;
@@ -215,8 +216,8 @@ public class TextSearchContributor implements WeightedSearchEverywhereContributo
     @Override
     public boolean processSelectedItem(SearchEverywhereItem selected, int modifiers, String searchText) {
         UsageInfo2UsageAdapter info = selected.getUsage();
-        if (!info.canNavigate()) return false;
-        info.navigate(true);
+        if (!info.calcNavigateOptions().canNavigate()) return false;
+        NavigationRunner.navigate(myProject, info, true);
         return true;
     }
 

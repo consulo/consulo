@@ -17,7 +17,6 @@ package consulo.build.ui.quickFix;
 
 import consulo.application.Application;
 import consulo.build.ui.issue.BuildIssueQuickFix;
-import consulo.codeEditor.Editor;
 import consulo.codeEditor.EditorColors;
 import consulo.dataContext.DataProvider;
 import consulo.fileEditor.FileEditorManager;
@@ -27,6 +26,7 @@ import consulo.find.FindResult;
 import consulo.language.editor.internal.LanguageEditorInternalHelper;
 import consulo.navigation.OpenFileDescriptorFactory;
 import consulo.project.Project;
+import consulo.ui.UIAccess;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.util.VirtualFileUtil;
 
@@ -73,19 +73,23 @@ public class OpenFileQuickFix implements BuildIssueQuickFix {
             if (file == null) {
                 return;
             }
-            Editor editor = FileEditorManager.getInstance(project)
-                .openTextEditor(OpenFileDescriptorFactory.getInstance(project).newBuilder(file).build(), false);
-            if (search == null || editor == null) {
-                return;
-            }
+            UIAccess uiAccess = UIAccess.current();
+            FileEditorManager.getInstance(project)
+                .openTextEditorAsync(OpenFileDescriptorFactory.getInstance(project).newBuilder(file).build(), false)
+                .whenCompleteAsync((editor, error) -> {
+                    if (error != null || search == null || editor == null || editor.isDisposed() || project.isDisposed()) {
+                        return;
+                    }
 
-            FindModel findModel = new FindModel();
-            FindModel.initStringToFind(findModel, search);
+                    FindModel findModel = new FindModel();
+                    FindModel.initStringToFind(findModel, search);
 
-            FindResult findResult = FindManager.getInstance(project).findString(editor.getDocument().getCharsSequence(), 0, findModel, file);
+                    FindResult findResult =
+                        FindManager.getInstance(project).findString(editor.getDocument().getCharsSequence(), 0, findModel, file);
 
-            LanguageEditorInternalHelper.getInstance()
-                .highlightRanges(project, editor, EditorColors.SEARCH_RESULT_ATTRIBUTES, false, List.of(findResult));
+                    LanguageEditorInternalHelper.getInstance()
+                        .highlightRanges(project, editor, EditorColors.SEARCH_RESULT_ATTRIBUTES, false, List.of(findResult));
+                }, uiAccess);
         });
     }
 }

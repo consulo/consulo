@@ -25,6 +25,7 @@ import consulo.language.psi.PsiModificationTrackerListener;
 import consulo.project.Project;
 import consulo.project.event.ProjectManagerListener;
 import consulo.ui.UIAccess;
+import consulo.util.lang.ref.SimpleReference;
 import consulo.ui.ex.IconDeferrer;
 import consulo.ui.image.Image;
 import consulo.ui.internal.UIInternal;
@@ -120,14 +121,33 @@ public class UnifiedIconDeferrer extends IconDeferrer implements Disposable {
             Image cached = myIconsCache.get(param);
             if (cached == null) {
                 Image placeholder = base != null ? base : Image.empty(Image.DEFAULT_ICON_SIZE);
-                cached = UIInternal.get()._Image_deferred(placeholder, () -> {
-                    Image image = myApplication.runReadAction((Supplier<Image>) () -> evaluator.apply(param));
-                    return image != null ? image : placeholder;
-                });
+                cached = UIInternal.get()._Image_deferred(placeholder, () -> evaluate(param, evaluator, placeholder));
                 myIconsCache.put(param, cached);
             }
 
             return cached;
         }
+    }
+
+    /**
+     * A frontend without background evaluation of deferred images asks for the icon on its UI thread, while painting.
+     * There a read lock is not waited for: during a write action the placeholder is given, and the icon is forgotten,
+     * so the next request evaluates it again.
+     */
+    private <T> Image evaluate(T param, Function<T, Image> evaluator, Image placeholder) {
+        if (!UIAccess.isUIThread()) {
+            Image image = myApplication.runReadAction((Supplier<Image>) () -> evaluator.apply(param));
+            return image != null ? image : placeholder;
+        }
+
+        SimpleReference<Image> result = new SimpleReference<>();
+        if (!myApplication.tryRunReadAction(() -> result.set(evaluator.apply(param)))) {
+            synchronized (myLock) {
+                myIconsCache.remove(param);
+            }
+            return placeholder;
+        }
+        Image image = result.get();
+        return image != null ? image : placeholder;
     }
 }

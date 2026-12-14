@@ -15,6 +15,11 @@
  */
 package consulo.language.psi;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import com.uber.nullaway.annotations.Contract;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
@@ -447,19 +452,15 @@ public class PsiUtilCore {
         }
 
         @Override
-        public void navigate(boolean requestFocus) {
-            throw createException();
+        public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+            return Navigatable.uiNavigation(request -> {
+                throw createException();
+            });
         }
 
         @Override
         @RequiredReadAction
-        public boolean canNavigate() {
-            throw createException();
-        }
-
-        @Override
-        @RequiredReadAction
-        public boolean canNavigateToSource() {
+        public NavigateOptions calcNavigateOptions() {
             throw createException();
         }
 

@@ -15,52 +15,44 @@
  */
 package consulo.ui.ex;
 
+import org.jspecify.annotations.Nullable;
+import consulo.component.ComponentManager;
+import consulo.navigation.NavigationRunner;
 import consulo.dataContext.DataContext;
-import consulo.dataContext.DataProvider;
 import consulo.navigation.Navigatable;
-import consulo.navigation.StatePreservingNavigatable;
+import consulo.navigation.NavigationRequest;
 
 public class OpenSourceUtil {
   private OpenSourceUtil() {
   }
 
-  public static void openSourcesFrom(DataContext context, boolean requestFocus) {
-    navigate(requestFocus, context.getData(Navigatable.KEY_OF_ARRAY));
-  }
-
-  public static void openSourcesFrom(DataProvider context, boolean requestFocus) {
-    navigate(requestFocus, context.getDataUnchecked(Navigatable.KEY_OF_ARRAY));
+  public static void openSourcesFrom(@Nullable ComponentManager project, DataContext context, boolean requestFocus) {
+    navigate(project, requestFocus, context.getData(Navigatable.KEY_OF_ARRAY));
   }
 
   /**
-   * Equivalent to navigate(true, navigables)
+   * Equivalent to navigate(project, true, navigables)
    *
    * @param navigatables elements navigate to
-   *
-   * @see OpenSourceUtil#navigate(boolean, Navigatable...)
    */
-  public static void navigate(Navigatable... navigatables) {
-    navigate(true, navigatables);
+  public static void navigate(@Nullable ComponentManager project, Navigatable... navigatables) {
+    navigate(project, true, navigatables);
   }
 
-  public static void navigate(boolean requestFocus, Navigatable... navigatables) {
-    if (navigatables == null) return;
-    for (Navigatable navigatable : navigatables) {
-      if (navigatable.canNavigate()) {
-        navigatable.navigate(requestFocus);
-      }
-    }
+  public static void navigate(@Nullable ComponentManager project, boolean requestFocus, Navigatable... navigatables) {
+    navigate(project, requestFocus, false, navigatables);
   }
 
-  public static void navigate(boolean requestFocus, boolean tryNotToScroll, Navigatable... navigatables) {
+  /**
+   * Starts the navigation to each of the navigatables, and returns at once.
+   *
+   * @param tryNotToScroll keep the place in an editor which is already open
+   */
+  public static void navigate(@Nullable ComponentManager project, boolean requestFocus, boolean tryNotToScroll, Navigatable @Nullable ... navigatables) {
     if (navigatables == null) return;
     for (Navigatable navigatable : navigatables) {
-      if (navigatable.canNavigate()) {
-        if (tryNotToScroll && navigatable instanceof StatePreservingNavigatable statePreservingNavigatable) {
-          statePreservingNavigatable.navigate(requestFocus, true);
-        } else {
-          navigatable.navigate(requestFocus);
-        }
+      if (navigatable.calcNavigateOptions().canNavigate()) {
+        NavigationRunner.navigate(navigatable, NavigationRequest.of(project, requestFocus).withPreserveState(tryNotToScroll));
       }
     }
   }

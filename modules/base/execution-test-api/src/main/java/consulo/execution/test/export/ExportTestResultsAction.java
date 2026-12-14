@@ -278,7 +278,7 @@ public class ExportTestResultsAction extends LegacyDumbAwareAction {
     private static void openEditorOrBrowser(VirtualFile result, Project project, boolean editor) {
         project.getApplication().invokeLater(() -> {
             if (editor) {
-                FileEditorManager.getInstance(project).openFile(result, true);
+                FileEditorManager.getInstance(project).openFileAsync(result, true);
             }
             else {
                 Platform.current().openFileInFileManager(VirtualFileUtil.virtualToIoFile(result), UIAccess.current());

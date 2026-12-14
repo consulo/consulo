@@ -29,6 +29,7 @@ import consulo.language.editor.util.LanguageEditorUtil;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.project.Project;
+import consulo.ui.UIAccess;
 import consulo.virtualFileSystem.ReadonlyStatusHandler;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.util.VirtualFileUtil;
@@ -55,10 +56,16 @@ public class CodeInsightUtilBase extends CodeInsightUtilCore {
     ApplicationManager.getApplication().invokeLater(new Runnable() {
       @Override
       public void run() {
-        Editor editor = FileEditorManager.getInstance(project).openTextEditor(new OpenFileDescriptorImpl(project, file), true);
-        if (editor != null && editor.getComponent().isDisplayable()) {
-          HintManager.getInstance().showErrorHint(editor, CodeInsightLocalize.errorHintFileIsReadonly(file.getPresentableUrl()));
-        }
+        UIAccess uiAccess = UIAccess.current();
+        FileEditorManager.getInstance(project).openTextEditorAsync(new OpenFileDescriptorImpl(project, file), true)
+          .whenCompleteAsync((editor, error) -> {
+            if (error != null || editor == null || project.isDisposed() || editor.isDisposed()) {
+              return;
+            }
+            if (editor.getComponent().isDisplayable()) {
+              HintManager.getInstance().showErrorHint(editor, CodeInsightLocalize.errorHintFileIsReadonly(file.getPresentableUrl()));
+            }
+          }, uiAccess);
       }
     }, project.getDisposed());
 

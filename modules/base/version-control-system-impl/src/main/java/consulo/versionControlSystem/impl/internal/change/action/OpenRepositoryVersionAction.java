@@ -15,6 +15,7 @@
  */
 package consulo.versionControlSystem.impl.internal.change.action;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.component.ActionImpl;
 import consulo.language.editor.PlatformDataKeys;
 import consulo.navigation.Navigatable;
@@ -53,7 +54,7 @@ public class OpenRepositoryVersionAction extends LegacyDumbAwareAction {
       if (revision == null || revision.getFile().isDirectory()) continue;
       VirtualFile vFile = ContentRevisionVirtualFile.create(revision);
       Navigatable navigatable = OpenFileDescriptorFactory.getInstance(project).newBuilder(vFile).build();
-      navigatable.navigate(true);
+      NavigationRunner.navigate(project, navigatable, true);
     }
   }
 

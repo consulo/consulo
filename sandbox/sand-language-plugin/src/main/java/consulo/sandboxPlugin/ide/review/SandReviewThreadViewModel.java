@@ -15,6 +15,7 @@
  */
 package consulo.sandboxPlugin.ide.review;
 
+import consulo.navigation.NavigationRunner;
 import consulo.application.Application;
 import consulo.disposer.Disposable;
 import consulo.document.Document;
@@ -153,7 +154,7 @@ public class SandReviewThreadViewModel implements CodeReviewThreadViewModel, Col
             return;
         }
         myShownInEditor.set(true);
-        OpenFileDescriptorFactory.getInstance(myProject).newBuilder(file).line(myLine).build().navigate(true);
+        NavigationRunner.navigate(myProject, OpenFileDescriptorFactory.getInstance(myProject).newBuilder(file).line(myLine).build(), true);
     }
 
     private @Nullable VirtualFile findFile() {

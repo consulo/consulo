@@ -15,6 +15,7 @@
  */
 package consulo.execution.profiler.impl.internal.view;
 
+import consulo.navigation.NavigationRunner;
 import consulo.application.progress.EmptyProgressIndicator;
 import consulo.application.progress.ProgressIndicator;
 import consulo.disposer.Disposable;

@@ -31,11 +31,14 @@ import consulo.language.psi.PsiElement;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.language.spellchecker.editor.localize.SpellCheckerLocalize;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.ActionManager;
 import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.action.AnActionEvent;
 import org.jspecify.annotations.Nullable;
+
+import java.util.concurrent.CompletableFuture;
 
 public class RenameTo extends ShowSuggestions implements SpellCheckerQuickFix {
     public RenameTo(String wordWithTypo) {
@@ -61,12 +64,20 @@ public class RenameTo extends ShowSuggestions implements SpellCheckerQuickFix {
             return;
         }
 
-        Editor editor = getEditor(psiElement, project);
+        UIAccess uiAccess = UIAccess.current();
+        getEditorAsync(psiElement, project).whenCompleteAsync((editor, error) -> {
+            if (error != null || editor == null || editor.isDisposed() || project.isDisposed() || !psiElement.isValid()) {
+                if (provider != null) {
+                    provider.setActive(false);
+                }
+                return;
+            }
+            rename(provider, psiElement, editor);
+        }, uiAccess);
+    }
 
-        if (editor == null) {
-            return;
-        }
-
+    @RequiredUIAccess
+    private static void rename(@Nullable DictionarySuggestionProvider provider, PsiElement psiElement, Editor editor) {
         DataContext.Builder builder = DataContext.builder();
         if (editor instanceof EditorWindow) {
             builder.add(Editor.KEY, editor);
@@ -92,11 +103,10 @@ public class RenameTo extends ShowSuggestions implements SpellCheckerQuickFix {
         }
     }
 
-    @Nullable
     @RequiredReadAction
-    protected Editor getEditor(PsiElement element, Project project) {
+    protected CompletableFuture<@Nullable Editor> getEditorAsync(PsiElement element, Project project) {
         return InjectedLanguageManagerUtil.findInjectionHost(element) != null
-            ? InjectedEditorManager.getInstance(project).openEditorFor(element.getContainingFile())
-            : FileEditorManager.getInstance(project).getSelectedTextEditor();
+            ? InjectedEditorManager.getInstance(project).openEditorForAsync(element.getContainingFile())
+            : CompletableFuture.completedFuture(FileEditorManager.getInstance(project).getSelectedTextEditor());
     }
 }

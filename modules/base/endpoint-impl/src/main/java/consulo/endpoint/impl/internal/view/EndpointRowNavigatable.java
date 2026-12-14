@@ -1,5 +1,9 @@
 package consulo.endpoint.impl.internal.view;
 
+import consulo.navigation.NavigateOptions;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.navigation.Navigatable;
 
 public final class EndpointRowNavigatable implements Navigatable {
@@ -12,17 +16,16 @@ public final class EndpointRowNavigatable implements Navigatable {
     }
 
     @Override
-    public void navigate(boolean requestFocus) {
-        myView.navigate(myRow, requestFocus);
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.uiNavigation(request -> {
+            boolean requestFocus = request.requestFocus();
+            myView.navigate(myRow, requestFocus);
+        });
     }
 
     @Override
-    public boolean canNavigate() {
-        return true;
+    public NavigateOptions calcNavigateOptions() {
+        return NavigateOptions.SOURCE;
     }
 
-    @Override
-    public boolean canNavigateToSource() {
-        return true;
-    }
 }

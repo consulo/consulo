@@ -15,6 +15,7 @@
  */
 package consulo.desktop.awt.fileEditor.impl;
 
+import consulo.navigation.internal.NavigationProgressService;
 import consulo.annotation.component.ServiceImpl;
 import consulo.application.Application;
 import consulo.application.concurrent.ApplicationConcurrency;
@@ -59,8 +60,9 @@ public class DesktopPsiAwareFileEditorManagerImpl extends PsiAwareFileEditorMana
                                               ApplicationConcurrency applicationConcurrency,
                                               Project project,
                                               PsiManager psiManager,
-                                              Provider<WolfTheProblemSolver> problemSolver, DockManager dockManager) {
-    super(application, applicationConcurrency, project, psiManager, problemSolver, dockManager);
+                                              Provider<WolfTheProblemSolver> problemSolver, DockManager dockManager,
+        NavigationProgressService navigationProgressService) {
+    super(application, applicationConcurrency, project, psiManager, problemSolver, dockManager, navigationProgressService);
   }
 
   

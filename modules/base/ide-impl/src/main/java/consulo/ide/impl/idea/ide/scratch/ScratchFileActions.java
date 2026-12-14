@@ -1,6 +1,7 @@
 // Copyright 2000-2020 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.ide.impl.idea.ide.scratch;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.util.registry.Registry;
 import consulo.codeEditor.Caret;
@@ -122,10 +123,10 @@ public class ScratchFileActions {
             return null;
         }
 
-        PsiNavigationSupport.getInstance().createNavigatable(project, file, context.caretOffset).navigate(true);
+        NavigationRunner.navigate(project, PsiNavigationSupport.getInstance().createNavigatable(project, file, context.caretOffset), true);
         PsiFile psiFile = PsiManager.getInstance(project).findFile(file);
         if (ideView != null && psiFile != null) {
-            ideView.selectElement(psiFile);
+            ideView.selectElement(psiFile, null);
         }
         return psiFile;
     }

@@ -25,6 +25,7 @@ import consulo.configuration.editor.impl.internal.file.ConfigurationEditorFileSy
 import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorManager;
 import consulo.project.Project;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.VirtualFileManager;
@@ -89,13 +90,18 @@ public class ConfigurationFileEditorManagerImpl implements ConfigurationFileEdit
         VirtualFile file = fs.findFileByPath(path);
 
         if (file instanceof ConfigurationEditorFileImpl configurationEditorFile) {
-            FileEditor[] fileEditors = FileEditorManager.getInstance(project).openFile(configurationEditorFile, true);
-
-            for (FileEditor fileEditor : fileEditors) {
-                if (fileEditor instanceof ConfigurationFileEditor configurationFileEditor) {
-                    configurationFileEditor.onUpdateRequestParams(configurationEditorFile.getRequestedParams());
+            UIAccess uiAccess = UIAccess.current();
+            FileEditorManager.getInstance(project).openFileAsync(configurationEditorFile, true).whenCompleteAsync((result, error) -> {
+                if (error != null || project.isDisposed()) {
+                    return;
                 }
-            }
+
+                for (FileEditor fileEditor : result.getEditors()) {
+                    if (fileEditor instanceof ConfigurationFileEditor configurationFileEditor) {
+                        configurationFileEditor.onUpdateRequestParams(configurationEditorFile.getRequestedParams());
+                    }
+                }
+            }, uiAccess);
         }
     }
 }

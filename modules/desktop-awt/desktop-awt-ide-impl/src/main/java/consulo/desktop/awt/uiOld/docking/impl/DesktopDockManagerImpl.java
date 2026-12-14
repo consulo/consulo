@@ -27,7 +27,6 @@ import consulo.desktop.awt.ui.impl.window.JWindowAsUIWindow;
 import consulo.disposer.Disposer;
 import consulo.fileEditor.*;
 import consulo.fileEditor.impl.internal.DockableEditorContainerFactory;
-import consulo.fileEditor.impl.internal.FileEditorManagerImpl;
 import consulo.fileEditor.internal.FileEditorDockManager;
 import consulo.ide.impl.idea.ui.components.panels.VerticalBox;
 import consulo.ide.impl.idea.util.IconUtil;
@@ -53,7 +52,6 @@ import consulo.ui.ex.awt.update.UiNotifyConnector;
 import consulo.ui.ex.awt.util.ScreenUtil;
 import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.util.concurrent.AsyncResult;
-import consulo.util.lang.Pair;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 import jakarta.inject.Inject;
@@ -71,6 +69,7 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
 
 @Singleton
@@ -368,8 +367,7 @@ public class DesktopDockManagerImpl extends BaseDockManager implements FileEdito
 
     @Override
     
-    public Pair<FileEditor[], FileEditorProvider[]> createNewDockContainerFor(VirtualFile file,
-                                                                              FileEditorManager fileEditorManager) {
+    public CompletableFuture<FileEditorOpenResult> createNewDockContainerFor(VirtualFile file, FileEditorManager fileEditorManager) {
         DockContainer container = findFactory(DockableEditorContainerFactory.TYPE).createContainer(this, null);
         register(container);
 
@@ -377,17 +375,23 @@ public class DesktopDockManagerImpl extends BaseDockManager implements FileEdito
 
         window.show(true);
         FileEditorWindow editorWindow = ((DockableEditorTabbedContainer) container).getSplitters().getOrCreateCurrentWindow(file);
-        Pair<FileEditor[], FileEditorProvider[]> result =
-            ((FileEditorManagerImpl) fileEditorManager).openFileImpl2(UIAccess.current(), editorWindow, file, true);
+        UIAccess uiAccess = UIAccess.current();
+        // the dockable takes the size and the pin of the opened tab, so it is added when the file is in the window
+        return fileEditorManager.openFileAsync(file, FileEditorOpenOptions.open(true).withWindow(editorWindow))
+            .thenApplyAsync(result -> {
+                if (myProject.isDisposed() || editorWindow.isDisposed()) {
+                    return result;
+                }
 
-        container.add(DesktopAWTEditorTabbedContainer.createDockableEditor(myProject,
-            null,
-            file,
-            new Presentation(file.getName()),
-            editorWindow), null);
+                container.add(DesktopAWTEditorTabbedContainer.createDockableEditor(myProject,
+                    null,
+                    file,
+                    new Presentation(file.getName()),
+                    editorWindow), null);
 
-        SwingUtilities.invokeLater(() -> window.myUiContainer.setPreferredSize(null));
-        return result;
+                SwingUtilities.invokeLater(() -> window.myUiContainer.setPreferredSize(null));
+                return result;
+            }, uiAccess);
     }
 
     @Override

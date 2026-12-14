@@ -1,6 +1,7 @@
 // Copyright 2000-2020 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.desktop.awt.find;
 
+import consulo.navigation.NavigationRunner;
 import com.uber.nullaway.annotations.Contract;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.AllIcons;
@@ -1627,7 +1628,7 @@ public class FindPopupPanel extends JBPanel<FindPopupPanel> implements FindUI {
             if (canBeClosed()) {
                 myDialog.doCancelAction();
             }
-            OpenSourceUtil.navigate(navigatables);
+            OpenSourceUtil.navigate(myProject, navigatables);
             return;
         }
 
@@ -1639,7 +1640,7 @@ public class FindPopupPanel extends JBPanel<FindPopupPanel> implements FindUI {
             boolean first = true;
             for (Usage usage : usages.values()) {
                 if (first) {
-                    usage.navigate(true);
+                    NavigationRunner.navigate(myProject, usage, true);
                 }
                 else {
                     usage.highlightInEditor();

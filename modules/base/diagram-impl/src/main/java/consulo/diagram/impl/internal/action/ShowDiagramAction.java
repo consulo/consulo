@@ -86,7 +86,7 @@ public class ShowDiagramAction extends AnAction implements AnActionWithAsyncUpda
 
             VirtualFile file = DiagramVirtualFileSystem.getInstance().findFileByPath(path);
             if (file != null) {
-                FileEditorManager.getInstance(project).openFile(file, true);
+                FileEditorManager.getInstance(project).openFileAsync(file, true);
             }
         }, uiAccess);
     }

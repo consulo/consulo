@@ -243,7 +243,7 @@ public class ProfilerSnapshotService {
 
         VirtualFile editorFile = route.editorFile();
         if (editorFile != null) {
-            myFileEditorManager.get().openFile(editorFile, true, true);
+            myFileEditorManager.get().openFileAsync(editorFile, true, true);
             return;
         }
 

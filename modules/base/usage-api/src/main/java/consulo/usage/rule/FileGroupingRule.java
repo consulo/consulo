@@ -15,12 +15,17 @@
  */
 package consulo.usage.rule;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.OpenFileDescriptorFactory;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.dumb.DumbAware;
 import consulo.component.util.Iconable;
 import consulo.dataContext.DataSink;
 import consulo.dataContext.UiDataProvider;
-import consulo.fileEditor.FileEditorManager;
 import consulo.language.file.inject.VirtualFileWindow;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
@@ -114,21 +119,14 @@ public class FileGroupingRule extends SingleParentUsageGroupingRule implements D
         }
 
         @Override
-        @RequiredUIAccess
-        public void navigate(boolean focus) throws UnsupportedOperationException {
-            FileEditorManager.getInstance(myProject).openFile(myFile, focus);
+        public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+            return Navigatable.navigationTo(request -> OpenFileDescriptorFactory.getInstance(myProject).newBuilder(myFile).build());
         }
 
         @Override
         @RequiredReadAction
-        public boolean canNavigate() {
-            return myFile.isValid();
-        }
-
-        @Override
-        @RequiredReadAction
-        public boolean canNavigateToSource() {
-            return canNavigate();
+        public NavigateOptions calcNavigateOptions() {
+            return NavigateOptions.of(myFile.isValid());
         }
 
         @Override

@@ -1,6 +1,11 @@
 // Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.endpoint.impl.internal.url.reference;
 
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.endpoint.url.reference.UrlSegmentReferenceTarget;
 import consulo.endpoint.util.CommonFakeNavigatablePomTarget;
@@ -17,17 +22,18 @@ class QueryParameterInfoFakeElement extends CommonFakeNavigatablePomTarget imple
     }
 
     @Override
-    @RequiredReadAction
-    public void navigate(boolean requestFocus) {
-        if (myForceFindUsages) {
-            showFindUsages();
-            return;
-        }
-        if (myQueryParameterPomTarget.canNavigate()) {
-            myQueryParameterPomTarget.navigate(requestFocus);
-        }
-        else {
-            super.navigate(requestFocus);
-        }
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.navigationTo(request -> {
+            if (myForceFindUsages) {
+                showFindUsages();
+                return null;
+            }
+            if (myQueryParameterPomTarget.calcNavigateOptions().canNavigate()) {
+                return myQueryParameterPomTarget;
+            }
+            else {
+                return () -> super.navigateAsync();
+            }
+        });
     }
 }

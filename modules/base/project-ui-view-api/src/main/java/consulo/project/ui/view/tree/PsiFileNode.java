@@ -15,6 +15,12 @@
  */
 package consulo.project.ui.view.tree;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.NavigationRunner;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.util.UserHomeFileUtil;
 import consulo.codeEditor.CodeInsightColors;
@@ -92,8 +98,9 @@ public class PsiFileNode extends BasePsiNode<PsiFile> implements NavigatableWith
     }
 
     @Override
-    public boolean canNavigate() {
-        return isNavigatableLibraryRoot() || super.canNavigate();
+    public NavigateOptions calcNavigateOptions() {
+        NavigateOptions options = super.calcNavigateOptions();
+        return NavigateOptions.of(isNavigatableLibraryRoot() || options.canNavigate(), options.canNavigateToSource());
     }
 
     private boolean isNavigatableLibraryRoot() {
@@ -113,19 +120,21 @@ public class PsiFileNode extends BasePsiNode<PsiFile> implements NavigatableWith
     }
 
     @Override
-    @RequiredUIAccess
-    public void navigate(boolean requestFocus) {
-        VirtualFile jarRoot = getArchiveRoot();
-        Project project = getProject();
-        if (requestFocus && jarRoot != null && ProjectRootsUtil.isLibraryRoot(jarRoot, project)) {
-            OrderEntry orderEntry = ModuleContentLibraryUtil.findLibraryEntry(jarRoot, project);
-            if (orderEntry != null) {
-                ProjectSettingsService.getInstance(project).openLibraryOrSdkSettings(orderEntry);
-                return;
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.navigationTo(request -> {
+            boolean requestFocus = request.requestFocus();
+            VirtualFile jarRoot = getArchiveRoot();
+            Project project = getProject();
+            if (requestFocus && jarRoot != null && ProjectRootsUtil.isLibraryRoot(jarRoot, project)) {
+                OrderEntry orderEntry = ModuleContentLibraryUtil.findLibraryEntry(jarRoot, project);
+                if (orderEntry != null) {
+                    ProjectSettingsService.getInstance(project).openLibraryOrSdkSettings(orderEntry);
+                    return null;
+                }
             }
-        }
 
-        super.navigate(requestFocus);
+            return () -> super.navigateAsync();
+        });
     }
 
     

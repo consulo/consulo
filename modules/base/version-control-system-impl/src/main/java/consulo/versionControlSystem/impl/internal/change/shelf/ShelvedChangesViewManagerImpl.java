@@ -416,12 +416,10 @@ public class ShelvedChangesViewManagerImpl implements ShelvedChangesViewManager,
             if (change.getBeforePath() == null || FileStatus.ADDED.equals(change.getFileStatus())) {
                 continue;
             }
-            navigatables.add(requestFocus -> {
+            navigatables.add(() -> Navigatable.navigationTo(request -> {
                 VirtualFile file = change.getBeforeVFUnderProject(myProject);
-                if (file != null) {
-                    OpenFileDescriptorFactory.getInstance(myProject).newBuilder(file).build().navigate(requestFocus);
-                }
-            });
+                return file == null ? null : OpenFileDescriptorFactory.getInstance(myProject).newBuilder(file).build();
+            }));
         }
         return navigatables.toArray(Navigatable[]::new);
     }

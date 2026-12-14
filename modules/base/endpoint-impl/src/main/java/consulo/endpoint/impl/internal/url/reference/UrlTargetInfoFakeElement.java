@@ -1,6 +1,12 @@
 // Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.endpoint.impl.internal.url.reference;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.endpoint.url.reference.UrlPathReference;
 import consulo.endpoint.url.reference.UrlSegmentReference;
@@ -36,29 +42,32 @@ public class UrlTargetInfoFakeElement extends CommonFakeNavigatablePomTarget imp
 
     @Override
     @RequiredReadAction
-    public boolean canNavigateToSource() {
-        return (myReference != null && myReference.getCustomNavigate() != null) || super.canNavigateToSource();
+    public NavigateOptions calcNavigateOptions() {
+        NavigateOptions options = super.calcNavigateOptions();
+        boolean customNavigate = myReference != null && myReference.getCustomNavigate() != null;
+        return NavigateOptions.of(options.canNavigate(), customNavigate || options.canNavigateToSource());
     }
 
     @Override
-    @RequiredReadAction
-    public void navigate(boolean requestFocus) {
-        @Nullable Consumer<UrlSegmentReference> customNavigate = myReference != null ? myReference.getCustomNavigate() : null;
-        if (customNavigate != null) {
-            customNavigate.accept(myReference);
-            return;
-        }
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.navigationTo(request -> {
+            @Nullable Consumer<UrlSegmentReference> customNavigate = myReference != null ? myReference.getCustomNavigate() : null;
+            if (customNavigate != null) {
+                customNavigate.accept(myReference);
+                return null;
+            }
 
-        if (myForceFindUsages) {
-            showFindUsages();
-            return;
-        }
+            if (myForceFindUsages) {
+                showFindUsages();
+                return null;
+            }
 
-        if (myUnifiedPomTarget.canNavigate()) {
-            myUnifiedPomTarget.navigate(requestFocus);
-        }
-        else {
-            super.navigate(requestFocus);
-        }
+            if (myUnifiedPomTarget.calcNavigateOptions().canNavigate()) {
+                return myUnifiedPomTarget;
+            }
+            else {
+                return () -> super.navigateAsync();
+            }
+        });
     }
 }

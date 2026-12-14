@@ -15,18 +15,19 @@
  */
 package consulo.fileEditor.internal;
 
-import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorManager;
-import consulo.fileEditor.FileEditorProvider;
-import consulo.util.lang.Pair;
+import consulo.fileEditor.FileEditorOpenResult;
 import consulo.virtualFileSystem.VirtualFile;
+
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author VISTALL
  * @since 15-Jul-24
  */
 public interface FileEditorDockManager {
-  
-  Pair<FileEditor[], FileEditorProvider[]> createNewDockContainerFor(VirtualFile file,
-                                                                     FileEditorManager fileEditorManager);
+  /**
+   * Creates a new dock window and starts opening the file in it.
+   */
+  CompletableFuture<FileEditorOpenResult> createNewDockContainerFor(VirtualFile file, FileEditorManager fileEditorManager);
 }

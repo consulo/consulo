@@ -16,6 +16,7 @@
  */
 package consulo.language.codeStyle.impl.internal.service;
 
+import consulo.navigation.NavigationRunner;
 import consulo.application.Application;
 import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorManager;
@@ -100,6 +101,6 @@ final class FormattingNotificationUtil {
     }
 
     private static void navigateToFile(Project project, VirtualFile file, int offset) {
-        OpenFileDescriptorFactory.getInstance(project).newBuilder(file).offset(offset).build().navigate(true);
+        NavigationRunner.navigate(project, OpenFileDescriptorFactory.getInstance(project).newBuilder(file).offset(offset).build(), true);
     }
 }

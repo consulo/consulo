@@ -972,7 +972,7 @@ public class AIChatPanel implements Disposable {
                 }
                 FileEditorManager manager = FileEditorManager.getInstance(myProject);
                 if (manager.isFileOpen(file) || manager.getSplitters().openInRightSplit(file, true) == null) {
-                    manager.openFile(file, true);
+                    manager.openFileAsync(file, true);
                 }
             }, myUIAccess);
     }
@@ -986,7 +986,7 @@ public class AIChatPanel implements Disposable {
                     log(AILocalize.labelFileMissing(path.toString()).get());
                 }
                 else if (!myProject.isDisposed()) {
-                    FileEditorManager.getInstance(myProject).openFile(file, true);
+                    FileEditorManager.getInstance(myProject).openFileAsync(file, true);
                 }
             }, myUIAccess);
     }

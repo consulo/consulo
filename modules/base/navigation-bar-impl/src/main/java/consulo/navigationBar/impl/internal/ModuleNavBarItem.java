@@ -1,6 +1,10 @@
 // Copyright 2000-2024 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.navigationBar.impl.internal;
 
+import consulo.navigation.NavigateOptions;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.component.util.pointer.Pointer;
 import consulo.language.editor.wolfAnalyzer.WolfTheProblemSolver;
 import consulo.module.Module;
@@ -30,22 +34,15 @@ public class ModuleNavBarItem extends DefaultNavBarItem<Module> implements Point
     public @Nullable Navigatable navigationRequest() {
         return new Navigatable() {
             @Override
-            public void navigate(boolean requestFocus) {
-                // Is currently a no-op because AbstractProjectViewPane doesn't support navigating to modules.
-                // In the vast majority of cases, it's a non-issue because a module is normally represented by its content root,
-                // and that is supported (and this class isn't even used then).
-                // Previously, this function would just throw an exception, but it's better to just do nothing.
+            public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+                return Navigatable.noNavigation();
             }
 
             @Override
-            public boolean canNavigate() {
-                return true;
+            public NavigateOptions calcNavigateOptions() {
+                return NavigateOptions.SOURCE;
             }
 
-            @Override
-            public boolean canNavigateToSource() {
-                return true;
-            }
         };
     }
 

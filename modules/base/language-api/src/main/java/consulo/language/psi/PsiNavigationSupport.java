@@ -1,6 +1,9 @@
 // Copyright 2000-2018 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.language.psi;
 
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
@@ -34,10 +37,14 @@ public interface PsiNavigationSupport {
         return OpenFileDescriptorFactory.getInstance(project).newBuilder(vFile).offset(offset).build();
     }
 
+    /**
+     * A coroutine which navigates to the element; it is not started by this call. Where the element is - its file and
+     * offset - is read in background, under a read lock.
+     */
+    Coroutine<NavigationRequest, NavigationResult> navigateAsync(PsiElement element);
+
     @RequiredReadAction
     boolean canNavigate(@Nullable PsiElement element);
-
-    void navigateToDirectory(PsiDirectory psiDirectory, boolean requestFocus);
 
     @Deprecated
     @RequiredUIAccess

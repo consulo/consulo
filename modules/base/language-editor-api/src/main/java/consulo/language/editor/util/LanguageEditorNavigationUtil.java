@@ -15,6 +15,7 @@
  */
 package consulo.language.editor.util;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
 import consulo.document.util.TextRange;
@@ -72,8 +73,8 @@ public class LanguageEditorNavigationUtil {
             .compute(() -> {
                 if (openAsNativeFinal || !activatePsiElementIfOpen(element, searchForOpen, requestFocus)) {
                     NavigationItem navigationItem = (NavigationItem)element;
-                    if (navigationItem.canNavigate()) {
-                        navigationItem.navigate(requestFocus);
+                    if (navigationItem.calcNavigateOptions().canNavigate()) {
+                        NavigationRunner.navigate(element.getProject(), navigationItem, requestFocus);
                         return true;
                     }
                     else
@@ -109,7 +110,8 @@ public class LanguageEditorNavigationUtil {
 
         FileEditorManager fem = FileEditorManager.getInstance(elt.getProject());
         if (!fem.isFileOpen(vFile)) {
-            fem.openFile(vFile, requestFocus, searchForOpen);
+            // its editors are not there yet to look at the caret: the element is navigated to
+            return false;
         }
 
         TextRange range = elt.getTextRange();
@@ -125,7 +127,7 @@ public class LanguageEditorNavigationUtil {
 
                 if (range.containsOffset(offset)) {
                     // select the file
-                    fem.openFile(vFile, requestFocus, searchForOpen);
+                    fem.openFileAsync(vFile, requestFocus, searchForOpen);
                     return true;
                 }
             }

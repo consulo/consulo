@@ -15,6 +15,13 @@
  */
 package consulo.fileEditor.impl.internal;
 
+import consulo.ui.event.ComponentEvent;
+import consulo.navigation.internal.NavigationProgressService;
+import consulo.util.concurrent.coroutine.step.CodeExecution;
+import consulo.util.concurrent.coroutine.step.CallSubroutine;
+import consulo.application.util.concurrent.AppExecutorUtil;
+import consulo.fileEditor.internal.AcceptedFileEditorProvider;
+import consulo.fileEditor.internal.FileEditorProviderManagerEx;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.application.AccessToken;
@@ -80,9 +87,10 @@ import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.SmartList;
 import consulo.util.concurrent.ActionCallback;
 import consulo.util.concurrent.AsyncResult;
+import consulo.util.concurrent.coroutine.Continuation;
 import consulo.util.concurrent.coroutine.Coroutine;
 import consulo.util.concurrent.coroutine.CoroutineScope;
-import consulo.util.concurrent.coroutine.step.CodeExecution;
+import consulo.util.concurrent.coroutine.step.CompletableFutureStep;
 import consulo.util.dataholder.Key;
 import consulo.util.lang.NullUtils;
 import consulo.util.lang.Pair;
@@ -123,6 +131,10 @@ import java.util.function.Consumer;
  */
 @State(name = "FileEditorManager", storages = @Storage(StoragePathMacros.WORKSPACE_FILE))
 public abstract class FileEditorManagerImpl extends FileEditorManagerEx implements PersistentStateComponentWithAsyncGet<Element>, Disposable {
+    private static final Key<OpenFileState> OPEN_FILE_STATE = Key.create("file.editor.manager.open.file.state");
+    private static final Coroutine<FileEditorRequest<VirtualFile>, List<AcceptedFileEditorProvider<?>>> NO_PROVIDERS =
+        Coroutine.first(CodeExecution.apply(request -> List.of()));
+
     private static final Logger LOG = Logger.getInstance(FileEditorManagerImpl.class);
 
     private static final Key<Boolean> DUMB_AWARE = Key.create("DUMB_AWARE");
@@ -148,14 +160,18 @@ public abstract class FileEditorManagerImpl extends FileEditorManagerEx implemen
 
     public static final ModificationTracker OPEN_FILE_SET_MODIFICATION_COUNT = ourOpenFilesSetModificationCount::get;
 
+    private final NavigationProgressService myNavigationProgressService;
+
     public FileEditorManagerImpl(
         Application application,
         ApplicationConcurrency applicationConcurrency,
         Project project,
-        DockManager dockManager
+        DockManager dockManager,
+        NavigationProgressService navigationProgressService
     ) {
         myProject = project;
         myDockManager = dockManager;
+        myNavigationProgressService = navigationProgressService;
 
         if (myProject.isDefault()) {
             return;
@@ -173,7 +189,7 @@ public abstract class FileEditorManagerImpl extends FileEditorManagerEx implemen
                     @RequiredUIAccess
                     public void selectionChanged(FileEditorManagerEvent event) {
                         FileEditorsSplitters splitters = getSplitters();
-                        openAssociatedFile(UIAccess.current(), event.getNewFile(), splitters.getCurrentWindow(), splitters);
+                        openAssociatedFile(event.getNewFile(), splitters.getCurrentWindow(), splitters);
                     }
                 }
             );
@@ -184,7 +200,7 @@ public abstract class FileEditorManagerImpl extends FileEditorManagerEx implemen
             new DumbModeListener() {
                 @Override
                 public void exitDumbMode() {
-                    // can happen under write action, so postpone to avoid deadlock on FileEditorProviderManager.getProviders()
+                    // can happen under write action: the editors are added later, on the UI thread
                     application.invokeLater(() -> {
                         if (!myProject.isDisposed()) {
                             dumbModeFinished(myProject);
@@ -223,6 +239,7 @@ public abstract class FileEditorManagerImpl extends FileEditorManagerEx implemen
 
     @RequiredUIAccess
     private void dumbModeFinished(Project project) {
+        UIAccess uiAccess = UIAccess.current();
         VirtualFile[] files = getOpenFiles();
         for (VirtualFile file : files) {
             Set<FileEditorProvider> providers = new HashSet<>();
@@ -230,18 +247,27 @@ public abstract class FileEditorManagerImpl extends FileEditorManagerEx implemen
             for (FileEditorWithProviderComposite composite : composites) {
                 providers.addAll(Arrays.asList(composite.getProviders()));
             }
-            FileEditorProvider[] newProviders = FileEditorProviderManager.getInstance().getProviders(project, file);
-            if (newProviders.length > providers.size()) {
-                List<FileEditorProvider> toOpen = new ArrayList<>(Arrays.asList(newProviders));
-                toOpen.removeAll(providers);
+            FileEditorProviderManagerEx.getInstanceEx().findProviders(project, file).whenCompleteAsync((newProviders, error) -> {
+                if (error != null || project.isDisposed() || !file.isValid() || newProviders.size() <= providers.size()) {
+                    return;
+                }
+                List<AcceptedFileEditorProvider<?>> toOpen = new ArrayList<>(newProviders);
+                toOpen.removeIf(accepted -> providers.contains(accepted.provider()));
+                if (toOpen.isEmpty()) {
+                    return;
+                }
                 // need to open additional non dumb-aware editors
+                List<FileEditorWithProviderComposite> openComposites = getEditorComposites(file);
                 for (FileEditorWithProviderComposite composite : composites) {
-                    for (FileEditorProvider provider : toOpen) {
-                        FileEditor editor = provider.createEditor(myProject, file);
-                        composite.addEditor(editor, provider);
+                    // closed while the providers were asked
+                    if (!openComposites.contains(composite)) {
+                        continue;
+                    }
+                    for (AcceptedFileEditorProvider<?> accepted : toOpen) {
+                        composite.addEditor(accepted.create(), accepted.provider());
                     }
                 }
-            }
+            }, uiAccess);
         }
 
         refreshIconsAsync();
@@ -627,191 +653,240 @@ public abstract class FileEditorManagerImpl extends FileEditorManagerEx implemen
     //-------------------------------------- Open File ----------------------------------------
 
     @Override
-    @RequiredUIAccess
-    public Pair<FileEditor[], FileEditorProvider[]> openFileWithProviders(
+    public CompletableFuture<FileEditorOpenResult> openFileAsync(VirtualFile file, FileEditorOpenOptions options) {
+        return openFileAsync(file, options, null);
+    }
+
+    /**
+     * @param entry the state the editors are restored from, {@code null} to take it from the history of the file
+     */
+    public CompletableFuture<FileEditorOpenResult> openFileAsync(
         VirtualFile file,
-        boolean focusEditor,
-        boolean searchForSplitter
+        FileEditorOpenOptions options,
+        @Nullable HistoryEntry entry
+    ) {
+        return openFileAsync(myProject.getUIAccess(), file, options, entry);
+    }
+
+    public CompletableFuture<FileEditorOpenResult> openFileAsync(
+        UIAccess uiAccess,
+        VirtualFile file,
+        FileEditorOpenOptions options,
+        @Nullable HistoryEntry entry
     ) {
         if (!file.isValid()) {
-            throw new IllegalArgumentException("file is not valid: " + file);
+            return CompletableFuture.failedFuture(new IllegalArgumentException("file is not valid: " + file));
         }
-        assertDispatchThread();
+        return start(uiAccess, openFileCoroutine(file, options, entry), file, options.getEvent(), !options.isReopeningEditorsOnStartup());
+    }
 
-        if (isOpenInNewWindow()) {
-            return openFileInNewWindow(file);
+    /**
+     * Starts the coroutine of an open. Most opens are done at once; one which is not - a text file waiting for a write
+     * action to end - gets a progress in the status bar after a moment, and may be cancelled there.
+     */
+    private <T> CompletableFuture<T> start(
+        UIAccess uiAccess,
+        Coroutine<Object, T> coroutine,
+        VirtualFile file,
+        @Nullable ComponentEvent<?> event,
+        boolean showProgress
+    ) {
+        CoroutineScope scope = CoroutineScope.of(myProject.coroutineContext());
+        scope.putCopyableUserData(UIAccess.KEY, uiAccess);
+        Continuation<T> continuation = coroutine.runAsync(scope, null);
+        CompletableFuture<T> future = continuation.toFuture();
+        if (showProgress) {
+            // a scope does not stop a coroutine which is running: the coroutine itself is cancelled
+            myNavigationProgressService.showIfSlow(
+                myProject,
+                event == null ? null : event.getComponent(),
+                uiAccess,
+                FileEditorLocalize.progressTitleOpeningFile(file.getPresentableName()),
+                future,
+                continuation::cancel
+            );
+        }
+        return future;
+    }
+
+
+    /**
+     * Opening a file in three steps: the window is found on the UI thread, the providers are asked in background, and the
+     * editors are created and shown on the UI thread. Nothing here takes a read lock: only a provider which needs one
+     * waits for a running write action, in the second step.
+     */
+    private Coroutine<Object, FileEditorOpenResult> openFileCoroutine(
+        VirtualFile file,
+        FileEditorOpenOptions options,
+        @Nullable HistoryEntry entry
+    ) {
+        return Coroutine.first(UIAction.<Object, FileEditorRequest<VirtualFile>>apply((ignored, continuation) -> {
+                continuation.putUserData(OPEN_FILE_STATE, findWindowToOpenIn(file, options));
+                return new FileEditorRequest<>(myProject, file);
+            }))
+            .then(CallSubroutine.call(continuation -> openFileState(continuation).needsProviders()
+                ? FileEditorProviderManagerEx.getInstanceEx().getProvidersAsync()
+                : NO_PROVIDERS))
+            .then(CodeExecution.<List<AcceptedFileEditorProvider<?>>, OpenFileState>apply((accepted, continuation) -> {
+                OpenFileState state = openFileState(continuation);
+                state.myAccepted = accepted;
+                return state;
+            }))
+            .then(CompletableFutureStep.<OpenFileState, OpenFileState>await(state -> {
+                CompletableFuture<FileEditorOpenResult> inNewWindow = state.myInNewWindow;
+                if (inNewWindow == null) {
+                    return CompletableFuture.completedFuture(state);
+                }
+                return inNewWindow.thenApply(result -> {
+                    state.myResult = result;
+                    return state;
+                });
+            }))
+            .then(UIAction.apply(state -> showInWindow(state, file, options, entry)));
+    }
+
+    private static OpenFileState openFileState(Continuation<?> continuation) {
+        return Objects.requireNonNull(continuation.getUserData(OPEN_FILE_STATE), "open file state");
+    }
+
+    @RequiredUIAccess
+    private OpenFileState findWindowToOpenIn(VirtualFile file, FileEditorOpenOptions options) {
+        OpenFileState state = new OpenFileState();
+        if (myProject.isDisposed() || !file.isValid()) {
+            return state;
         }
 
-        FileEditorWindow wndToOpenIn = null;
-        if (searchForSplitter) {
-            Set<FileEditorsSplitters> all = getAllSplitters();
-            FileEditorsSplitters active = getActiveSplittersSync();
-            if (active.getCurrentWindow() != null && active.getCurrentWindow().isFileOpen(file)) {
-                wndToOpenIn = active.getCurrentWindow();
+        FileEditorWindow wndToOpenIn = options.getWindow();
+        if (wndToOpenIn == null) {
+            if (isOpenInNewWindow()) {
+                state.myInNewWindow = openFileInNewWindow(file);
+                return state;
             }
-            else {
-                for (FileEditorsSplitters splitters : all) {
-                    FileEditorWindow window = splitters.getCurrentWindow();
-                    if (window == null) {
-                        continue;
-                    }
 
-                    if (window.isFileOpen(file)) {
-                        wndToOpenIn = window;
-                        break;
+            if (options.isSearchForOpen()) {
+                Set<FileEditorsSplitters> all = getAllSplitters();
+                FileEditorsSplitters active = getActiveSplittersSync();
+                if (active.getCurrentWindow() != null && active.getCurrentWindow().isFileOpen(file)) {
+                    wndToOpenIn = active.getCurrentWindow();
+                }
+                else {
+                    for (FileEditorsSplitters splitters : all) {
+                        FileEditorWindow window = splitters.getCurrentWindow();
+                        if (window == null) {
+                            continue;
+                        }
+
+                        if (window.isFileOpen(file)) {
+                            wndToOpenIn = window;
+                            break;
+                        }
                     }
                 }
             }
-        }
-        else {
-            wndToOpenIn = getSplitters().getCurrentWindow();
-        }
+            else {
+                wndToOpenIn = getSplitters().getCurrentWindow();
+            }
 
-        FileEditorsSplitters splitters = getSplitters();
-
-        if (wndToOpenIn == null) {
-            wndToOpenIn = splitters.getOrCreateCurrentWindow(file);
+            if (wndToOpenIn == null) {
+                wndToOpenIn = getSplitters().getOrCreateCurrentWindow(file);
+            }
         }
 
-        if (forbidSplitFor(file) && !wndToOpenIn.isFileOpen(file)) {
+        if (!options.isReopeningEditorsOnStartup() && forbidSplitFor(file) && !wndToOpenIn.isFileOpen(file)) {
             closeFile(file);
         }
 
-        UIAccess uiAccess = UIAccess.current();
-        openAssociatedFile(uiAccess, file, wndToOpenIn, splitters);
-        return openFileImpl2(uiAccess, wndToOpenIn, file, focusEditor);
+        state.myWindow = wndToOpenIn;
+        state.myAlreadyOpen = !options.isReopeningEditorsOnStartup() && wndToOpenIn.findFileComposite(file) != null;
+        return state;
     }
 
-    public Pair<FileEditor[], FileEditorProvider[]> openFileInNewWindow(VirtualFile file) {
-        return ((FileEditorDockManager)DockManager.getInstance(getProject())).createNewDockContainerFor(file, this);
+    @RequiredUIAccess
+    private FileEditorOpenResult showInWindow(
+        OpenFileState state,
+        VirtualFile file,
+        FileEditorOpenOptions options,
+        @Nullable HistoryEntry entry
+    ) {
+        if (state.myResult != null) {
+            return state.myResult;
+        }
+        FileEditorWindow stateWindow = state.myWindow;
+        if (stateWindow == null || myProject.isDisposed() || !file.isValid()) {
+            return FileEditorOpenResult.EMPTY;
+        }
+        // the window was closed while the providers were asked
+        FileEditorWindow window = stateWindow.isDisposed() ? getSplitters().getOrCreateCurrentWindow(file) : stateWindow;
+        List<AcceptedFileEditorProvider<?>> accepted = state.myAccepted == null || state.myAccepted.isEmpty() ? null : state.myAccepted;
+
+        SimpleReference<FileEditorWithProviderComposite> compositeRef = new SimpleReference<>();
+        if (options.isReopeningEditorsOnStartup()) {
+            compositeRef.set(openFileInWindow(window, file, entry, options, accepted));
+        }
+        else {
+            // back and forward remember the place by the command
+            CommandProcessor.getInstance().newCommand()
+                .project(myProject)
+                .run(() -> compositeRef.set(openFileInWindow(window, file, entry, options, accepted)));
+        }
+
+        FileEditorWithProviderComposite composite = compositeRef.get();
+        return composite == null ? FileEditorOpenResult.EMPTY : FileEditorOpenResult.of(composite.getEditors(), composite.getProviders());
+    }
+
+    /**
+     * What is known about an open between its steps.
+     */
+    private static final class OpenFileState {
+        /**
+         * @return whether the editors have to be created: the file is going to a window which does not show it yet
+         */
+        private boolean needsProviders() {
+            return myWindow != null && !myAlreadyOpen && myInNewWindow == null;
+        }
+
+        private @Nullable FileEditorWindow myWindow;
+        private boolean myAlreadyOpen;
+        private @Nullable List<AcceptedFileEditorProvider<?>> myAccepted;
+        private @Nullable CompletableFuture<FileEditorOpenResult> myInNewWindow;
+        private @Nullable FileEditorOpenResult myResult;
+    }
+
+    @RequiredUIAccess
+    public CompletableFuture<FileEditorOpenResult> openFileInNewWindow(VirtualFile file) {
+        return ((FileEditorDockManager) DockManager.getInstance(getProject())).createNewDockContainerFor(file, this);
     }
 
     protected boolean isOpenInNewWindow() {
         return false;
     }
 
+    /**
+     * With two windows side by side, the file associated with the selected one is shown in the other window.
+     */
     @RequiredUIAccess
-    private void openAssociatedFile(UIAccess uiAccess, VirtualFile file, FileEditorWindow wndToOpenIn, FileEditorsSplitters splitters) {
+    private void openAssociatedFile(@Nullable VirtualFile file, @Nullable FileEditorWindow selectedWindow, FileEditorsSplitters splitters) {
         FileEditorWindow[] windows = splitters.getWindows();
+        if (file == null || selectedWindow == null || windows.length != 2) {
+            return;
+        }
 
-        if (file != null && windows.length == 2) {
-            VirtualFile associatedFile = myProject.getApplication().getExtensionPoint(FileEditorAssociateFinder.class)
-                .computeSafeIfAny(finder -> finder.getAssociatedFileToOpen(myProject, file));
-            if (associatedFile != null) {
-                FileEditorWindow currentWindow = splitters.getCurrentWindow();
-                int idx = windows[0] == wndToOpenIn ? 1 : 0;
-                openFileImpl2(uiAccess, windows[idx], associatedFile, false);
+        VirtualFile associatedFile = myProject.getApplication().getExtensionPoint(FileEditorAssociateFinder.class)
+            .computeSafeIfAny(finder -> finder.getAssociatedFileToOpen(myProject, file));
+        if (associatedFile == null || !associatedFile.isValid()) {
+            return;
+        }
 
-                if (currentWindow != null) {
-                    splitters.setCurrentWindow(currentWindow, false);
-                }
+        FileEditorWindow other = windows[windows[0] == selectedWindow ? 1 : 0];
+        if (other.isFileOpen(associatedFile) && other.getSelectedFile() == associatedFile) {
+            return;
+        }
+
+        openFileAsync(associatedFile, FileEditorOpenOptions.open(false).withWindow(other)).whenCompleteAsync((result, error) -> {
+            if (error == null && !selectedWindow.isDisposed()) {
+                splitters.setCurrentWindow(selectedWindow, false);
             }
-        }
-    }
-
-    @Override
-    @RequiredUIAccess
-    public Pair<FileEditor[], FileEditorProvider[]> openFileWithProviders(VirtualFile file, boolean focusEditor, FileEditorWindow window) {
-        if (!file.isValid()) {
-            throw new IllegalArgumentException("file is not valid: " + file);
-        }
-        assertDispatchThread();
-
-        if (forbidSplitFor(file) && !window.isFileOpen(file)) {
-            closeFile(file);
-        }
-        return openFileImpl2(UIAccess.get(), window, file, focusEditor);
-    }
-
-    @RequiredUIAccess
-    public Pair<FileEditor[], FileEditorProvider[]> openFileImpl2(
-        UIAccess uiAccess,
-        FileEditorWindow window,
-        VirtualFile file,
-        boolean focusEditor
-    ) {
-        SimpleReference<Pair<FileEditor[], FileEditorProvider[]>> result = new SimpleReference<>();
-        CommandProcessor.getInstance().newCommand()
-            .project(myProject)
-            .run(() -> result.set(openFileImpl3(uiAccess, window, file, focusEditor, null, true)));
-        return result.get();
-    }
-
-    /**
-     * @param file  to be opened. Unlike openFile method, file can be
-     *              invalid. For example, all file were invalidate and they are being
-     *              removed one by one. If we have removed one invalid file, then another
-     *              invalid file become selected. That's why we do not require that
-     *              passed file is valid.
-     * @param entry map between FileEditorProvider and FileEditorState. If this parameter
-     */
-    public Pair<FileEditor[], FileEditorProvider[]> openFileImpl3(
-        UIAccess uiAccess,
-        FileEditorWindow window,
-        VirtualFile file,
-        boolean focusEditor,
-        @Nullable HistoryEntry entry,
-        boolean current
-    ) {
-        return openFileImpl4(uiAccess, window, file, entry, current, focusEditor, null, -1);
-    }
-
-    @Deprecated
-    public Pair<FileEditor[], FileEditorProvider[]> openFileImpl4(
-        UIAccess uiAccess,
-        FileEditorWindow window,
-        VirtualFile file,
-        @Nullable HistoryEntry entry,
-        boolean current,
-        boolean focusEditor,
-        Boolean pin,
-        int index
-    ) {
-        return openFileImpl4(
-            uiAccess,
-            window,
-            file,
-            entry,
-            new FileEditorOpenOptions().withCurrentTab(current).withFocusEditor(focusEditor).withPin(pin).withIndex(index)
-        );
-    }
-
-    /**
-     * This method can be invoked from background thread. Of course, UI for returned editors should be accessed from EDT in any case.
-     */
-    public Pair<FileEditor[], FileEditorProvider[]> openFileImpl4(
-        UIAccess uiAccess,
-        FileEditorWindow window,
-        VirtualFile file,
-        @Nullable HistoryEntry entry,
-        FileEditorOpenOptions options
-    ) {
-        assert UIAccess.isUIThread() || !myProject.getApplication().isReadAccessAllowed()
-            : "must not open files under read action since we are doing a lot of invokeAndWaits here";
-
-        SimpleReference<FileEditorWithProviderComposite> compositeRef = new SimpleReference<>();
-        if (!options.isReopeningEditorsOnStartup()) {
-            uiAccess.giveAndWaitIfNeed(() -> compositeRef.set(window.findFileComposite(file)));
-        }
-
-        Pair<FileEditorProvider[], AsyncFileEditorProvider.Builder[]> builders = null;
-        if (compositeRef.isNull()) {
-            // File is not opened yet. In this case we have to create editors
-            // and select the created EditorComposite.
-            builders = createEditorBuilders(file);
-            if (builders == null) {
-                return Pair.create(EMPTY_EDITOR_ARRAY, EMPTY_PROVIDER_ARRAY);
-            }
-        }
-
-        Pair<FileEditorProvider[], AsyncFileEditorProvider.Builder[]> newBuilders = builders;
-        uiAccess.giveAndWaitIfNeed(() -> compositeRef.set(openFileInWindow(window, file, entry, options, newBuilders)));
-
-        FileEditorWithProviderComposite composite = compositeRef.get();
-        return Pair.create(
-            composite == null ? EMPTY_EDITOR_ARRAY : composite.getEditors(),
-            composite == null ? EMPTY_PROVIDER_ARRAY : composite.getProviders()
-        );
+        }, UIAccess.current());
     }
 
     public CompletableFuture<?> reopenFileAsync(
@@ -821,49 +896,7 @@ public abstract class FileEditorManagerImpl extends FileEditorManagerEx implemen
         @Nullable HistoryEntry entry,
         FileEditorOpenOptions options
     ) {
-        CoroutineScope scope = CoroutineScope.of(myProject.coroutineContext());
-        scope.putCopyableUserData(UIAccess.KEY, uiAccess);
-
-        return Coroutine.first(CodeExecution.<Object, Pair<FileEditorProvider[], AsyncFileEditorProvider.Builder[]>>apply(
-                ignored -> createEditorBuilders(file)
-            ))
-            .then(UIAction.apply(builders -> builders == null ? null : openFileInWindow(window, file, entry, options, builders)))
-            .runAsync(scope, null)
-            .toFuture();
-    }
-
-    private @Nullable Pair<FileEditorProvider[], AsyncFileEditorProvider.Builder[]> createEditorBuilders(VirtualFile file) {
-        FileEditorProvider[] providers = FileEditorProviderManager.getInstance().getProviders(myProject, file);
-        if (providers.length == 0) {
-            return null;
-        }
-
-        AsyncFileEditorProvider.Builder[] builders = new AsyncFileEditorProvider.Builder[providers.length];
-        for (int i = 0; i < providers.length; i++) {
-            try {
-                FileEditorProvider provider = providers[i];
-                LOG.assertTrue(
-                    provider != null,
-                    "Provider for file " + file + " is null. All providers: " + Arrays.asList(providers)
-                );
-                builders[i] = ReadAction.compute(() -> {
-                    if (myProject.isDisposed() || !file.isValid()) {
-                        return null;
-                    }
-                    LOG.assertTrue(provider.accept(myProject, file), "Provider " + provider + " doesn't accept file " + file);
-                    return provider instanceof AsyncFileEditorProvider asyncFileEditorProvider
-                        ? asyncFileEditorProvider.createEditorAsync(myProject, file)
-                        : null;
-                });
-            }
-            catch (ProcessCanceledException e) {
-                throw e;
-            }
-            catch (Exception | AssertionError e) {
-                LOG.error(e);
-            }
-        }
-        return Pair.create(providers, builders);
+        return openFileAsync(uiAccess, file, options.withWindow(window), entry);
     }
 
     @RequiredUIAccess
@@ -872,7 +905,7 @@ public abstract class FileEditorManagerImpl extends FileEditorManagerEx implemen
         VirtualFile file,
         @Nullable HistoryEntry entry,
         FileEditorOpenOptions options,
-        @Nullable Pair<FileEditorProvider[], AsyncFileEditorProvider.Builder[]> builders
+        @Nullable List<AcceptedFileEditorProvider<?>> accepted
     ) {
         if (myProject.isDisposed() || !file.isValid()) {
             return null;
@@ -886,19 +919,21 @@ public abstract class FileEditorManagerImpl extends FileEditorManagerEx implemen
         FileEditorWithProviderComposite composite = window.findFileComposite(file);
         boolean newEditor = composite == null;
         if (newEditor) {
-            if (builders == null) {
+            if (accepted == null) {
                 return null;
             }
 
             getProject().getMessageBus().syncPublisher(FileEditorManagerBeforeListener.class).beforeFileOpened(this, file);
 
-            FileEditorProvider[] newProviders = builders.getFirst();
-            AsyncFileEditorProvider.Builder[] newBuilders = builders.getSecond();
+            FileEditorProvider[] newProviders = new FileEditorProvider[accepted.size()];
+            for (int i = 0; i < newProviders.length; i++) {
+                newProviders[i] = accepted.get(i).provider();
+            }
             FileEditor[] newEditors = new FileEditor[newProviders.length];
             for (int i = 0; i < newProviders.length; i++) {
                 try {
                     FileEditorProvider provider = newProviders[i];
-                    FileEditor editor = newBuilders[i] == null ? provider.createEditor(myProject, file) : newBuilders[i].build();
+                    FileEditor editor = accepted.get(i).create();
                     LOG.assertTrue(
                         editor.isValid(),
                         "Invalid editor created by provider " + (provider == null ? null : provider.getClass().getName())
@@ -1098,23 +1133,45 @@ public abstract class FileEditorManagerImpl extends FileEditorManagerEx implemen
         }
     }
 
+    /**
+     * Asks the providers in background and creates the editors of the file on the UI thread; the composite is not shown
+     * anywhere. Gives {@code null} when nothing opens the file.
+     */
     @RequiredUIAccess
-    public @Nullable FileEditorWithProviderComposite newEditorComposite(VirtualFile file) {
-        if (file == null) {
-            return null;
-        }
+    public CompletableFuture<@Nullable FileEditorWithProviderComposite> newEditorComposite(VirtualFile file) {
+        UIAccess uiAccess = UIAccess.current();
+        return FileEditorProviderManagerEx.getInstanceEx()
+            .findProviders(myProject, file)
+            .thenApplyAsync(accepted -> createEditorComposite(file, accepted), uiAccess);
+    }
 
-        FileEditorProviderManager editorProviderManager = FileEditorProviderManager.getInstance();
-        FileEditorProvider[] providers = editorProviderManager.getProviders(myProject, file);
-        if (providers.length == 0) {
+    /**
+     * Disposes a composite of {@link #newEditorComposite(VirtualFile)} which was never shown in a window.
+     */
+    @RequiredUIAccess
+    public void disposeDetachedComposite(FileEditorWithProviderComposite composite) {
+        FileEditor[] editors = composite.getEditors();
+        FileEditorProvider[] providers = composite.getProviders();
+        for (int i = editors.length - 1; i >= 0; i--) {
+            editors[i].removePropertyChangeListener(myEditorPropertyChangeListener);
+            providers[i].disposeEditor(editors[i]);
+        }
+        Disposer.dispose(composite);
+    }
+
+    @RequiredUIAccess
+    private @Nullable FileEditorWithProviderComposite createEditorComposite(
+        VirtualFile file,
+        List<AcceptedFileEditorProvider<?>> accepted
+    ) {
+        if (accepted.isEmpty() || myProject.isDisposed() || !file.isValid()) {
             return null;
         }
+        FileEditorProvider[] providers = new FileEditorProvider[accepted.size()];
         FileEditor[] editors = new FileEditor[providers.length];
         for (int i = 0; i < providers.length; i++) {
-            FileEditorProvider provider = providers[i];
-            LOG.assertTrue(provider != null);
-            LOG.assertTrue(provider.accept(myProject, file));
-            FileEditor editor = provider.createEditor(myProject, file);
+            providers[i] = accepted.get(i).provider();
+            FileEditor editor = accepted.get(i).create();
             editors[i] = editor;
             LOG.assertTrue(editor.isValid());
             editor.addPropertyChangeListener(myEditorPropertyChangeListener);
@@ -1137,46 +1194,95 @@ public abstract class FileEditorManagerImpl extends FileEditorManagerEx implemen
     }
 
     @Override
-    @RequiredUIAccess
-    public List<FileEditor> openEditor(OpenFileDescriptor descriptor, boolean focusEditor) {
-        assertDispatchThread();
+    public CompletableFuture<FileEditorOpenResult> openEditorAsync(
+        OpenFileDescriptor descriptor,
+        boolean focusEditor,
+        @Nullable ComponentEvent<?> event
+    ) {
+        return start(myProject.getUIAccess(), openEditorCoroutine(descriptor, focusEditor), descriptor.getFile(), event, true);
+    }
+
+    @Override
+    public CompletableFuture<FileEditorOpenResult> openEditorWithoutProgressAsync(OpenFileDescriptor descriptor, boolean focusEditor) {
+        return start(myProject.getUIAccess(), openEditorCoroutine(descriptor, focusEditor), descriptor.getFile(), null, false);
+    }
+
+    @Override
+    @SuppressWarnings("NullAway")
+    public CompletableFuture<@Nullable Editor> openTextEditorAsync(
+        OpenFileDescriptor descriptor,
+        boolean focusEditor,
+        @Nullable ComponentEvent<?> event
+    ) {
+        Coroutine<Object, Editor> coroutine = openEditorCoroutine(descriptor, focusEditor)
+            .then(UIAction.<FileEditorOpenResult, Editor>apply(result -> {
+                for (FileEditor fileEditor : result.getEditors()) {
+                    if (fileEditor instanceof TextEditor textEditor) {
+                        setSelectedEditor(descriptor.getFile(), TextEditorProvider.getInstance().getEditorTypeId());
+                        // the editor of the file itself: looking for an editor of an injected fragment at the caret means reading
+                        // PSI here, on the UI thread - the code which needs that editor asks for it
+                        return textEditor.getEditor();
+                    }
+                }
+                return null;
+            }));
+        return start(myProject.getUIAccess(), coroutine, descriptor.getFile(), event, true);
+    }
+
+    /**
+     * Opens the file of the descriptor, then moves an editor of it to the place of the descriptor, on the UI thread.
+     */
+    private Coroutine<Object, FileEditorOpenResult> openEditorCoroutine(
+        OpenFileDescriptor descriptor,
+        boolean focusEditor
+    ) {
         if (descriptor.getFile() instanceof VirtualFileWindow delegate) {
             int hostOffset = delegate.getDocumentWindow().injectedToHost(descriptor.getOffset());
             OpenFileDescriptorImpl realDescriptor =
-                new OpenFileDescriptorImpl((Project)descriptor.getProject(), delegate.getDelegate(), hostOffset);
+                new OpenFileDescriptorImpl((Project) descriptor.getProject(), delegate.getDelegate(), hostOffset);
             realDescriptor.setUseCurrentWindow(descriptor.isUseCurrentWindow());
-            return openEditor(realDescriptor, focusEditor);
+            return openEditorCoroutine(realDescriptor, focusEditor);
         }
 
-        List<FileEditor> result = new SmartList<>();
-        CommandProcessor.getInstance().newCommand().project(myProject).run(() -> {
-            VirtualFile file = descriptor.getFile();
-            FileEditor[] editors = openFile(file, focusEditor, !descriptor.isUseCurrentWindow());
-            ContainerUtil.addAll(result, editors);
-
-            boolean navigated = false;
-            for (FileEditor editor : editors) {
-                if (editor instanceof NavigatableFileEditor navigatableFileEditor && getSelectedEditor(descriptor.getFile()) == editor) {
-                    // try to navigate opened editor
-                    navigated = navigateAndSelectEditor(navigatableFileEditor, descriptor);
-                    if (navigated) {
-                        break;
-                    }
+        VirtualFile file = descriptor.getFile();
+        FileEditorOpenOptions options = FileEditorOpenOptions.open(focusEditor).withSearchForOpen(!descriptor.isUseCurrentWindow());
+        return openFileCoroutine(file, options, null)
+            .then(UIAction.apply(result -> {
+                if (result.isEmpty() || myProject.isDisposed()) {
+                    return result;
                 }
-            }
+                CommandProcessor.getInstance().newCommand().project(myProject).run(() -> navigateEditors(result, descriptor));
+                editorOpened(descriptor, focusEditor, result);
+                return result;
+            }));
+    }
 
-            if (!navigated) {
-                for (FileEditor editor : editors) {
-                    if (editor instanceof NavigatableFileEditor navigatableFileEditor
-                        && getSelectedEditor(descriptor.getFile()) != editor
-                        && navigateAndSelectEditor(navigatableFileEditor, descriptor)) {
-                        break;
-                    }
-                }
+    @RequiredUIAccess
+    private void navigateEditors(FileEditorOpenResult result, OpenFileDescriptor descriptor) {
+        List<FileEditor> editors = result.getEditors();
+        for (FileEditor editor : editors) {
+            // try to navigate opened editor
+            if (editor instanceof NavigatableFileEditor navigatableFileEditor
+                && getSelectedEditor(descriptor.getFile()) == editor
+                && navigateAndSelectEditor(navigatableFileEditor, descriptor)) {
+                return;
             }
-        });
+        }
 
-        return result;
+        for (FileEditor editor : editors) {
+            if (editor instanceof NavigatableFileEditor navigatableFileEditor
+                && getSelectedEditor(descriptor.getFile()) != editor
+                && navigateAndSelectEditor(navigatableFileEditor, descriptor)) {
+                return;
+            }
+        }
+    }
+
+    /**
+     * Called on the UI thread when the file of a descriptor is opened and an editor is moved to its place.
+     */
+    @RequiredUIAccess
+    protected void editorOpened(OpenFileDescriptor descriptor, boolean focusEditor, FileEditorOpenResult result) {
     }
 
     private boolean navigateAndSelectEditor(NavigatableFileEditor editor, OpenFileDescriptor descriptor) {
@@ -1209,22 +1315,6 @@ public abstract class FileEditorManagerImpl extends FileEditorManagerEx implemen
     @Override
     public Project getProject() {
         return myProject;
-    }
-
-    @Override
-    @RequiredUIAccess
-    public @Nullable Editor openTextEditor(OpenFileDescriptor descriptor, boolean focusEditor) {
-        Collection<FileEditor> fileEditors = openEditor(descriptor, focusEditor);
-        for (FileEditor fileEditor : fileEditors) {
-            if (fileEditor instanceof TextEditor textEditor) {
-                setSelectedEditor(descriptor.getFile(), TextEditorProvider.getInstance().getEditorTypeId());
-                // the editor of the file itself: looking for an editor of an injected fragment at the caret means reading PSI here,
-                // on the UI thread - the code which needs that editor asks for it
-                return textEditor.getEditor();
-            }
-        }
-
-        return null;
     }
 
     @Override
@@ -1865,23 +1955,22 @@ public abstract class FileEditorManagerImpl extends FileEditorManagerEx implemen
                         continue;
                     }
 
-                    try {
-                        newFile.putUserData(FileEditorWindow.INITIAL_INDEX_KEY, i);
-                        Pair<FileEditor[], FileEditorProvider[]> pair =
-                            openFileImpl2(uiAccess, eachWindow, newFile, editor == selected);
-
-                        if (newFilePair.second != null) {
-                            TextEditor openedEditor = EditorFileSwapper.findSinglePsiAwareEditor(pair.first);
+                    Integer offset = newFilePair.second;
+                    FileEditorOpenOptions options = FileEditorOpenOptions.open(editor == selected).withWindow(eachWindow).withIndex(i);
+                    // the old file gives its place to the new one once the new one is shown
+                    openFileAsync(uiAccess, newFile, options, null).whenCompleteAsync((result, error) -> {
+                        if (error != null || result.isEmpty() || eachWindow.isDisposed()) {
+                            return;
+                        }
+                        if (offset != null) {
+                            TextEditor openedEditor = EditorFileSwapper.findSinglePsiAwareEditor(result.getEditors().toArray(FileEditor[]::new));
                             if (openedEditor != null) {
-                                openedEditor.getEditor().getCaretModel().moveToOffset(newFilePair.second);
+                                openedEditor.getEditor().getCaretModel().moveToOffset(offset);
                                 openedEditor.getEditor().getScrollingModel().scrollToCaret(ScrollType.CENTER);
                             }
                         }
-                    }
-                    finally {
-                        newFile.putUserData(FileEditorWindow.INITIAL_INDEX_KEY, null);
-                    }
-                    closeFile(file, eachWindow);
+                        closeFile(file, eachWindow);
+                    }, uiAccess);
                 }
             }
         }

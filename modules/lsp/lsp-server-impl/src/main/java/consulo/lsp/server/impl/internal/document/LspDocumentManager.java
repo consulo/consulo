@@ -195,17 +195,18 @@ public class LspDocumentManager {
             if (!StringUtil.equals(document.getCharsSequence(), text)) {
                 document.setText(text);
             }
-        }).thenCompose(ignored -> LspActions.run(project, Coroutine.first(UIAction.<Object, Boolean>apply(input -> {
+        }).thenCompose(ignored -> LspActions.run(project, Coroutine.first(UIAction.<Object, CompletableFuture<Boolean>>apply(input -> {
             Document document = FileDocumentManager.getInstance().getDocument(file);
-            if (document != null) {
-                myEditorManager.open(openDocument, document);
-                if (text != null) {
-                    document.putUserData(LspOpenDocument.KEY, openDocument);
-                    follow(openDocument, document);
-                }
+            if (document == null) {
+                return CompletableFuture.completedFuture(Boolean.TRUE);
             }
-            return Boolean.TRUE;
-        }))));
+            CompletableFuture<Boolean> opened = myEditorManager.open(openDocument, document);
+            if (text != null) {
+                document.putUserData(LspOpenDocument.KEY, openDocument);
+                follow(openDocument, document);
+            }
+            return opened;
+        })))).thenCompose(opened -> opened);
     }
 
     public CompletableFuture<?> didChange(DidChangeTextDocumentParams params) {

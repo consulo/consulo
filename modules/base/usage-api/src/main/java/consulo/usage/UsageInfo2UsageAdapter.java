@@ -15,6 +15,11 @@
  */
 package consulo.usage;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.application.ReadAction;
@@ -64,6 +69,7 @@ import java.lang.ref.Reference;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -207,11 +213,16 @@ public class UsageInfo2UsageAdapter implements UsageInModule, UsageInfoAdapter, 
         if (!isValid()) {
             return;
         }
-        Editor editor = openTextEditor(true);
         Segment marker = getFirstSegment();
-        if (marker != null) {
-            editor.getSelectionModel().setSelection(marker.getStartOffset(), marker.getEndOffset());
-        }
+        UIAccess uiAccess = UIAccess.current();
+        openTextEditorAsync(true).whenCompleteAsync((editor, error) -> {
+            if (error != null || editor == null || editor.isDisposed() || marker == null) {
+                return;
+            }
+            if (marker.getEndOffset() <= editor.getDocument().getTextLength()) {
+                editor.getSelectionModel().setSelection(marker.getStartOffset(), marker.getEndOffset());
+            }
+        }, uiAccess);
     }
 
     @Override
@@ -252,29 +263,20 @@ public class UsageInfo2UsageAdapter implements UsageInModule, UsageInfoAdapter, 
     }
 
     @Override
-    @RequiredReadAction
-    public void navigate(boolean focus) {
-        if (canNavigate()) {
-            openTextEditor(focus);
-        }
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.navigationTo(request -> calcNavigateOptions().canNavigate() ? getDescriptor() : null);
     }
 
     @RequiredReadAction
-    public Editor openTextEditor(boolean focus) {
-        return FileEditorManager.getInstance(getProject()).openTextEditor(getDescriptor(), focus);
+    public CompletableFuture<@Nullable Editor> openTextEditorAsync(boolean focus) {
+        return FileEditorManager.getInstance(getProject()).openTextEditorAsync(getDescriptor(), focus);
     }
 
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
+    public NavigateOptions calcNavigateOptions() {
         VirtualFile file = getFile();
-        return file != null && file.isValid();
-    }
-
-    @Override
-    @RequiredReadAction
-    public boolean canNavigateToSource() {
-        return canNavigate();
+        return NavigateOptions.of(file != null && file.isValid());
     }
 
     @RequiredReadAction

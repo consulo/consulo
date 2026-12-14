@@ -15,6 +15,7 @@
  */
 package consulo.fileEditor.impl.internal.text;
 
+import consulo.fileEditor.text.TextEditorRequest;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.EditorEx;
@@ -63,11 +64,11 @@ public class TextEditorImpl extends UserDataHolderBase implements RealTextEditor
     private final AsyncEditorLoaderImpl myAsyncLoader;
 
     @RequiredUIAccess
-    public TextEditorImpl(Project project, VirtualFile file, TextEditorProviderImpl provider) {
-        myProject = project;
-        myFile = file;
+    public TextEditorImpl(TextEditorRequest request, TextEditorProviderImpl provider) {
+        myProject = request.project();
+        myFile = request.file();
         myChangeSupport = new PropertyChangeSupport(this);
-        myComponent = createEditorComponent(project, file);
+        myComponent = createEditorComponent(request);
         Disposer.register(this, myComponent);
 
         myAsyncLoader = new AsyncEditorLoaderImpl(this, myComponent, provider);
@@ -82,8 +83,8 @@ public class TextEditorImpl extends UserDataHolderBase implements RealTextEditor
         return () -> editor.setHighlighter(highlighter);
     }
 
-    protected TextEditorComponent createEditorComponent(Project project, VirtualFile file) {
-        return new TextEditorComponent(project, file, this);
+    protected TextEditorComponent createEditorComponent(TextEditorRequest request) {
+        return new TextEditorComponent(request, this);
     }
 
     @Override

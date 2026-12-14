@@ -1,5 +1,6 @@
 package consulo.language.editor.refactoring;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.UsedInPlugin;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.ScrollType;

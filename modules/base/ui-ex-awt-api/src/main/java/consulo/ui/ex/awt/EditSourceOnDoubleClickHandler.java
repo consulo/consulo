@@ -37,7 +37,7 @@ public final class EditSourceOnDoubleClickHandler {
         DataContext dataContext = DataManager.getInstance().getDataContext(treeTable);
         Project project = dataContext.getData(Project.KEY);
         if (project == null) return false;
-        OpenSourceUtil.openSourcesFrom(dataContext, true);
+        OpenSourceUtil.openSourcesFrom(dataContext.getData(Project.KEY), dataContext, true);
         return true;
       }
     }.installOn(treeTable);
@@ -53,7 +53,7 @@ public final class EditSourceOnDoubleClickHandler {
         DataContext dataContext = DataManager.getInstance().getDataContext(table);
         Project project = dataContext.getData(Project.KEY);
         if (project == null) return false;
-        OpenSourceUtil.openSourcesFrom(dataContext, true);
+        OpenSourceUtil.openSourcesFrom(dataContext.getData(Project.KEY), dataContext, true);
         return true;
       }
     }.installOn(table);
@@ -68,7 +68,7 @@ public final class EditSourceOnDoubleClickHandler {
         if (index == -1) return false;
         if (!list.getCellBounds(index, index).contains(point)) return false;
         DataContext dataContext = DataManager.getInstance().getDataContext(list);
-        OpenSourceUtil.openSourcesFrom(dataContext, true);
+        OpenSourceUtil.openSourcesFrom(dataContext.getData(Project.KEY), dataContext, true);
         whenPerformed.run();
         return true;
       }
@@ -135,7 +135,7 @@ public final class EditSourceOnDoubleClickHandler {
 
     @SuppressWarnings("UnusedParameters")
     protected void processDoubleClick(MouseEvent e, DataContext dataContext, TreePath treePath) {
-      OpenSourceUtil.openSourcesFrom(dataContext, true);
+      OpenSourceUtil.openSourcesFrom(dataContext.getData(Project.KEY), dataContext, true);
       if (myWhenPerformed != null) myWhenPerformed.run();
     }
   }

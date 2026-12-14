@@ -1,6 +1,7 @@
 // Copyright 2000-2020 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.ide.impl.idea.execution.filters.impl;
 
+import consulo.navigation.NavigationRunner;
 import consulo.document.Document;
 import consulo.execution.localize.ExecutionLocalize;
 import consulo.execution.ui.console.HyperlinkInfoBase;

@@ -160,14 +160,14 @@ public class FileToolset implements McpToolset {
         Project project = context.getProject();
         String path = context.getString("path");
 
-        return McpToolActions.uiAction(project, () -> {
+        return McpToolActions.uiActionAsync(project, () -> {
             VirtualFile file = McpProjectPaths.resolve(project, path);
             if (file.isDirectory()) {
-                return McpToolCallResult.error("Not a file: " + path);
+                return CompletableFuture.completedFuture(McpToolCallResult.error("Not a file: " + path));
             }
 
-            FileEditorManager.getInstance(project).openFile(file, true);
-            return McpToolCallResult.success();
+            return FileEditorManager.getInstance(project).openFileAsync(file, true)
+                .thenApply(result -> result.isEmpty() ? McpToolCallResult.error("Cannot open in editor: " + path) : McpToolCallResult.success());
         });
     }
 

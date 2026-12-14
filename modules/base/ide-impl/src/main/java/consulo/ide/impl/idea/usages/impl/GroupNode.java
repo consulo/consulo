@@ -15,6 +15,11 @@
  */
 package consulo.ide.impl.idea.usages.impl;
 
+import consulo.navigation.NavigateOptions;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.ide.impl.idea.util.containers.ContainerUtil;
 import consulo.navigation.Navigatable;
@@ -368,23 +373,19 @@ public class GroupNode extends Node implements Navigatable, Comparable<GroupNode
     }
 
     @Override
-    @RequiredUIAccess
-    public void navigate(boolean requestFocus) {
-        if (getGroup() != null) {
-            getGroup().navigate(requestFocus);
-        }
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.navigationTo(request -> {
+            if (getGroup() != null) {
+                return getGroup();
+            }
+            return null;
+        });
     }
 
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
-        return getGroup() != null && getGroup().canNavigate();
-    }
-
-    @Override
-    @RequiredReadAction
-    public boolean canNavigateToSource() {
-        return getGroup() != null && getGroup().canNavigateToSource();
+    public NavigateOptions calcNavigateOptions() {
+        return getGroup() != null ? getGroup().calcNavigateOptions() : NavigateOptions.NONE;
     }
 
     @Override

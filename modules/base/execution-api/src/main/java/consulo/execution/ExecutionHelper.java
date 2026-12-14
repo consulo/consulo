@@ -16,6 +16,10 @@
 
 package consulo.execution;
 
+import consulo.navigation.NavigateOptions;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.application.Application;
 import consulo.application.progress.ProgressIndicator;
 import consulo.application.progress.ProgressManager;
@@ -545,18 +549,14 @@ public class ExecutionHelper {
 
     public static class FakeNavigatable implements Navigatable {
         @Override
-        public void navigate(boolean requestFocus) {
-            // Do nothing
+        public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+            return Navigatable.noNavigation();
         }
 
         @Override
-        public boolean canNavigate() {
-            return false;
+        public NavigateOptions calcNavigateOptions() {
+            return NavigateOptions.NONE;
         }
 
-        @Override
-        public boolean canNavigateToSource() {
-            return false;
-        }
     }
 }

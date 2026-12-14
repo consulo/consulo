@@ -15,6 +15,8 @@
  */
 package consulo.ide.impl.idea.usageView.impl;
 
+import consulo.dataContext.DataContext;
+import consulo.project.Project;
 import consulo.dataContext.DataManager;
 import consulo.ui.ex.OpenSourceUtil;
 
@@ -36,7 +38,8 @@ public class SelectInEditorHandler {
   }
 
   public static void selectInEditor(JComponent component) {
-    OpenSourceUtil.openSourcesFrom(DataManager.getInstance().getDataContext(component), false);
+    DataContext dataContext = DataManager.getInstance().getDataContext(component);
+    OpenSourceUtil.openSourcesFrom(dataContext.getData(Project.KEY), dataContext, false);
   }
 
 }

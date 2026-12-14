@@ -15,6 +15,10 @@
  */
 package consulo.diff.impl.internal.action;
 
+import consulo.project.Project;
+import consulo.dataContext.DataContext;
+import consulo.component.ComponentManager;
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.dumb.DumbAware;
 import consulo.diff.DiffContext;
@@ -67,7 +71,7 @@ public class OpenInEditorAction extends BaseNavigateToSourceAction implements Du
         }
 
         Navigatable[] navigatables = e.getData(DiffDataKeys.NAVIGATABLE_ARRAY);
-        if (navigatables == null || !ContainerUtil.exists(navigatables, Navigatable::canNavigate)) {
+        if (navigatables == null || !ContainerUtil.exists(navigatables, navigatable -> navigatable.calcNavigateOptions().canNavigate())) {
             e.getPresentation().setVisible(true);
             e.getPresentation().setEnabled(false);
             return;
@@ -84,25 +88,30 @@ public class OpenInEditorAction extends BaseNavigateToSourceAction implements Du
             return;
         }
 
-        openEditor(navigatables);
+        openEditor(e.getData(Project.KEY), navigatables);
     }
 
     @RequiredReadAction
-    public void openEditor(Navigatable navigatable) {
-        openEditor(new Navigatable[]{navigatable});
+    public void openEditor(@Nullable Project project, Navigatable navigatable) {
+        openEditor(project, new Navigatable[]{navigatable});
     }
 
     @RequiredReadAction
-    public void openEditor(Navigatable[] navigatables) {
+    public void openEditor(@Nullable Project project, Navigatable[] navigatables) {
         boolean success = false;
         for (Navigatable navigatable : navigatables) {
-            if (navigatable.canNavigate()) {
-                navigatable.navigate(true);
+            if (navigatable.calcNavigateOptions().canNavigate()) {
+                NavigationRunner.navigate(project, navigatable, true);
                 success = true;
             }
         }
         if (success && myAfterRunnable != null) {
             myAfterRunnable.run();
         }
+    }
+
+    @Override
+    protected @Nullable ComponentManager getProject(DataContext dataContext) {
+        return dataContext.getData(Project.KEY);
     }
 }

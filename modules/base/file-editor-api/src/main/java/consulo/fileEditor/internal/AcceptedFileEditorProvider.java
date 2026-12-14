@@ -1,5 +1,5 @@
 /*
- * Copyright 2000-2013 JetBrains s.r.o.
+ * Copyright 2013-2026 consulo.io
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,14 +13,21 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.navigation;
+package consulo.fileEditor.internal;
+
+import consulo.fileEditor.FileEditor;
+import consulo.fileEditor.FileEditorProvider;
+import consulo.ui.annotation.RequiredUIAccess;
 
 /**
- * Navigatable that saves cursor position in the editor when navigating to
- * already opened documents
+ * A provider which accepted a file, together with what its accept step returned.
  *
- * @author Konstantin Bulenkov
+ * @author VISTALL
+ * @since 2026-12-13
  */
-public interface StatePreservingNavigatable extends Navigatable {
-  void navigate(boolean requestFocus, boolean preserveState);
+public record AcceptedFileEditorProvider<V>(FileEditorProvider<V> provider, V result) {
+    @RequiredUIAccess
+    public FileEditor create() {
+        return provider.create(result);
+    }
 }

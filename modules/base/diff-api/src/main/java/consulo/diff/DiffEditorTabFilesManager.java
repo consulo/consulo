@@ -17,13 +17,18 @@ public interface DiffEditorTabFilesManager {
     return project.getInstance(DiffEditorTabFilesManager.class);
   }
 
-  FileEditor[] showDiffFile(VirtualFile diffFile, boolean focusEditor);
+  /**
+   * Starts opening {@code diffFile} in an editor tab.
+   *
+   * @return the editors of the file, when they are opened
+   */
+  CompletableFuture<List<FileEditor>> showDiffFile(VirtualFile diffFile, boolean focusEditor);
 
   /**
    * Submits an open request of {@code diffFile} and does not wait for its editors. The tab and the focus come later.
    * The future completes with the editors. A cancel of the future before the tab opens stops the request.
    */
   default CompletableFuture<List<FileEditor>> requestShowDiffFile(VirtualFile diffFile, boolean requestFocus) {
-    return CompletableFuture.completedFuture(List.of(showDiffFile(diffFile, requestFocus)));
+    return showDiffFile(diffFile, requestFocus);
   }
 }

@@ -15,6 +15,7 @@
  */
 package consulo.ide.impl.idea.ide.util;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.impl.internal.IdeaModalityState;
 import consulo.application.progress.ProgressIndicator;
@@ -386,7 +387,7 @@ public abstract class AbstractTreeClassChooserDialog<T extends PsiNamedElement> 
             @SuppressWarnings("unchecked")
             public void elementChosen(Object element) {
                 mySelectedClass = (T) element;
-                ((Navigatable) element).navigate(true);
+                NavigationRunner.navigate(myProject, ((Navigatable) element), true);
             }
         }, getModalityState(), true);
     }

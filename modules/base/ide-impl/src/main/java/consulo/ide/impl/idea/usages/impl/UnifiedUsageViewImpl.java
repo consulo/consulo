@@ -15,6 +15,7 @@
  */
 package consulo.ide.impl.idea.usages.impl;
 
+import consulo.navigation.NavigationRunner;
 import consulo.application.ReadAction;
 import consulo.application.internal.ProgressWrapper;
 import consulo.application.progress.ProgressIndicator;
@@ -265,7 +266,7 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
         if (!selected.isEmpty()) {
             sink.set(UsageView.USAGES_KEY, selected.toArray(Usage.EMPTY_ARRAY));
         }
-        if (selected.size() == 1 && selected.get(0).canNavigate()) {
+        if (selected.size() == 1 && selected.get(0).calcNavigateOptions().canNavigate()) {
             sink.set(Navigatable.KEY, selected.get(0));
         }
     }
@@ -881,8 +882,8 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
         @Override
         public boolean onDoubleClick(Tree<Object> tree, TreeNode<Object> node) {
             Object value = node.getValue();
-            if (value instanceof Navigatable navigatable && navigatable.canNavigate()) {
-                navigatable.navigate(true);
+            if (value instanceof Navigatable navigatable && navigatable.calcNavigateOptions().canNavigate()) {
+                NavigationRunner.navigate(myProject, navigatable, true);
                 return false;
             }
             return true;

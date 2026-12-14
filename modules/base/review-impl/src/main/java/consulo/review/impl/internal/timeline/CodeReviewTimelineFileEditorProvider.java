@@ -15,12 +15,14 @@
  */
 package consulo.review.impl.internal.timeline;
 
+import org.jspecify.annotations.Nullable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.fileEditor.FileEditorRequest;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.dumb.DumbAware;
 import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorPolicy;
 import consulo.fileEditor.FileEditorProvider;
-import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.virtualFileSystem.VirtualFile;
 
@@ -29,16 +31,16 @@ import consulo.virtualFileSystem.VirtualFile;
  * @since 2026-10-18
  */
 @ExtensionImpl
-public class CodeReviewTimelineFileEditorProvider implements FileEditorProvider, DumbAware {
+public class CodeReviewTimelineFileEditorProvider implements FileEditorProvider<FileEditorRequest<CodeReviewTimelineVirtualFile>>, DumbAware {
     @Override
-    public boolean accept(Project project, VirtualFile file) {
-        return file instanceof CodeReviewTimelineVirtualFile;
+    public Coroutine<FileEditorRequest<VirtualFile>, @Nullable FileEditorRequest<CodeReviewTimelineVirtualFile>> acceptAsync() {
+        return FileEditorProvider.acceptFile(CodeReviewTimelineVirtualFile.class);
     }
 
     @RequiredUIAccess
     @Override
-    public FileEditor createEditor(Project project, VirtualFile file) {
-        return new CodeReviewTimelineFileEditor(project, (CodeReviewTimelineVirtualFile) file);
+    public FileEditor create(FileEditorRequest<CodeReviewTimelineVirtualFile> request) {
+        return new CodeReviewTimelineFileEditor(request.project(), request.file());
     }
 
     @Override

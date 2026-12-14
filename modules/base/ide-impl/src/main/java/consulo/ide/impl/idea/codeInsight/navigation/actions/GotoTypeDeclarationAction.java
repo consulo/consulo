@@ -99,7 +99,7 @@ public class GotoTypeDeclarationAction extends BaseCodeInsightAction implements 
         VirtualFile file = element.getContainingFile().getVirtualFile();
         if (file != null) {
             OpenFileDescriptorImpl descriptor = new OpenFileDescriptorImpl(project, file, element.getTextOffset());
-            FileEditorManager.getInstance(project).openTextEditor(descriptor, true);
+            FileEditorManager.getInstance(project).openTextEditorAsync(descriptor, true);
         }
     }
 

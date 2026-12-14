@@ -112,7 +112,7 @@ public class RunIdeConsoleAction extends LegacyDumbAwareAction {
             VirtualFile virtualFile =
                 IdeConsoleRootType.getInstance().findFile(project, pathName, ScratchFileService.Option.create_if_missing);
             if (virtualFile != null) {
-                FileEditorManager.getInstance(project).openFile(virtualFile, true);
+                FileEditorManager.getInstance(project).openFileAsync(virtualFile, true);
             }
         }
         catch (IOException ex) {

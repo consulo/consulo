@@ -41,6 +41,7 @@ import consulo.language.version.LanguageVersionUtil;
 import consulo.logging.Logger;
 import consulo.navigation.OpenFileDescriptorFactory;
 import consulo.project.Project;
+import consulo.ui.UIAccess;
 import consulo.util.collection.ConcurrentList;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.Lists;
@@ -59,6 +60,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
@@ -527,22 +529,26 @@ public class InjectedLanguageUtil {
 
   @Deprecated
   @DeprecationInfo("Use InjectedEditorManager")
-  public static Editor openEditorFor(PsiFile file, Project project) {
+  public static CompletableFuture<@Nullable Editor> openEditorForAsync(PsiFile file, Project project) {
     Document document = PsiDocumentManager.getInstance(project).getDocument(file);
     // may return editor injected in current selection in the host editor, not for the file passed as argument
     VirtualFile virtualFile = file.getVirtualFile();
     if (virtualFile == null) {
-      return null;
+      return CompletableFuture.completedFuture(null);
     }
     if (virtualFile instanceof VirtualFileWindow virtualFileWindow) {
       virtualFile = virtualFileWindow.getDelegate();
     }
-    Editor editor = FileEditorManager.getInstance(project).openTextEditor(OpenFileDescriptorFactory.getInstance(project).builder(virtualFile).build(), false);
-    if (editor == null || editor instanceof EditorWindow || editor.isDisposed()) return editor;
-    if (document instanceof DocumentWindowImpl documentWindow) {
-      return EditorWindowImpl.create(documentWindow, (RealEditor)editor, file);
-    }
-    return editor;
+    UIAccess uiAccess = UIAccess.current();
+    return FileEditorManager.getInstance(project)
+      .openTextEditorAsync(OpenFileDescriptorFactory.getInstance(project).builder(virtualFile).build(), false)
+      .thenApplyAsync(editor -> {
+        if (editor == null || editor instanceof EditorWindow || editor.isDisposed()) return editor;
+        if (document instanceof DocumentWindowImpl documentWindow && file.isValid()) {
+          return EditorWindowImpl.create(documentWindow, (RealEditor)editor, file);
+        }
+        return editor;
+      }, uiAccess);
   }
 
   /**

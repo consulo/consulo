@@ -15,6 +15,7 @@
  */
 package consulo.ide.impl.idea.find.impl;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
 import consulo.application.ReadAction;
@@ -1471,7 +1472,7 @@ public class UnifiedFindPopupPanel implements FindUI {
                 closeImmediately();
             }
             for (Navigatable navigatable : navigatables) {
-                navigatable.navigate(true);
+                NavigationRunner.navigate(myProject, navigatable, true);
             }
             return;
         }
@@ -1481,7 +1482,7 @@ public class UnifiedFindPopupPanel implements FindUI {
             if (canBeClosed()) {
                 closeImmediately();
             }
-            usage.navigate(true);
+            NavigationRunner.navigate(myProject, usage, true);
         }
     }
 

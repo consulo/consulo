@@ -15,6 +15,9 @@
  */
 package consulo.fileEditor.impl.internal;
 
+import consulo.navigation.NavigationRunner;
+import consulo.ui.UIAccess;
+import consulo.fileEditor.FileEditorOpenOptions;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.annotation.component.ServiceImpl;
@@ -149,13 +152,17 @@ public class FileDropManager {
 
         for (VirtualFile file : resolved.files()) {
             if (window != null && !window.isDisposed()) {
-                FileEditor[] editors = fileEditorManager.openFileWithProviders(file, true, window).getFirst();
-                if (editors.length > 0) {
-                    continue;
-                }
+                fileEditorManager.openFileAsync(file, FileEditorOpenOptions.open(true).withWindow(window))
+                    .whenCompleteAsync((result, error) -> {
+                        // nothing opens the file as an editor: it is shown where it can be
+                        if (error == null && result.isEmpty() && !myProject.isDisposed()) {
+                            NavigationRunner.navigate(myProject, new OpenFileDescriptorImpl(myProject, file), true);
+                        }
+                    }, UIAccess.current());
+                continue;
             }
 
-            new OpenFileDescriptorImpl(myProject, file).navigate(true);
+            NavigationRunner.navigate(myProject, new OpenFileDescriptorImpl(myProject, file), true);
         }
     }
 

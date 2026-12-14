@@ -15,6 +15,9 @@
  */
 package consulo.execution.profiler.impl.internal.editor;
 
+import org.jspecify.annotations.Nullable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.fileEditor.FileEditorRequest;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.Application;
 import consulo.application.dumb.DumbAware;
@@ -34,7 +37,7 @@ import jakarta.inject.Inject;
  * @since 2026-10-03
  */
 @ExtensionImpl
-public class ProfilerSnapshotFileEditorProvider implements FileEditorProvider, DumbAware {
+public class ProfilerSnapshotFileEditorProvider implements FileEditorProvider<FileEditorRequest<VirtualFile>>, DumbAware {
     private final Application myApplication;
 
     @Inject
@@ -43,15 +46,20 @@ public class ProfilerSnapshotFileEditorProvider implements FileEditorProvider, D
     }
 
     @Override
-    public boolean accept(Project project, VirtualFile file) {
-        return !file.isDirectory()
-            && file.isInLocalFileSystem()
-            && ProfilerDumpParserLookup.hasExclusiveExtensionProvider(myApplication, file.getName());
+    public Coroutine<FileEditorRequest<VirtualFile>, @Nullable FileEditorRequest<VirtualFile>> acceptAsync() {
+        return FileEditorProvider.acceptIf(request -> {
+            VirtualFile file = request.file();
+            return !file.isDirectory()
+                && file.isInLocalFileSystem()
+                && ProfilerDumpParserLookup.hasExclusiveExtensionProvider(myApplication, file.getName()) ? request : null;
+        });
     }
 
     @RequiredUIAccess
     @Override
-    public FileEditor createEditor(Project project, VirtualFile file) {
+    public FileEditor create(FileEditorRequest<VirtualFile> request) {
+        Project project = request.project();
+        VirtualFile file = request.file();
         return new ProfilerSnapshotFileEditor(
             project,
             myApplication,

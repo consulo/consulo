@@ -15,30 +15,32 @@
  */
 package consulo.diff.impl.internal.editor;
 
+import org.jspecify.annotations.Nullable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.fileEditor.FileEditorRequest;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.dumb.DumbAware;
 import consulo.diff.DiffViewerVirtualFile;
 import consulo.diff.impl.internal.DiffRequestProcessor;
 import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorProvider;
-import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.virtualFileSystem.VirtualFile;
 
 // from kotlin
 @ExtensionImpl
-public class DiffEditorProvider implements FileEditorProvider, DumbAware {
+public class DiffEditorProvider implements FileEditorProvider<FileEditorRequest<DiffViewerVirtualFile>>, DumbAware {
   @Override
-  public boolean accept(Project project, VirtualFile file) {
-    return file instanceof DiffViewerVirtualFile;
+  public Coroutine<FileEditorRequest<VirtualFile>, @Nullable FileEditorRequest<DiffViewerVirtualFile>> acceptAsync() {
+    return FileEditorProvider.acceptFile(DiffViewerVirtualFile.class);
   }
 
   @RequiredUIAccess
   
   @Override
-  public FileEditor createEditor(Project project, VirtualFile file) {
-    DiffViewerVirtualFile diffFile = (DiffViewerVirtualFile)file;
-    return new DiffRequestProcessorEditor(diffFile, diffFile.createViewer(project));
+  public FileEditor create(FileEditorRequest<DiffViewerVirtualFile> request) {
+    DiffViewerVirtualFile diffFile = request.file();
+    return new DiffRequestProcessorEditor(diffFile, diffFile.createViewer(request.project()));
   }
 
   

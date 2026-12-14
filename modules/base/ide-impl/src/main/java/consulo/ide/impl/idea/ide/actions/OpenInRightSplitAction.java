@@ -15,6 +15,8 @@
  */
 package consulo.ide.impl.idea.ide.actions;
 
+import consulo.navigation.NavigationRunner;
+import consulo.fileEditor.internal.FileEditorProviderManagerEx;
 import consulo.annotation.component.ActionImpl;
 import consulo.codeEditor.Editor;
 import consulo.fileEditor.*;
@@ -25,6 +27,7 @@ import consulo.navigation.Navigatable;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.platform.base.localize.ActionLocalize;
 import consulo.project.Project;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.ActionPlaces;
 import consulo.ui.ex.action.AnActionEvent;
@@ -33,6 +36,8 @@ import consulo.util.lang.ObjectUtil;
 import consulo.virtualFileSystem.VirtualFile;
 
 import org.jspecify.annotations.Nullable;
+
+import java.util.concurrent.CompletableFuture;
 
 /**
  * from kotlin
@@ -54,17 +59,21 @@ public class OpenInRightSplitAction extends LegacyDumbAwareAction {
         VirtualFile file = e.getRequiredData(VirtualFile.KEY);
         Navigatable element = ObjectUtil.tryCast(e.getData(PsiElement.KEY), Navigatable.class);
 
-        FileEditorWindow editorWindow = openInRightSplit(project, file, element, true);
-        if (element == null && editorWindow != null) {
-            VirtualFile[] files = e.getData(VirtualFile.KEY_OF_ARRAY);
+        VirtualFile[] files = e.getData(VirtualFile.KEY_OF_ARRAY);
+        UIAccess uiAccess = UIAccess.current();
+
+        openInRightSplit(project, file, element, true).whenCompleteAsync((editorWindow, error) -> {
+            if (error != null || element != null || editorWindow == null || editorWindow.isDisposed() || project.isDisposed()) {
+                return;
+            }
 
             if (files != null && files.length > 1) {
                 for (VirtualFile virtualFile : files) {
                     FileEditorManagerEx fileEditorManager = FileEditorManagerEx.getInstanceEx(project);
-                    fileEditorManager.openFileWithProviders(virtualFile, true, editorWindow);
+                    fileEditorManager.openFileAsync(virtualFile, FileEditorOpenOptions.open(true).withWindow(editorWindow));
                 }
             }
-        }
+        }, uiAccess);
     }
 
     @Override
@@ -83,37 +92,43 @@ public class OpenInRightSplitAction extends LegacyDumbAwareAction {
         );
     }
 
+    /**
+     * Asks in background whether anything opens the file, then opens it in the right split on the UI thread. Gives
+     * {@code null} when the file was not opened in a split: the element, if any, is navigated to instead.
+     */
     @RequiredUIAccess
-    public static @Nullable FileEditorWindow openInRightSplit(
+    public static CompletableFuture<@Nullable FileEditorWindow> openInRightSplit(
         Project project,
         VirtualFile file,
         @Nullable Navigatable element,
         boolean requestFocus
     ) {
-        FileEditorManagerEx fileEditorManager = FileEditorManagerEx.getInstanceEx(project);
+        UIAccess uiAccess = UIAccess.current();
+        return FileEditorProviderManagerEx.getInstanceEx()
+            .findProviders(project, file)
+            .thenComposeAsync(providers -> openInRightSplit(project, file, requestFocus, !providers.isEmpty()), uiAccess)
+            .whenCompleteAsync((editorWindow, error) -> {
+                // the element is navigated to when the file is shown in the split
+                if (error != null || element == null || project.isDisposed()) {
+                    return;
+                }
+                if (editorWindow == null || !(element instanceof PsiFile)) {
+                    NavigationRunner.navigate(project, element, requestFocus);
+                }
+            }, uiAccess);
+    }
 
-        FileEditorsSplitters splitters = fileEditorManager.getSplitters();
-
-        FileEditorProvider[] providers = FileEditorProviderManager.getInstance().getProviders(project, file);
-        if (providers.length == 0) {
-            if (element != null) {
-                element.navigate(requestFocus);
-            }
-            return null;
+    @RequiredUIAccess
+    @SuppressWarnings("NullAway")
+    private static CompletableFuture<@Nullable FileEditorWindow> openInRightSplit(
+        Project project,
+        VirtualFile file,
+        boolean requestFocus,
+        boolean canOpen
+    ) {
+        if (project.isDisposed() || !canOpen || !file.isValid()) {
+            return CompletableFuture.completedFuture(null);
         }
-
-        FileEditorWindow editorWindow = splitters.openInRightSplit(file, requestFocus);
-        if (editorWindow == null) {
-            if (element != null) {
-                element.navigate(requestFocus);
-            }
-            return null;
-        }
-
-        if (element != null && !(element instanceof PsiFile)) {
-            project.getApplication().invokeLater(() -> element.navigate(requestFocus), project.getDisposed());
-        }
-
-        return editorWindow;
+        return FileEditorManagerEx.getInstanceEx(project).getSplitters().openInRightSplitAsync(file, requestFocus);
     }
 }

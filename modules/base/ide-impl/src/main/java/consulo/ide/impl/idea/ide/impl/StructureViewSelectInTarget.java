@@ -28,7 +28,12 @@ import consulo.project.ui.view.SelectInTarget;
 import consulo.project.ui.view.StandardTargetWeights;
 import consulo.project.ui.wm.ToolWindowId;
 import consulo.project.ui.wm.ToolWindowManager;
+import consulo.ui.UIAccess;
 import jakarta.inject.Inject;
+import org.jspecify.annotations.Nullable;
+
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 
 @ExtensionImpl
 public class StructureViewSelectInTarget implements SelectInTarget {
@@ -52,8 +57,20 @@ public class StructureViewSelectInTarget implements SelectInTarget {
 
     @Override
     public void selectIn(final SelectInContext context, final boolean requestFocus) {
-        final FileEditor fileEditor = context.getFileEditorProvider().get();
+        Supplier<CompletableFuture<@Nullable FileEditor>> provider = context.getFileEditorProvider();
+        if (provider == null) {
+            return;
+        }
+        UIAccess uiAccess = myProject.getUIAccess();
+        provider.get().whenCompleteAsync((fileEditor, error) -> {
+            if (error != null || fileEditor == null || myProject.isDisposed()) {
+                return;
+            }
+            selectIn(context, fileEditor, requestFocus);
+        }, uiAccess);
+    }
 
+    private void selectIn(SelectInContext context, FileEditor fileEditor, boolean requestFocus) {
         ToolWindowManager windowManager = ToolWindowManager.getInstance(context.getProject());
         Runnable runnable = new Runnable() {
             @Override

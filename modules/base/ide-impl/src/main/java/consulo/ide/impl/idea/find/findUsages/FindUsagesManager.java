@@ -15,6 +15,7 @@
  */
 package consulo.ide.impl.idea.find.findUsages;
 
+import consulo.navigation.NavigationRunner;
 import consulo.application.Application;
 import consulo.application.ReadAction;
 import consulo.application.dumb.IndexNotReadyException;
@@ -659,8 +660,11 @@ public class FindUsagesManager {
                         return;
                     }
                     if (usage != null) {
-                        usage.navigate(true);
-                        usage.selectInEditor();
+                        NavigationRunner.navigate(myProject, usage, true).whenCompleteAsync((result, error) -> {
+                            if (error == null && !myProject.isDisposed() && usage.isValid()) {
+                                usage.selectInEditor();
+                            }
+                        }, uiAccess);
                     }
                     else if (!usagesWereFound.get()) {
                         LocalizeValue message =

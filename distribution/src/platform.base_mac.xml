@@ -58,6 +58,7 @@
                 <include>consulo:consulo-virtual-file-system-http-impl</include>
                 <include>consulo:consulo-datacontext-api</include>
                 <include>consulo:consulo-navigation-api</include>
+                <include>consulo:consulo-navigation-impl</include>
                 <include>consulo:consulo-navigation-bar-api</include>
                 <include>consulo:consulo-navigation-bar-impl</include>
                 <include>consulo:consulo-module-api</include>

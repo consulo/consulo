@@ -15,6 +15,7 @@
  */
 package consulo.ai.impl.internal.chat;
 
+import consulo.navigation.NavigationRunner;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -351,7 +352,7 @@ final class AIChatToolCallView {
         // the agent wrote the file on its own, past the file system of the IDE
         VirtualFile file = LocalFileSystem.getInstance().refreshAndFindFileByPath(path);
         if (file != null) {
-            OpenFileDescriptorFactory.getInstance(myProject).builder(file).build().navigate(true);
+            NavigationRunner.navigate(myProject, OpenFileDescriptorFactory.getInstance(myProject).builder(file).build(), true);
         }
     }
 }

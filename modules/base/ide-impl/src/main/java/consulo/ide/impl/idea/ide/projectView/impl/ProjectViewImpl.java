@@ -15,6 +15,8 @@
  */
 package consulo.ide.impl.idea.ide.projectView.impl;
 
+import consulo.ui.event.ComponentEvent;
+import consulo.ui.UIAccess;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ComponentProfiles;
 import consulo.annotation.component.ServiceImpl;
@@ -30,6 +32,7 @@ import consulo.dataContext.DataSink;
 import consulo.dataContext.UiDataProvider;
 import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorManager;
+import consulo.fileEditor.FileEditorOpenResult;
 import consulo.fileEditor.TextEditor;
 import consulo.fileEditor.internal.FileEditorManagerEx;
 import consulo.ide.impl.idea.ide.impl.ProjectViewSelectInTarget;
@@ -105,6 +108,7 @@ import javax.swing.tree.TreePath;
 import java.awt.*;
 import java.util.*;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
 @Singleton
@@ -690,20 +694,24 @@ public class ProjectViewImpl extends BaseProjectViewImpl implements QuickActionP
     private final class MyIdeView implements IdeView {
         @Override
         @RequiredUIAccess
-        public void selectElement(PsiElement element) {
+        public void selectElement(PsiElement element, @Nullable ComponentEvent<?> event) {
             selectPsiElement(element, false);
-            boolean requestFocus = true;
-            if (element != null && !(element instanceof PsiDirectory)) {
-                FileEditor editor = EditorHelper.openInEditor(element, false);
-                if (editor != null) {
-                    ToolWindowManager.getInstance(myProject).activateEditorComponent();
-                    requestFocus = false;
-                }
+            if (element == null || element instanceof PsiDirectory) {
+                selectPsiElement(element, true);
+                return;
             }
 
-            if (requestFocus) {
-                selectPsiElement(element, true);
-            }
+            EditorHelper.openInEditorAsync(element, false, event).whenCompleteAsync((editor, error) -> {
+                if (myProject.isDisposed()) {
+                    return;
+                }
+                if (editor != null) {
+                    ToolWindowManager.getInstance(myProject).activateEditorComponent();
+                }
+                else if (element.isValid()) {
+                    selectPsiElement(element, true);
+                }
+            }, UIAccess.current());
         }
 
         @Override
@@ -949,8 +957,10 @@ public class ProjectViewImpl extends BaseProjectViewImpl implements QuickActionP
             }
 
             @Override
-            public Supplier<FileEditor> getFileEditorProvider() {
-                return () -> myFileEditorManager.openFile(myPsiFile.getContainingFile().getVirtualFile(), false)[0];
+            public Supplier<CompletableFuture<@Nullable FileEditor>> getFileEditorProvider() {
+                return () -> myFileEditorManager
+                    .openFileAsync(myPsiFile.getContainingFile().getVirtualFile(), false)
+                    .thenApply(FileEditorOpenResult::getFirstEditor);
             }
 
             @RequiredReadAction

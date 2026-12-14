@@ -51,6 +51,8 @@ public class ExecutionPointHighlighter {
     public static final Key<Boolean> EXECUTION_POINT_HIGHLIGHTER_TOP_FRAME_KEY = Key.create("EXECUTION_POINT_HIGHLIGHTER_TOP_FRAME_KEY");
 
     private final AtomicBoolean updateRequested = new AtomicBoolean();
+    // changed on UI thread only, drops results of file openings which are not actual anymore
+    private int myShowRequest;
 
     public ExecutionPointHighlighter(Project project) {
         myProject = project;
@@ -97,6 +99,7 @@ public class ExecutionPointHighlighter {
         myProject.getUIAccess().execute(() -> {
             updateRequested.set(false);
 
+            myShowRequest++;
             removeHighlighter();
             clearDescriptor();
             myEditor = null;
@@ -143,6 +146,7 @@ public class ExecutionPointHighlighter {
     private void doShow(boolean navigate) {
         UIAccess.assertIsUIThread();
 
+        myShowRequest++;
         removeHighlighter();
 
         OpenFileDescriptor fileDescriptor = myOpenFileDescriptor;
@@ -160,7 +164,17 @@ public class ExecutionPointHighlighter {
                 }
             }
             if (myEditor == null) {
-                myEditor = XDebuggerUtilImpl.createEditor(fileDescriptor);
+                int showRequest = ++myShowRequest;
+                UIAccess uiAccess = UIAccess.current();
+                XDebuggerUtilImpl.createEditorAsync(fileDescriptor).whenCompleteAsync((editor, error) -> {
+                    // skip if the position was hidden or shown again while the file was opening
+                    if (error != null || editor == null || editor.isDisposed() || showRequest != myShowRequest || myEditor != null) {
+                        return;
+                    }
+                    myEditor = editor;
+                    addHighlighter();
+                }, uiAccess);
+                return;
             }
         }
         if (myEditor != null) {

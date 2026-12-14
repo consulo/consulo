@@ -47,6 +47,6 @@ public class PackagesEditorManagerImpl implements PackagesEditorManager {
     @Override
     public void open(PackageManagementServiceProvider provider, String target) {
         PackagesVirtualFile file = PackagesVirtualFileSystem.getInstance().findFile(provider, target);
-        FileEditorManager.getInstance(myProject).openFile(file, true);
+        FileEditorManager.getInstance(myProject).openFileAsync(file, true);
     }
 }

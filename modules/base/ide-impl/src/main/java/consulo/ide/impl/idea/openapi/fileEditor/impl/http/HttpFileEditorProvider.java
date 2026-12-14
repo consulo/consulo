@@ -15,6 +15,9 @@
  */
 package consulo.ide.impl.idea.openapi.fileEditor.impl.http;
 
+import org.jspecify.annotations.Nullable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.fileEditor.FileEditorRequest;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorPolicy;
@@ -32,15 +35,17 @@ import org.jdom.Element;
  * @author nik
  */
 @ExtensionImpl
-public class HttpFileEditorProvider implements FileEditorProvider, DumbAware {
-  public boolean accept(Project project, VirtualFile file) {
-    return file instanceof HttpVirtualFile && !file.isDirectory();
+public class HttpFileEditorProvider implements FileEditorProvider<FileEditorRequest<HttpVirtualFile>>, DumbAware {
+  @Override
+  public Coroutine<FileEditorRequest<VirtualFile>, @Nullable FileEditorRequest<HttpVirtualFile>> acceptAsync() {
+    return FileEditorProvider.acceptIf(request -> request.file().isDirectory() ? null : request.as(HttpVirtualFile.class));
   }
 
   @RequiredUIAccess
   
-  public FileEditor createEditor(Project project, VirtualFile file) {
-    return new HttpFileEditor(project, (HttpVirtualFile)file); 
+  @Override
+  public FileEditor create(FileEditorRequest<HttpVirtualFile> request) {
+    return new HttpFileEditor(request.project(), request.file());
   }
 
   

@@ -25,6 +25,7 @@ import consulo.codeEditor.markup.*;
 import consulo.colorScheme.TextAttributesKey;
 import consulo.dataContext.DataContext;
 import consulo.document.Document;
+import consulo.document.FileDocumentManager;
 import consulo.document.event.DocumentEvent;
 import consulo.document.event.DocumentListener;
 import consulo.document.util.TextRange;
@@ -36,10 +37,12 @@ import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiReference;
 import consulo.project.Project;
+import consulo.ui.UIAccess;
 import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.event.AnActionListener;
 import consulo.util.dataholder.Key;
+import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -189,6 +192,9 @@ public class HighlightManagerImpl extends HighlightManager {
         int oldOffset = editor.getCaretModel().getOffset();
         int horizontalScrollOffset = editor.getScrollingModel().getHorizontalScrollOffset();
         int verticalScrollOffset = editor.getScrollingModel().getVerticalScrollOffset();
+        Editor hostEditor = editor instanceof EditorWindow editorWindow ? editorWindow.getDelegate() : editor;
+        VirtualFile editorFile = FileDocumentManager.getInstance().getFile(hostEditor.getDocument());
+        int highlightFlags = flags;
         for (PsiReference occurrence : occurrences) {
             PsiElement element = occurrence.getElement();
             int startOffset = element.getTextRange().getStartOffset();
@@ -196,11 +202,23 @@ public class HighlightManagerImpl extends HighlightManager {
             int end = startOffset + occurrence.getRangeInElement().getEndOffset();
             PsiFile containingFile = element.getContainingFile();
             Project project = element.getProject();
-            // each reference can reside in its own injected editor
-            Editor textEditor = InjectedEditorManager.getInstance(project).openEditorFor(containingFile);
-            if (textEditor != null) {
-                addOccurrenceHighlight(textEditor, start, end, attributesKey, flags, outHighlighters);
+            InjectedLanguageManager injectedLanguageManager = InjectedLanguageManager.getInstance(project);
+            PsiFile topLevelFile = injectedLanguageManager.getTopLevelFile(element);
+            VirtualFile occurrenceFile = topLevelFile == null ? null : topLevelFile.getVirtualFile();
+            if (editorFile != null && editorFile.equals(occurrenceFile)) {
+                // reference of the file of the given editor (maybe injected one) - nothing to open
+                TextRange range = injectedLanguageManager.injectedToHost(element, new TextRange(start, end));
+                addOccurrenceHighlight(hostEditor, range.getStartOffset(), range.getEndOffset(), attributesKey, flags, outHighlighters);
+                continue;
             }
+            // reference of another file, it is highlighted when its editor is opened
+            UIAccess uiAccess = UIAccess.current();
+            InjectedEditorManager.getInstance(project).openEditorForAsync(containingFile).whenCompleteAsync((textEditor, error) -> {
+                if (error != null || textEditor == null || textEditor.isDisposed() || end > textEditor.getDocument().getTextLength()) {
+                    return;
+                }
+                addOccurrenceHighlight(textEditor, start, end, attributesKey, highlightFlags, outHighlighters);
+            }, uiAccess);
         }
         editor.getCaretModel().moveToOffset(oldOffset);
         editor.getScrollingModel().scrollToCaret(ScrollType.RELATIVE);

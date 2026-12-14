@@ -15,6 +15,7 @@
  */
 package consulo.language.editor.impl.internal.structureView;
 
+import consulo.fileEditor.internal.FileEditorProviderManagerEx;
 import consulo.application.util.registry.Registry;
 import consulo.dataContext.DataContext;
 import consulo.dataContext.DataManager;
@@ -90,6 +91,8 @@ public class StructureViewWrapperImpl implements StructureViewWrapper, Disposabl
     private @Nullable Future<?> myRebuildFuture;
     private @Nullable Runnable myPendingSelection;
     private boolean myFirstRun = true;
+    // changed by every rebuild: an answer of the providers for an older one is dropped
+    private int myRebuildId;
     private boolean myVisible;
 
     @RequiredUIAccess
@@ -235,6 +238,7 @@ public class StructureViewWrapperImpl implements StructureViewWrapper, Disposabl
 
     @Override
     public void dispose() {
+        myRebuildId++;
         Disposer.dispose(myTicker);
         if (myRebuildFuture != null) {
             myRebuildFuture.cancel(false);
@@ -281,6 +285,8 @@ public class StructureViewWrapperImpl implements StructureViewWrapper, Disposabl
             return;
         }
 
+        int rebuildId = ++myRebuildId;
+
         if (myStructureView != null) {
             myStructureView.storeState();
             Disposer.dispose(myStructureView);
@@ -312,10 +318,41 @@ public class StructureViewWrapperImpl implements StructureViewWrapper, Disposabl
                 showModule(contentManager, file);
             }
             else {
-                showFile(contentManager, file);
+                FileEditor editor = FileEditorManager.getInstance(myProject).getSelectedEditor(file);
+                if (editor != null) {
+                    showFile(contentManager, editor, false);
+                }
+                else if (file.getLength() <= RawFileLoader.getInstance().getMaxIntellisenseFileSize()) {
+                    showTempFileEditor(contentManager, file, rebuildId);
+                    return;
+                }
             }
         }
 
+        finishRebuild(contentManager);
+    }
+
+    /**
+     * The file is not open: its providers are asked in background, and the rebuild ends on the UI thread with a
+     * temporary editor of the first one.
+     */
+    @RequiredUIAccess
+    private void showTempFileEditor(ContentManager contentManager, VirtualFile file, int rebuildId) {
+        UIAccess uiAccess = UIAccess.current();
+        FileEditorProviderManagerEx.getInstanceEx().findProviders(myProject, file).whenCompleteAsync((providers, error) -> {
+            // another rebuild was started meanwhile, or the wrapper is disposed
+            if (rebuildId != myRebuildId || myProject.isDisposed() || myToolWindow.isDisposed()) {
+                return;
+            }
+            if (error == null && !providers.isEmpty() && file.isValid()) {
+                showFile(contentManager, providers.get(0).create(), true);
+            }
+            finishRebuild(contentManager);
+        }, uiAccess);
+    }
+
+    @RequiredUIAccess
+    private void finishRebuild(ContentManager contentManager) {
         if (contentManager.getContentCount() == 0) {
             Label label = Label.create(
                 LanguageEditorLocalize.structureViewNothingToShow(),
@@ -352,17 +389,7 @@ public class StructureViewWrapperImpl implements StructureViewWrapper, Disposabl
     }
 
     @RequiredUIAccess
-    private void showFile(ContentManager contentManager, VirtualFile file) {
-        FileEditor editor = FileEditorManager.getInstance(myProject).getSelectedEditor(file);
-        boolean needDisposeEditor = false;
-        if (editor == null) {
-            editor = createTempFileEditor(file);
-            needDisposeEditor = true;
-        }
-        if (editor == null) {
-            return;
-        }
-
+    private void showFile(ContentManager contentManager, FileEditor editor, boolean needDisposeEditor) {
         StructureViewBuilder structureViewBuilder = editor.isValid() ? editor.getStructureViewBuilder() : null;
         if (structureViewBuilder != null) {
             StructureView structureView = structureViewBuilder.createStructureView(StructureViewFactory.getInstance(myProject), editor, myProject);
@@ -401,14 +428,5 @@ public class StructureViewWrapperImpl implements StructureViewWrapper, Disposabl
         component.addAttachListener(event -> followFocus());
         Content content = ContentFactory.getInstance().createUIContent(component, title.get(), false);
         contentManager.addContent(content);
-    }
-
-    private @Nullable FileEditor createTempFileEditor(VirtualFile file) {
-        if (file.getLength() > RawFileLoader.getInstance().getMaxIntellisenseFileSize()) {
-            return null;
-        }
-
-        FileEditorProvider[] providers = FileEditorProviderManager.getInstance().getProviders(myProject, file);
-        return providers.length == 0 ? null : providers[0].createEditor(myProject, file);
     }
 }

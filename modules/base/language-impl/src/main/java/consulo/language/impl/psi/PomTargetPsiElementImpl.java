@@ -15,6 +15,12 @@
  */
 package consulo.language.impl.psi;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.application.presentation.TypePresentationService;
@@ -156,21 +162,16 @@ public class PomTargetPsiElementImpl extends RenameableFakePsiElement implements
     }
 
     @Override
-    @RequiredReadAction
-    public void navigate(boolean requestFocus) {
-        myTarget.navigate(requestFocus);
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.navigationTo(request -> {
+            return myTarget;
+        });
     }
 
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
-        return myTarget.canNavigate();
-    }
-
-    @Override
-    @RequiredReadAction
-    public boolean canNavigateToSource() {
-        return myTarget.canNavigateToSource();
+    public NavigateOptions calcNavigateOptions() {
+        return myTarget.calcNavigateOptions();
     }
 
     @Override

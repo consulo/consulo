@@ -15,6 +15,7 @@
  */
 package consulo.ui.ex.awt;
 
+import consulo.project.Project;
 import consulo.application.Application;
 import consulo.application.dumb.DumbAware;
 import consulo.dataContext.DataContext;
@@ -193,12 +194,12 @@ public abstract class AutoScrollToSourceHandler {
                 }
                 for (Navigatable navigatable : navigatables) {
                     // we are not going to open modal dialog during auto-scrolling
-                    if (!navigatable.canNavigateToSource()) {
+                    if (!navigatable.calcNavigateOptions().canNavigateToSource()) {
                         return;
                     }
                 }
             }
-            OpenSourceUtil.openSourcesFrom(context, false);
+            OpenSourceUtil.openSourcesFrom(context.getData(Project.KEY), context, false);
         });
     }
 

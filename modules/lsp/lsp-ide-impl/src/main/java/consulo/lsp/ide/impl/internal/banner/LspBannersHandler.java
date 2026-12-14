@@ -66,12 +66,13 @@ public class LspBannersHandler implements LspMethodHandler<BannersParams> {
         CoroutineScope scope = CoroutineScope.of(target.project().coroutineContext());
         scope.putCopyableUserData(UIAccess.KEY, LspUIAccess.INSTANCE);
         return Coroutine
-            .first(UIAction.<Object, Object>apply(ignored -> {
+            .first(UIAction.<Object, Object>await(ignored -> {
                 FileEditorManager manager = FileEditorManager.getInstance(target.project());
                 if (manager.getSelectedEditor(target.file()) == null) {
-                    manager.openFile(target.file(), false);
+                    // the banners are collected from the editor, so it has to be there
+                    return manager.openFileAsync(target.file(), false).thenApply(result -> ignored);
                 }
-                return ignored;
+                return CompletableFuture.completedFuture(ignored);
             }))
             .then(ReadLock.<Object, List<BannerInfo>>apply(ignored -> {
                 List<BannerInfo> banners = new ArrayList<>();

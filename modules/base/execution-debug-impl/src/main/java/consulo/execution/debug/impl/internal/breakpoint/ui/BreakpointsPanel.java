@@ -15,6 +15,7 @@
  */
 package consulo.execution.debug.impl.internal.breakpoint.ui;
 
+import consulo.navigation.NavigationRunner;
 import consulo.codeEditor.util.popup.ItemWrapper;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
@@ -509,7 +510,7 @@ public class BreakpointsPanel {
     private void navigate(boolean requestFocus) {
         List<BreakpointItem> breakpoints = getSelectedBreakpoints(false);
         if (!breakpoints.isEmpty()) {
-            breakpoints.get(0).navigate(requestFocus);
+            NavigationRunner.navigate(myProject, breakpoints.get(0), requestFocus);
         }
     }
 

@@ -15,6 +15,7 @@
  */
 package consulo.ide.impl.idea.ide.errorTreeView;
 
+import consulo.navigation.NavigationRunner;
 import consulo.application.AllIcons;
 import consulo.application.HelpManager;
 import consulo.ui.ModalityState;
@@ -365,8 +366,8 @@ public class NewErrorTreeViewPanelImpl extends JPanel implements UiDataProvider,
             return;
         }
         Navigatable navigatable = element.getNavigatable();
-        if (navigatable.canNavigate()) {
-            navigatable.navigate(focusEditor);
+        if (navigatable.calcNavigateOptions().canNavigate()) {
+            NavigationRunner.navigate(myProject, navigatable, focusEditor);
         }
     }
 

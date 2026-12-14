@@ -116,7 +116,7 @@ public class DiffRequestProcessorEditor extends FileEditorBase {
     Set<VirtualFile> selected = Set.of(editorManager.getSelectedFiles());
     for (VirtualFile file : diffFiles) {
       editorManager.closeFile(file);
-      editorManager.openFile(file, selected.contains(file));
+      editorManager.openFileAsync(file, selected.contains(file));
     }
   }
 }

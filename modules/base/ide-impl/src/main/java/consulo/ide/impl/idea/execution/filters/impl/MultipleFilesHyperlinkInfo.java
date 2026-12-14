@@ -33,6 +33,7 @@ import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiManager;
 import consulo.project.Project;
 import consulo.project.ui.wm.WindowManager;
+import consulo.ui.UIAccess;
 import consulo.ui.ex.RelativePoint;
 import consulo.ui.ex.popup.JBPopup;
 import consulo.ui.ex.popup.JBPopupFactory;
@@ -129,8 +130,11 @@ class MultipleFilesHyperlinkInfo extends HyperlinkInfoBase implements FileHyperl
             offset = document.getLineStartOffset(myLineNumber);
         }
         OpenFileDescriptorImpl descriptor = new OpenFileDescriptorImpl(myProject, file, offset);
-        Editor editor = FileEditorManager.getInstance(myProject).openTextEditor(descriptor, true);
-        if (myAction != null && editor != null) {
+        UIAccess uiAccess = myProject.getUIAccess();
+        FileEditorManager.getInstance(myProject).openTextEditorAsync(descriptor, true).whenCompleteAsync((editor, error) -> {
+            if (error != null || myAction == null || editor == null || myProject.isDisposed() || editor.isDisposed()) {
+                return;
+            }
             if (editor instanceof EditorEx editorEx) {
                 editorEx.setCaretEnabled(false);
                 try {
@@ -143,7 +147,7 @@ class MultipleFilesHyperlinkInfo extends HyperlinkInfoBase implements FileHyperl
             else {
                 myAction.onLinkFollowed(myProject, file, editor, originalEditor);
             }
-        }
+        }, uiAccess);
     }
 
     @Override

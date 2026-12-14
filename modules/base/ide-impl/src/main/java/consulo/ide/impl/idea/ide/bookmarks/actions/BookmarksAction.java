@@ -15,6 +15,7 @@
  */
 package consulo.ide.impl.idea.ide.bookmarks.actions;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.component.ActionImpl;
 import consulo.bookmark.Bookmark;
 import consulo.bookmark.BookmarkManager;
@@ -128,7 +129,7 @@ public class BookmarksAction extends LegacyDumbAwareAction implements MasterDeta
         Bookmark bookmark = BookmarkManager.getInstance(project).findBookmarkForMnemonic(mnemonic);
         if (bookmark != null) {
             popup.cancel();
-            ProjectIdeFocusManager.getInstance(project).doWhenFocusSettlesDown(() -> bookmark.navigate(true));
+            ProjectIdeFocusManager.getInstance(project).doWhenFocusSettlesDown(() -> NavigationRunner.navigate(project, bookmark, true));
         }
     }
 
@@ -155,7 +156,7 @@ public class BookmarksAction extends LegacyDumbAwareAction implements MasterDeta
         if (item instanceof BookmarkItem && withEnterOrDoubleClick) {
             Bookmark bookmark = ((BookmarkItem) item).getBookmark();
             popup.cancel();
-            bookmark.navigate(true);
+            NavigationRunner.navigate(project, bookmark, true);
         }
     }
 

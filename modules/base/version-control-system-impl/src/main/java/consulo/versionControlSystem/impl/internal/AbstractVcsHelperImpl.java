@@ -35,6 +35,7 @@ import consulo.project.ui.view.MessageView;
 import consulo.project.ui.wm.ToolWindowId;
 import consulo.project.ui.wm.ToolWindowManager;
 import consulo.ui.ModalityState;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.MessageCategory;
 import consulo.ui.ex.action.AnActionEvent;
@@ -511,16 +512,24 @@ public class AbstractVcsHelperImpl extends AbstractVcsHelper {
             textFileEditor = ContainerUtil.findInstance(editors, TextEditor.class);
         }
 
-        Editor editor;
         if (textFileEditor != null) {
-            editor = textFileEditor.getEditor();
-        }
-        else {
-            OpenFileDescriptor openFileDescriptor = OpenFileDescriptorFactory.getInstance(myProject).newBuilder(file).line(line).build();
-            editor = FileEditorManager.getInstance(myProject).openTextEditor(openFileDescriptor, true);
+            showAnnotation(annotation, file, vcs, textFileEditor.getEditor());
+            return;
         }
 
-        if (editor == null) {
+        UIAccess uiAccess = UIAccess.current();
+        OpenFileDescriptor openFileDescriptor = OpenFileDescriptorFactory.getInstance(myProject).newBuilder(file).line(line).build();
+        FileEditorManager.getInstance(myProject).openTextEditorAsync(openFileDescriptor, true).whenCompleteAsync((editor, error) -> {
+            if (error != null || myProject.isDisposed()) {
+                return;
+            }
+            showAnnotation(annotation, file, vcs, editor);
+        }, uiAccess);
+    }
+
+    @RequiredUIAccess
+    private void showAnnotation(FileAnnotation annotation, VirtualFile file, AbstractVcs vcs, @Nullable Editor editor) {
+        if (editor == null || editor.isDisposed()) {
             Messages.showMessageDialog(
                 VcsLocalize.messageTextCannotOpenEditor(file.getPresentableUrl()).get(),
                 VcsLocalize.messageTitleCannotOpenEditor().get(),

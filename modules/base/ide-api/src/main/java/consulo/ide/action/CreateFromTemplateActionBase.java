@@ -73,7 +73,7 @@ public abstract class CreateFromTemplateActionBase extends AnAction {
                 PsiElement createdElement = dialog.create();
                 if (createdElement != null) {
                     elementCreated(dialog, createdElement);
-                    view.selectElement(createdElement);
+                    view.selectElement(createdElement, e.getUIEvent());
                     if (selectedTemplate.isLiveTemplateEnabled() && createdElement instanceof PsiFile) {
                         Map<String, String> defaultValues = getLiveTemplateDefaults(dataContext, ((PsiFile) createdElement));
                         startLiveTemplate((PsiFile) createdElement, ObjectUtil.notNull(defaultValues, Collections.emptyMap()));

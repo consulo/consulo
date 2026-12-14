@@ -15,6 +15,8 @@
  */
 package consulo.fileEditor.impl.internal.text;
 
+import consulo.fileEditor.text.TextEditorRequest;
+import consulo.util.concurrent.coroutine.Coroutine;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.*;
 import consulo.codeEditor.util.EditorUtil;
@@ -49,15 +51,9 @@ public class TextEditorProviderImpl extends TextEditorProvider {
     private static final Logger LOG = Logger.getInstance(TextEditorProviderImpl.class);
 
     @Override
-    public boolean accept(Project project, VirtualFile file) {
-        return isTextFile(file) && !RawFileLoaderHelper.isTooLargeForContentLoading(file);
-    }
-
-    @Override
     @RequiredUIAccess
-    public FileEditor createEditor(Project project, VirtualFile file) {
-        LOG.assertTrue(accept(project, file));
-        return new TextEditorImpl(project, file, this);
+    public FileEditor create(TextEditorRequest request) {
+        return new TextEditorImpl(request, this);
     }
 
     @Override

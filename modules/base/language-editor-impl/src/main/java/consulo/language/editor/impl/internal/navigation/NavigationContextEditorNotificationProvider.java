@@ -15,6 +15,7 @@
  */
 package consulo.language.editor.impl.internal.navigation;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.dumb.DumbAware;
@@ -83,6 +84,6 @@ public final class NavigationContextEditorNotificationProvider implements Editor
         int offset = fileEditor instanceof TextEditor textEditor ? textEditor.getEditor().getCaretModel().getOffset() : 0;
         ModuleAwareIndexOptions.setViewOptions(myProject, file, null);
         FileEditorManager.getInstance(myProject).closeFile(file);
-        OpenFileDescriptorFactory.getInstance(myProject).newBuilder(file).offset(offset).build().navigate(true);
+        NavigationRunner.navigate(myProject, OpenFileDescriptorFactory.getInstance(myProject).newBuilder(file).offset(offset).build(), true);
     }
 }

@@ -1,6 +1,7 @@
 // Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.endpoint.impl.internal.client.generator;
 
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.annotation.component.ServiceImpl;
@@ -157,7 +158,7 @@ public final class ClientGeneratorOpenInScratchServiceImpl implements ClientGene
                 if (scratch.isPresent()) {
                     VirtualFile file = scratch.get().file();
                     if (file.isValid()) {
-                        OpenFileDescriptorFactory.getInstance(myProject).newBuilder(file).build().navigate(true);
+                        NavigationRunner.navigate(myProject, OpenFileDescriptorFactory.getInstance(myProject).newBuilder(file).build(), true);
                     }
                 }
                 return scratch.map(ScratchPointer::pointer);

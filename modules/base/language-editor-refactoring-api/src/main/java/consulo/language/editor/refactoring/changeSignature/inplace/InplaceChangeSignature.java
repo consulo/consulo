@@ -15,6 +15,7 @@
  */
 package consulo.language.editor.refactoring.changeSignature.inplace;
 
+import consulo.navigation.NavigationRunner;
 import consulo.codeEditor.*;
 import consulo.codeEditor.markup.HighlighterLayer;
 import consulo.codeEditor.markup.HighlighterTargetArea;
@@ -97,7 +98,7 @@ public class InplaceChangeSignature implements DocumentListener {
             }
             PsiElement method = myStableChange.getMethod();
             VirtualFile virtualFile = PsiUtilCore.getVirtualFile(method);
-            OpenFileDescriptorFactory.getInstance(project).newBuilder(virtualFile).offset(method.getTextOffset()).build().navigate(true);
+            NavigationRunner.navigate(project, OpenFileDescriptorFactory.getInstance(project).newBuilder(virtualFile).offset(method.getTextOffset()).build(), true);
             return;
         }
 

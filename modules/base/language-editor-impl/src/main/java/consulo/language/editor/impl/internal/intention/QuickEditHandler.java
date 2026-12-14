@@ -50,6 +50,7 @@ import consulo.language.psi.*;
 import consulo.language.util.IncorrectOperationException;
 import consulo.navigation.OpenFileDescriptorFactory;
 import consulo.project.Project;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.RelativePoint;
 import consulo.ui.ex.action.AnAction;
@@ -265,28 +266,35 @@ public class QuickEditHandler extends DocumentAdapter implements Disposable {
                 FileEditorWindow curWindow = fileEditorManager.getCurrentWindow();
                 mySplitWindow = curWindow.split(SwingConstants.HORIZONTAL, false, myNewVirtualFile, true);
             }
-            Editor editor = fileEditorManager.openTextEditor(OpenFileDescriptorFactory.getInstance(myProject)
+            UIAccess uiAccess = UIAccess.current();
+            fileEditorManager.openTextEditorAsync(OpenFileDescriptorFactory.getInstance(myProject)
                 .builder(myNewVirtualFile)
                 .offset(injectedOffset)
-                .build(), true);
-            // fold missing values
-            if (editor != null) {
-                editor.putUserData(QuickEditAction.QUICK_EDIT_HANDLER, this);
-                FoldingModel foldingModel = editor.getFoldingModel();
-                foldingModel.runBatchFoldingOperation(() -> {
-                    for (RangeMarker o : ContainerUtil.reverse(((DocumentEx)myNewDocument).getGuardedBlocks())) {
-                        String replacement = o.getUserData(REPLACEMENT_KEY);
-                        if (StringUtil.isEmpty(replacement)) {
-                            continue;
+                .build(), true).whenCompleteAsync((editor, error) -> {
+                if (error != null || myProject.isDisposed()) {
+                    return;
+                }
+                // fold missing values
+                if (editor != null && !editor.isDisposed()) {
+                    editor.putUserData(QuickEditAction.QUICK_EDIT_HANDLER, this);
+                    FoldingModel foldingModel = editor.getFoldingModel();
+                    foldingModel.runBatchFoldingOperation(() -> {
+                        for (RangeMarker o : ContainerUtil.reverse(((DocumentEx)myNewDocument).getGuardedBlocks())) {
+                            String replacement = o.getUserData(REPLACEMENT_KEY);
+                            if (StringUtil.isEmpty(replacement)) {
+                                continue;
+                            }
+                            FoldRegion region = foldingModel.addFoldRegion(o.getStartOffset(), o.getEndOffset(), replacement);
+                            if (region != null) {
+                                region.setExpanded(false);
+                            }
                         }
-                        FoldRegion region = foldingModel.addFoldRegion(o.getStartOffset(), o.getEndOffset(), replacement);
-                        if (region != null) {
-                            region.setExpanded(false);
-                        }
-                    }
-                });
-            }
-            SwingUtilities.invokeLater(() -> myEditor.getScrollingModel().scrollToCaret(ScrollType.MAKE_VISIBLE));
+                    });
+                }
+                if (!myEditor.isDisposed()) {
+                    myEditor.getScrollingModel().scrollToCaret(ScrollType.MAKE_VISIBLE);
+                }
+            }, uiAccess);
         }
     }
 

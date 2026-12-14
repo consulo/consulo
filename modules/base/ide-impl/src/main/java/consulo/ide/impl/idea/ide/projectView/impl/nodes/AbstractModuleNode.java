@@ -15,6 +15,11 @@
  */
 package consulo.ide.impl.idea.ide.projectView.impl.nodes;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.localize.LocalizeValue;
 import consulo.module.Module;
 import consulo.module.content.ModuleRootManager;
@@ -99,12 +104,13 @@ public abstract class AbstractModuleNode extends ProjectViewNode<Module> impleme
     }
 
     @Override
-    @RequiredUIAccess
-    public void navigate(boolean requestFocus) {
-        Module module = getValue();
-        if (module != null) {
-            ProjectSettingsService.getInstance(myProject).openModuleSettings(module);
-        }
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.uiNavigation(request -> {
+            Module module = getValue();
+            if (module != null) {
+                ProjectSettingsService.getInstance(myProject).openModuleSettings(module);
+            }
+        });
     }
 
     
@@ -114,7 +120,7 @@ public abstract class AbstractModuleNode extends ProjectViewNode<Module> impleme
     }
 
     @Override
-    public boolean canNavigate() {
-        return ProjectSettingsService.getInstance(myProject).canOpenModuleSettings() && getValue() != null;
+    public NavigateOptions calcNavigateOptions() {
+        return NavigateOptions.of(ProjectSettingsService.getInstance(myProject).canOpenModuleSettings() && getValue() != null, false);
     }
 }

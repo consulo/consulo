@@ -15,6 +15,8 @@
  */
 package consulo.ide.impl.idea.codeInsight.hint;
 
+import consulo.fileEditor.internal.FileEditorProviderManagerEx;
+import consulo.fileEditor.internal.AcceptedFileEditorProvider;
 import consulo.annotation.DeprecationInfo;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
@@ -40,6 +42,7 @@ import consulo.navigation.ItemPresentation;
 import consulo.navigation.NavigationItem;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.Project;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.event.details.KeyCode;
 import consulo.ui.event.details.KeyStroke;
@@ -73,6 +76,7 @@ public class ImplementationViewComponentImpl extends JPanel implements Implement
 
     private PsiElement[] myElements;
     private int myIndex;
+    private int myEditorTextRequest;
 
     private final Editor myEditor;
     private final JPanel myViewingPanel;
@@ -426,25 +430,32 @@ public class ImplementationViewComponentImpl extends JPanel implements Implement
         if (vFile == null) {
             return;
         }
-        FileEditorProvider[] providers = FileEditorProviderManager.getInstance().getProviders(project, vFile);
-        for (FileEditorProvider provider : providers) {
+        int request = ++myEditorTextRequest;
+        UIAccess uiAccess = UIAccess.current();
+        FileEditorProviderManagerEx.getInstanceEx().findProviders(project, vFile).whenCompleteAsync((providers, error) -> {
+            // another element is shown meanwhile, or the component is gone
+            if (error != null || request != myEditorTextRequest || providers.isEmpty() || project.isDisposed() || !elt.isValid()) {
+                return;
+            }
+            AcceptedFileEditorProvider<?> accepted = providers.get(0);
+            FileEditorProvider<?> provider = accepted.provider();
             if (provider instanceof TextEditorProvider) {
                 updateTextElement(elt);
                 myBinarySwitch.show(myViewingPanel, TEXT_PAGE_KEY);
-                break;
             }
-            else if (provider.accept(project, vFile)) {
+            else {
                 myCurrentNonTextEditorProvider = provider;
-                myNonTextEditor = myCurrentNonTextEditorProvider.createEditor(project, vFile);
+                myNonTextEditor = accepted.create();
                 myBinaryPanel.removeAll();
                 myBinaryPanel.add(myNonTextEditor.getComponent());
                 myBinarySwitch.show(myViewingPanel, BINARY_PAGE_KEY);
-                break;
             }
-        }
+        }, uiAccess);
     }
 
     private void disposeNonTextEditor() {
+        // an answer of the providers which is still on its way is dropped
+        myEditorTextRequest++;
         if (myNonTextEditor != null) {
             myCurrentNonTextEditorProvider.disposeEditor(myNonTextEditor);
             myNonTextEditor = null;
@@ -652,7 +663,7 @@ public class ImplementationViewComponentImpl extends JPanel implements Implement
             Project project = element.getProject();
             FileEditorManagerEx fileEditorManager = FileEditorManagerEx.getInstanceEx(project);
             OpenFileDescriptorImpl descriptor = new OpenFileDescriptorImpl(project, virtualFile, navigationElement.getTextOffset());
-            fileEditorManager.openTextEditor(descriptor, myFocusEditor);
+            fileEditorManager.openTextEditorAsync(descriptor, myFocusEditor);
         }
     }
 

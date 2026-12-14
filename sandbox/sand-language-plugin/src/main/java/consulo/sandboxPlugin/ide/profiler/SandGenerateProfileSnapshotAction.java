@@ -137,7 +137,7 @@ public class SandGenerateProfileSnapshotAction extends DumbAwareAction implement
                 if (snapshot != null) {
                     notification.addAction(LocalizeValue.localizeTODO("Open"), () -> {
                         if (!project.isDisposed() && snapshot.isValid()) {
-                            FileEditorManager.getInstance(project).openFile(snapshot, true);
+                            FileEditorManager.getInstance(project).openFileAsync(snapshot, true);
                         }
                     });
                 }

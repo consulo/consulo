@@ -31,14 +31,8 @@ import consulo.virtualFileSystem.VirtualFile;
 public abstract class NavigatableAdapter implements Navigatable {
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
-        return true;
-    }
-
-    @Override
-    @RequiredReadAction
-    public boolean canNavigateToSource() {
-        return true;
+    public NavigateOptions calcNavigateOptions() {
+        return NavigateOptions.SOURCE;
     }
 
     @RequiredUIAccess
@@ -48,6 +42,6 @@ public abstract class NavigatableAdapter implements Navigatable {
 
     @RequiredUIAccess
     public static void navigate(ComponentManager project, VirtualFile file, int offset, boolean requestFocus) {
-        OpenFileDescriptorFactory.getInstance(project).builder(file).offset(offset).build().navigate(requestFocus);
+        NavigationRunner.navigate(project, OpenFileDescriptorFactory.getInstance(project).builder(file).offset(offset).build(), requestFocus);
     }
 }

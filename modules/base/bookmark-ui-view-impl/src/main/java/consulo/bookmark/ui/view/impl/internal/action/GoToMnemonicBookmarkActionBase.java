@@ -15,6 +15,7 @@
  */
 package consulo.bookmark.ui.view.impl.internal.action;
 
+import consulo.navigation.NavigationRunner;
 import consulo.bookmark.localize.BookmarkLocalize;
 import consulo.bookmark.Bookmark;
 import consulo.bookmark.BookmarkManager;
@@ -46,7 +47,7 @@ public abstract class GoToMnemonicBookmarkActionBase extends LegacyDumbAwareActi
 
         Bookmark bookmark = BookmarkManager.getInstance(project).findBookmarkForMnemonic((char) ('0' + myNumber));
         if (bookmark != null) {
-            bookmark.navigate(true);
+            NavigationRunner.navigate(project, bookmark, true);
         }
     }
 }

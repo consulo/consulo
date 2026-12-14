@@ -15,6 +15,7 @@
  */
 package consulo.language.editor.template;
 
+import consulo.ui.UIAccess;
 import consulo.codeEditor.Editor;
 import consulo.language.editor.util.EditorHelper;
 import consulo.language.psi.PsiFile;
@@ -37,13 +38,22 @@ public class EditorFileTemplateUtil {
         startLiveTemplate(file, Collections.emptyMap());
     }
 
+    /**
+     * Opens the file, and starts the template made of its text when its editor is there.
+     */
     @RequiredUIAccess
     public static void startLiveTemplate(PsiFile file, Map<String, String> defaultValues) {
-        Editor editor = EditorHelper.openInEditor(file);
-        if (editor == null) {
-            return;
-        }
+        UIAccess uiAccess = UIAccess.current();
+        EditorHelper.openInEditorAsync(file).whenCompleteAsync((editor, error) -> {
+            if (editor == null || editor.isDisposed() || !file.isValid()) {
+                return;
+            }
+            startLiveTemplate(file, editor, defaultValues);
+        }, uiAccess);
+    }
 
+    @RequiredUIAccess
+    private static void startLiveTemplate(PsiFile file, Editor editor, Map<String, String> defaultValues) {
         Project project = file.getProject();
         TemplateManager templateManager = TemplateManager.getInstance(project);
 

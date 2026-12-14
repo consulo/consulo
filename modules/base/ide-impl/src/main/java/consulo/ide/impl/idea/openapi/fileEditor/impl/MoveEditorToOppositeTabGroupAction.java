@@ -16,6 +16,7 @@
 package consulo.ide.impl.idea.openapi.fileEditor.impl;
 
 import consulo.annotation.component.ActionImpl;
+import consulo.fileEditor.FileEditorOpenOptions;
 import consulo.fileEditor.FileEditorWindow;
 import consulo.fileEditor.FileEditorWithProviderComposite;
 import consulo.fileEditor.impl.internal.FileEditorHistoryUtil;
@@ -55,9 +56,16 @@ public class MoveEditorToOppositeTabGroupAction extends LegacyDumbAwareAction {
         if (siblings.length == 1) {
             FileEditorWithProviderComposite editorComposite = window.getSelectedEditor();
             HistoryEntry entry = FileEditorHistoryUtil.currentStateAsHistoryEntry(editorComposite);
+            UIAccess uiAccess = UIAccess.current();
             ((FileEditorManagerImpl) FileEditorManagerEx.getInstanceEx(project))
-                .openFileImpl3(UIAccess.current(), siblings[0], vFile, true, entry, true);
-            window.closeFile(vFile);
+                .openFileAsync(vFile, FileEditorOpenOptions.open(true).withWindow(siblings[0]), entry)
+                .whenCompleteAsync((result, error) -> {
+                    // the tab is closed after the file is shown in the opposite group, as it was before
+                    if (error != null || project.isDisposed() || window.isDisposed()) {
+                        return;
+                    }
+                    window.closeFile(vFile);
+                }, uiAccess);
         }
     }
 

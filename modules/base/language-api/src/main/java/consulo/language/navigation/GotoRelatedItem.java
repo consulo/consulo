@@ -15,6 +15,7 @@
  */
 package consulo.language.navigation;
 
+import consulo.navigation.NavigationRunner;
 import consulo.language.psi.util.PsiNavigateUtil;
 import consulo.language.psi.PsiElement;
 import consulo.ui.image.Image;

@@ -15,6 +15,7 @@
  */
 package consulo.ide.impl.idea.openapi.fileEditor.impl.http;
 
+import consulo.navigation.NavigationRunner;
 import consulo.fileEditor.impl.internal.OpenFileDescriptorImpl;
 import consulo.ide.impl.ui.impl.PopupChooserBuilder;
 import consulo.ide.ui.FileAppearanceService;
@@ -112,6 +113,6 @@ public class JumpFromRemoteFileToLocalAction extends LegacyAnAction {
     }
 
     private static void navigateToFile(Project project, VirtualFile file) {
-        new OpenFileDescriptorImpl(project, file).navigate(true);
+        NavigationRunner.navigate(project, new OpenFileDescriptorImpl(project, file), true);
     }
 }

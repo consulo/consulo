@@ -2,6 +2,12 @@
 
 package consulo.project.ui.view.tree;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NonNavigatable;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
 import consulo.application.dumb.IndexNotReadyException;
@@ -19,7 +25,6 @@ import consulo.language.psi.PsiUtilCore;
 import consulo.logging.Logger;
 import consulo.module.Module;
 import consulo.navigation.NavigationItem;
-import consulo.navigation.StatePreservingNavigatable;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.Project;
 import consulo.project.ui.view.internal.ProjectViewInternalHelper;
@@ -45,7 +50,7 @@ import java.util.Objects;
  *
  * @param <Value> Value of node descriptor
  */
-public abstract class AbstractPsiBasedNode<Value> extends ProjectViewNode<Value> implements ValidateableNode, StatePreservingNavigatable {
+public abstract class AbstractPsiBasedNode<Value> extends ProjectViewNode<Value> implements ValidateableNode {
     private static final Logger LOG = Logger.getInstance(AbstractPsiBasedNode.class);
 
     protected AbstractPsiBasedNode(Project project, Value value, ViewSettings viewSettings) {
@@ -221,36 +226,25 @@ public abstract class AbstractPsiBasedNode<Value> extends ProjectViewNode<Value>
     }
 
     @Override
-    @RequiredUIAccess
-    public void navigate(boolean requestFocus, boolean preserveState) {
-        if (canNavigate()) {
-            if (requestFocus || preserveState) {
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.navigationTo(request -> {
+            if (!calcNavigateOptions().canNavigate()) {
+                return NonNavigatable.INSTANCE;
+            }
+            boolean requestFocus = request.requestFocus();
+            if (requestFocus || request.preserveState()) {
                 PopupNavigationUtil.openFileWithPsiElement(extractPsiFromValue(), requestFocus, requestFocus);
+                return null;
             }
-            else {
-                getNavigationItem().navigate(requestFocus);
-            }
-        }
-    }
-
-    @Override
-    @RequiredUIAccess
-    public void navigate(boolean requestFocus) {
-        navigate(requestFocus, false);
+            return getNavigationItem();
+        });
     }
 
     @Override
     @RequiredReadAction
-    public boolean canNavigate() {
+    public NavigateOptions calcNavigateOptions() {
         NavigationItem item = getNavigationItem();
-        return item != null && item.canNavigate();
-    }
-
-    @Override
-    @RequiredReadAction
-    public boolean canNavigateToSource() {
-        NavigationItem item = getNavigationItem();
-        return item != null && item.canNavigateToSource();
+        return item != null ? item.calcNavigateOptions() : NavigateOptions.NONE;
     }
 
     protected @Nullable String calcTooltip() {

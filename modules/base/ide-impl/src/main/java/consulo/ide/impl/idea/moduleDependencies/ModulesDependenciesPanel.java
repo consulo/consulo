@@ -15,6 +15,10 @@
  */
 package consulo.ide.impl.idea.moduleDependencies;
 
+import consulo.navigation.NavigateOptions;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.HelpManager;
 import consulo.application.progress.ProgressIndicator;
@@ -502,21 +506,16 @@ public class ModulesDependenciesPanel extends JPanel implements ModuleRootListen
         }
 
         @Override
-        @RequiredUIAccess
-        public void navigate(boolean requestFocus) {
-            ProjectSettingsService.getInstance(myModule.getProject()).openModuleSettings(myModule);
+        public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+            return Navigatable.uiNavigation(request -> {
+                ProjectSettingsService.getInstance(myModule.getProject()).openModuleSettings(myModule);
+            });
         }
 
         @Override
         @RequiredReadAction
-        public boolean canNavigate() {
-            return myModule != null && !myModule.isDisposed();
-        }
-
-        @Override
-        @RequiredReadAction
-        public boolean canNavigateToSource() {
-            return false;
+        public NavigateOptions calcNavigateOptions() {
+            return NavigateOptions.of(myModule != null && !myModule.isDisposed(), false);
         }
 
         @Override

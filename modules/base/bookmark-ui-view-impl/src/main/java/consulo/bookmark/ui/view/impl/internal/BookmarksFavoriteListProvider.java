@@ -15,6 +15,12 @@
  */
 package consulo.bookmark.ui.view.impl.internal;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.bookmark.Bookmark;
@@ -96,20 +102,15 @@ public class BookmarksFavoriteListProvider extends AbstractFavoritesListProvider
 
                 @Override
                 @RequiredReadAction
-                public boolean canNavigate() {
-                    return bookmark.canNavigate();
+                public NavigateOptions calcNavigateOptions() {
+                    return bookmark.calcNavigateOptions();
                 }
 
                 @Override
-                @RequiredReadAction
-                public boolean canNavigateToSource() {
-                    return bookmark.canNavigateToSource();
-                }
-
-                @Override
-                @RequiredUIAccess
-                public void navigate(boolean requestFocus) {
-                    bookmark.navigate(requestFocus);
+                public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+                    return Navigatable.navigationTo(request -> {
+                        return bookmark;
+                    });
                 }
 
                 @Override

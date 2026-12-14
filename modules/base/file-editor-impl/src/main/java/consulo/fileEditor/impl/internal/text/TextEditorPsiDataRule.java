@@ -15,6 +15,8 @@
  */
 package consulo.fileEditor.impl.internal.text;
 
+import consulo.ui.event.ComponentEvent;
+import consulo.ui.UIAccess;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.dumb.IndexNotReadyException;
@@ -103,11 +105,13 @@ public class TextEditorPsiDataRule implements UiDataRule {
                 return new IdeView() {
                     @Override
                     @RequiredUIAccess
-                    public void selectElement(PsiElement element) {
-                        Editor ed = EditorHelper.openInEditor(element);
-                        if (ed != null) {
-                            ToolWindowManager.getInstance(element.getProject()).activateEditorComponent();
-                        }
+                    public void selectElement(PsiElement element, @Nullable ComponentEvent<?> event) {
+                        Project elementProject = element.getProject();
+                        EditorHelper.openInEditorAsync(element, event).whenCompleteAsync((ed, error) -> {
+                            if (ed != null && !elementProject.isDisposed()) {
+                                ToolWindowManager.getInstance(elementProject).activateEditorComponent();
+                            }
+                        }, UIAccess.current());
                     }
 
                     @Override

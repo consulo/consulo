@@ -68,7 +68,7 @@ public abstract class OpenInEditorWithMouseAction {
                     }
 
                     event.consume();
-                    openInEditorAction.openEditor(navigatable);
+                    openInEditorAction.openEditor(editor.getProject(), navigatable);
                 }
             });
         }

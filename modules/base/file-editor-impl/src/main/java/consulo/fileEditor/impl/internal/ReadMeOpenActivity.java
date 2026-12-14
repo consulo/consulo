@@ -77,14 +77,16 @@ public class ReadMeOpenActivity implements PostStartupActivity, DumbAware {
 
         FileEditorManager fileEditorManager = FileEditorManager.getInstance(project);
 
-        uiAccess.give(() -> {
-            FileEditor[] fileEditors = fileEditorManager.openFile(targetFile, true);
-            for (FileEditor fileEditor : fileEditors) {
+        uiAccess.give(() -> fileEditorManager.openFileAsync(targetFile, true).whenCompleteAsync((result, error) -> {
+            if (error != null) {
+                return;
+            }
+            for (FileEditor fileEditor : result.getEditors()) {
                 if (fileEditor instanceof TextEditorWithPreview textEditorWithPreview) {
                     textEditorWithPreview.switchToPreview();
                 }
             }
-        });
+        }, uiAccess));
 
         component.setValue(SHOW_TIME_KEY, System.currentTimeMillis(), 0);
     }

@@ -15,6 +15,11 @@
  */
 package consulo.project.ui.view.tree;
 
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.util.UserHomeFileUtil;
 import consulo.language.content.ProjectRootsUtil;
@@ -181,43 +186,40 @@ public class PsiDirectoryNode extends BasePsiNode<PsiDirectory> implements Navig
     }
 
     @Override
-    public boolean canNavigate() {
+    public NavigateOptions calcNavigateOptions() {
         VirtualFile file = getVirtualFile();
         Project project = getProject();
 
         ProjectSettingsService service = ProjectSettingsService.getInstance(myProject);
-        return file != null &&
+        boolean canNavigate = file != null &&
             ((ProjectRootsUtil.isModuleContentRoot(file, project) && service.canOpenModuleSettings())
                 || (ProjectRootsUtil.isModuleSourceRoot(file, project) && service.canOpenContentEntriesSettings())
                 || (ProjectRootsUtil.isLibraryRoot(file, project) && service.canOpenModuleLibrarySettings()));
+        return NavigateOptions.of(canNavigate, false);
     }
 
     @Override
-    public boolean canNavigateToSource() {
-        return false;
-    }
-
-    @Override
-    @RequiredUIAccess
-    public void navigate(boolean requestFocus) {
-        Module module = ModuleUtilCore.findModuleForPsiElement(getValue());
-        if (module != null) {
-            VirtualFile file = getVirtualFile();
-            Project project = getProject();
-            ProjectSettingsService service = ProjectSettingsService.getInstance(myProject);
-            if (ProjectRootsUtil.isModuleContentRoot(file, project)) {
-                service.openModuleSettings(module);
-            }
-            else if (ProjectRootsUtil.isLibraryRoot(file, project)) {
-                OrderEntry orderEntry = ModuleContentLibraryUtil.findLibraryEntry(file, module.getProject());
-                if (orderEntry != null) {
-                    service.openLibraryOrSdkSettings(orderEntry);
+    public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+        return Navigatable.uiNavigation(request -> {
+            Module module = ModuleUtilCore.findModuleForPsiElement(getValue());
+            if (module != null) {
+                VirtualFile file = getVirtualFile();
+                Project project = getProject();
+                ProjectSettingsService service = ProjectSettingsService.getInstance(myProject);
+                if (ProjectRootsUtil.isModuleContentRoot(file, project)) {
+                    service.openModuleSettings(module);
+                }
+                else if (ProjectRootsUtil.isLibraryRoot(file, project)) {
+                    OrderEntry orderEntry = ModuleContentLibraryUtil.findLibraryEntry(file, module.getProject());
+                    if (orderEntry != null) {
+                        service.openLibraryOrSdkSettings(orderEntry);
+                    }
+                }
+                else {
+                    service.openContentEntriesSettings(module);
                 }
             }
-            else {
-                service.openContentEntriesSettings(module);
-            }
-        }
+        });
     }
 
     

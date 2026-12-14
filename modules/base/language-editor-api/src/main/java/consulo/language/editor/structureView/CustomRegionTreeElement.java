@@ -15,6 +15,11 @@
  */
 package consulo.language.editor.structureView;
 
+import consulo.navigation.NavigateOptions;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRunner;
 import consulo.application.AllIcons;
 import consulo.fileEditor.structureView.StructureViewTreeElement;
 import consulo.fileEditor.structureView.tree.TreeElement;
@@ -59,18 +64,15 @@ public class CustomRegionTreeElement implements StructureViewTreeElement {
   }
 
   @Override
-  public void navigate(boolean requestFocus) {
-    ((Navigatable)myStartElement).navigate(requestFocus);
+  public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+    return Navigatable.navigationTo(request -> {
+      return ((Navigatable)myStartElement);
+    });
   }
 
   @Override
-  public boolean canNavigate() {
-    return myStartElement instanceof Navigatable && ((Navigatable)myStartElement).canNavigate();
-  }
-
-  @Override
-  public boolean canNavigateToSource() {
-    return canNavigate();
+  public NavigateOptions calcNavigateOptions() {
+    return NavigateOptions.of(myStartElement instanceof Navigatable && ((Navigatable)myStartElement).calcNavigateOptions().canNavigate());
   }
 
   

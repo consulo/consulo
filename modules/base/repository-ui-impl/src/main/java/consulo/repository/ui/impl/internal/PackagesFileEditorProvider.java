@@ -15,25 +15,27 @@
  */
 package consulo.repository.ui.impl.internal;
 
+import org.jspecify.annotations.Nullable;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.fileEditor.FileEditorRequest;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.dumb.DumbAware;
 import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorProvider;
-import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.virtualFileSystem.VirtualFile;
 
 @ExtensionImpl
-public class PackagesFileEditorProvider implements FileEditorProvider, DumbAware {
+public class PackagesFileEditorProvider implements FileEditorProvider<FileEditorRequest<PackagesVirtualFile>>, DumbAware {
     @Override
-    public boolean accept(Project project, VirtualFile file) {
-        return file instanceof PackagesVirtualFile;
+    public Coroutine<FileEditorRequest<VirtualFile>, @Nullable FileEditorRequest<PackagesVirtualFile>> acceptAsync() {
+        return FileEditorProvider.acceptFile(PackagesVirtualFile.class);
     }
 
     @RequiredUIAccess
     @Override
-    public FileEditor createEditor(Project project, VirtualFile file) {
-        return new PackagesFileEditor(project, (PackagesVirtualFile) file);
+    public FileEditor create(FileEditorRequest<PackagesVirtualFile> request) {
+        return new PackagesFileEditor(request.project(), request.file());
     }
 
     @Override

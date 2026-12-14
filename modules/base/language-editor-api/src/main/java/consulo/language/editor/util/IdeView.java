@@ -15,6 +15,7 @@
  */
 package consulo.language.editor.util;
 
+import consulo.ui.event.ComponentEvent;
 import consulo.language.psi.PsiDirectory;
 import consulo.language.psi.PsiElement;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -32,9 +33,11 @@ public interface IdeView {
      * Selects the specified element in the view.
      *
      * @param element the element to select.
+     * @param event   the UI event the selection comes from - a click, an action - when there is one: what the view opens
+     *                is opened for the component the user acted on
      */
     @RequiredUIAccess
-    void selectElement(PsiElement element);
+    void selectElement(PsiElement element, @Nullable ComponentEvent<?> event);
 
     /**
      * Returns the list of directories corresponding to the element currently selected in the view.

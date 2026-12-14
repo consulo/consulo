@@ -15,6 +15,9 @@
  */
 package consulo.navigation;
 
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.util.concurrent.coroutine.step.CodeExecution;
+
 /**
  * Implementation of {@link Navigatable} interface which actually doesn't allow navigation. Its {@link #INSTANCE} can be passed to methods which
  * expect non-null instance of {@link Navigatable} if you cannot provide a real implementation.
@@ -26,16 +29,12 @@ public final class NonNavigatable implements Navigatable {
   }
 
   @Override
-  public void navigate(boolean requestFocus) {
+  public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+    return Coroutine.first(CodeExecution.apply(request -> NavigationResult.notDone()));
   }
 
   @Override
-  public boolean canNavigate() {
-    return false;
-  }
-
-  @Override
-  public boolean canNavigateToSource() {
-    return false;
+  public NavigateOptions calcNavigateOptions() {
+    return NavigateOptions.NONE;
   }
 }

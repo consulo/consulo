@@ -15,6 +15,10 @@
  */
 package consulo.ide.impl.idea.ide.actions;
 
+import org.jspecify.annotations.Nullable;
+import consulo.project.Project;
+import consulo.dataContext.DataContext;
+import consulo.component.ComponentManager;
 import consulo.annotation.component.ActionImpl;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.platform.base.localize.ActionLocalize;
@@ -30,5 +34,10 @@ public class EditSourceAction extends BaseNavigateToSourceAction {
             PlatformIconGroup.actionsEditsource(),
             true
         );
+    }
+
+    @Override
+    protected @Nullable ComponentManager getProject(DataContext dataContext) {
+        return dataContext.getData(Project.KEY);
     }
 }

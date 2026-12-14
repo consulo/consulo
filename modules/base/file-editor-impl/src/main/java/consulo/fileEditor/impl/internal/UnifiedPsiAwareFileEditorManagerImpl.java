@@ -28,6 +28,7 @@ import consulo.fileEditor.impl.internal.unified.UnifiedFileEditorsSplitters;
 import consulo.fileEditor.internal.FileEditorManagerEx;
 import consulo.language.editor.wolfAnalyzer.WolfTheProblemSolver;
 import consulo.language.psi.PsiManager;
+import consulo.navigation.internal.NavigationProgressService;
 import consulo.project.Project;
 import consulo.project.ui.wm.dock.DockManager;
 import consulo.ui.Component;
@@ -43,41 +44,42 @@ import jakarta.inject.Singleton;
 @Singleton
 @ServiceImpl(profiles = ComponentProfiles.UNIFIED)
 public class UnifiedPsiAwareFileEditorManagerImpl extends PsiAwareFileEditorManagerImpl {
-  @Inject
-  public UnifiedPsiAwareFileEditorManagerImpl(Application application,
-                                              ApplicationConcurrency applicationConcurrency,
-                                              Project project,
-                                              PsiManager psiManager,
-                                              Provider<WolfTheProblemSolver> problemSolver, DockManager dockManager) {
-    super(application, applicationConcurrency, project, psiManager, problemSolver, dockManager);
-  }
-
-  @Override
-  protected void initUI() {
-    if (mySplitters == null) {
-      UnifiedFileEditorsSplitters splitters = new UnifiedFileEditorsSplitters(myApplicationConcurrency, myProject, this, myDockManager, true);
-      Disposer.register(myProject, splitters);
-      mySplitters = splitters;
+    @Inject
+    public UnifiedPsiAwareFileEditorManagerImpl(Application application,
+                                                ApplicationConcurrency applicationConcurrency,
+                                                Project project,
+                                                PsiManager psiManager,
+                                                Provider<WolfTheProblemSolver> problemSolver, DockManager dockManager,
+                                                NavigationProgressService navigationProgressService) {
+        super(application, applicationConcurrency, project, psiManager, problemSolver, dockManager, navigationProgressService);
     }
-  }
 
-  
-  @Override
-  public Component getUIComponent() {
-    initUI();
-    return mySplitters.getUIComponent();
-  }
+    @Override
+    protected void initUI() {
+        if (mySplitters == null) {
+            UnifiedFileEditorsSplitters splitters = new UnifiedFileEditorsSplitters(myApplicationConcurrency, myProject, this, myDockManager, true);
+            Disposer.register(myProject, splitters);
+            mySplitters = splitters;
+        }
+    }
 
-  
-  @Override
-  protected FileEditorWithProviderComposite createEditorWithProviderComposite(VirtualFile file,
-                                                                              FileEditor[] editors,
-                                                                              FileEditorProvider[] providers,
-                                                                              FileEditorManagerEx fileEditorManager) {
-    return new UnifiedFileEditorWithProviderComposite(file, editors, providers, fileEditorManager);
-  }
 
-  @Override
-  public void dispose() {
-  }
+    @Override
+    public Component getUIComponent() {
+        initUI();
+        return mySplitters.getUIComponent();
+    }
+
+
+    @Override
+    protected FileEditorWithProviderComposite createEditorWithProviderComposite(VirtualFile file,
+                                                                                FileEditor[] editors,
+                                                                                FileEditorProvider[] providers,
+                                                                                FileEditorManagerEx fileEditorManager) {
+        return new UnifiedFileEditorWithProviderComposite(file, editors, providers, fileEditorManager);
+    }
+
+    @Override
+    public void dispose() {
+    }
 }
