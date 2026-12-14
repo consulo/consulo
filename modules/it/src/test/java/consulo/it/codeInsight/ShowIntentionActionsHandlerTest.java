@@ -25,11 +25,8 @@ import consulo.it.CodeInsightTestFixture;
 import consulo.it.HeadlessProjectExtension;
 import consulo.it.HeadlessProjects;
 import consulo.it.HeadlessUIThread;
-import consulo.codeEditor.markup.MarkupModelEx;
-import consulo.document.util.TextRange;
 import consulo.language.editor.DaemonCodeAnalyzer;
-import consulo.language.editor.impl.internal.highlight.UpdateHighlightersUtilImpl;
-import consulo.codeEditor.DocumentMarkupModel;
+import consulo.language.editor.highlight.UpdateHighlightersUtil;
 import consulo.language.editor.impl.internal.intention.ShowIntentionActionsHandler;
 import consulo.language.editor.intention.IntentionAction;
 import consulo.language.editor.intention.IntentionActionDelegate;
@@ -102,16 +99,7 @@ public class ShowIntentionActionsHandlerTest {
     }
 
     private static void setHighlighters(Project project, Document document, List<HighlightInfo> infos) {
-        MarkupModelEx markup = (MarkupModelEx) DocumentMarkupModel.forDocument(document, project, true);
-        UpdateHighlightersUtilImpl.setHighlightersInRange(
-            project,
-            document,
-            new TextRange(0, document.getTextLength()),
-            null,
-            new ArrayList<>(infos),
-            markup,
-            GROUP
-        );
+        UpdateHighlightersUtil.setHighlightersToEditor(project, document, 0, document.getTextLength(), new ArrayList<>(infos), null, GROUP);
     }
 
     private static final class RecordingFix implements IntentionAction {

@@ -27,6 +27,7 @@ import consulo.language.editor.intention.HintAction;
 import consulo.language.editor.intention.IntentionAction;
 import consulo.language.editor.internal.InspectionCache;
 import consulo.language.editor.internal.InspectionCacheService;
+import consulo.language.editor.impl.internal.highlight.HighlightInfoUpdaterImpl;
 import consulo.language.editor.internal.intention.IntentionActionDescriptor;
 import consulo.language.editor.rawHighlight.*;
 import consulo.language.editor.util.HighlightTypeUtil;
@@ -64,7 +65,6 @@ public class HighlightInfoImpl implements HighlightInfo {
 
     private static final Logger LOG = Logger.getInstance(HighlightInfoImpl.class);
 
-    private static final byte BIJECTIVE_MASK = 0x1;
     private static final byte HAS_HINT_MASK = 0x2;
     private static final byte FROM_INJECTION_MASK = 0x4;
     private static final byte AFTER_END_OF_LINE_MASK = 0x8;
@@ -72,7 +72,6 @@ public class HighlightInfoImpl implements HighlightInfo {
     private static final byte NEEDS_UPDATE_ON_TYPING_MASK = 0x20;
 
     @MagicConstant(intValues = {
-        BIJECTIVE_MASK,
         HAS_HINT_MASK,
         FROM_INJECTION_MASK,
         AFTER_END_OF_LINE_MASK,
@@ -115,6 +114,8 @@ public class HighlightInfoImpl implements HighlightInfo {
     public @Nullable RangeMarker myFixMarker;
     protected volatile RangeHighlighterEx myHighlighter; // bound atomically, may be updated off the EDT
     private PsiElement myPsiElement;
+    // inspection.getShortName() in case when the inspection generated this info; Class<Annotator> in case of annotators, etc
+    public volatile @Nullable Object toolId;
 
     private static final AtomicReferenceFieldUpdater<HighlightInfoImpl, RangeHighlighterEx> HIGHLIGHTER_UPDATER =
         AtomicReferenceFieldUpdater.newUpdater(HighlightInfoImpl.class, RangeHighlighterEx.class, "myHighlighter");
@@ -179,14 +180,6 @@ public class HighlightInfoImpl implements HighlightInfo {
     @Override
     public boolean isFileLevelAnnotation() {
         return isFlagSet(FILE_LEVEL_ANNOTATION_MASK);
-    }
-
-    public boolean isBijective() {
-        return isFlagSet(BIJECTIVE_MASK);
-    }
-
-    public void setBijective(boolean bijective) {
-        setFlag(BIJECTIVE_MASK, bijective);
     }
 
     @Override
@@ -396,6 +389,10 @@ public class HighlightInfoImpl implements HighlightInfo {
         }
         sb.append(" severity=").append(getSeverity());
         sb.append(" group=").append(getGroup());
+        Object toolId = this.toolId;
+        if (toolId != null) {
+            sb.append("; toolId: ").append(toolId instanceof Class<?> c ? c.getSimpleName() : toolId);
+        }
         if (myQuickFixActionRanges != null) {
             sb.append("; quickFixes: ").append(myQuickFixActionRanges);
         }
@@ -443,7 +440,7 @@ public class HighlightInfoImpl implements HighlightInfo {
         return range2markerCache.computeIfAbsent(textRange, __ -> document.createRangeMarker(textRange));
     }
 
-    static boolean isAcceptedByFilters(HighlightInfoImpl info, @Nullable PsiElement psiElement) {
+    public static boolean isAcceptedByFilters(HighlightInfoImpl info, @Nullable PsiElement psiElement) {
         PsiFile file = psiElement == null ? null : psiElement.getContainingFile();
         boolean acceptedByFilters = Application.get().getExtensionPoint(HighlightInfoFilter.class)
             .allMatchSafe(filter -> filter.accept(info, file));
@@ -558,6 +555,74 @@ public class HighlightInfoImpl implements HighlightInfo {
 
     public boolean isFromInjection() {
         return isFlagSet(FROM_INJECTION_MASK);
+    }
+
+    public final @Nullable Object getToolId() {
+        return toolId;
+    }
+
+    public final void setToolId(@Nullable Object toolId) {
+        this.toolId = toolId;
+    }
+
+    public final boolean isFromAnnotator() {
+        return HighlightInfoUpdaterImpl.isAnnotatorToolId(toolId);
+    }
+
+    public final boolean isFromInspection() {
+        return HighlightInfoUpdaterImpl.isInspectionToolId(toolId);
+    }
+
+    public final boolean isFromHighlightVisitor() {
+        return HighlightInfoUpdaterImpl.isHighlightVisitorToolId(toolId);
+    }
+
+    public final boolean isInjectionRelated() {
+        return HighlightInfoUpdaterImpl.isInjectionRelated(toolId);
+    }
+
+    public final boolean isFromChameleonSyntax() {
+        return HighlightInfoUpdaterImpl.isChameleonSyntaxToolId(toolId);
+    }
+
+    public final HighlightInfoImpl copy(boolean copyFlagsAndFixes) {
+        HighlightInfoImpl newInfo = new HighlightInfoImpl(
+            myForcedTextAttributes,
+            myForcedTextAttributesKey,
+            myType,
+            myStartOffset,
+            myEndOffset,
+            myDescription,
+            myToolTip,
+            mySeverity,
+            copyFlagsAndFixes && isAfterEndOfLine(),
+            null,
+            isFileLevelAnnotation(),
+            myNavigationShift,
+            myProblemGroup,
+            myInspectionToolId,
+            myGutterIconRenderer,
+            myGroup
+        );
+        if (copyFlagsAndFixes) {
+            newInfo.myFlags = myFlags;
+            List<Pair<IntentionActionDescriptor, TextRange>> ranges = myQuickFixActionRanges;
+            if (ranges != null) {
+                newInfo.myQuickFixActionRanges = Lists.newLockFreeCopyOnWriteList(ranges);
+            }
+            newInfo.myFixStartOffset = myFixStartOffset;
+            newInfo.myFixEndOffset = myFixEndOffset;
+        }
+        newInfo.myPsiElement = myPsiElement;
+        newInfo.toolId = toolId;
+        return newInfo;
+    }
+
+    // after recycled the highlighter, destroy its reference to avoid the highlighter being stored in two HIs by accident
+    public void invalidate() {
+        myHighlighter = null;
+        myQuickFixActionMarkers = null;
+        myFixMarker = null;
     }
 
     

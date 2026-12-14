@@ -26,7 +26,6 @@ import consulo.language.editor.highlight.TextEditorHighlightingPass;
 import consulo.language.editor.Pass;
 import consulo.language.editor.impl.highlight.VisibleHighlightingPassFactory;
 import consulo.language.editor.impl.internal.daemon.FileStatusMapImpl;
-import consulo.language.editor.impl.internal.highlight.DefaultHighlightInfoProcessor;
 import consulo.language.editor.impl.internal.highlight.ProgressableTextEditorHighlightingPass;
 import consulo.language.psi.PsiFile;
 import consulo.project.Project;
@@ -50,13 +49,13 @@ final class ChameleonSyntaxHighlightingPassFactory implements MainHighlightingPa
     TextRange restrict = FileStatusMapImpl.getDirtyTextRange(editor, Pass.UPDATE_ALL);
     if (restrict == null) return new ProgressableTextEditorHighlightingPass.EmptyPass(project, editor.getDocument());
     ProperTextRange priority = VisibleHighlightingPassFactory.calculateVisibleRange(editor);
-    return new ChameleonSyntaxHighlightingPass(project, file, editor.getDocument(), ProperTextRange.create(restrict), priority, editor, new DefaultHighlightInfoProcessor());
+    return new ChameleonSyntaxHighlightingPass(project, file, editor.getDocument(), ProperTextRange.create(restrict), priority, editor, HighlightInfoUpdater.getInstance(project));
   }
 
   
   @Override
   public TextEditorHighlightingPass createMainHighlightingPass(PsiFile file, Document document, HighlightInfoProcessor highlightInfoProcessor) {
     ProperTextRange range = ProperTextRange.from(0, document.getTextLength());
-    return new ChameleonSyntaxHighlightingPass(file.getProject(), file, document, range, range, null, highlightInfoProcessor);
+    return new ChameleonSyntaxHighlightingPass(file.getProject(), file, document, range, range, null, HighlightInfoUpdater.EMPTY);
   }
 }

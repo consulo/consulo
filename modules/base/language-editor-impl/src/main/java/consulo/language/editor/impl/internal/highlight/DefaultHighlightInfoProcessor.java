@@ -1,216 +1,25 @@
 // Copyright 2000-2019 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.language.editor.impl.internal.highlight;
 
-import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
-import consulo.codeEditor.DocumentMarkupModel;
 import consulo.codeEditor.Editor;
-import consulo.codeEditor.markup.MarkupModel;
-import consulo.codeEditor.markup.MarkupModelEx;
-import consulo.colorScheme.EditorColorsScheme;
-import consulo.document.Document;
-import consulo.document.util.ProperTextRange;
-import consulo.document.util.TextRange;
-import consulo.language.editor.Pass;
 import consulo.language.editor.impl.highlight.HighlightInfoProcessor;
 import consulo.language.editor.impl.highlight.HighlightingSession;
-import consulo.language.editor.highlight.TextEditorHighlightingPass;
-import consulo.language.editor.highlight.TextEditorHighlightingPassFactory;
-import consulo.language.editor.internal.DaemonCodeAnalyzerInternal;
-import consulo.language.editor.impl.internal.daemon.ShowAutoImportPassFactory;
 import consulo.language.editor.impl.internal.markup.EditorMarkupModel;
 import consulo.language.editor.impl.internal.markup.ErrorStripeUpdateManager;
-import consulo.language.editor.impl.internal.rawHighlight.HighlightInfoImpl;
-import consulo.language.editor.rawHighlight.HighlightInfo;
 import consulo.language.editor.util.PsiUtilBase;
-import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiFile;
-import consulo.project.DumbService;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.awt.util.Alarm;
 import org.jspecify.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
-
 public class DefaultHighlightInfoProcessor extends HighlightInfoProcessor {
-    @Override
-    @RequiredReadAction
-    public void highlightsInsideVisiblePartAreProduced(
-        HighlightingSession session,
-        @Nullable Editor editor,
-        List<? extends HighlightInfo> infos,
-        TextRange priorityRange,
-        TextRange restrictRange,
-        int groupId
-    ) {
-        PsiFile psiFile = session.getPsiFile();
-        Project project = psiFile.getProject();
-        Document document = PsiDocumentManager.getInstance(project).getDocument(psiFile);
-        if (document == null) {
-            return;
-        }
-        long modificationStamp = document.getModificationStamp();
-        TextRange priorityIntersection = priorityRange.intersection(restrictRange);
-        List<? extends HighlightInfo> infoCopy = new ArrayList<>(infos);
-        if (modificationStamp != document.getModificationStamp()) {
-            return;
-        }
-
-        // Apply highlights directly from background thread under read lock
-        if (priorityIntersection != null) {
-            MarkupModel markupModel = DocumentMarkupModel.forDocument(document, project, true);
-
-            EditorColorsScheme scheme = session.getColorsScheme();
-            UpdateHighlightersUtilImpl.setHighlightersInRange(
-                project,
-                document,
-                priorityIntersection,
-                scheme,
-                infoCopy,
-                (MarkupModelEx)markupModel,
-                groupId
-            );
-        }
-
-        // EDT-only: auto-import popup + repaint
-        if (editor != null) {
-            project.getUIAccess().give(() -> {
-                if (editor.isDisposed() || project.isDisposed()) {
-                    return;
-                }
-                // usability: show auto import popup as soon as possible
-                if (!DumbService.isDumb(project)) {
-                    ShowAutoImportPassFactory siFactory =
-                        TextEditorHighlightingPassFactory.EP_NAME.findExtensionOrFail(project, ShowAutoImportPassFactory.class);
-                    TextEditorHighlightingPass highlightingPass = siFactory.createHighlightingPass(psiFile, editor);
-                    if (highlightingPass != null) {
-                        highlightingPass.doApplyInformationToEditor();
-                    }
-                }
-
-                repaintErrorStripeAndIcon(editor, project);
-            });
-        }
-    }
-
     @RequiredUIAccess
     public static void repaintErrorStripeAndIcon(Editor editor, Project project) {
         EditorMarkupModel markup = (EditorMarkupModel)editor.getMarkupModel();
         markup.repaintTrafficLightIcon();
         ErrorStripeUpdateManager.getInstance(project).repaintErrorStripePanel(editor);
-    }
-
-    @Override
-    @RequiredReadAction
-    public void highlightsOutsideVisiblePartAreProduced(
-        HighlightingSession session,
-        @Nullable Editor editor,
-        List<? extends HighlightInfo> infos,
-        TextRange priorityRange,
-        TextRange restrictedRange,
-        int groupId
-    ) {
-        PsiFile psiFile = session.getPsiFile();
-        Project project = psiFile.getProject();
-        Document document = PsiDocumentManager.getInstance(project).getDocument(psiFile);
-        if (document == null) {
-            return;
-        }
-        if (project.isDisposed()) {
-            return;
-        }
-
-        EditorColorsScheme scheme = session.getColorsScheme();
-
-        // Apply highlights directly from background thread under read lock
-        UpdateHighlightersUtilImpl.setHighlightersOutsideRange(
-            project,
-            document,
-            psiFile,
-            infos,
-            scheme,
-            restrictedRange.getStartOffset(),
-            restrictedRange.getEndOffset(),
-            ProperTextRange.create(priorityRange),
-            groupId
-        );
-
-        // EDT-only: repaint
-        if (editor != null) {
-            project.getUIAccess().give(() -> {
-                if (!editor.isDisposed() && !project.isDisposed()) {
-                    repaintErrorStripeAndIcon(editor, project);
-                }
-            });
-        }
-    }
-
-    @Override
-    @RequiredReadAction
-    public void allHighlightsForRangeAreProduced(
-        HighlightingSession session,
-        TextRange elementRange,
-        @Nullable List<? extends HighlightInfo> infos
-    ) {
-        PsiFile psiFile = session.getPsiFile();
-        killAbandonedHighlightsUnder(psiFile, elementRange, infos, session);
-    }
-
-    @RequiredReadAction
-    private static void killAbandonedHighlightsUnder(
-        PsiFile psiFile,
-        TextRange range,
-        @Nullable List<? extends HighlightInfo> infos,
-        HighlightingSession highlightingSession
-    ) {
-        Project project = psiFile.getProject();
-        Document document = PsiDocumentManager.getInstance(project).getDocument(psiFile);
-        if (document == null) {
-            return;
-        }
-        List<HighlightInfo> abandoned = new ArrayList<>();
-        DaemonCodeAnalyzerInternal.processHighlights(
-            document,
-            project,
-            null,
-            range.getStartOffset(),
-            range.getEndOffset(),
-            e -> {
-                HighlightInfoImpl existing = (HighlightInfoImpl)e;
-                if (existing.isBijective() && existing.getGroup() == Pass.UPDATE_ALL && range.equalsToRange(
-                    existing.getActualStartOffset(),
-                    existing.getActualEndOffset()
-                )) {
-                    if (infos != null) {
-                        for (HighlightInfo created : infos) {
-                            if (existing.equalsByActualOffset((HighlightInfoImpl)created)) {
-                                return true;
-                            }
-                        }
-                    }
-                    // seems that highlight info "existing" is going to disappear
-                    abandoned.add(existing);
-                }
-                return true;
-            }
-        );
-        for (HighlightInfo existing : abandoned) {
-            UpdateHighlightersUtilImpl.disposeWithFileLevelIgnoreErrors(existing, highlightingSession);
-        }
-    }
-
-    @Override
-    @RequiredReadAction
-    public void infoIsAvailable(
-        HighlightingSession session,
-        HighlightInfo info,
-        TextRange priorityRange,
-        TextRange restrictedRange,
-        int groupId
-    ) {
-        ((HighlightingSessionImpl)session).applyHighlightInfo(info, restrictedRange, groupId);
     }
 
     @Override

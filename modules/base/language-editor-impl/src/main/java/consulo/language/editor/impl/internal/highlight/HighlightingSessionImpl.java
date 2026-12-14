@@ -51,7 +51,6 @@ public class HighlightingSessionImpl implements HighlightingSession {
   
   private final Project myProject;
   private final Document myDocument;
-  private final Map<TextRange, RangeMarker> myRanges2markersCache = new HashMap<>();
   private final Map<Class<?>, Object> myUIContexts;
 
   private HighlightingSessionImpl(PsiFile psiFile, DaemonProgressIndicator progressIndicator, EditorColorsScheme editorColorsScheme, @Nullable Map<Class<?>, Object> uiContexts) {
@@ -150,29 +149,30 @@ public class HighlightingSessionImpl implements HighlightingSession {
     return myEditorColorsScheme;
   }
 
-  @RequiredReadAction
-  public void applyHighlightInfo(HighlightInfo info, TextRange restrictedRange, int groupId) {
-    EditorColorsScheme colorsScheme = getColorsScheme();
-    UpdateHighlightersUtilImpl
-            .addHighlighterToEditorIncrementally(myProject, getDocument(), getPsiFile(), restrictedRange.getStartOffset(), restrictedRange.getEndOffset(), (HighlightInfoImpl)info, colorsScheme,
-                                                 groupId, myRanges2markersCache);
-  }
-
-  @RequiredReadAction
-  public void disposeHighlighterFor(HighlightInfo info) {
-    RangeHighlighterEx highlighter = ((HighlightInfoImpl)info).getHighlighter();
-    if (highlighter == null) return;
-    // that highlighter may have been reused for another info
-    Object actualInfo = highlighter.getErrorStripeTooltip();
-    if (actualInfo == info && info.getHighlighter() == highlighter) {
-      highlighter.dispose();
-    }
-  }
-
   public void removeFileLevelHighlight(HighlightInfo fileLevelHighlightInfo) {
     myProject.getUIAccess().give(() -> {
       if (!myProject.isDisposed()) {
         ((DaemonCodeAnalyzerInternal)DaemonCodeAnalyzer.getInstance(myProject)).removeFileLevelHighlight(myProject, fileLevelHighlightInfo, myPsiFile);
+      }
+    });
+  }
+
+  public void addFileLevelHighlight(HighlightInfo fileLevelHighlightInfo) {
+    myProject.getUIAccess().give(() -> {
+      if (!myProject.isDisposed() && !myProgressIndicator.isCanceled()) {
+        DaemonCodeAnalyzerInternal codeAnalyzer = DaemonCodeAnalyzerInternal.getInstanceEx(myProject);
+        codeAnalyzer.addFileLevelHighlight(myProject, ((HighlightInfoImpl)fileLevelHighlightInfo).getGroup(), fileLevelHighlightInfo, myPsiFile);
+      }
+    });
+  }
+
+  // removes the old HighlightInfo and adds the new one atomically, to avoid flicker
+  public void replaceFileLevelHighlight(HighlightInfo oldFileLevelInfo, HighlightInfo newFileLevelInfo) {
+    myProject.getUIAccess().give(() -> {
+      if (!myProject.isDisposed() && !myProgressIndicator.isCanceled()) {
+        DaemonCodeAnalyzerInternal codeAnalyzer = DaemonCodeAnalyzerInternal.getInstanceEx(myProject);
+        codeAnalyzer.removeFileLevelHighlight(myProject, oldFileLevelInfo, myPsiFile);
+        codeAnalyzer.addFileLevelHighlight(myProject, ((HighlightInfoImpl)newFileLevelInfo).getGroup(), newFileLevelInfo, myPsiFile);
       }
     });
   }

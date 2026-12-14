@@ -22,7 +22,9 @@ import consulo.language.editor.Pass;
 import consulo.language.editor.annotation.HighlightSeverity;
 import consulo.language.editor.highlight.HighlightingLevelManager;
 import consulo.language.editor.impl.highlight.HighlightInfoProcessor;
+import consulo.language.editor.impl.internal.rawHighlight.DefaultHighlightVisitor;
 import consulo.language.editor.impl.internal.rawHighlight.HighlightInfoImpl;
+import consulo.language.editor.annotation.AnnotationSession;
 import consulo.language.editor.impl.internal.wolfAnalyzer.ProblemImpl;
 import consulo.language.editor.internal.DaemonCodeAnalyzerInternal;
 import consulo.language.editor.localize.DaemonLocalize;
@@ -51,6 +53,8 @@ import org.jetbrains.annotations.TestOnly;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiPredicate;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -60,17 +64,21 @@ public class GeneralHighlightingPass extends ProgressableTextEditorHighlightingP
     public static final Predicate<PsiFile> SHOULD_HIGHLIGHT_FILTER =
         file -> HighlightingLevelManager.getInstance(file.getProject()).shouldHighlight(file);
     private static final Random RESTART_DAEMON_RANDOM = new Random();
-    private static final Key<AtomicInteger> HIGHLIGHT_VISITOR_INSTANCE_COUNT = Key.create("HIGHLIGHT_VISITOR_INSTANCE_COUNT");
 
     protected final boolean myUpdateAll;
     protected final ProperTextRange myPriorityRange;
 
-    protected final List<HighlightInfo> myHighlights = new ArrayList<>();
+    protected final List<HighlightInfo> myHighlights = Collections.synchronizedList(new ArrayList<>());
 
     protected volatile boolean myHasErrorElement;
     private volatile boolean myErrorFound;
     protected final EditorColorsScheme myGlobalScheme;
-    private volatile Supplier<List<HighlightVisitorFactory>> myHighlightVisitorProducer;
+    private final boolean myRunAnnotators;
+    private final boolean myRunVisitors;
+    private final boolean myHighlightErrorElements;
+    private final boolean myBatchMode;
+    private final HighlightInfoUpdater myHighlightInfoUpdater;
+    private final HighlightVisitorRunner myHighlightVisitorRunner = new HighlightVisitorRunner();
 
     @RequiredReadAction
     public GeneralHighlightingPass(
@@ -84,6 +92,41 @@ public class GeneralHighlightingPass extends ProgressableTextEditorHighlightingP
         @Nullable Editor editor,
         HighlightInfoProcessor highlightInfoProcessor
     ) {
+        this(
+            project,
+            file,
+            document,
+            startOffset,
+            endOffset,
+            updateAll,
+            priorityRange,
+            editor,
+            true,
+            true,
+            true,
+            false,
+            highlightInfoProcessor,
+            highlightInfoProcessor == HighlightInfoProcessor.getEmpty() ? HighlightInfoUpdater.EMPTY : HighlightInfoUpdater.getInstance(project)
+        );
+    }
+
+    @RequiredReadAction
+    public GeneralHighlightingPass(
+        Project project,
+        PsiFile file,
+        Document document,
+        int startOffset,
+        int endOffset,
+        boolean updateAll,
+        ProperTextRange priorityRange,
+        @Nullable Editor editor,
+        boolean runAnnotators,
+        boolean runVisitors,
+        boolean highlightErrorElements,
+        boolean batchMode,
+        HighlightInfoProcessor highlightInfoProcessor,
+        HighlightInfoUpdater highlightInfoUpdater
+    ) {
         super(
             project,
             document,
@@ -96,7 +139,11 @@ public class GeneralHighlightingPass extends ProgressableTextEditorHighlightingP
         );
         myUpdateAll = updateAll;
         myPriorityRange = priorityRange;
-        myHighlightVisitorProducer = () -> project.getExtensionList(HighlightVisitorFactory.class);
+        myRunAnnotators = runAnnotators;
+        myRunVisitors = runVisitors;
+        myHighlightErrorElements = highlightErrorElements;
+        myBatchMode = batchMode;
+        myHighlightInfoUpdater = highlightInfoUpdater;
 
         PsiUtilCore.ensureValid(file);
         boolean wholeFileHighlighting = isWholeFileHighlighting();
@@ -123,154 +170,111 @@ public class GeneralHighlightingPass extends ProgressableTextEditorHighlightingP
 
     
     @RequiredReadAction
-    private List<HighlightVisitor> filterVisitors(
-        List<HighlightVisitorFactory> highlightVisitorFactories,
-        PsiFile psiFile
+    static List<HighlightVisitor> createHighlightVisitors(
+        Project project,
+        PsiFile psiFile,
+        @Nullable EditorColorsScheme colorsScheme,
+        boolean runVisitors,
+        boolean highlightErrorElements
     ) {
-        List<HighlightVisitor> result = new ArrayList<>(highlightVisitorFactories.size());
-        DumbService dumbService = DumbService.getInstance(myProject);
+        // "!runVisitors" here means "reduce the set of visitors down to DefaultHighlightVisitor", because we should report error elements
+        List<HighlightVisitorFactory> highlightVisitorFactories = runVisitors ? project.getExtensionList(HighlightVisitorFactory.class) : List.of();
+        List<HighlightVisitor> result = new ArrayList<>(highlightVisitorFactories.size() + 1);
+        DumbService dumbService = DumbService.getInstance(project);
 
         dumbService.forEachDumAwareness(
             highlightVisitorFactories,
             highlightVisitorFactory -> {
                 // skip rainbow visitor if not enabled
                 if (highlightVisitorFactory instanceof RainbowVisitorFactory
-                    && !RainbowHighlighter.isRainbowEnabledWithInheritance(getColorsScheme(), psiFile.getLanguage())) {
+                    && !RainbowHighlighter.isRainbowEnabledWithInheritance(colorsScheme, psiFile.getLanguage())) {
                     return;
                 }
 
                 if (highlightVisitorFactory.suitableForFile(psiFile)) {
-                    incVisitorUsageCount(1);
                     result.add(highlightVisitorFactory.createVisitor());
                 }
             }
         );
-
-        if (result.isEmpty()) {
-            LOG.error("No visitors registered. list=" + result + "; all visitors are:" + myProject.getExtensionList(HighlightVisitorFactory.class));
+        if (highlightErrorElements) {
+            result.add(new DefaultHighlightVisitor(project));
         }
-
         return result;
-    }
-
-    public void setHighlightVisitorProducer(Supplier<List<HighlightVisitorFactory>> highlightVisitorProducer) {
-        myHighlightVisitorProducer = highlightVisitorProducer;
-    }
-
-    
-    @RequiredReadAction
-    public List<HighlightVisitor> getHighlightVisitors(PsiFile psiFile) {
-        return filterVisitors(myHighlightVisitorProducer.get(), psiFile);
-    }
-
-    // returns old value
-    public int incVisitorUsageCount(int delta) {
-        AtomicInteger count = myProject.getUserData(HIGHLIGHT_VISITOR_INSTANCE_COUNT);
-        if (count == null) {
-            count = myProject.putUserDataIfAbsent(HIGHLIGHT_VISITOR_INSTANCE_COUNT, new AtomicInteger(0));
-        }
-        int old = count.getAndAdd(delta);
-        assert old + delta >= 0 : old + ";" + delta;
-        return old;
     }
 
     @Override
     @RequiredReadAction
     protected void collectInformationWithProgress(ProgressIndicator progress) {
-        List<HighlightInfo> outsideResult = new ArrayList<>(100);
-        List<HighlightInfo> insideResult = new ArrayList<>(100);
-
         DaemonCodeAnalyzerInternal daemonCodeAnalyzer = DaemonCodeAnalyzerInternal.getInstanceEx(myProject);
-        List<HighlightVisitor> filteredVisitors = getHighlightVisitors(getFile());
-        try {
+        List<HighlightVisitor> filteredVisitors = createHighlightVisitors(myProject, getFile(), getColorsScheme(), myRunVisitors, myHighlightErrorElements);
+        boolean forceHighlightParents = forceHighlightParents();
+
+        Consumer<? super ManagedHighlighterRecycler> recyclerConsumer = invalidPsiRecycler -> {
             List<Divider.DividedElements> dividedElements = new ArrayList<>();
-            Divider.divideInsideAndOutsideAllRoots(
-                getFile(),
-                myRestrictRange,
-                myPriorityRange,
-                SHOULD_HIGHLIGHT_FILTER,
-                dividedElements::add
-            );
-            List<PsiElement> allInsideElements =
-                ContainerUtil.concat((List<List<PsiElement>>) ContainerUtil.map(dividedElements, dividedForRoot -> {
+            List<Divider.DividedElements> notVisitableElements = new ArrayList<>();
+            Divider.divideInsideAndOutsideAllRoots(getFile(), myRestrictRange, myPriorityRange, file -> true,
+                elements -> {
+                    if (SHOULD_HIGHLIGHT_FILTER.test(elements.root)) {
+                        dividedElements.add(elements);
+                    }
+                    else {
+                        notVisitableElements.add(elements);
+                    }
+                });
+            List<PsiElement> allInsideElements = ContainerUtil.concat((List<List<PsiElement>>) ContainerUtil.map(dividedElements,
+                dividedForRoot -> {
                     List<PsiElement> inside = dividedForRoot.inside;
-                    return ContainerUtil.getLastItem(inside) instanceof PsiFile lastInside && !(lastInside instanceof PsiCodeFragment)
-                        ? inside.subList(0, inside.size() - 1)
-                        : inside;
+                    PsiElement lastInside = ContainerUtil.getLastItem(inside);
+                    return lastInside instanceof PsiFile && !(lastInside instanceof PsiCodeFragment) ? inside
+                        .subList(0, inside.size() - 1) : inside;
                 }));
 
-            List<ProperTextRange> allInsideRanges = ContainerUtil.concat((List<List<ProperTextRange>>) ContainerUtil.map(
-                dividedElements,
+            List<PsiElement> allOutsideElements = ContainerUtil.concat((List<List<PsiElement>>) ContainerUtil.map(dividedElements,
                 dividedForRoot -> {
-                    List<ProperTextRange> insideRanges = dividedForRoot.insideRanges;
+                    List<PsiElement> outside = dividedForRoot.outside;
                     PsiElement lastInside = ContainerUtil.getLastItem(dividedForRoot.inside);
-                    return lastInside instanceof PsiFile && !(lastInside instanceof PsiCodeFragment)
-                        ? insideRanges.subList(0, insideRanges.size() - 1)
-                        : insideRanges;
-                }
-            ));
-
-            List<PsiElement> allOutsideElements =
-                ContainerUtil.concat((List<List<PsiElement>>) ContainerUtil.map(
-                    dividedElements,
-                    dividedForRoot -> {
-                        List<PsiElement> outside = dividedForRoot.outside;
-                        PsiElement lastInside = ContainerUtil.getLastItem(dividedForRoot.inside);
-                        return lastInside instanceof PsiFile && !(lastInside instanceof PsiCodeFragment)
-                            ? Lists.append(outside, lastInside)
-                            : outside;
-                    }
-                ));
-            List<ProperTextRange> allOutsideRanges =
-                ContainerUtil.concat((List<List<ProperTextRange>>) ContainerUtil.map(
-                    dividedElements,
-                    dividedForRoot -> {
-                        List<ProperTextRange> outsideRanges = dividedForRoot.outsideRanges;
-                        PsiElement lastInside = ContainerUtil.getLastItem(dividedForRoot.inside);
-                        ProperTextRange lastInsideRange = ContainerUtil.getLastItem(dividedForRoot.insideRanges);
-                        return lastInside instanceof PsiFile && !(lastInside instanceof PsiCodeFragment)
-                            ? Lists.append(outsideRanges, lastInsideRange)
-                            : outsideRanges;
-                    }
-                ));
-
+                    return lastInside instanceof PsiFile && !(lastInside instanceof PsiCodeFragment) ? Lists.append(outside, lastInside) : outside;
+                }));
             setProgressLimit(allInsideElements.size() + allOutsideElements.size());
 
-            boolean forceHighlightParents = forceHighlightParents();
-
-            if (!isDumbMode()) {
-                highlightTodos(
-                    getFile(),
-                    getDocument().getCharsSequence(),
-                    myRestrictRange.getStartOffset(),
-                    myRestrictRange.getEndOffset(),
-                    myPriorityRange,
-                    insideResult,
-                    outsideResult
-                );
+            // clear highlights generated by visitors called on psi elements no longer highlightable under the current highlighting level (e.g., when the file level was changed from "All Problems" to "None")
+            for (Divider.DividedElements notVisitable : notVisitableElements) {
+                for (PsiElement element : ContainerUtil.concat(notVisitable.inside, notVisitable.outside)) {
+                    for (HighlightVisitor visitor : filteredVisitors) {
+                        myHighlightInfoUpdater.psiElementVisited(visitor.getClass(), element, List.of(), getDocument(), getFile(), myProject, myHighlightingSession, invalidPsiRecycler);
+                    }
+                }
             }
-
-            boolean success = collectHighlights(
-                allInsideElements,
-                allInsideRanges,
-                allOutsideElements,
-                allOutsideRanges,
-                filteredVisitors,
-                insideResult,
-                outsideResult,
-                forceHighlightParents
-            );
-
+            if (myHighlightInfoUpdater instanceof HighlightInfoUpdaterImpl impl) {
+                List<? extends Class<? extends HighlightVisitor>> liveVisitorClasses = ContainerUtil.map(filteredVisitors, v -> v.getClass());
+                BiPredicate<? super Object, ? super PsiFile> keepToolIdPredicate = (toolId, file) -> !HighlightInfoUpdaterImpl.isHighlightVisitorToolId(toolId) || toolId instanceof Class && liveVisitorClasses.contains(toolId);
+                impl.removeHighlightsForObsoleteTools(myHighlightingSession, List.of(), keepToolIdPredicate);
+            }
+            boolean success;
+            if (allInsideElements.isEmpty() && allOutsideElements.isEmpty()) {
+                success = true;
+            }
+            else {
+                success = collectHighlights(allInsideElements, allOutsideElements, filteredVisitors,
+                    forceHighlightParents, (toolId, psiElement, newInfos) -> {
+                        myHighlightInfoUpdater.psiElementVisited(toolId, psiElement, newInfos, getDocument(), getFile(), myProject, myHighlightingSession, invalidPsiRecycler);
+                        if (psiElement instanceof PsiErrorElement) {
+                            myHasErrorElement = true;
+                        }
+                        if (!newInfos.isEmpty()) {
+                            int size = newInfos.size(); // size == 1 most of the time
+                            //noinspection ForLoopReplaceableByForEach
+                            for (int i = 0; i < size; i++) {
+                                HighlightInfo info = newInfos.get(i);
+                                myHighlights.add(info);
+                                if (info.getSeverity() == HighlightSeverity.ERROR) {
+                                    myErrorFound = true;
+                                }
+                            }
+                        }
+                    });
+            }
             if (success) {
-                myHighlightInfoProcessor.highlightsOutsideVisiblePartAreProduced(
-                    myHighlightingSession,
-                    getEditor(),
-                    outsideResult,
-                    myPriorityRange,
-                    myRestrictRange,
-                    getId()
-                );
-
                 if (myUpdateAll) {
                     daemonCodeAnalyzer.getFileStatusMap().setErrorFoundFlag(myProject, getDocument(), myErrorFound);
                 }
@@ -278,11 +282,18 @@ public class GeneralHighlightingPass extends ProgressableTextEditorHighlightingP
             else {
                 cancelAndRestartDaemonLater(progress, myProject);
             }
+        };
+        if (myHighlightInfoUpdater instanceof HighlightInfoUpdaterImpl impl) {
+            // Remove obsolete infos for invalid psi elements.
+            // Unfortunately, the majority of PSI implementations are very bad at increment reparsing, meaning the smallest document change
+            // leads (non-optimally) to many unrelated PSI elements being invalidated, and then the new PSI recreated in their place with identical structure.
+            // If we removed these invalid elements eagerly, it would cause flicker because the newly created elements preempt the just removed invalid ones.
+            // Hence, we defer the removal of invalid elements till the very end, in hope that these highlighters be reused by these new elements.
+            // this optimization, however, could lead to an increased latency
+            impl.runWithInvalidPsiRecycler(myHighlightingSession, HighlightInfoUpdaterImpl.WhatTool.ANNOTATOR_OR_VISITOR, recyclerConsumer);
         }
-        finally {
-            incVisitorUsageCount(-1);
-            myHighlights.addAll(insideResult);
-            myHighlights.addAll(outsideResult);
+        else {
+            ManagedHighlighterRecycler.runWithRecycler(myHighlightingSession, "GHP", recyclerConsumer);
         }
     }
 
@@ -303,218 +314,30 @@ public class GeneralHighlightingPass extends ProgressableTextEditorHighlightingP
     @Override
     
     public List<HighlightInfo> getInfos() {
-        return new ArrayList<>(myHighlights);
+        synchronized (myHighlights) {
+            return new ArrayList<>(myHighlights);
+        }
     }
 
     @RequiredReadAction
     private boolean collectHighlights(
         List<? extends PsiElement> elements1,
-        List<? extends ProperTextRange> ranges1,
         List<? extends PsiElement> elements2,
-        List<? extends ProperTextRange> ranges2,
         List<HighlightVisitor> visitors,
-        List<HighlightInfo> insideResult,
-        List<? super HighlightInfo> outsideResult,
-        boolean forceHighlightParents
-    ) {
-        Set<PsiElement> skipParentsSet = new HashSet<>();
-
-        // TODO - add color scheme to holder
-        HighlightInfoHolder holder = createInfoHolder(getFile());
-
-        int chunkSize = Math.max(1, (elements1.size() + elements2.size()) / 100); // one percent precision is enough
-
-        boolean success = analyzeByVisitors(
-            visitors,
-            holder,
-            0,
-            () -> {
-                Stack<TextRange> nestedRange = new Stack<>();
-                Stack<List<HighlightInfo>> nestedInfos = new Stack<>();
-                runVisitors(
-                    elements1,
-                    ranges1,
-                    chunkSize,
-                    skipParentsSet,
-                    holder,
-                    insideResult,
-                    outsideResult,
-                    forceHighlightParents,
-                    visitors,
-                    nestedRange,
-                    nestedInfos
-                );
-                TextRange priorityIntersection = myPriorityRange.intersection(myRestrictRange);
-                if ((!elements1.isEmpty() || !insideResult.isEmpty()) && priorityIntersection != null) { // do not apply when there were no elements to highlight
-                    myHighlightInfoProcessor.highlightsInsideVisiblePartAreProduced(
-                        myHighlightingSession,
-                        getEditor(),
-                        insideResult,
-                        myPriorityRange,
-                        myRestrictRange,
-                        getId()
-                    );
-                }
-                runVisitors(
-                    elements2,
-                    ranges2,
-                    chunkSize,
-                    skipParentsSet,
-                    holder,
-                    insideResult,
-                    outsideResult,
-                    forceHighlightParents,
-                    visitors,
-                    nestedRange,
-                    nestedInfos
-                );
-            }
-        );
-        List<HighlightInfoImpl> postInfos = new ArrayList<>(holder.size());
-        // there can be extra highlights generated in PostHighlightVisitor
-        for (int j = 0; j < holder.size(); j++) {
-            HighlightInfo info = holder.get(j);
-            postInfos.add((HighlightInfoImpl) info);
-        }
-        myHighlightInfoProcessor.highlightsInsideVisiblePartAreProduced(
-            myHighlightingSession,
-            getEditor(),
-            postInfos,
-            getFile().getTextRange(),
-            getFile().getTextRange(),
-            POST_UPDATE_ALL
-        );
-        return success;
-    }
-
-    private boolean analyzeByVisitors(
-        List<HighlightVisitor> visitors,
-        HighlightInfoHolder holder,
-        int i,
-        Runnable action
-    ) {
-        boolean[] success = {true};
-        if (i == visitors.size()) {
-            action.run();
-        }
-        else if (!visitors.get(i)
-            .analyze(getFile(), myUpdateAll, holder, () -> success[0] = analyzeByVisitors(visitors, holder, i + 1, action))) {
-            success[0] = false;
-        }
-        return success[0];
-    }
-
-    @RequiredReadAction
-    private void runVisitors(
-        List<? extends PsiElement> elements,
-        List<? extends ProperTextRange> ranges,
-        int chunkSize,
-        Set<? super PsiElement> skipParentsSet,
-        HighlightInfoHolder holder,
-        List<? super HighlightInfo> insideResult,
-        List<? super HighlightInfo> outsideResult,
         boolean forceHighlightParents,
-        List<HighlightVisitor> visitors,
-        Stack<TextRange> nestedRange,
-        Stack<List<HighlightInfo>> nestedInfos
+        ResultSink resultSink
     ) {
-        boolean failed = false;
-        int nextLimit = chunkSize;
-        for (int i = 0; i < elements.size(); i++) {
-            PsiElement element = elements.get(i);
-            ProgressManager.checkCanceled();
-
-            PsiElement parent = element.getParent();
-            if (element != getFile() && !skipParentsSet.isEmpty() && element.getFirstChild() != null && skipParentsSet.contains(element)) {
-                skipParentsSet.add(parent);
-                continue;
-            }
-
-            boolean isErrorElement = element instanceof PsiErrorElement;
-            if (isErrorElement) {
-                myHasErrorElement = true;
-            }
-
-            for (HighlightVisitor visitor : visitors) {
-                try {
-                    visitor.visit(element);
-                }
-                catch (ProcessCanceledException | IndexNotReadyException e) {
-                    throw e;
-                }
-                catch (Exception e) {
-                    if (!failed) {
-                        LOG.error("In file: " + myFile.getViewProvider().getVirtualFile(), e);
-                    }
-                    failed = true;
-                }
-            }
-
-            if (i == nextLimit) {
-                advanceProgress(chunkSize);
-                nextLimit = i + chunkSize;
-            }
-
-            TextRange elementRange = ranges.get(i);
-            List<HighlightInfo> infosForThisRange = holder.size() == 0 ? null : new ArrayList<>(holder.size());
-            for (int j = 0; j < holder.size(); j++) {
-                HighlightInfoImpl info = (HighlightInfoImpl) holder.get(j);
-
-                if (!myRestrictRange.contains(info)) {
-                    continue;
-                }
-                List<? super HighlightInfo> result =
-                    myPriorityRange.containsRange(info.getStartOffset(), info.getEndOffset()) && !(element instanceof PsiFile)
-                        ? insideResult
-                        : outsideResult;
-                result.add(info);
-                boolean isError = info.getSeverity() == HighlightSeverity.ERROR;
-                if (isError) {
-                    if (!forceHighlightParents) {
-                        skipParentsSet.add(parent);
-                    }
-                    myErrorFound = true;
-                }
-                // if this highlight info range is exactly the same as the element range we are visiting
-                // that means we can clear this highlight as soon as visitors won't produce any highlights during visiting the same range next time.
-                // We also know that we can remove syntax error element.
-                info.setBijective(elementRange.equalsToRange(info.getStartOffset(), info.getEndOffset()) || isErrorElement);
-
-                myHighlightInfoProcessor.infoIsAvailable(myHighlightingSession, info, myPriorityRange, myRestrictRange, Pass.UPDATE_ALL);
-                infosForThisRange.add(info);
-            }
-            holder.clear();
-
-            // include infos which we got while visiting nested elements with the same range
-            while (true) {
-                if (!nestedRange.isEmpty() && elementRange.contains(nestedRange.peek())) {
-                    TextRange oldRange = nestedRange.pop();
-                    List<HighlightInfo> oldInfos = nestedInfos.pop();
-                    if (elementRange.equals(oldRange)) {
-                        if (infosForThisRange == null) {
-                            infosForThisRange = oldInfos;
-                        }
-                        else if (oldInfos != null) {
-                            infosForThisRange.addAll(oldInfos);
-                        }
-                    }
-                }
-                else {
-                    break;
-                }
-            }
-            nestedRange.push(elementRange);
-            nestedInfos.push(infosForThisRange);
-            if (parent == null || !hasSameRangeAsParent(parent, element)) {
-                myHighlightInfoProcessor.allHighlightsForRangeAreProduced(myHighlightingSession, elementRange, infosForThisRange);
-            }
+        int chunkSize = Math.max(1, (elements1.size() + elements2.size()) / 100); // one percent precision is enough
+        ProgressManager.checkCanceled();
+        boolean[] visitorsSucceeded = {true};
+        Runnable runHighlightVisitors = () -> visitorsSucceeded[0] = myHighlightVisitorRunner.runVisitors(getFile(), elements1, elements2, visitors,
+            forceHighlightParents, chunkSize, myUpdateAll, () -> createInfoHolder(getFile()), resultSink);
+        AnnotatorRunner annotatorRunner = myRunAnnotators ? new AnnotatorRunner(getFile(), new AnnotationSession(getFile()), myBatchMode) : null;
+        if (annotatorRunner == null) {
+            runHighlightVisitors.run();
+            return visitorsSucceeded[0];
         }
-        advanceProgress(elements.size() - (nextLimit - chunkSize));
-    }
-
-    @RequiredReadAction
-    private static boolean hasSameRangeAsParent(PsiElement parent, PsiElement element) {
-        return element.getStartOffsetInParent() == 0 && element.getTextLength() == parent.getTextLength();
+        return annotatorRunner.runAnnotatorsAsync(getDocument(), elements1, elements2, runHighlightVisitors, resultSink) && visitorsSucceeded[0];
     }
 
     public static final int POST_UPDATE_ALL = 5;
@@ -561,35 +384,24 @@ public class GeneralHighlightingPass extends ProgressableTextEditorHighlightingP
         EditorColorsScheme actualScheme =
             getColorsScheme() == null ? EditorColorsManager.getInstance().getGlobalScheme() : getColorsScheme();
         return new HighlightInfoHolder(file, filters) {
-            int queued;
-
-            
             @Override
             public TextAttributesScheme getColorsScheme() {
                 return actualScheme;
             }
 
             @Override
-            public void queueToUpdateIncrementally() {
-                for (int i = queued; i < size(); i++) {
-                    HighlightInfo info = get(i);
-                    queueInfoToUpdateIncrementally(info);
+            public boolean add(@Nullable HighlightInfo info) {
+                boolean added;
+                synchronized (this) {
+                    added = super.add(info);
                 }
-                queued = size();
+                if (info != null && added && info.getSeverity() == HighlightSeverity.ERROR) {
+                    myErrorFound = true;
+                }
+                return added;
             }
 
-            @Override
-            public void clear() {
-                super.clear();
-                queued = 0;
-            }
         };
-    }
-
-    protected void queueInfoToUpdateIncrementally(HighlightInfo info) {
-        HighlightInfoImpl infoImpl = (HighlightInfoImpl) info;
-        int group = infoImpl.getGroup() == 0 ? Pass.UPDATE_ALL : infoImpl.getGroup();
-        myHighlightInfoProcessor.infoIsAvailable(myHighlightingSession, info, myPriorityRange, myRestrictRange, group);
     }
 
     public static void highlightTodos(

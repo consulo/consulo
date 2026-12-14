@@ -2,15 +2,8 @@
 package consulo.language.editor.impl.internal.rawHighlight;
 
 import consulo.annotation.access.RequiredReadAction;
-import consulo.application.progress.ProgressManager;
-import consulo.application.util.ConcurrentFactoryMap;
 import consulo.document.util.TextRange;
-import consulo.language.Language;
 import consulo.language.editor.HighlightErrorFilter;
-import consulo.language.editor.annotation.Annotation;
-import consulo.language.editor.annotation.Annotator;
-import consulo.language.editor.annotation.AnnotatorFactory;
-import consulo.language.editor.impl.internal.highlight.AnnotationHolderImpl;
 import consulo.language.editor.intention.ErrorQuickFixProvider;
 import consulo.language.editor.rawHighlight.HighlightInfo;
 import consulo.language.editor.rawHighlight.HighlightInfoHolder;
@@ -22,70 +15,29 @@ import consulo.language.psi.PsiErrorElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.util.LanguageUtil;
 import consulo.localize.LocalizeValue;
-import consulo.project.DumbService;
 import consulo.project.Project;
 import consulo.util.lang.StringUtil;
-import jakarta.inject.Inject;
 
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 public final class DefaultHighlightVisitor implements HighlightVisitor {
-    private AnnotationHolderImpl myAnnotationHolder;
-    private final Map<Language, List<Annotator>> myAnnotators = ConcurrentFactoryMap.createMap(this::createAnnotators);
     private final Project myProject;
-    private final boolean myHighlightErrorElements;
-    private final boolean myRunAnnotators;
-    private final DumbService myDumbService;
     private HighlightInfoHolder myHolder;
-    private final boolean myBatchMode;
-    private boolean myDumb;
-    private final AnnotatorStatisticsCollector myAnnotatorStatisticsCollector = new AnnotatorStatisticsCollector();
 
-    @Inject
-    DefaultHighlightVisitor(Project project) {
-        this(project, true, true, false);
-    }
-
-    public DefaultHighlightVisitor(Project project, boolean highlightErrorElements, boolean runAnnotators, boolean batchMode) {
+    public DefaultHighlightVisitor(Project project) {
         myProject = project;
-        myHighlightErrorElements = highlightErrorElements;
-        myRunAnnotators = runAnnotators;
-        myDumbService = DumbService.getInstance(project);
-        myBatchMode = batchMode;
     }
 
     @Override
     @RequiredReadAction
     public boolean analyze(PsiFile file, boolean updateWholeFile, HighlightInfoHolder holder, Runnable action) {
-        myDumb = myDumbService.isDumb();
         myHolder = holder;
 
-        myAnnotationHolder = new AnnotationHolderImpl(null, holder.getAnnotationSession(), myBatchMode) {
-            @Override
-            public void queueToUpdateIncrementally() {
-                if (!isEmpty()) {
-                    myAnnotatorStatisticsCollector.reportAnnotationProduced(myCurrentAnnotator, get(0));
-                    //noinspection ForLoopReplaceableByForEach
-                    for (int i = 0; i < size(); i++) {
-                        Annotation annotation = get(i);
-                        holder.add(HighlightInfoImpl.fromAnnotation(annotation, myBatchMode));
-                    }
-                    holder.queueToUpdateIncrementally();
-                    clear();
-                }
-            }
-        };
         try {
             action.run();
-            myAnnotationHolder.assertAllAnnotationsCreated();
         }
         finally {
-            myAnnotators.clear();
             myHolder = null;
-            myAnnotationHolder = null;
-            myAnnotatorStatisticsCollector.reportAnalysisFinished(myProject, holder.getAnnotationSession(), file);
         }
         return true;
     }
@@ -93,44 +45,10 @@ public final class DefaultHighlightVisitor implements HighlightVisitor {
     @Override
     @RequiredReadAction
     public void visit(PsiElement element) {
-        if (myRunAnnotators) {
-            runAnnotators(element);
+        if (element instanceof PsiErrorElement e
+            && HighlightErrorFilter.EP_NAME.findFirstSafe(myProject, filter -> !filter.shouldHighlightErrorElement(e)) == null) {
+            myHolder.add(createErrorElementInfo(e));
         }
-        if (element instanceof PsiErrorElement errorElement && myHighlightErrorElements) {
-            visitErrorElement(errorElement);
-        }
-    }
-
-    @RequiredReadAction
-    private void runAnnotators(PsiElement element) {
-        Language language = element.getLanguage();
-        List<Annotator> annotators = myAnnotators.get(language);
-        if (!annotators.isEmpty()) {
-            AnnotationHolderImpl holder = myAnnotationHolder;
-            holder.myCurrentElement = element;
-            holder.myCurrentLanguage = language;
-
-            for (Annotator annotator : annotators) {
-                if (!myDumb || DumbService.isDumbAware(annotator)) {
-                    ProgressManager.checkCanceled();
-                    holder.myCurrentAnnotator = annotator;
-                    annotator.annotate(element, holder);
-                    // assume that annotator is done messing with just created annotations after its annotate() method completed
-                    // and we can start applying them incrementally at last
-                    // (but not sooner, thanks to awfully racey Annotation.setXXX() API)
-                    holder.queueToUpdateIncrementally();
-                }
-            }
-        }
-    }
-
-    @RequiredReadAction
-    private void visitErrorElement(PsiErrorElement element) {
-        if (HighlightErrorFilter.EP_NAME.findFirstSafe(myProject, filter -> !filter.shouldHighlightErrorElement(element)) != null) {
-            return;
-        }
-
-        myHolder.add(createErrorElementInfo(element));
     }
 
     @RequiredReadAction
@@ -175,25 +93,5 @@ public final class DefaultHighlightVisitor implements HighlightVisitor {
         builder.descriptionAndTooltip(errorDescription);
         builder.endOfLine();
         return builder;
-    }
-
-    
-    private List<Annotator> createAnnotators(Language language) {
-        List<AnnotatorFactory> annotatorFactories = AnnotatorFactory.forLanguage(myProject, language);
-        if (annotatorFactories.isEmpty()) {
-            return List.of();
-        }
-
-        List<Annotator> result = new ArrayList<>();
-        for (AnnotatorFactory factory : annotatorFactories) {
-            Annotator annotator = factory.createAnnotator();
-            if (annotator != null) {
-                result.add(annotator);
-
-                myAnnotatorStatisticsCollector.reportNewAnnotatorCreated(annotator);
-            }
-        }
-
-        return result;
     }
 }

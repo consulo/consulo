@@ -119,21 +119,19 @@ public class WholeFileLocalInspectionsPassFactory implements TextEditorHighlight
             }
 
             @Override
+            boolean ownsTool(LocalInspectionToolWrapper toolWrapper) {
+                return toolWrapper.runForWholeFile();
+            }
+
+            @Override
             public String getPresentableName() {
                 return DaemonLocalize.passWholeInspections().get();
             }
 
             @Override
-            @RequiredReadAction
-            void inspectInjectedPsi(
-                List<PsiElement> elements,
-                boolean onTheFly,
-                ProgressIndicator indicator,
-                InspectionManager iManager,
-                boolean inVisibleRange,
-                List<LocalInspectionToolWrapper> wrappers
-            ) {
+            boolean isInspectInjectedPsi() {
                 // already inspected in LIP
+                return false;
             }
 
             @Override

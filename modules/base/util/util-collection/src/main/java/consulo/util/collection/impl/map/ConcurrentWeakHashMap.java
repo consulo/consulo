@@ -58,7 +58,7 @@ public final class ConcurrentWeakHashMap<K, V> extends ConcurrentRefHashMap<K, V
     }
 
     public ConcurrentWeakHashMap(int initialCapacity, float loadFactor, int concurrencyLevel, HashingStrategy<? super K> hashingStrategy) {
-        super(initialCapacity, loadFactor, concurrencyLevel, hashingStrategy);
+        super(initialCapacity, loadFactor, concurrencyLevel, hashingStrategy, null);
     }
 
     public ConcurrentWeakHashMap(HashingStrategy<? super K> hashingStrategy) {

@@ -104,10 +104,4 @@ public class HighlightInfoHolder {
         return TextAttributesKey::getDefaultAttributes;
     }
 
-    // internal optimization method to reduce latency between creating HighlightInfo and showing it on screen
-    // (Do not) call this method to
-    // 1. state that all HighlightInfos in this holder are final (no further HighlightInfo.setXXX() or .registerFix() are following) and
-    // 2. queue them all for converting to RangeHighlighters in EDT
-    public void queueToUpdateIncrementally() {
-    }
 }

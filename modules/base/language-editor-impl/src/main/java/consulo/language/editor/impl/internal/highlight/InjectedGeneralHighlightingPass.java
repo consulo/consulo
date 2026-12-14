@@ -24,23 +24,25 @@ import consulo.application.util.function.Processors;
 import consulo.application.util.registry.Registry;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.EditorColors;
-import consulo.codeEditor.HighlighterColors;
+import consulo.colorScheme.EditorColorsManager;
+import consulo.colorScheme.EditorColorsScheme;
 import consulo.colorScheme.TextAttributes;
+import consulo.colorScheme.TextAttributesScheme;
 import consulo.component.ProcessCanceledException;
 import consulo.document.Document;
 import consulo.document.DocumentWindow;
 import consulo.document.util.ProperTextRange;
-import consulo.document.util.Segment;
 import consulo.document.util.TextRange;
 import consulo.language.editor.impl.highlight.HighlightInfoProcessor;
-import consulo.language.editor.impl.internal.highlight.Divider;
 import consulo.language.editor.impl.internal.rawHighlight.HighlightInfoImpl;
 import consulo.language.editor.internal.intention.IntentionActionDescriptor;
 import consulo.language.editor.rawHighlight.HighlightInfo;
+import consulo.language.editor.rawHighlight.HighlightInfoFilter;
 import consulo.language.editor.rawHighlight.HighlightInfoHolder;
 import consulo.language.editor.rawHighlight.HighlightInfoType;
 import consulo.language.editor.rawHighlight.HighlightVisitor;
-import consulo.language.editor.util.CollectHighlightsUtil;
+import consulo.language.editor.annotation.AnnotationSession;
+import consulo.language.file.FileViewProvider;
 import consulo.language.inject.InjectedLanguageManager;
 import consulo.language.inject.InjectionBackgroundSuppressor;
 import consulo.language.internal.InjectedHighlightTokenInfo;
@@ -49,17 +51,34 @@ import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiLanguageInjectionHost;
+import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Sets;
 import consulo.util.lang.Pair;
 import org.jspecify.annotations.Nullable;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.function.Predicate;
 
-public class InjectedGeneralHighlightingPass extends GeneralHighlightingPass {
+public class InjectedGeneralHighlightingPass extends ProgressableTextEditorHighlightingPass {
+    private static final Logger LOG = Logger.getInstance(InjectedGeneralHighlightingPass.class);
     private static final String PRESENTABLE_NAME = "Injected fragments";
+
+    private final boolean myUpdateAll;
+    private final ProperTextRange myPriorityRange;
+    private final EditorColorsScheme myGlobalScheme;
+    private final List<HighlightInfo> myHighlights = new ArrayList<>(); // guarded by myHighlights
+    private final boolean myRunAnnotators;
+    private final boolean myBatchMode;
+    private final boolean myRunVisitors;
+    private final boolean myHighlightErrorElements;
+    private final HighlightInfoUpdater myHighlightInfoUpdater;
 
     @RequiredReadAction
     InjectedGeneralHighlightingPass(
@@ -71,14 +90,36 @@ public class InjectedGeneralHighlightingPass extends GeneralHighlightingPass {
         boolean updateAll,
         ProperTextRange priorityRange,
         @Nullable Editor editor,
-        HighlightInfoProcessor highlightInfoProcessor
+        HighlightInfoUpdater highlightInfoUpdater
     ) {
-        super(project, file, document, startOffset, endOffset, updateAll, priorityRange, editor, highlightInfoProcessor);
+        this(project, file, document, startOffset, endOffset, updateAll, priorityRange, editor, true, true, true, false, highlightInfoUpdater);
     }
 
-    @Override
-    public String getPresentableName() {
-        return PRESENTABLE_NAME;
+    @RequiredReadAction
+    public InjectedGeneralHighlightingPass(
+        Project project,
+        PsiFile file,
+        Document document,
+        int startOffset,
+        int endOffset,
+        boolean updateAll,
+        ProperTextRange priorityRange,
+        @Nullable Editor editor,
+        boolean runAnnotators,
+        boolean runVisitors,
+        boolean highlightErrorElements,
+        boolean batchMode,
+        HighlightInfoUpdater highlightInfoUpdater
+    ) {
+        super(project, document, PRESENTABLE_NAME, file, editor, TextRange.create(startOffset, endOffset), true, HighlightInfoProcessor.getEmpty());
+        myUpdateAll = updateAll;
+        myPriorityRange = priorityRange;
+        myGlobalScheme = editor != null ? editor.getColorsScheme() : EditorColorsManager.getInstance().getGlobalScheme();
+        myRunAnnotators = runAnnotators;
+        myBatchMode = batchMode;
+        myRunVisitors = runVisitors;
+        myHighlightErrorElements = highlightErrorElements;
+        myHighlightInfoUpdater = highlightInfoUpdater;
     }
 
     @Override
@@ -89,186 +130,170 @@ public class InjectedGeneralHighlightingPass extends GeneralHighlightingPass {
         }
 
         List<Divider.DividedElements> allDivided = new ArrayList<>();
-        Divider.divideInsideAndOutsideAllRoots(myFile, myRestrictRange, myPriorityRange, SHOULD_HIGHLIGHT_FILTER, allDivided::add);
+        Divider.divideInsideAndOutsideAllRoots(myFile, myRestrictRange, myPriorityRange, GeneralHighlightingPass.SHOULD_HIGHLIGHT_FILTER, allDivided::add);
 
         List<PsiElement> allInsideElements =
             ContainerUtil.concat((List<List<PsiElement>>) ContainerUtil.map(allDivided, d -> d.inside));
         List<PsiElement> allOutsideElements =
             ContainerUtil.concat((List<List<PsiElement>>) ContainerUtil.map(allDivided, d -> d.outside));
 
-        // all infos for the "injected fragment for the host which is inside" are indeed inside
-        // but some of the infos for the "injected fragment for the host which is outside" can be still inside
-        Set<PsiFile> injected = getInjectedPsiFiles(allInsideElements, allOutsideElements, progress);
-        setProgressLimit(injected.size());
-
-        Set<HighlightInfo> injectedResult = new HashSet<>();
-        if (!addInjectedPsiHighlights(injected, progress, Collections.synchronizedSet(injectedResult))) {
-            throw new ProcessCanceledException();
-        }
-
-        Set<HighlightInfo> result;
-        synchronized (injectedResult) {
-            // sync here because all writes happened in another thread
-            result = injectedResult;
-        }
-        Set<HighlightInfo> gotHighlights = new HashSet<>(100);
-        List<HighlightInfo> injectionsOutside = new ArrayList<>(gotHighlights.size());
-        for (HighlightInfo info : result) {
-            if (myRestrictRange.contains(info)) {
-                gotHighlights.add(info);
-            }
-            else {
-                // unconditionally apply injected results regardless whether they are in myStartOffset,myEndOffset
-                injectionsOutside.add(info);
-            }
-        }
-
-        if (!injectionsOutside.isEmpty()) {
-            ProperTextRange priorityIntersection = myPriorityRange.intersection(myRestrictRange);
-            if ((!allInsideElements.isEmpty() || !gotHighlights.isEmpty()) && priorityIntersection != null) { // do not apply when there were no elements to highlight
-                // clear infos found in visible area to avoid applying them twice
-                List<HighlightInfo> toApplyInside = new ArrayList<>(gotHighlights);
-                myHighlights.addAll(toApplyInside);
-                gotHighlights.clear();
-
-                myHighlightInfoProcessor.highlightsInsideVisiblePartAreProduced(
-                    myHighlightingSession,
-                    getEditor(),
-                    toApplyInside,
-                    myPriorityRange,
-                    myRestrictRange,
-                    getId()
-                );
-            }
-
-            List<HighlightInfo> toApply = new ArrayList<>();
-            for (HighlightInfo info : gotHighlights) {
-                if (!myRestrictRange.contains(info)) {
-                    continue;
-                }
-                if (!myPriorityRange.contains(info)) {
-                    toApply.add(info);
-                }
-            }
-            toApply.addAll(injectionsOutside);
-
-            myHighlightInfoProcessor.highlightsOutsideVisiblePartAreProduced(
-                myHighlightingSession,
-                getEditor(),
-                toApply,
-                myRestrictRange,
-                new ProperTextRange(0, myDocument.getTextLength()),
-                getId()
+        InjectedLanguageManagerInternal injectedLanguageManager =
+            (InjectedLanguageManagerInternal) InjectedLanguageManager.getInstance(myProject);
+        TextAttributes injectedAttributes = myGlobalScheme.getAttributes(EditorColors.INJECTED_LANGUAGE_FRAGMENT);
+        Set<FileViewProvider> injected = Sets.newConcurrentHashSet();  // in case of concatenation, multiple hosts can return the same injected fragment. have to visit it only once
+        ManagedHighlighterRecycler.runWithRecycler(myHighlightingSession, "IGHP", recycler -> {
+            processInjectedPsiFiles(allInsideElements, allOutsideElements, injected, progress,
+                (injectedPsi, places) ->
+                    runAnnotatorsAndVisitorsOnInjectedPsi(injectedLanguageManager, injectedPsi, places, injectedAttributes, (toolId, psiElement, infos) -> {
+                        myHighlightInfoUpdater.psiElementVisited(toolId, psiElement, infos, getDocument(), injectedPsi, myProject, myHighlightingSession, recycler);
+                        if (!infos.isEmpty()) {
+                            synchronized (myHighlights) {
+                                myHighlights.addAll(infos);
+                            }
+                        }
+                    })
             );
-        }
-        else {
-            // else apply only result (by default apply command) and only within inside
-            myHighlights.addAll(gotHighlights);
-            myHighlightInfoProcessor.highlightsInsideVisiblePartAreProduced(
-                myHighlightingSession,
-                getEditor(),
-                myHighlights,
-                myRestrictRange,
-                myRestrictRange,
-                getId()
-            );
+        });
+
+        synchronized (myHighlights) {
+            // injections were re-calculated, remove highlights stuck in highlightInfoUpdater from the previous invalid injection fragments
+            myHighlightInfoUpdater.removeInfosForInjectedFilesOtherThan(myFile, myRestrictRange, myHighlightingSession, injected);
         }
     }
 
-    
     @RequiredReadAction
-    private Set<PsiFile> getInjectedPsiFiles(
+    private void processInjectedPsiFiles(
         List<? extends PsiElement> elements1,
         List<? extends PsiElement> elements2,
-        ProgressIndicator progress
+        Set<? super FileViewProvider> visitedInjected,
+        ProgressIndicator progress,
+        PsiLanguageInjectionHost.InjectedPsiVisitor visitor
     ) {
         Application application = myProject.getApplication();
         application.assertReadAccessAllowed();
 
-        List<DocumentWindow> injected =
-            InjectedLanguageManager.getInstance(myProject).getCachedInjectedDocumentsInRange(myFile, myFile.getTextRange());
-        Collection<PsiElement> hosts = new HashSet<>(elements1.size() + elements2.size() + injected.size());
+        InjectedLanguageManager injectedLanguageManager = InjectedLanguageManager.getInstance(myProject);
+        List<DocumentWindow> cachedInjected = injectedLanguageManager.getCachedInjectedDocumentsInRange(myFile, myFile.getTextRange());
+        Collection<PsiElement> hosts = new HashSet<>(elements1.size() + elements2.size() + cachedInjected.size());
 
+        PsiDocumentManager psiDocumentManager = PsiDocumentManager.getInstance(myProject);
         //rehighlight all injected PSI regardless the range,
-        //since change in one place can lead to invalidation of injected PSI in (completely) other place.
-        for (DocumentWindow documentRange : injected) {
+        //since change in one place can lead to invalidation of injected PSI in the (completely) other place.
+        for (DocumentWindow documentRange : cachedInjected) {
             ProgressManager.checkCanceled();
             if (!documentRange.isValid()) {
                 continue;
             }
-            PsiFile file = PsiDocumentManager.getInstance(myProject).getPsiFile(documentRange);
-            if (file == null) {
+            PsiFile psiFile = psiDocumentManager.getPsiFile(documentRange);
+            if (psiFile == null) {
                 continue;
             }
-            PsiElement context = InjectedLanguageManager.getInstance(file.getProject()).getInjectionHost(file);
-            if (context != null && context.isValid() && !file.getProject().isDisposed() && (myUpdateAll || myRestrictRange.intersects(
-                context.getTextRange()))) {
+            PsiElement context = injectedLanguageManager.getInjectionHost(psiFile);
+            if (context != null
+                && context.isValid()
+                && !psiFile.getProject().isDisposed()
+                && (myUpdateAll || myRestrictRange.contains(context.getTextRange()))) { // consider strict if partial update
                 hosts.add(context);
             }
         }
 
-        InjectedLanguageManagerInternal injectedLanguageManager =
-            (InjectedLanguageManagerInternal) InjectedLanguageManager.getInstance(myProject);
         Predicate<PsiElement> collectInjectableProcessor = Processors.cancelableCollectProcessor(hosts);
-        injectedLanguageManager.processInjectableElements(elements1, collectInjectableProcessor);
-        injectedLanguageManager.processInjectableElements(elements2, collectInjectableProcessor);
+        ((InjectedLanguageManagerInternal) injectedLanguageManager).processInjectableElements(elements1, collectInjectableProcessor);
+        ((InjectedLanguageManagerInternal) injectedLanguageManager).processInjectableElements(elements2, collectInjectableProcessor);
 
-        Set<PsiFile> outInjected = new HashSet<>();
-        PsiLanguageInjectionHost.InjectedPsiVisitor visitor = (injectedPsi, places) -> {
-            synchronized (outInjected) {
-                outInjected.add(injectedPsi);
+        // the most expensive process is running injectors for these hosts, comparing to highlighting the resulting injected fragments,
+        // so instead of showing "highlighted 1% of injected fragments", show "ran injectors for 1% of hosts"
+        setProgressLimit(hosts.size());
+
+        if (!JobLauncher.getInstance().invokeConcurrentlyUnderProgress(new ArrayList<>(hosts), progress, element -> {
+            application.assertReadAccessAllowed();
+            try {
+                injectedLanguageManager.enumerateEx(element, myFile, false, (injectedPsi, places) -> {
+                    if (visitedInjected.add(injectedPsi.getViewProvider())) {
+                        visitor.visit(injectedPsi, places);
+                    }
+                });
             }
-        };
-        if (!JobLauncher.getInstance().invokeConcurrentlyUnderProgress(
-            new ArrayList<>(hosts),
-            progress,
-            element -> {
-                application.assertReadAccessAllowed();
-                ProgressManager.checkCanceled();
-                InjectedLanguageManager.getInstance(myFile.getProject()).enumerateEx(element, myFile, false, visitor);
-                return true;
+            catch (ProcessCanceledException e) {
+                throw e;
             }
-        )) {
+            catch (Throwable e) {
+                LOG.error(e);
+            }
+            advanceProgress(1);
+            return true;
+        })) {
             throw new ProcessCanceledException();
-        }
-        synchronized (outInjected) {
-            return outInjected;
         }
     }
 
-    // returns false if canceled
-    private boolean addInjectedPsiHighlights(
-        Set<? extends PsiFile> injectedFiles,
-        ProgressIndicator progress,
-        Collection<? super HighlightInfo> outInfos
-    ) {
-        if (injectedFiles.isEmpty()) {
-            return true;
-        }
-        InjectedLanguageManagerInternal injectedLanguageManager =
-            (InjectedLanguageManagerInternal) InjectedLanguageManager.getInstance(myProject);
-        TextAttributes injectedAttributes = myGlobalScheme.getAttributes(EditorColors.INJECTED_LANGUAGE_FRAGMENT);
-
-        return JobLauncher.getInstance().invokeConcurrentlyUnderProgress(
-            new ArrayList<>(injectedFiles),
-            progress,
-            injectedPsi -> addInjectedPsiHighlights(injectedPsi, injectedAttributes, outInfos, injectedLanguageManager)
-        );
+    private HighlightInfoHolder createInfoHolder(PsiFile injectedPsi) {
+        List<HighlightInfoFilter> filters = HighlightInfoFilter.EXTENSION_POINT_NAME.getExtensionList();
+        EditorColorsScheme actualScheme = getColorsScheme() == null ? EditorColorsManager.getInstance().getGlobalScheme() : getColorsScheme();
+        return new HighlightInfoHolder(injectedPsi, filters) {
+            @Override
+            public TextAttributesScheme getColorsScheme() {
+                return actualScheme;
+            }
+        };
     }
 
     @RequiredReadAction
-    private boolean addInjectedPsiHighlights(
+    private void runAnnotatorsAndVisitorsOnInjectedPsi(
+        InjectedLanguageManagerInternal injectedLanguageManager,
         PsiFile injectedPsi,
-        TextAttributes injectedAttributes,
-        Collection<? super HighlightInfo> outInfos,
-        InjectedLanguageManagerInternal injectedLanguageManager
+        List<? extends PsiLanguageInjectionHost.Shred> places,
+        @Nullable TextAttributes injectedAttributes,
+        ResultSink resultSink
     ) {
         DocumentWindow documentWindow = (DocumentWindow) PsiDocumentManager.getInstance(myProject).getCachedDocument(injectedPsi);
         if (documentWindow == null) {
-            return true;
+            return;
         }
-        PsiLanguageInjectionHost.Place places = injectedLanguageManager.getShreds(injectedPsi);
+        highlightInjectedBackground(injectedPsi, places, injectedAttributes, resultSink);
+
+        AnnotatorRunner annotatorRunner = myRunAnnotators ? new AnnotatorRunner(injectedPsi, new AnnotationSession(injectedPsi), myBatchMode) : null;
+        Divider.divideInsideAndOutsideAllRoots(injectedPsi, injectedPsi.getTextRange(), injectedPsi.getTextRange(), GeneralHighlightingPass.SHOULD_HIGHLIGHT_FILTER, dividedElements -> {
+            List<PsiElement> inside = dividedElements.inside;
+            Runnable runHighlightVisitors = () -> {
+                HighlightVisitorRunner highlightVisitorRunner = new HighlightVisitorRunner();
+                List<HighlightVisitor> visitors = GeneralHighlightingPass.createHighlightVisitors(
+                    myProject,
+                    injectedPsi,
+                    myGlobalScheme,
+                    myRunVisitors,
+                    myHighlightErrorElements
+                );
+                int chunkSize = Math.max(1, inside.size() / 100); // one percent precision is enough
+                highlightVisitorRunner.runVisitors(injectedPsi, inside,
+                    List.of(), visitors, false, chunkSize, true,
+                    () -> createInfoHolder(injectedPsi), (toolId, psiElement, infos) -> {
+                        // convert injected infos to host
+                        List<HighlightInfo> hostInfos = new ArrayList<>();
+                        for (HighlightInfo info : infos) {
+                            hostInfos.addAll(createPatchedInfos((HighlightInfoImpl) info, injectedPsi, documentWindow, injectedLanguageManager));
+                        }
+                        resultSink.accept(toolId, psiElement, hostInfos);
+                    });
+                highlightInjectedSyntax(injectedLanguageManager, injectedPsi, places, resultSink);
+            };
+            if (annotatorRunner == null) {
+                runHighlightVisitors.run();
+            }
+            else {
+                annotatorRunner.runAnnotatorsAsync(documentWindow, inside, List.of(), runHighlightVisitors, resultSink);
+            }
+        });
+    }
+
+    private static void highlightInjectedBackground(
+        PsiFile injectedPsi,
+        List<? extends PsiLanguageInjectionHost.Shred> places,
+        @Nullable TextAttributes injectedAttributes,
+        ResultSink resultSink
+    ) {
         boolean addTooltips = places.size() < 100;
+        List<HighlightInfo> result = new ArrayList<>(places.size());
         for (PsiLanguageInjectionHost.Shred place : places) {
             PsiLanguageInjectionHost host = place.getHost();
             if (host == null) {
@@ -278,8 +303,7 @@ public class InjectedGeneralHighlightingPass extends GeneralHighlightingPass {
             if (textRange.isEmpty()) {
                 continue;
             }
-            HighlightInfoImpl.Builder builder =
-                HighlightInfoImpl.newHighlightInfo(HighlightInfoType.INJECTED_LANGUAGE_BACKGROUND).range(textRange);
+            HighlightInfoImpl.Builder builder = HighlightInfoImpl.newHighlightInfo(HighlightInfoType.INJECTED_LANGUAGE_BACKGROUND).range(textRange);
             if (injectedAttributes != null && InjectionBackgroundSuppressor.isHighlightInjectionBackground(host)) {
                 builder.textAttributes(injectedAttributes);
             }
@@ -289,110 +313,28 @@ public class InjectedGeneralHighlightingPass extends GeneralHighlightingPass {
             }
             HighlightInfoImpl info = (HighlightInfoImpl) builder.createUnconditionally();
             info.setFromInjection(true);
-            outInfos.add(info);
+            info.toolId = HighlightInfoUpdaterImpl.INJECTION_BACKGROUND_TOOL_ID;
+            info.setGroup(HighlightInfoUpdaterImpl.MANAGED_HIGHLIGHT_INFO_GROUP);
+            result.add(info);
         }
-
-        HighlightInfoHolder holder = createInfoHolder(injectedPsi);
-        runHighlightVisitorsForInjected(injectedPsi, holder);
-        for (int i = 0; i < holder.size(); i++) {
-            HighlightInfoImpl info = (HighlightInfoImpl) holder.get(i);
-            int startOffset = documentWindow.injectedToHost(info.getStartOffset());
-            TextRange fixedTextRange = getFixedTextRange(documentWindow, startOffset);
-            addPatchedInfos(info, injectedPsi, documentWindow, injectedLanguageManager, fixedTextRange, outInfos);
-        }
-        int injectedStart = holder.size();
-        highlightInjectedSyntax(injectedLanguageManager, injectedPsi, holder);
-        for (int i = injectedStart; i < holder.size(); i++) {
-            HighlightInfoImpl info = (HighlightInfoImpl) holder.get(i);
-            int startOffset = info.getStartOffset();
-            TextRange fixedTextRange = getFixedTextRange(documentWindow, startOffset);
-            if (fixedTextRange == null) {
-                info.setFromInjection(true);
-                outInfos.add(info);
-            }
-            else {
-                HighlightInfoImpl patched = new HighlightInfoImpl(
-                    info.myForcedTextAttributes,
-                    info.myForcedTextAttributesKey,
-                    info.getType(),
-                    fixedTextRange.getStartOffset(),
-                    fixedTextRange.getEndOffset(),
-                    info.getDescription(),
-                    info.getToolTip(),
-                    info.getType().getSeverity(null),
-                    info.isAfterEndOfLine(),
-                    null,
-                    false,
-                    0,
-                    info.getProblemGroup(),
-                    info.getInspectionToolId(),
-                    info.getGutterIconRenderer(),
-                    info.getGroup()
-                );
-                patched.setFromInjection(true);
-                outInfos.add(patched);
-            }
-        }
-
-        if (!isDumbMode()) {
-            List<HighlightInfoImpl> todos = new ArrayList<>();
-            highlightTodos(injectedPsi, injectedPsi.getText(), 0, injectedPsi.getTextLength(), myPriorityRange, todos, todos);
-            for (HighlightInfoImpl info : todos) {
-                addPatchedInfos(info, injectedPsi, documentWindow, injectedLanguageManager, null, outInfos);
-            }
-        }
-        advanceProgress(1);
-        return true;
+        resultSink.accept(HighlightInfoUpdaterImpl.INJECTION_BACKGROUND_TOOL_ID, injectedPsi, result);
     }
 
-    @Override
-    protected void queueInfoToUpdateIncrementally(HighlightInfo info) {
-        // do not send info to highlight immediately - we need to convert its offsets first
-        // see addPatchedInfos()
-    }
-
-    /**
-     * @param documentWindow
-     * @param startOffset
-     * @return null means invalid
-     */
-    private static @Nullable TextRange getFixedTextRange(DocumentWindow documentWindow, int startOffset) {
-        TextRange fixedTextRange;
-        TextRange textRange = documentWindow.getHostRange(startOffset);
-        if (textRange == null) {
-            // todo[cdr] check this fix. prefix/suffix code annotation case
-            textRange = findNearestTextRange(documentWindow, startOffset);
-            if (textRange == null) {
-                return null;
-            }
-            boolean isBefore = startOffset < textRange.getStartOffset();
-            fixedTextRange = new ProperTextRange(
-                isBefore ? textRange.getStartOffset() - 1 : textRange.getEndOffset(),
-                isBefore ? textRange.getStartOffset() : textRange.getEndOffset() + 1
-            );
-        }
-        else {
-            fixedTextRange = null;
-        }
-        return fixedTextRange;
-    }
-
-    private static void addPatchedInfos(
+    static List<HighlightInfo> createPatchedInfos(
         HighlightInfoImpl info,
         PsiFile injectedPsi,
         DocumentWindow documentWindow,
-        InjectedLanguageManager injectedLanguageManager,
-        @Nullable TextRange fixedTextRange,
-        Collection<? super HighlightInfoImpl> out
+        InjectedLanguageManager injectedLanguageManager
     ) {
-        ProperTextRange textRange = new ProperTextRange(info.getStartOffset(), info.getEndOffset());
-        List<TextRange> editables = injectedLanguageManager.intersectWithAllEditableFragments(injectedPsi, textRange);
+        ProperTextRange infoRange = new ProperTextRange(info.getStartOffset(), info.getEndOffset());
+        List<TextRange> editables = injectedLanguageManager.intersectWithAllEditableFragments(injectedPsi, infoRange);
+        List<HighlightInfo> result = new ArrayList<>(editables.size());
         for (TextRange editable : editables) {
-            TextRange hostRange = fixedTextRange == null ? documentWindow.injectedToHost(editable) : fixedTextRange;
+            TextRange hostRange = documentWindow.injectedToHost(editable);
 
             boolean isAfterEndOfLine = info.isAfterEndOfLine();
             if (isAfterEndOfLine) {
-                // convert injected afterEndOfLine to either host' afterEndOfLine or not-afterEndOfLine highlight of the injected fragment boundary
+                // convert injected afterEndOfLine to either host's afterEndOfLine or not-afterEndOfLine highlight of the injected fragment boundary
                 int hostEndOffset = hostRange.getEndOffset();
                 int lineNumber = documentWindow.getDelegate().getLineNumber(hostEndOffset);
                 int hostLineEndOffset = documentWindow.getDelegate().getLineEndOffset(lineNumber);
@@ -411,7 +353,7 @@ public class InjectedGeneralHighlightingPass extends GeneralHighlightingPass {
                 hostRange.getEndOffset(),
                 info.getDescription(),
                 info.getToolTip(),
-                info.getType().getSeverity(null),
+                info.getSeverity(),
                 isAfterEndOfLine,
                 null,
                 false,
@@ -438,108 +380,49 @@ public class InjectedGeneralHighlightingPass extends GeneralHighlightingPass {
                 }
             }
             patched.setFromInjection(true);
-            out.add(patched);
+            patched.toolId = info.toolId;
+            result.add(patched);
         }
-    }
-
-    /**
-     * finds the first nearest text range
-     *
-     * @param documentWindow
-     * @param startOffset
-     * @return null means invalid
-     */
-    private static @Nullable TextRange findNearestTextRange(DocumentWindow documentWindow, int startOffset) {
-        TextRange textRange = null;
-        for (Segment marker : documentWindow.getHostRanges()) {
-            TextRange curRange = ProperTextRange.create(marker);
-            if (curRange.getStartOffset() > startOffset && textRange != null) {
-                break;
-            }
-            textRange = curRange;
-        }
-        return textRange;
-    }
-
-    @RequiredReadAction
-    private void runHighlightVisitorsForInjected(PsiFile injectedPsi, HighlightInfoHolder holder) {
-        List<HighlightVisitor> filtered = getHighlightVisitors(injectedPsi);
-        try {
-            List<PsiElement> elements = CollectHighlightsUtil.getElementsInRange(injectedPsi, 0, injectedPsi.getTextLength());
-            for (HighlightVisitor visitor : filtered) {
-                visitor.analyze(injectedPsi, true, holder, () -> {
-                    for (PsiElement element : elements) {
-                        ProgressManager.checkCanceled();
-                        visitor.visit(element);
-                    }
-                });
-            }
-        }
-        finally {
-            incVisitorUsageCount(-1);
-        }
+        return result;
     }
 
     @RequiredReadAction
     private void highlightInjectedSyntax(
         InjectedLanguageManagerInternal injectedLanguageManager,
         PsiFile injectedPsi,
-        HighlightInfoHolder holder
+        List<? extends PsiLanguageInjectionHost.Shred> places,
+        ResultSink resultSink
     ) {
+        List<HighlightInfo> result = new ArrayList<>(places.size() * 2);
         List<InjectedHighlightTokenInfo> tokens = injectedLanguageManager.getHighlightTokens(injectedPsi);
-        if (tokens == null) {
-            return;
-        }
-
-        TextAttributes defaultAttrs = myGlobalScheme.getAttributes(HighlighterColors.TEXT);
-
-        PsiLanguageInjectionHost.Place shreds = injectedLanguageManager.getShreds(injectedPsi);
-        int shredIndex = -1;
-        int injectionHostTextRangeStart = -1;
-        for (InjectedHighlightTokenInfo token : tokens) {
-            ProgressManager.checkCanceled();
-            TextRange range = token.rangeInsideInjectionHost;
-            if (range.getLength() == 0) {
-                continue;
-            }
-            if (shredIndex != token.shredIndex) {
-                shredIndex = token.shredIndex;
-                PsiLanguageInjectionHost.Shred shred = shreds.get(shredIndex);
-                PsiLanguageInjectionHost host = shred.getHost();
-                if (host == null) {
-                    return;
+        if (tokens != null) {
+            int shredIndex = -1;
+            int injectionHostTextRangeStart = -1;
+            for (InjectedHighlightTokenInfo token : tokens) {
+                ProgressManager.checkCanceled();
+                TextRange range = token.rangeInsideInjectionHost;
+                if (range.getLength() == 0) {
+                    continue;
                 }
-                injectionHostTextRangeStart = host.getTextRange().getStartOffset();
+                if (shredIndex != token.shredIndex) {
+                    shredIndex = token.shredIndex;
+                    PsiLanguageInjectionHost host = places.get(shredIndex).getHost();
+                    if (host == null) {
+                        break;
+                    }
+                    injectionHostTextRangeStart = host.getTextRange().getStartOffset();
+                }
+                TextRange hostRange = range.shiftRight(injectionHostTextRangeStart);
+                result.addAll(InjectedLanguageFragmentSyntaxUtil.addSyntaxInjectedFragmentInfo(myGlobalScheme, hostRange, token.attributes, HighlightInfoUpdaterImpl.INJECTION_SYNTAX_TOOL_ID));
             }
-            TextRange annRange = range.shiftRight(injectionHostTextRangeStart);
+        }
+        resultSink.accept(HighlightInfoUpdaterImpl.INJECTION_SYNTAX_TOOL_ID, injectedPsi, result);
+    }
 
-            // force attribute colors to override host' ones
-            TextAttributes attributes = token.attributes;
-            TextAttributes forcedAttributes;
-            if (attributes == null || attributes.isEmpty() || attributes.equals(defaultAttrs)) {
-                forcedAttributes = TextAttributes.ERASE_MARKER;
-            }
-            else {
-                HighlightInfo info = HighlightInfo.newHighlightInfo(HighlightInfoType.INJECTED_LANGUAGE_FRAGMENT)
-                    .range(annRange)
-                    .textAttributes(TextAttributes.ERASE_MARKER)
-                    .createUnconditionally();
-                holder.add(info);
-
-                forcedAttributes = new TextAttributes(
-                    attributes.getForegroundColor(),
-                    attributes.getBackgroundColor(),
-                    attributes.getEffectColor(),
-                    attributes.getEffectType(),
-                    attributes.getFontType()
-                );
-            }
-
-            HighlightInfo info = HighlightInfo.newHighlightInfo(HighlightInfoType.INJECTED_LANGUAGE_FRAGMENT)
-                .range(annRange)
-                .textAttributes(forcedAttributes)
-                .createUnconditionally();
-            holder.add(info);
+    @Override
+    public List<HighlightInfo> getInfos() {
+        synchronized (myHighlights) {
+            return new ArrayList<>(myHighlights);
         }
     }
 

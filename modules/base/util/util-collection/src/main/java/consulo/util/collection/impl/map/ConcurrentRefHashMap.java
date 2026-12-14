@@ -1,7 +1,9 @@
 // Copyright 2000-2024 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.util.collection.impl.map;
 
+import consulo.util.collection.EvictionListener;
 import consulo.util.collection.HashingStrategy;
+import consulo.util.collection.ReferenceQueueable;
 
 import org.jspecify.annotations.Nullable;
 
@@ -16,7 +18,7 @@ import java.util.concurrent.ConcurrentMap;
  * Null keys are NOT allowed
  * Null values are NOT allowed
  */
-abstract class ConcurrentRefHashMap<K, V> extends AbstractMap<K, V> implements ConcurrentMap<K, V>, HashingStrategy<K> {
+abstract class ConcurrentRefHashMap<K, V> extends AbstractMap<K, V> implements ConcurrentMap<K, V>, HashingStrategy<K>, ReferenceQueueable {
     @FunctionalInterface
     interface KeyReference<K> {
         @Nullable K get();
@@ -34,6 +36,7 @@ abstract class ConcurrentRefHashMap<K, V> extends AbstractMap<K, V> implements C
     // hashing strategy must be canonical, we compute corresponding hash codes using our own myHashingStrategy
     private final ConcurrentMap<KeyReference<K>, V> myMap;
     private final HashingStrategy<? super K> myHashingStrategy;
+    private final @Nullable EvictionListener<K, V, ? super V> myEvictionListener;
 
     static final float DEFAULT_LOAD_FACTOR = 0.75f;
     static final int DEFAULT_CAPACITY = 16;
@@ -49,20 +52,22 @@ abstract class ConcurrentRefHashMap<K, V> extends AbstractMap<K, V> implements C
 
     private ConcurrentRefHashMap(int initialCapacity, float loadFactor) {
         //noinspection unchecked
-        this(initialCapacity, loadFactor, DEFAULT_CONCURRENCY_LEVEL, null);
+        this(initialCapacity, loadFactor, DEFAULT_CONCURRENCY_LEVEL, null, null);
     }
 
     public ConcurrentRefHashMap(HashingStrategy<? super K> hashingStrategy) {
-        this(DEFAULT_CAPACITY, DEFAULT_LOAD_FACTOR, DEFAULT_CONCURRENCY_LEVEL, hashingStrategy);
+        this(DEFAULT_CAPACITY, DEFAULT_LOAD_FACTOR, DEFAULT_CONCURRENCY_LEVEL, hashingStrategy, null);
     }
 
     ConcurrentRefHashMap(
         int initialCapacity,
         float loadFactor,
         int concurrencyLevel,
-        @Nullable HashingStrategy<? super K> hashingStrategy
+        @Nullable HashingStrategy<? super K> hashingStrategy,
+        @Nullable EvictionListener<K, V, ? super V> keyEvictionListener
     ) {
         myHashingStrategy = hashingStrategy == null ? this : hashingStrategy;
+        myEvictionListener = keyEvictionListener;
         myMap = new ConcurrentHashMap<>(initialCapacity, loadFactor, concurrencyLevel);
     }
 
@@ -73,12 +78,16 @@ abstract class ConcurrentRefHashMap<K, V> extends AbstractMap<K, V> implements C
     }
 
     // returns true if some keys were processed
+    @Override
     public boolean processQueue() {
         KeyReference<K> wk;
         boolean processed = false;
         //noinspection unchecked
         while ((wk = (KeyReference<K>) myReferenceQueue.poll()) != null) {
-            myMap.remove(wk);
+            V v = myMap.remove(wk);
+            if (myEvictionListener != null) {
+                myEvictionListener.evicted(this, wk.hashCode(), v);
+            }
             processed = true;
         }
         return processed;

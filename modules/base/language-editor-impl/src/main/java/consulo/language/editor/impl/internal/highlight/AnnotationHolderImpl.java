@@ -310,13 +310,6 @@ public class AnnotationHolderImpl extends SmartList<Annotation> implements Annot
         return myAnnotationSession;
     }
 
-    // internal optimization method to reduce latency between creating Annotation and showing it on screen
-    // (Do not) call this method to
-    // 1. state that all Annotations in this holder are final (no further Annotation.setXXX() or .registerFix() are following) and
-    // 2. queue them all for converting to RangeHighlighters in EDT
-    //@ApiStatus.Internal
-    public void queueToUpdateIncrementally() {
-    }
 
     
     @Override

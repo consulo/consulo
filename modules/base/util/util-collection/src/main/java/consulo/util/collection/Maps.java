@@ -163,6 +163,17 @@ public final class Maps {
         return new ConcurrentSoftHashMap<>();
     }
 
+    public static <K, V> ConcurrentMap<K, V> newConcurrentSoftHashMap(EvictionListener<K, V, ? super V> keyEvictionListener) {
+        return new ConcurrentSoftHashMap<>(null, keyEvictionListener);
+    }
+
+    public static <K, V> ConcurrentMap<K, V> newConcurrentSoftHashMap(
+        HashingStrategy<? super K> hashingStrategy,
+        EvictionListener<K, V, ? super V> keyEvictionListener
+    ) {
+        return new ConcurrentSoftHashMap<>(hashingStrategy, keyEvictionListener);
+    }
+
     public static <K, V> ConcurrentMap<K, V> newConcurrentWeakHashMap() {
         return new ConcurrentWeakHashMap<>(0.75f);
     }

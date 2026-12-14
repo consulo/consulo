@@ -1,5 +1,5 @@
 /*
- * Copyright 2013-2023 consulo.io
+ * Copyright 2013-2026 consulo.io
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,37 +13,22 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.language.editor.impl.internal.rawHighlight;
+package consulo.language.editor.impl.internal.highlight;
 
 import consulo.annotation.component.ExtensionImpl;
-import consulo.application.dumb.DumbAware;
 import consulo.language.editor.rawHighlight.HighlightVisitor;
 import consulo.language.editor.rawHighlight.HighlightVisitorFactory;
 import consulo.language.psi.PsiFile;
-import consulo.project.Project;
-import jakarta.inject.Inject;
 
-/**
- * @author VISTALL
- * @since 25/03/2023
- */
-@ExtensionImpl(order = "last")
-public class DefaultHighlightVisitorFactory implements HighlightVisitorFactory, DumbAware {
-    private final Project myProject;
-
-    @Inject
-    public DefaultHighlightVisitorFactory(Project project) {
-        myProject = project;
-    }
-
+@ExtensionImpl
+public class TodoHighlightVisitorFactory implements HighlightVisitorFactory {
     @Override
     public boolean suitableForFile(PsiFile file) {
         return true;
     }
 
-    
     @Override
     public HighlightVisitor createVisitor() {
-        return new DefaultHighlightVisitor(myProject);
+        return new TodoHighlightVisitor();
     }
 }

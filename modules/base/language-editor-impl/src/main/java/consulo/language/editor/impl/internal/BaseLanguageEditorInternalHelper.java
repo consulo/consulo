@@ -29,7 +29,10 @@ import consulo.language.editor.annotation.Annotation;
 import consulo.language.editor.annotation.AnnotationSession;
 import consulo.language.editor.annotation.Annotator;
 import consulo.language.editor.impl.internal.highlight.AnnotationHolderImpl;
-import consulo.language.editor.impl.internal.highlight.UpdateHighlightersUtilImpl;
+import consulo.language.editor.impl.highlight.HighlightingSession;
+import consulo.language.editor.impl.internal.highlight.BackgroundUpdateHighlightersUtilImpl;
+import consulo.language.editor.impl.internal.highlight.HighlightingSessionImpl;
+import consulo.language.editor.internal.DaemonProgressIndicator;
 import consulo.language.editor.internal.DaemonCodeAnalyzerInternal;
 import consulo.language.editor.internal.LanguageEditorInternalHelper;
 import consulo.language.editor.rawHighlight.HighlightInfo;
@@ -98,20 +101,14 @@ public class BaseLanguageEditorInternalHelper implements LanguageEditorInternalH
         UIAccess.assertIsUIThread();
 
         PsiFile psiFile = PsiDocumentManager.getInstance(project).getPsiFile(document);
+        if (psiFile == null) {
+            return;
+        }
         DaemonCodeAnalyzerInternal codeAnalyzer = DaemonCodeAnalyzerInternal.getInstanceEx(project);
         codeAnalyzer.cleanFileLevelHighlights(project, group, psiFile);
 
-        MarkupModel markup = DocumentMarkupModel.forDocument(document, project, true);
-        UpdateHighlightersUtilImpl.assertMarkupConsistent(markup, project);
-
-        UpdateHighlightersUtilImpl.setHighlightersInRange(
-            project,
-            document,
-            range,
-            colorsScheme,
-            new ArrayList<>(highlights),
-            (MarkupModelEx) markup,
-            group
-        );
+        MarkupModelEx markup = DocumentMarkupModel.forDocument(document, project, true);
+        HighlightingSession session = HighlightingSessionImpl.getOrCreateHighlightingSession(psiFile, new DaemonProgressIndicator(), colorsScheme);
+        BackgroundUpdateHighlightersUtilImpl.setHighlightersInRange(range, new ArrayList<>(highlights), markup, group, session);
     }
 }

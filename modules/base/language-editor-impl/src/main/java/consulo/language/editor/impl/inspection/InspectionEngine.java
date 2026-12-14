@@ -83,6 +83,24 @@ public class InspectionEngine {
         @Nullable Set<String> dialectIdsSpecifiedForTool,
         Object stateObject
     ) {
+        PsiElementVisitor visitor = createVisitor(tool, holder, isOnTheFly, session, stateObject);
+        if (visitor == PsiElementVisitor.EMPTY_VISITOR) {
+            return visitor;
+        }
+        acceptElements(elements, visitor, elementDialectIds, dialectIdsSpecifiedForTool);
+        return visitor;
+    }
+
+    /**
+     * Builds the tool's visitor and starts the inspection, or returns {@link PsiElementVisitor#EMPTY_VISITOR} when the tool is not available for the file.
+     */
+    public static PsiElementVisitor createVisitor(
+        LocalInspectionTool tool,
+        ProblemsHolder holder,
+        boolean isOnTheFly,
+        LocalInspectionToolSession session,
+        Object stateObject
+    ) {
         if (!tool.isAvailableForFile(holder.getFile())) {
             return PsiElementVisitor.EMPTY_VISITOR;
         }
@@ -97,8 +115,11 @@ public class InspectionEngine {
         }
 
         tool.inspectionStarted(session, isOnTheFly, stateObject);
-        acceptElements(elements, visitor, elementDialectIds, dialectIdsSpecifiedForTool);
         return visitor;
+    }
+
+    public static boolean isApplicableByDialect(Set<String> elementDialectIds, @Nullable Set<String> dialectIdsSpecifiedForTool) {
+        return dialectIdsSpecifiedForTool == null || intersect(elementDialectIds, dialectIdsSpecifiedForTool);
     }
 
     /**
@@ -113,7 +134,7 @@ public class InspectionEngine {
         Set<String> elementDialectIds,
         @Nullable Set<String> dialectIdsSpecifiedForTool
     ) {
-        if (dialectIdsSpecifiedForTool != null && !intersect(elementDialectIds, dialectIdsSpecifiedForTool)) {
+        if (!isApplicableByDialect(elementDialectIds, dialectIdsSpecifiedForTool)) {
             return;
         }
         //noinspection ForLoopReplaceableByForEach

@@ -41,6 +41,7 @@ public class LineMarkersPass extends TextEditorHighlightingPass {
   private static final Logger LOG = Logger.getInstance(LineMarkersPass.class);
 
   private volatile List<LineMarkerInfo<PsiElement>> myMarkers = Collections.emptyList();
+  private boolean myApplyToEditor = true;
 
   private final PsiFile myFile;
   
@@ -68,11 +69,6 @@ public class LineMarkersPass extends TextEditorHighlightingPass {
   @Override
   @RequiredUIAccess
   public void doApplyInformationToEditor() {
-    try {
-      LineMarkersUtil.setLineMarkersToEditor(myProject, getDocument(), myRestrictRange, myMarkers, getId());
-    }
-    catch (IndexNotReadyException ignored) {
-    }
   }
 
   @Override
@@ -94,14 +90,9 @@ public class LineMarkersPass extends TextEditorHighlightingPass {
           providersList,
           (element, info) -> {
             lineMarkers.add(info);
-            Application.get().invokeLater(
-              () -> {
-                if (isValid()) {
-                  LineMarkersUtil.addLineMarkerToEditorIncrementally(myProject, getDocument(), info);
-                }
-              },
-              myProject.getDisposed()
-            );
+            if (myApplyToEditor) {
+              LineMarkersUtil.addLineMarkerToEditorIncrementally(myProject, getDocument(), info);
+            }
           }
         );
         queryProviders(elements.outside, root, providersList, (element, info) -> lineMarkers.add(info));
@@ -109,6 +100,13 @@ public class LineMarkersPass extends TextEditorHighlightingPass {
     }
 
     myMarkers = mergeLineMarkers(lineMarkers, getDocument());
+    if (myApplyToEditor) {
+      try {
+        LineMarkersUtil.setLineMarkersToEditor(myProject, getDocument(), myRestrictRange, myMarkers, getId());
+      }
+      catch (IndexNotReadyException ignored) {
+      }
+    }
     if (LOG.isDebugEnabled()) {
       LOG.debug("LineMarkersPass.doCollectInformation. lineMarkers: " + lineMarkers + "; merged: " + myMarkers);
     }
@@ -277,6 +275,7 @@ public class LineMarkersPass extends TextEditorHighlightingPass {
       return Collections.emptyList();
     }
     LineMarkersPass pass = new LineMarkersPass(file.getProject(), file, document, file.getTextRange(), file.getTextRange());
+    pass.myApplyToEditor = false;
     pass.doCollectInformation(new EmptyProgressIndicator());
     return pass.myMarkers;
   }

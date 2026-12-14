@@ -1,8 +1,11 @@
 // Copyright 2000-2020 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.util.collection.impl.map;
 
+import consulo.util.collection.EvictionListener;
 import consulo.util.collection.HashingStrategy;
 import consulo.util.collection.Maps;
+
+import org.jspecify.annotations.Nullable;
 
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.SoftReference;
@@ -54,7 +57,24 @@ public final class ConcurrentSoftHashMap<K, V> extends ConcurrentRefHashMap<K, V
     }
 
     public ConcurrentSoftHashMap(int initialCapacity, float loadFactor, int concurrencyLevel, HashingStrategy<? super K> hashingStrategy) {
-        super(initialCapacity, loadFactor, concurrencyLevel, hashingStrategy);
+        super(initialCapacity, loadFactor, concurrencyLevel, hashingStrategy, null);
+    }
+
+    public ConcurrentSoftHashMap(
+        @Nullable HashingStrategy<? super K> hashingStrategy,
+        @Nullable EvictionListener<K, V, ? super V> keyEvictionListener
+    ) {
+        super(DEFAULT_CAPACITY, DEFAULT_LOAD_FACTOR, DEFAULT_CONCURRENCY_LEVEL, hashingStrategy, keyEvictionListener);
+    }
+
+    public ConcurrentSoftHashMap(
+        int initialCapacity,
+        float loadFactor,
+        int concurrencyLevel,
+        @Nullable HashingStrategy<? super K> hashingStrategy,
+        @Nullable EvictionListener<K, V, ? super V> keyEvictionListener
+    ) {
+        super(initialCapacity, loadFactor, concurrencyLevel, hashingStrategy, keyEvictionListener);
     }
 
     @Override

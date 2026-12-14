@@ -25,7 +25,6 @@ import consulo.document.Document;
 import consulo.codeEditor.Editor;
 import consulo.language.editor.impl.highlight.VisibleHighlightingPassFactory;
 import consulo.language.editor.impl.internal.daemon.FileStatusMapImpl;
-import consulo.language.editor.impl.internal.highlight.DefaultHighlightInfoProcessor;
 import consulo.language.editor.impl.internal.highlight.ProgressableTextEditorHighlightingPass;
 import consulo.project.Project;
 import consulo.document.util.ProperTextRange;
@@ -51,7 +50,7 @@ public class InjectedGeneralHighlightingPassFactory implements MainHighlightingP
     if (textRange == null) return new ProgressableTextEditorHighlightingPass.EmptyPass(project, editor.getDocument());
     ProperTextRange visibleRange = VisibleHighlightingPassFactory.calculateVisibleRange(editor);
     return new InjectedGeneralHighlightingPass(project, file, editor.getDocument(), textRange.getStartOffset(), textRange.getEndOffset(), true, visibleRange, editor,
-                                               new DefaultHighlightInfoProcessor());
+                                               HighlightInfoUpdater.getInstance(project));
   }
 
   @Override
@@ -60,6 +59,6 @@ public class InjectedGeneralHighlightingPassFactory implements MainHighlightingP
                                                                HighlightInfoProcessor highlightInfoProcessor) {
     Project project = file.getProject();
     return new InjectedGeneralHighlightingPass(project, file, document, 0, document.getTextLength(), true, new ProperTextRange(0,document.getTextLength()), null,
-                                               highlightInfoProcessor);
+                                               HighlightInfoUpdater.EMPTY);
   }
 }

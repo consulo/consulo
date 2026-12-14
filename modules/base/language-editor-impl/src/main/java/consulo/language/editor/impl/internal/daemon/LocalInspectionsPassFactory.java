@@ -105,5 +105,10 @@ public class LocalInspectionsPassFactory implements MainHighlightingPassFactory 
             }
             return result;
         }
+
+        @Override
+        boolean ownsTool(LocalInspectionToolWrapper toolWrapper) {
+            return !toolWrapper.runForWholeFile();
+        }
     }
 }

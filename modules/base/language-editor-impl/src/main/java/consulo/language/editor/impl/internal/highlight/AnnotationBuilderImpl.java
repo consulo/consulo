@@ -350,7 +350,6 @@ class AnnotationBuilderImpl implements AnnotationBuilder {
             }
         }
         myHolder.add(annotation);
-        myHolder.queueToUpdateIncrementally();
         myHolder.annotationCreatedFrom(this);
     }
 

@@ -35,9 +35,11 @@ import consulo.language.Language;
 import consulo.language.editor.Pass;
 import consulo.language.editor.annotation.HighlightSeverity;
 import consulo.language.editor.highlight.HighlightingLevelManager;
-import consulo.language.editor.highlight.UpdateHighlightersUtil;
 import consulo.language.editor.impl.highlight.HighlightInfoProcessor;
 import consulo.language.editor.impl.internal.highlight.Divider;
+import consulo.language.editor.impl.internal.highlight.HighlightInfoUpdater;
+import consulo.language.editor.impl.internal.highlight.HighlightInfoUpdaterImpl;
+import consulo.language.editor.impl.internal.highlight.ManagedHighlighterRecycler;
 import consulo.language.editor.impl.internal.highlight.ProgressableTextEditorHighlightingPass;
 import consulo.language.editor.impl.internal.highlight.UpdateHighlightersUtilImpl;
 import consulo.language.editor.impl.internal.inspection.InspectionProjectProfileManager;
@@ -55,6 +57,7 @@ import consulo.language.inject.InjectedLanguageManager;
 import consulo.language.psi.*;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
+import consulo.project.DumbService;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.IdeActions;
 import consulo.ui.ex.keymap.Keymap;
@@ -70,6 +73,8 @@ import org.jspecify.annotations.Nullable;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.function.BiPredicate;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -79,17 +84,14 @@ import java.util.function.Predicate;
 public class LocalInspectionsPass extends ProgressableTextEditorHighlightingPass {
     private static final Logger LOG = Logger.getInstance(LocalInspectionsPass.class);
     public static final TextRange EMPTY_PRIORITY_RANGE = TextRange.EMPTY_RANGE;
-    private static final Predicate<PsiFile> SHOULD_INSPECT_FILTER =
-        file -> HighlightingLevelManager.getInstance(file.getProject()).shouldInspect(file);
     private final TextRange myPriorityRange;
     private final boolean myIgnoreSuppressed;
-    private final ConcurrentMap<PsiFile, List<InspectionResult>> result = new ConcurrentHashMap<>();
     private static final String PRESENTABLE_NAME = DaemonLocalize.passInspection().get();
     private volatile List<HighlightInfo> myInfos = Collections.emptyList();
     private final String myShortcutText;
     private final SeverityRegistrarImpl mySeverityRegistrar;
     private final InspectionProfileWrapper myProfileWrapper;
-    private boolean myFailFastOnAcquireReadAction;
+    private final HighlightInfoUpdater myHighlightInfoUpdater;
 
     public LocalInspectionsPass(
         PsiFile file,
@@ -114,6 +116,9 @@ public class LocalInspectionsPass extends ProgressableTextEditorHighlightingPass
         myPriorityRange = priorityRange;
         myIgnoreSuppressed = ignoreSuppressed;
         setId(Pass.LOCAL_INSPECTIONS);
+        myHighlightInfoUpdater = highlightInfoProcessor == HighlightInfoProcessor.getEmpty()
+            ? HighlightInfoUpdater.EMPTY
+            : HighlightInfoUpdater.getInstance(file.getProject());
 
         KeymapManager keymapManager = KeymapManager.getInstance();
 
@@ -144,19 +149,17 @@ public class LocalInspectionsPass extends ProgressableTextEditorHighlightingPass
     @Override
     @RequiredReadAction
     protected void collectInformationWithProgress(ProgressIndicator progress) {
-        try {
-            if (!HighlightingLevelManager.getInstance(myProject).shouldInspect(getFile())) {
-                return;
-            }
-            inspect(getInspectionTools(myProfileWrapper), InspectionManager.getInstance(myProject), true, true, progress);
+        if (!HighlightingLevelManager.getInstance(myProject).shouldInspect(getFile())) {
+            return;
         }
-        finally {
-            disposeDescriptors();
-        }
+        inspectOnTheFly(getInspectionTools(myProfileWrapper), progress);
     }
 
-    private void disposeDescriptors() {
-        result.clear();
+    /**
+     * Whether this pass inspects the injected fragments of its file.
+     */
+    boolean isInspectInjectedPsi() {
+        return true;
     }
 
     @RequiredReadAction
@@ -167,16 +170,21 @@ public class LocalInspectionsPass extends ProgressableTextEditorHighlightingPass
         Function<InspectionToolWrapper, InspectionProblemSink> sinks
     ) {
         ProgressIndicator progress = ProgressManager.getInstance().getProgressIndicator();
-        inspect(new ArrayList<>(toolWrappers), iManager, false, false, progress);
-        addDescriptorsFromInjectedResults(iManager, context, sinks);
-        List<InspectionResult> resultList = result.get(getFile());
-        if (resultList == null) {
-            return;
-        }
-        for (InspectionResult inspectionResult : resultList) {
-            LocalInspectionToolWrapper toolWrapper = inspectionResult.tool;
-            for (ProblemDescriptor descriptor : inspectionResult.foundProblems) {
-                addDescriptors(toolWrapper, descriptor, context, sinks);
+        InspectionRunner runner = new InspectionRunner(getFile(), myRestrictRange, myPriorityRange, isInspectInjectedPsi(), false,
+            DumbService.isDumb(myProject), progress, myIgnoreSuppressed, myProfileWrapper);
+        List<InspectionRunner.InspectionContext> contexts = runner.inspect(toolWrappers, (descriptors, holder, element, shortName) -> {
+        }, ctx -> {
+        }, null);
+        for (InspectionRunner.InspectionContext inspectionContext : contexts) {
+            LocalInspectionToolWrapper toolWrapper = inspectionContext.tool();
+            List<ProblemDescriptor> descriptors = inspectionContext.holder().getResults();
+            if (inspectionContext.psiFile() == getFile()) {
+                for (ProblemDescriptor descriptor : descriptors) {
+                    addDescriptors(toolWrapper, descriptor, context, sinks);
+                }
+            }
+            else {
+                addDescriptorsFromInjectedResults(iManager, inspectionContext.psiFile(), toolWrapper, descriptors, context, sinks);
             }
         }
     }
@@ -199,258 +207,47 @@ public class LocalInspectionsPass extends ProgressableTextEditorHighlightingPass
     @RequiredReadAction
     private void addDescriptorsFromInjectedResults(
         InspectionManager iManager,
+        PsiFile file,
+        LocalInspectionToolWrapper toolWrapper,
+        List<ProblemDescriptor> descriptors,
         GlobalInspectionContext context,
         Function<InspectionToolWrapper, InspectionProblemSink> sinks
     ) {
         InjectedLanguageManager ilManager = InjectedLanguageManager.getInstance(myProject);
         PsiDocumentManager documentManager = PsiDocumentManager.getInstance(myProject);
 
-        for (Map.Entry<PsiFile, List<InspectionResult>> entry : result.entrySet()) {
-            PsiFile file = entry.getKey();
-            if (file == getFile()) {
-                continue; // not injected
-            }
-            DocumentWindow documentRange = (DocumentWindow) documentManager.getDocument(file);
-            List<InspectionResult> resultList = entry.getValue();
-            for (InspectionResult inspectionResult : resultList) {
-                LocalInspectionToolWrapper toolWrapper = inspectionResult.tool;
-                for (ProblemDescriptor descriptor : inspectionResult.foundProblems) {
-                    PsiElement psiElement = descriptor.getPsiElement();
-                    if (psiElement == null) {
-                        continue;
-                    }
-                    if (SuppressionUtil.inspectionResultSuppressed(psiElement, toolWrapper.getTool())) {
-                        continue;
-                    }
-                    List<TextRange> editables =
-                        ilManager.intersectWithAllEditableFragments(file, ((ProblemDescriptorBase) descriptor).getTextRange());
-                    for (TextRange editable : editables) {
-                        TextRange hostRange = documentRange.injectedToHost(editable);
-                        QuickFix[] fixes = descriptor.getFixes();
-                        LocalQuickFix[] localFixes = null;
-                        if (fixes != null) {
-                            localFixes = new LocalQuickFix[fixes.length];
-                            for (int k = 0; k < fixes.length; k++) {
-                                QuickFix fix = fixes[k];
-                                localFixes[k] = (LocalQuickFix) fix;
-                            }
-                        }
-                        ProblemDescriptor patchedDescriptor = iManager.newProblemDescriptor(descriptor.getDescriptionTemplate())
-                            .range(getFile(), hostRange)
-                            .highlightType(descriptor.getHighlightType())
-                            .onTheFly(true)
-                            .withFixes(localFixes)
-                            .create();
-                        addDescriptors(toolWrapper, patchedDescriptor, context, sinks);
-                    }
-                }
-            }
-        }
-    }
-
-    @RequiredReadAction
-    private void inspect(
-        List<LocalInspectionToolWrapper> toolWrappers,
-        InspectionManager iManager,
-        boolean isOnTheFly,
-        boolean failFastOnAcquireReadAction,
-        ProgressIndicator progress
-    ) {
-        myFailFastOnAcquireReadAction = failFastOnAcquireReadAction;
-        if (toolWrappers.isEmpty()) {
+        if (!(documentManager.getDocument(file) instanceof DocumentWindow documentRange)) {
             return;
         }
-
-        List<Divider.DividedElements> allDivided = new ArrayList<>();
-        Divider.divideInsideAndOutsideAllRoots(
-            myFile,
-            myRestrictRange,
-            myPriorityRange,
-            SHOULD_INSPECT_FILTER,
-            allDivided::add
-        );
-        List<PsiElement> inside = ContainerUtil.concat((List<List<PsiElement>>) ContainerUtil.map(allDivided, d -> d.inside));
-        List<PsiElement> outside =
-            ContainerUtil.concat((List<List<PsiElement>>) ContainerUtil.map(allDivided, d -> ContainerUtil.concat(d.outside, d.parents)));
-
-        Set<String> elementDialectIds = InspectionEngine.calcElementDialectIds(inside, outside);
-        Map<LocalInspectionToolWrapper, Set<String>> toolToSpecifiedLanguageIds =
-            InspectionEngine.getToolsToSpecifiedLanguages(toolWrappers);
-
-        setProgressLimit(toolToSpecifiedLanguageIds.size() * 2L);
-        LocalInspectionToolSession session =
-            new LocalInspectionToolSession(getFile(), myRestrictRange.getStartOffset(), myRestrictRange.getEndOffset());
-
-        List<InspectionContext> init = visitPriorityElementsAndInit(
-            toolToSpecifiedLanguageIds,
-            iManager,
-            isOnTheFly,
-            progress,
-            inside,
-            session,
-            toolWrappers,
-            elementDialectIds
-        );
-        inspectInjectedPsi(inside, isOnTheFly, progress, iManager, true, toolWrappers);
-        visitRestElementsAndCleanup(progress, outside, session, init, elementDialectIds);
-        inspectInjectedPsi(outside, isOnTheFly, progress, iManager, false, toolWrappers);
-
-        progress.checkCanceled();
-
-        myInfos = new ArrayList<>();
-        addHighlightsFromResults(myInfos, progress);
-    }
-
-    
-    private List<InspectionContext> visitPriorityElementsAndInit(
-        Map<LocalInspectionToolWrapper, Set<String>> toolToSpecifiedLanguageIds,
-        InspectionManager iManager,
-        boolean isOnTheFly,
-        ProgressIndicator indicator,
-        List<PsiElement> elements,
-        LocalInspectionToolSession session,
-        List<LocalInspectionToolWrapper> wrappers,
-        Set<String> elementDialectIds
-    ) {
-        List<InspectionContext> init = new ArrayList<>();
-        List<Map.Entry<LocalInspectionToolWrapper, Set<String>>> entries = new ArrayList<>(toolToSpecifiedLanguageIds.entrySet());
-
-        Predicate<Map.Entry<LocalInspectionToolWrapper, Set<String>>> processor = pair -> {
-            LocalInspectionToolWrapper toolWrapper = pair.getKey();
-            Set<String> dialectIdsSpecifiedForTool = pair.getValue();
-            ((ApplicationEx) Application.get()).executeByImpatientReader(() -> runToolOnElements(
-                toolWrapper,
-                dialectIdsSpecifiedForTool,
-                iManager,
-                isOnTheFly,
-                indicator,
-                elements,
-                session,
-                init,
-                elementDialectIds
-            ));
-            return true;
-        };
-        boolean result =
-            JobLauncher.getInstance().invokeConcurrentlyUnderProgress(entries, indicator, myFailFastOnAcquireReadAction, processor);
-        if (!result) {
-            throw new ProcessCanceledException();
-        }
-        return init;
-    }
-
-    @RequiredReadAction
-    private void runToolOnElements(
-        final LocalInspectionToolWrapper toolWrapper,
-        Set<String> dialectIdsSpecifiedForTool,
-        final InspectionManager iManager,
-        final boolean isOnTheFly,
-        final ProgressIndicator indicator,
-        List<PsiElement> elements,
-        LocalInspectionToolSession session,
-        List<InspectionContext> init,
-        Set<String> elementDialectIds
-    ) {
-        indicator.checkCanceled();
-
-        Application.get().assertReadAccessAllowed();
-        LocalInspectionTool tool = toolWrapper.getTool();
-        final boolean[] applyIncrementally = {isOnTheFly};
-        ProblemsHolder holder = new ProblemsHolderImpl(iManager, getFile(), isOnTheFly) {
-            @Override
-            @RequiredReadAction
-            public void registerProblem(ProblemDescriptor descriptor) {
-                super.registerProblem(descriptor);
-                if (applyIncrementally[0]) {
-                    addDescriptorIncrementally(descriptor, toolWrapper, indicator);
+        for (ProblemDescriptor descriptor : descriptors) {
+            PsiElement psiElement = descriptor.getPsiElement();
+            if (psiElement == null) {
+                continue;
+            }
+            if (SuppressionUtil.inspectionResultSuppressed(psiElement, toolWrapper.getTool())) {
+                continue;
+            }
+            List<TextRange> editables =
+                ilManager.intersectWithAllEditableFragments(file, ((ProblemDescriptorBase) descriptor).getTextRange());
+            for (TextRange editable : editables) {
+                TextRange hostRange = documentRange.injectedToHost(editable);
+                QuickFix[] fixes = descriptor.getFixes();
+                LocalQuickFix[] localFixes = null;
+                if (fixes != null) {
+                    localFixes = new LocalQuickFix[fixes.length];
+                    for (int k = 0; k < fixes.length; k++) {
+                        QuickFix fix = fixes[k];
+                        localFixes[k] = (LocalQuickFix) fix;
+                    }
                 }
+                ProblemDescriptor patchedDescriptor = iManager.newProblemDescriptor(descriptor.getDescriptionTemplate())
+                    .range(getFile(), hostRange)
+                    .highlightType(descriptor.getHighlightType())
+                    .onTheFly(true)
+                    .withFixes(localFixes)
+                    .create();
+                addDescriptors(toolWrapper, patchedDescriptor, context, sinks);
             }
-        };
-
-        Object state = toolWrapper.getToolState().getState();
-
-        PsiElementVisitor visitor = InspectionEngine.createVisitorAndAcceptElements(
-            tool,
-            holder,
-            isOnTheFly,
-            session,
-            elements,
-            elementDialectIds,
-            dialectIdsSpecifiedForTool,
-            state
-        );
-
-        synchronized (init) {
-            init.add(new InspectionContext(toolWrapper, holder, holder.getResultCount(), visitor, dialectIdsSpecifiedForTool));
-        }
-        advanceProgress(1);
-
-        if (holder.hasResults()) {
-            appendDescriptors(getFile(), holder.getResults(), toolWrapper);
-        }
-        applyIncrementally[0] = false; // do not apply incrementally outside visible range
-    }
-
-    private void visitRestElementsAndCleanup(
-        ProgressIndicator indicator,
-        List<PsiElement> elements,
-        LocalInspectionToolSession session,
-        List<InspectionContext> init,
-        Set<String> elementDialectIds
-    ) {
-        @RequiredReadAction
-        Predicate<InspectionContext> processor = context -> {
-            indicator.checkCanceled();
-            Application.get().assertReadAccessAllowed();
-            InspectionEngine.acceptElements(elements, context.visitor, elementDialectIds, context.dialectIdsSpecifiedForTool);
-            advanceProgress(1);
-
-            Object state = context.tool.getToolState().getState();
-            context.tool.getTool().inspectionFinished(session, context.holder, state);
-
-            if (context.holder.hasResults()) {
-                List<ProblemDescriptor> allProblems = context.holder.getResults();
-                List<ProblemDescriptor> restProblems = allProblems.subList(context.problemsSize, allProblems.size());
-                appendDescriptors(getFile(), restProblems, context.tool);
-            }
-            return true;
-        };
-        boolean result =
-            JobLauncher.getInstance().invokeConcurrentlyUnderProgress(init, indicator, myFailFastOnAcquireReadAction, processor);
-        if (!result) {
-            throw new ProcessCanceledException();
-        }
-    }
-
-    @RequiredReadAction
-    void inspectInjectedPsi(
-        List<PsiElement> elements,
-        boolean onTheFly,
-        ProgressIndicator indicator,
-        InspectionManager iManager,
-        boolean inVisibleRange,
-        List<LocalInspectionToolWrapper> wrappers
-    ) {
-        Set<PsiFile> injected = new HashSet<>();
-        for (PsiElement element : elements) {
-            InjectedLanguageManager.getInstance(myProject)
-                .enumerateEx(element, getFile(), false, (injectedPsi, places) -> injected.add(injectedPsi));
-        }
-        if (injected.isEmpty()) {
-            return;
-        }
-        @RequiredReadAction
-        Predicate<PsiFile> processor = injectedPsi -> {
-            doInspectInjectedPsi(injectedPsi, onTheFly, indicator, iManager, inVisibleRange, wrappers);
-            return true;
-        };
-        if (!JobLauncher.getInstance().invokeConcurrentlyUnderProgress(
-            new ArrayList<>(injected),
-            indicator,
-            myFailFastOnAcquireReadAction,
-            processor
-        )) {
-            throw new ProcessCanceledException();
         }
     }
 
@@ -503,145 +300,128 @@ public class LocalInspectionsPass extends ProgressableTextEditorHighlightingPass
         return (HighlightInfoImpl) b.create();
     }
 
-    private final Map<TextRange, RangeMarker> ranges2markersCache = new HashMap<>();
-
     private final Set<Pair<TextRange, String>> emptyActionRegistered = Collections.synchronizedSet(new HashSet<Pair<TextRange, String>>());
-
-    @RequiredReadAction
-    private void addDescriptorIncrementally(
-        ProblemDescriptor descriptor,
-        LocalInspectionToolWrapper tool,
-        ProgressIndicator indicator
-    ) {
-        if (myIgnoreSuppressed && SuppressionUtil.inspectionResultSuppressed(descriptor.getPsiElement(), tool.getTool())) {
-            return;
-        }
-
-        PsiElement psiElement = descriptor.getPsiElement();
-        if (psiElement == null) {
-            return;
-        }
-        PsiFile file = psiElement.getContainingFile();
-
-        Document thisDocument = PsiDocumentManager.getInstance(myProject).getDocument(file);
-
-        InspectionProfile inspectionProfile =
-            InspectionProjectProfileManager.getInstance(myProject).getInspectionProfile();
-        HighlightSeverity severity =
-            inspectionProfile.getErrorLevel(tool.getHighlightDisplayKey(), file).getSeverity();
-
-        InjectedLanguageManager ilManager = InjectedLanguageManager.getInstance(myProject);
-
-        List<HighlightInfo> infos = new ArrayList<>(2);
-        createHighlightsForDescriptor(
-            infos,
-            emptyActionRegistered,
-            ilManager,
-            file,
-            thisDocument,
-            tool,
-            severity,
-            descriptor,
-            psiElement
-        );
-
-        for (HighlightInfo info : infos) {
-            EditorColorsScheme colorsScheme = getColorsScheme();
-            UpdateHighlightersUtilImpl.addHighlighterToEditorIncrementally(
-                myProject,
-                myDocument,
-                getFile(),
-                myRestrictRange.getStartOffset(),
-                myRestrictRange.getEndOffset(),
-                (HighlightInfoImpl) info,
-                colorsScheme,
-                getId(),
-                ranges2markersCache
-            );
-        }
-    }
-
-    private void appendDescriptors(
-        PsiFile file,
-        List<ProblemDescriptor> descriptors,
-        LocalInspectionToolWrapper tool
-    ) {
-        for (ProblemDescriptor descriptor : descriptors) {
-            if (descriptor == null) {
-                LOG.error(
-                    "null descriptor. all descriptors(" + descriptors.size() + "): " + descriptors +
-                        "; file: " + file + " (" + file.getVirtualFile() + "); tool: " + tool
-                );
-            }
-        }
-        InspectionResult result = new InspectionResult(tool, descriptors);
-        appendResult(file, result);
-    }
-
-    private void appendResult(PsiFile file, InspectionResult result) {
-        List<InspectionResult> resultList = this.result.get(file);
-        if (resultList == null) {
-            resultList = Maps.cacheOrGet(this.result, file, new ArrayList<>());
-        }
-        synchronized (resultList) {
-            resultList.add(result);
-        }
-    }
 
     @Override
     @RequiredUIAccess
     protected void applyInformationWithProgress() {
-        UpdateHighlightersUtil.setHighlightersToEditor(
-            myProject,
-            myDocument,
-            myRestrictRange.getStartOffset(),
-            myRestrictRange.getEndOffset(),
-            myInfos,
-            getColorsScheme(),
-            getId()
-        );
+    }
+
+    /**
+     * Whether highlights of this tool are produced by this pass; highlights of the tools this pass owns but did not run are removed.
+     */
+    boolean ownsTool(LocalInspectionToolWrapper toolWrapper) {
+        return true;
     }
 
     @RequiredReadAction
-    private void addHighlightsFromResults(List<HighlightInfo> outInfos, ProgressIndicator indicator) {
-        InspectionProfile inspectionProfile = InspectionProjectProfileManager.getInstance(myProject).getInspectionProfile();
-        PsiDocumentManager documentManager = PsiDocumentManager.getInstance(myProject);
-        InjectedLanguageManager ilManager = InjectedLanguageManager.getInstance(myProject);
-        Set<Pair<TextRange, String>> emptyActionRegistered = new HashSet<>();
+    private void inspectOnTheFly(List<LocalInspectionToolWrapper> toolWrappers, ProgressIndicator progress) {
+        List<HighlightInfo> fileInfos = Collections.synchronizedList(new ArrayList<>());
+        var result = new Object() {
+            List<InspectionRunner.InspectionContext> resultContexts = List.of();
+            List<PsiFile> injectedFragments = List.of();
+        };
+        boolean dumb = DumbService.isDumb(myProject);
 
-        for (Map.Entry<PsiFile, List<InspectionResult>> entry : result.entrySet()) {
-            indicator.checkCanceled();
-            PsiFile file = entry.getKey();
-            Document documentRange = documentManager.getDocument(file);
-            if (documentRange == null) {
-                continue;
-            }
-            List<InspectionResult> resultList = entry.getValue();
-            synchronized (resultList) {
-                for (InspectionResult inspectionResult : resultList) {
-                    indicator.checkCanceled();
-                    LocalInspectionToolWrapper tool = inspectionResult.tool;
-                    HighlightSeverity severity =
-                        inspectionProfile.getErrorLevel(tool.getHighlightDisplayKey(), file).getSeverity();
-                    for (ProblemDescriptor descriptor : inspectionResult.foundProblems) {
-                        indicator.checkCanceled();
-                        PsiElement element = descriptor.getPsiElement();
-                        if (element != null) {
-                            createHighlightsForDescriptor(
-                                outInfos,
-                                emptyActionRegistered,
-                                ilManager,
-                                file,
-                                documentRange,
-                                tool,
-                                severity,
-                                descriptor,
-                                element
-                            );
+        if (!toolWrappers.isEmpty()) {
+            Consumer<? super ManagedHighlighterRecycler> withRecycler = invalidPsiRecycler -> {
+                InspectionRunner.ApplyIncrementallyCallback applyIncrementallyCallback = (descriptors, holder, visitingPsiElement, shortName) -> {
+                    List<HighlightInfo> allInfos = descriptors.isEmpty() ? List.of() : new ArrayList<>(descriptors.size());
+                    for (ProblemDescriptor descriptor : descriptors) {
+                        PsiElement descriptorPsiElement = descriptor.getPsiElement();
+                        if (descriptorPsiElement != null) {
+                            createHighlightsForDescriptorOnTheFly(descriptor, descriptorPsiElement, holder.getFile(), holder.myToolWrapper, allInfos);
                         }
                     }
-                }
+                    myHighlightInfoUpdater.psiElementVisited(shortName, visitingPsiElement, allInfos, getDocument(), holder.getFile(),
+                        myProject, myHighlightingSession, invalidPsiRecycler);
+                    fileInfos.addAll(allInfos);
+                };
+
+                InspectionRunner runner = new InspectionRunner(getFile(), myRestrictRange, myPriorityRange, isInspectInjectedPsi(), true,
+                    dumb, progress, myIgnoreSuppressed, myProfileWrapper);
+                result.resultContexts = runner.inspect(toolWrappers, applyIncrementallyCallback, context -> {
+                }, null);
+                myInfos = new ArrayList<>(fileInfos);
+                result.injectedFragments = new ArrayList<>(runner.getInjectedFragments());
+            };
+            if (myHighlightInfoUpdater instanceof HighlightInfoUpdaterImpl impl) {
+                impl.runWithInvalidPsiRecycler(myHighlightingSession, HighlightInfoUpdaterImpl.WhatTool.INSPECTION, withRecycler);
             }
+            else {
+                ManagedHighlighterRecycler.runWithRecycler(myHighlightingSession, "LIP", withRecycler);
+            }
+        }
+
+        if (myHighlightInfoUpdater instanceof HighlightInfoUpdaterImpl impl) {
+            Set<Pair<String, PsiFile>> actualToolsRun = new HashSet<>();
+            for (InspectionRunner.InspectionContext context : result.resultContexts) {
+                actualToolsRun.add(Pair.create(context.tool().getShortName(), context.psiFile()));
+            }
+            BiPredicate<? super Object, ? super PsiFile> keepToolIdPredicate = (toolId, psiFile) -> {
+                if (!HighlightInfoUpdaterImpl.isInspectionToolId(toolId)) {
+                    return true;
+                }
+                if (actualToolsRun.contains(Pair.create((String) toolId, psiFile))) {
+                    return true;
+                }
+                LocalInspectionToolWrapper wrapper = findLocalToolWrapper((String) toolId, psiFile);
+                if (wrapper == null) {
+                    return false;
+                }
+                if (!ownsTool(wrapper)) {
+                    return true;
+                }
+                // keep highlights from smart-only inspections in dumb mode
+                return dumb && !DumbService.isDumbAware(wrapper.getTool());
+            };
+            impl.removeHighlightsForObsoleteTools(myHighlightingSession, result.injectedFragments, keepToolIdPredicate);
+            impl.removeWarningsInsideErrors(result.injectedFragments, getDocument(), myHighlightingSession);  // must be the last
+        }
+    }
+
+    private @Nullable LocalInspectionToolWrapper findLocalToolWrapper(String shortName, PsiFile psiFile) {
+        InspectionToolWrapper toolWrapper = myProfileWrapper.getInspectionTool(shortName, psiFile);
+        return toolWrapper instanceof LocalInspectionToolWrapper local
+            ? local
+            : toolWrapper instanceof GlobalInspectionToolWrapper global
+            ? global.getSharedLocalInspectionToolWrapper()
+            : null;
+    }
+
+    @RequiredReadAction
+    private void createHighlightsForDescriptorOnTheFly(
+        ProblemDescriptor descriptor,
+        PsiElement element,
+        PsiFile file,
+        LocalInspectionToolWrapper toolWrapper,
+        List<HighlightInfo> outInfos
+    ) {
+        Document documentRange = PsiDocumentManager.getInstance(myProject).getDocument(file);
+        if (documentRange == null) {
+            return;
+        }
+        HighlightSeverity severity = myProfileWrapper.getInspectionProfile().getErrorLevel(toolWrapper.getHighlightDisplayKey(), file).getSeverity();
+        int from = outInfos.size();
+        createHighlightsForDescriptor(
+            outInfos,
+            emptyActionRegistered,
+            InjectedLanguageManager.getInstance(myProject),
+            file,
+            documentRange,
+            toolWrapper,
+            severity,
+            descriptor,
+            element
+        );
+        for (int i = outInfos.size() - 1; i >= from; i--) {
+            HighlightInfoImpl info = (HighlightInfoImpl) outInfos.get(i);
+            if (!UpdateHighlightersUtilImpl.HighlightInfoPostFilters.accept(myProject, info)) {
+                outInfos.remove(i);
+                continue;
+            }
+            info.setToolId(toolWrapper.getShortName()); // toolId must be consistent with the tool which actually ran it
+            info.setGroup(HighlightInfoUpdaterImpl.MANAGED_HIGHLIGHT_INFO_GROUP);
         }
     }
 
@@ -786,41 +566,6 @@ public class LocalInspectionsPass extends ProgressableTextEditorHighlightingPass
     }
 
     
-    private static List<PsiElement> getElementsFrom(PsiFile file) {
-        FileViewProvider viewProvider = file.getViewProvider();
-        final Set<PsiElement> result = new LinkedHashSet<>();
-        PsiElementVisitor visitor = new PsiRecursiveElementVisitor() {
-            @Override
-            @RequiredReadAction
-            public void visitElement(PsiElement element) {
-                ProgressManager.checkCanceled();
-                PsiElement child = element.getFirstChild();
-                if (child == null) {
-                    // leaf element
-                }
-                else {
-                    // composite element
-                    while (child != null) {
-                        child.accept(this);
-                        result.add(child);
-
-                        child = child.getNextSibling();
-                    }
-                }
-            }
-        };
-        for (Language language : viewProvider.getLanguages()) {
-            PsiFile psiRoot = viewProvider.getPsi(language);
-            if (psiRoot == null || !HighlightingLevelManager.getInstance(file.getProject()).shouldInspect(psiRoot)) {
-                continue;
-            }
-            psiRoot.accept(visitor);
-            result.add(psiRoot);
-        }
-        return new ArrayList<>(result);
-    }
-
-    
     List<LocalInspectionToolWrapper> getInspectionTools(InspectionProfileWrapper profile) {
         InspectionToolWrapper[] toolWrappers = profile.getInspectionProfile().getInspectionTools(getFile());
         InspectionProfileWrapper.checkInspectionsDuplicates(toolWrappers);
@@ -849,103 +594,9 @@ public class LocalInspectionsPass extends ProgressableTextEditorHighlightingPass
         return enabled;
     }
 
-    @RequiredReadAction
-    private void doInspectInjectedPsi(
-        PsiFile injectedPsi,
-        final boolean isOnTheFly,
-        final ProgressIndicator indicator,
-        InspectionManager iManager,
-        final boolean inVisibleRange,
-        List<LocalInspectionToolWrapper> wrappers
-    ) {
-        PsiElement host = InjectedLanguageManager.getInstance(injectedPsi.getProject()).getInjectionHost(injectedPsi);
-
-        List<PsiElement> elements = getElementsFrom(injectedPsi);
-        if (elements.isEmpty()) {
-            return;
-        }
-        Set<String> elementDialectIds = InspectionEngine.calcElementDialectIds(elements);
-        Map<LocalInspectionToolWrapper, Set<String>> toolToSpecifiedLanguageIds = InspectionEngine.getToolsToSpecifiedLanguages(wrappers);
-        for (Map.Entry<LocalInspectionToolWrapper, Set<String>> pair : toolToSpecifiedLanguageIds.entrySet()) {
-            indicator.checkCanceled();
-            final LocalInspectionToolWrapper wrapper = pair.getKey();
-            LocalInspectionTool tool = wrapper.getTool();
-            Object state = wrapper.getToolState().getState();
-            if (host != null && myIgnoreSuppressed && SuppressionUtil.inspectionResultSuppressed(host, tool)) {
-                continue;
-            }
-            ProblemsHolder holder = new ProblemsHolderImpl(iManager, injectedPsi, isOnTheFly) {
-                @Override
-                @RequiredReadAction
-                public void registerProblem(ProblemDescriptor descriptor) {
-                    super.registerProblem(descriptor);
-                    if (isOnTheFly && inVisibleRange) {
-                        addDescriptorIncrementally(descriptor, wrapper, indicator);
-                    }
-                }
-            };
-
-            LocalInspectionToolSession injSession = new LocalInspectionToolSession(injectedPsi, 0, injectedPsi.getTextLength());
-            Set<String> dialectIdsSpecifiedForTool = pair.getValue();
-            InspectionEngine.createVisitorAndAcceptElements(
-                tool,
-                holder,
-                isOnTheFly,
-                injSession,
-                elements,
-                elementDialectIds,
-                dialectIdsSpecifiedForTool,
-                state
-            );
-            tool.inspectionFinished(injSession, holder, state);
-            List<ProblemDescriptor> problems = holder.getResults();
-            if (!problems.isEmpty()) {
-                appendDescriptors(injectedPsi, problems, wrapper);
-            }
-        }
-    }
-
     @Override
     
     public List<HighlightInfo> getInfos() {
         return myInfos;
-    }
-
-    private static class InspectionResult {
-        
-        private final LocalInspectionToolWrapper tool;
-        
-        private final List<ProblemDescriptor> foundProblems;
-
-        private InspectionResult(LocalInspectionToolWrapper tool, List<ProblemDescriptor> foundProblems) {
-            this.tool = tool;
-            this.foundProblems = new ArrayList<>(foundProblems);
-        }
-    }
-
-    private static class InspectionContext {
-        private InspectionContext(
-            LocalInspectionToolWrapper tool,
-            ProblemsHolder holder,
-            int problemsSize,
-            // need this to diff between found problems in visible part and the rest
-            PsiElementVisitor visitor,
-            @Nullable Set<String> dialectIdsSpecifiedForTool
-        ) {
-            this.tool = tool;
-            this.holder = holder;
-            this.problemsSize = problemsSize;
-            this.visitor = visitor;
-            this.dialectIdsSpecifiedForTool = dialectIdsSpecifiedForTool;
-        }
-
-        
-        private final LocalInspectionToolWrapper tool;
-        
-        private final ProblemsHolder holder;
-        private final int problemsSize;
-        
-        private final PsiElementVisitor visitor;
-        private final @Nullable Set<String> dialectIdsSpecifiedForTool;
     }
 }

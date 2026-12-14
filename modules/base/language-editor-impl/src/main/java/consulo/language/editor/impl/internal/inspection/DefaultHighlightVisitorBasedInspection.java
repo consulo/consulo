@@ -6,22 +6,21 @@ import consulo.annotation.access.RequiredReadAction;
 import consulo.application.progress.ProgressIndicator;
 import consulo.application.progress.ProgressManager;
 import consulo.document.Document;
+import consulo.document.util.ProperTextRange;
 import consulo.document.util.TextRange;
 import consulo.language.editor.annotation.HighlightSeverity;
 import consulo.language.editor.highlight.TextEditorHighlightingPass;
 import consulo.language.editor.impl.highlight.HighlightInfoProcessor;
-import consulo.language.editor.impl.highlight.TextEditorHighlightingPassManager;
 import consulo.language.editor.impl.inspection.GlobalInspectionContextBase;
 import consulo.language.editor.impl.internal.highlight.GeneralHighlightingPass;
-import consulo.language.editor.impl.internal.rawHighlight.DefaultHighlightVisitor;
+import consulo.language.editor.impl.internal.highlight.HighlightInfoUpdater;
+import consulo.language.editor.impl.internal.highlight.InjectedGeneralHighlightingPass;
 import consulo.language.editor.impl.internal.rawHighlight.HighlightInfoImpl;
 import consulo.language.editor.inspection.*;
 import consulo.language.editor.inspection.scheme.InspectionManager;
 import consulo.language.editor.internal.DaemonProgressIndicator;
 import consulo.language.editor.rawHighlight.HighlightDisplayLevel;
 import consulo.language.editor.rawHighlight.HighlightInfo;
-import consulo.language.editor.rawHighlight.HighlightVisitor;
-import consulo.language.editor.rawHighlight.HighlightVisitorFactory;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiElementVisitor;
@@ -145,26 +144,13 @@ public abstract class DefaultHighlightVisitorBasedInspection extends GlobalSimpl
         ProgressIndicator progress = ProgressManager.getGlobalProgressIndicator();
         GlobalInspectionContextBase.assertUnderDaemonProgress();
 
-        TextEditorHighlightingPassManager passRegistrarEx = TextEditorHighlightingPassManager.getInstance(project);
-        List<TextEditorHighlightingPass> passes = passRegistrarEx.instantiateMainPasses(file, document, HighlightInfoProcessor.getEmpty());
-        List<GeneralHighlightingPass> gPasses = ContainerUtil.filterIsInstance(passes, GeneralHighlightingPass.class);
-        for (GeneralHighlightingPass gPass : gPasses) {
-            gPass.setHighlightVisitorProducer(() -> List.of(new HighlightVisitorFactory() {
-
-                @Override
-                public boolean suitableForFile(PsiFile file) {
-                    return true;
-                }
-
-                
-                @Override
-                public HighlightVisitor createVisitor() {
-                    gPass.incVisitorUsageCount(1);
-
-                    return new DefaultHighlightVisitor(project, highlightErrorElements, runAnnotators, true);
-                }
-            }));
-        }
+        ProperTextRange range = new ProperTextRange(0, document.getTextLength());
+        List<TextEditorHighlightingPass> gPasses = List.of(
+            new GeneralHighlightingPass(project, file, document, 0, document.getTextLength(), true, range, null,
+                runAnnotators, false, highlightErrorElements, true, HighlightInfoProcessor.getEmpty(), HighlightInfoUpdater.EMPTY),
+            new InjectedGeneralHighlightingPass(project, file, document, 0, document.getTextLength(), true, range, null,
+                runAnnotators, false, highlightErrorElements, true, HighlightInfoUpdater.EMPTY)
+        );
 
         List<Pair<PsiFile, HighlightInfo>> result = new ArrayList<>();
         for (TextEditorHighlightingPass pass : gPasses) {

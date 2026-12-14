@@ -1,0 +1,1407 @@
+// Copyright 2000-2026 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
+package consulo.language.editor.impl.internal.highlight;
+
+import consulo.annotation.component.ServiceImpl;
+import consulo.application.Application;
+import consulo.application.ReadAction;
+import consulo.application.progress.ProgressIndicator;
+import consulo.application.progress.ProgressIndicatorProvider;
+import consulo.application.progress.ProgressManager;
+import consulo.application.util.concurrent.AppExecutorUtil;
+import consulo.application.util.registry.Registry;
+import consulo.codeEditor.DocumentMarkupModel;
+import consulo.codeEditor.internal.SweepProcessor;
+import consulo.codeEditor.markup.HighlighterTargetArea;
+import consulo.codeEditor.markup.MarkupModel;
+import consulo.codeEditor.markup.MarkupModelEx;
+import consulo.codeEditor.markup.RangeHighlighter;
+import consulo.codeEditor.markup.RangeHighlighterEx;
+import consulo.colorScheme.EditorColorsManager;
+import consulo.colorScheme.TextAttributes;
+import consulo.colorScheme.TextAttributesKey;
+import consulo.disposer.Disposable;
+import consulo.document.Document;
+import consulo.document.DocumentWindow;
+import consulo.document.RangeMarker;
+import consulo.document.util.Segment;
+import consulo.document.util.TextRange;
+import consulo.document.util.TextRangeScalarUtil;
+import consulo.language.editor.DaemonCodeAnalyzer;
+import consulo.language.editor.annotation.Annotator;
+import consulo.language.editor.annotation.ExternalAnnotator;
+import consulo.language.editor.annotation.HighlightSeverity;
+import consulo.language.editor.impl.highlight.HighlightingSession;
+import consulo.language.editor.impl.internal.rawHighlight.HighlightInfoImpl;
+import consulo.language.editor.inspection.scheme.LocalInspectionToolWrapper;
+import consulo.language.editor.rawHighlight.HighlightInfo;
+import consulo.language.editor.rawHighlight.HighlightVisitor;
+import consulo.language.editor.rawHighlight.SeverityRegistrar;
+import consulo.language.file.FileViewProvider;
+import consulo.language.inject.InjectedLanguageManager;
+import consulo.language.psi.PsiDocumentManager;
+import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiFile;
+import consulo.language.psi.PsiManager;
+import consulo.logging.Logger;
+import consulo.project.Project;
+import consulo.project.ProjectManager;
+import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.HashingStrategy;
+import consulo.util.collection.Lists;
+import consulo.util.collection.Maps;
+import consulo.util.collection.ReferenceQueueable;
+import consulo.util.collection.Sets;
+import consulo.util.dataholder.Key;
+import consulo.util.dataholder.UserDataHolderEx;
+import consulo.util.lang.ExceptionUtil;
+import consulo.util.lang.ObjectUtil;
+import consulo.util.lang.StringUtil;
+import consulo.util.lang.ref.SimpleReference;
+import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
+import org.jetbrains.annotations.TestOnly;
+import org.jspecify.annotations.Nullable;
+
+import java.lang.ref.Reference;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+
+@Singleton
+@ServiceImpl
+public final class HighlightInfoUpdaterImpl extends HighlightInfoUpdater implements Disposable {
+    static final int FILE_LEVEL_FAKE_LAYER = -4094; // the layer the (fake) RangeHighlighter is created for file-level HighlightInfo in
+    private static final Logger LOG = Logger.getInstance(HighlightInfoUpdaterImpl.class);
+    private static final Object UNKNOWN_ID = "unknownId";
+    /// [HighlightInfoImpl#getGroup] which means this [HighlightInfoImpl] is managed by [HighlightInfoUpdaterImpl],
+    /// i.e. its group is essentially ignored and infos are reused/deleted by [#psiElementVisited]
+    /// instead of [BackgroundUpdateHighlightersUtilImpl#setHighlightersInRange] or [UpdateHighlightersUtilImpl#setHighlightersInRange]
+    public static final int MANAGED_HIGHLIGHT_INFO_GROUP = -6;
+
+    public static final Object INJECTION_BACKGROUND_TOOL_ID = ObjectUtil.sentinel("INJECTION_BACKGROUND_TOOL_ID");
+    public static final Object INJECTION_SYNTAX_TOOL_ID = ObjectUtil.sentinel("INJECTION_SYNTAX_TOOL_ID");
+
+    // containing FileViewProvider -> tool id -> map of (visited PsiElement -> list of HighlightInfos generated by this tool while visiting that PsiElement)
+    private static final Key<Map<FileViewProvider, Map<Object, ToolHighlights>>> VISITED_PSI_ELEMENTS = Key.create("VISITED_PSI_ELEMENTS");
+    // HighlightInfos for psi elements which were gc-ed
+    private static final Key<Set<HighlightInfoImpl>> EVICTED_PSI_ELEMENTS = Key.create("EVICTED_PSI_ELEMENTS");
+
+    // documents holding VISITED_PSI_ELEMENTS, to drop them when the project is disposed
+    private static final Set<Document> DOCUMENTS_WITH_DATA = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+
+    // true if some complex internal invariants must be checked on every operation;
+    private boolean ASSERT_INVARIANTS;
+
+    private final Project myProject;
+
+    @Inject
+    HighlightInfoUpdaterImpl(Project project) {
+        myProject = project;
+    }
+
+    private boolean isAssertInvariants() {
+        return ASSERT_INVARIANTS;
+    }
+
+    @TestOnly
+    public void runAssertingInvariants(Runnable runnable) {
+        assert Application.get().isUnitTestMode();
+        boolean old = ASSERT_INVARIANTS;
+        try {
+            ASSERT_INVARIANTS = true;
+            runnable.run();
+        }
+        finally {
+            ASSERT_INVARIANTS = old;
+        }
+    }
+
+    private static consulo.util.collection.EvictionListener<PsiElement, List<? extends HighlightInfoImpl>, List<? extends HighlightInfoImpl>> psiElementEvictionListener(Project project) {
+        return (__, hash, evicted) -> {
+            if (LOG.isTraceEnabled()) {
+                LOG.trace("psiElementEvictionListener: {" + hash + "} -> (" + (evicted == null ? 0 : evicted.size()) + "): " + evicted);
+            }
+            if (evicted != null) {
+                addEvictedInfos(project, evicted);
+            }
+        };
+    }
+
+    private static consulo.util.collection.EvictionListener<FileViewProvider, Map<Object, ToolHighlights>, Map<Object, ToolHighlights>> psiFileEvictionListener(Document document) {
+        return (__, hash, oldMap) -> {
+            if (LOG.isTraceEnabled()) {
+                LOG.trace("psiFileEvictionListener: " + document + "{" + hash + "} -> (" + (oldMap == null ? 0 : oldMap.size()) + "): " +
+                    "\noldMap:" + oldMap + "\n" + Thread.currentThread());
+            }
+            for (Project project : ProjectManager.getInstance().getOpenProjects()) {
+                // all maps for a FileViewProvider were gc-ed, we need to dispose the dangling range highlighters from the document markup
+                MarkupModel markupModel = DocumentMarkupModel.forDocument(document, project, false);
+                if (markupModel != null) {
+                    List<HighlightInfoImpl> infos = new ArrayList<>();
+                    for (RangeHighlighter h : markupModel.getAllHighlighters()) {
+                        HighlightInfoImpl info = h.isValid() ? HighlightInfoImpl.fromRangeHighlighter(h) : null;
+                        if (info != null && info.toolId != null) {
+                            infos.add(info);
+                        }
+                    }
+                    addEvictedInfos(project, infos);
+                }
+            }
+        };
+    }
+
+    private static final class ToolHighlights {
+        private ToolHighlights(Project project) {
+            elementHighlights = Maps.newConcurrentSoftHashMap(psiElementEvictionListener(project));
+        }
+
+        // list of HighlightInfos generated by a tool after visited this PsiElement. By convention, the list is sorted by Segment.BY_START_OFFSET_THEN_END_OFFSET
+        final Map<PsiElement, List<? extends HighlightInfoImpl>> elementHighlights;
+
+        volatile ToolLatencies latencies = new ToolLatencies(0, 0, 0);
+
+        @Override
+        public String toString() {
+            return "(" + elementHighlights.size() + ") " + elementHighlights;
+        }
+    }
+
+    public record ToolLatencies(
+        long errorLatency, // latency of the first error, in nanoseconds (or 0 if none)
+        long warningLatency, // latency of the first warning, in nanoseconds (or 0 if none)
+        long otherLatency // latency of the first other info, in nanoseconds (or 0 if none)
+    ) {
+        int compareLatencies(ToolLatencies other) {
+            int o = cmp(errorLatency, other.errorLatency);
+            if (o != 0) {
+                return o;
+            }
+            o = cmp(warningLatency, other.warningLatency);
+            if (o != 0) {
+                return o;
+            }
+            o = cmp(otherLatency, other.otherLatency);
+            return o;
+        }
+
+        static int cmp(long lat1, long lat2) {
+            return Long.compare(lat1 == 0 ? Long.MAX_VALUE : lat1, lat2 == 0 ? Long.MAX_VALUE : lat2);
+        }
+    }
+
+    @Override
+    public void dispose() {
+        Document[] documents;
+        synchronized (DOCUMENTS_WITH_DATA) {
+            documents = DOCUMENTS_WITH_DATA.toArray(new Document[0]);
+        }
+        for (Document document : documents) {
+            // this complicated to make it work when the project is disposed
+            Map<FileViewProvider, Map<Object, ToolHighlights>> map = document.getUserData(VISITED_PSI_ELEMENTS);
+            FileViewProvider[] array = (map == null ? Map.<FileViewProvider, Map<Object, ToolHighlights>>of() : map).keySet().toArray(new FileViewProvider[0]);
+            Project docProject = array.length == 0 ? null : array[0].getManager().getProject();
+            if (docProject == myProject) {
+                document.putUserData(VISITED_PSI_ELEMENTS, null);
+                DOCUMENTS_WITH_DATA.remove(document);
+            }
+        }
+    }
+
+    private static void addEvictedInfos(Project project, List<? extends HighlightInfoImpl> infos) {
+        if (!infos.isEmpty()) {
+            if (LOG.isTraceEnabled()) {
+                LOG.trace("addEvictedInfos: " + debugRender(infos) + currentProgressInfo() + Thread.currentThread());
+            }
+            Map<Document, Set<HighlightInfoImpl>> evictedMap = new HashMap<>(infos.size());
+            for (HighlightInfoImpl info : infos) {
+                RangeHighlighterEx highlighter = info.getHighlighter();
+                if (highlighter != null) {
+                    Document hostDocument = highlighter.getDocument();
+                    evictedMap.computeIfAbsent(hostDocument, __ -> createConcurrentIdentitySet()).add(info);
+                }
+            }
+            for (Map.Entry<Document, Set<HighlightInfoImpl>> entry : evictedMap.entrySet()) {
+                Document document = entry.getKey();
+                Set<HighlightInfoImpl> evictedInfos = entry.getValue();
+                boolean changed = updateEvictedInfoList(document, storedInfos -> {
+                    if (storedInfos == null) {
+                        storedInfos = createConcurrentIdentitySet();
+                    }
+                    storedInfos.addAll(evictedInfos); // the assumption is that these newly evicted infos are arriving one-by-one, or in batches, so there's a good chance that adding them to `storedInfo` is cheaper than vice versa
+                    return storedInfos;
+                });
+                if (changed) {
+                    ReadAction.run(() -> {
+                        if (!project.isDisposed()) {
+                            PsiFile psiFile = PsiDocumentManager.getInstance(project).getPsiFile(document);
+                            // some passes could already be running and have no idea that some of the existing range highlighters are obsolete and must be disposed and possibly (re)created
+                            DaemonCodeAnalyzer analyzer = DaemonCodeAnalyzer.getInstance(project);
+                            if (psiFile == null) {
+                                analyzer.restart("PSI elements were evicted");
+                            }
+                            else {
+                                analyzer.restart(psiFile);
+                            }
+                        }
+                    });
+                }
+            }
+        }
+    }
+
+    private static <T> Set<T> createConcurrentIdentitySet() {
+        return Sets.newConcurrentHashSet(HashingStrategy.identity());
+    }
+
+    private static Document getTopLevelDocument(Document document) {
+        return document instanceof DocumentWindow window ? window.getDelegate() : document;
+    }
+
+    private static Map<Object, ToolHighlights> getData(PsiFile psiFile) {
+        Document hostDocument = getTopLevelDocument(Objects.requireNonNull(psiFile.getViewProvider().getDocument()));
+        return getData(psiFile, hostDocument);
+    }
+
+    private static Map<Object, ToolHighlights> getData(PsiFile psiFile, Document hostDocument) {
+        FileViewProvider viewProvider = psiFile.getViewProvider();
+        Map<FileViewProvider, Map<Object, ToolHighlights>> map = getOrCreateHostMap(hostDocument);
+        Map<Object, ToolHighlights> result = map.get(viewProvider);
+        if (result == null) {
+            result = map.computeIfAbsent(viewProvider, __ -> new ConcurrentHashMap<>());
+        }
+        return result;
+    }
+
+    private static boolean isInjectedViewProvider(FileViewProvider viewProvider) {
+        return viewProvider.getDocument() instanceof DocumentWindow;
+    }
+
+    private static Map<FileViewProvider, Map<Object, ToolHighlights>> getOrCreateHostMap(Document hostDocument) {
+        Map<FileViewProvider, Map<Object, ToolHighlights>> data = hostDocument.getUserData(VISITED_PSI_ELEMENTS);
+        if (data == null) {
+            HashingStrategy<FileViewProvider> strategy = new HashingStrategy<>() {
+                @Override
+                public int hashCode(@Nullable FileViewProvider provider) {
+                    return provider == null ? 0 : provider.hashCode();
+                }
+
+                @Override
+                public boolean equals(@Nullable FileViewProvider o1, @Nullable FileViewProvider o2) {
+                    if (o1 == null || o2 == null) {
+                        return (o1 == null) == (o2 == null);
+                    }
+                    if (isInjectedViewProvider(o1)) {
+                        if (isInjectedViewProvider(o2)) {
+                            // compare injected files by their offsets because they can be created concurrently in the background
+                            return Objects.equals(o1.getDocument(), o2.getDocument());
+                        }
+                        return false;
+                    }
+                    return o1 == o2;
+                }
+            };
+            ConcurrentMap<FileViewProvider, Map<Object, ToolHighlights>> map =
+                Maps.newConcurrentSoftHashMap(strategy, psiFileEvictionListener(hostDocument));
+            data = ((UserDataHolderEx) hostDocument).putUserDataIfAbsent(VISITED_PSI_ELEMENTS, map);
+            DOCUMENTS_WITH_DATA.add(hostDocument);
+        }
+        return data;
+    }
+
+    @Override
+    public synchronized void removeInfosForInjectedFilesOtherThan(
+        PsiFile hostPsiFile,
+        TextRange restrictRange,
+        HighlightingSession highlightingSession,
+        Collection<? extends FileViewProvider> liveInjectedFiles
+    ) {
+        Document hostDocument = hostPsiFile.getFileDocument();
+        Map<FileViewProvider, Map<Object, ToolHighlights>> hostMap = getOrCreateHostMap(hostDocument);
+        hostMap.entrySet().removeIf(entry -> {
+            FileViewProvider viewProvider = entry.getKey();
+            Map<Object, ToolHighlights> toolMap = entry.getValue();
+            Document document = Objects.requireNonNull(viewProvider.getDocument());
+            TextRange textRange = TextRange.from(0, document.getTextLength());
+            if (document instanceof DocumentWindow w) {
+                textRange = w.injectedToHost(textRange);
+            }
+            boolean shouldRemove = isInjectedViewProvider(viewProvider) &&
+                !liveInjectedFiles.contains(viewProvider) &&
+                restrictRange.contains(textRange);
+            if (shouldRemove) {
+                removeAllHighlighterInsideFile(viewProvider, highlightingSession, toolMap);
+                return true;
+            }
+            return false;
+        });
+    }
+
+    // dispose all range highlighters from recycler while removing corresponding (invalid) PSI elements from the data
+    synchronized void incinerateAndRemoveFromDataAtomically(ManagedHighlighterRecycler recycler, String debugInfo) {
+        // remove highlighters which were reused or incinerated from the HighlightInfoUpdater's maps
+        Collection<InvalidPsi> psiElements = recycler.forAllInGarbageBin();
+        HighlightingSession session = recycler.myHighlightingSession;
+        if (!psiElements.isEmpty()) {
+            if (LOG.isTraceEnabled()) {
+                LOG.trace("incinerateAndRemoveFromDataAtomically: " + debugInfo + " psiElements (" + psiElements.size() + "): " + psiElements + " " + session.getProgressIndicator());
+            }
+        }
+        Map<Object, ToolHighlights> data = getData(session.getPsiFile(), session.getDocument());
+        Boolean removed = null;
+        try {
+            removed = removeFromDataAtomically(data, psiElements, session);
+        }
+        finally {
+            recycler.incinerateAndClear();
+            if (!psiElements.isEmpty()) {
+                if (LOG.isTraceEnabled()) {
+                    LOG.trace("incinerateAndRemoveFromDataAtomically: " + debugInfo + " finished: removed=" + removed + " " + session.getProgressIndicator());
+                }
+            }
+        }
+    }
+
+    static String currentProgressInfo() {
+        ProgressIndicator indicator = ProgressIndicatorProvider.getGlobalProgressIndicator();
+        return "; progress=" + (indicator == null ? "null\n" + ExceptionUtil.getThrowableText(new Throwable()) : indicator);
+    }
+
+    private static int compareNaturalNullable(@Nullable String o1, @Nullable String o2) {
+        //noinspection StringEquality
+        return o1 == o2 ? 0 : o1 == null ? -1 : o2 == null ? 1 : o1.compareTo(o2);
+    }
+
+    public static final Comparator<HighlightInfo> BY_OFFSETS_AND_HASH_ERRORS_FIRST = (o1, o2) -> {
+        if (o1 == o2) {
+            return 0;
+        }
+        int r = Segment.BY_START_OFFSET_THEN_END_OFFSET.compare(o1, o2);
+        if (r != 0) {
+            return r;
+        }
+        r = o2.getSeverity().compareTo(o1.getSeverity()); // NB: reversed - errors first
+        if (r != 0) {
+            return r;
+        }
+        r = compareNaturalNullable(o1.getDescription().get(), o2.getDescription().get());
+        if (r != 0) {
+            return r;
+        }
+        // have to compare highlighters because we don't want to remove otherwise equal HighlightInfo except for its (recreated) highlighter
+        RangeHighlighterEx h1 = ((HighlightInfoImpl) o1).getHighlighter();
+        RangeHighlighterEx h2 = ((HighlightInfoImpl) o2).getHighlighter();
+        return Integer.compare(System.identityHashCode(h1), System.identityHashCode(h2));
+    };
+
+    // remove `psis` from `data` in one batch for all infos in the list because there can be a lot of them
+    // return true if was removed
+    private static boolean removeFromDataAtomically(
+        Map<Object, ToolHighlights> data,
+        Collection<? extends InvalidPsi> psis,
+        HighlightingSession session
+    ) {
+        if (psis.isEmpty()) {
+            return true;
+        }
+        Map<Object, Map<PsiElement, List<HighlightInfoImpl>>> byPsiElement = new HashMap<>();
+        for (InvalidPsi invalidPsi : psis) {
+            Object toolId = invalidPsi.info().toolId;
+            List<HighlightInfoImpl> infos =
+                byPsiElement.computeIfAbsent(toolId, __ -> new HashMap<>())
+                    .computeIfAbsent(invalidPsi.psiElement(), __ -> new ArrayList<>());
+            infos.add(invalidPsi.info());
+        }
+        boolean removed = true;
+        for (Map.Entry<Object, Map<PsiElement, List<HighlightInfoImpl>>> entry : byPsiElement.entrySet()) {
+            Object toolId = entry.getKey();
+            ToolHighlights toolHighlights = data.get(toolId);
+            if (toolHighlights == null) {
+                removed = false;
+                continue;
+            }
+            Map<PsiElement, List<HighlightInfoImpl>> byPsiMap = entry.getValue();
+            for (Map.Entry<PsiElement, List<HighlightInfoImpl>> byPsiEntry : byPsiMap.entrySet()) {
+                PsiElement psiElement = byPsiEntry.getKey();
+                List<? extends HighlightInfoImpl> oldL = toolHighlights.elementHighlights.get(psiElement);
+                List<? extends HighlightInfoImpl> oldInfos = oldL == null ? List.of() : ContainerUtil.sorted(oldL, BY_OFFSETS_AND_HASH_ERRORS_FIRST); // need to-resort in case the range-highlighters invalidated and offsets are skewed
+                List<HighlightInfoImpl> toRemove = byPsiEntry.getValue();
+                Set<HighlightInfoImpl> toRemoveSet = Collections.newSetFromMap(new IdentityHashMap<>());
+                toRemoveSet.addAll(toRemove);
+                List<HighlightInfoImpl> resultInfos = new ArrayList<>(oldInfos.size());
+                for (HighlightInfoImpl info : oldInfos) {
+                    if (!toRemoveSet.contains(info)) {
+                        resultInfos.add(info);
+                    }
+                }
+                removed &= oldInfos.size() - toRemove.size() == resultInfos.size();
+                if (resultInfos.isEmpty()) {
+                    toolHighlights.elementHighlights.remove(psiElement);
+                }
+                else {
+                    toolHighlights.elementHighlights.put(psiElement, List.copyOf(resultInfos));
+                }
+                if (LOG.isTraceEnabled()) {
+                    LOG.trace("removeFromDataAtomically: " + debugPsiInfo(psiElement) +
+                        (removed ? "" : "; removed=false") +
+                        ": old=" + oldInfos.size() + "; new=" + resultInfos.size() + " " + session.getProgressIndicator());
+                }
+            }
+        }
+        return removed;
+    }
+
+    private synchronized void recycleInvalidPsiElements(
+        PsiFile psiFile,
+        HighlightingSession session,
+        ManagedHighlighterRecycler invalidPsiRecycler,
+        WhatTool toolIdPredicate
+    ) {
+        disposeEvictedInfos(session, toolIdPredicate);
+        collectPsiElements(psiFile, session, toolIdPredicate,
+            psiElement -> psiElement != FAKE_ELEMENT && !psiElement.isValid(), // find invalid PSI
+            (info, psiElement) -> {
+                // heuristic: when the incremental reparse support is poor, and a lot of PSI is invalidated unnecessarily on each typing,
+                //  that PSI has a big chance to be recreated in that exact place later, when a (major) chunk of the file is reparsed, so we do not kill that highlighter, just recycle it to avoid annoying blinking
+                // if however, that invalid PSI highlighter wasn't recycled after a short delay, kill it (runWithInvalidPsiRecycler()) to improve responsiveness to outdated infos
+                if (LOG.isTraceEnabled()) {
+                    LOG.trace("recycleInvalidPsiElements (predicate=" + toolIdPredicate + ") " + info.getHighlighter() +
+                        " for invalid " + debugPsiInfo(psiElement) + " " + session.getProgressIndicator());
+                }
+                if (info.getHighlighter() != null) {
+                    invalidPsiRecycler.recycleHighlighter(psiElement, info);
+                }
+            }
+        );
+
+        if (LOG.isTraceEnabled() && !invalidPsiRecycler.forAllInGarbageBin().isEmpty()) {
+            Collection<InvalidPsi> psis = invalidPsiRecycler.forAllInGarbageBin();
+            LOG.trace("recycleInvalidPsiElements: found " + psis.size() + " invalid psi elements in " + psiFile.getName() + " for " + toolIdPredicate +
+                " " + session.getProgressIndicator());
+        }
+    }
+
+    static String debugPsiInfo(PsiElement psiElement) {
+        return "" + psiElement + psiElement.getTextRange() +
+            (psiElement.isValid() ? "" : " (invalid)") +
+            " {" + System.identityHashCode(psiElement) + "}" + psiElement.getClass();
+    }
+
+    private static void disposeEvictedInfos(HighlightingSession session, WhatTool predicate) {
+        Document document = session.getDocument();
+
+        SimpleReference<List<HighlightInfoImpl>> toRemoveRef = new SimpleReference<>(List.of());
+        updateEvictedInfoList(document, evictedInfos -> {
+            if (evictedInfos == null) {
+                return createConcurrentIdentitySet();
+            }
+            int size = evictedInfos.size();
+            List<HighlightInfoImpl> toRemove = new ArrayList<>(size);
+            toRemoveRef.set(toRemove);
+            Set<HighlightInfoImpl> newEvictedInfos = createConcurrentIdentitySet();
+            for (HighlightInfoImpl info : evictedInfos) {
+                (predicate.matches(info.toolId) ? toRemove : newEvictedInfos).add(info);
+            }
+            if (LOG.isTraceEnabled()) {
+                LOG.trace("disposeEvictedInfos(" + predicate + "): disposing " + toRemove.size() + " entries");
+            }
+            return newEvictedInfos;
+        });
+        for (HighlightInfoImpl info : toRemoveRef.get()) {
+            if (LOG.isTraceEnabled() && toRemoveRef.get().size() < 100) {
+                LOG.trace("disposeEvictedInfos(" + predicate + "): " + info);
+            }
+            UpdateHighlightersUtilImpl.disposeWithFileLevelIgnoreErrors(info, session);
+        }
+    }
+
+    /// feed `listProcessor` the old stored infos, get the new infos and store them there atomically.
+    /// return true if returned collection is different from the input
+    private static boolean updateEvictedInfoList(
+        Document document,
+        Function<? super @Nullable Set<HighlightInfoImpl>, ? extends Set<HighlightInfoImpl>> listProcessor
+    ) {
+        Set<HighlightInfoImpl> evictedInfos;
+        Set<HighlightInfoImpl> newEvictedInfos;
+        boolean changed;
+        do {
+            evictedInfos = document.getUserData(EVICTED_PSI_ELEMENTS);
+            int oldSize = evictedInfos == null ? 0 : evictedInfos.size();
+            newEvictedInfos = listProcessor.apply(evictedInfos);
+            changed = newEvictedInfos.size() != oldSize;
+        }
+        while (!((UserDataHolderEx) document).replace(EVICTED_PSI_ELEMENTS, evictedInfos, newEvictedInfos));
+
+        if (LOG.isTraceEnabled()) {
+            LOG.trace("updateEvictedInfos(" + document + "): stored " + debugRender(new ArrayList<>(newEvictedInfos)));
+        }
+        return changed;
+    }
+
+    private static void processQueues(Document document) {
+        // first, visit all weak maps to call their processQueue() to induce `psiFileEvictionListener` to be called
+        Map<FileViewProvider, Map<Object, ToolHighlights>> hostMap = getOrCreateHostMap(document);
+        ((ReferenceQueueable) hostMap).processQueue();
+        ProgressManager.checkCanceled();
+        for (Map<Object, ToolHighlights> map : hostMap.values()) {
+            for (ToolHighlights toolHighlights : map.values()) {
+                ((ReferenceQueueable) toolHighlights.elementHighlights).processQueue();
+                ProgressManager.checkCanceled();
+            }
+        }
+    }
+
+    public enum WhatTool {
+        INSPECTION, ANNOTATOR_OR_VISITOR, CHAMELEON_SYNTAX;
+
+        private boolean matches(@Nullable Object toolId) {
+            if (isChameleonSyntaxToolId(toolId)) {
+                return this == CHAMELEON_SYNTAX;
+            }
+            if (isInspectionToolId(toolId)) {
+                return this == INSPECTION;
+            }
+            if (isAnnotatorToolId(toolId) || isHighlightVisitorToolId(toolId)) {
+                return this == ANNOTATOR_OR_VISITOR;
+            }
+            if (isInjectionRelated(toolId)
+                || toolId instanceof Class<?> c && ExternalAnnotator.class.isAssignableFrom(c)) {
+                return false;
+            }
+            assert false : "unknown tool id type: " + toolId + "(" + (toolId == null ? null : toolId.getClass()) + ")";
+            return false;
+        }
+    }
+
+    private static void collectPsiElements(
+        PsiFile psiFile,
+        HighlightingSession session,
+        WhatTool toolPredicate,
+        Predicate<? super PsiElement> psiElementPredicate,
+        BiConsumer<? super HighlightInfoImpl, ? super PsiElement> rangeHighlighterConsumer
+    ) {
+        InjectedLanguageManager injectedLanguageManager = InjectedLanguageManager.getInstance(psiFile.getProject());
+        PsiFile hostFile = Objects.requireNonNull(injectedLanguageManager.getTopLevelFile(psiFile));
+        Document hostDocument = hostFile.getFileDocument();
+        Map<FileViewProvider, Map<Object, ToolHighlights>> hostMap = getOrCreateHostMap(hostDocument);
+        List<Map<Object, ToolHighlights>> maps = new ArrayList<>(hostMap.size());
+        // for invalid files, remove all highlighters inside immediately, there's no chance they'll ever be reused
+        hostMap.entrySet().removeIf(entry -> {
+            FileViewProvider viewProvider = entry.getKey();
+            PsiFile psi = viewProvider.getStubBindingRoot();
+            Map<Object, ToolHighlights> toolMap = entry.getValue();
+            if (psi.isValid()) {
+                Document viewProviderDocument = viewProvider.getDocument();
+                Document topLevelDocument = viewProviderDocument == null ? null : getTopLevelDocument(viewProviderDocument);
+                if (topLevelDocument == hostDocument) {
+                    maps.add(toolMap);
+                }
+                return false;
+            }
+            if (psi == psiFile) {
+                return false;
+            }
+            removeAllHighlighterInsideFile(viewProvider, session, toolMap);
+            return true;
+        });
+
+        for (Map<Object, ToolHighlights> map : maps) {
+            if (map.isEmpty()) {
+                continue;
+            }
+            for (Map.Entry<Object, ToolHighlights> toolEntry : map.entrySet()) {
+                ToolHighlights toolHighlights = toolEntry.getValue();
+                Object toolId = toolEntry.getKey();
+                if (!toolPredicate.matches(toolId)) {
+                    continue;
+                }
+                for (Map.Entry<PsiElement, List<? extends HighlightInfoImpl>> entry : toolHighlights.elementHighlights.entrySet()) {
+                    PsiElement psiElement = entry.getKey();
+                    ProgressManager.checkCanceled();
+                    if (psiElementPredicate.test(psiElement)) {
+                        List<? extends HighlightInfoImpl> oldInfos = entry.getValue();
+                        for (HighlightInfoImpl oldInfo : oldInfos) {
+                            rangeHighlighterConsumer.accept(oldInfo, psiElement);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static void removeAllHighlighterInsideFile(
+        FileViewProvider psiFile,
+        HighlightingSession session,
+        Map<Object, ToolHighlights> toolMap
+    ) {
+        int removed = 0;
+        for (ToolHighlights highlights : toolMap.values()) {
+            for (List<? extends HighlightInfoImpl> list : highlights.elementHighlights.values()) {
+                for (HighlightInfoImpl info : list) {
+                    UpdateHighlightersUtilImpl.disposeWithFileLevelIgnoreErrors(info, session);
+                    removed++;
+                }
+            }
+        }
+        if (LOG.isTraceEnabled()) {
+            LOG.trace("removeAllHighlighterInsideFile: removed invalid file: " + psiFile + " (" + removed + " highlighters removed) " + session.getProgressIndicator());
+        }
+    }
+
+    /// Tool `toolId` has generated (maybe empty) `newInfos` highlights during visiting PsiElement `visitedPsiElement`.
+    /// Remove all highlights that this tool had generated earlier during visiting this psi element, and replace them with `newInfos`
+    /// Do not read below, it's very private and just for me.
+    /// --
+    /// - retrieve `List<HighlightInfo> oldInfos` from `data[toolId, psiElement]`
+    /// - match the oldInfos with newInfos, obtaining 3 lists:
+    ///  \1) a list of infos from `oldInfos` removed from newInfos - their RHs need to be disposed
+    ///  \2) a list of infos from `newInfos` absent in oldInfos - new RHs must be created for those
+    ///  \3) a list of infos which exist in both `oldInfos` and `newInfos` - their RHs from `oldInfos` must be reused and stored in `newInfos`
+    /// - store `newInfos` with correctly updated RHs back to `data[toolId, psiElement]`
+    /// All this must be in an atomic, PCE-non-cancelable block, maintaining the following invariant: it's guaranteed that upon completion there will be
+    /// - no dangling RHs are in markup (dangling RH is the one not referenced from data), - to avoid duplicating RHs
+    /// - no removed and then recreated RHs, - to avoid blinking
+    /// N.B. Sometimes multiple file editors are submitted for highlighting, some of which may have the same underlying document,
+    /// e.g., when the editor for the file is opened along with the vcs log with "preview diff" for the same file.
+    /// In this case, it's possible that several instances of e.g., LocalInspectionPass can run in parallel,
+    /// thus making \`psiElementVisited\` potentially reentrant (i.e., it can be called with the same \`toolId\` from different threads concurrently),
+    /// so we need to guard [ToolHighlights] against parallel modification.
+    /// @param toolId one of
+    ///               `String`: the tool is a [consulo.language.editor.inspection.LocalInspectionTool] with its short name ==toolId
+    ///               `Class<? extends Annotator>`: the tool is an [Annotator] of the corresponding class
+    ///               `Class<? extends HighlightVisitor>`: the tool is a [HighlightVisitor] of the corresponding class
+    ///               `Object`: injection or chameleon syntax
+    @Override
+    public void psiElementVisited(
+        Object toolId,
+        PsiElement visitedPsiElement,
+        List<? extends HighlightInfo> newInfos,
+        Document hostDocument,
+        PsiFile psiFile,
+        Project project,
+        HighlightingSession session,
+        ManagedHighlighterRecycler invalidElementRecycler
+    ) {
+        if (newInfos.isEmpty()) {
+            // optimization: majority calls are with empty collection
+            ToolHighlights toolHighlights0 = getData(psiFile, hostDocument).get(toolId);
+            List<? extends HighlightInfoImpl> oldInfos0 = toolHighlights0 == null ? null : toolHighlights0.elementHighlights.get(visitedPsiElement);
+            if (oldInfos0 == null || oldInfos0.isEmpty()) {
+                return;
+            }
+        }
+        for (HighlightInfo newInfo : newInfos) {
+            if (((HighlightInfoImpl) newInfo).getHighlighter() != null) {
+                String message = "Highlighter must not be set, but got: " + newInfo;
+                UpdateHighlightersUtilImpl.disposeWithFileLevelIgnoreErrors(newInfo, session);
+                LOG.error(message);
+            }
+        }
+        synchronized (this) {
+            Map<Object, ToolHighlights> data = getData(psiFile, hostDocument);
+            ToolHighlights toolHighlights = data.get(toolId);
+            List<? extends HighlightInfoImpl> oldInfosOrNull = toolHighlights == null ? null : toolHighlights.elementHighlights.get(visitedPsiElement);
+            List<? extends HighlightInfoImpl> oldInfos = oldInfosOrNull == null ? List.of() : oldInfosOrNull;
+            if (oldInfos.isEmpty() && newInfos.isEmpty()) {
+                return;
+            }
+            // execute in non-cancelable block. It should not throw PCE anyway, but just in case
+            ProgressManager.getInstance().executeNonCancelableSection(() -> {
+                ManagedHighlighterRecycler.runWithRecycler(session, "psiElementVisited", recycler -> {
+                    for (HighlightInfoImpl oldInfo : oldInfos) {
+                        RangeHighlighterEx highlighter = oldInfo.getHighlighter();
+                        if (highlighter != null) {
+                            recycler.recycleHighlighter(visitedPsiElement, oldInfo);
+                        }
+                    }
+                    List<? extends HighlightInfoImpl> newInfosToStore =
+                        assignRangeHighlighters(visitedPsiElement, oldInfos, newInfos, toolId, session, psiFile, hostDocument, invalidElementRecycler, recycler, data);
+                    ToolHighlights notNullToolHighlights = toolHighlights == null ? data.computeIfAbsent(toolId, __ -> new ToolHighlights(project)) : toolHighlights;
+
+                    if (newInfosToStore.isEmpty()) {
+                        notNullToolHighlights.elementHighlights.remove(visitedPsiElement);
+                    }
+                    else {
+                        notNullToolHighlights.elementHighlights.put(visitedPsiElement, newInfosToStore);
+                    }
+
+                    if (LOG.isTraceEnabled()) {
+                        LOG.trace("psiElementVisited: " + debugPsiInfo(visitedPsiElement) +
+                            "; tool:" + toolId + "; infos:" + head(newInfosToStore) + "; oldInfos:" + head(oldInfos) + " " + session.getProgressIndicator());
+                    }
+
+                    assertNoDuplicates(psiFile, newInfosToStore, "psiElementVisited ");
+                });
+            });
+        }
+        Reference.reachabilityFence(visitedPsiElement); // ensure no psi is gced while in the middle of modifying soft-ref maps
+    }
+
+    private static Object head(List<? extends HighlightInfo> infos) {
+        return infos.size() < 10 ? infos : "(" + infos.size() + "):" + Lists.getFirstItems(new ArrayList<HighlightInfo>(infos), 10) + "...";
+    }
+
+    private void assertNoDuplicates(PsiFile psiFile, Collection<? extends HighlightInfoImpl> infos, String cause) {
+        if (!isAssertInvariants()) {
+            return;
+        }
+        record HI(TextRange range, String desc, @Nullable TextAttributes attributes) {
+        }
+        List<HI> map = ContainerUtil.map(infos, h -> new HI(TextRange.create(h), h.getDescription().get(), h.getTextAttributes(psiFile, EditorColorsManager.getInstance().getGlobalScheme())));
+        if (new HashSet<>(map).size() != infos.size()) {
+            // duplicates are still possible when e.g. two range highlighters (with same desc) are merged into one after the doc modifications
+            // try to remove invalid PSI elements and retry the check
+            List<HighlightInfoImpl> filtered = ContainerUtil.filter(infos, info -> {
+                Map.Entry<PsiElement, List<? extends HighlightInfoImpl>> entry = findInData(info, psiFile);
+                return entry != null && entry.getKey().isValid();
+            });
+            List<HI> map2 = ContainerUtil.map(filtered, h -> new HI(TextRange.create(h), h.getDescription().get(), h.getTextAttributes(psiFile, EditorColorsManager.getInstance().getGlobalScheme())));
+            if (new HashSet<>(map2).size() != filtered.size()) {
+                List<HighlightInfoImpl> sorted = ContainerUtil.sorted(filtered, UpdateHighlightersUtilImpl.BY_START_OFFSET_NODUPS);
+                LOG.error(cause + "Duplicates found: \n" + StringUtil.join(sorted, h -> h.toString() + ": textAttributes=" + h.getTextAttributes(psiFile, EditorColorsManager.getInstance().getGlobalScheme()), "\n"));
+            }
+        }
+    }
+
+    private void assertRangeHighlightersAreConsistentWithData(
+        PsiFile psiFile,
+        Collection<? extends HighlightInfoImpl> newInfos,
+        Document hostDocument,
+        Object toolId,
+        PsiElement visitedPsiElement
+    ) {
+        if (!isAssertInvariants()) {
+            return;
+        }
+        MarkupModelEx model = DocumentMarkupModel.forDocument(hostDocument, psiFile.getProject(), true);
+        for (HighlightInfoImpl info : newInfos) {
+            model.processRangeHighlightersOverlappingWith(info.getStartOffset(), info.getEndOffset(), r -> {
+                HighlightInfoImpl i = HighlightInfoImpl.fromRangeHighlighter(r);
+                if (i != null && findInData(i, psiFile) == null) {
+                    LOG.error("Inconsistent RH found: " + r + "; info=" + i + "; During " + toolId + "; " + visitedPsiElement + "; " + newInfos);
+                }
+                return true;
+            });
+        }
+    }
+
+    private static Map.@Nullable Entry<PsiElement, List<? extends HighlightInfoImpl>> findInData(HighlightInfoImpl info, PsiFile psiFile) {
+        ToolHighlights highlights = getData(psiFile).get(info.toolId);
+        if (highlights != null) {
+            for (Map.Entry<PsiElement, List<? extends HighlightInfoImpl>> entry : highlights.elementHighlights.entrySet()) {
+                for (HighlightInfoImpl stored : entry.getValue()) {
+                    if (stored == info) {
+                        return entry;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private List<HighlightInfoImpl> getInfosFromMarkup(PsiFile psiFile, WhatTool toolIdPredicate) {
+        if (!isAssertInvariants()) {
+            return List.of();
+        }
+        Project project = psiFile.getProject();
+        Document hostDocument;
+        boolean isInjected = isInjectedViewProvider(psiFile.getViewProvider());
+        TextRange hostRange;
+        if (isInjected) {
+            PsiFile hostPsiFile = Objects.requireNonNull(InjectedLanguageManager.getInstance(project).getTopLevelFile(psiFile));
+            hostRange = InjectedLanguageManager.getInstance(project).injectedToHost(psiFile, psiFile.getTextRange());
+            hostDocument = hostPsiFile.getFileDocument();
+        }
+        else {
+            hostDocument = psiFile.getFileDocument();
+            hostRange = TextRange.from(0, hostDocument.getTextLength());
+        }
+        return Arrays.stream(DocumentMarkupModel.forDocument(hostDocument, project, true).getAllHighlighters())
+            .filter(RangeHighlighter::isValid)
+            .map(HighlightInfoImpl::fromRangeHighlighter)
+            .filter(Objects::nonNull)
+            .filter(h -> h.toolId != null)
+            .filter(h -> toolIdPredicate.matches(h.toolId))
+            .filter(h -> h.isFromInjection() == isInjected && h.getHighlighter() != null && hostRange.intersects(h.getHighlighter()))
+            .collect(Collectors.toList());
+    }
+
+    private synchronized void assertMarkupConsistentWithData(PsiFile psiFile, WhatTool toolIdPredicate) {
+        if (!isAssertInvariants()) {
+            return;
+        }
+        List<HighlightInfoImpl> fromMarkup = getInfosFromMarkup(psiFile, toolIdPredicate);
+        Set<HighlightInfoImpl> fromData = new HashSet<>(getAllData(psiFile, toolIdPredicate));
+
+        if (!new HashSet<>(fromMarkup).equals(fromData)) {
+            LOG.error("data inconsistent with markup. " +
+                "data " + debugRender(List.copyOf(fromData)) + "\n" +
+                "---------------markup " + debugRender(fromMarkup) +
+                "\n========="
+            );
+        }
+    }
+
+    private static String debugRender(List<? extends HighlightInfo> infos) {
+        return debugRender(infos, BY_OFFSETS_AND_HASH_ERRORS_FIRST);
+    }
+
+    public static <T> String debugRender(List<? extends T> infos, Comparator<? super T> comparator) {
+        List<T> first = Lists.getFirstItems(new ArrayList<T>(infos), 100);
+        return "(" + infos.size() + "):"
+            + StringUtil.join(ContainerUtil.sorted(first, comparator), "\n")
+            + (infos.size() > 100 ? "..." : "");
+    }
+
+    private static Collection<HighlightInfoImpl> getAllData(PsiFile psiFile, WhatTool toolIdPredicate) {
+        InjectedLanguageManager injectedLanguageManager = InjectedLanguageManager.getInstance(psiFile.getProject());
+        PsiFile hostFile = Objects.requireNonNull(injectedLanguageManager.getTopLevelFile(psiFile));
+        Document hostDocument = hostFile.getFileDocument(); // store in the document because DocumentMarkupModel is associated with this document
+        Map<FileViewProvider, Map<Object, ToolHighlights>> hostMap = getOrCreateHostMap(hostDocument);
+        // consolidate all injected files with this range, because there can be several
+        List<HighlightInfoImpl> result = new ArrayList<>();
+        TextRange psiFileHostRange = injectedLanguageManager.injectedToHost(psiFile, psiFile.getTextRange());
+        boolean isPsiFileInjected = injectedLanguageManager.isInjectedFragment(psiFile);
+        Document document = psiFile.getFileDocument();
+        for (Map.Entry<FileViewProvider, Map<Object, ToolHighlights>> entry : hostMap.entrySet()) {
+            FileViewProvider viewProvider = entry.getKey();
+            Document keyDocument = Objects.requireNonNull(viewProvider.getDocument());
+            boolean isFileKeyInjected = isInjectedViewProvider(viewProvider);
+            TextRange keyHostRange = keyDocument instanceof DocumentWindow w
+                ? w.injectedToHost(TextRange.from(0, keyDocument.getTextLength()))
+                : TextRange.from(0, keyDocument.getTextLength());
+            if (isFileKeyInjected == isPsiFileInjected && keyHostRange.intersects(psiFileHostRange) && document.equals(keyDocument)) {
+                Map<Object, ToolHighlights> map = entry.getValue();
+                List<? extends HighlightInfoImpl> list = map.entrySet().stream()
+                    .filter(e -> toolIdPredicate.matches(e.getKey()))
+                    .flatMap(e -> e.getValue().elementHighlights.values().stream())
+                    .flatMap(l -> l.stream())
+                    .filter(h -> h.getHighlighter() != null && h.getHighlighter().isValid()) // maybe LIP isn't started yet and its recycleInvalidPsi wasn't run
+                    .filter(h -> keyHostRange.intersects(h)) // maybe LIP isn't started yet and its recycleInvalidPsi wasn't run
+                    .toList();
+                result.addAll(list);
+            }
+        }
+        Set<HighlightInfoImpl> evicted = hostDocument.getUserData(EVICTED_PSI_ELEMENTS);
+        if (evicted != null) {
+            result.addAll(evicted);
+        }
+        return result;
+    }
+
+    // remove all highlight infos from `data` generated by tools absent in 'actualToolsRun'
+    public synchronized void removeHighlightsForObsoleteTools(
+        HighlightingSession highlightingSession,
+        List<? extends PsiFile> injectedFragments,
+        BiPredicate<? super Object, ? super PsiFile> keepToolIdPredicate
+    ) {
+        List<PsiFile> files = new ArrayList<>(injectedFragments);
+        files.add(highlightingSession.getPsiFile());
+        for (PsiFile psiFile : files) {
+            Map<Object, ToolHighlights> data = getData(psiFile, highlightingSession.getDocument());
+            data.entrySet().removeIf(entry -> {
+                Object toolId = entry.getKey();
+                if (UNKNOWN_ID.equals(toolId)) {
+                    return false;
+                }
+                if (keepToolIdPredicate.test(toolId, psiFile)) {
+                    return false;
+                }
+                ToolHighlights toolHighlights = entry.getValue();
+                for (Map.Entry<PsiElement, List<? extends HighlightInfoImpl>> tentry : toolHighlights.elementHighlights.entrySet()) {
+                    List<? extends HighlightInfoImpl> infos = tentry.getValue();
+                    if (LOG.isTraceEnabled()) {
+                        PsiElement psiElement = tentry.getKey();
+                        LOG.trace("removeHighlightsForObsoleteTools: " + debugPsiInfo(psiElement) +
+                            "; infos(" + infos.size() + "): " + infos
+                        );
+                    }
+                    for (HighlightInfoImpl info : infos) {
+                        UpdateHighlightersUtilImpl.disposeWithFileLevelIgnoreErrors(info, highlightingSession);
+                    }
+                }
+                return true;
+            });
+        }
+    }
+
+    public static boolean isInspectionToolId(@Nullable Object toolId) {
+        return toolId instanceof String;
+    }
+
+    public static boolean isAnnotatorToolId(@Nullable Object toolId) {
+        return toolId instanceof Class<?> c && Annotator.class.isAssignableFrom(c);
+    }
+
+    public static boolean isHighlightVisitorToolId(@Nullable Object toolId) {
+        return toolId instanceof Class<?> c && HighlightVisitor.class.isAssignableFrom(c);
+    }
+
+    public static boolean isChameleonSyntaxToolId(@Nullable Object toolId) {
+        return toolId == ChameleonSyntaxHighlightingPass.CHAMELEON_SYNTAX_TOOL_ID;
+    }
+
+    public static boolean isInjectionRelated(@Nullable Object toolId) {
+        return toolId == INJECTION_BACKGROUND_TOOL_ID || toolId == INJECTION_SYNTAX_TOOL_ID;
+    }
+
+    // TODO very dirty method which throws all incrementality away, but we'd need to rewrite too many inspections to get rid of it
+    public synchronized void removeWarningsInsideErrors(
+        List<? extends PsiFile> injectedFragments,
+        Document hostDocument,
+        HighlightingSession session
+    ) {
+        ManagedHighlighterRecycler.runWithRecycler(session, "removeWarningsInsideErrors", recycler -> {
+            List<PsiFile> files = new ArrayList<>(injectedFragments);
+            files.add(session.getPsiFile());
+            for (PsiFile psiFile : files) {
+                Map<Object, ToolHighlights> map = getData(psiFile, hostDocument);
+                if (map.isEmpty()) {
+                    continue;
+                }
+                List<HighlightInfoImpl> sorted = map.entrySet().stream()
+                    .filter(e -> isInspectionToolId(e.getKey())) // inspections only
+                    .flatMap(e -> e.getValue().elementHighlights.values().stream())
+                    .flatMap(l -> l.stream())
+                    .map(h -> (HighlightInfoImpl) h)
+                    .sorted(BY_OFFSETS_AND_HASH_ERRORS_FIRST) // sort by errors first, so that when the warning appears, the overlapping errors are already in the 'overlappingIntervals' queue
+                    .toList();
+                SweepProcessor.Generator<HighlightInfoImpl> generator = processor -> ContainerUtil.process(sorted, processor);
+                SeverityRegistrar severityRegistrar = SeverityRegistrar.getSeverityRegistrar(session.getProject());
+                SweepProcessor.sweep(generator, (offset, info, atStart, overlappingIntervals) -> {
+                    if (!atStart) {
+                        return true;
+                    }
+                    if (info.isFileLevelAnnotation()) {
+                        return true;
+                    }
+
+                    // TODO uncomment if duplicates need to be removed automatically
+                    // Currently they are not, to manifest incorrectly written inspections/annotators earlier
+                    if (UpdateHighlightersUtilImpl.isWarningCoveredByError(info, new ArrayList<>(overlappingIntervals), severityRegistrar)/* || overlappingIntervals.contains(info)*/) {
+                        RangeHighlighterEx highlighter = info.getHighlighter();
+                        if (highlighter != null) {
+                            ToolHighlights elementHighlights = map.get(info.toolId);
+                            for (Map.Entry<PsiElement, List<? extends HighlightInfoImpl>> elementEntry : elementHighlights.elementHighlights.entrySet()) {
+                                List<? extends HighlightInfoImpl> infos = elementEntry.getValue();
+                                int i = infos.indexOf(info);
+                                if (i != -1) {
+                                    PsiElement psiElement = elementEntry.getKey();
+                                    recycler.recycleHighlighter(psiElement, info);
+                                    HighlightInfoImpl toRemove = infos.get(i);
+                                    List<HighlightInfoImpl> listMinusInfo = ContainerUtil.filter(infos, h -> h != toRemove);
+                                    if (listMinusInfo.isEmpty()) {
+                                        elementHighlights.elementHighlights.remove(psiElement);
+                                    }
+                                    else {
+                                        elementEntry.setValue(listMinusInfo);
+                                    }
+
+                                    if (LOG.isTraceEnabled()) {
+                                        LOG.trace("removeWarningsInsideErrors: " + debugPsiInfo(psiElement) +
+                                            "; removed " + info + "; now infos(" + listMinusInfo.size() + "): " + listMinusInfo
+                                        );
+                                    }
+
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    return true;
+                });
+            }
+            Collection<InvalidPsi> warns = recycler.forAllInGarbageBin();
+            if (LOG.isTraceEnabled() && !warns.isEmpty()) {
+                LOG.trace("removeWarningsInsideErrors: found " + warns + " " + session.getProgressIndicator());
+            }
+        });
+    }
+
+    /// after inspections completed, save their latencies
+    /// to use later in sorting the inspections by latencies
+    public synchronized void saveLatencies(PsiFile psiFile, Map<Object, ToolLatencies> latencies) {
+        if (!psiFile.getViewProvider().isPhysical()) {
+            // ignore editor text fields/consoles etc.
+            return;
+        }
+        Map<Object, ToolHighlights> map = getData(psiFile);
+        if (map.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<Object, ToolLatencies> entry : latencies.entrySet()) {
+            Object toolId = entry.getKey();
+            ToolHighlights toolHighlights = map.get(toolId);
+            // no point saving latencies if nothing was reported
+            if (toolHighlights == null) {
+                continue;
+            }
+
+            ToolLatencies lats = entry.getValue();
+            toolHighlights.latencies = new ToolLatencies(merge(toolHighlights.latencies.errorLatency, lats.errorLatency),
+                merge(toolHighlights.latencies.warningLatency, lats.warningLatency),
+                merge(toolHighlights.latencies.otherLatency, lats.otherLatency));
+        }
+    }
+
+    private static long merge(long oldL, long newL) {
+        return oldL == 0 || newL == 0 ? oldL + newL : Math.min(oldL, newL);
+    }
+
+    public static int compareLatencies(PsiFile psiFile, String toolId1, String toolId2) {
+        Map<Object, ToolHighlights> map = getData(psiFile);
+        if (map.isEmpty()) {
+            return 0;
+        }
+        ToolHighlights toolHighlights1 = map.get(toolId1);
+        ToolHighlights toolHighlights2 = map.get(toolId2);
+        if (toolHighlights1 == null) {
+            return toolHighlights2 == null ? 0 : 1;
+        }
+        if (toolHighlights2 == null) {
+            return -1;
+        }
+        return toolHighlights1.latencies.compareLatencies(toolHighlights2.latencies);
+    }
+
+    /// Put elements with diagnostics from the previous run first, in descending severity order.
+    /// Preserve the input order for equal severities and for elements without diagnostics.
+    public static List<? extends PsiElement> sortByPsiElementFertility(
+        PsiFile psiFile,
+        LocalInspectionToolWrapper toolWrapper,
+        List<? extends PsiElement> elements
+    ) {
+        String toolId = toolWrapper.getShortName();
+        Map<Object, ToolHighlights> map = getData(psiFile);
+        if (map.isEmpty()) {
+            return elements;
+        }
+        ToolHighlights toolHighlights = map.get(toolId);
+        if (toolHighlights == null) {
+            return elements;
+        }
+        return sortByPsiElementFertility(elements, toolHighlights.elementHighlights);
+    }
+
+    static List<? extends PsiElement> sortByPsiElementFertility(
+        List<? extends PsiElement> elements,
+        Map<PsiElement, ? extends List<? extends HighlightInfo>> highlights
+    ) {
+        ProgressManager.checkCanceled();
+        if (highlights.isEmpty()) {
+            return elements;
+        }
+        record FertileElement(PsiElement element, HighlightSeverity maxSeverity) {
+        }
+        List<FertileElement> fertileElements = new ArrayList<>();
+        List<PsiElement> otherElements = new ArrayList<>();
+        for (PsiElement element : elements) {
+            ProgressManager.checkCanceled();
+            List<? extends HighlightInfo> infos = highlights.get(element);
+            if (infos == null) {
+                otherElements.add(element);
+            }
+            else {
+                fertileElements.add(new FertileElement(element, maxSeverity(infos)));
+            }
+        }
+        if (fertileElements.isEmpty()) {
+            return elements;
+        }
+        fertileElements.sort((e1, e2) -> {
+            ProgressManager.checkCanceled();
+            return e2.maxSeverity().compareTo(e1.maxSeverity());
+        });
+        List<PsiElement> result = new ArrayList<>(elements.size());
+        for (FertileElement element : fertileElements) {
+            ProgressManager.checkCanceled();
+            result.add(element.element());
+        }
+        for (PsiElement element : otherElements) {
+            ProgressManager.checkCanceled();
+            result.add(element);
+        }
+        return Collections.unmodifiableList(result);
+    }
+
+    private static HighlightSeverity maxSeverity(List<? extends HighlightInfo> infos) {
+        HighlightSeverity max = HighlightSeverity.INFORMATION;
+        for (HighlightInfo info : infos) {
+            ProgressManager.checkCanceled();
+            HighlightSeverity severity = info.getSeverity();
+            if (severity.compareTo(max) > 0) {
+                max = severity;
+            }
+        }
+        return max;
+    }
+
+    public void runWithInvalidPsiRecycler(
+        HighlightingSession session,
+        WhatTool toolIdPredicate,
+        Consumer<? super ManagedHighlighterRecycler> invalidPsiRecyclerConsumer
+    ) {
+        ManagedHighlighterRecycler.runWithRecycler(session, "runWithInvalidPsiRecycler", invalidPsiRecycler -> {
+            ProgressManager.checkCanceled();
+            recycleInvalidPsiElements(session.getPsiFile(), session, invalidPsiRecycler, toolIdPredicate);
+            ScheduledFuture<?> future;
+            if (invalidPsiRecycler.forAllInGarbageBin().isEmpty()) {
+                future = null;
+            }
+            else {
+                // after some time kill highlighters for invalid elements automatically, because it seems they are not going to be reused
+                future = AppExecutorUtil.getAppScheduledExecutorService().schedule(() -> {
+                    ProgressManager.getInstance().executeProcessUnderProgress(() -> {
+                        // grab RA first, to avoid deadlock when InvalidPsi.toString() tries to obtain RA again from within this monitor
+                        Application.get().tryRunReadAction(() -> {
+                            // do not incinerate when the session is canceled because even though all RHs here need to be disposed eventually, the new restarted session might have used them to reduce flicker
+                            if (session.getProgressIndicator().isCanceled()) {
+                                if (LOG.isTraceEnabled()) {
+                                    LOG.trace("runWithInvalidPsiRecycler: recycler(" + toolIdPredicate + ") abandoned because the session was canceled: " + invalidPsiRecycler + " " + session.getProgressIndicator());
+                                }
+                            }
+                            else {
+                                incinerateAndRemoveFromDataAtomically(invalidPsiRecycler, "(invalidPsiRecycler session timed-out)");
+                            }
+                        });
+                    }, session.getProgressIndicator());
+                    processQueues(session.getDocument());
+                }, Registry.intValue("highlighting.delay.invalid.psi.info.kill.ms"), TimeUnit.MILLISECONDS);
+            }
+
+            try {
+                invalidPsiRecyclerConsumer.accept(invalidPsiRecycler);
+            }
+            finally {
+                if (future != null) {
+                    future.cancel(false);
+                }
+            }
+        });
+        assertMarkupConsistentWithData(session.getPsiFile(), toolIdPredicate);
+    }
+
+    /// We associate each [HighlightInfo] with the PSI element for which the inspection builder has produced that info.
+    /// Unfortunately, there are some crazy inspections that produce infos in their `inspectionFinished` method instead.
+    /// Which is very slow, because that highlight info won't be displayed until the entire file is visited.
+    /// For these infos the associated PSI element is assumed to be this `FAKE_ELEMENT`
+    public static final PsiElement FAKE_ELEMENT = HighlightFakePsiElement.create("inspectionFinished");
+
+    /// for each info in \`newInfos\` retrieve the RH from recycler (and then invalidElementRecycler if not found) or create new RH
+    /// could be reentrant, be careful to avoid leaking/blinking RHs
+    private List<? extends HighlightInfoImpl> assignRangeHighlighters(
+        PsiElement visitedPsiElement,
+        List<? extends HighlightInfoImpl> oldInfos,
+        List<? extends HighlightInfo> newInfos,
+        Object toolId,
+        HighlightingSession session,
+        PsiFile psiFile,
+        Document hostDocument,
+        ManagedHighlighterRecycler invalidElementRecycler,
+        ManagedHighlighterRecycler recycler,
+        Map<Object, ToolHighlights> data
+    ) {
+        MarkupModelEx markup = DocumentMarkupModel.forDocument(hostDocument, session.getProject(), true);
+
+        SeverityRegistrar severityRegistrar = SeverityRegistrar.getSeverityRegistrar(session.getProject());
+        Map<TextRange, RangeMarker> range2markerCache = new HashMap<>(10);
+        // infos which highlighters are recycled from `invalidElementRecycler` and which need to be removed from `data` to avoid its highlighter to be registered in two places
+        // this list must be sorted by BY_OFFSETS_AND_HASH
+        List<HighlightInfoImpl> newInfosToStore = new ArrayList<>(newInfos.size());
+        List<InvalidPsi> toRemove = new ArrayList<>(newInfos.size());
+        //noinspection ForLoopReplaceableByForEach
+        for (int i = 0; i < newInfos.size(); i++) {
+            HighlightInfoImpl newInfo = (HighlightInfoImpl) newInfos.get(i);
+            boolean isFileLevel = newInfo.isFileLevelAnnotation();
+            long finalInfoRange = isFileLevel
+                ? TextRangeScalarUtil.toScalarRange(0, psiFile.getTextLength())
+                : BackgroundUpdateHighlightersUtilImpl.getRangeToCreateHighlighter(newInfo, hostDocument);
+            if (finalInfoRange == -1) {
+                continue;
+            }
+            // workaround for rogue plugins that cache HighlightInfos and then return identical HI for different calls
+            newInfo = newInfo.copy(true);
+            assert toolId.equals(newInfo.toolId) : "HighlightInfo generated by " + toolId + "(" + toolId.getClass() + ") must have consistent toolId, but got:" + newInfo;
+            newInfosToStore.add(newInfo);
+            int layer = isFileLevel ? FILE_LEVEL_FAKE_LAYER : UpdateHighlightersUtilImpl.getLayer(newInfo, severityRegistrar);
+            int infoStartOffset = TextRangeScalarUtil.startOffset(finalInfoRange);
+            int infoEndOffset = TextRangeScalarUtil.endOffset(finalInfoRange);
+
+            synchronized (newInfo) {
+                InvalidPsi recycled = recycler.pickupHighlighterFromGarbageBin(infoStartOffset, infoEndOffset, layer, newInfo.getDescription());
+                String from;
+                if (recycled == null) {
+                    recycled = invalidElementRecycler.pickupHighlighterFromGarbageBin(infoStartOffset, infoEndOffset, layer, newInfo.getDescription());
+                    from = "invalidElementRecycler";
+                }
+                else {
+                    from = "recycler";
+                }
+                if (recycled != null) {
+                    if (LOG.isTraceEnabled()) {
+                        LOG.trace("assignRangeHighlighters: pickedup " + recycled + " from " + from + " " + session.getProgressIndicator());
+                    }
+                    toRemove.add(recycled);
+                }
+                List<Object> existingInfos = List.of();
+                if (recycled == null && LOG.isTraceEnabled()) {
+                    List<RangeHighlighterEx> dups = new ArrayList<>();
+                    markup.processRangeHighlightersOverlappingWith(newInfo.getStartOffset(), newInfo.getEndOffset(), r -> {
+                        dups.add(r);
+                        return true;
+                    });
+                    String description = newInfo.getDescription().get();
+                    TextAttributesKey infoTextAttributesKey = newInfo.myForcedTextAttributesKey == null ? newInfo.getType().getAttributesKey() : newInfo.myForcedTextAttributesKey;
+                    dups.removeIf(r -> {
+                        HighlightInfoImpl hi;
+                        return !TextRange.create(r).equalsToRange(infoStartOffset, infoEndOffset) ||
+                            !Objects.equals(r.getTextAttributesKey(), infoTextAttributesKey) ||
+                            (hi = HighlightInfoImpl.fromRangeHighlighter(r)) == null ||
+                            !Objects.equals(hi.getDescription().get(), description);
+                    });
+
+                    existingInfos = ContainerUtil.map(dups, dup -> {
+                        HighlightInfoImpl info = HighlightInfoImpl.fromRangeHighlighter(dup);
+                        return info == null ? "no HI" : info.getHighlighter() != dup ? "inconsistent HI" : "duplicate: " + dup + ":" + findInData(info, psiFile);
+                    });
+                }
+                RangeHighlighterEx newHighlighter = changeRangeHighlighterAttributes(session, psiFile, markup, newInfo, range2markerCache, finalInfoRange, recycled, isFileLevel, infoStartOffset, infoEndOffset, layer, severityRegistrar);
+                if (recycled != null) {
+                    recycled.info().invalidate();
+                }
+                else if (LOG.isTraceEnabled() && !existingInfos.isEmpty()) {
+                    LOG.trace("assignRangeHighlighters duplicates: " + newInfo +
+                        "\ndups(" + existingInfos.size() + "): " + existingInfos +
+                        "\nnew: " + newHighlighter +
+                        "\nrecycler: " + recycler + ":" + recycler.forAllInGarbageBin() +
+                        "\ninvalidRecycler:" + invalidElementRecycler + ":" + invalidElementRecycler.forAllInGarbageBin() +
+                        "\nold infos(" + oldInfos.size() + "): " + oldInfos +
+                        "\nvisitedPsiElement:" + debugPsiInfo(visitedPsiElement) +
+                        "\n" + session.getProgressIndicator()
+                    );
+                }
+            }
+        }
+        removeFromDataAtomically(data, toRemove, session);
+        List<HighlightInfoImpl> sorted = ContainerUtil.sorted(newInfosToStore, BY_OFFSETS_AND_HASH_ERRORS_FIRST);
+        // this list must be sorted by BY_OFFSETS_AND_HASH
+        for (int i = 0; i < sorted.size(); i++) {
+            HighlightInfoImpl info = sorted.get(i);
+            assert toolId.equals(info.toolId) : info + "; " + toolId + "(" + toolId.getClass() + ")";
+            RangeHighlighterEx infoHighlighter = info.getHighlighter();
+            assert infoHighlighter != null : info;
+            assert infoHighlighter.isValid() : info;
+            HighlightInfoImpl assignedInfo = HighlightInfoImpl.fromRangeHighlighter(infoHighlighter);
+            assert assignedInfo == info : "from RH: " + assignedInfo + "(" + System.identityHashCode(assignedInfo) + "); but expected: " + info + "(" + System.identityHashCode(info) + ")";
+            if (i > 0) {
+                int compare = BY_OFFSETS_AND_HASH_ERRORS_FIRST.compare(sorted.get(i - 1), sorted.get(i));
+                assert compare <= 0 : "assignRangeHighlighters returned unsorted list: " + sorted + "; " + compare;
+            }
+        }
+        return sorted;
+    }
+
+    private RangeHighlighterEx changeRangeHighlighterAttributes(
+        HighlightingSession session,
+        PsiFile psiFile,
+        MarkupModelEx markup,
+        HighlightInfoImpl newInfo,
+        Map<TextRange, RangeMarker> range2markerCache,
+        long finalInfoRange,
+        @Nullable InvalidPsi recycled,
+        boolean isFileLevel,
+        int infoStartOffset,
+        int infoEndOffset,
+        int newLayer,
+        SeverityRegistrar severityRegistrar
+    ) {
+        TextAttributes infoAttributes = newInfo.getTextAttributes(psiFile, session.getColorsScheme());
+        Consumer<RangeHighlighterEx> changeAttributes = finalHighlighter ->
+            BackgroundUpdateHighlightersUtilImpl.changeAttributes(finalHighlighter, newInfo, session.getColorsScheme(), psiFile, infoAttributes);
+        TextRange finalInfoTextRange = TextRangeScalarUtil.create(finalInfoRange);
+
+        RangeHighlighterEx highlighter;
+        if (recycled == null) {
+            // create new
+            if (isFileLevel) {
+                highlighter = createOrReuseFakeFileLevelHighlighter(MANAGED_HIGHLIGHT_INFO_GROUP, newInfo, null, markup);
+                ((HighlightingSessionImpl) session).addFileLevelHighlight(newInfo);
+            }
+            else {
+                highlighter = markup.addRangeHighlighterAndChangeAttributes(null, infoStartOffset, infoEndOffset, newLayer,
+                    HighlighterTargetArea.EXACT_RANGE, false,
+                    changeAttributes);
+                newInfo.updateQuickFixFields(session.getDocument(), range2markerCache, finalInfoTextRange);
+            }
+        }
+        else {
+            // recycle
+            HighlightInfoImpl oldInfo = recycled.info();
+            HighlightSeverity oldSeverity = oldInfo.getSeverity();
+            int oldLayer = isFileLevel ? FILE_LEVEL_FAKE_LAYER : UpdateHighlightersUtilImpl.getLayer(oldInfo, severityRegistrar);
+            highlighter = Objects.requireNonNull(oldInfo.getHighlighter());
+            if (isFileLevel) {
+                highlighter = createOrReuseFakeFileLevelHighlighter(MANAGED_HIGHLIGHT_INFO_GROUP, newInfo, highlighter, markup);
+                ((HighlightingSessionImpl) session).replaceFileLevelHighlight(oldInfo, newInfo);
+            }
+            else {
+                markup.changeAttributesInBatch(highlighter, changeAttributes);
+                newInfo.updateQuickFixFields(session.getDocument(), range2markerCache, finalInfoTextRange);
+            }
+            assert oldInfo.getGroup() == MANAGED_HIGHLIGHT_INFO_GROUP : oldInfo;
+            assert newLayer == oldLayer : "Trying to to change the severity/layer of existing range highlighter: " + highlighter + "; oldInfo=" + oldInfo + "; newInfo=" + newInfo + "; oldSeverity=" + oldSeverity + "(oldLayer=" + oldLayer + "); newSeverity=" + newInfo.getSeverity() + "(newLayer=" + newLayer + ")";
+        }
+        range2markerCache.put(finalInfoTextRange, highlighter);
+        if (LOG.isTraceEnabled()) {
+            LOG.trace("changeRangeHighlighterAttributes: " +
+                (recycled == null ? "(create new RH)" : "(recycled)")
+                + newInfo + " " + session.getProgressIndicator());
+        }
+
+        return highlighter;
+    }
+
+    public synchronized RangeHighlighterEx createOrReuseFakeFileLevelHighlighter(
+        int group,
+        HighlightInfoImpl info,
+        @Nullable RangeHighlighterEx toReuse,
+        MarkupModelEx markupModel
+    ) {
+        Document document = markupModel.getDocument();
+        RangeHighlighterEx highlighter;
+        if (toReuse != null && toReuse.isValid()) {
+            highlighter = toReuse;
+            BackgroundUpdateHighlightersUtilImpl.associateInfoAndHighlighter(info, highlighter);
+        }
+        else {
+            highlighter = markupModel.addRangeHighlighterAndChangeAttributes(null, 0, document.getTextLength(), FILE_LEVEL_FAKE_LAYER,
+                HighlighterTargetArea.EXACT_RANGE, false, ex -> BackgroundUpdateHighlightersUtilImpl.associateInfoAndHighlighter(info, ex));
+        }
+        highlighter.setGreedyToLeft(true);
+        highlighter.setGreedyToRight(true);
+        // for the condition `existing.equalsByActualOffset(info)` above work correctly,
+        // create a fake whole-file highlighter which will track the document size changes
+        // and which will make possible to calculate correct `info.getActualEndOffset()`
+        info.setGroup(group);
+        return highlighter;
+    }
+}

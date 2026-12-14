@@ -4,10 +4,8 @@ package consulo.language.editor.impl.internal.highlight;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.progress.ProgressIndicator;
 import consulo.codeEditor.Editor;
-import consulo.codeEditor.HighlighterColors;
 import consulo.colorScheme.EditorColorsManager;
 import consulo.colorScheme.EditorColorsScheme;
-import consulo.colorScheme.TextAttributes;
 import consulo.colorScheme.TextAttributesKey;
 import consulo.document.Document;
 import consulo.document.util.ProperTextRange;
@@ -22,7 +20,7 @@ import consulo.language.editor.highlight.SyntaxHighlighter;
 import consulo.language.editor.highlight.SyntaxHighlighterFactory;
 import consulo.language.editor.impl.highlight.HighlightInfoProcessor;
 import consulo.language.editor.rawHighlight.HighlightInfo;
-import consulo.language.editor.rawHighlight.HighlightInfoType;
+import consulo.language.editor.rawHighlight.HighlightInfoHolder;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiUtilCore;
@@ -34,8 +32,15 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
-class ChameleonSyntaxHighlightingPass extends GeneralHighlightingPass {
+final class ChameleonSyntaxHighlightingPass extends ProgressableTextEditorHighlightingPass {
+    static final Object CHAMELEON_SYNTAX_TOOL_ID = ObjectUtil.sentinel("CHAMELEON_SYNTAX_TOOL_ID");
+
+    private final ProperTextRange myPriorityRange;
+    private final HighlightInfoUpdater myHighlightInfoUpdater;
+    private volatile List<HighlightInfo> myHighlights = List.of();
+
     @RequiredReadAction
     ChameleonSyntaxHighlightingPass(
         Project project,
@@ -44,19 +49,16 @@ class ChameleonSyntaxHighlightingPass extends GeneralHighlightingPass {
         ProperTextRange restrictRange,
         ProperTextRange priorityRange,
         @Nullable Editor editor,
-        HighlightInfoProcessor highlightInfoProcessor
+        HighlightInfoUpdater highlightInfoUpdater
     ) {
-        super(
-            project,
-            file,
-            document,
-            restrictRange.getStartOffset(),
-            restrictRange.getEndOffset(),
-            true,
-            priorityRange,
-            editor,
-            highlightInfoProcessor
-        );
+        super(project, document, "Chameleon", file, editor, restrictRange, false, HighlightInfoProcessor.getEmpty());
+        myPriorityRange = priorityRange;
+        myHighlightInfoUpdater = highlightInfoUpdater;
+    }
+
+    @Override
+    public List<HighlightInfo> getInfos() {
+        return myHighlights;
     }
 
     @Override
@@ -69,97 +71,69 @@ class ChameleonSyntaxHighlightingPass extends GeneralHighlightingPass {
 
         List<PsiElement> lazyOutside = new ArrayList<>(100);
         List<PsiElement> lazyInside = new ArrayList<>(100);
-        List<HighlightInfo> outside = new ArrayList<>(100);
-        List<HighlightInfo> inside = new ArrayList<>(100);
 
         for (PsiElement e : s) {
             (e.getTextRange().intersects(myPriorityRange) ? lazyInside : lazyOutside).add(e);
         }
-        for (PsiElement e : lazyInside) {
-            collectHighlights(e, inside, outside, myPriorityRange);
+        List<HighlightInfo> highlights = new ArrayList<>();
+        Consumer<ManagedHighlighterRecycler> recyclerConsumer = invalidPsiRecycler -> {
+            visitElements(lazyInside, highlights, invalidPsiRecycler);
+            visitElements(lazyOutside, highlights, invalidPsiRecycler);
+        };
+        if (myHighlightInfoUpdater instanceof HighlightInfoUpdaterImpl impl) {
+            impl.runWithInvalidPsiRecycler(myHighlightingSession, HighlightInfoUpdaterImpl.WhatTool.CHAMELEON_SYNTAX, recyclerConsumer);
         }
-        myHighlightInfoProcessor.highlightsInsideVisiblePartAreProduced(
-            myHighlightingSession,
-            getEditor(),
-            inside,
-            myPriorityRange,
-            myRestrictRange,
-            getId()
-        );
-        for (PsiElement e : lazyOutside) {
-            collectHighlights(e, inside, outside, myPriorityRange);
+        else {
+            ManagedHighlighterRecycler.runWithRecycler(myHighlightingSession, "ChameleonSyntaxHighlightingPass", recyclerConsumer);
         }
-        myHighlightInfoProcessor.highlightsOutsideVisiblePartAreProduced(
-            myHighlightingSession,
-            getEditor(),
-            outside,
-            myPriorityRange,
-            myRestrictRange,
-            getId()
-        );
-        myHighlights.addAll(inside);
-        myHighlights.addAll(outside);
+        myHighlights = List.copyOf(highlights);
+        setProgressLimit(1);
+        advanceProgress(1);
     }
 
     @RequiredReadAction
-    private void collectHighlights(
-        PsiElement element,
-        List<? super HighlightInfo> inside,
-        List<? super HighlightInfo> outside,
-        ProperTextRange priorityRange
+    private void visitElements(
+        List<? extends PsiElement> elements,
+        List<? super HighlightInfo> allHighlights,
+        ManagedHighlighterRecycler invalidPsiRecycler
     ) {
+        for (PsiElement element : elements) {
+            List<HighlightInfo> highlights = collectHighlights(element);
+            myHighlightInfoUpdater.psiElementVisited(CHAMELEON_SYNTAX_TOOL_ID, element, highlights, getDocument(), myFile, myProject,
+                myHighlightingSession, invalidPsiRecycler);
+            allHighlights.addAll(highlights);
+        }
+    }
+
+    @RequiredReadAction
+    private List<HighlightInfo> collectHighlights(PsiElement element) {
         EditorColorsScheme scheme = ObjectUtil.notNull(getColorsScheme(), EditorColorsManager.getInstance().getGlobalScheme());
-        TextAttributes defaultAttrs = scheme.getAttributes(HighlighterColors.TEXT);
 
         Language language = ILazyParseableElementType.LANGUAGE_KEY.get(element.getNode());
         if (language == null) {
-            return;
+            return List.of();
         }
 
+        HighlightInfoHolder holder = new HighlightInfoHolder(myFile, List.of());
         SyntaxHighlighter syntaxHighlighter = SyntaxHighlighterFactory.getSyntaxHighlighter(language, myProject, myFile.getVirtualFile());
         for (PsiElement token : SyntaxTraverser.psiTraverser(element).traverse(TreeTraversal.LEAVES_DFS)) {
-            TextRange tr = token.getTextRange();
-            if (tr.isEmpty()) {
+            TextRange tokenRange = token.getTextRange();
+            if (tokenRange.isEmpty()) {
                 continue;
             }
             IElementType type = PsiUtilCore.getElementType(token);
-            TextAttributesKey[] keys = syntaxHighlighter.getTokenHighlights(type);
-
-            // force attribute colors to override host' ones
-            TextAttributes attributes = null;
-            for (TextAttributesKey key : keys) {
-                TextAttributes attrs2 = scheme.getAttributes(key);
-                if (attrs2 != null) {
-                    attributes = attributes == null ? attrs2 : TextAttributes.merge(attributes, attrs2);
-                }
+            TextAttributesKey[] keys = type == null ? TextAttributesKey.EMPTY_ARRAY : syntaxHighlighter.getTokenHighlights(type);
+            List<HighlightInfo> infos =
+                InjectedLanguageFragmentSyntaxUtil.addSyntaxInjectedFragmentInfo(scheme, tokenRange, keys, CHAMELEON_SYNTAX_TOOL_ID);
+            for (HighlightInfo info : infos) {
+                holder.add(info);
             }
-            TextAttributes forcedAttributes;
-            List<? super HighlightInfo> result = priorityRange.contains(tr) ? inside : outside;
-            if (attributes == null || attributes.isEmpty() || attributes.equals(defaultAttrs)) {
-                forcedAttributes = TextAttributes.ERASE_MARKER;
-            }
-            else {
-                HighlightInfo info = HighlightInfo.newHighlightInfo(HighlightInfoType.INJECTED_LANGUAGE_FRAGMENT)
-                    .range(tr)
-                    .textAttributes(TextAttributes.ERASE_MARKER)
-                    .createUnconditionally();
-                result.add(info);
-
-                forcedAttributes = new TextAttributes(
-                    attributes.getForegroundColor(),
-                    attributes.getBackgroundColor(),
-                    attributes.getEffectColor(),
-                    attributes.getEffectType(),
-                    attributes.getFontType()
-                );
-            }
-
-            HighlightInfo info = HighlightInfo.newHighlightInfo(HighlightInfoType.INJECTED_LANGUAGE_FRAGMENT)
-                .range(tr)
-                .textAttributes(forcedAttributes)
-                .createUnconditionally();
-            result.add(info);
         }
+        List<HighlightInfo> highlights = new ArrayList<>(holder.size());
+        for (int i = 0; i < holder.size(); i++) {
+            highlights.add(holder.get(i));
+        }
+        return highlights;
     }
 
     @Override
