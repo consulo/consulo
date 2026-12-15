@@ -24,12 +24,12 @@ import consulo.ide.impl.idea.designer.model.Property;
 import consulo.ide.impl.idea.designer.model.PropertyContext;
 import consulo.ide.impl.idea.designer.propertyTable.renderers.LabelPropertyRenderer;
 import consulo.ide.impl.idea.ide.ui.search.SearchUtil;
-import consulo.ui.ex.awt.paint.ToolwindowPaintUtil;
 import consulo.language.editor.annotation.HighlightSeverity;
 import consulo.logging.Logger;
 import consulo.ui.ex.Cell;
 import consulo.ui.ex.SimpleTextAttributes;
 import consulo.ui.ex.awt.*;
+import consulo.ui.ex.awt.paint.ToolwindowPaintUtil;
 import consulo.ui.ex.awt.speedSearch.SpeedSearchComparator;
 import consulo.ui.ex.awt.speedSearch.TableSpeedSearch;
 import consulo.ui.ex.awt.table.JBTable;
@@ -39,7 +39,6 @@ import consulo.ui.ex.util.TextAttributesUtil;
 import consulo.util.lang.Comparing;
 import consulo.util.lang.Pair;
 import consulo.util.lang.StringUtil;
-import consulo.util.lang.function.PairFunction;
 import consulo.util.lang.function.ThrowableRunnable;
 import consulo.virtualFileSystem.status.FileStatus;
 import org.jspecify.annotations.Nullable;
@@ -60,6 +59,7 @@ import java.awt.event.MouseEvent;
 import java.text.MessageFormat;
 import java.util.*;
 import java.util.List;
+import java.util.function.BiFunction;
 
 /**
  * @author Alexander Lobas
@@ -107,13 +107,10 @@ public abstract class PropertyTable extends JBTable {
 
     addMouseListener(new MouseTableListener());
 
-    mySpeedSearch = new TableSpeedSearch(this, new PairFunction<Object, Cell, String>() {
-      @Override
-      public String fun(Object object, Cell cell) {
-        if (cell.column != 0) return null;
-        if (object instanceof GroupProperty) return null;
-        return ((Property)object).getName();
-      }
+    mySpeedSearch = new TableSpeedSearch(this, (object, cell) -> {
+      if (cell.column != 0) return null;
+      if (object instanceof GroupProperty) return null;
+      return ((Property)object).getName();
     }) {
       @Override
       protected void selectElement(Object element, String selectedText) {

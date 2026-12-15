@@ -18,10 +18,9 @@ package consulo.ide.impl.idea.ui;
 import consulo.application.dumb.DumbAware;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
-import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.Cell;
-import consulo.ui.ex.action.AnAction;
 import consulo.ui.ColorPickerBuilder;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.awt.DialogWrapper;
 import consulo.ui.ex.awt.EmptyIcon;
@@ -33,7 +32,6 @@ import consulo.ui.ex.awt.util.ColorUtil;
 import consulo.ui.ex.awt.util.TableUtil;
 import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.util.lang.StringUtil;
-import consulo.util.lang.function.PairFunction;
 import org.jspecify.annotations.Nullable;
 
 import javax.swing.*;
@@ -155,12 +153,7 @@ public class ShowUIDefaultsAction extends AnAction implements DumbAware {
           }
         });
         JBScrollPane pane = new JBScrollPane(table);
-        new TableSpeedSearch(table, new PairFunction<>() {
-          @Override
-          public @Nullable String fun(Object o, Cell cell) {
-            return cell.column == 1 ? null : String.valueOf(o);
-          }
-        });
+        new TableSpeedSearch(table, (o, cell) -> cell.column == 1 ? null : String.valueOf(o));
         table.setShowGrid(false);
         JPanel panel = new JPanel(new BorderLayout());
         panel.add(pane, BorderLayout.CENTER);

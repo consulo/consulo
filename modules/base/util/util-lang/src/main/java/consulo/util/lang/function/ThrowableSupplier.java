@@ -23,5 +23,5 @@ import org.jspecify.annotations.Nullable;
  */
 @FunctionalInterface
 public interface ThrowableSupplier<T extends @Nullable Object, E extends Throwable> {
-  T get() throws E;
+    T get() throws E;
 }

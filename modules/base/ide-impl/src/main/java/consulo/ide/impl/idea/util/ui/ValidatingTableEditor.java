@@ -17,7 +17,6 @@ package consulo.ide.impl.idea.util.ui;
 
 import consulo.application.localize.ApplicationLocalize;
 import consulo.application.ui.wm.IdeFocusManager;
-import consulo.ide.impl.idea.openapi.util.NullableComputable;
 import consulo.ide.impl.idea.ui.HoverHyperlinkLabel;
 import consulo.localize.LocalizeValue;
 import consulo.platform.base.icon.PlatformIconGroup;
@@ -44,6 +43,7 @@ import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Supplier;
 
 public abstract class ValidatingTableEditor<Item> implements ComponentWithEmptyText {
     private static final Image WARNING_ICON = PlatformIconGroup.generalBalloonwarning();
@@ -379,9 +379,9 @@ public abstract class ValidatingTableEditor<Item> implements ComponentWithEmptyT
     }
 
     private static class WarningIconCellRenderer extends DefaultTableCellRenderer {
-        private final NullableComputable<String> myWarningProvider;
+        private final Supplier<@Nullable String> myWarningProvider;
 
-        public WarningIconCellRenderer(NullableComputable<String> warningProvider) {
+        public WarningIconCellRenderer(Supplier<@Nullable String> warningProvider) {
             myWarningProvider = warningProvider;
         }
 
@@ -395,7 +395,7 @@ public abstract class ValidatingTableEditor<Item> implements ComponentWithEmptyT
             int column
         ) {
             JLabel label = (JLabel) super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
-            String message = myWarningProvider.compute();
+            String message = myWarningProvider.get();
             label.setIcon(message != null ? TargetAWT.to(WARNING_ICON) : null);
             label.setToolTipText(message);
             label.setHorizontalAlignment(CENTER);

@@ -21,10 +21,10 @@ import consulo.annotation.component.TopicBroadcastDirection;
 import consulo.component.messagebus.MessageBus;
 import consulo.project.Project;
 import consulo.project.startup.StartupManager;
-import consulo.util.lang.function.PairProcessor;
 
 import javax.swing.*;
 import java.awt.*;
+import java.util.function.BiConsumer;
 
 /**
  * @author spLeaner
@@ -37,33 +37,28 @@ public interface ConfigurationErrors {
 
   class Bus {
     public static void addError(ConfigurationError error, Project project) {
-      _do(error, project, (configurationErrors, configurationError) -> {
-        configurationErrors.addError(configurationError);
-        return false;
-      });
+      _do(error, project, ConfigurationErrors::addError);
     }
 
     public static void removeError(ConfigurationError error, Project project) {
-      _do(error, project, (configurationErrors, configurationError) -> {
-        configurationErrors.removeError(configurationError);
-        return false;
-      });
+      _do(error, project, ConfigurationErrors::removeError);
     }
 
-    public static void _do(ConfigurationError error, Project project, PairProcessor<ConfigurationErrors, ConfigurationError> fun) {
+    public static void _do(ConfigurationError error, Project project, BiConsumer<ConfigurationErrors, ConfigurationError> fun) {
       if (!project.isInitialized()) {
-        StartupManager.getInstance(project).runWhenProjectIsInitialized(() -> fun.process(project.getMessageBus().syncPublisher(ConfigurationErrors.class), error));
+        StartupManager.getInstance(project)
+          .runWhenProjectIsInitialized(() -> fun.accept(project.getMessageBus().syncPublisher(ConfigurationErrors.class), error));
 
         return;
       }
 
       MessageBus bus = project.getMessageBus();
       if (EventQueue.isDispatchThread()) {
-        fun.process(bus.syncPublisher(ConfigurationErrors.class), error);
+        fun.accept(bus.syncPublisher(ConfigurationErrors.class), error);
       }
       else {
         //noinspection SSBasedInspection
-        SwingUtilities.invokeLater(() -> fun.process(bus.syncPublisher(ConfigurationErrors.class), error));
+        SwingUtilities.invokeLater(() -> fun.accept(bus.syncPublisher(ConfigurationErrors.class), error));
       }
     }
   }
