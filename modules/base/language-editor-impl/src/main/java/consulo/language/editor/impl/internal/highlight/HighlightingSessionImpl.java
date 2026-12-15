@@ -29,7 +29,6 @@ import consulo.language.editor.internal.DaemonCodeAnalyzerInternal;
 import consulo.language.editor.internal.DaemonProgressIndicator;
 import consulo.language.editor.impl.internal.rawHighlight.HighlightInfoImpl;
 import consulo.language.editor.rawHighlight.HighlightInfo;
-import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiFile;
 import consulo.project.Project;
 import consulo.util.collection.Maps;
@@ -59,7 +58,7 @@ public class HighlightingSessionImpl implements HighlightingSession {
     myEditorColorsScheme = editorColorsScheme;
     myUIContexts = uiContexts != null && !uiContexts.isEmpty() ? new HashMap<>(uiContexts) : Map.of();
     myProject = psiFile.getProject();
-    myDocument = PsiDocumentManager.getInstance(myProject).getDocument(psiFile);
+    myDocument = psiFile.getOriginalFile().getViewProvider().getDocument();
   }
 
   private static final Key<ConcurrentMap<PsiFile, HighlightingSession>> HIGHLIGHTING_SESSION = Key.create("HIGHLIGHTING_SESSION");
