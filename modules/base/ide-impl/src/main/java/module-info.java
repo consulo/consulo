@@ -198,7 +198,6 @@ open module consulo.ide.impl {
     exports consulo.ide.impl.idea.codeInsight.daemon.impl.actions;
     exports consulo.ide.impl.idea.codeInsight.daemon.impl.analysis;
     exports consulo.ide.impl.idea.codeInsight.daemon.impl.analysis.encoding;
-    exports consulo.ide.impl.idea.codeInsight.daemon.impl.quickfix;
     exports consulo.ide.impl.idea.codeInsight.daemon.impl.tooltips;
     exports consulo.ide.impl.idea.codeInsight.documentation;
     exports consulo.ide.impl.idea.codeInsight.documentation.actions;
