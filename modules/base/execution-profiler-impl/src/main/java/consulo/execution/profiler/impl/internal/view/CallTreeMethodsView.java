@@ -21,6 +21,7 @@ import consulo.application.progress.ProgressIndicator;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.execution.profiler.BaseCallStackElement;
+import consulo.execution.profiler.ProfilerValueMetric;
 import consulo.execution.profiler.impl.internal.calltree.CallTree;
 import consulo.execution.profiler.impl.internal.calltree.CallTreeMethod;
 import consulo.execution.profiler.impl.internal.calltree.CallTreeNode;
@@ -50,6 +51,7 @@ import java.util.Comparator;
  */
 public final class CallTreeMethodsView {
     private final CallTree myTree;
+    private final ProfilerValueMetric myMetric;
     private final BaseCallStackElementRenderer myRenderer;
     private final ProfilerNavigator myNavigator;
     private final TreeExecutor myExecutor;
@@ -64,12 +66,14 @@ public final class CallTreeMethodsView {
     @RequiredUIAccess
     public CallTreeMethodsView(
         CallTree tree,
+        ProfilerValueMetric metric,
         BaseCallStackElementRenderer renderer,
         ProfilerNavigator navigator,
         TreeExecutor executor,
         Disposable parentDisposable
     ) {
         myTree = tree;
+        myMetric = metric;
         myRenderer = renderer;
         myNavigator = navigator;
         myExecutor = executor;
@@ -90,7 +94,7 @@ public final class CallTreeMethodsView {
             .setHorizontalAlignment(HorizontalAlignment.RIGHT)
             .setSortable(Comparator.naturalOrder());
         table.addColumn(LocalizeValue.localizeTODO("Self"), CallTreeMethod::self)
-            .setRenderer((presentation, item) -> presentation.append(ProfilerFormat.formatCount(item.getValue())))
+            .setRenderer((presentation, item) -> presentation.append(ProfilerFormat.formatValue(metric, item.getValue())))
             .setHorizontalAlignment(HorizontalAlignment.RIGHT)
             .setSortable(Comparator.naturalOrder());
         table.addColumn(LocalizeValue.localizeTODO("Total %"), method -> ProfilerFormat.percent(method.total(), total))
@@ -98,7 +102,7 @@ public final class CallTreeMethodsView {
             .setHorizontalAlignment(HorizontalAlignment.RIGHT)
             .setSortable(Comparator.naturalOrder());
         table.addColumn(LocalizeValue.localizeTODO("Total"), CallTreeMethod::total)
-            .setRenderer((presentation, item) -> presentation.append(ProfilerFormat.formatCount(item.getValue())))
+            .setRenderer((presentation, item) -> presentation.append(ProfilerFormat.formatValue(metric, item.getValue())))
             .setHorizontalAlignment(HorizontalAlignment.RIGHT)
             .setSortable(Comparator.naturalOrder());
         table.addColumn(LocalizeValue.localizeTODO("Samples"), CallTreeMethod::count)
@@ -169,7 +173,7 @@ public final class CallTreeMethodsView {
         }
         else {
             TreeTable<CallTreeNode> callers =
-                CallTreeTables.create(backTraces, total, myRenderer, myNavigator, myExecutor, selectionDisposable);
+                CallTreeTables.create(backTraces, total, myMetric, myRenderer, myNavigator, myExecutor, selectionDisposable);
             callers.expandAll(1);
             myBackTracesHolder.center(ScrollableLayout.create(callers));
         }
@@ -192,7 +196,7 @@ public final class CallTreeMethodsView {
             }
 
             TreeTable<CallTreeNode> callees =
-                CallTreeTables.create(merged, total, myRenderer, myNavigator, myExecutor, selectionDisposable);
+                CallTreeTables.create(merged, total, myMetric, myRenderer, myNavigator, myExecutor, selectionDisposable);
             callees.expandAll(1);
             inner.center(ScrollableLayout.create(callees));
         });

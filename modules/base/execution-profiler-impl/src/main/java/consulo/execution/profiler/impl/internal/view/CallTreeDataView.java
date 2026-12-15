@@ -20,6 +20,8 @@ import consulo.application.progress.ProgressIndicator;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.execution.profiler.NewCallTreeOnlyProfilerData;
+import consulo.execution.profiler.ProfilerMetricTree;
+import consulo.execution.profiler.ProfilerValueMetric;
 import consulo.execution.profiler.impl.internal.calltree.CallTree;
 import consulo.execution.profiler.impl.internal.calltree.CallTreeData;
 import consulo.execution.profiler.impl.internal.calltree.CallTreeFlameGraphModel;
@@ -42,6 +44,7 @@ import consulo.ui.layout.ScrollableLayout;
 import consulo.ui.layout.TabbedLayout;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -59,8 +62,11 @@ public final class CallTreeDataView implements Disposable {
     private final DockLayout myBottomUpHolder = DockLayout.create(Space.NONE);
     private final DockLayout myMethodsHolder = DockLayout.create(Space.NONE);
 
+    private final DockLayout mySelectorHolder = DockLayout.create(Space.NONE);
+
     private @Nullable Disposable myTreeDisposable;
     private @Nullable CallTree myShownTree;
+    private ProfilerValueMetric myMetric;
 
     @RequiredUIAccess
     public CallTreeDataView(
@@ -74,6 +80,7 @@ public final class CallTreeDataView implements Disposable {
         myNavigator = navigator;
         myTreeExecutorFactory = treeExecutorFactory;
         myExtraTabs = List.copyOf(extraTabs);
+        myMetric = data.getTrees().getFirst().metric();
 
         Disposer.register(parentDisposable, this);
 
@@ -87,9 +94,9 @@ public final class CallTreeDataView implements Disposable {
         myRoot = DockLayout.create(Space.NONE);
         myRoot.center(loading);
 
-        loading.startLoading(() -> CallTreeData.build(data.getBuilder(), indicator), (inner, callTreeData) -> {
+        loading.startLoading(() -> buildAll(data, indicator), (inner, metricData) -> {
             if (!Disposer.isDisposed(this)) {
-                showData(inner, callTreeData);
+                showData(inner, metricData);
             }
         });
     }
@@ -98,8 +105,22 @@ public final class CallTreeDataView implements Disposable {
         return myRoot;
     }
 
+    /**
+     * The call tree data of a metric's tree.
+     */
+    private record MetricData(ProfilerValueMetric metric, CallTreeData data) {
+    }
+
+    private static List<MetricData> buildAll(NewCallTreeOnlyProfilerData data, ProgressIndicator indicator) {
+        List<MetricData> result = new ArrayList<>(data.getTrees().size());
+        for (ProfilerMetricTree tree : data.getTrees()) {
+            result.add(new MetricData(tree.metric(), CallTreeData.build(tree.builder(), indicator)));
+        }
+        return result;
+    }
+
     @RequiredUIAccess
-    private void showData(DockLayout content, CallTreeData data) {
+    private void showData(DockLayout content, List<MetricData> metricData) {
         TabbedLayout tabs = TabbedLayout.create();
         Tab firstTab = ProfilerUIUtil.addTab(tabs, LocalizeValue.localizeTODO("Flame Graph"), myFlameGraphHolder);
         ProfilerUIUtil.addTab(tabs, LocalizeValue.localizeTODO("Call Tree"), myCallTreeHolder);
@@ -109,10 +130,48 @@ public final class CallTreeDataView implements Disposable {
             ProfilerUIUtil.addTab(tabs, extraTab.name(), extraTab.component());
         }
 
+        content.top(mySelectorHolder);
+        content.center(tabs);
+        firstTab.select();
+
+        MetricData first = metricData.getFirst();
+        showSelectors(metricData, first, null);
+        myMetric = first.metric();
+        showTree(first.data().getAllThreads());
+    }
+
+    /**
+     * The metric selector (several trees only) and the thread selector of the shown metric's data.
+     *
+     * @param threadName the thread to keep selected when switching metrics, null for all threads
+     */
+    @RequiredUIAccess
+    private void showSelectors(List<MetricData> metricData, MetricData shown, @Nullable LocalizeValue threadName) {
+        HorizontalLayout row = HorizontalLayout.create(Space.SMALL);
+
+        if (metricData.size() > 1) {
+            ComboBox<MetricData> metricBox = ComboBox.create(metricData);
+            metricBox.setTextRenderer(item -> item == null ? LocalizeValue.empty() : item.metric().name());
+            metricBox.setValue(shown, false);
+            metricBox.addValueListener(event -> {
+                MetricData selected = event.getValue();
+                if (selected != null) {
+                    switchMetric(metricData, selected);
+                }
+            });
+
+            Label metricLabel = Label.create(LocalizeValue.localizeTODO("Metric:"));
+            metricLabel.setTarget(metricBox);
+            row.add(metricLabel);
+            row.add(metricBox);
+        }
+
+        CallTreeData data = shown.data();
+        CallTree selectedTree = findTree(data, threadName);
         if (!data.getThreads().isEmpty()) {
             ComboBox<CallTree> threadBox = ComboBox.create(data.getTrees());
             threadBox.setTextRenderer(tree -> tree == null ? LocalizeValue.empty() : CallTreeFlameGraphModel.getTreeName(tree));
-            threadBox.setValue(data.getAllThreads(), false);
+            threadBox.setValue(selectedTree, false);
             threadBox.addValueListener(event -> {
                 CallTree tree = event.getValue();
                 if (tree != null) {
@@ -122,17 +181,40 @@ public final class CallTreeDataView implements Disposable {
 
             Label threadLabel = Label.create(LocalizeValue.localizeTODO("Thread:"));
             threadLabel.setTarget(threadBox);
-
-            HorizontalLayout threadRow = HorizontalLayout.create(Space.SMALL);
-            threadRow.add(threadLabel);
-            threadRow.add(threadBox);
-            content.top(threadRow);
+            row.add(threadLabel);
+            row.add(threadBox);
         }
 
-        content.center(tabs);
-        firstTab.select();
+        mySelectorHolder.removeAll();
+        mySelectorHolder.left(row);
+    }
 
-        showTree(data.getAllThreads());
+    @RequiredUIAccess
+    private void switchMetric(List<MetricData> metricData, MetricData selected) {
+        if (selected.metric() == myMetric) {
+            return;
+        }
+        CallTree shownTree = myShownTree;
+        LocalizeValue threadName = shownTree == null ? null : CallTreeFlameGraphModel.getTreeName(shownTree);
+
+        showSelectors(metricData, selected, threadName);
+        myMetric = selected.metric();
+        showTree(findTree(selected.data(), threadName));
+    }
+
+    /**
+     * The tree of the named thread in the data, or the all-threads tree.
+     */
+    private static CallTree findTree(CallTreeData data, @Nullable LocalizeValue threadName) {
+        if (threadName != null) {
+            String name = threadName.get();
+            for (CallTree tree : data.getTrees()) {
+                if (CallTreeFlameGraphModel.getTreeName(tree).get().equals(name)) {
+                    return tree;
+                }
+            }
+        }
+        return data.getAllThreads();
     }
 
     @RequiredUIAccess
@@ -154,21 +236,22 @@ public final class CallTreeDataView implements Disposable {
 
         TreeExecutor executor = myTreeExecutorFactory.forBackgroundThreadWithoutReadAction(treeDisposable);
         BaseCallStackElementRenderer renderer = myData.getRenderer();
+        ProfilerValueMetric metric = myMetric;
         long total = tree.getTotal();
 
-        ProfilerFlameGraphView flameGraph = new ProfilerFlameGraphView(tree, renderer, myNavigator);
+        ProfilerFlameGraphView flameGraph = new ProfilerFlameGraphView(tree, metric, renderer, myNavigator);
         replace(myFlameGraphHolder, flameGraph.getComponent());
 
         TreeTable<CallTreeNode> callTree =
-            CallTreeTables.create(tree.getTopDown(), total, renderer, myNavigator, executor, treeDisposable);
+            CallTreeTables.create(tree.getTopDown(), total, metric, renderer, myNavigator, executor, treeDisposable);
         callTree.expandAll(2);
         replace(myCallTreeHolder, ScrollableLayout.create(callTree));
 
         TreeTable<CallTreeNode> bottomUp =
-            CallTreeTables.create(tree.getBottomUp(), total, renderer, myNavigator, executor, treeDisposable);
+            CallTreeTables.create(tree.getBottomUp(), total, metric, renderer, myNavigator, executor, treeDisposable);
         replace(myBottomUpHolder, ScrollableLayout.create(bottomUp));
 
-        CallTreeMethodsView methods = new CallTreeMethodsView(tree, renderer, myNavigator, executor, treeDisposable);
+        CallTreeMethodsView methods = new CallTreeMethodsView(tree, metric, renderer, myNavigator, executor, treeDisposable);
         replace(myMethodsHolder, methods.getComponent());
     }
 

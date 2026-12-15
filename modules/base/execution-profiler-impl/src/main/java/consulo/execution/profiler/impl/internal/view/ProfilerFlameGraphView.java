@@ -17,6 +17,7 @@ package consulo.execution.profiler.impl.internal.view;
 
 import consulo.navigation.NavigationRunner;
 import consulo.execution.profiler.BaseCallStackElement;
+import consulo.execution.profiler.ProfilerValueMetric;
 import consulo.execution.profiler.impl.internal.calltree.CallTree;
 import consulo.execution.profiler.impl.internal.calltree.CallTreeFlameGraphModel;
 import consulo.execution.profiler.impl.internal.calltree.CallTreeNode;
@@ -43,6 +44,7 @@ import java.util.Locale;
  */
 public final class ProfilerFlameGraphView {
     private final CallTree myTree;
+    private final ProfilerValueMetric myMetric;
     private final BaseCallStackElementRenderer myRenderer;
     private final ProfilerNavigator myNavigator;
     private final DockLayout myRoot;
@@ -55,8 +57,14 @@ public final class ProfilerFlameGraphView {
     private FlameGraph<CallTreeNode> myGraph;
 
     @RequiredUIAccess
-    public ProfilerFlameGraphView(CallTree tree, BaseCallStackElementRenderer renderer, ProfilerNavigator navigator) {
+    public ProfilerFlameGraphView(
+        CallTree tree,
+        ProfilerValueMetric metric,
+        BaseCallStackElementRenderer renderer,
+        ProfilerNavigator navigator
+    ) {
         myTree = tree;
+        myMetric = metric;
         myRenderer = renderer;
         myNavigator = navigator;
 
@@ -149,7 +157,7 @@ public final class ProfilerFlameGraphView {
         long rootWeight = model.getWeight(model.getRoot());
         String text = model.getName(node)
             + "  "
-            + ProfilerFormat.formatCount(weight)
+            + myMetric.format(weight)
             + " ("
             + ProfilerFormat.formatPercent(ProfilerFormat.percent(weight, rootWeight))
             + ")";

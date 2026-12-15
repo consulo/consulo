@@ -15,6 +15,7 @@
  */
 package consulo.execution.profiler.impl.internal.view;
 
+import consulo.execution.profiler.ProfilerValueMetric;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Locale;
@@ -37,5 +38,9 @@ public final class ProfilerFormat {
 
     public static String formatCount(@Nullable Long value) {
         return value == null ? "" : String.format(Locale.ROOT, "%,d", value);
+    }
+
+    public static String formatValue(ProfilerValueMetric metric, @Nullable Long value) {
+        return value == null ? "" : metric.format(value);
     }
 }

@@ -18,6 +18,7 @@ package consulo.execution.profiler.impl.internal.view;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.execution.profiler.BaseCallStackElement;
+import consulo.execution.profiler.ProfilerValueMetric;
 import consulo.execution.profiler.impl.internal.calltree.CallTreeNode;
 import consulo.execution.profiler.ui.BaseCallStackElementRenderer;
 import consulo.localize.LocalizeValue;
@@ -41,6 +42,7 @@ public final class CallTreeTables {
     public static TreeTable<CallTreeNode> create(
         CallTreeNode root,
         long total,
+        ProfilerValueMetric metric,
         BaseCallStackElementRenderer renderer,
         ProfilerNavigator navigator,
         TreeExecutor executor,
@@ -62,12 +64,12 @@ public final class CallTreeTables {
             .setSortable(Comparator.naturalOrder());
 
         table.addColumn(LocalizeValue.localizeTODO("Total"), CallTreeNode::getTotal)
-            .setRenderer((presentation, item) -> presentation.append(ProfilerFormat.formatCount(item.getValue())))
+            .setRenderer((presentation, item) -> presentation.append(ProfilerFormat.formatValue(metric, item.getValue())))
             .setHorizontalAlignment(HorizontalAlignment.RIGHT)
             .setSortable(Comparator.naturalOrder());
 
         table.addColumn(LocalizeValue.localizeTODO("Self"), CallTreeNode::getSelf)
-            .setRenderer((presentation, item) -> presentation.append(ProfilerFormat.formatCount(item.getValue())))
+            .setRenderer((presentation, item) -> presentation.append(ProfilerFormat.formatValue(metric, item.getValue())))
             .setHorizontalAlignment(HorizontalAlignment.RIGHT)
             .setSortable(Comparator.naturalOrder());
 

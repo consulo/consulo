@@ -17,23 +17,56 @@ package consulo.execution.profiler;
 
 import consulo.execution.profiler.ui.BaseCallStackElementRenderer;
 
+import java.util.List;
+
 /**
  * CPU data made of call stacks only: the call tree, flame graph and method list are built from its stacks.
+ * <p>
+ * The data holds one tree per metric - e.g. the time spent and the number of invocations of the same capture;
+ * the views offer a selector when there is more than one.
  *
  * @author VISTALL
  * @since 2026-10-03
  */
 public final class NewCallTreeOnlyProfilerData implements ProfilerData {
-    private final CallTreeBuilder<BaseCallStackElement> myBuilder;
+    private final List<ProfilerMetricTree> myTrees;
     private final BaseCallStackElementRenderer myRenderer;
 
+    /**
+     * A single tree whose values are sample counts ({@link ProfilerValueMetric#SAMPLES}).
+     */
     public NewCallTreeOnlyProfilerData(CallTreeBuilder<BaseCallStackElement> builder, BaseCallStackElementRenderer renderer) {
-        myBuilder = builder;
+        this(builder, renderer, ProfilerValueMetric.SAMPLES);
+    }
+
+    public NewCallTreeOnlyProfilerData(
+        CallTreeBuilder<BaseCallStackElement> builder,
+        BaseCallStackElementRenderer renderer,
+        ProfilerValueMetric metric
+    ) {
+        this(List.of(new ProfilerMetricTree(metric, builder)), renderer);
+    }
+
+    /**
+     * @param trees one or more trees, the first is shown initially
+     */
+    public NewCallTreeOnlyProfilerData(List<ProfilerMetricTree> trees, BaseCallStackElementRenderer renderer) {
+        if (trees.isEmpty()) {
+            throw new IllegalArgumentException("At least one tree is required");
+        }
+        myTrees = List.copyOf(trees);
         myRenderer = renderer;
     }
 
+    /**
+     * @return the first tree's stacks
+     */
     public CallTreeBuilder<BaseCallStackElement> getBuilder() {
-        return myBuilder;
+        return myTrees.getFirst().builder();
+    }
+
+    public List<ProfilerMetricTree> getTrees() {
+        return myTrees;
     }
 
     public BaseCallStackElementRenderer getRenderer() {
