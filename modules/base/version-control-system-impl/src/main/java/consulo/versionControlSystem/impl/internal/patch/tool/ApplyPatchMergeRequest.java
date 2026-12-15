@@ -15,15 +15,14 @@
  */
 package consulo.versionControlSystem.impl.internal.patch.tool;
 
-import consulo.application.Application;
-import consulo.application.util.function.Computable;
+import consulo.application.ReadAction;
 import consulo.diff.content.DocumentContent;
 import consulo.diff.merge.MergeRequest;
 import consulo.diff.merge.MergeResult;
-import consulo.versionControlSystem.impl.internal.patch.apply.AppliedTextPatch;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.undoRedo.CommandProcessor;
+import consulo.versionControlSystem.impl.internal.patch.apply.AppliedTextPatch;
 import org.jspecify.annotations.Nullable;
 
 import java.util.function.Consumer;
@@ -31,22 +30,15 @@ import java.util.function.Consumer;
 public class ApplyPatchMergeRequest extends MergeRequest implements ApplyPatchRequest {
     private final @Nullable Project myProject;
 
-    
     private final DocumentContent myResultContent;
-    
     private final AppliedTextPatch myAppliedPatch;
 
-    
     private final CharSequence myOriginalContent;
-    
     private final String myLocalContent;
 
     private final @Nullable String myWindowTitle;
-    
     private final String myLocalTitle;
-    
     private final String myResultTitle;
-    
     private final String myPatchTitle;
 
     private final @Nullable Consumer<MergeResult> myCallback;
@@ -66,8 +58,7 @@ public class ApplyPatchMergeRequest extends MergeRequest implements ApplyPatchRe
         myResultContent = resultContent;
         myAppliedPatch = appliedPatch;
 
-        myOriginalContent =
-            Application.get().runReadAction((Computable<CharSequence>)()-> myResultContent.getDocument().getImmutableCharSequence());
+        myOriginalContent = ReadAction.compute(() -> myResultContent.getDocument().getImmutableCharSequence());
         myLocalContent = localContent;
 
         myWindowTitle = windowTitle;
@@ -83,19 +74,16 @@ public class ApplyPatchMergeRequest extends MergeRequest implements ApplyPatchRe
     }
 
     @Override
-    
     public DocumentContent getResultContent() {
         return myResultContent;
     }
 
     @Override
-    
     public String getLocalContent() {
         return myLocalContent;
     }
 
     @Override
-    
     public AppliedTextPatch getPatch() {
         return myAppliedPatch;
     }
@@ -106,19 +94,16 @@ public class ApplyPatchMergeRequest extends MergeRequest implements ApplyPatchRe
     }
 
     @Override
-    
     public String getLocalTitle() {
         return myLocalTitle;
     }
 
     @Override
-    
     public String getResultTitle() {
         return myResultTitle;
     }
 
     @Override
-    
     public String getPatchTitle() {
         return myPatchTitle;
     }

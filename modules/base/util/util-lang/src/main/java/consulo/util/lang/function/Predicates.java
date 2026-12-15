@@ -107,8 +107,8 @@ public class Predicates {
         if (c == FALSE) {
             return alwaysTrue();
         }
-        if (c instanceof Not) {
-            return ((Not)c).c;
+        if (c instanceof Not n) {
+            return n.c;
         }
         return new Not<>(c);
     }

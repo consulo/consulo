@@ -112,7 +112,7 @@ public interface Application extends ComponentManager, CoroutineContextOwner {
      *
      * @param computation the computation to perform.
      * @return the result returned by the computation.
-     * @throws E re-frown from ThrowableComputable
+     * @throws E rethrown from the computation
      */
     <T extends @Nullable Object, E extends Throwable> T runReadAction(@RequiredReadAction ThrowableSupplier<T, E> computation) throws E;
 
@@ -145,7 +145,7 @@ public interface Application extends ComponentManager, CoroutineContextOwner {
      *
      * @param computation the computation to run
      * @return the result returned by the computation.
-     * @throws E re-frown from ThrowableComputable
+     * @throws E rethrown from the computation
      */
     @Deprecated(forRemoval = true)
     @DeprecationInfo("Please use consulo.application.concurrent.coroutine.WriteLock")

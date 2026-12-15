@@ -15,11 +15,11 @@
  */
 package consulo.ide.impl.idea.codeInsight.completion;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.language.editor.completion.CompletionLocation;
 import consulo.language.editor.completion.CompletionWeigher;
 import consulo.language.editor.completion.lookup.LookupElement;
-import consulo.ide.impl.idea.openapi.util.NullableComputable;
 import consulo.language.psi.PsiElement;
 import consulo.language.util.proximity.PsiProximityComparator;
 
@@ -28,12 +28,16 @@ import consulo.language.util.proximity.PsiProximityComparator;
  */
 @ExtensionImpl(id = "proximity", order = "after explicitProximity")
 public class LookupElementProximityWeigher extends CompletionWeigher {
-
-  @Override
-  public Comparable weigh(LookupElement item, CompletionLocation location) {
-    if (item.getObject() instanceof PsiElement) {
-      return PsiProximityComparator.getProximity((NullableComputable<PsiElement>)() -> item.getPsiElement(), location.getCompletionParameters().getPosition(), location.getProcessingContext());
+    @Override
+    @RequiredReadAction
+    public Comparable weigh(LookupElement item, CompletionLocation location) {
+        if (item.getObject() instanceof PsiElement) {
+            return PsiProximityComparator.getProximity(
+                item::getPsiElement,
+                location.getCompletionParameters().getPosition(),
+                location.getProcessingContext()
+            );
+        }
+        return null;
     }
-    return null;
-  }
 }
