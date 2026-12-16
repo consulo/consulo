@@ -32,6 +32,8 @@ public interface DiffEditorViewer extends Disposable {
     @RequiredUIAccess
     void fireProcessorActivated();
 
+    void addListener(DiffEditorViewerListener listener, @Nullable Disposable disposable);
+
     default FileEditorState getState(FileEditorStateLevel level) {
         return FileEditorState.INSTANCE;
     }

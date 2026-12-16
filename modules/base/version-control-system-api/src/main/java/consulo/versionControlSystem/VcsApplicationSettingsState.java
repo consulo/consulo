@@ -34,6 +34,10 @@ public class VcsApplicationSettingsState {
     public CommitModeType COMMIT_MODE = CommitModeType.VERSION_CONTROL_TOOL_WINDOW;
     public boolean COMMIT_TOGGLE_MODE = false;
     /**
+     * Hide the tool window of a non-modal commit after the commit, when no local changes are left.
+     */
+    public boolean COMMIT_HIDE_TOOL_WINDOW = false;
+    /**
      * Option to show editor diff preview in non-modal commit interface with Commit toolwindow.
      */
     public boolean SHOW_EDITOR_PREVIEW_ON_DOUBLE_CLICK = true;

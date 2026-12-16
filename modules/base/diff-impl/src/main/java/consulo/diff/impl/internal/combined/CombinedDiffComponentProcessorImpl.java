@@ -4,6 +4,7 @@ package consulo.diff.impl.internal.combined;
 import consulo.application.Application;
 import consulo.codeEditor.Editor;
 import consulo.diff.DiffContext;
+import consulo.diff.DiffEditorViewerListener;
 import consulo.diff.DiffExtension;
 import consulo.diff.DiffTool;
 import consulo.diff.DiffToolType;
@@ -20,6 +21,7 @@ import consulo.diff.internal.DiffManagerEx;
 import consulo.diff.internal.DiffSettingsHolder;
 import consulo.diff.internal.DiffUserDataKeysEx;
 import consulo.diff.request.DiffRequest;
+import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.fileEditor.FileEditorState;
 import consulo.fileEditor.FileEditorStateLevel;
@@ -37,6 +39,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public class CombinedDiffComponentProcessorImpl implements CombinedDiffComponentProcessor {
     private static final Logger LOG = Logger.getInstance(CombinedDiffComponentProcessor.class);
@@ -46,6 +49,8 @@ public class CombinedDiffComponentProcessorImpl implements CombinedDiffComponent
     private final CombinedDiffMainUI myMainUi;
 
     private @Nullable CombinedDiffViewer myCombinedViewer;
+
+    private final List<DiffEditorViewerListener> myListeners = new CopyOnWriteArrayList<>();
 
     private boolean myDisposed;
 
@@ -131,6 +136,14 @@ public class CombinedDiffComponentProcessorImpl implements CombinedDiffComponent
     }
 
     @Override
+    public void addListener(DiffEditorViewerListener listener, @Nullable Disposable disposable) {
+        myListeners.add(listener);
+        if (disposable != null) {
+            Disposer.register(disposable, () -> myListeners.remove(listener));
+        }
+    }
+
+    @Override
     public FileEditorState getState(FileEditorStateLevel level) {
         CombinedDiffViewer viewer = myCombinedViewer;
         if (viewer == null) {
@@ -211,6 +224,11 @@ public class CombinedDiffComponentProcessorImpl implements CombinedDiffComponent
             ids.add(block.getId());
         }
         BlockState blockState = new BlockState(ids, blockToSelect != null ? blockToSelect : blocks.get(0).getId());
+        blockState.addListener((oldBlockId, newBlockId) -> {
+            for (DiffEditorViewerListener listener : myListeners) {
+                listener.onActiveFileChanged();
+            }
+        }, this);
 
         CombinedDiffViewer viewer = new CombinedDiffViewer(context, new MyBlockListener(), blockState, myMainUi.getUiState());
         Disposer.register(this, viewer);

@@ -84,4 +84,8 @@ public interface UnifiedCommitWorkflowUi {
 
     @RequiredUIAccess
     void deactivate(boolean committed);
+
+    @RequiredUIAccess
+    default void endExecution() {
+    }
 }

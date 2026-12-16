@@ -16,6 +16,7 @@
 package consulo.diff.impl.internal.editor;
 
 import consulo.diff.DiffEditorViewer;
+import consulo.diff.DiffEditorViewerListener;
 import consulo.diff.DiffViewerVirtualFile;
 import consulo.diff.localize.DiffLocalize;
 import consulo.disposer.Disposer;
@@ -43,6 +44,22 @@ public class DiffRequestProcessorEditor extends FileEditorBase {
   public DiffRequestProcessorEditor(DiffViewerVirtualFile file, DiffEditorViewer processor) {
     myFile = file;
     myProcessor = processor;
+
+    processor.addListener(new DiffEditorViewerListener() {
+      @RequiredUIAccess
+      @Override
+      public void onActiveFileChanged() {
+        updateFilePresentation();
+      }
+    }, this);
+  }
+
+  @RequiredUIAccess
+  private void updateFilePresentation() {
+    Project project = myProcessor.getContext().getProject();
+    if (project != null && !project.isDisposed()) {
+      FileEditorManager.getInstance(project).updateFilePresentation(myFile);
+    }
   }
 
   public DiffEditorViewer getProcessor() {
@@ -67,6 +84,9 @@ public class DiffRequestProcessorEditor extends FileEditorBase {
   @RequiredUIAccess
   public void selectNotify() {
     myProcessor.fireProcessorActivated();
+
+    // DiffEditorTabTitleProvider relies on the FileEditor, that is not available for the initial query
+    updateFilePresentation();
   }
 
   @Override

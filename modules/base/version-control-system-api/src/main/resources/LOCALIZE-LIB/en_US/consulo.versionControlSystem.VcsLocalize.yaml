@@ -1434,6 +1434,8 @@ settings.commit.configurable.name:
     text: Commit
 settings.commit.mode.dialog:
     text: Modal commit dialog
+settings.commit.mode.hide.tool.window:
+    text: Hide the tool window after commit if no changes are left
 settings.commit.mode.title:
     text: Commit from
 settings.commit.mode.toggle:

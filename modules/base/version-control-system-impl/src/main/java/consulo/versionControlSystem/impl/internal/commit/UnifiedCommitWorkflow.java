@@ -99,7 +99,9 @@ public class UnifiedCommitWorkflow {
     private boolean mySmartChecksBlocked;
 
     private boolean myExecuting;
+    private boolean myCommitStarted;
 
+    private final EventDispatcher<CommitWorkflowListener> myEventDispatcher = EventDispatcher.create(CommitWorkflowListener.class);
     private final EventDispatcher<CommitResultHandler> myVcsCommitEventDispatcher = EventDispatcher.create(CommitResultHandler.class);
 
     public UnifiedCommitWorkflow(Project project,
@@ -159,6 +161,64 @@ public class UnifiedCommitWorkflow {
 
     public boolean isExecuting() {
         return myExecuting;
+    }
+
+    public void addListener(CommitWorkflowListener listener) {
+        myEventDispatcher.addListener(listener);
+    }
+
+    public void addListener(CommitWorkflowListener listener, Disposable parent) {
+        myEventDispatcher.addListener(listener, parent);
+    }
+
+    @RequiredUIAccess
+    public CompletableFuture<Boolean> startExecution(UIAccess uiAccess, Supplier<CompletableFuture<Boolean>> block) {
+        if (myExecuting) {
+            LOG.error("Commit session is already started");
+            return CompletableFuture.completedFuture(Boolean.FALSE);
+        }
+        myExecuting = true;
+        myCommitStarted = false;
+
+        try {
+            myEventDispatcher.getMulticaster().executionStarted();
+        }
+        catch (Throwable e) {
+            endExecution();
+            LOG.error(e);
+            return CompletableFuture.completedFuture(Boolean.FALSE);
+        }
+
+        CompletableFuture<Boolean> result;
+        try {
+            result = block.get();
+        }
+        catch (Throwable e) {
+            endExecution();
+            LOG.error(e);
+            return CompletableFuture.completedFuture(Boolean.FALSE);
+        }
+
+        result.whenCompleteAsync((value, error) -> {
+            if (error != null && !(error instanceof CancellationException) && !(error.getCause() instanceof CancellationException)) {
+                LOG.error(error);
+            }
+            if (!myCommitStarted) {
+                endExecution();
+            }
+        }, uiAccess);
+        return result;
+    }
+
+    @RequiredUIAccess
+    private void endExecution() {
+        if (!myExecuting) {
+            LOG.error("Commit session has already finished");
+            return;
+        }
+        myExecuting = false;
+        myEventDispatcher.getMulticaster().executionEnded();
+        myCommitContext.cleanExecutorProperties();
     }
 
     public void addVcsCommitListener(CommitResultHandler listener, Disposable parent) {
@@ -457,7 +517,7 @@ public class UnifiedCommitWorkflow {
                               LocalizeValue actionName,
                               boolean allOfDefaultChangeListChangesIncluded,
                               @Nullable CommitResultHandler resultHandler) {
-        myExecuting = true;
+        myCommitStarted = true;
 
         CommitHelper helper = new CommitHelper(
             myProject,
@@ -472,7 +532,6 @@ public class UnifiedCommitWorkflow {
             new CommitResultHandler() {
                 @Override
                 public void onSuccess(String commitMessage) {
-                    endExecution();
                     resetExcludedFromCommitIfModal();
                     myVcsCommitEventDispatcher.getMulticaster().onSuccess(commitMessage);
                     if (resultHandler != null) {
@@ -485,7 +544,6 @@ public class UnifiedCommitWorkflow {
 
                 @Override
                 public void onFailure() {
-                    endExecution();
                     resetExcludedFromCommitIfModal();
                     myVcsCommitEventDispatcher.getMulticaster().onFailure();
                     if (resultHandler != null) {
@@ -497,6 +555,7 @@ public class UnifiedCommitWorkflow {
                 }
             }
         );
+        helper.setAfterRefresh(this::endExecution);
         helper.doCommit(mySingleVcs);
     }
 
@@ -505,7 +564,7 @@ public class UnifiedCommitWorkflow {
                                                            CommitSession session,
                                                            List<Change> changes,
                                                            String commitMessage) {
-        myExecuting = true;
+        myCommitStarted = true;
 
         return myProgressBuilderFactory.newProgressBuilder(myProject, executor.getActionText())
             .cancelable()
@@ -514,7 +573,6 @@ public class UnifiedCommitWorkflow {
                 return Boolean.TRUE;
             })))
             .whenComplete((result, error) -> {
-                endExecution();
                 resetExcludedFromCommitIfModal();
                 if (error == null) {
                     for (CheckinHandler handler : myHandlers) {
@@ -533,6 +591,7 @@ public class UnifiedCommitWorkflow {
                         myResultHandler.onFailure();
                     }
                 }
+                uiAccess.give(this::endExecution);
             });
     }
 
@@ -545,11 +604,6 @@ public class UnifiedCommitWorkflow {
                 LineStatusTrackerManager.getInstanceImpl(myProject).resetExcludedFromCommitMarkers();
             }
         });
-    }
-
-    private void endExecution() {
-        myExecuting = false;
-        myCommitContext.cleanExecutorProperties();
     }
 
     public void moveToFailedList(LocalChangeList changeList, String commitMessage, List<Change> changes) {

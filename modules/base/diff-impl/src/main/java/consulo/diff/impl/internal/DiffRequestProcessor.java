@@ -26,6 +26,7 @@ import consulo.dataContext.DataSink;
 import consulo.dataContext.UiDataProvider;
 import consulo.diff.*;
 import consulo.diff.DiffEditorViewer;
+import consulo.diff.DiffEditorViewerListener;
 import consulo.diff.FrameDiffTool.DiffViewer;
 import consulo.diff.impl.internal.action.NextChangeAction;
 import consulo.diff.impl.internal.action.NextDifferenceAction;
@@ -68,6 +69,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 @SuppressWarnings("InnerClassMayBeStatic")
 public abstract class DiffRequestProcessor implements DiffEditorViewer, UiDataProvider {
@@ -290,6 +292,15 @@ public abstract class DiffRequestProcessor implements DiffEditorViewer, UiDataPr
 
     private @Nullable ApplyData myQueuedApplyRequest;
 
+    private final List<DiffRequestProcessorListener> myListeners = new CopyOnWriteArrayList<>();
+
+    public void addListener(DiffRequestProcessorListener listener, @Nullable Disposable disposable) {
+        myListeners.add(listener);
+        if (disposable != null) {
+            Disposer.register(disposable, () -> myListeners.remove(listener));
+        }
+    }
+
     @RequiredUIAccess
     protected void applyRequest(DiffRequest request, boolean force, @Nullable ScrollToPolicy scrollToChangePolicy) {
         myIterationState = IterationState.NONE;
@@ -341,6 +352,10 @@ public abstract class DiffRequestProcessor implements DiffEditorViewer, UiDataPr
 
         if (hadFocus) {
             requestFocusInternal();
+        }
+
+        for (DiffRequestProcessorListener listener : myListeners) {
+            listener.onViewerChanged();
         }
     }
 
@@ -605,6 +620,11 @@ public abstract class DiffRequestProcessor implements DiffEditorViewer, UiDataPr
     @RequiredUIAccess
     public void fireProcessorActivated() {
         updateRequest();
+    }
+
+    @Override
+    public void addListener(DiffEditorViewerListener listener, @Nullable Disposable disposable) {
+        addListener(listener::onActiveFileChanged, disposable);
     }
 
     public @Nullable DiffViewer getActiveViewer() {

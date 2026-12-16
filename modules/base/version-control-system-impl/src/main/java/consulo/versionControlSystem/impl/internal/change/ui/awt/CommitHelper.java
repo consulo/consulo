@@ -87,6 +87,7 @@ public class CommitHelper {
     private final VcsConfiguration myConfiguration;
     private final VcsDirtyScopeManager myDirtyScopeManager;
     private final HashSet<String> myFeedback;
+    private @Nullable Runnable myAfterRefresh;
 
     public CommitHelper(
         Project project,
@@ -139,6 +140,17 @@ public class CommitHelper {
             commitContext,
             customResultHandler
         );
+    }
+
+    public void setAfterRefresh(@Nullable Runnable afterRefresh) {
+        myAfterRefresh = afterRefresh;
+    }
+
+    private void fireAfterRefresh() {
+        Runnable afterRefresh = myAfterRefresh;
+        if (afterRefresh != null && !myProject.isDisposed()) {
+            afterRefresh.run();
+        }
     }
 
     public boolean doCommit() {
@@ -350,6 +362,9 @@ public class CommitHelper {
                     Runnable runnable = processor.postRefresh();
                     if (runnable != null) {
                         runnable.run();
+                    }
+                    else {
+                        fireAfterRefresh();
                     }
                 },
                 null,
@@ -605,6 +620,7 @@ public class CommitHelper {
                             // in background since commit must have authorized
                             cache.refreshAllCachesAsync(false, true);
                             cache.refreshIncomingChangesAsync();
+                            fireAfterRefresh();
                         },
                         InvokeAfterUpdateMode.SILENT,
                         null,

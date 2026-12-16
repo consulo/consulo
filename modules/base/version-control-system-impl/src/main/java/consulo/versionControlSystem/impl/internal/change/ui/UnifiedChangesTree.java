@@ -461,6 +461,7 @@ public final class UnifiedChangesTree {
     private CompletableFuture<?> setSnapshot(ChangesTreeSnapshot snapshot,
                                              List<List<ChangesTreeItem>> expandedPaths,
                                              List<ChangesTreeItem> selectedPath) {
+        List<ChangesTreeItem> pathToSelect = pathToSelect(mySnapshot, snapshot, selectedPath);
         mySnapshot = snapshot;
         if (myCheckable) {
             updateInclusion(snapshot);
@@ -482,8 +483,8 @@ public final class UnifiedChangesTree {
                 expandPath(path, false);
             }
 
-            if (!selectedPath.isEmpty()) {
-                expandPath(selectedPath, true);
+            if (!pathToSelect.isEmpty()) {
+                expandPath(pathToSelect, true);
             }
 
             syncChecks();
@@ -494,6 +495,32 @@ public final class UnifiedChangesTree {
                 listener.run();
             }
         }));
+    }
+
+    private static List<ChangesTreeItem> pathToSelect(ChangesTreeSnapshot oldSnapshot,
+                                                      ChangesTreeSnapshot newSnapshot,
+                                                      List<ChangesTreeItem> selectedPath) {
+        List<ChangesTreeItem> result = new ArrayList<>(selectedPath.size());
+        @Nullable ChangesTreeItem oldParent = null;
+        @Nullable ChangesTreeItem newParent = null;
+        for (ChangesTreeItem item : selectedPath) {
+            List<ChangesTreeItem> newChildren = newSnapshot.getChildren(newParent);
+            ChangesTreeItem match;
+            if (newChildren.contains(item)) {
+                match = item;
+            }
+            else {
+                int index = oldSnapshot.getChildren(oldParent).indexOf(item);
+                if (index < 0 || newChildren.isEmpty()) {
+                    break;
+                }
+                match = newChildren.get(Math.min(index, newChildren.size() - 1));
+            }
+            result.add(match);
+            oldParent = item;
+            newParent = match;
+        }
+        return result;
     }
 
     @RequiredUIAccess

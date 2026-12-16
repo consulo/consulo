@@ -139,6 +139,16 @@ public class VcsCommitConfigurable extends SimpleConfigurableByProperties implem
         modeGroup.addValueListener(value -> toggleModeBox.setEnabled(isPanelMode(value)));
         modeLayout.add(toggleModeBox);
 
+        CheckBox hideToolWindowBox = CheckBox.create(VcsLocalize.settingsCommitModeHideToolWindow());
+        propertyBuilder.add(
+            hideToolWindowBox,
+            () -> settings.getState().COMMIT_HIDE_TOOL_WINDOW,
+            value -> settings.getState().COMMIT_HIDE_TOOL_WINDOW = value
+        );
+        hideToolWindowBox.setEnabled(isPanelMode(settings.getState().COMMIT_MODE));
+        modeGroup.addValueListener(value -> hideToolWindowBox.setEnabled(isPanelMode(value)));
+        modeLayout.add(hideToolWindowBox);
+
         return LabeledLayout.create(VcsLocalize.settingsCommitModeTitle(), modeLayout);
     }
 

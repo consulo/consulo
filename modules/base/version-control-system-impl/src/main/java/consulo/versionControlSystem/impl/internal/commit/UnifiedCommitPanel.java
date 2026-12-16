@@ -72,6 +72,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -94,9 +95,10 @@ public class UnifiedCommitPanel implements UnifiedCommitWorkflowUi {
     private final List<Button> myExecutorButtons = new ArrayList<>();
     private final UnifiedCommitStatus myStatus;
     private final Disposable myParentDisposable;
-    private final Runnable myDeactivateListener;
+    private final Consumer<Boolean> myDeactivateListener;
     private final Supplier<CompletableFuture<?>> myRefreshChanges;
 
+    private @Nullable Runnable myPostCommitCallback;
     private @Nullable UnifiedCommitWorkflowHandler myHandler;
     private @Nullable UnifiedCommitOptions myCommitOptions;
     private @Nullable Disposable myCommitOptionsDisposable;
@@ -107,7 +109,7 @@ public class UnifiedCommitPanel implements UnifiedCommitWorkflowUi {
                               UnifiedChangesTree tree,
                               Disposable parent,
                               Supplier<CompletableFuture<?>> refreshChanges,
-                              Runnable deactivateListener) {
+                              Consumer<Boolean> deactivateListener) {
         myProject = project;
         myTree = tree;
         myRefreshChanges = refreshChanges;
@@ -420,7 +422,20 @@ public class UnifiedCommitPanel implements UnifiedCommitWorkflowUi {
             resetCommitOptions();
         }
         updateCommitButton();
-        myDeactivateListener.run();
+        myDeactivateListener.accept(committed);
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void endExecution() {
+        Runnable postCommitCallback = myPostCommitCallback;
+        if (postCommitCallback != null) {
+            postCommitCallback.run();
+        }
+    }
+
+    public void setPostCommitCallback(@Nullable Runnable postCommitCallback) {
+        myPostCommitCallback = postCommitCallback;
     }
 
     private class ShowCommitOptionsAction extends DumbAwareAction {

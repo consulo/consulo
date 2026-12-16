@@ -60,6 +60,7 @@ import consulo.ui.layout.ScrollableLayout;
 import consulo.ui.layout.SplitLayoutPosition;
 import consulo.ui.layout.TwoComponentSplitLayout;
 import consulo.versionControlSystem.ProjectLevelVcsManager;
+import consulo.versionControlSystem.VcsApplicationSettings;
 import consulo.versionControlSystem.change.Change;
 import consulo.versionControlSystem.change.ChangeList;
 import consulo.versionControlSystem.change.ChangeListListener;
@@ -127,6 +128,7 @@ public class UnifiedChangesViewManager implements ChangesViewManager, Persistent
     private @Nullable ScheduledFuture<?> myRefreshFuture;
 
     private boolean myCommitPanelShown;
+    private boolean myCommitted;
     private boolean myDisposed;
 
     private final ChangeListListener myListener = new ChangeListListener() {
@@ -256,6 +258,7 @@ public class UnifiedChangesViewManager implements ChangesViewManager, Persistent
         Component treeComponent = createComponent(tree, editorDiffPreview);
         if (panelMode) {
             UnifiedCommitPanel commitPanel = new UnifiedCommitPanel(myProject, tree, contentDisposable, this::refreshNow, this::commitPanelDeactivated);
+            commitPanel.setPostCommitCallback(this::closeEditorPreviewIfNoChanges);
             myCommitPanel = commitPanel;
 
             TwoComponentSplitLayout splitLayout = TwoComponentSplitLayout.create(
@@ -307,11 +310,23 @@ public class UnifiedChangesViewManager implements ChangesViewManager, Persistent
 
     @RequiredUIAccess
     private void closeEditorPreviewIfNoChanges() {
+        boolean committed = myCommitted;
+        myCommitted = false;
+
         ChangeListManager changeListManager = ChangeListManager.getInstance(myProject);
         changeListManager.invokeAfterUpdate(() -> {
+            if (myDisposed || !changeListManager.getAllChanges().isEmpty()) {
+                return;
+            }
             ChangesViewEditorDiffPreview editorDiffPreview = myEditorDiffPreview;
-            if (editorDiffPreview != null && changeListManager.getAllChanges().isEmpty()) {
+            if (editorDiffPreview != null) {
                 editorDiffPreview.closePreview();
+            }
+            if (committed && VcsApplicationSettings.getInstance().getState().COMMIT_HIDE_TOOL_WINDOW) {
+                ToolWindow toolWindow = myContentManager.getToolWindowFor(ChangesViewContentI.LOCAL_CHANGES);
+                if (toolWindow != null) {
+                    toolWindow.hide();
+                }
             }
         }, InvokeAfterUpdateMode.SILENT, null, null);
     }
@@ -366,8 +381,10 @@ public class UnifiedChangesViewManager implements ChangesViewManager, Persistent
     }
 
     @RequiredUIAccess
-    private void commitPanelDeactivated() {
-        closeEditorPreviewIfNoChanges();
+    private void commitPanelDeactivated(boolean committed) {
+        if (committed) {
+            myCommitted = true;
+        }
         if (CommitModeManager.getInstance(myProject).getCurrentCommitMode() instanceof NonModalCommitMode nonModal && nonModal.toggleMode()) {
             deactivateCommitPanel();
         }

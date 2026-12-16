@@ -63,6 +63,7 @@ public class UnifiedCommitWorkflowHandler implements CommitWorkflowHandler, Disp
     private final LocalizeValue myCommitActionName;
     private final AmendCommitHandlerImpl myAmendCommitHandler;
     private LocalizeValue myDefaultCommitActionName;
+    private boolean myDisposed;
 
     public UnifiedCommitWorkflowHandler(UnifiedCommitWorkflow workflow, UnifiedCommitWorkflowUi ui, LocalizeValue commitActionName) {
         this(workflow, ui, commitActionName, new UnifiedCommitMessagePolicy(workflow.getProject(), workflow.isModalChecks()));
@@ -79,6 +80,23 @@ public class UnifiedCommitWorkflowHandler implements CommitWorkflowHandler, Disp
         myDefaultCommitActionName = commitActionName;
         myMessagePolicy = messagePolicy;
         myAmendCommitHandler = workflow.isModalChecks() ? new AmendCommitHandlerImpl(this) : new NonModalAmendCommitHandler(this);
+
+        workflow.addListener(new CommitWorkflowListener() {
+            @RequiredUIAccess
+            @Override
+            public void executionStarted() {
+                updateDefaultCommitActionEnabled();
+            }
+
+            @RequiredUIAccess
+            @Override
+            public void executionEnded() {
+                if (!myDisposed) {
+                    updateDefaultCommitActionEnabled();
+                }
+                myUi.endExecution();
+            }
+        });
     }
 
     public UnifiedCommitWorkflow getWorkflow() {
@@ -182,8 +200,8 @@ public class UnifiedCommitWorkflowHandler implements CommitWorkflowHandler, Disp
         }
 
         UIAccess uiAccess = UIAccess.current();
-        return confirmEmptyMessage()
-            .thenComposeAsync(confirmed -> confirmed ? execute(uiAccess, executor) : CompletableFuture.completedFuture(Boolean.FALSE), uiAccess);
+        return myWorkflow.startExecution(uiAccess, () -> confirmEmptyMessage()
+            .thenComposeAsync(confirmed -> confirmed ? execute(uiAccess, executor) : CompletableFuture.completedFuture(Boolean.FALSE), uiAccess));
     }
 
     @RequiredUIAccess
@@ -349,5 +367,6 @@ public class UnifiedCommitWorkflowHandler implements CommitWorkflowHandler, Disp
 
     @Override
     public void dispose() {
+        myDisposed = true;
     }
 }
