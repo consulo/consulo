@@ -16,16 +16,13 @@
 package consulo.find;
 
 import consulo.annotation.access.RequiredReadAction;
-import consulo.application.AccessRule;
 import consulo.application.Application;
+import consulo.application.ReadAction;
 import consulo.application.util.ReadActionProcessor;
 import consulo.content.scope.SearchScope;
 import consulo.dataContext.DataContext;
-import consulo.dataContext.DataManager;
 import consulo.document.util.TextRange;
-import consulo.find.ui.AbstractFindUsagesDialog;
 import consulo.find.ui.AbstractFindUsagesDialogDescriptor;
-import consulo.find.ui.CommonFindUsagesDialog;
 import consulo.find.ui.CommonFindUsagesDialogDescriptor;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiNamedElement;
@@ -51,36 +48,14 @@ import java.util.function.Supplier;
  */
 public abstract class FindUsagesHandler {
     // return this handler if you want to cancel the search
-    
     public static final FindUsagesHandler NULL_HANDLER = new NullFindUsagesHandler();
 
-    
     private final PsiElement myPsiElement;
 
     protected FindUsagesHandler(PsiElement psiElement) {
         myPsiElement = psiElement;
     }
 
-    public boolean supportConsuloUI() {
-        return false;
-    }
-
-    
-    @Deprecated
-    public AbstractFindUsagesDialog getFindUsagesDialog(boolean isSingleFile, boolean toShowInNewTab, boolean mustOpenInNewTab) {
-        @SuppressWarnings("deprecation") DataContext ctx = DataManager.getInstance().getDataContext();
-        return new CommonFindUsagesDialog(
-            myPsiElement,
-            getProject(),
-            getFindUsagesOptions(ctx),
-            toShowInNewTab,
-            mustOpenInNewTab,
-            isSingleFile,
-            this
-        );
-    }
-
-    
     @RequiredUIAccess
     public AbstractFindUsagesDialogDescriptor createFindUsagesDialogDescriptor(
         DataContext ctx,
@@ -99,31 +74,26 @@ public abstract class FindUsagesHandler {
         );
     }
 
-    
     public final PsiElement getPsiElement() {
         return myPsiElement;
     }
 
-    
     public final Project getProject() {
         return myPsiElement.getProject();
     }
 
-    
     public PsiElement[] getPrimaryElements() {
         return new PsiElement[]{myPsiElement};
     }
 
-    
     public PsiElement[] getSecondaryElements() {
         return PsiElement.EMPTY_ARRAY;
     }
 
     public @Nullable String getHelpId() {
-        return AccessRule.read(() -> FindUsagesHelper.getHelpID(myPsiElement));
+        return ReadAction.compute(() -> FindUsagesHelper.getHelpID(myPsiElement));
     }
 
-    
     @RequiredReadAction
     public static FindUsagesOptions createFindUsagesOptions(Project project, @Nullable DataContext dataContext) {
         FindUsagesOptions findUsagesOptions = new FindUsagesOptions(project, dataContext);
@@ -132,24 +102,24 @@ public abstract class FindUsagesHandler {
         return findUsagesOptions;
     }
 
-    
     public FindUsagesOptions getFindUsagesOptions() {
         return getFindUsagesOptions(null);
     }
 
-    
     public FindUsagesOptions getFindUsagesOptions(@Nullable DataContext dataContext) {
         FindUsagesOptions options = createFindUsagesOptions(getProject(), dataContext);
         options.isSearchForTextOccurrences &= isSearchForTextOccurrencesAvailable(getPsiElement(), false);
         return options;
     }
 
+    @RequiredReadAction
     public boolean processElementUsages(
         PsiElement element,
         final Predicate<UsageInfo> processor,
         FindUsagesOptions options
     ) {
         ReadActionProcessor<PsiReference> refProcessor = new ReadActionProcessor<>() {
+            @RequiredReadAction
             @Override
             public boolean processInReadAction(PsiReference ref) {
                 TextRange rangeInElement = ref.getRangeInElement();
@@ -177,28 +147,30 @@ public abstract class FindUsagesHandler {
 
         if (searchText) {
             if (options.fastTrack != null) {
-                options.fastTrack.searchCustom(consumer -> processUsagesInText(element, processor, (GlobalSearchScope)scope));
+                options.fastTrack.searchCustom(consumer -> processUsagesInText(element, processor, (GlobalSearchScope) scope));
             }
             else {
-                return processUsagesInText(element, processor, (GlobalSearchScope)scope);
+                return processUsagesInText(element, processor, (GlobalSearchScope) scope);
             }
         }
         return true;
     }
 
+    @RequiredReadAction
     public boolean processUsagesInText(
         PsiElement element,
         Predicate<UsageInfo> processor,
         GlobalSearchScope searchScope
     ) {
         Collection<String> stringToSearch =
-            Application.get().runReadAction((Supplier<Collection<String>>)() -> getStringsToSearch(element));
+            Application.get().runReadAction((Supplier<Collection<String>>) () -> getStringsToSearch(element));
         return stringToSearch == null || FindUsagesHelper.processUsagesInText(element, stringToSearch, searchScope, processor);
-        }
+    }
 
+    @RequiredReadAction
     protected @Nullable Collection<String> getStringsToSearch(PsiElement element) {
         if (element instanceof PsiNamedElement) {
-            return ContainerUtil.createMaybeSingletonList(((PsiNamedElement)element).getName());
+            return ContainerUtil.createMaybeSingletonList(((PsiNamedElement) element).getName());
         }
 
         return Collections.singleton(element.getText());
@@ -206,18 +178,9 @@ public abstract class FindUsagesHandler {
 
     @SuppressWarnings("deprecation")
     protected boolean isSearchForTextOccurrencesAvailable(PsiElement psiElement, boolean isSingleFile) {
-        return isSearchForTextOccurencesAvailable(psiElement, isSingleFile);
-    }
-
-    /**
-     * @deprecated use/override {@link #isSearchForTextOccurrencesAvailable(PsiElement, boolean)} instead (to be removed in IDEA 18)
-     */
-    @SuppressWarnings({"SpellCheckingInspection", "UnusedParameters"})
-    protected boolean isSearchForTextOccurencesAvailable(PsiElement psiElement, boolean isSingleFile) {
         return false;
     }
 
-    
     public Collection<PsiReference> findReferencesToHighlight(PsiElement target, SearchScope searchScope) {
         return ReferencesSearch.search(target, searchScope, false).findAll();
     }
@@ -227,14 +190,7 @@ public abstract class FindUsagesHandler {
             super(PsiUtilCore.NULL_PSI_ELEMENT);
         }
 
-        
-        @Override
-        public AbstractFindUsagesDialog getFindUsagesDialog(boolean isSingleFile, boolean toShowInNewTab, boolean mustOpenInNewTab) {
-            throw new IncorrectOperationException();
-        }
-
         @RequiredUIAccess
-        
         @Override
         public AbstractFindUsagesDialogDescriptor createFindUsagesDialogDescriptor(
             DataContext ctx,
@@ -245,13 +201,11 @@ public abstract class FindUsagesHandler {
             throw new IncorrectOperationException();
         }
 
-        
         @Override
         public PsiElement[] getPrimaryElements() {
             throw new IncorrectOperationException();
         }
 
-        
         @Override
         public PsiElement[] getSecondaryElements() {
             throw new IncorrectOperationException();
@@ -262,13 +216,11 @@ public abstract class FindUsagesHandler {
             throw new IncorrectOperationException();
         }
 
-        
         @Override
         public FindUsagesOptions getFindUsagesOptions() {
             throw new IncorrectOperationException();
         }
 
-        
         @Override
         public FindUsagesOptions getFindUsagesOptions(@Nullable DataContext dataContext) {
             throw new IncorrectOperationException();
@@ -302,7 +254,6 @@ public abstract class FindUsagesHandler {
             throw new IncorrectOperationException();
         }
 
-        
         @Override
         public Collection<PsiReference> findReferencesToHighlight(PsiElement target, SearchScope searchScope) {
             throw new IncorrectOperationException();

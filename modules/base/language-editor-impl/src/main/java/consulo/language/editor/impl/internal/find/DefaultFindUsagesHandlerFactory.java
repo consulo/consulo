@@ -43,12 +43,7 @@ public final class DefaultFindUsagesHandlerFactory extends FindUsagesHandlerFact
     @Override
     public FindUsagesHandler createFindUsagesHandler(final PsiElement element, boolean forHighlightUsages) {
         if (canFindUsages(element)) {
-            return new FindUsagesHandler(element) {
-                @Override
-                public boolean supportConsuloUI() {
-                    return true;
-                }
-            };
+            return new FindUsagesHandler(element) {};
         }
         return null;
     }

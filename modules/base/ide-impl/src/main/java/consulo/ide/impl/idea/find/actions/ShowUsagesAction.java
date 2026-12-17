@@ -15,7 +15,6 @@
  */
 package consulo.ide.impl.idea.find.actions;
 
-import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ActionImpl;
 import consulo.application.Application;
@@ -40,7 +39,6 @@ import consulo.find.FindSettings;
 import consulo.find.FindUsagesHandler;
 import consulo.find.FindUsagesOptions;
 import consulo.find.localize.FindLocalize;
-import consulo.find.ui.AbstractFindUsagesDialog;
 import consulo.find.ui.AbstractFindUsagesDialogDescriptor;
 import consulo.ide.impl.find.PsiElement2UsageTargetAdapter;
 import consulo.ide.impl.idea.find.findUsages.FindUsagesManager;
@@ -63,6 +61,7 @@ import consulo.language.psi.PsiReference;
 import consulo.language.psi.scope.GlobalSearchScope;
 import consulo.localize.LocalizeValue;
 import consulo.navigation.Navigatable;
+import consulo.navigation.NavigationRunner;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.platform.base.localize.ActionLocalize;
 import consulo.project.Project;
@@ -550,7 +549,7 @@ public class ShowUsagesAction extends LegacyAnAction implements PopupAction {
         }
     }
 
-    
+
     private JComponent createHintComponent(
         LocalizeValue text,
         final FindUsagesHandler handler,
@@ -631,28 +630,7 @@ public class ShowUsagesAction extends LegacyAnAction implements PopupAction {
         Editor editor,
         int maxUsages
     ) {
-        if (handler.supportConsuloUI()) {
-            showDialogAndFindUsagesAsyncNew(dataContext, handler, popupPosition, editor, maxUsages);
-        }
-        else {
-            showDialogAndFindUsagesAsyncOld(dataContext, handler, popupPosition, editor, maxUsages);
-        }
-    }
-
-    @RequiredUIAccess
-    private void showDialogAndFindUsagesAsyncOld(
-        DataContext dataContext,
-        FindUsagesHandler handler,
-        RelativePoint popupPosition,
-        Editor editor,
-        int maxUsages
-    ) {
-        AbstractFindUsagesDialog dialog = handler.getFindUsagesDialog(false, false, false);
-        if (dialog.showAndGet()) {
-            dialog.calcFindUsagesOptions();
-            FindUsagesOptions options = handler.getFindUsagesOptions(DataManager.getInstance().getDataContext());
-            showElementUsages(editor, popupPosition, handler, maxUsages, options);
-        }
+        showDialogAndFindUsagesAsyncNew(dataContext, handler, popupPosition, editor, maxUsages);
     }
 
     @RequiredUIAccess
@@ -668,7 +646,9 @@ public class ShowUsagesAction extends LegacyAnAction implements PopupAction {
 
         Dialog dialog = dialogService.build(handler.getProject(), descriptor);
 
-        dialog.showAsync().whenComplete((dialogValue, throwable) -> {
+        UIAccess uiAccess = UIAccess.current();
+
+        dialog.showAsync().whenCompleteAsync((dialogValue, throwable) -> {
             if (dialogValue != null) {
                 descriptor.calcFindUsagesOptions();
 
@@ -676,7 +656,7 @@ public class ShowUsagesAction extends LegacyAnAction implements PopupAction {
 
                 showElementUsages(editor, popupPosition, handler, maxUsages, options);
             }
-        });
+        }, uiAccess);
     }
 
     private static String searchScopePresentableName(FindUsagesOptions options) {
@@ -742,8 +722,7 @@ public class ShowUsagesAction extends LegacyAnAction implements PopupAction {
             selectedUsages.set(usages);
         });
 
-        @RequiredUIAccess
-        final Runnable itemChosenCallback = () -> {
+        @RequiredUIAccess final Runnable itemChosenCallback = () -> {
             if (moreUsagesSelected.get()) {
                 appendMoreUsages(editor, popupPosition, handler, maxUsages, options);
                 return;
@@ -1400,7 +1379,7 @@ public class ShowUsagesAction extends LegacyAnAction implements PopupAction {
     }
 
     static class StringNode extends UsageNode {
-        
+
         private final Object myString;
 
         StringNode(Object string) {

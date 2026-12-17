@@ -15,7 +15,6 @@
  */
 package consulo.ide.impl.idea.find.findUsages;
 
-import consulo.navigation.NavigationRunner;
 import consulo.application.Application;
 import consulo.application.ReadAction;
 import consulo.application.dumb.IndexNotReadyException;
@@ -34,21 +33,15 @@ import consulo.document.Document;
 import consulo.document.util.Segment;
 import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.TextEditor;
-import consulo.find.IdentifierHighlightingUtil;
-import consulo.find.FindSettings;
-import consulo.find.FindUsagesHandler;
-import consulo.find.FindUsagesHandlerFactory;
-import consulo.find.FindUsagesOptions;
+import consulo.find.*;
 import consulo.find.localize.FindLocalize;
-import consulo.find.ui.AbstractFindUsagesDialog;
 import consulo.find.ui.AbstractFindUsagesDialogDescriptor;
 import consulo.ide.impl.find.PsiElement2UsageTargetAdapter;
 import consulo.ide.impl.idea.codeInsight.hint.HintManagerImpl;
 import consulo.ide.impl.idea.find.impl.FindManagerImpl;
-import consulo.project.ui.impl.internal.progress.ProgressManagerImpl;
 import consulo.ide.impl.idea.util.containers.ContainerUtil;
-import consulo.language.editor.impl.internal.psi.IdePsiManagerImpl;
 import consulo.language.editor.hint.HintManager;
+import consulo.language.editor.impl.internal.psi.IdePsiManagerImpl;
 import consulo.language.editor.ui.awt.HintUtil;
 import consulo.language.psi.*;
 import consulo.language.psi.scope.GlobalSearchScope;
@@ -60,15 +53,16 @@ import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.module.content.ProjectFileIndex;
 import consulo.navigation.NavigationItem;
+import consulo.navigation.NavigationRunner;
 import consulo.project.DumbService;
 import consulo.project.Project;
+import consulo.project.ui.impl.internal.progress.ProgressManagerImpl;
 import consulo.ui.UIAccess;
 import consulo.ui.UIAction;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.ActionManager;
 import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.action.IdeActions;
-import consulo.ui.ex.awt.DialogWrapper;
 import consulo.ui.ex.awt.Messages;
 import consulo.ui.ex.awt.UIUtil;
 import consulo.ui.ex.awt.hint.LightweightHint;
@@ -181,7 +175,7 @@ public class FindUsagesManager {
         }
 
         //todo
-        TextEditor textEditor = (TextEditor)editor;
+        TextEditor textEditor = (TextEditor) editor;
         Document document = textEditor.getEditor().getDocument();
         PsiFile psiFile = PsiDocumentManager.getInstance(myProject).getPsiFile(document);
         if (psiFile == null) {
@@ -269,44 +263,8 @@ public class FindUsagesManager {
         @Nullable SearchScope searchScope
     ) {
         withFindUsagesHandler(psiElement, handler -> {
-            if (handler.supportConsuloUI()) {
-                findUsagesAsyncNew(handler, scopeFile, editor, showDialog, searchScope);
-            }
-            else {
-                findUsagesAsyncOld(handler, scopeFile, editor, showDialog, searchScope);
-            }
+            findUsagesAsyncNew(handler, scopeFile, editor, showDialog, searchScope);
         });
-    }
-
-    @RequiredUIAccess
-    private void findUsagesAsyncOld(
-        FindUsagesHandler handler,
-        PsiFile scopeFile,
-        FileEditor editor,
-        boolean showDialog,
-        @Nullable SearchScope searchScope
-    ) {
-        boolean singleFile = scopeFile != null;
-        AbstractFindUsagesDialog dialog = handler.getFindUsagesDialog(singleFile, shouldOpenInNewTab(), mustOpenInNewTab());
-        if (showDialog) {
-            if (!dialog.showAndGet()) {
-                return;
-            }
-        }
-        else {
-            dialog.close(DialogWrapper.OK_EXIT_CODE);
-        }
-
-        setOpenInNewTab(dialog.isShowInSeparateWindow());
-
-        FindUsagesOptions findUsagesOptions = dialog.calcFindUsagesOptions();
-        if (searchScope != null) {
-            findUsagesOptions.searchScope = searchScope;
-        }
-
-        clearFindingNextUsageInFile();
-
-        startFindUsages(findUsagesOptions, handler, scopeFile, editor);
     }
 
     @RequiredUIAccess
@@ -439,7 +397,7 @@ public class FindUsagesManager {
             }
         };
 
-        ((ProgressManagerImpl)ProgressManager.getInstance()).runProcessWithProgressAsynchronously(task, indicator, onComplete);
+        ((ProgressManagerImpl) ProgressManager.getInstance()).runProcessWithProgressAsynchronously(task, indicator, onComplete);
 
         return indicator;
     }
@@ -510,7 +468,7 @@ public class FindUsagesManager {
             ProgressIndicator indicator = ProgressManager.getInstance().getProgressIndicator();
             LOG.assertTrue(indicator != null, "Must run under progress. see ProgressManager.run*");
 
-            ((IdePsiManagerImpl)PsiManager.getInstance(project)).dropResolveCacheRegularly(indicator);
+            ((IdePsiManagerImpl) PsiManager.getInstance(project)).dropResolveCacheRegularly(indicator);
 
             if (scopeFile != null) {
                 optionsClone.searchScope = new LocalSearchScope(scopeFile);
