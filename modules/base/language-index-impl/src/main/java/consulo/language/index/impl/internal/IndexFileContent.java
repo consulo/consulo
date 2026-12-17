@@ -46,6 +46,7 @@ public class IndexFileContent extends UserDataHolderBase {
 
   public byte[] getBytes() throws IOException {
     if (myCachedBytes == null) {
+      myCachedTimeStamp = myVirtualFile.getTimeStamp();
       myCachedBytes = myVirtualFile.contentsToByteArray(false);
     }
 

@@ -555,29 +555,41 @@ public final class PersistentFSImpl extends PersistentFS implements Disposable {
             NewVirtualFileSystem delegate = getDelegate(file);
 
             byte[] content;
+            int modCountBeforeLoad;
             if (outdated) {
                 // in this case, file can have out-of-date length. so, update it first (it's needed for correct contentsToByteArray() work)
                 // see IDEA-90813 for possible bugs
                 FSRecords.setLength(fileId, delegate.getLength(file));
+                modCountBeforeLoad = FSRecords.getModCount(fileId);
                 content = delegate.contentsToByteArray(file);
             }
             else {
-                // a bit of optimization
+                modCountBeforeLoad = FSRecords.getModCount(fileId);
                 content = delegate.contentsToByteArray(file);
-                FSRecords.setLength(fileId, content.length);
             }
 
             Application application = Application.get();
             // we should cache every local files content
             // because the local history feature is currently depends on this cache,
             // perforce offline mode as well
-            if ((!delegate.isReadOnly()
+            boolean cacheable = (!delegate.isReadOnly()
                 // do not cache archive content unless asked
                 || cacheContent && !application.isInternal() && !application.isUnitTestMode())
-                && content.length <= RawFileLoader.getInstance().getFileLengthToCacheThreshold()) {
-                synchronized (myInputLock) {
-                    writeContent(file, new ByteArraySequence(content), delegate.isReadOnly());
-                    setFlag(file, MUST_RELOAD_CONTENT, false);
+                && content.length <= RawFileLoader.getInstance().getFileLengthToCacheThreshold();
+
+            synchronized (myInputLock) {
+                // the file is read outside of the lock: a refresh applying a change of the file meanwhile changes its record,
+                // and the content read may be the old one - then it neither gets cached nor clears MUST_RELOAD_CONTENT,
+                // so the next reader reads the file again
+                if (FSRecords.getModCount(fileId) == modCountBeforeLoad) {
+                    if (!outdated) {
+                        // a bit of optimization
+                        FSRecords.setLength(fileId, content.length);
+                    }
+                    if (cacheable) {
+                        writeContent(file, new ByteArraySequence(content), delegate.isReadOnly());
+                        setFlag(file, MUST_RELOAD_CONTENT, false);
+                    }
                 }
             }
 
