@@ -8,7 +8,6 @@ import consulo.document.RangeMarker;
 import consulo.document.util.TextRange;
 import consulo.language.editor.FileStatusMap;
 import consulo.language.editor.Pass;
-import consulo.language.editor.ProblemHighlightFilter;
 import consulo.language.editor.impl.highlight.DirtyScopeTrackingHighlightingPassFactory;
 import consulo.language.editor.impl.highlight.TextEditorHighlightingPassManager;
 import consulo.language.editor.internal.DaemonCodeAnalyzerInternal;
@@ -205,11 +204,8 @@ public final class FileStatusMapImpl implements Disposable, FileStatusMap {
      */
     @Override
     public @Nullable TextRange getFileDirtyScope(Document document, int passId) {
+        PsiFile file = PsiDocumentManager.getInstance(myProject).getPsiFile(document);
         synchronized (myDocumentToStatusMap) {
-            PsiFile file = PsiDocumentManager.getInstance(myProject).getPsiFile(document);
-            if (!ProblemHighlightFilter.shouldHighlightFile(file)) {
-                return null;
-            }
             FileStatus status = myDocumentToStatusMap.get(document);
             if (status == null) {
                 return file == null ? null : file.getTextRange();
@@ -286,11 +282,6 @@ public final class FileStatusMapImpl implements Disposable, FileStatusMap {
     @Override
     public boolean allDirtyScopesAreNull(Document document) {
         synchronized (myDocumentToStatusMap) {
-            PsiFile file = PsiDocumentManager.getInstance(myProject).getPsiFile(document);
-            if (!ProblemHighlightFilter.shouldHighlightFile(file)) {
-                return true;
-            }
-
             FileStatus status = myDocumentToStatusMap.get(document);
             return status != null && !status.defensivelyMarked && status.wolfPassFinished && status.allDirtyScopesAreNull();
         }

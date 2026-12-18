@@ -18,6 +18,7 @@ package consulo.desktop.awt.editor.impl.internal;
 import consulo.application.AllIcons;
 import consulo.application.Application;
 import consulo.application.PowerSaveMode;
+import consulo.application.concurrent.coroutine.ReadLock;
 import consulo.application.dumb.DumbAware;
 import consulo.application.impl.internal.performance.ActivityTracker;
 import consulo.application.ui.wm.IdeFocusManager;
@@ -41,8 +42,10 @@ import consulo.language.editor.impl.internal.markup.*;
 import consulo.localize.LocalizeValue;
 import consulo.platform.Platform;
 import consulo.platform.base.icon.PlatformIconGroup;
+import consulo.project.Project;
 import consulo.project.ui.internal.ProjectIdeFocusManager;
 import consulo.ui.UIAccess;
+import consulo.ui.UIAction;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.JBColor;
 import consulo.ui.ex.RelativePoint;
@@ -65,6 +68,8 @@ import consulo.ui.ex.popup.event.LightweightWindowEvent;
 import consulo.ui.image.Image;
 import consulo.ui.style.ComponentColors;
 import consulo.util.collection.ContainerUtil;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.util.concurrent.coroutine.CoroutineScope;
 import consulo.util.dataholder.Key;
 import consulo.util.lang.ObjectUtil;
 import consulo.util.lang.Pair;
@@ -760,6 +765,8 @@ public class DesktopEditorAnalyzeStatusPanel implements Disposable {
     private boolean showNavigation;
     private InspectionPopupManager myPopupManager = new InspectionPopupManager();
     private final MergingUpdateQueue myStatusUpdates;
+    private int myStatusRequestId;
+    private volatile boolean myDisposed;
 
     private DesktopEditorErrorPanel myErrorPanel;
 
@@ -956,18 +963,37 @@ public class DesktopEditorAnalyzeStatusPanel implements Disposable {
             return;
         }
 
-        myStatusUpdates.queue(Update.create("icon", () -> {
-            if (errorStripeRenderer != null) {
-                AnalyzerStatus newStatus = errorStripeRenderer.getStatus(myEditor);
+        myStatusUpdates.queue(Update.create("icon", () -> updateTrafficLightIcon(errorStripeRenderer)));
+    }
+
+    /**
+     * The status reads PSI and plugin code, so it is computed in the background under a read lock and only applied here.
+     * Computing it on the UI thread waits for the read lock while the write thread runs, and freezes the UI.
+     */
+    @RequiredUIAccess
+    private void updateTrafficLightIcon(ErrorStripeRenderer errorStripeRenderer) {
+        Project project = myEditor.getProject();
+        CoroutineScope scope = CoroutineScope.of(project != null ? project.coroutineContext() : Application.get().coroutineContext());
+        // the application context has no UIAccess for the UI step
+        scope.putCopyableUserData(UIAccess.KEY, UIAccess.current());
+
+        int requestId = ++myStatusRequestId;
+        Coroutine
+            .first(ReadLock.<Void, AnalyzerStatus>apply(ignored -> errorStripeRenderer.getStatus(myEditor)))
+            .then(UIAction.<AnalyzerStatus, Void>apply(newStatus -> {
+                // a later request supersedes this one, a disposed editor shows nothing anymore
+                if (myDisposed || requestId != myStatusRequestId) {
+                    return null;
+                }
                 if (!AnalyzerStatus.equals(newStatus, analyzerStatus)) {
                     changeStatus(newStatus);
                 }
-
                 if (myErrorPanel != null) {
                     myErrorPanel.repaint();
                 }
-            }
-        }));
+                return null;
+            }))
+            .runAsync(scope, null);
     }
 
     public void setTrafficLightIconVisible(boolean value) {
@@ -1005,5 +1031,6 @@ public class DesktopEditorAnalyzeStatusPanel implements Disposable {
 
     @Override
     public void dispose() {
+        myDisposed = true;
     }
 }

@@ -24,6 +24,7 @@ import consulo.codeEditor.Editor;
 import consulo.document.Document;
 import consulo.language.editor.FileStatusMap;
 import consulo.language.editor.Pass;
+import consulo.language.editor.ProblemHighlightFilter;
 import consulo.language.editor.highlight.TextEditorHighlightingPass;
 import consulo.language.editor.highlight.TextEditorHighlightingPassFactory;
 import consulo.language.editor.highlight.TextEditorHighlightingPassFactoryWithContext;
@@ -179,6 +180,7 @@ public class TextEditorHighlightingPassManagerImpl extends TextEditorHighlightin
         }
         TIntObjectHashMap<TextEditorHighlightingPass> id2Pass = new TIntObjectHashMap<>();
         IntList passesRefusedToCreate = IntLists.newArrayList();
+        boolean shouldHighlightFile = ProblemHighlightFilter.shouldHighlightFile(psiFile);
         myRegisteredPassFactories.forEachKey(passId -> {
             if (ArrayUtil.find(passesToIgnore, passId) != -1) {
                 return true;
@@ -186,7 +188,10 @@ public class TextEditorHighlightingPassManagerImpl extends TextEditorHighlightin
             PassConfig passConfig = myRegisteredPassFactories.get(passId);
             TextEditorHighlightingPassFactory factory = passConfig.passFactory;
             TextEditorHighlightingPass pass;
-            if (factory instanceof TextEditorHighlightingPassFactoryWithContext<?> contextFactory) {
+            if (!shouldHighlightFile) {
+                pass = null;
+            }
+            else if (factory instanceof TextEditorHighlightingPassFactoryWithContext<?> contextFactory) {
                 pass = createPassWithContext(contextFactory, psiFile, editor, getUIContextForFactory(psiFile, factory.getClass()));
             }
             else {

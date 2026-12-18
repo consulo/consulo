@@ -16,6 +16,7 @@
 package consulo.desktop.qt.editor.impl.internal;
 
 import consulo.application.Application;
+import consulo.application.concurrent.coroutine.ReadLock;
 import consulo.codeEditor.DocumentMarkupModel;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
@@ -34,8 +35,13 @@ import consulo.language.editor.impl.internal.markup.AnalyzingType;
 import consulo.language.editor.impl.internal.markup.ErrorStripeRenderer;
 import consulo.language.editor.impl.internal.markup.PassWrapper;
 import consulo.language.editor.impl.internal.markup.StatusItem;
+import consulo.project.Project;
+import consulo.ui.UIAccess;
+import consulo.ui.UIAction;
 import consulo.ui.color.ColorValue;
 import consulo.ui.image.Image;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.util.concurrent.coroutine.CoroutineScope;
 import io.qt.core.QRect;
 import io.qt.core.QTimer;
 import io.qt.core.Qt;
@@ -48,7 +54,6 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Supplier;
 
 /**
  * The strip of marks down the right of the editor - the map of everything the analyser found in the file, not just
@@ -88,6 +93,8 @@ public class DesktopQtEditorErrorStripeWidget extends QWidget {
 
     private final QTimer myStatusRefreshQueue;
 
+    private int myStatusRequestId;
+
     public DesktopQtEditorErrorStripeWidget(QWidget parent, DesktopQtEditorImpl editor) {
         super(parent);
         myEditor = editor;
@@ -111,9 +118,37 @@ public class DesktopQtEditorErrorStripeWidget extends QWidget {
         myStatusRefreshQueue.start();
     }
 
+    /**
+     * The status reads PSI and plugin code, so it is computed in the background under a read lock and only applied here.
+     * Computing it on the UI thread waits for the read lock while the write thread runs, and freezes the UI.
+     */
     private void refreshStatus() {
-        AnalyzerStatus status = readStatus();
+        DesktopQtMarkupModelImpl markupModel = (DesktopQtMarkupModelImpl) myEditor.getMarkupModel();
+        ErrorStripeRenderer renderer = markupModel.isErrorStripeVisible() ? markupModel.getErrorStripeRenderer() : null;
+        if (renderer == null) {
+            applyStatus(null);
+            return;
+        }
 
+        Project project = myEditor.getProject();
+        CoroutineScope scope = CoroutineScope.of(project != null ? project.coroutineContext() : Application.get().coroutineContext());
+        // the application context has no UIAccess for the UI step
+        scope.putCopyableUserData(UIAccess.KEY, UIAccess.current());
+
+        int requestId = ++myStatusRequestId;
+        Coroutine
+            .first(ReadLock.<Void, AnalyzerStatus>apply(ignored -> renderer.getStatus(myEditor)))
+            .then(UIAction.<AnalyzerStatus, Void>apply(status -> {
+                // a later request supersedes this one, a destroyed widget shows nothing anymore
+                if (!isDisposed() && requestId == myStatusRequestId) {
+                    applyStatus(status);
+                }
+                return null;
+            }))
+            .runAsync(scope, null);
+    }
+
+    private void applyStatus(@Nullable AnalyzerStatus status) {
         Image icon = status == null ? null : status.getIcon();
         String tooltip = status == null ? "" : buildTooltip(status);
 
@@ -123,17 +158,6 @@ public class DesktopQtEditorErrorStripeWidget extends QWidget {
 
         setToolTip(tooltip);
         update();
-    }
-
-    private @Nullable AnalyzerStatus readStatus() {
-        DesktopQtMarkupModelImpl markupModel = (DesktopQtMarkupModelImpl) myEditor.getMarkupModel();
-
-        ErrorStripeRenderer renderer = markupModel.getErrorStripeRenderer();
-        if (renderer == null || !markupModel.isErrorStripeVisible()) {
-            return null;
-        }
-
-        return Application.get().runReadAction((Supplier<AnalyzerStatus>) () -> renderer.getStatus(myEditor));
     }
 
     private String buildTooltip(AnalyzerStatus status) {

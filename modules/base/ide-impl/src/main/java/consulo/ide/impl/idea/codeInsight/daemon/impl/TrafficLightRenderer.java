@@ -25,6 +25,7 @@ import consulo.language.editor.DaemonCodeAnalyzer;
 import consulo.language.editor.FileHighlightingSetting;
 import consulo.language.editor.HectorComponentPanel;
 import consulo.language.editor.HectorComponentPanelsProvider;
+import consulo.language.editor.ProblemHighlightFilter;
 import consulo.language.editor.annotation.HighlightSeverity;
 import consulo.language.editor.highlight.HighlightLevelUtil;
 import consulo.language.editor.highlight.HighlightingLevelManager;
@@ -83,6 +84,11 @@ public class TrafficLightRenderer implements ErrorStripeRenderer, Disposable {
     private final Document myDocument;
     private final DaemonCodeAnalyzerImpl myDaemonCodeAnalyzer;
     private final SeverityRegistrarImpl mySeverityRegistrar;
+    /**
+     * {@link ProblemHighlightFilter} of the file, computed once with the first status: it runs plugin code which may need
+     * the read lock, so it is never asked on the UI thread.
+     */
+    private volatile @Nullable Boolean myShouldHighlight;
     private Image icon;
     String statistics;
     LocalizeValue statusLabel = LocalizeValue.empty();
@@ -255,6 +261,12 @@ public class TrafficLightRenderer implements ErrorStripeRenderer, Disposable {
             shouldHighlight |= level != FileHighlightingSetting.SKIP_HIGHLIGHTING;
             status.minimumLevel = status.minimumLevel.compareTo(level) < 0 ? status.minimumLevel : level;
         }
+        Boolean shouldHighlightFile = myShouldHighlight;
+        if (shouldHighlightFile == null) {
+            shouldHighlightFile = ProblemHighlightFilter.shouldHighlightFile(psiFile);
+            myShouldHighlight = shouldHighlightFile;
+        }
+        shouldHighlight &= shouldHighlightFile;
         if (!shouldHighlight) {
             status.reasonWhyDisabled = DaemonLocalize.processTitleHighlightingLevelIsNone();
             status.errorAnalyzingFinished = true;
