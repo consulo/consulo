@@ -75,8 +75,8 @@ import consulo.util.dataholder.Key;
 import consulo.util.io.FileUtil;
 import consulo.util.lang.Comparing;
 import consulo.util.lang.ShutDownTracker;
-import consulo.util.lang.function.ThrowableFunction;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingFunction;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.util.lang.ref.SimpleReference;
 import consulo.virtualFileSystem.*;
 import consulo.virtualFileSystem.event.AsyncFileListener;
@@ -942,10 +942,10 @@ public final class FileBasedIndexImpl extends FileBasedIndex {
 
     private static final ThreadLocal<Integer> myUpToDateCheckState = new ThreadLocal<>();
 
-    public static <T, E extends Throwable> T disableUpToDateCheckIn(ThrowableSupplier<T, E> runnable) throws E {
+    public static <T, E extends Throwable> T disableUpToDateCheckIn(ThrowingSupplier<T, E> runnable) throws E {
         disableUpToDateCheckForCurrentThread();
         try {
-            return runnable.get();
+            return runnable.getWithException();
         }
         finally {
             enableUpToDateCheckForCurrentThread();
@@ -1184,7 +1184,7 @@ public final class FileBasedIndexImpl extends FileBasedIndex {
         ID<K, V> indexId,
         @Nullable VirtualFile restrictToFile,
         SearchScope filter,
-        ThrowableFunction<? super UpdatableIndex<K, V, FileContent, ?>, ? extends R, ? extends StorageException> computable
+        ThrowingFunction<? super UpdatableIndex<K, V, FileContent, ?>, ? extends R, ? extends StorageException> computable
     ) {
         try {
             waitUntilIndicesAreInitialized();
@@ -1198,7 +1198,7 @@ public final class FileBasedIndexImpl extends FileBasedIndex {
 
             return myAccessValidator.validate(
                 indexId,
-                () -> ConcurrencyUtil.withLock(index.getReadLock(), () -> computable.apply(index))
+                () -> ConcurrencyUtil.withLock(index.getReadLock(), () -> computable.applyWithException(index))
             );
         }
         catch (StorageException e) {
@@ -1411,7 +1411,7 @@ public final class FileBasedIndexImpl extends FileBasedIndex {
         @Nullable Predicate<? super V> valueChecker,
         @Nullable IdFilter projectFilesFilter
     ) {
-        ThrowableFunction<UpdatableIndex<K, V, FileContent, ?>, consulo.util.collection.primitive.ints.IntSet, StorageException>
+        ThrowingFunction<UpdatableIndex<K, V, FileContent, ?>, consulo.util.collection.primitive.ints.IntSet, StorageException>
             converter =
             index -> InvertedIndexUtil.collectInputIdsContainingAllKeys(
                 index,
@@ -2731,13 +2731,13 @@ public final class FileBasedIndexImpl extends FileBasedIndex {
     }
 
     @Override
-    public <T, E extends Throwable> T ignoreDumbMode(DumbModeAccessType dumbModeAccessType, ThrowableSupplier<T, E> computable) throws E {
+    public <T, E extends Throwable> T ignoreDumbMode(DumbModeAccessType dumbModeAccessType, ThrowingSupplier<T, E> computable) throws E {
         assert myApplication.isReadAccessAllowed();
         if (FileBasedIndex.isIndexAccessDuringDumbModeEnabled()) {
             Stack<DumbModeAccessType> dumbModeAccessTypeStack = ourDumbModeAccessTypeStack.get();
             dumbModeAccessTypeStack.push(dumbModeAccessType);
             try {
-                return computable.get();
+                return computable.getWithException();
             }
             finally {
                 DumbModeAccessType type = dumbModeAccessTypeStack.pop();
@@ -2745,7 +2745,7 @@ public final class FileBasedIndexImpl extends FileBasedIndex {
             }
         }
         else {
-            return computable.get();
+            return computable.getWithException();
         }
     }
 }

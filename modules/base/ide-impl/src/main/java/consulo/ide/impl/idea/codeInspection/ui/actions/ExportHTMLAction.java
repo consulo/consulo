@@ -54,7 +54,7 @@ import consulo.ui.ex.popup.ListPopup;
 import consulo.ui.ex.popup.PopupStep;
 import consulo.util.jdom.JDOMUtil;
 import consulo.util.lang.Comparing;
-import consulo.util.lang.function.ThrowableRunnable;
+import consulo.util.lang.function.ThrowingRunnable;
 import consulo.webBrowser.BrowserUtil;
 import org.jdom.Document;
 import org.jdom.Element;
@@ -222,23 +222,21 @@ public class ExportHTMLAction extends AnAction implements DumbAware {
 
     @RequiredReadAction
     private void exportHTML(HTMLExportFrameMaker frameMaker, InspectionNode node) {
-        final Set<InspectionToolWrapper> toolWrappers = getWorkedTools(node);
+        Set<InspectionToolWrapper> toolWrappers = getWorkedTools(node);
         InspectionToolWrapper toolWrapper = node.getToolWrapper();
 
-        final HTMLExporter exporter =
-            new HTMLExporter(
-                frameMaker.getRootFolder() + "/" + toolWrapper.getShortName(),
-                myView.getGlobalInspectionContext().getPresentation(toolWrapper).getComposer()
-            );
+        HTMLExporter exporter = new HTMLExporter(
+            frameMaker.getRootFolder() + "/" + toolWrapper.getShortName(),
+            myView.getGlobalInspectionContext().getPresentation(toolWrapper).getComposer()
+        );
         frameMaker.startInspection(toolWrapper);
-        HTMLExportUtil.runExport(myView.getProject(), new ThrowableRunnable<>() {
-            @Override
-            @RequiredReadAction
-            public void run() throws IOException {
+        HTMLExportUtil.runExport(
+            myView.getProject(),
+            () -> {
                 exportHTML(toolWrappers, exporter);
                 exporter.generateReferencedPages();
             }
-        });
+        );
     }
 
     @SuppressWarnings({"HardCodedStringLiteral"})

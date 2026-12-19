@@ -10,7 +10,6 @@ import consulo.codeEditor.Editor;
 import consulo.codeEditor.ScrollType;
 import consulo.codeEditor.VisualPosition;
 import consulo.codeEditor.internal.EditorInternalUtil;
-import consulo.component.ProcessCanceledException;
 import consulo.document.Document;
 import consulo.document.DocumentWindow;
 import consulo.document.RangeMarker;
@@ -43,16 +42,14 @@ import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.lang.CharArrayUtil;
-import consulo.util.lang.function.ThrowableRunnable;
+import consulo.util.lang.function.ThrowingRunnable;
 import consulo.virtualFileSystem.fileType.FileType;
 import org.jspecify.annotations.Nullable;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.List;
 import java.util.function.Supplier;
 
 @Singleton
@@ -456,12 +453,12 @@ public class CodeStyleManagerImpl extends CodeStyleManager implements Formatting
     }
 
     @Override
-    public <T extends Throwable> void performActionWithFormatterDisabled(ThrowableRunnable<T> r) throws T {
+    public <T extends Throwable> void performActionWithFormatterDisabled(ThrowingRunnable<T> r) throws T {
         Throwable[] throwable = new Throwable[1];
 
         performActionWithFormatterDisabled(() -> {
             try {
-                r.run();
+                r.runWithException();
             }
             catch (Throwable t) {
                 throwable[0] = t;

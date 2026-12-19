@@ -23,7 +23,7 @@ import consulo.application.Application;
 import consulo.component.ComponentManager;
 import consulo.component.ProcessCanceledException;
 import consulo.localize.LocalizeValue;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import org.jspecify.annotations.Nullable;
 
 import javax.swing.*;
@@ -141,7 +141,7 @@ public abstract class ProgressManager extends ProgressIndicatorProvider {
      * @throws E exception thrown by process
      */
     public <T, E extends Exception> T runProcessWithProgressSynchronously(
-        ThrowableSupplier<T, E> process,
+        ThrowingSupplier<T, E> process,
         LocalizeValue progressTitle,
         boolean canBeCanceled,
         @Nullable ComponentManager project
@@ -209,7 +209,7 @@ public abstract class ProgressManager extends ProgressIndicatorProvider {
     @Deprecated
     @DeprecationInfo("Use variant with LocalizeValue")
     public abstract <T, E extends Exception> T runProcessWithProgressSynchronously(
-        ThrowableSupplier<T, E> process,
+        ThrowingSupplier<T, E> process,
         String progressTitle,
         boolean canBeCanceled,
         @Nullable ComponentManager project
@@ -353,7 +353,7 @@ public abstract class ProgressManager extends ProgressIndicatorProvider {
      * This is intended for relatively short (expected to be under 10 seconds) background activities that the user is waiting for
      * (e.g. code navigation), and which shouldn't be slowed down by CPU-intensive background tasks like highlighting or indexing.
      */
-    public abstract <T, E extends Throwable> T computePrioritized(ThrowableSupplier<T, E> computable) throws E;
+    public abstract <T, E extends Throwable> T computePrioritized(ThrowingSupplier<T, E> computable) throws E;
 
     @Contract("null -> null; !null -> !null")
     public abstract WrappedProgressIndicator wrapProgressIndicator(@Nullable ProgressIndicator indicator);

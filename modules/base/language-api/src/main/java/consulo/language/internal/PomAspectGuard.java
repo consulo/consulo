@@ -17,7 +17,7 @@ package consulo.language.internal;
 
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.application.Application;
-import consulo.util.lang.function.ThrowableRunnable;
+import consulo.util.lang.function.ThrowingRunnable;
 
 /**
  * @author VISTALL
@@ -28,12 +28,12 @@ public class PomAspectGuard {
 
   @RequiredWriteAction
   public static <T extends Throwable> void guardPsiModificationsIn(Application application,
-                                                                   ThrowableRunnable<T> runnable) throws T {
+                                                                   ThrowingRunnable<T> runnable) throws T {
     application.assertWriteAccessAllowed();
     boolean old = allowPsiModification;
     try {
       allowPsiModification = false;
-      runnable.run();
+      runnable.runWithException();
     }
     finally {
       allowPsiModification = old;

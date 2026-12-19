@@ -368,9 +368,10 @@ public class RangeCollectorImpl extends TemplateDataElementType.RangeCollector {
     }
 
     ASTNode root = parser.apply(stringBuilder.toString());
-    DebugUtil.performPsiModification("lazy parseable outer elements insertion", () -> {
-      insertOuterElementsAndRemoveRanges((TreeElement)root, chars, SharedImplUtil.findCharTableByTree(chameleon), language);
-    });
+    DebugUtil.performPsiModification(
+      "lazy parseable outer elements insertion",
+      () -> insertOuterElementsAndRemoveRanges((TreeElement) root, chars, SharedImplUtil.findCharTableByTree(chameleon), language)
+    );
 
     return root;
   }
@@ -380,8 +381,8 @@ public class RangeCollectorImpl extends TemplateDataElementType.RangeCollector {
     StringBuilder stringBuilder = new StringBuilder(chars);
     int shift = 0;
     for (TextRange outerElementRange : myOuterAndRemoveRanges) {
-      if (outerElementRange instanceof RangeToRemove) {
-        CharSequence textToRemove = ((RangeToRemove)outerElementRange).myTextToRemove;
+      if (outerElementRange instanceof RangeToRemove rangeToRemove) {
+        CharSequence textToRemove = rangeToRemove.myTextToRemove;
         if (textToRemove != null) {
           stringBuilder.insert(outerElementRange.getStartOffset() + shift, textToRemove);
           shift += textToRemove.length();

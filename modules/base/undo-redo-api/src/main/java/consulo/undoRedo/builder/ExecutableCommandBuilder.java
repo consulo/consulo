@@ -16,7 +16,7 @@
 package consulo.undoRedo.builder;
 
 import consulo.component.ProcessCanceledException;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -54,7 +54,7 @@ public interface ExecutableCommandBuilder<R, THIS extends ExecutableCommandBuild
         return writeAction ? inWriteAction() : (THIS)this;
     }
 
-    ExecutionResult<R> execute(ThrowableSupplier<R, ? extends Throwable> executable);
+    ExecutionResult<R> execute(ThrowingSupplier<R, ? extends Throwable> executable);
 
     static class ExecutionResult<R extends @Nullable Object> {
         private final @Nullable R myResult;
@@ -73,9 +73,9 @@ public interface ExecutableCommandBuilder<R, THIS extends ExecutableCommandBuild
             this(null, throwable);
         }
 
-        public static <R extends @Nullable Object> ExecutionResult<R> execute(ThrowableSupplier<R, ? extends Throwable> executable) {
+        public static <R extends @Nullable Object> ExecutionResult<R> execute(ThrowingSupplier<R, ? extends Throwable> executable) {
             try {
-                return new ExecutionResult<>(executable.get());
+                return new ExecutionResult<>(executable.getWithException());
             }
             catch (ProcessCanceledException | Error e) {
                 // ProcessCanceledException may occur from time to time and it shouldn't be caught

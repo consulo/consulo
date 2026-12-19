@@ -1,7 +1,7 @@
 // Copyright 2000-2021 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.language.psi.stub;
 
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 
 /**
  * Represents special index access types in dumb mode.
@@ -10,7 +10,7 @@ import consulo.util.lang.function.ThrowableSupplier;
  * In some case however, it might be useful to access incomplete or out-dated indexes while the indexing is in progress.
  * <p>
  * Index access in dumb mode can be done using any of {@link DumbModeAccessType}s and
- * {@link DumbModeAccessType#ignoreDumbMode(ThrowableSupplier)} or
+ * {@link DumbModeAccessType#ignoreDumbMode( ThrowingSupplier )} or
  * {@link DumbModeAccessType#ignoreDumbMode(Runnable)}.
  * {@link DumbModeAccessType} controls which kind of data will be returned from the index.
  */
@@ -53,7 +53,7 @@ public enum DumbModeAccessType {
      *
      * @param computable - A command to execute
      */
-    public <T, E extends Throwable> T ignoreDumbMode(ThrowableSupplier<T, E> computable) throws E {
+    public <T, E extends Throwable> T ignoreDumbMode(ThrowingSupplier<T, E> computable) throws E {
         return FileBasedIndex.getInstance().ignoreDumbMode(this, computable);
     }
 }

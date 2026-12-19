@@ -19,7 +19,7 @@ import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.logging.Logger;
 import consulo.util.lang.ThreeState;
-import consulo.util.lang.function.ThrowableRunnable;
+import consulo.util.lang.function.ThrowingRunnable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -39,8 +39,8 @@ public abstract class StartedActivated {
   private final Object myLock;
 
   protected StartedActivated(Disposable parent) {
-    myStart = new MySection(() -> start(), () -> shutdown());
-    myActivate = new MySection(() -> activate(), () -> deactivate());
+    myStart = new MySection(this::start, this::shutdown);
+    myActivate = new MySection(this::activate, this::deactivate);
     myStart.setDependent(myActivate);
     myActivate.setMaster(myStart);
 
@@ -72,7 +72,7 @@ public abstract class StartedActivated {
   protected abstract void deactivate() throws VcsException;
 
   private void callImpl(MySection section, boolean start) throws VcsException {
-    List<ThrowableRunnable<VcsException>> list = new ArrayList<ThrowableRunnable<VcsException>>(2);
+    List<ThrowingRunnable<VcsException>> list = new ArrayList<>(2);
     synchronized (myLock) {
       if (start) {
         section.start(list);
@@ -81,8 +81,8 @@ public abstract class StartedActivated {
         section.stop(list);
       }
     }
-    for (ThrowableRunnable<VcsException> runnable : list) {
-      runnable.run();
+    for (ThrowingRunnable<VcsException> runnable : list) {
+      runnable.runWithException();
     }
   }
 
@@ -106,18 +106,18 @@ public abstract class StartedActivated {
     private MySection myMaster;
     private MySection myDependent;
 
-    private final ThrowableRunnable<VcsException> myStart;
-    private final ThrowableRunnable<VcsException> myStop;
+    private final ThrowingRunnable<VcsException> myStart;
+    private final ThrowingRunnable<VcsException> myStop;
 
     private ThreeState myState;
 
-    public MySection(ThrowableRunnable<VcsException> start, ThrowableRunnable<VcsException> stop) {
+    public MySection(ThrowingRunnable<VcsException> start, ThrowingRunnable<VcsException> stop) {
       myStart = start;
       myStop = stop;
       myState = ThreeState.UNSURE;
     }
 
-    public void start(List<ThrowableRunnable<VcsException>> callList) {
+    public void start(List<ThrowingRunnable<VcsException>> callList) {
       if (myMaster != null) {
         myMaster.start(callList);
       }
@@ -127,7 +127,7 @@ public abstract class StartedActivated {
       }
     }
 
-    public void stop(List<ThrowableRunnable<VcsException>> callList) {
+    public void stop(List<ThrowingRunnable<VcsException>> callList) {
       if (myDependent != null) {
         myDependent.stop(callList);
       }

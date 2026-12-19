@@ -22,8 +22,8 @@ import consulo.platform.Platform;
 import consulo.project.Project;
 import consulo.util.collection.HashingStrategy;
 import consulo.util.io.FileUtil;
-import consulo.util.lang.function.ThrowableConsumer;
-import consulo.util.lang.function.ThrowableFunction;
+import consulo.util.lang.function.ThrowingConsumer;
+import consulo.util.lang.function.ThrowingFunction;
 import consulo.versionControlSystem.FilePath;
 import consulo.versionControlSystem.VcsException;
 import consulo.versionControlSystem.change.ChangesUtil;
@@ -65,7 +65,7 @@ public class VcsFileUtil {
    * @throws VcsException
    */
   public static <T> List<T> foreachChunk(List<String> arguments,
-                                         ThrowableFunction<List<String>, List<? extends T>, VcsException> processor)
+                                         ThrowingFunction<List<String>, List<? extends T>, VcsException> processor)
           throws VcsException {
     return foreachChunk(arguments, 1, processor);
   }
@@ -83,12 +83,12 @@ public class VcsFileUtil {
   public static <T> List<T> foreachChunk(
     List<String> arguments,
     int groupSize,
-    ThrowableFunction<List<String>, List<? extends T>, VcsException> processor
+    ThrowingFunction<List<String>, List<? extends T>, VcsException> processor
   ) throws VcsException {
     List<T> result = new ArrayList<>();
 
     foreachChunk(arguments, groupSize, chunk -> {
-      result.addAll(processor.apply(chunk));
+      result.addAll(processor.applyWithException(chunk));
     });
 
     return result;
@@ -102,17 +102,15 @@ public class VcsFileUtil {
    * @param consumer  consumer to feed each chunk
    * @throws VcsException
    */
-  public static void foreachChunk(List<String> arguments,
-                                  int groupSize,
-                                  ThrowableConsumer<List<String>, VcsException> consumer)
-          throws VcsException {
+  public static void foreachChunk(List<String> arguments, int groupSize, ThrowingConsumer<List<String>, VcsException> consumer)
+    throws VcsException {
     List<List<String>> chunks = chunkArguments(arguments, groupSize);
 
     for (List<String> chunk : chunks) {
       ProgressIndicator indicator = ProgressManager.getInstance().getProgressIndicator();
       if (indicator != null) indicator.checkCanceled();
 
-      consumer.consume(chunk);
+      consumer.acceptWithException(chunk);
     }
   }
 

@@ -19,8 +19,8 @@ import consulo.annotation.DeprecationInfo;
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.util.lang.function.ThrowableRunnable;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingRunnable;
+import consulo.util.lang.function.ThrowingSupplier;
 import org.jspecify.annotations.Nullable;
 
 @Deprecated(forRemoval = true)
@@ -40,15 +40,15 @@ public final class WriteAction {
     }
 
     @RequiredUIAccess
-    public static <E extends Throwable> void run(ThrowableRunnable<E> action) throws E {
+    public static <E extends Throwable> void run(ThrowingRunnable<E> action) throws E {
         compute(() -> {
-            action.run();
+            action.runWithException();
             return null;
         });
     }
 
     @RequiredUIAccess
-    public static <T extends @Nullable Object, E extends Throwable> T compute(ThrowableSupplier<T, E> action) throws E {
+    public static <T extends @Nullable Object, E extends Throwable> T compute(ThrowingSupplier<T, E> action) throws E {
         return Application.get().runWriteAction(action);
     }
 

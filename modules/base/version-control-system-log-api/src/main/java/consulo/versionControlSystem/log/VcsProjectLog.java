@@ -19,7 +19,7 @@ import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import org.jspecify.annotations.Nullable;
 
 import java.util.concurrent.CompletableFuture;
@@ -44,7 +44,7 @@ public interface VcsProjectLog {
     @RequiredUIAccess
     boolean isLogUpToDate();
 
-    <T, E extends Throwable> T runWithFreezing(ThrowableSupplier<T, E> operation) throws E;
+    <T, E extends Throwable> T runWithFreezing(ThrowingSupplier<T, E> operation) throws E;
 
     /**
      * Opens a new log tab in the VCS tool window with the given filters applied.

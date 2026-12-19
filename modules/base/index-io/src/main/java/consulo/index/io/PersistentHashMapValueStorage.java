@@ -12,7 +12,7 @@ import consulo.util.io.ThreadLocalCachedByteArray;
 import consulo.util.io.UnsyncByteArrayInputStream;
 import consulo.util.lang.MathUtil;
 import consulo.util.lang.SystemProperties;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.TestOnly;
 import org.jspecify.annotations.Nullable;
@@ -135,10 +135,10 @@ public final class PersistentHashMapValueStorage {
                 myUseCompression);
         }
 
-        public <T, E extends Throwable> T with(ThrowableSupplier<T, E> func) throws E {
+        public <T, E extends Throwable> T with(ThrowingSupplier<T, E> func) throws E {
             CreationTimeOptions previousOptions = setThreadLocalOptions(this);
             try {
-                return func.get();
+                return func.getWithException();
             }
             finally {
                 setThreadLocalOptions(previousOptions);

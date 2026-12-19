@@ -382,7 +382,8 @@ public final class UnindexedFilesScannerStartup {
             for (VirtualFile file : files) {
                 if (file instanceof VirtualFileWithId fileWithId) {
                     ProgressManager.getInstance().executeNonCancelableSection(
-                        () -> fileBasedIndex.scheduleFileForIncrementalIndexing(fileWithId.getId(), file, false, List.of(project)));
+                        () -> fileBasedIndex.scheduleFileForIncrementalIndexing(fileWithId.getId(), file, false, List.of(project))
+                    );
                 }
             }
         });

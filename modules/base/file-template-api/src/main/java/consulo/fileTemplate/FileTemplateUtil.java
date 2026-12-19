@@ -28,7 +28,7 @@ import consulo.undoRedo.CommandProcessor;
 import consulo.util.collection.primitive.ints.IntObjectMap;
 import consulo.util.lang.ClassLoaderUtil;
 import consulo.util.lang.StringUtil;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.virtualFileSystem.fileType.FileType;
 import org.jspecify.annotations.Nullable;
 
@@ -143,7 +143,7 @@ public class FileTemplateUtil {
         String fileName_ = fileName;
         String mergedText = ClassLoaderUtil.runWithClassLoader(
             classLoader != null ? classLoader : FileTemplateUtil.class.getClassLoader(),
-            (ThrowableSupplier<String, IOException>)() -> template.getText(properties)
+            () -> template.getText(properties)
         );
         String templateText = StringUtil.convertLineSeparators(mergedText);
         return CommandProcessor.getInstance().<PsiElement>newCommand()

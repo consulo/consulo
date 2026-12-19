@@ -31,7 +31,7 @@ import consulo.util.concurrent.coroutine.*;
 import consulo.util.dataholder.Key;
 import consulo.util.lang.ExceptionUtil;
 import consulo.util.lang.ObjectUtil;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.util.lang.ref.RequiredReference;
 import consulo.util.lang.ref.SimpleReference;
 import org.jetbrains.annotations.TestOnly;
@@ -256,7 +256,7 @@ public class CoreProgressManager extends ProgressManager implements ProgressMana
 
     @Override
     public <T, E extends Exception> T runProcessWithProgressSynchronously(
-        ThrowableSupplier<T, E> process,
+        ThrowingSupplier<T, E> process,
         String progressTitle,
         boolean canBeCanceled,
         @Nullable ComponentManager project
@@ -268,7 +268,7 @@ public class CoreProgressManager extends ProgressManager implements ProgressMana
             @Override
             public void run(ProgressIndicator indicator) {
                 try {
-                    T compute = process.get();
+                    T compute = process.getWithException();
                     result.set(compute);
                 }
                 catch (Throwable t) {
@@ -894,7 +894,7 @@ public class CoreProgressManager extends ProgressManager implements ProgressMana
     private volatile long myPrioritizingStarted = 0;
 
     @Override
-    public <T, E extends Throwable> T computePrioritized(ThrowableSupplier<T, E> computable) throws E {
+    public <T, E extends Throwable> T computePrioritized(ThrowingSupplier<T, E> computable) throws E {
         Thread thread = Thread.currentThread();
         boolean prioritize;
         synchronized (myPrioritizationLock) {
@@ -911,7 +911,7 @@ public class CoreProgressManager extends ProgressManager implements ProgressMana
             }
         }
         try {
-            return computable.get();
+            return computable.getWithException();
         }
         finally {
             if (prioritize) {

@@ -5,7 +5,7 @@ import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.remoteServer.runtime.RemoteOperationCallback;
 import consulo.remoteServer.runtime.ServerTaskExecutor;
-import consulo.util.lang.function.ThrowableRunnable;
+import consulo.util.lang.function.ThrowingRunnable;
 
 import java.util.concurrent.ExecutorService;
 
@@ -31,10 +31,10 @@ public class ServerTaskExecutorImpl implements ServerTaskExecutor {
     }
 
     @Override
-    public void submit(ThrowableRunnable<?> command, RemoteOperationCallback callback) {
+    public void submit(ThrowingRunnable<?> command, RemoteOperationCallback callback) {
         execute(() -> {
             try {
-                command.run();
+                command.runWithException();
             }
             catch (Throwable e) {
                 LOG.info(e);

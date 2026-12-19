@@ -19,7 +19,6 @@ import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.annotation.component.ComponentProfiles;
 import consulo.annotation.component.ComponentScope;
-import consulo.application.AccessToken;
 import consulo.application.Application;
 import consulo.application.ApplicationManager;
 import consulo.application.event.ApplicationListener;
@@ -38,8 +37,7 @@ import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.image.Image;
 import consulo.util.collection.MultiMap;
 import consulo.util.concurrent.coroutine.Continuation;
-import consulo.util.concurrent.coroutine.CoroutineContext;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.util.lang.ref.SimpleReference;
 import consulo.virtualFileSystem.encoding.ApplicationEncodingManager;
 import consulo.virtualFileSystem.encoding.EncodingRegistry;
@@ -139,8 +137,8 @@ public class LightApplication extends BaseComponentManager implements Applicatio
     }
 
     @Override
-    public <T, E extends Throwable> boolean tryRunReadAction(SimpleReference<T> ref, ThrowableSupplier<T, E> computation) throws E {
-        ref.set(computation.get());
+    public <T, E extends Throwable> boolean tryRunReadAction(SimpleReference<T> ref, ThrowingSupplier<T, E> computation) throws E {
+        ref.set(computation.getWithException());
         return true;
     }
 
@@ -324,7 +322,7 @@ public class LightApplication extends BaseComponentManager implements Applicatio
 
     @RequiredUIAccess
     @Override
-    public <T, E extends Throwable> T runWriteAction(ThrowableSupplier<T, E> computation) throws E {
+    public <T, E extends Throwable> T runWriteAction(ThrowingSupplier<T, E> computation) throws E {
         throw new UnsupportedOperationException();
     }
 
@@ -334,7 +332,7 @@ public class LightApplication extends BaseComponentManager implements Applicatio
     }
 
     @Override
-    public <T, E extends Throwable> T runReadAction(ThrowableSupplier<T, E> computation) throws E {
-        return computation.get();
+    public <T, E extends Throwable> T runReadAction(ThrowingSupplier<T, E> computation) throws E {
+        return computation.getWithException();
     }
 }

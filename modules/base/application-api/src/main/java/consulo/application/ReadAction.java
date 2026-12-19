@@ -16,25 +16,25 @@
 package consulo.application;
 
 import consulo.annotation.access.RequiredReadAction;
-import consulo.util.lang.function.ThrowableRunnable;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingRunnable;
+import consulo.util.lang.function.ThrowingSupplier;
 import org.jspecify.annotations.Nullable;
 
 import java.util.concurrent.Callable;
 
-public final class ReadAction<T> {
-    public static <E extends Throwable> void run(@RequiredReadAction ThrowableRunnable<E> action) throws E {
-        compute((ThrowableSupplier<@Nullable Void, E>) () -> {
-            action.run();
+public final class ReadAction {
+    public static <E extends Throwable> void run(@RequiredReadAction ThrowingRunnable<E> action) throws E {
+        compute(ThrowingSupplier.<@Nullable Void, E>of(() -> {
+            action.runWithException();
             return null;
-        });
+        }));
     }
 
-    public static <T, E extends Throwable> T computeNotNull(@RequiredReadAction ThrowableSupplier<T, E> action) throws E {
+    public static <T, E extends Throwable> T computeNotNull(@RequiredReadAction ThrowingSupplier<T, E> action) throws E {
         return Application.get().runReadAction(action);
     }
 
-    public static <T extends @Nullable Object, E extends Throwable> T compute(@RequiredReadAction ThrowableSupplier<T, E> action) throws E {
+    public static <T extends @Nullable Object, E extends Throwable> T compute(@RequiredReadAction ThrowingSupplier<T, E> action) throws E {
         Application application = Application.get();
         return application.runReadAction(action);
     }

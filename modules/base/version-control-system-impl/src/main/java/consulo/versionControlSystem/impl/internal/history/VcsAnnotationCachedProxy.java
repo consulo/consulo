@@ -20,7 +20,7 @@ import consulo.component.ProcessCanceledException;
 import consulo.logging.Logger;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.lang.ObjectUtil;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.versionControlSystem.AbstractVcs;
 import consulo.versionControlSystem.FilePath;
 import consulo.versionControlSystem.ProjectLevelVcsManager;
@@ -94,7 +94,7 @@ public class VcsAnnotationCachedProxy implements AnnotationProvider, CacheableAn
         VirtualFile file,
         VcsRevisionNumber revisionNumber,
         boolean currentRevision,
-        ThrowableSupplier<FileAnnotation, VcsException> delegate
+        ThrowingSupplier<FileAnnotation, VcsException> delegate
     ) throws VcsException {
         AnnotationProvider annotationProvider = myAnnotationProvider;
 
@@ -123,7 +123,7 @@ public class VcsAnnotationCachedProxy implements AnnotationProvider, CacheableAn
             }
         }
 
-        FileAnnotation fileAnnotation = delegate.get();
+        FileAnnotation fileAnnotation = delegate.getWithException();
         vcsAnnotation = cacheableAnnotationProvider.createCacheable(fileAnnotation);
         if (vcsAnnotation == null) {
             return fileAnnotation;

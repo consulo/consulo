@@ -66,12 +66,7 @@ public final class SingleIndexValueRemover {
                 if (FileBasedIndexImpl.LOG.isTraceEnabled()) {
                     FileBasedIndexImpl.LOG.trace("index " + indexId + " deletion finished for " + fileInfo);
                 }
-                ConcurrencyUtil.withLock(
-                    indexImpl.myReadLock,
-                    () -> {
-                        index.setUnindexedStateForFile(inputId);
-                    }
-                );
+                ConcurrencyUtil.withLock(indexImpl.myReadLock, () -> index.setUnindexedStateForFile(inputId));
             }
             return true;
         }

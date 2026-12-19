@@ -23,7 +23,7 @@ import consulo.util.io.FileUtil;
 import consulo.util.lang.Comparing;
 import consulo.util.lang.Pair;
 import consulo.util.lang.StringUtil;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.versionControlSystem.AbstractVcsHelper;
 import consulo.versionControlSystem.FilePath;
 import consulo.versionControlSystem.ProjectLevelVcsManager;
@@ -555,7 +555,7 @@ public class PathsVerifier<BinaryType extends FilePatch> {
     MovedFileData movedFile = myMovedFiles.get(file);
     if (movedFile != null) {
       myBeforePaths.add(VcsUtil.getFilePath(file));
-      myProject.getApplication().runWriteAction((ThrowableSupplier<VirtualFile, IOException>) movedFile::doMove);
+      myProject.getApplication().runWriteAction(movedFile::doMove);
     }
   }
 

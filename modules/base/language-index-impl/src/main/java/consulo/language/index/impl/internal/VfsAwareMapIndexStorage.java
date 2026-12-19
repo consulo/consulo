@@ -37,7 +37,7 @@ import consulo.project.content.scope.ProjectAwareSearchScope;
 import consulo.util.collection.primitive.ints.ConcurrentIntObjectMap;
 import consulo.util.collection.primitive.ints.IntMaps;
 import consulo.util.lang.SystemProperties;
-import consulo.util.lang.function.ThrowableRunnable;
+import consulo.util.lang.function.ThrowingRunnable;
 import gnu.trove.TIntHashSet;
 import org.jspecify.annotations.Nullable;
 import org.jetbrains.annotations.TestOnly;
@@ -117,10 +117,10 @@ public final class VfsAwareMapIndexStorage<Key, Value> extends MapIndexStorage<K
         return myBaseStorageFile.resolveSibling(myBaseStorageFile.getFileName() + ".project");
     }
 
-    private <T extends Throwable> void withLock(ThrowableRunnable<T> r) throws T {
+    private <T extends Throwable> void withLock(ThrowingRunnable<T> r) throws T {
         myKeyHashToVirtualFileMapping.getPagedFileStorage().lock();
         try {
-            r.run();
+            r.runWithException();
         }
         finally {
             myKeyHashToVirtualFileMapping.getPagedFileStorage().unlock();

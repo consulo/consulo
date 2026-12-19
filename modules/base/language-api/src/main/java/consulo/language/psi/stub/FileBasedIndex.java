@@ -16,7 +16,7 @@ import consulo.module.content.ProjectFileIndex;
 import consulo.project.Project;
 import consulo.project.content.scope.ProjectAwareSearchScope;
 import consulo.util.lang.SystemProperties;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.virtualFileSystem.VFileProperty;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.VirtualFileWithId;
@@ -161,7 +161,7 @@ public abstract class FileBasedIndex {
     }
 
     public <T extends @Nullable Object, E extends Throwable>
-    T ignoreDumbMode(DumbModeAccessType dumbModeAccessType, ThrowableSupplier<T, E> computable) throws E {
+    T ignoreDumbMode(DumbModeAccessType dumbModeAccessType, ThrowingSupplier<T, E> computable) throws E {
         throw new UnsupportedOperationException();
     }
 

@@ -29,7 +29,7 @@ import consulo.project.Project;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.primitive.ints.IntSet;
 import consulo.util.collection.primitive.ints.IntSets;
-import consulo.util.lang.function.ThrowableRunnable;
+import consulo.util.lang.function.ThrowingRunnable;
 import consulo.versionControlSystem.FilePath;
 import consulo.versionControlSystem.VcsException;
 import consulo.versionControlSystem.log.*;
@@ -474,9 +474,9 @@ public class VcsLogPersistentIndex implements VcsLogIndex, Disposable {
             catchAndWarn(commits::markCorrupted);
         }
 
-        private static void catchAndWarn(ThrowableRunnable<IOException> runnable) {
+        private static void catchAndWarn(ThrowingRunnable<IOException> runnable) {
             try {
-                runnable.run();
+                runnable.runWithException();
             }
             catch (IOException e) {
                 LOG.warn(e);

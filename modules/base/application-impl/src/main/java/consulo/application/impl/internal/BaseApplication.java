@@ -75,7 +75,7 @@ import consulo.util.lang.ExceptionUtil;
 import consulo.util.lang.SemVer;
 import consulo.util.lang.ShutDownTracker;
 import consulo.util.lang.StringUtil;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.util.lang.lazy.LazyValue;
 import consulo.util.lang.ref.SimpleReference;
 import consulo.util.lang.reflect.ReflectionUtil;
@@ -699,10 +699,10 @@ public abstract class BaseApplication extends PlatformComponentManagerImpl imple
     }
 
     @Override
-    public <T, E extends Throwable> T runReadAction(ThrowableSupplier<T, E> computation) throws E {
+    public <T, E extends Throwable> T runReadAction(ThrowingSupplier<T, E> computation) throws E {
         RWLock.ReadToken status = myLock.startRead();
         try {
-            return computation.get();
+            return computation.getWithException();
         }
         finally {
             if (status != null) {
@@ -731,14 +731,14 @@ public abstract class BaseApplication extends PlatformComponentManagerImpl imple
 
     @Override
     public <T, E extends Throwable> boolean tryRunReadAction(SimpleReference<T> ref,
-                                                             ThrowableSupplier<T, E> computation) throws E {
+                                                             ThrowingSupplier<T, E> computation) throws E {
         //if we are inside read action, do not try to acquire read lock again since it will deadlock if there is a pending writeAction
         RWLock.ReadToken status = myLock.startTryRead();
         if (status != null && !status.readRequested()) {
             return false;
         }
         try {
-            T t = computation.get();
+            T t = computation.getWithException();
             ref.set(t);
         }
         finally {
@@ -1159,7 +1159,7 @@ public abstract class BaseApplication extends PlatformComponentManagerImpl imple
     }
 
     @Override
-    public <T, E extends Throwable> T runWriteAction(ThrowableSupplier<T, E> computation) throws E {
+    public <T, E extends Throwable> T runWriteAction(ThrowingSupplier<T, E> computation) throws E {
         return runWriteActionWithClass(computation.getClass(), computation);
     }
 
@@ -1237,12 +1237,12 @@ public abstract class BaseApplication extends PlatformComponentManagerImpl imple
 
     protected <T, E extends Throwable> T runWriteActionWithClass(
         Class<?> clazz,
-        ThrowableSupplier<T, E> computable
+        ThrowingSupplier<T, E> computable
     ) throws E {
         if (myLock.isWriteThread()) {
             startWrite(clazz);
             try {
-                return computable.get();
+                return computable.getWithException();
             }
             finally {
                 endWrite(clazz);
@@ -1254,7 +1254,7 @@ public abstract class BaseApplication extends PlatformComponentManagerImpl imple
         try {
             startWrite(clazz);
             try {
-                return computable.get();
+                return computable.getWithException();
             }
             finally {
                 endWrite(clazz);
@@ -1276,22 +1276,22 @@ public abstract class BaseApplication extends PlatformComponentManagerImpl imple
     }
 
     @Override
-    public <T, E extends Throwable> T runUnlockingIntendedWrite(ThrowableSupplier<T, E> action) throws E {
+    public <T, E extends Throwable> T runUnlockingIntendedWrite(ThrowingSupplier<T, E> action) throws E {
         if (!myLock.isWriteThread()) {
             // a UI thread waiting inside its read action - a nested event loop, a modal progress - lets the read lock go
             // meanwhile: the task it waits for may need a write action
             if (!isDispatchThread() || !myLock.suspendRead()) {
-                return action.get();
+                return action.getWithException();
             }
             try {
-                return action.get();
+                return action.getWithException();
             }
             finally {
                 myLock.resumeRead();
             }
         }
         if (myLock.isWriteLocked()) {
-            return action.get();
+            return action.getWithException();
         }
 
         int holds = 0;
@@ -1303,7 +1303,7 @@ public abstract class BaseApplication extends PlatformComponentManagerImpl imple
         boolean readSuspended = isDispatchThread() && myLock.suspendRead();
         myLock.suspendInputPriority();
         try {
-            return action.get();
+            return action.getWithException();
         }
         finally {
             myLock.resumeInputPriority();

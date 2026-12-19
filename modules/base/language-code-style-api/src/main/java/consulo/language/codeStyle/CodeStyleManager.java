@@ -14,7 +14,7 @@ import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiManager;
 import consulo.language.util.IncorrectOperationException;
 import consulo.project.Project;
-import consulo.util.lang.function.ThrowableRunnable;
+import consulo.util.lang.function.ThrowingRunnable;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -282,7 +282,7 @@ public abstract class CodeStyleManager {
     public abstract void performActionWithFormatterDisabled(Runnable r);
 
     @SuppressWarnings("LambdaUnfriendlyMethodOverload")
-    public abstract <T extends Throwable> void performActionWithFormatterDisabled(ThrowableRunnable<T> r) throws T;
+    public abstract <T extends Throwable> void performActionWithFormatterDisabled(ThrowingRunnable<T> r) throws T;
 
     public abstract <T> T performActionWithFormatterDisabled(Supplier<T> r);
 

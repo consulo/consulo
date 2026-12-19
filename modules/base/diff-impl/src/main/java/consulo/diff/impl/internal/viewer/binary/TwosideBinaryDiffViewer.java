@@ -40,7 +40,7 @@ import consulo.ui.Component;
 import consulo.ui.MessageBoxes;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.*;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
@@ -123,7 +123,7 @@ public class TwosideBinaryDiffViewer extends TwosideDiffViewer<BinaryEditorHolde
             VirtualFile file1 = ((FileContent)contents.get(0)).getFile();
             VirtualFile file2 = ((FileContent)contents.get(1)).getFile();
 
-            Supplier<Component> notification = ReadAction.compute((ThrowableSupplier<@Nullable Supplier<Component>, RuntimeException>) () -> {
+            Supplier<Component> notification = ReadAction.compute((ThrowingSupplier<@Nullable Supplier<Component>, RuntimeException>) () -> {
                 if (!file1.isValid() || !file2.isValid()) {
                     return DiffNotifications::createError;
                 }

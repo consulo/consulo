@@ -33,7 +33,7 @@ import consulo.ui.ex.awt.Messages;
 import consulo.ui.ex.awt.UIUtil;
 import consulo.util.io.CharsetToolkit;
 import consulo.util.io.FileUtil;
-import consulo.util.lang.function.ThrowableRunnable;
+import consulo.util.lang.function.ThrowingRunnable;
 import consulo.virtualFileSystem.RefreshQueue;
 import consulo.virtualFileSystem.util.VirtualFileUtil;
 
@@ -150,13 +150,13 @@ public class CompilerUtil {
         }
     }
 
-    public static <T extends Throwable> void runInContext(CompileContext context, LocalizeValue title, ThrowableRunnable<T> action) throws T {
+    public static <T extends Throwable> void runInContext(CompileContext context, LocalizeValue title, ThrowingRunnable<T> action) throws T {
         if (title != null) {
             context.getProgressIndicator().pushState();
             context.getProgressIndicator().setText2(title);
         }
         try {
-            action.run();
+            action.runWithException();
         }
         finally {
             if (title != null) {

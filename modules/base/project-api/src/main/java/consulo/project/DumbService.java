@@ -24,8 +24,8 @@ import consulo.localize.LocalizeValue;
 import consulo.project.event.DumbModeListener;
 import consulo.ui.ModalityState;
 import consulo.util.concurrent.coroutine.ObservableValue;
-import consulo.util.lang.function.ThrowableRunnable;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingRunnable;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.util.lang.ref.SimpleReference;
 import org.jspecify.annotations.Nullable;
 
@@ -378,10 +378,10 @@ public abstract class DumbService {
      *
      * @see #setAlternativeResolveEnabled(boolean)
      */
-    public <T, E extends Throwable> T computeWithAlternativeResolveEnabled(ThrowableSupplier<T, E> runnable) throws E {
+    public <T, E extends Throwable> T computeWithAlternativeResolveEnabled(ThrowingSupplier<T, E> runnable) throws E {
         setAlternativeResolveEnabled(true);
         try {
-            return runnable.get();
+            return runnable.getWithException();
         }
         finally {
             setAlternativeResolveEnabled(false);
@@ -393,10 +393,10 @@ public abstract class DumbService {
      *
      * @see #setAlternativeResolveEnabled(boolean)
      */
-    public <E extends Throwable> void runWithAlternativeResolveEnabled(ThrowableRunnable<E> runnable) throws E {
+    public <E extends Throwable> void runWithAlternativeResolveEnabled(ThrowingRunnable<E> runnable) throws E {
         setAlternativeResolveEnabled(true);
         try {
-            runnable.run();
+            runnable.runWithException();
         }
         finally {
             setAlternativeResolveEnabled(false);
@@ -408,10 +408,10 @@ public abstract class DumbService {
      *
      * @see #setAlternativeResolveEnabled(boolean)
      */
-    public <V, E extends Throwable> @Nullable V runWithAlternativeResolveEnabled(ThrowableSupplier<V, E> runnable) throws E {
+    public <V, E extends Throwable> @Nullable V runWithAlternativeResolveEnabled(ThrowingSupplier<V, E> runnable) throws E {
         setAlternativeResolveEnabled(true);
         try {
-            return runnable.get();
+            return runnable.getWithException();
         }
         finally {
             setAlternativeResolveEnabled(false);

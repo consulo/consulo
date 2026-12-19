@@ -29,8 +29,8 @@ import consulo.undoRedo.CommandProcessor;
 import consulo.undoRedo.UndoConfirmationPolicy;
 import consulo.undoRedo.builder.CommandBuilder;
 import consulo.util.collection.ArrayUtil;
-import consulo.util.lang.function.ThrowableRunnable;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingRunnable;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.util.lang.ref.SimpleReference;
 import org.jspecify.annotations.Nullable;
 
@@ -51,9 +51,9 @@ public abstract class WriteCommandAction<T> extends BaseActionRunnable<T> {
 
         Builder withGroupId(@Nullable String groupId);
 
-        <E extends Throwable> void run(ThrowableRunnable<E> action) throws E;
+        <E extends Throwable> void run(ThrowingRunnable<E> action) throws E;
 
-        <R, E extends Throwable> R compute(ThrowableSupplier<R, E> action) throws E;
+        <R, E extends Throwable> R compute(ThrowingSupplier<R, E> action) throws E;
     }
 
     private static class BuilderImpl implements Builder {
@@ -81,22 +81,22 @@ public abstract class WriteCommandAction<T> extends BaseActionRunnable<T> {
 
         @Override
         @RequiredUIAccess
-        public <E extends Throwable> void run(final ThrowableRunnable<E> action) throws E {
+        public <E extends Throwable> void run(final ThrowingRunnable<E> action) throws E {
             new WriteCommandAction(myProject, myCommandName, myGroupId, myFiles) {
                 @Override
                 protected void run(Result result) throws Throwable {
-                    action.run();
+                    action.runWithException();
                 }
             }.execute();
         }
 
         @Override
         @RequiredUIAccess
-        public <R, E extends Throwable> R compute(final ThrowableSupplier<R, E> action) throws E {
+        public <R, E extends Throwable> R compute(final ThrowingSupplier<R, E> action) throws E {
             return new WriteCommandAction<R>(myProject, myCommandName, myGroupId, myFiles) {
                 @Override
                 protected void run(Result<R> result) throws Throwable {
-                    result.setResult(action.get());
+                    result.setResult(action.getWithException());
                 }
             }.execute().getResultObject();
         }
@@ -285,11 +285,11 @@ public abstract class WriteCommandAction<T> extends BaseActionRunnable<T> {
 
     @SuppressWarnings("LambdaUnfriendlyMethodOverload")
     @RequiredUIAccess
-    public static <T, E extends Throwable> T runWriteCommandAction(Project project, final ThrowableSupplier<T, E> computable) throws E {
+    public static <T, E extends Throwable> T runWriteCommandAction(Project project, final ThrowingSupplier<T, E> computable) throws E {
         RunResult<T> result = new WriteCommandAction<T>(project, "") {
             @Override
             protected void run(Result<T> result) throws Throwable {
-                result.setResult(computable.get());
+                result.setResult(computable.getWithException());
             }
         }.execute();
         Throwable t = result.getThrowable();

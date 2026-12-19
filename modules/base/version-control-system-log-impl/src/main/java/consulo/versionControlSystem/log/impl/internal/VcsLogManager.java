@@ -15,7 +15,6 @@
  */
 package consulo.versionControlSystem.log.impl.internal;
 
-import com.google.common.util.concurrent.ServiceManager;
 import consulo.application.Application;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
@@ -26,7 +25,7 @@ import consulo.ui.Component;
 import consulo.ui.ModalityState;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.collection.MultiMap;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.versionControlSystem.AbstractVcs;
 import consulo.versionControlSystem.log.VcsLogFilter;
 import consulo.versionControlSystem.log.VcsLogProvider;
@@ -140,11 +139,11 @@ public class VcsLogManager implements Disposable {
     }
   }
 
-  public <T, E extends Throwable> T runWithFreezing(ThrowableSupplier<T, E> operation) throws E {
+  public <T, E extends Throwable> T runWithFreezing(ThrowingSupplier<T, E> operation) throws E {
     Application application = Application.get();
     application.invokeAndWait(this::freezeLog, ModalityState.any());
     try {
-      return operation.get();
+      return operation.getWithException();
     }
     finally {
       application.invokeAndWait(this::unfreezeLog, ModalityState.any());

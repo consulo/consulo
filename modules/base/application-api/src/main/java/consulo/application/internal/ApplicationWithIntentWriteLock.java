@@ -16,7 +16,7 @@
 package consulo.application.internal;
 
 import consulo.application.Application;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 
 public interface ApplicationWithIntentWriteLock extends Application {
     /**
@@ -40,8 +40,8 @@ public interface ApplicationWithIntentWriteLock extends Application {
      * <p>
      * This method is used to implement higher-level API. Please do not use it directly.
      */
-    default <T, E extends Throwable> T runUnlockingIntendedWrite(ThrowableSupplier<T, E> action) throws E {
-        return action.get();
+    default <T, E extends Throwable> T runUnlockingIntendedWrite(ThrowingSupplier<T, E> action) throws E {
+        return action.getWithException();
     }
 
     /**

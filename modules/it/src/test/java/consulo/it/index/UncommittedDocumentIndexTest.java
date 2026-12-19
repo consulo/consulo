@@ -62,9 +62,11 @@ public class UncommittedDocumentIndexTest {
         WriteAction.run(() -> application.getInstance(TransferredWriteActionService.class).runOnEdtWithTransferredWriteActionAndWait(
             () -> {
                 CommandProcessor.getInstance().runUndoTransparentAction(
-                    () -> fixture.document().replaceString(0, fixture.document().getTextLength(), "class Bar {}"));
+                    () -> fixture.document().replaceString(0, fixture.document().getTextLength(), "class Bar {}")
+                );
                 result.set(query(fixture));
-            }));
+            })
+        );
 
         assertResult(result.get());
     }
@@ -76,11 +78,13 @@ public class UncommittedDocumentIndexTest {
         Files.writeString(Path.of(fixture.file().getPath()), "class Bar {}");
 
         AtomicReference<QueryResult> result = new AtomicReference<>();
-        WriteAction.run(() -> application.getInstance(TransferredWriteActionService.class).runOnEdtWithTransferredWriteActionAndWait(
-            () -> {
-                fixture.file().refresh(false, false);
-                result.set(query(fixture));
-            }));
+        WriteAction.run(
+            () -> application.getInstance(TransferredWriteActionService.class)
+                .runOnEdtWithTransferredWriteActionAndWait(() -> {
+                    fixture.file().refresh(false, false);
+                    result.set(query(fixture));
+                })
+        );
 
         assertResult(result.get());
     }

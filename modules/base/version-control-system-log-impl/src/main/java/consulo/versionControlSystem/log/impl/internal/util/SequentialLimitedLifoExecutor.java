@@ -16,7 +16,7 @@
 package consulo.versionControlSystem.log.impl.internal.util;
 
 import consulo.disposer.Disposable;
-import consulo.util.lang.function.ThrowableConsumer;
+import consulo.util.lang.function.ThrowingConsumer;
 import consulo.application.util.concurrent.QueueProcessor;
 import consulo.disposer.Disposer;
 
@@ -29,12 +29,12 @@ public class SequentialLimitedLifoExecutor<Task> implements Disposable {
 
   private final int myMaxTasks;
   
-  private final ThrowableConsumer<Task, ? extends Throwable> myLoadProcess;
+  private final ThrowingConsumer<Task, ? extends Throwable> myLoadProcess;
   
   private final QueueProcessor<Task> myLoader;
 
   public SequentialLimitedLifoExecutor(Disposable parentDisposable, int maxTasks,
-                                       ThrowableConsumer<Task, ? extends Throwable> loadProcess) {
+                                       ThrowingConsumer<Task, ? extends Throwable> loadProcess) {
     myMaxTasks = maxTasks;
     myLoadProcess = loadProcess;
     myLoader = new QueueProcessor<>(new DetailsLoadingTask());
@@ -59,7 +59,7 @@ public class SequentialLimitedLifoExecutor<Task> implements Disposable {
     public void accept(Task task) {
       try {
         myLoader.dismissLastTasks(myMaxTasks);
-        myLoadProcess.consume(task);
+        myLoadProcess.acceptWithException(task);
       }
       catch (Throwable e) {
         throw new RuntimeException(e); // todo

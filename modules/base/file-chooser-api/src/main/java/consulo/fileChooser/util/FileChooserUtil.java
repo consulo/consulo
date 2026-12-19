@@ -29,7 +29,7 @@ import consulo.util.io.FileUtil;
 import consulo.util.io.NioFiles;
 import consulo.util.lang.Pair;
 import consulo.util.lang.StringUtil;
-import consulo.util.lang.function.ThrowableConsumer;
+import consulo.util.lang.function.ThrowingConsumer;
 import consulo.virtualFileSystem.VFileProperty;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.VirtualFileManager;
@@ -87,7 +87,7 @@ public class FileChooserUtil {
       return CompletableFuture.completedFuture(messageOf(e));
     }
 
-    ThrowableConsumer<List<VirtualFile>, Exception> validator = descriptor.getVirtualFilesValidator();
+    ThrowingConsumer<List<VirtualFile>, Exception> validator = descriptor.getVirtualFilesValidator();
     if (validator == null) {
       return CompletableFuture.completedFuture(LocalizeValue.empty());
     }
@@ -100,7 +100,7 @@ public class FileChooserUtil {
       .first(CodeExecution.<Object, List<VirtualFile>>apply(ignored -> toVirtualFiles(descriptor, paths)))
       .then(UIAction.<List<VirtualFile>, LocalizeValue>apply(files -> {
         try {
-          validator.consume(files);
+          validator.acceptWithException(files);
           return LocalizeValue.empty();
         }
         catch (Exception e) {

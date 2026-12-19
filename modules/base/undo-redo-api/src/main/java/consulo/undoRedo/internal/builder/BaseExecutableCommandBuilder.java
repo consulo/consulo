@@ -15,7 +15,7 @@
  */
 package consulo.undoRedo.internal.builder;
 
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 
 /**
  * @author UNV
@@ -25,7 +25,7 @@ public abstract class BaseExecutableCommandBuilder<R, THIS extends WrappableExec
     extends BaseCommandBuilder<THIS> implements WrappableExecutableCommandBuilder<R, THIS> {
 
     @Override
-    public ExecutionResult<R> execute(ThrowableSupplier<R, ? extends Throwable> executable) {
+    public ExecutionResult<R> execute(ThrowingSupplier<R, ? extends Throwable> executable) {
         return ExecutionResult.execute(executable);
     }
 }

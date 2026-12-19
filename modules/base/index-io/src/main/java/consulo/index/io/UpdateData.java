@@ -18,8 +18,8 @@ package consulo.index.io;
 import consulo.index.io.forward.InputDataDiffBuilder;
 import consulo.index.io.forward.KeyValueUpdateProcessor;
 import consulo.index.io.forward.RemovedKeyProcessor;
-import consulo.util.lang.function.ThrowableRunnable;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingRunnable;
+import consulo.util.lang.function.ThrowingSupplier;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
@@ -27,15 +27,15 @@ import java.util.Map;
 
 public class UpdateData<Key, Value> extends AbstractUpdateData<Key, Value> {
   private final Map<Key, Value> myNewData;
-  private final ThrowableSupplier<InputDataDiffBuilder<Key, Value>, IOException> myCurrentDataEvaluator;
+  private final ThrowingSupplier<InputDataDiffBuilder<Key, Value>, IOException> myCurrentDataEvaluator;
   private final IndexId<Key, Value> myIndexId;
-  private final ThrowableRunnable<? extends IOException> myForwardIndexUpdate;
+  private final ThrowingRunnable<? extends IOException> myForwardIndexUpdate;
 
   public UpdateData(int inputId,
                     Map<Key, Value> newData,
-                    ThrowableSupplier<InputDataDiffBuilder<Key, Value>, IOException> currentDataEvaluator,
+                    ThrowingSupplier<InputDataDiffBuilder<Key, Value>, IOException> currentDataEvaluator,
                     IndexId<Key, Value> indexId,
-                    @Nullable ThrowableRunnable<? extends IOException> forwardIndexUpdate) {
+                    @Nullable ThrowingRunnable<? extends IOException> forwardIndexUpdate) {
     super(inputId);
     myNewData = newData;
     myCurrentDataEvaluator = currentDataEvaluator;
@@ -49,7 +49,7 @@ public class UpdateData<Key, Value> extends AbstractUpdateData<Key, Value> {
                                 RemovedKeyProcessor<? super Key> removeProcessor) throws StorageException {
     InputDataDiffBuilder<Key, Value> currentData;
     try {
-      currentData = getCurrentDataEvaluator().get();
+      currentData = getCurrentDataEvaluator().getWithException();
     }
     catch (IOException e) {
       throw new StorageException(e);
@@ -63,14 +63,14 @@ public class UpdateData<Key, Value> extends AbstractUpdateData<Key, Value> {
   }
 
   
-  protected ThrowableSupplier<InputDataDiffBuilder<Key, Value>, IOException> getCurrentDataEvaluator() {
+  protected ThrowingSupplier<InputDataDiffBuilder<Key, Value>, IOException> getCurrentDataEvaluator() {
     return myCurrentDataEvaluator;
   }
 
   @Override
   protected void updateForwardIndex() throws IOException {
     if (myForwardIndexUpdate != null) {
-      myForwardIndexUpdate.run();
+      myForwardIndexUpdate.runWithException();
     }
   }
 

@@ -38,8 +38,8 @@ import consulo.util.dataholder.UserDataHolderBase;
 import consulo.util.lang.ExceptionUtil;
 import consulo.util.lang.StringUtil;
 import consulo.util.lang.TimeoutUtil;
-import consulo.util.lang.function.ThrowableRunnable;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingRunnable;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.util.lang.ref.SimpleReference;
 import org.jspecify.annotations.Nullable;
 
@@ -548,20 +548,20 @@ public class DebugUtil {
     }
   }
 
-  public static <T extends Throwable> void performPsiModification(String trace, ThrowableRunnable<T> runnable) throws T {
+  public static <T extends Throwable> void performPsiModification(String trace, ThrowingRunnable<T> runnable) throws T {
     startPsiModification(trace);
     try {
-      runnable.run();
+      runnable.runWithException();
     }
     finally {
       finishPsiModification();
     }
   }
 
-  public static <T, E extends Throwable> T performPsiModification(String trace, ThrowableSupplier<T, E> runnable) throws E {
+  public static <T, E extends Throwable> T performPsiModification(String trace, ThrowingSupplier<T, E> runnable) throws E {
     startPsiModification(trace);
     try {
-      return runnable.get();
+      return runnable.getWithException();
     }
     finally {
       finishPsiModification();

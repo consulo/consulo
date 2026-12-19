@@ -4,8 +4,8 @@ package consulo.language.impl.internal.psi;
 import consulo.language.file.inject.VirtualFileWindow;
 import consulo.language.psi.PsiFile;
 import consulo.logging.Logger;
-import consulo.util.lang.function.ThrowableRunnable;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingRunnable;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
@@ -103,22 +103,22 @@ public class AstLoadingFilter {
     return debugInfo.toString();
   }
 
-  public static <E extends Throwable> void disallowTreeLoading(ThrowableRunnable<E> runnable) throws E {
+  public static <E extends Throwable> void disallowTreeLoading(ThrowingRunnable<E> runnable) throws E {
     disallowTreeLoading(toComputable(runnable));
   }
 
-  public static <T, E extends Throwable> T disallowTreeLoading(ThrowableSupplier<? extends T, E> computable) throws E {
+  public static <T, E extends Throwable> T disallowTreeLoading(ThrowingSupplier<? extends T, E> computable) throws E {
     return disallowTreeLoading(computable, () -> null);
   }
 
-  public static <T, E extends Throwable> T disallowTreeLoading(ThrowableSupplier<? extends T, E> computable, Supplier<String> debugInfo) throws E {
+  public static <T, E extends Throwable> T disallowTreeLoading(ThrowingSupplier<? extends T, E> computable, Supplier<String> debugInfo) throws E {
     if (myDisallowedInfo.get() != null) {
-      return computable.get();
+      return computable.getWithException();
     }
     else {
       try {
         myDisallowedInfo.set(debugInfo);
-        return computable.get();
+        return computable.getWithException();
       }
       finally {
         myDisallowedInfo.set(null);
@@ -126,37 +126,37 @@ public class AstLoadingFilter {
     }
   }
 
-  public static <E extends Throwable> void forceAllowTreeLoading(@Nullable PsiFile psiFile, ThrowableRunnable<E> runnable) throws E {
+  public static <E extends Throwable> void forceAllowTreeLoading(@Nullable PsiFile psiFile, ThrowingRunnable<E> runnable) throws E {
     forceAllowTreeLoading(psiFile, toComputable(runnable));
   }
 
-  public static <E extends Throwable> void forceAllowTreeLoading(VirtualFile virtualFile, ThrowableRunnable<E> runnable) throws E {
+  public static <E extends Throwable> void forceAllowTreeLoading(VirtualFile virtualFile, ThrowingRunnable<E> runnable) throws E {
     forceAllowTreeLoading(virtualFile, toComputable(runnable));
   }
 
-  public static <T, E extends Throwable> T forceAllowTreeLoading(@Nullable PsiFile psiFile, ThrowableSupplier<? extends T, E> computable) throws E {
+  public static <T, E extends Throwable> T forceAllowTreeLoading(@Nullable PsiFile psiFile, ThrowingSupplier<? extends T, E> computable) throws E {
     VirtualFile virtualFile = psiFile == null ? null : psiFile.getVirtualFile();
-    return virtualFile == null ? computable.get() : forceAllowTreeLoading(virtualFile, computable);
+    return virtualFile == null ? computable.getWithException() : forceAllowTreeLoading(virtualFile, computable);
   }
 
-  public static <T, E extends Throwable> T forceAllowTreeLoading(VirtualFile virtualFile, ThrowableSupplier<? extends T, E> computable) throws E {
+  public static <T, E extends Throwable> T forceAllowTreeLoading(VirtualFile virtualFile, ThrowingSupplier<? extends T, E> computable) throws E {
     Set<VirtualFile> enabledFiles = myForcedAllowedFiles.get();
     if (enabledFiles.add(virtualFile)) {
       try {
-        return computable.get();
+        return computable.getWithException();
       }
       finally {
         enabledFiles.remove(virtualFile);
       }
     }
     else {
-      return computable.get();
+      return computable.getWithException();
     }
   }
 
-  private static <E extends Throwable> ThrowableSupplier<?, E> toComputable(ThrowableRunnable<? extends E> runnable) {
+  private static <E extends Throwable> ThrowingSupplier<?, E> toComputable(ThrowingRunnable<? extends E> runnable) {
     return () -> {
-      runnable.run();
+      runnable.runWithException();
       return null;
     };
   }

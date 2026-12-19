@@ -19,7 +19,7 @@ import consulo.document.util.DocumentUtil;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.undoRedo.builder.ExecutableCommandBuilder;
 import consulo.util.lang.EmptyRunnable;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.util.lang.ref.SimpleReference;
 
 import java.util.function.Consumer;
@@ -81,7 +81,7 @@ interface WrappableExecutableCommandBuilder<R, THIS extends WrappableExecutableC
 
         @Override
         @SuppressWarnings("unchecked")
-        public ExecutionResult<R> execute(ThrowableSupplier<R, ? extends Throwable> executable) {
+        public ExecutionResult<R> execute(ThrowingSupplier<R, ? extends Throwable> executable) {
             SimpleReference<ExecutionResult<R>> result = SimpleReference.create();
             myRunner.accept(() -> result.set(mySubBuilder.execute(executable)));
             return result.requiredGet();
@@ -96,7 +96,7 @@ interface WrappableExecutableCommandBuilder<R, THIS extends WrappableExecutableC
         }
 
         @Override
-        public ExecutionResult<R> execute(ThrowableSupplier<R, ? extends Throwable> executable) {
+        public ExecutionResult<R> execute(ThrowingSupplier<R, ? extends Throwable> executable) {
             return mySubBuilder.execute(() -> {
                 SimpleReference<ExecutionResult<R>> result = SimpleReference.create();
                 myRunner.accept(() -> result.set(ExecutionResult.execute(executable)));

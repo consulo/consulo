@@ -16,7 +16,7 @@
 package consulo.versionControlSystem.impl.internal.change.patch;
 
 import consulo.util.collection.MultiMap;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.versionControlSystem.change.LocalChangeList;
 import consulo.versionControlSystem.change.patch.FilePatch;
 import consulo.versionControlSystem.change.patch.PatchSyntaxException;
@@ -37,6 +37,6 @@ public interface ApplyPatchExecutor<T extends AbstractFilePatchInProgress> {
         List<FilePatch> remaining, MultiMap<VirtualFile, T> patchGroupsToApply,
         @Nullable LocalChangeList localList,
         @Nullable String fileName,
-        @Nullable ThrowableSupplier<Map<String, Map<String, CharSequence>>, PatchSyntaxException> additionalInfo
+        @Nullable ThrowingSupplier<Map<String, Map<String, CharSequence>>, PatchSyntaxException> additionalInfo
     );
 }

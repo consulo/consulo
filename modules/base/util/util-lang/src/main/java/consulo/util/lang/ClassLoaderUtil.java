@@ -15,8 +15,8 @@
  */
 package consulo.util.lang;
 
-import consulo.util.lang.function.ThrowableRunnable;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingRunnable;
+import consulo.util.lang.function.ThrowingSupplier;
 import org.jspecify.annotations.Nullable;
 
 import java.util.function.Supplier;
@@ -47,22 +47,22 @@ public class ClassLoaderUtil {
     }
   }
 
-  public static <E extends Throwable> void runWithClassLoader(ClassLoader classLoader, ThrowableRunnable<E> runnable) throws E {
+  public static <E extends Throwable> void runWithClassLoader(ClassLoader classLoader, ThrowingRunnable<E> runnable) throws E {
     ClassLoader oldClassLoader = Thread.currentThread().getContextClassLoader();
     try {
       Thread.currentThread().setContextClassLoader(classLoader);
-      runnable.run();
+      runnable.runWithException();
     }
     finally {
       Thread.currentThread().setContextClassLoader(oldClassLoader);
     }
   }
 
-  public static <T, E extends Throwable> @Nullable T runWithClassLoader(ClassLoader classLoader, ThrowableSupplier<T, E> computable) throws E {
+  public static <T, E extends Throwable> @Nullable T runWithClassLoader(ClassLoader classLoader, ThrowingSupplier<T, E> computable) throws E {
     ClassLoader oldClassLoader = Thread.currentThread().getContextClassLoader();
     try {
       Thread.currentThread().setContextClassLoader(classLoader);
-      return computable.get();
+      return computable.getWithException();
     }
     finally {
       Thread.currentThread().setContextClassLoader(oldClassLoader);

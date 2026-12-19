@@ -15,7 +15,7 @@ import consulo.document.util.TextRangeScalarUtil;
 import consulo.logging.Logger;
 import consulo.util.dataholder.UserDataHolderBase;
 import consulo.util.lang.ObjectUtil;
-import consulo.util.lang.function.ThrowableRunnable;
+import consulo.util.lang.function.ThrowingRunnable;
 import consulo.virtualFileSystem.BinaryFileDecompiler;
 import consulo.virtualFileSystem.RawFileLoader;
 import consulo.virtualFileSystem.VirtualFile;
@@ -500,10 +500,10 @@ public class RangeMarkerImpl extends UserDataHolderBase implements RangeMarkerEx
     }
 
     @TestOnly
-    public static void runAssertingInternalInvariants(ThrowableRunnable<?> runnable) throws Throwable {
+    public static void runAssertingInternalInvariants(ThrowingRunnable<?> runnable) throws Throwable {
         RedBlackTree.VERIFY = true;
         try {
-            runnable.run();
+            runnable.runWithException();
         }
         finally {
             RedBlackTree.VERIFY = false;

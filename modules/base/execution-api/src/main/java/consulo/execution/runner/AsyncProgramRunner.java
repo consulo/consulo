@@ -22,7 +22,7 @@ import consulo.execution.configuration.RunnerSettings;
 import consulo.execution.ui.RunContentDescriptor;
 import consulo.process.ExecutionException;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import org.jspecify.annotations.Nullable;
 
 import java.util.concurrent.CompletableFuture;
@@ -43,7 +43,7 @@ public abstract class AsyncProgramRunner<Settings extends RunnerSettings> extend
 
     @RequiredUIAccess
     protected static void startRunProfile(ExecutionEnvironment environment, RunProfileState state, @Nullable RunProfileStarter starter) {
-        ThrowableSupplier<CompletableFuture<RunContentDescriptor>, ExecutionException> func = () -> {
+        ThrowingSupplier<CompletableFuture<RunContentDescriptor>, ExecutionException> func = () -> {
             CompletableFuture<RunContentDescriptor> future = starter == null
                 ? CompletableFuture.completedFuture(null)
                 : starter.executeAsync(state, environment);
@@ -55,6 +55,7 @@ public abstract class AsyncProgramRunner<Settings extends RunnerSettings> extend
             });
         };
 
-        ExecutionManager.getInstance(environment.getProject()).startRunProfile((s, e) -> func.get(), state, environment);
+        ExecutionManager.getInstance(environment.getProject())
+            .startRunProfile((s, e) -> func.getWithException(), state, environment);
     }
 }

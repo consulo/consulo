@@ -8,10 +8,9 @@ import consulo.application.io.SafeOutputStreamFactory;
 import consulo.logging.Logger;
 import consulo.platform.Platform;
 import consulo.util.collection.ArrayUtil;
-import consulo.util.collection.ContainerUtil;
 import consulo.util.io.*;
 import consulo.util.lang.StringUtil;
-import consulo.util.lang.function.ThrowableConsumer;
+import consulo.util.lang.function.ThrowingConsumer;
 import consulo.virtualFileSystem.*;
 import consulo.virtualFileSystem.internal.VfsImplUtil;
 import consulo.virtualFileSystem.internal.FileSystemUtil;
@@ -19,7 +18,6 @@ import consulo.virtualFileSystem.impl.internal.util.FileImplUtil;
 import consulo.virtualFileSystem.internal.DiskQueryRelay;
 import consulo.virtualFileSystem.internal.FakeVirtualFile;
 import consulo.virtualFileSystem.internal.SafeWriteRequestor;
-import consulo.virtualFileSystem.internal.VirtualFileManagerEx;
 import consulo.virtualFileSystem.localize.VirtualFileSystemLocalize;
 import org.jspecify.annotations.Nullable;
 
@@ -256,7 +254,7 @@ public abstract class LocalFileSystemBase extends LocalFileSystem {
         return false;
     }
 
-    private void auxNotifyCompleted(ThrowableConsumer<LocalFileOperationsHandler, IOException> consumer) {
+    private void auxNotifyCompleted(ThrowingConsumer<LocalFileOperationsHandler, IOException> consumer) {
         for (LocalFileOperationsHandler handler : myHandlers) {
             handler.afterDone(consumer);
         }

@@ -18,7 +18,7 @@ package consulo.project.ui.view.impl.internal;
 import consulo.annotation.component.ServiceImpl;
 import consulo.language.impl.internal.psi.AstLoadingFilter;
 import consulo.project.ui.view.internal.ProjectViewInternalHelper;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import jakarta.inject.Singleton;
 
 import java.util.function.Supplier;
@@ -31,7 +31,7 @@ import java.util.function.Supplier;
 @ServiceImpl
 public class ProjectViewInternalHelperImpl implements ProjectViewInternalHelper {
     @Override
-    public <T, E extends Throwable> T disallowTreeLoading(ThrowableSupplier<? extends T, E> computable, Supplier<String> debugInfo)
+    public <T, E extends Throwable> T disallowTreeLoading(ThrowingSupplier<? extends T, E> computable, Supplier<String> debugInfo)
         throws E {
         return AstLoadingFilter.disallowTreeLoading(computable, debugInfo);
     }

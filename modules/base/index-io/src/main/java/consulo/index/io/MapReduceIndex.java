@@ -24,8 +24,8 @@ import consulo.index.io.internal.ValueContainerImpl;
 import consulo.util.io.BufferExposingByteArrayOutputStream;
 import consulo.util.lang.Comparing;
 import consulo.util.lang.ControlFlowException;
-import consulo.util.lang.function.ThrowableRunnable;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingRunnable;
+import consulo.util.lang.function.ThrowingSupplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -305,8 +305,8 @@ public abstract class MapReduceIndex<Key, Value, Input> implements InvertedIndex
     
     private UpdateData<Key, Value> createUpdateData(int inputId,
                                                     Map<Key, Value> data,
-                                                    ThrowableSupplier<InputDataDiffBuilder<Key, Value>, IOException> keys,
-                                                    ThrowableRunnable<IOException> forwardIndexUpdate) {
+                                                    ThrowingSupplier<InputDataDiffBuilder<Key, Value>, IOException> keys,
+                                                    ThrowingRunnable<IOException> forwardIndexUpdate) {
         return new UpdateData<>(inputId, data, keys, myIndexId, forwardIndexUpdate);
     }
 

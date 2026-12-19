@@ -139,7 +139,9 @@ public class StubIndexTransientDataTest {
     }
 
     private static void runWriteOnUIThread(Application application, Runnable change) {
-        WriteAction.run(() -> application.getInstance(TransferredWriteActionService.class).runOnEdtWithTransferredWriteActionAndWait(
-            () -> CommandProcessor.getInstance().runUndoTransparentAction(change)));
+        WriteAction.run(
+            () -> application.getInstance(TransferredWriteActionService.class)
+                .runOnEdtWithTransferredWriteActionAndWait(() -> CommandProcessor.getInstance().runUndoTransparentAction(change))
+        );
     }
 }

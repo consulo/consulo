@@ -23,7 +23,7 @@ import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.project.Project;
 import consulo.ui.ex.awt.Messages;
 import consulo.ui.ex.awt.UIUtil;
-import consulo.util.lang.function.ThrowableRunnable;
+import consulo.util.lang.function.ThrowingRunnable;
 
 import java.io.File;
 import java.io.IOException;
@@ -48,9 +48,9 @@ public class HTMLExportUtil {
     }
   }
 
-  public static void runExport(Project project, ThrowableRunnable<IOException> runnable) {
+  public static void runExport(Project project, ThrowingRunnable<IOException> runnable) {
     try {
-      runnable.run();
+      runnable.runWithException();
     }
     catch (IOException e) {
       Runnable showError = () -> Messages.showMessageDialog(
