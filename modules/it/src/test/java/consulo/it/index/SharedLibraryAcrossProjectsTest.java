@@ -24,6 +24,7 @@ import consulo.it.HeadlessProjects;
 import consulo.language.index.impl.internal.moduleAware.ModuleAwareIndexMetaRecorder;
 import consulo.language.index.impl.internal.moduleAware.ModuleAwareIndexMetaStorage;
 import consulo.language.index.impl.internal.moduleAware.ModuleAwareIndexVariants;
+import consulo.language.index.impl.internal.moduleAware.VariantDescriptor;
 import consulo.language.index.impl.internal.stub.SerializedStubTree;
 import consulo.language.index.impl.internal.stub.StubUpdatingIndex;
 import consulo.language.psi.PsiFile;
@@ -33,6 +34,7 @@ import consulo.language.psi.stub.IndexOptionSelector;
 import consulo.language.psi.stub.ModuleAwareIndexOptions;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.module.Module;
+import consulo.module.ModuleManager;
 import consulo.module.content.ModuleRootManager;
 import consulo.module.content.layer.ModifiableRootModel;
 import consulo.project.DumbService;
@@ -130,6 +132,83 @@ public class SharedLibraryAcrossProjectsTest {
             () -> indexState(alphaAgain, shared));
     }
 
+    /**
+     * A project whose own options change - a reimport moving a define - replaces its variant of a library file: the old
+     * one is neither indexed again nor remembered, however often the options move.
+     */
+    @Test
+    public void changingOwnOptionsReplacesTheOldVariant(HeadlessProjects projects) throws Exception {
+        Path libraryDirectory = Files.createTempDirectory("consulo-it-shared-own-change-lib");
+        Files.writeString(libraryDirectory.resolve("Shared.sand"), SHARED);
+
+        Project alpha = openProjectUsingLibrary(projects, "alpha", libraryDirectory, Set.of("A"));
+        VirtualFile shared = findFile(libraryDirectory.resolve("Shared.sand"));
+        waitFor("alpha must read the file as it compiles it", () -> classesIn(alpha, shared).equals(List.of("SharedAcrossWithA")));
+
+        Module module = findModule(alpha, "alpha");
+        for (Set<String> flags : List.of(Set.<String>of(), Set.of("B"), Set.of("A", "B"))) {
+            setFlags(module, flags);
+            awaitIdle(alpha);
+            waitFor("alpha must be indexed under its new options " + flags,
+                () -> !isStale(alpha, shared) && remembered(shared).size() == 1 && variantCount(alpha, shared) == 1,
+                () -> indexState(alpha, shared));
+        }
+        waitFor("alpha reads its current variant", () -> findClasses(alpha, "SharedAcrossWithA").size() == 1);
+        assertThat(classCount(alpha, IndexOptionSelector.ALL_VARIANTS, "SharedAcrossWithoutA"))
+            .as("the variants of the options alpha had before are gone").isZero();
+    }
+
+    /**
+     * The other project's variant stays while this project's own one is replaced: two projects, two variants.
+     */
+    @Test
+    public void changingOwnOptionsKeepsTheOtherProjectsVariant(HeadlessProjects projects) throws Exception {
+        Path libraryDirectory = Files.createTempDirectory("consulo-it-shared-other-change-lib");
+        Files.writeString(libraryDirectory.resolve("Shared.sand"), SHARED);
+
+        Project alpha = openProjectUsingLibrary(projects, "alpha", libraryDirectory, Set.of("A"));
+        VirtualFile shared = findFile(libraryDirectory.resolve("Shared.sand"));
+        waitFor("alpha must read the file as it compiles it", () -> classesIn(alpha, shared).equals(List.of("SharedAcrossWithA")));
+        Project beta = openProjectUsingLibrary(projects, "beta", libraryDirectory, Set.of());
+        waitFor("beta must read the file as it compiles it", () -> classesIn(beta, shared).equals(List.of("SharedAcrossWithoutA")));
+
+        Module module = findModule(beta, "beta");
+        for (Set<String> flags : List.of(Set.of("B"), Set.of("C"))) {
+            setFlags(module, flags);
+            awaitIdle(beta);
+            waitFor("beta must be indexed under its new options " + flags,
+                () -> !isStale(beta, shared) && remembered(shared).size() == 2 && variantCount(beta, shared) == 2,
+                () -> indexState(beta, shared));
+        }
+        awaitIdle(alpha);
+        assertThat(isStale(alpha, shared)).as("alpha's variant must survive beta's options moving").isFalse();
+        waitFor("alpha reads its variant", () -> findClasses(alpha, "SharedAcrossWithA").size() == 1);
+    }
+
+    /**
+     * Library files indexed under the same options share one stored payload: the remembered variants of two files
+     * hand out the very same bytes.
+     */
+    @Test
+    public void filesOfOneOptionsShareTheirPayload(HeadlessProjects projects) throws Exception {
+        Path libraryDirectory = Files.createTempDirectory("consulo-it-shared-payload-lib");
+        Files.writeString(libraryDirectory.resolve("First.sand"), "class SharedPayloadFirst {}");
+        Files.writeString(libraryDirectory.resolve("Second.sand"), "class SharedPayloadSecond {}");
+
+        Project alpha = openProjectUsingLibrary(projects, "alpha", libraryDirectory, Set.of("A"));
+        VirtualFile first = findFile(libraryDirectory.resolve("First.sand"));
+        VirtualFile second = findFile(libraryDirectory.resolve("Second.sand"));
+        waitFor("both files must be remembered", () -> remembered(first).size() == 1 && remembered(second).size() == 1);
+
+        VariantDescriptor firstVariant = remembered(first).get(0);
+        VariantDescriptor secondVariant = remembered(second).get(0);
+        assertThat(firstVariant.options()).isEqualTo(secondVariant.options());
+        for (int i = 0; i < firstVariant.options().size(); i++) {
+            assertThat(firstVariant.options().get(i).payload())
+                .as("one stored payload for both files").isSameAs(secondVariant.options().get(i).payload());
+        }
+    }
+
     private static Project openProjectUsingLibrary(HeadlessProjects projects, String name, Path libraryDirectory, Set<String> flags)
         throws Exception {
         Path directory = Files.createTempDirectory("consulo-it-shared-across-" + name);
@@ -156,6 +235,36 @@ public class SharedLibraryAcrossProjectsTest {
             extension.setEnabled(true);
             extension.setFlags(flags);
             rootModel.commit();
+        });
+    }
+
+    private static void setFlags(Module module, Set<String> flags) {
+        WriteAction.run(() -> {
+            ModifiableRootModel rootModel = ModuleRootManager.getInstance(module).getModifiableModel();
+            SandMutableModuleExtension extension = rootModel.getExtensionWithoutCheck(SandMutableModuleExtension.class);
+            assertThat(extension).isNotNull();
+            extension.setFlags(flags);
+            rootModel.commit();
+        });
+    }
+
+    private static Module findModule(Project project, String name) {
+        Module module = ReadAction.compute(() -> ModuleManager.getInstance(project).findModuleByName(name));
+        assertThat(module).isNotNull();
+        return module;
+    }
+
+    private static List<VariantDescriptor> remembered(VirtualFile file) {
+        return ModuleAwareIndexVariants.remembered(((VirtualFileWithId) file).getId());
+    }
+
+    private static int variantCount(Project project, VirtualFile file) {
+        return ReadAction.compute(() -> {
+            int count = 0;
+            for (SerializedStubTree tree : FileBasedIndex.getInstance().getFileData(StubUpdatingIndex.INDEX_ID, file, project).values()) {
+                count = Math.max(count, tree.getVariantCount());
+            }
+            return count;
         });
     }
 

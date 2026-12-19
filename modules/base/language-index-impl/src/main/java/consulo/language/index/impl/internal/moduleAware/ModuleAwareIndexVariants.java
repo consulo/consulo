@@ -86,10 +86,16 @@ public final class ModuleAwareIndexVariants {
             providerIds.add(provider.getId());
         }
         List<VariantDescriptor> result = new ArrayList<>(own);
-        for (VariantDescriptor known : ModuleAwareIndexKnownVariants.getInstance().get(withId.getId())) {
+        String owner = project.getLocationHash();
+        for (ModuleAwareIndexKnownVariants.Known each : ModuleAwareIndexKnownVariants.getInstance().get(withId.getId())) {
             if (result.size() >= ModuleAwareIndexContexts.MAX_VARIANTS) {
                 break;
             }
+            // this project's own earlier variants: its options moved since, and its own ones above replace them
+            if (each.owner().equals(owner)) {
+                continue;
+            }
+            VariantDescriptor known = each.descriptor();
             // a variant of providers which are no longer the file's - a plugin was removed - cannot be built again
             if (providerIdsOf(known).equals(providerIds) && !containsOptions(result, known)) {
                 result.add(known);
@@ -106,7 +112,7 @@ public final class ModuleAwareIndexVariants {
             return;
         }
         if (isShared(ModuleAwareIndexContexts.contextsOf(project, file))) {
-            ModuleAwareIndexKnownVariants.getInstance().put(withId.getId(), descriptors);
+            ModuleAwareIndexKnownVariants.getInstance().put(withId.getId(), project.getLocationHash(), descriptors);
         }
     }
 
@@ -114,7 +120,11 @@ public final class ModuleAwareIndexVariants {
      * @return the variants remembered for {@code fileId} - what it was last indexed under when it is shared
      */
     public static List<VariantDescriptor> remembered(int fileId) {
-        return ModuleAwareIndexKnownVariants.getInstance().get(fileId);
+        List<VariantDescriptor> descriptors = new ArrayList<>();
+        for (ModuleAwareIndexKnownVariants.Known known : ModuleAwareIndexKnownVariants.getInstance().get(fileId)) {
+            descriptors.add(known.descriptor());
+        }
+        return descriptors;
     }
 
     /**
