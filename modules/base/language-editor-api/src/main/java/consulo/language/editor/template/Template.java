@@ -21,6 +21,8 @@ import consulo.util.dataholder.KeyWithDefaultValue;
 import java.util.Set;
 
 public interface Template {
+    KeyWithDefaultValue<Boolean> SHORTEN_LONG_NAMES = KeyWithDefaultValue.create("java-shorted-fq-names", true);
+
     String END = "END";
     String SELECTION = "SELECTION";
     String SELECTION_START = "SELECTION_START";
@@ -128,4 +130,12 @@ public interface Template {
     boolean getOption(KeyWithDefaultValue<Boolean> key);
 
     boolean containsOption(KeyWithDefaultValue<Boolean> key);
+
+    default void setToShortenLongNames(boolean toShortenLongNames) {
+        setOption(SHORTEN_LONG_NAMES, toShortenLongNames);
+    }
+
+    default boolean isToShortenLongNames() {
+        return getOption(SHORTEN_LONG_NAMES);
+    }
 }
