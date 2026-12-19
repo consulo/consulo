@@ -452,7 +452,6 @@ public abstract class InplaceRefactoring {
         int offset = myEditor.getCaretModel().getOffset();
 
         Template template = builder.buildInlineTemplate();
-        template.setToShortenLongNames(false);
         template.setToReformat(false);
         TextRange range = myScope.getTextRange();
         myHighlighters = new ArrayList<>();
