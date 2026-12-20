@@ -374,9 +374,15 @@ public class WebMessageListImpl extends VaadinComponentDelegate<WebMessageListIm
      */
     private static final int PAGE_SIZE = 40;
     private static final String LOAD_EARLIER_EVENT = "consulo-load-earlier";
+    private static final String SELECTION_EVENT = "consulo-selection";
+    private static final int SELECTION_DEBOUNCE_MS = 100;
 
     private boolean myMarkdown;
     private boolean myFlushPending;
+    /**
+     * The text the user selected in the messages - the browser keeps the selection and reports it as it changes.
+     */
+    private String mySelectedText = "";
     private @Nullable AsyncHtmlImageLoader myImageLoader;
     private final Map<String, Image> myImages = new HashMap<>();
 
@@ -410,6 +416,25 @@ public class WebMessageListImpl extends VaadinComponentDelegate<WebMessageListIm
                 + " list.dispatchEvent(new CustomEvent('" + LOAD_EARLIER_EVENT + "'));"
                 + " });"
         );
+
+        // the browser has one selection for the page - the list hears of it while it is in the messages
+        vaadin.getElement().addEventListener(SELECTION_EVENT, event -> mySelectedText = event.getEventData().path("event.detail").asString(""))
+            .addEventData("event.detail")
+            .debounce(SELECTION_DEBOUNCE_MS);
+        vaadin.addAttachListener(event -> vaadin.getElement().executeJs(
+            "const list = this; let last = '';"
+                + " if (list.__selectionListener) { document.removeEventListener('selectionchange', list.__selectionListener); }"
+                + " const listener = () => {"
+                + " if (!list.isConnected) { document.removeEventListener('selectionchange', listener); return; }"
+                + " const selection = document.getSelection();"
+                + " const inside = selection && selection.rangeCount > 0 && !selection.isCollapsed"
+                + " && list.contains(selection.anchorNode) && list.contains(selection.focusNode);"
+                + " const text = inside ? selection.toString() : '';"
+                + " if (text !== last) { last = text; list.dispatchEvent(new CustomEvent('" + SELECTION_EVENT + "', { detail: text })); }"
+                + " };"
+                + " list.__selectionListener = listener;"
+                + " document.addEventListener('selectionchange', listener);"
+        ));
 
         WebInputDetails.addClickEventListener(vaadin.getElement(), "click", this::onLink)
             .setFilter(LINK + " != null")
@@ -557,6 +582,12 @@ public class WebMessageListImpl extends VaadinComponentDelegate<WebMessageListIm
     @Override
     public List<MessageListItem> getItems() {
         return List.copyOf(myItems);
+    }
+
+    @RequiredUIAccess
+    @Override
+    public @Nullable String getSelectedText() {
+        return mySelectedText.isEmpty() ? null : mySelectedText;
     }
 
     @RequiredUIAccess

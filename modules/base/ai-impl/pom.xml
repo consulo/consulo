@@ -99,5 +99,10 @@
             <artifactId>consulo-language-ignore-api</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>consulo-language-editor-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
     </dependencies>
 </project>

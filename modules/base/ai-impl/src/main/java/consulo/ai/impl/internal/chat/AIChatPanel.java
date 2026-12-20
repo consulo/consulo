@@ -46,11 +46,13 @@ import consulo.ai.impl.internal.setting.AISettings;
 import consulo.ai.localize.AILocalize;
 import consulo.application.concurrent.ApplicationConcurrency;
 import consulo.colorScheme.EditorColorsManager;
+import consulo.dataContext.UiDataProvider;
 import consulo.disposer.Disposable;
 import consulo.fileChooser.FileChooser;
 import consulo.fileChooser.FileChooserDescriptor;
 import consulo.fileChooser.FileChooserDescriptorFactory;
 import consulo.fileEditor.FileEditorManager;
+import consulo.language.editor.PlatformDataKeys;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.platform.base.icon.PlatformIconGroup;
@@ -363,6 +365,8 @@ public class AIChatPanel implements Disposable {
         myMessages.setMarkdown(true);
         // the names tell the user and the assistant apart - the tab already shows the icon of the provider
         myMessages.setShowAvatars(false);
+        // a word picked in the messages is what the search popups start with
+        myRoot.putUserData(UiDataProvider.KEY, sink -> sink.set(PlatformDataKeys.PREDEFINED_TEXT, selectedSearchText()));
 
         myInput = AIChatInputFactory.getInstance().create(
             project,
@@ -481,6 +485,19 @@ public class AIChatPanel implements Disposable {
 
     public Component getComponent() {
         return myRoot;
+    }
+
+    /**
+     * The text selected in the messages when it fits one line - a search starts with it.
+     */
+    @RequiredUIAccess
+    private @Nullable String selectedSearchText() {
+        String text = myMessages.getSelectedText();
+        if (text == null) {
+            return null;
+        }
+        text = text.strip();
+        return text.isEmpty() || text.indexOf('\n') >= 0 ? null : text;
     }
 
     public AIProvider getProvider() {

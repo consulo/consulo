@@ -331,7 +331,7 @@ public class DesktopMessageListImpl extends SwingComponentDelegate<JBScrollPane>
         private final JPanel myAvatarBox = new JPanel(new BorderLayout());
         private final JBLabel myHeader = new JBLabel();
         private final JPanel myHeaderRow = new JPanel(new BorderLayout(DesktopSpace.toPixels(Space.MEDIUM), 0));
-        private final CobraMessageBody myBody = new CobraMessageBody(DesktopMessageListImpl.this::linkClicked, this::rendered);
+        private final CobraMessageBody myBody = newBody(this::rendered);
         /**
          * A component of the caller may change its height on its own - an html view after it rendered - so the
          * message is measured again whenever something in the parts asks for a new layout.
@@ -506,7 +506,7 @@ public class DesktopMessageListImpl extends SwingComponentDelegate<JBScrollPane>
             if (index < myAttachedParts.size() && myAttachedParts.get(index) instanceof CobraMessageBody body && !taken.contains(body)) {
                 return body;
             }
-            return new CobraMessageBody(DesktopMessageListImpl.this::linkClicked, this::rendered);
+            return newBody(this::rendered);
         }
 
         /**
@@ -562,6 +562,10 @@ public class DesktopMessageListImpl extends SwingComponentDelegate<JBScrollPane>
     private @Nullable AsyncHtmlImageLoader myImageLoader;
     private boolean myCompact;
     private boolean myUpdatePending;
+    /**
+     * The body the user selected text in - one at a time, a selection in another body clears it.
+     */
+    private @Nullable CobraMessageBody mySelectedBody;
     /**
      * Whether the list follows its end - true until the user scrolls away from it.
      */
@@ -798,6 +802,37 @@ public class DesktopMessageListImpl extends SwingComponentDelegate<JBScrollPane>
     @Override
     public List<MessageListItem> getItems() {
         return List.copyOf(myItems);
+    }
+
+    @RequiredUIAccess
+    @Override
+    public @Nullable String getSelectedText() {
+        CobraMessageBody body = mySelectedBody;
+        if (body == null || !body.hasSelection()) {
+            return null;
+        }
+        String text = body.getSelectionText();
+        return text == null || text.isEmpty() ? null : text;
+    }
+
+    private CobraMessageBody newBody(Runnable rendered) {
+        CobraMessageBody body = new CobraMessageBody(this::linkClicked, rendered);
+        body.addSelectionChangeListener(event -> selectionChanged(body, event.isSelectionAvailable()));
+        return body;
+    }
+
+    private void selectionChanged(CobraMessageBody body, boolean selected) {
+        if (!selected) {
+            if (mySelectedBody == body) {
+                mySelectedBody = null;
+            }
+            return;
+        }
+        CobraMessageBody previous = mySelectedBody;
+        mySelectedBody = body;
+        if (previous != null && previous != body) {
+            previous.clearSelection();
+        }
     }
 
     /**

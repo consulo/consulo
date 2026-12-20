@@ -17,6 +17,7 @@ module consulo.ai.impl {
     requires consulo.component.store.api;
     requires consulo.language.ignore.api;
     requires consulo.file.editor.api;
+    requires consulo.language.editor.api;
     requires com.google.gson;
 
     opens consulo.ai.impl.internal.setting.state to consulo.util.xml.serializer;

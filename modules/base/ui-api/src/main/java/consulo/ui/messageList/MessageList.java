@@ -56,6 +56,12 @@ public interface MessageList extends HasComponentStyle<MessageListStyle> {
     List<MessageListItem> getItems();
 
     /**
+     * The text the user selected in the messages, null when nothing is selected.
+     */
+    @RequiredUIAccess
+    @Nullable String getSelectedText();
+
+    /**
      * Whether the text of the messages is markdown. Plain text, the default, is shown as written.
      */
     @RequiredUIAccess

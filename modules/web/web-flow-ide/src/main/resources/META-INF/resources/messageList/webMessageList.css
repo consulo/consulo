@@ -6,6 +6,12 @@
     padding: var(--vaadin-padding-s, 0.5em) 0;
 }
 
+/* the app turns text selection off - the text of the messages can be selected and copied, as on the desktop */
+.consulo-message-list vaadin-message {
+    -webkit-user-select: text;
+    user-select: text;
+}
+
 .consulo-message-list vaadin-markdown > :is(h1, h2, h3, h4, h5, h6, p, ul, ol):first-child {
     margin-top: 0;
 }

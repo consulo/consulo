@@ -846,6 +846,29 @@ public class DesktopQtMessageListImpl extends QtComponentDelegate<QScrollArea> i
 
     @RequiredUIAccess
     @Override
+    public @Nullable String getSelectedText() {
+        for (Item item : myItems) {
+            String text = selectedText(item.myBody);
+            for (QLabel label : item.myPartLabels) {
+                text = text == null ? selectedText(label) : text;
+            }
+            if (text != null) {
+                return text;
+            }
+        }
+        return null;
+    }
+
+    private static @Nullable String selectedText(@Nullable QLabel label) {
+        if (label == null || !label.hasSelectedText()) {
+            return null;
+        }
+        // rich text separates its paragraphs and lines with the unicode separators
+        return label.selectedText().replace('\u2029', '\n').replace('\u2028', '\n');
+    }
+
+    @RequiredUIAccess
+    @Override
     public void setMarkdown(boolean markdown) {
         if (myMarkdown == markdown) {
             return;

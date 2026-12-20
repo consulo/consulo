@@ -176,6 +176,11 @@ public class HeadlessMessageList extends HeadlessComponentBase implements Messag
     }
 
     @Override
+    public @Nullable String getSelectedText() {
+        return null;
+    }
+
+    @Override
     public void setMarkdown(boolean markdown) {
         myMarkdown = markdown;
     }
