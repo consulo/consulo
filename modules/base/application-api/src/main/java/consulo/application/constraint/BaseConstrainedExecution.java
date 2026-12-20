@@ -7,7 +7,6 @@ import consulo.util.lang.StringUtil;
 
 import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
@@ -134,10 +133,10 @@ public abstract class BaseConstrainedExecution<E extends ConstrainedExecution<E>
         }
         for (ContextConstraint constraint : constraints) {
           if (!constraint.isCorrectContext()) {
+            // the context may be lost again before the callback runs - smart mode, for one, ends when scanning starts,
+            // which needs neither EDT nor the write lock; run() then waits for it once more, and endless rescheduling
+            // is reported above
             constraint.schedule(() -> {
-              if (!constraint.isCorrectContext()) {
-                LOG.error("ContextConstraint scheduled into incorrect context:" + Arrays.toString(constraints));
-              }
               attemptChain.add(constraint);
               run();
             });
