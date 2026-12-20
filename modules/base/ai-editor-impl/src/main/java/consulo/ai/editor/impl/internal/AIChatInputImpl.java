@@ -23,6 +23,7 @@ import consulo.ai.editor.localize.AIEditorLocalize;
 import consulo.application.Application;
 import consulo.application.util.matcher.PrefixMatcher;
 import consulo.codeEditor.Editor;
+import consulo.codeEditor.util.EditorModificationUtil;
 import consulo.dataContext.UiDataProvider;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
@@ -30,6 +31,7 @@ import consulo.document.Document;
 import consulo.document.event.DocumentEvent;
 import consulo.document.event.DocumentListener;
 import consulo.language.editor.AutoPopupController;
+import consulo.language.editor.WriteCommandAction;
 import consulo.language.editor.completion.CompletionParameters;
 import consulo.language.editor.completion.CompletionType;
 import consulo.language.editor.completion.lookup.Lookup;
@@ -84,8 +86,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
-import consulo.language.editor.WriteCommandAction;
-import consulo.codeEditor.util.EditorModificationUtil;
 
 /**
  * The box of a chat as an editor: the completion of the platform offers the commands after {@code /} and the files of
@@ -552,7 +552,7 @@ final class AIChatInputImpl implements AIChatInput {
                 return items;
             }
             if (prefix.charAt(0) == '@' && !cached) {
-                return Application.get().runReadAction((Supplier<List<Item>>) () -> files(prefix.substring(1)));
+                return Application.get().runReadAction(() -> files(prefix.substring(1)));
             }
             return List.of();
         }

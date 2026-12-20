@@ -19,20 +19,24 @@ import consulo.annotation.component.ExtensionImpl;
 import consulo.codeEditor.Editor;
 import consulo.content.library.Library;
 import consulo.dataContext.DataContext;
-import consulo.language.editor.refactoring.TitledHandler;
 import consulo.ide.localize.IdeLocalize;
+import consulo.language.editor.refactoring.TitledHandler;
 import consulo.language.editor.refactoring.rename.RenameHandler;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.Project;
-import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.InputBoxBuilder;
 import consulo.ui.InputProblem;
 import consulo.ui.InputValidator;
 import consulo.ui.TextBox;
-import consulo.undoRedo.*;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.undoRedo.BasicUndoableAction;
+import consulo.undoRedo.CommandProcessor;
+import consulo.undoRedo.ProjectUndoManager;
+import consulo.undoRedo.UndoableAction;
+import consulo.undoRedo.UnexpectedUndoException;
 import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
 
@@ -121,7 +125,7 @@ public class RenameLibraryHandler implements RenameHandler, TitledHandler {
                         }
                     };
                     ProjectUndoManager.getInstance(myProject).undoableActionPerformed(action);
-                    myProject.getApplication().runWriteAction(() -> modifiableModel.commit());
+                    myProject.getApplication().runWriteAction(modifiableModel::commit);
                 });
             return CompletableFuture.completedFuture(null);
         }

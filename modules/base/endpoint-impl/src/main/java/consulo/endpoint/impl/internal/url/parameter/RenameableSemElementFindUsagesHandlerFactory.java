@@ -20,7 +20,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 
 @ExtensionImpl
 public final class RenameableSemElementFindUsagesHandlerFactory extends FindUsagesHandlerFactory {
@@ -34,7 +33,7 @@ public final class RenameableSemElementFindUsagesHandlerFactory extends FindUsag
         return new FindUsagesHandler(element) {
             @Override
             public boolean processElementUsages(PsiElement element, Predicate<UsageInfo> processor, FindUsagesOptions options) {
-                return Application.get().runReadAction((Supplier<Boolean>) () -> {
+                return Application.get().runReadAction(() -> {
                     for (PsiElement companion : SemElementRenamePsiElementProcessorUtil.getCompanions(element)) {
                         if (!super.processElementUsages(companion, processor, options)) {
                             return false;

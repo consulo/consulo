@@ -19,7 +19,6 @@ import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ExtensionAPI;
 import consulo.application.Application;
-import consulo.application.ApplicationManager;
 import consulo.application.util.matcher.PrefixMatcher;
 import consulo.codeEditor.Editor;
 import consulo.component.extension.ExtensionPointCacheKey;
@@ -42,10 +41,9 @@ import consulo.ui.ex.action.ActionManager;
 import consulo.ui.ex.keymap.util.KeymapUtil;
 import consulo.util.collection.MultiMap;
 import consulo.util.lang.Pair;
-
 import org.jspecify.annotations.Nullable;
+
 import java.util.List;
-import java.util.function.Supplier;
 
 /**
  * Completion FAQ:<p>
@@ -247,8 +245,9 @@ public abstract class CompletionContributor implements LanguageExtension {
   }
 
   public static List<CompletionContributor> forParameters(CompletionParameters parameters) {
-    return ApplicationManager.getApplication()
-            .runReadAction((Supplier<List<CompletionContributor>>)() -> forLanguage(PsiUtilCore.getLanguageAtOffset(parameters.getPosition().getContainingFile(), parameters.getOffset())));
+    return Application.get().runReadAction(() -> forLanguage(
+      PsiUtilCore.getLanguageAtOffset(parameters.getPosition().getContainingFile(), parameters.getOffset())
+    ));
   }
 
   

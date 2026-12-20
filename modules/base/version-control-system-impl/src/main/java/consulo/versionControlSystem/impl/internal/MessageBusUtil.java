@@ -16,7 +16,6 @@
 package consulo.versionControlSystem.impl.internal;
 
 import consulo.application.Application;
-import consulo.application.ApplicationManager;
 import consulo.component.ProcessCanceledException;
 import consulo.project.Project;
 
@@ -29,7 +28,7 @@ import java.util.function.Consumer;
 @Deprecated
 public class MessageBusUtil {
   public static <T> void runOnSyncPublisher(Project project, Class<T> topic, Consumer<T> listener) {
-    Application application = ApplicationManager.getApplication();
+    Application application = project.getApplication();
     Runnable runnable = createPublisherRunnable(project, topic, listener);
     if (application.isDispatchThread()) {
       runnable.run();
@@ -39,18 +38,15 @@ public class MessageBusUtil {
     }
   }
 
-  private static <T> Runnable createPublisherRunnable(final Project project, final Class<T> topic, final Consumer<T> listener) {
-    return new Runnable() {
-      @Override
-      public void run() {
-        if (project.isDisposed()) throw new ProcessCanceledException();
-        listener.accept(project.getMessageBus().syncPublisher(topic));
-      }
+  private static <T> Runnable createPublisherRunnable(Project project, Class<T> topic, Consumer<T> listener) {
+    return () -> {
+      if (project.isDisposed()) throw new ProcessCanceledException();
+      listener.accept(project.getMessageBus().syncPublisher(topic));
     };
   }
 
   public static <T> void invokeLaterIfNeededOnSyncPublisher(Project project, Class<T> topic, Consumer<T> listener) {
-    Application application = ApplicationManager.getApplication();
+    Application application = project.getApplication();
     Runnable runnable = createPublisherRunnable(project, topic, listener);
     if (application.isDispatchThread()) {
       runnable.run();

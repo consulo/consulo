@@ -24,7 +24,14 @@ import consulo.component.messagebus.MessageBusConnection;
 import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.util.lang.Pair;
-import consulo.versionControlSystem.*;
+import consulo.versionControlSystem.AbstractVcs;
+import consulo.versionControlSystem.PluginVcsMappingListener;
+import consulo.versionControlSystem.ProjectLevelVcsManager;
+import consulo.versionControlSystem.RemoteDifferenceStrategy;
+import consulo.versionControlSystem.VcsConfiguration;
+import consulo.versionControlSystem.VcsInitObject;
+import consulo.versionControlSystem.VcsListener;
+import consulo.versionControlSystem.VcsMappingListener;
 import consulo.versionControlSystem.change.Change;
 import consulo.versionControlSystem.change.ChangesUtil;
 import consulo.versionControlSystem.impl.internal.change.ui.RemoteStatusChangeNodeDecorator;
@@ -88,7 +95,7 @@ public class RemoteRevisionsCache implements PlusMinus<Pair<String, AbstractVcs>
         boolean somethingChanged = myRemoteRevisionsNumbersCache.updateStep();
         somethingChanged |= myRemoteRevisionsStateCache.updateStep();
         if (somethingChanged) {
-          ApplicationManager.getApplication().runReadAction(new Runnable() {
+          myProject.getApplication().runReadAction(new Runnable() {
             @Override
             public void run() {
               if (!myProject.isDisposed()) {

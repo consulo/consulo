@@ -24,11 +24,11 @@ import consulo.ui.ModalityState;
 import consulo.ui.ex.UiActivity;
 import consulo.ui.ex.UiActivityMonitor;
 import consulo.ui.ex.awt.UIUtil;
-import consulo.ui.ex.update.Activatable;
 import consulo.ui.ex.awt.update.UiNotifyConnector;
+import consulo.ui.ex.update.Activatable;
 import consulo.util.collection.ContainerUtil;
-
 import org.jspecify.annotations.Nullable;
+
 import javax.swing.*;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -321,7 +321,7 @@ public class MergingUpdateQueue implements Runnable, Disposable, Activatable {
       }
 
       if (each.executeInWriteAction()) {
-        ApplicationManager.getApplication().runWriteAction(() -> execute(each));
+        Application.get().runWriteAction(() -> execute(each));
       }
       else {
         execute(each);

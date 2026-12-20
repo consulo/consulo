@@ -40,7 +40,6 @@ import org.jspecify.annotations.Nullable;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 
 /**
  * @author peter
@@ -162,8 +161,7 @@ public abstract class FindUsagesHandler {
         Predicate<UsageInfo> processor,
         GlobalSearchScope searchScope
     ) {
-        Collection<String> stringToSearch =
-            Application.get().runReadAction((Supplier<Collection<String>>) () -> getStringsToSearch(element));
+        Collection<String> stringToSearch = Application.get().runReadAction(() -> getStringsToSearch(element));
         return stringToSearch == null || FindUsagesHelper.processUsagesInText(element, stringToSearch, searchScope, processor);
     }
 

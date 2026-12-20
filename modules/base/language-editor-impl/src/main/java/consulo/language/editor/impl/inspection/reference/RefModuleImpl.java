@@ -15,17 +15,16 @@
  */
 package consulo.language.editor.impl.inspection.reference;
 
-import consulo.application.AllIcons;
-import consulo.application.ApplicationManager;
 import consulo.language.editor.inspection.reference.RefEntity;
 import consulo.language.editor.inspection.reference.RefManager;
 import consulo.language.editor.inspection.reference.RefModule;
 import consulo.language.editor.inspection.reference.RefVisitor;
 import consulo.module.Module;
 import consulo.module.ModuleManager;
+import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.ui.image.Image;
-
 import org.jspecify.annotations.Nullable;
+
 import java.util.ArrayList;
 
 public class RefModuleImpl extends RefEntityImpl implements RefModule {
@@ -58,11 +57,10 @@ public class RefModuleImpl extends RefEntityImpl implements RefModule {
 
   @Override
   public void accept(RefVisitor refVisitor) {
-    ApplicationManager.getApplication().runReadAction(() -> refVisitor.visitModule(this));
+    myModule.getApplication().runReadAction(() -> refVisitor.visitModule(this));
   }
 
   @Override
-  
   public Module getModule() {
     return myModule;
   }
@@ -74,7 +72,7 @@ public class RefModuleImpl extends RefEntityImpl implements RefModule {
 
   @Override
   public Image getIcon(boolean expanded) {
-    return AllIcons.Nodes.Module;
+    return PlatformIconGroup.nodesModule();
   }
 
   static @Nullable RefEntity moduleFromName(RefManager manager, String name) {

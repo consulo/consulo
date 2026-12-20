@@ -15,13 +15,21 @@
  */
 package consulo.fileEditor.impl.internal;
 
-import consulo.application.*;
+import consulo.application.AccessToken;
+import consulo.application.Application;
+import consulo.application.ApplicationManager;
+import consulo.application.ReadAction;
 import consulo.application.concurrent.ApplicationConcurrency;
 import consulo.application.ui.UISettings;
 import consulo.application.ui.event.UISettingsListener;
 import consulo.component.ProcessCanceledException;
 import consulo.disposer.Disposable;
-import consulo.fileEditor.*;
+import consulo.fileEditor.EditorTabPresentationUtil;
+import consulo.fileEditor.FileEditor;
+import consulo.fileEditor.FileEditorOpenOptions;
+import consulo.fileEditor.FileEditorWindow;
+import consulo.fileEditor.FileEditorWithProviderComposite;
+import consulo.fileEditor.FileEditorsSplitters;
 import consulo.logging.Logger;
 import consulo.project.DumbService;
 import consulo.project.Project;
@@ -43,16 +51,23 @@ import consulo.util.lang.Pair;
 import consulo.util.xml.serializer.InvalidDataException;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.util.VirtualFileUtil;
-import org.jspecify.annotations.Nullable;
 import org.jdom.Element;
+import org.jspecify.annotations.Nullable;
 
 import javax.swing.*;
 import java.io.File;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /**
  * This is base class extracted from IDEA AWT/Swing code, unified, and removed awt/swing parts
@@ -678,7 +693,7 @@ public abstract class FileEditorsSplittersBase<W extends FileEditorWindowBase> i
     private void collectFileIcons(VirtualFile file, Consumer<Pair<W, Image>> windowIcons) {
         Collection<W> windows = findWindows(file);
         for (W window : windows) {
-            Image fileIcon = myProject.getApplication().runReadAction((Supplier<Image>) () -> window.getFileIcon(file));
+            Image fileIcon = myProject.getApplication().runReadAction(() -> window.getFileIcon(file));
 
             windowIcons.accept(Pair.create(window, fileIcon));
         }

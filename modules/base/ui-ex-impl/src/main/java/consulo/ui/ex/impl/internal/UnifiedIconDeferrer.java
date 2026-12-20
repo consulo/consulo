@@ -25,10 +25,10 @@ import consulo.language.psi.PsiModificationTrackerListener;
 import consulo.project.Project;
 import consulo.project.event.ProjectManagerListener;
 import consulo.ui.UIAccess;
-import consulo.util.lang.ref.SimpleReference;
 import consulo.ui.ex.IconDeferrer;
 import consulo.ui.image.Image;
 import consulo.ui.internal.UIInternal;
+import consulo.util.lang.ref.SimpleReference;
 import consulo.virtualFileSystem.event.BulkFileListener;
 import consulo.virtualFileSystem.event.VFileEvent;
 import jakarta.inject.Inject;
@@ -38,7 +38,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
-import java.util.function.Supplier;
 
 /**
  * An icon which is deferred because it is expensive - the run configurations combo answers its error mark by
@@ -136,7 +135,7 @@ public class UnifiedIconDeferrer extends IconDeferrer implements Disposable {
      */
     private <T> Image evaluate(T param, Function<T, Image> evaluator, Image placeholder) {
         if (!UIAccess.isUIThread()) {
-            Image image = myApplication.runReadAction((Supplier<Image>) () -> evaluator.apply(param));
+            Image image = myApplication.runReadAction(() -> evaluator.apply(param));
             return image != null ? image : placeholder;
         }
 

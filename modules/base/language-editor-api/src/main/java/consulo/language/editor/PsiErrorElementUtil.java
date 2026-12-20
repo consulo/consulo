@@ -28,8 +28,6 @@ import consulo.project.Project;
 import consulo.util.dataholder.Key;
 import consulo.virtualFileSystem.VirtualFile;
 
-import java.util.function.Supplier;
-
 public class PsiErrorElementUtil {
 
     private static final Key<CachedValue<Boolean>> CONTAINS_ERROR_ELEMENT = Key.create("CONTAINS_ERROR_ELEMENT");
@@ -38,7 +36,7 @@ public class PsiErrorElementUtil {
     }
 
     public static boolean hasErrors(Project project, VirtualFile virtualFile) {
-        return Application.get().runReadAction((Supplier<Boolean>)() -> {
+        return Application.get().runReadAction(() -> {
             if (project.isDisposed() || !virtualFile.isValid()) {
                 return false;
             }

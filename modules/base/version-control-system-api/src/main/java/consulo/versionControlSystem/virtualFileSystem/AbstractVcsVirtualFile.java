@@ -135,12 +135,9 @@ public abstract class AbstractVcsVirtualFile extends BaseVirtualFile {
     protected void fireBeforeContentsChange() {
         myProcessingBeforeContentsChange = true;
         try {
-            Application.get().runWriteAction(new Runnable() {
-                @Override
-                public void run() {
-                    ((VcsFileSystem) getFileSystem()).fireBeforeContentsChange(this, AbstractVcsVirtualFile.this);
-                }
-            });
+            Application.get().runWriteAction(
+                () -> ((VcsFileSystem) getFileSystem()).fireBeforeContentsChange(this, AbstractVcsVirtualFile.this)
+            );
         }
         finally {
             myProcessingBeforeContentsChange = false;

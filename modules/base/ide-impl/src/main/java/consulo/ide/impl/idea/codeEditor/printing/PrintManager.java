@@ -42,7 +42,12 @@ import consulo.ui.ex.awt.Messages;
 import consulo.util.lang.Pair;
 
 import javax.swing.*;
-import java.awt.print.*;
+import java.awt.print.PageFormat;
+import java.awt.print.Pageable;
+import java.awt.print.Paper;
+import java.awt.print.Printable;
+import java.awt.print.PrinterException;
+import java.awt.print.PrinterJob;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -250,11 +255,7 @@ class PrintManager {
   }
 
   public static TextPainter initTextPainter(DocumentEx doc, Project project) {
-    TextPainter[] res = new TextPainter[1];
-    Application.get().runReadAction(() -> {
-      res[0] = doInitTextPainter(doc, project);
-    });
-    return res[0];
+    return Application.get().runReadAction(() -> doInitTextPainter(doc, project));
   }
 
   private static TextPainter doInitTextPainter(DocumentEx doc, Project project) {

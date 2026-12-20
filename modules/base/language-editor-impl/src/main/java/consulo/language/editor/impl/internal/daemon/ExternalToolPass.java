@@ -39,7 +39,12 @@ import consulo.language.psi.PsiFile;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.awt.util.Update;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * @author ven
@@ -127,21 +132,22 @@ public class ExternalToolPass extends TextEditorHighlightingPass {
         };
         myDocument.addDocumentListener(myDocumentListener);
 
-        final Runnable r = () -> {
+        Application application = myProject.getApplication();
+        Runnable r = () -> {
             if (myDocumentChanged || myProject.isDisposed()) {
                 doFinish();
                 return;
             }
             doAnnotate();
 
-            Application.get().runReadAction(() -> {
+            application.runReadAction(() -> {
                 if (myDocumentChanged || myProject.isDisposed()) {
                     doFinish();
                     return;
                 }
                 collectHighlighters();
 
-                Application.get().invokeLater(
+                myProject.getUIAccess().giveLater(
                     () -> {
                         if (myDocumentChanged || myProject.isDisposed()) {
                             doFinish();
@@ -165,7 +171,7 @@ public class ExternalToolPass extends TextEditorHighlightingPass {
             });
         };
 
-        if (Application.get().isUnitTestMode()) {
+        if (application.isUnitTestMode()) {
             r.run();
         }
         else {
@@ -216,11 +222,12 @@ public class ExternalToolPass extends TextEditorHighlightingPass {
                 );
             }
         };
-        if (Application.get().isDispatchThread()) {
+        Application application = myProject.getApplication();
+        if (application.isDispatchThread()) {
             r.run();
         }
         else {
-            Application.get().invokeLater(r);
+            application.invokeLater(r);
         }
     }
 

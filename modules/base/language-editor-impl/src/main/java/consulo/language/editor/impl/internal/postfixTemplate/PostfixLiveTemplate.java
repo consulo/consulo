@@ -286,16 +286,12 @@ public class PostfixLiveTemplate extends CustomLiveTemplateBase {
 
         int currentOffset = editor.getCaretModel().getOffset();
         int newOffset = currentOffset - key.length();
-        Application.get().runWriteAction(
-            () -> CommandProcessor.getInstance().runUndoTransparentAction(
-                () -> {
-                    Document document = editor.getDocument();
-                    document.deleteString(newOffset, currentOffset);
-                    editor.getCaretModel().moveToOffset(newOffset);
-                    PsiDocumentManager.getInstance(file.getProject()).commitDocument(document);
-                }
-            )
-        );
+        Application.get().runWriteAction(() -> CommandProcessor.getInstance().runUndoTransparentAction(() -> {
+            Document document = editor.getDocument();
+            document.deleteString(newOffset, currentOffset);
+            editor.getCaretModel().moveToOffset(newOffset);
+            PsiDocumentManager.getInstance(file.getProject()).commitDocument(document);
+        }));
         return newOffset;
     }
 

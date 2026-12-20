@@ -47,11 +47,14 @@ import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.awt.Messages;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.MultiMap;
-import consulo.util.lang.*;
+import consulo.util.lang.Couple;
+import consulo.util.lang.ExceptionUtil;
+import consulo.util.lang.Pair;
+import consulo.util.lang.StringUtil;
+import consulo.util.lang.ThreeState;
 import consulo.util.lang.ref.SimpleReference;
 import consulo.versionControlSystem.*;
 import consulo.versionControlSystem.change.*;
-import consulo.versionControlSystem.change.VcsManagedFilesHolderListener;
 import consulo.versionControlSystem.checkin.CheckinEnvironment;
 import consulo.versionControlSystem.impl.internal.AbstractVcsHelperImpl;
 import consulo.versionControlSystem.impl.internal.ProjectLevelVcsManagerImpl;
@@ -443,7 +446,7 @@ public class ChangeListManagerImpl extends ChangeListManagerEx implements Change
      * @see #executeUnderDataLock(Supplier)
      */
     public <T extends @Nullable Object> T executeUnderReadActionDataLock(Supplier<T> operation) {
-        return myProject.getApplication().runReadAction((Supplier<T>) () -> {
+        return myProject.getApplication().runReadAction(() -> {
             synchronized (myDataLock) {
                 return operation.get();
             }

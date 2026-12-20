@@ -6,9 +6,9 @@ import consulo.annotation.component.ServiceImpl;
 import consulo.application.Application;
 import consulo.application.ApplicationManager;
 import consulo.application.impl.internal.progress.CoreProgressManager;
+import consulo.application.internal.ApplicationEx;
 import consulo.application.internal.SensitiveProgressWrapper;
 import consulo.application.internal.StandardProgressIndicatorBase;
-import consulo.application.internal.ApplicationEx;
 import consulo.application.progress.ProgressIndicator;
 import consulo.application.progress.ProgressManager;
 import consulo.application.util.ApplicationUtil;
@@ -17,13 +17,21 @@ import consulo.application.util.concurrent.JobLauncher;
 import consulo.component.ProcessCanceledException;
 import consulo.logging.Logger;
 import jakarta.inject.Singleton;
-
 import org.jspecify.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Queue;
-import java.util.concurrent.*;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.ForkJoinTask;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -129,7 +137,7 @@ public class JobLauncherImpl extends JobLauncher {
         }
       }, progress);
       if (runInReadAction) {
-        ApplicationManager.getApplication().runReadAction(runnable);
+        Application.get().runReadAction(runnable);
       }
       else {
         runnable.run();

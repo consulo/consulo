@@ -27,13 +27,12 @@ import consulo.versionControlSystem.change.ContentRevision;
 import consulo.versionControlSystem.impl.internal.util.RelativePathCalculator;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.util.VirtualFileUtil;
-import org.jspecify.annotations.Nullable;
 import jakarta.inject.Inject;
 import jakarta.inject.Provider;
 import jakarta.inject.Singleton;
+import org.jspecify.annotations.Nullable;
 
 import java.io.File;
-import java.util.function.Supplier;
 
 /**
  * @author yole
@@ -54,7 +53,7 @@ public class ModuleVcsPathPresenter extends VcsPathPresenter {
   @Override
   public String getPresentableRelativePathFor(VirtualFile file) {
     if (file == null) return "";
-    return myProject.getApplication().runReadAction((Supplier<String>)() -> {
+    return myProject.getApplication().runReadAction(() -> {
       ProjectFileIndex fileIndex = myFileIndex.get();
       Module module = fileIndex.getModuleForFile(file, false);
       VirtualFile contentRoot = fileIndex.getContentRootForFile(file, false);

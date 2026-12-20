@@ -26,21 +26,17 @@ import consulo.virtualFileSystem.VirtualFile;
 import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Supplier;
 
 public class GlobalSearchScopeUtil {
-  
   public static GlobalSearchScope toGlobalSearchScope(SearchScope scope, Project project) {
-    if (scope instanceof GlobalSearchScope) {
-      return (GlobalSearchScope)scope;
+    if (scope instanceof GlobalSearchScope globalScope) {
+      return globalScope;
     }
-    return Application.get().runReadAction(
-        (Supplier<GlobalSearchScope>)() -> GlobalSearchScope.filesScope(project, getLocalScopeFiles((LocalSearchScope)scope))
-    );
+    return Application.get().runReadAction(() -> GlobalSearchScope.filesScope(project, getLocalScopeFiles((LocalSearchScope)scope)));
   }
 
   public static Set<VirtualFile> getLocalScopeFiles(LocalSearchScope scope) {
-    return Application.get().runReadAction((Supplier<Set<VirtualFile>>)() -> {
+    return Application.get().runReadAction(() -> {
       Set<VirtualFile> files = new LinkedHashSet<>();
       for (PsiElement element : scope.getScope()) {
         PsiFile file = element.getContainingFile();

@@ -17,7 +17,6 @@ package consulo.ide.impl.idea.openapi.project.impl;
 
 import consulo.application.Application;
 import consulo.application.ApplicationManager;
-import consulo.application.impl.internal.IdeaModalityState;
 import consulo.application.macro.PathMacros;
 import consulo.ide.impl.idea.openapi.options.ex.SingleConfigurableEditor;
 import consulo.localize.LocalizeValue;
@@ -28,7 +27,11 @@ import consulo.project.util.WaitForProgressToShow;
 import consulo.ui.ModalityState;
 import consulo.util.lang.StringUtil;
 
-import java.util.*;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.Set;
 
 /**
  * @author anna
@@ -72,7 +75,7 @@ public class ProjectMacrosUtil {
       String macro = (String)it.next();
       String value = System.getProperty(pathMacroSystemPrefix + macro, null);
       if (value != null) {
-        ApplicationManager.getApplication().runWriteAction(() -> PathMacros.getInstance().setMacro(macro, value));
+        Application.get().runWriteAction(() -> PathMacros.getInstance().setMacro(macro, value));
         it.remove();
       }
     }

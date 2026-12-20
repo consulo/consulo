@@ -43,7 +43,14 @@ import consulo.language.impl.internal.psi.diff.DiffLog;
 import consulo.language.impl.internal.psi.pointer.SmartPointerManagerImpl;
 import consulo.language.impl.psi.PsiFileImpl;
 import consulo.language.inject.InjectedLanguageManager;
-import consulo.language.psi.*;
+import consulo.language.psi.PsiDocumentManager;
+import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiFile;
+import consulo.language.psi.PsiInvalidElementAccessException;
+import consulo.language.psi.PsiManager;
+import consulo.language.psi.PsiRecursiveElementWalkingVisitor;
+import consulo.language.psi.PsiUtilCore;
+import consulo.language.psi.SmartPointerManager;
 import consulo.language.psi.event.PsiDocumentListener;
 import consulo.language.psi.internal.ExternalChangeAction;
 import consulo.language.util.IncorrectOperationException;
@@ -52,7 +59,10 @@ import consulo.project.Project;
 import consulo.ui.ModalityState;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.util.collection.*;
+import consulo.util.collection.Lists;
+import consulo.util.collection.Maps;
+import consulo.util.collection.Sets;
+import consulo.util.collection.SmartList;
 import consulo.util.dataholder.Key;
 import consulo.util.lang.EmptyRunnable;
 import consulo.util.lang.ObjectUtil;
@@ -63,7 +73,14 @@ import consulo.virtualFileSystem.VirtualFile;
 import org.jetbrains.annotations.TestOnly;
 import org.jspecify.annotations.Nullable;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
@@ -1136,7 +1153,7 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
                 Application.get().runWriteAction(((AbstractFileViewProvider) viewProvider)::onContentReload);
             }
             else if (FileIndexFacade.getInstance(myProject).isInContent(virtualFile)) {
-                Application.get().runWriteAction((Runnable) ((FileManagerImpl) fileManager)::firePropertyChangedForUnloadedPsi);
+                Application.get().runWriteAction(((FileManagerImpl) fileManager)::firePropertyChangedForUnloadedPsi);
             }
         }
 

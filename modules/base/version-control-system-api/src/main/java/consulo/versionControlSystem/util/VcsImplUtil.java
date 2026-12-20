@@ -13,8 +13,6 @@ import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.status.FileStatus;
 import org.jspecify.annotations.Nullable;
 
-import java.util.function.Supplier;
-
 /**
  * <p>{@link VcsUtil} extension that needs access to the {@code intellij.platform.vcs.impl} module.</p>
  */
@@ -59,7 +57,7 @@ public final class VcsImplUtil {
     }
 
     public static boolean isProjectSharedInVcs(Project project) {
-        return project.getApplication().runReadAction((Supplier<Boolean>) () -> {
+        return project.getApplication().runReadAction(() -> {
             if (project.isDisposed()) {
                 return false;
             }

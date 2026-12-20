@@ -60,7 +60,8 @@ public abstract class ProgressManager extends ProgressIndicatorProvider {
      *
      * @param progress an indicator to use, {@code null} means reuse current progress
      */
-    public abstract <T> T runProcess(Supplier<T> process, @Nullable ProgressIndicator progress) throws ProcessCanceledException;
+    public abstract <T extends @Nullable Object> T runProcess(Supplier<T> process, @Nullable ProgressIndicator progress)
+        throws ProcessCanceledException;
 
     @Override
     public abstract @Nullable ProgressIndicator getProgressIndicator();

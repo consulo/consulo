@@ -19,17 +19,16 @@ import consulo.annotation.component.ExtensionImpl;
 import consulo.application.dumb.DumbAware;
 import consulo.diff.DiffVirtualFileWithTabName;
 import consulo.diff.impl.internal.DiffRequestProcessor;
+import consulo.diff.internal.DiffSettingsHolder;
 import consulo.diff.request.DiffRequest;
 import consulo.fileEditor.EditorTabTitleProvider;
 import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorManager;
-import consulo.diff.internal.DiffSettingsHolder;
 import consulo.project.Project;
 import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.VirtualFile;
 
 import java.util.List;
-import java.util.function.Supplier;
 
 // from kotlin
 @ExtensionImpl
@@ -64,9 +63,8 @@ public class DiffEditorTabTitleProvider implements EditorTabTitleProvider, DumbA
 
   public String getTitle(Project project, VirtualFile file) {
     if (file instanceof DiffVirtualFileWithTabName fileWithTabName) {
-      List<FileEditor> editors = project.getApplication().runReadAction(
-        (Supplier<List<FileEditor>>) () -> List.of(FileEditorManager.getInstance(project).getEditors(file))
-      );
+      List<FileEditor> editors =
+        project.getApplication().runReadAction(() -> List.of(FileEditorManager.getInstance(project).getEditors(file)));
       return fileWithTabName.getEditorTabName(project, editors);
     }
 

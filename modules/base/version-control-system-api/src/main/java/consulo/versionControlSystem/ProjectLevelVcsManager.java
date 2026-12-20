@@ -26,7 +26,6 @@ import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.versionControlSystem.change.ContentRevisionCache;
 import consulo.versionControlSystem.change.VcsAnnotationLocalChangesListener;
-import consulo.versionControlSystem.checkout.CheckoutCallback;
 import consulo.versionControlSystem.history.VcsHistoryCache;
 import consulo.versionControlSystem.root.VcsRoot;
 import consulo.versionControlSystem.ui.UpdateInfoTree;
@@ -38,7 +37,6 @@ import org.jspecify.annotations.Nullable;
 import java.util.Collection;
 import java.util.List;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 
 /**
  * Manages the version control systems used by a specific project.
@@ -73,7 +71,7 @@ public abstract class ProjectLevelVcsManager {
      * @return component instance
      */
     public static ProjectLevelVcsManager getInstanceChecked(Project project) {
-        return project.getApplication().runReadAction((Supplier<ProjectLevelVcsManager>) () -> {
+        return project.getApplication().runReadAction(() -> {
             if (project.isDisposed()) {
                 throw new ProcessCanceledException();
             }

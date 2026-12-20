@@ -17,9 +17,9 @@ package consulo.content.bundle;
 
 import consulo.annotation.DeprecationInfo;
 import consulo.application.Application;
-import consulo.component.util.pointer.NamedPointer;
 import consulo.application.platform.PlatformTarget;
 import consulo.application.platform.PlatformTargetManager;
+import consulo.component.util.pointer.NamedPointer;
 import consulo.fileChooser.FileChooser;
 import consulo.fileChooser.FileChooserDescriptor;
 import consulo.localize.LocalizeValue;
@@ -40,12 +40,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionException;
-import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /**
  * @author VISTALL
@@ -115,8 +114,7 @@ public class SdkUtil {
     @RequiredUIAccess
     public static @Nullable Sdk createAndAddSDK(String path, SdkType sdkType, UIAccess uiAccess) {
         Application app = Application.get();
-        VirtualFile sdkHome =
-            app.runWriteAction((Supplier<VirtualFile>) () -> LocalFileSystem.getInstance().refreshAndFindFileByPath(path));
+        VirtualFile sdkHome = app.runWriteAction(() -> LocalFileSystem.getInstance().refreshAndFindFileByPath(path));
         if (sdkHome != null) {
             SdkTable sdkTable = SdkTable.getInstance();
             Sdk newSdk = setupSdk(sdkTable.getAllSdks(), sdkHome, sdkType, true, null, null, uiAccess);

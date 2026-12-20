@@ -39,7 +39,14 @@ import consulo.ui.ex.awt.Messages;
 import consulo.ui.ex.awt.UIUtil;
 import consulo.util.dataholder.Key;
 import consulo.util.lang.StringUtil;
-import consulo.versionControlSystem.*;
+import consulo.versionControlSystem.AbstractVcs;
+import consulo.versionControlSystem.AbstractVcsHelper;
+import consulo.versionControlSystem.FilePath;
+import consulo.versionControlSystem.ProjectLevelVcsManager;
+import consulo.versionControlSystem.VcsBundle;
+import consulo.versionControlSystem.VcsConfiguration;
+import consulo.versionControlSystem.VcsException;
+import consulo.versionControlSystem.VcsShowConfirmationOption;
 import consulo.versionControlSystem.change.*;
 import consulo.versionControlSystem.checkin.CheckinEnvironment;
 import consulo.versionControlSystem.checkin.CheckinHandler;
@@ -49,9 +56,9 @@ import consulo.versionControlSystem.impl.internal.change.action.MoveChangesToAno
 import consulo.versionControlSystem.impl.internal.change.commited.CommittedChangesCache;
 import consulo.versionControlSystem.impl.internal.ui.awt.ConfirmationDialog;
 import consulo.versionControlSystem.localize.VcsLocalize;
+import consulo.versionControlSystem.root.VcsRoot;
 import consulo.versionControlSystem.ui.ShareProjectActionProvider;
 import consulo.versionControlSystem.ui.VcsBalloonProblemNotifier;
-import consulo.versionControlSystem.root.VcsRoot;
 import consulo.versionControlSystem.update.RefreshVFsSynchronously;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
@@ -63,7 +70,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Supplier;
 
 public class CommitHelper {
     public static final Key<Object> DOCUMENT_BEING_COMMITTED_KEY = new Key<>("DOCUMENT_BEING_COMMITTED");
@@ -564,8 +570,7 @@ public class CommitHelper {
             ChangeListManagerImpl clManager = (ChangeListManagerImpl)ChangeListManager.getInstance(myProject);
             clManager.showLocalChangesInvalidated();
 
-            myAction = myProject.getApplication()
-                .runReadAction((Supplier<LocalHistoryAction>)() -> LocalHistory.getInstance().startAction(myActionName));
+            myAction = myProject.getApplication().runReadAction(() -> LocalHistory.getInstance().startAction(myActionName));
         }
 
         @Override

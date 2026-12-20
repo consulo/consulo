@@ -530,7 +530,7 @@ public final class PatchApplier<BinaryType extends FilePatch> {
 
     @RequiredUIAccess
     private ApplyPatchStatus createFiles() {
-        Boolean isSuccess = myProject.getApplication().runWriteAction((Supplier<Boolean>) () -> {
+        Boolean isSuccess = myProject.getApplication().runWriteAction(() -> {
             List<FilePatch> filePatches = myVerifier.execute();
             myFailedPatches.addAll(filePatches);
             myPatches.removeAll(filePatches);

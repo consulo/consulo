@@ -29,22 +29,19 @@ import consulo.document.Document;
 import consulo.document.FileDocumentManager;
 import consulo.fileChooser.FileChooser;
 import consulo.fileChooser.FileChooserDescriptor;
-import consulo.platform.base.localize.ActionLocalize;
-import consulo.ui.ex.action.IdeActions;
-import consulo.versionControlSystem.change.patch.ApplyPatchStatus;
-import consulo.versionControlSystem.impl.internal.patch.apply.*;
-import consulo.versionControlSystem.impl.internal.patch.*;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
+import consulo.platform.base.localize.ActionLocalize;
 import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
 import consulo.project.ui.notification.NotificationService;
+import consulo.ui.MessageBoxBuilder;
+import consulo.ui.MessageButtonRole;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.ActionPlaces;
 import consulo.ui.ex.action.AnActionEvent;
+import consulo.ui.ex.action.IdeActions;
 import consulo.ui.ex.action.LegacyDumbAwareAction;
-import consulo.ui.MessageBoxBuilder;
-import consulo.ui.MessageButtonRole;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.io.FileUtil;
 import consulo.util.lang.ObjectUtil;
@@ -54,9 +51,19 @@ import consulo.versionControlSystem.VcsApplicationSettings;
 import consulo.versionControlSystem.VcsNotifier;
 import consulo.versionControlSystem.change.ChangeListManager;
 import consulo.versionControlSystem.change.CommitContext;
+import consulo.versionControlSystem.change.patch.ApplyPatchStatus;
 import consulo.versionControlSystem.change.patch.FilePatch;
 import consulo.versionControlSystem.change.patch.PatchEP;
 import consulo.versionControlSystem.change.patch.TextFilePatch;
+import consulo.versionControlSystem.impl.internal.patch.BaseRevisionTextPatchEP;
+import consulo.versionControlSystem.impl.internal.patch.PatchDiffRequestFactory;
+import consulo.versionControlSystem.impl.internal.patch.apply.AppliedTextPatch;
+import consulo.versionControlSystem.impl.internal.patch.apply.ApplyFilePatch;
+import consulo.versionControlSystem.impl.internal.patch.apply.ApplyFilePatchBase;
+import consulo.versionControlSystem.impl.internal.patch.apply.ApplyPatchAttempt;
+import consulo.versionControlSystem.impl.internal.patch.apply.ApplyPatchContext;
+import consulo.versionControlSystem.impl.internal.patch.apply.ApplyPatchForBaseRevisionTexts;
+import consulo.versionControlSystem.impl.internal.patch.apply.GenericPatchApplier;
 import consulo.versionControlSystem.localize.VcsLocalize;
 import consulo.versionControlSystem.util.VcsUtil;
 import consulo.virtualFileSystem.LocalFileSystem;
@@ -66,11 +73,9 @@ import org.jspecify.annotations.Nullable;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 import static consulo.versionControlSystem.impl.internal.patch.PatchFileType.isPatchFile;
 
@@ -375,7 +380,7 @@ public class ApplyPatchAction extends LegacyDumbAwareAction {
         @Nullable CommitContext commitContext
     ) {
         FilePatch patchBase = patch.getPatch();
-        return Application.get().runWriteAction((Supplier<ApplyFilePatch.Result>) () -> {
+        return Application.get().runWriteAction(() -> {
             try {
                 return patch.apply(
                     file,

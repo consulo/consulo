@@ -56,7 +56,6 @@ import java.nio.file.Path;
 import java.util.*;
 import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 
 /**
  * @author VISTALL
@@ -279,11 +278,10 @@ public class BuiltInCompilerRunner implements CompilerRunner {
 
         TranslatingCompiler[] original = compilerManager.getCompilers(TranslatingCompiler.class, compileDriver.getCompilerFilter());
 
-        List<Chunk<Module>> sortedChunks =
-            Collections.unmodifiableList(Application.get().runReadAction((Supplier<List<Chunk<Module>>>) () -> {
-                ModuleManager moduleManager = ModuleManager.getInstance(myProject);
-                return ModuleCompilerUtil.getSortedModuleChunks(myProject, Arrays.asList(moduleManager.getModules()));
-            }));
+        List<Chunk<Module>> sortedChunks = Collections.unmodifiableList(Application.get().runReadAction(() -> {
+            ModuleManager moduleManager = ModuleManager.getInstance(myProject);
+            return ModuleCompilerUtil.getSortedModuleChunks(myProject, Arrays.asList(moduleManager.getModules()));
+        }));
 
         DumbService dumbService = DumbService.getInstance(myProject);
         try {

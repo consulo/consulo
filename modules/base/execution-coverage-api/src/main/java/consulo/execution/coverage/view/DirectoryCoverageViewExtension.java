@@ -17,7 +17,6 @@ import consulo.virtualFileSystem.VirtualFile;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.function.Supplier;
 
 /**
  * @author anna
@@ -108,12 +107,12 @@ public class DirectoryCoverageViewExtension extends CoverageViewExtension {
             }
             PsiDirectory psiDirectory = (PsiDirectory) val;
             PsiDirectory[] subdirectories =
-                myProject.getApplication().runReadAction((Supplier<PsiDirectory[]>) () -> psiDirectory.getSubdirectories());
+                myProject.getApplication().runReadAction(psiDirectory::getSubdirectories);
             for (PsiDirectory subdirectory : subdirectories) {
                 children.add(new CoverageListNode(getProject(), subdirectory, getSuitesBundle(), getStateBean()));
             }
             PsiFile[] files =
-                myProject.getApplication().runReadAction((Supplier<PsiFile[]>) () -> psiDirectory.getFiles());
+                myProject.getApplication().runReadAction(psiDirectory::getFiles);
             for (PsiFile file : files) {
                 children.add(new CoverageListNode(getProject(), file, getSuitesBundle(), getStateBean()));
             }

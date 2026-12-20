@@ -22,8 +22,6 @@ import consulo.component.ProcessCanceledException;
 import consulo.ui.ModalityState;
 import org.jspecify.annotations.Nullable;
 
-import java.util.function.Supplier;
-
 /**
  * A computation that needs to be run in background and inside a read action, and canceled whenever a write action is about to occur.
  *
@@ -66,8 +64,8 @@ public abstract class ReadTask {
      *
      * @param indicator the progress indicator of the background thread
      */
-    public Continuation runBackgroundProcess(ProgressIndicator indicator) throws ProcessCanceledException {
-        return Application.get().runReadAction((Supplier<Continuation>) () -> performInReadAction(indicator));
+    public @Nullable Continuation runBackgroundProcess(ProgressIndicator indicator) throws ProcessCanceledException {
+        return Application.get().runReadAction(() -> performInReadAction(indicator));
     }
 
     /**

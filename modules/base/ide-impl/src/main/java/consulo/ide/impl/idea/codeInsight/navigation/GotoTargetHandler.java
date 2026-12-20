@@ -13,10 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package consulo.ide.impl.idea.codeInsight.navigation;
 
-import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
 import consulo.application.ReadAction;
@@ -40,6 +38,7 @@ import consulo.language.psi.SmartPointerManager;
 import consulo.language.psi.util.EditSourceUtil;
 import consulo.localize.LocalizeValue;
 import consulo.navigation.Navigatable;
+import consulo.navigation.NavigationRunner;
 import consulo.navigation.TargetPresentation;
 import consulo.project.DumbService;
 import consulo.project.Project;
@@ -61,9 +60,10 @@ import consulo.util.lang.ref.SimpleReference;
 import jakarta.annotation.Nonnull;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
-import java.util.*;
-import java.util.function.Supplier;
+import java.util.Set;
 
 public abstract class GotoTargetHandler implements CodeInsightActionHandler {
     @Override
@@ -93,12 +93,7 @@ public abstract class GotoTargetHandler implements CodeInsightActionHandler {
     protected abstract @Nullable GotoData getSourceAndTargetElements(Editor editor, PsiFile file);
 
     @RequiredUIAccess
-    private void show(
-        Project project,
-        Editor editor,
-        PsiFile file,
-        GotoData gotoData
-    ) {
+    private void show(Project project, Editor editor, PsiFile file, GotoData gotoData) {
         PsiElement[] targets = gotoData.targets;
         List<AdditionalAction> additionalActions = gotoData.additionalActions;
 
@@ -348,7 +343,7 @@ public abstract class GotoTargetHandler implements CodeInsightActionHandler {
             }
             targets = ArrayUtil.append(targets, element);
             if (!hasDifferentNames && element instanceof PsiNamedElement namedElement) {
-                String name = Application.get().runReadAction((Supplier<String>)() -> namedElement.getName());
+                String name = Application.get().runReadAction(namedElement::getName);
                 myNames.add(name);
                 hasDifferentNames = myNames.size() > 1;
             }

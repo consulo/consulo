@@ -15,14 +15,17 @@
  */
 package consulo.execution.debug.impl.internal.breakpoint;
 
-import consulo.application.ApplicationManager;
 import consulo.application.concurrent.ApplicationConcurrency;
 import consulo.application.ui.UISettings;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.EditorEx;
 import consulo.codeEditor.EditorFactory;
 import consulo.codeEditor.EditorKind;
-import consulo.codeEditor.event.*;
+import consulo.codeEditor.event.EditorEventMulticaster;
+import consulo.codeEditor.event.EditorMouseEvent;
+import consulo.codeEditor.event.EditorMouseEventArea;
+import consulo.codeEditor.event.EditorMouseListener;
+import consulo.codeEditor.event.EditorMouseMotionAdapter;
 import consulo.codeEditor.markup.RangeHighlighter;
 import consulo.codeEditor.util.AWTEditorUtil;
 import consulo.colorScheme.EditorColorsScheme;
@@ -189,7 +192,7 @@ public class XLineBreakpointManager {
       return;
     }
 
-    ApplicationManager.getApplication().runWriteAction(() -> {
+    myProject.getApplication().runWriteAction(() -> {
       for (XBreakpoint<?> breakpoint : toRemove) {
         XDebuggerManager.getInstance(myProject).getBreakpointManager().removeBreakpoint(breakpoint);
       }

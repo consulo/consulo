@@ -19,9 +19,15 @@ import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
 import consulo.application.ReadAction;
 import consulo.application.dumb.IndexNotReadyException;
+import consulo.application.impl.internal.concurent.JobLauncherImpl;
 import consulo.application.internal.ProgressIndicatorUtils;
 import consulo.application.internal.SensitiveProgressWrapper;
-import consulo.application.progress.*;
+import consulo.application.progress.PerformInBackgroundOption;
+import consulo.application.progress.ProgressIndicator;
+import consulo.application.progress.ProgressIndicatorProvider;
+import consulo.application.progress.ProgressManager;
+import consulo.application.progress.SequentialModalProgressTask;
+import consulo.application.progress.Task;
 import consulo.application.util.NotNullLazyValue;
 import consulo.application.util.concurrent.JobLauncher;
 import consulo.component.ProcessCanceledException;
@@ -32,19 +38,16 @@ import consulo.disposer.Disposer;
 import consulo.document.Document;
 import consulo.document.util.TextRange;
 import consulo.ide.impl.idea.analysis.PerformAnalysisInBackgroundOption;
-import consulo.language.editor.impl.inspection.LocalDescriptorsUtil;
-import consulo.language.editor.impl.internal.daemon.LocalInspectionsPass;
 import consulo.ide.impl.idea.codeInspection.ui.DefaultInspectionToolPresentation;
 import consulo.ide.impl.idea.codeInspection.ui.InspectionResultsView;
 import consulo.ide.impl.idea.codeInspection.ui.InspectionToolPresentation;
-import consulo.application.impl.internal.concurent.JobLauncherImpl;
 import consulo.language.editor.FileModificationService;
 import consulo.language.editor.annotation.ProblemGroup;
 import consulo.language.editor.impl.highlight.HighlightInfoProcessor;
 import consulo.language.editor.impl.inspection.GlobalInspectionContextBase;
+import consulo.language.editor.impl.inspection.LocalDescriptorsUtil;
 import consulo.language.editor.impl.inspection.reference.RefManagerImpl;
-import consulo.language.editor.inspection.scheme.GlobalInspectionToolWrapper;
-import consulo.language.editor.inspection.scheme.LocalInspectionToolWrapper;
+import consulo.language.editor.impl.internal.daemon.LocalInspectionsPass;
 import consulo.language.editor.impl.internal.inspection.ProblemsHolderImpl;
 import consulo.language.editor.impl.internal.inspection.scheme.ToolsImpl;
 import consulo.language.editor.inspection.*;
@@ -52,9 +55,11 @@ import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.inspection.reference.RefElement;
 import consulo.language.editor.inspection.reference.RefEntity;
 import consulo.language.editor.inspection.reference.RefVisitor;
+import consulo.language.editor.inspection.scheme.GlobalInspectionToolWrapper;
 import consulo.language.editor.inspection.scheme.InspectionManager;
 import consulo.language.editor.inspection.scheme.InspectionProfile;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
+import consulo.language.editor.inspection.scheme.LocalInspectionToolWrapper;
 import consulo.language.editor.inspection.scheme.Tools;
 import consulo.language.editor.internal.inspection.ScopeToolState;
 import consulo.language.editor.rawHighlight.HighlightInfo;
@@ -62,7 +67,14 @@ import consulo.language.editor.scope.AnalysisScope;
 import consulo.language.editor.ui.scope.AnalysisUIOptions;
 import consulo.language.impl.file.SingleRootFileViewProvider;
 import consulo.language.inject.InjectedLanguageManager;
-import consulo.language.psi.*;
+import consulo.language.psi.PsiBinaryFile;
+import consulo.language.psi.PsiDocumentManager;
+import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiElementVisitor;
+import consulo.language.psi.PsiFile;
+import consulo.language.psi.PsiManager;
+import consulo.language.psi.PsiNamedElement;
+import consulo.language.psi.PsiUtilCore;
 import consulo.language.psi.scope.LocalSearchScope;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.language.util.IncorrectOperationException;
@@ -95,8 +107,8 @@ import consulo.util.jdom.JDOMUtil;
 import consulo.util.lang.EmptyRunnable;
 import consulo.util.lang.function.TripleFunction;
 import consulo.virtualFileSystem.VirtualFile;
-import org.jspecify.annotations.Nullable;
 import org.jdom.Element;
+import org.jspecify.annotations.Nullable;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -110,7 +122,6 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 
 public class GlobalInspectionContextImpl extends GlobalInspectionContextBase implements GlobalInspectionContext {
     private static final Logger LOG = Logger.getInstance(GlobalInspectionContextImpl.class);
@@ -587,7 +598,7 @@ public class GlobalInspectionContextImpl extends GlobalInspectionContextBase imp
                     }
                     PsiFile[] psiFile = new PsiFile[1];
 
-                    Document document = Application.get().runReadAction((Supplier<Document>)() -> {
+                    Document document = Application.get().runReadAction(() -> {
                         if (getProject().isDisposed()) {
                             throw new ProcessCanceledException();
                         }

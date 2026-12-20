@@ -3,12 +3,17 @@ package consulo.application.content.impl.internal.bundle;
 
 import consulo.annotation.DeprecationInfo;
 import consulo.application.Application;
-import consulo.application.ApplicationManager;
-import consulo.content.RootProvider;
-import consulo.content.RootProviderBase;
-import consulo.content.bundle.*;
 import consulo.application.platform.PlatformTarget;
 import consulo.application.platform.PlatformTargetManager;
+import consulo.content.RootProvider;
+import consulo.content.RootProviderBase;
+import consulo.content.bundle.PlatformAwareSdkType;
+import consulo.content.bundle.Sdk;
+import consulo.content.bundle.SdkAdditionalData;
+import consulo.content.bundle.SdkModificator;
+import consulo.content.bundle.SdkTable;
+import consulo.content.bundle.SdkTypeId;
+import consulo.content.bundle.UnknownSdkType;
 import consulo.logging.Logger;
 import consulo.platform.Platform;
 import consulo.project.localize.ProjectLocalize;
@@ -361,7 +366,7 @@ public class SdkImpl extends UserDataHolderBase implements Sdk, SdkModificator {
 
         public void rootsChanged() {
             if (myDispatcher.hasListeners()) {
-                ApplicationManager.getApplication().runWriteAction(this::fireRootSetChanged);
+                Application.get().runWriteAction(this::fireRootSetChanged);
             }
         }
     }

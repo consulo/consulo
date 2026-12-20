@@ -29,7 +29,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 
 /**
  * @author VISTALL
@@ -96,8 +95,7 @@ public final class WriteLock<I, O> extends CoroutineStep<I, O> {
             if (myCanWrite != null && myDenied != null && !myCanWrite.test(input)) {
                 return myDenied.apply(input);
             }
-            //noinspection RequiredXAction
-            return writeLockApplication.runWriteAction((Supplier<O>) () -> myFunction.apply(input, continuation));
+            return writeLockApplication.runWriteAction(() -> myFunction.apply(input, continuation));
         }
         finally {
             writeLockApplication.releaseWriteIntentLock();

@@ -23,7 +23,6 @@ import consulo.usage.localize.UsageLocalize;
 import consulo.util.lang.ref.SimpleReference;
 
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 
 public abstract class UsageInfoSearcherAdapter implements UsageSearcher {
     protected void processUsages(Predicate<Usage> processor, Project project) {
@@ -42,10 +41,10 @@ public abstract class UsageInfoSearcherAdapter implements UsageSearcher {
             DumbService.getInstance(project).showDumbModeNotification(UsageLocalize.notificationUsageSearchIsNotAvailableUntilIndicesAreReady());
             return;
         }
-        Usage[] usages = app.runReadAction((Supplier<Usage[]>)() -> UsageInfo2UsageAdapter.convert(refUsages.get()));
+        Usage[] usages = app.runReadAction(() -> UsageInfo2UsageAdapter.convert(refUsages.get()));
 
         for (Usage usage : usages) {
-            app.runReadAction((Supplier<Boolean>)() -> processor.test(usage));
+            app.runReadAction(() -> processor.test(usage));
         }
     }
 

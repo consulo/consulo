@@ -15,14 +15,13 @@
  */
 package consulo.versionControlSystem;
 
-import consulo.application.ApplicationManager;
+import consulo.application.Application;
 import consulo.localize.LocalizeValue;
 import consulo.util.lang.Comparing;
 import consulo.versionControlSystem.localize.VcsLocalize;
 import consulo.virtualFileSystem.VirtualFile;
 
 import java.util.Objects;
-import java.util.function.Supplier;
 
 public class VcsDescriptor implements Comparable<VcsDescriptor> {
   private final String myId;
@@ -45,7 +44,7 @@ public class VcsDescriptor implements Comparable<VcsDescriptor> {
   public boolean probablyUnderVcs(VirtualFile file) {
     if (file == null || (!file.isDirectory()) || (!file.isValid())) return false;
     if (myAdministrativePattern == null) return false;
-    return ApplicationManager.getApplication().runReadAction((Supplier<Boolean>)() -> {
+    return Application.get().runReadAction(() -> {
       if (checkFileForBeingAdministrative(file)) return true;
       if (myCrawlUpToCheckUnderVcs) {
         VirtualFile current = file.getParent();
@@ -59,7 +58,7 @@ public class VcsDescriptor implements Comparable<VcsDescriptor> {
   }
 
   private boolean checkFileForBeingAdministrative(VirtualFile file) {
-    return ApplicationManager.getApplication().runReadAction((Supplier<Boolean>)() -> {
+    return Application.get().runReadAction(() -> {
       String[] patterns = myAdministrativePattern.split(",");
       for (String pattern : patterns) {
         VirtualFile child = file.findChild(pattern.trim());

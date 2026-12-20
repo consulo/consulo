@@ -13,30 +13,29 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package consulo.ide.impl.idea.codeEditor.printing;
 
-import consulo.language.editor.gutter.LineMarkerInfo;
-import consulo.application.ApplicationManager;
+import consulo.application.Application;
+import consulo.application.progress.ProgressIndicator;
+import consulo.application.progress.ProgressManager;
 import consulo.codeEditor.Editor;
-import consulo.document.internal.DocumentEx;
-import consulo.document.internal.LineIterator;
 import consulo.codeEditor.EditorHighlighter;
 import consulo.codeEditor.HighlighterIterator;
 import consulo.colorScheme.TextAttributes;
-import consulo.virtualFileSystem.fileType.FileType;
-import consulo.application.progress.ProgressIndicator;
-import consulo.application.progress.ProgressManager;
-import consulo.project.Project;
-import consulo.language.psi.PsiFile;
+import consulo.document.internal.DocumentEx;
+import consulo.document.internal.LineIterator;
 import consulo.language.codeStyle.CodeStyleSettings;
 import consulo.language.codeStyle.CodeStyleSettingsManager;
+import consulo.language.editor.gutter.LineMarkerInfo;
+import consulo.language.psi.PsiFile;
+import consulo.project.Project;
+import consulo.ui.color.ColorValue;
 import consulo.ui.ex.awt.UIUtil;
 import consulo.ui.ex.awtUnsafe.TargetAWT;
-import consulo.ui.color.ColorValue;
 import consulo.ui.style.StandardColors;
 import consulo.util.collection.primitive.ints.IntList;
 import consulo.util.collection.primitive.ints.IntLists;
+import consulo.virtualFileSystem.fileType.FileType;
 
 import java.awt.*;
 import java.awt.font.FontRenderContext;
@@ -166,9 +165,7 @@ public class TextPainter implements Printable {
 
     myProgress.setText(CodeEditorBundle.message("print.file.page.progress", myFileName, (pageIndex + 1)));
 
-    ApplicationManager.getApplication().runReadAction(new Runnable() {
-      @Override
-      public void run() {
+    Application.get().runReadAction(() -> {
         myPageIndex = pageIndex;
         Graphics2D g2D = (Graphics2D) g;
         Rectangle2D.Double clip = new Rectangle2D.Double(pageFormat.getImageableX(), pageFormat.getImageableY(),
@@ -193,8 +190,7 @@ public class TextPainter implements Printable {
         clip.width -= getCharWidth(g2D);
         drawText(g2D, clip);
         drawBorder(g2D, border);
-      }
-    });
+      });
 
     return Printable.PAGE_EXISTS;
   }

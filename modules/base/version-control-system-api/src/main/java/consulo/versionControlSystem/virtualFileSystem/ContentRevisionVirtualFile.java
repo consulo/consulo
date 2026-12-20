@@ -35,7 +35,6 @@ import java.util.Map;
  * @author yole
  */
 public class ContentRevisionVirtualFile extends AbstractVcsVirtualFile {
-  
   private final ContentRevision myContentRevision;
   private byte[] myContent;
   private boolean myContentLoadFailed;
@@ -65,7 +64,6 @@ public class ContentRevisionVirtualFile extends AbstractVcsVirtualFile {
   }
 
   @Override
-  
   @RequiredUIAccess
   public byte[] contentsToByteArray() throws IOException {
     if (myContentLoadFailed || myProcessingBeforeContentsChange) {
@@ -79,8 +77,9 @@ public class ContentRevisionVirtualFile extends AbstractVcsVirtualFile {
 
   @RequiredUIAccess
   private void loadContent() {
-    final VcsFileSystem vcsFileSystem = ((VcsFileSystem)getFileSystem());
+    VcsFileSystem vcsFileSystem = ((VcsFileSystem)getFileSystem());
 
+    Application application = Application.get();
     try {
       String content = myContentRevision.getContent();
       if (content == null) {
@@ -91,7 +90,7 @@ public class ContentRevisionVirtualFile extends AbstractVcsVirtualFile {
       myModificationStamp++;
       setRevision(myContentRevision.getRevisionNumber().asString());
       myContent = content.getBytes(getCharset());
-      Application.get().runWriteAction(new Runnable() {
+      application.runWriteAction(new Runnable() {
         @Override
         public void run() {
           vcsFileSystem.fireContentsChanged(this, ContentRevisionVirtualFile.this, 0);
@@ -101,7 +100,7 @@ public class ContentRevisionVirtualFile extends AbstractVcsVirtualFile {
     }
     catch (VcsException e) {
       myContentLoadFailed = true;
-      Application.get().runWriteAction(new Runnable() {
+      application.runWriteAction(new Runnable() {
         @Override
         public void run() {
           vcsFileSystem.fireBeforeFileDeletion(this, ContentRevisionVirtualFile.this);
@@ -111,9 +110,9 @@ public class ContentRevisionVirtualFile extends AbstractVcsVirtualFile {
       setRevision("0");
 
       LocalizeValue message = VcsLocalize.messageTextCouldNotLoadVirtualFileContent(getPresentableUrl(), e.getLocalizedMessage());
-      Application.get().invokeLater(() -> MessageBoxes.okInfo(message).title(VcsLocalize.messageTitleCouldNotLoadContent()).showAsync());
+      application.invokeLater(() -> MessageBoxes.okInfo(message).title(VcsLocalize.messageTitleCouldNotLoadContent()).showAsync());
 
-      Application.get().runWriteAction(new Runnable() {
+      application.runWriteAction(new Runnable() {
         @Override
         public void run() {
           vcsFileSystem.fireFileDeleted(this, ContentRevisionVirtualFile.this, getName(), getParent());
@@ -125,7 +124,6 @@ public class ContentRevisionVirtualFile extends AbstractVcsVirtualFile {
     }
   }
 
-  
   public ContentRevision getContentRevision() {
     return myContentRevision;
   }

@@ -15,7 +15,6 @@
  */
 package consulo.versionControlSystem.root;
 
-import consulo.versionControlSystem.internal.VcsMappingResolver;
 import consulo.application.Application;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
@@ -26,16 +25,19 @@ import consulo.versionControlSystem.AbstractVcs;
 import consulo.versionControlSystem.ProjectLevelVcsManager;
 import consulo.versionControlSystem.VcsDirectoryMapping;
 import consulo.versionControlSystem.VcsNotifier;
+import consulo.versionControlSystem.internal.VcsMappingResolver;
 import consulo.versionControlSystem.internal.VcsRootErrorsFinder;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.util.VirtualFileUtil;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
 
 public abstract class VcsIntegrationEnabler<VcsT extends AbstractVcs> {
-    
     protected final Project myProject;
-    
     protected final VcsT myVcs;
 
     protected VcsIntegrationEnabler(VcsT vcs) {
@@ -78,7 +80,6 @@ public abstract class VcsIntegrationEnabler<VcsT extends AbstractVcs> {
         return false;
     }
 
-    
     public static String joinRootsPaths(Collection<VirtualFile> roots) {
         return StringUtil.join(roots, VirtualFile::getPresentableUrl, ", ");
     }
@@ -111,11 +112,12 @@ public abstract class VcsIntegrationEnabler<VcsT extends AbstractVcs> {
         vcsManager.setDirectoryMappings(mappings);
     }
 
-    protected static void refreshVcsDir(final VirtualFile projectDir, final String vcsDirName) {
+    @SuppressWarnings("RequiredXAction")
+    protected static void refreshVcsDir(VirtualFile projectDir, String vcsDirName) {
         Application application = Application.get();
-        Runnable refresh = () -> application.runWriteAction((Runnable) () -> {
-            projectDir.getFileSystem().refreshAndFindFileByPath(projectDir.getPath() + "/" + vcsDirName);
-        });
+        Runnable refresh = () -> application.runWriteAction(
+            () -> projectDir.getFileSystem().refreshAndFindFileByPath(projectDir.getPath() + "/" + vcsDirName)
+        );
         if (application.isDispatchThread()) {
             refresh.run();
         }

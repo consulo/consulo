@@ -15,7 +15,7 @@
  */
 package consulo.versionControlSystem.impl.internal.change;
 
-import consulo.application.ApplicationManager;
+import consulo.application.Application;
 import consulo.component.ProcessCanceledException;
 import consulo.language.file.FileTypeManager;
 import consulo.localize.LocalizeValue;
@@ -25,11 +25,18 @@ import consulo.versionControlSystem.AbstractVcs;
 import consulo.versionControlSystem.FilePath;
 import consulo.versionControlSystem.ProjectLevelVcsManager;
 import consulo.versionControlSystem.VcsKey;
-import consulo.versionControlSystem.change.*;
+import consulo.versionControlSystem.change.Change;
+import consulo.versionControlSystem.change.ChangeList;
+import consulo.versionControlSystem.change.ChangeListManager;
+import consulo.versionControlSystem.change.ChangelistBuilder;
+import consulo.versionControlSystem.change.ChangesUtil;
+import consulo.versionControlSystem.change.LocalChangeList;
+import consulo.versionControlSystem.change.LocallyDeletedChange;
+import consulo.versionControlSystem.change.LogicalLock;
+import consulo.versionControlSystem.change.VcsDirtyScope;
 import consulo.versionControlSystem.util.VcsUtil;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
-
 
 import java.util.function.Supplier;
 
@@ -117,7 +124,7 @@ class UpdatingChangeListBuilder implements ChangelistBuilder {
   }
 
   private boolean isIgnoredByVcs(VirtualFile file) {
-    return ApplicationManager.getApplication().runReadAction((Supplier<Boolean>)() -> {
+    return Application.get().runReadAction(() -> {
       checkIfDisposed();
       return myVcsManager.isIgnored(file);
     });

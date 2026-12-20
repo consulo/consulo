@@ -15,11 +15,6 @@
  */
 package consulo.language.psi;
 
-import consulo.navigation.NavigateOptions;
-import consulo.navigation.Navigatable;
-import consulo.util.concurrent.coroutine.Coroutine;
-import consulo.navigation.NavigationRequest;
-import consulo.navigation.NavigationResult;
 import com.uber.nullaway.annotations.Contract;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
@@ -44,13 +39,18 @@ import consulo.language.psi.resolve.ResolveState;
 import consulo.language.psi.scope.GlobalSearchScope;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.language.util.IncorrectOperationException;
-import consulo.util.lang.StringUtil;
 import consulo.language.version.LanguageVersion;
 import consulo.logging.Logger;
 import consulo.logging.attachment.AttachmentFactory;
 import consulo.navigation.ItemPresentation;
+import consulo.navigation.Navigatable;
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.project.Project;
+import consulo.util.concurrent.coroutine.Coroutine;
 import consulo.util.dataholder.Key;
+import consulo.util.lang.StringUtil;
 import consulo.util.lang.TimeoutUtil;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.fileType.FileType;
@@ -63,7 +63,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 
 /**
  * @author yole
@@ -700,7 +699,7 @@ public class PsiUtilCore {
     }
 
     public static Project getProjectInReadAction(PsiElement element) {
-        return Application.get().runReadAction((Supplier<Project>) element::getProject);
+        return Application.get().runReadAction(element::getProject);
     }
 
     @Contract("null -> null; !null -> !null")
