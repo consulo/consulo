@@ -216,6 +216,10 @@ public final class PushedFilePropertiesUpdaterImpl implements PushedFileProperti
     }
 
     private void queueTasks(List<? extends TaskFactory> actions, String reason) {
+        // closing the project cancels a running push, which then asks to run again - there is nothing to push it to
+        if (myProject.isDisposedOrDisposeInProgress()) {
+            return;
+        }
         actions.forEach(myTasks::offer);
         DumbModeTask task = new MyDumbModeTask(reason, this);
         myProject.getMessageBus().connect(task).subscribe(ModuleRootListener.class, new ModuleRootListener() {
