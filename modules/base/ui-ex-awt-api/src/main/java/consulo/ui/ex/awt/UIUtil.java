@@ -49,7 +49,7 @@ import consulo.util.lang.ObjectUtil;
 import consulo.util.lang.Pair;
 import consulo.util.lang.StringUtil;
 import consulo.util.lang.function.Predicates;
-import consulo.util.lang.function.ThrowableRunnable;
+import consulo.util.lang.function.ThrowingRunnable;
 import consulo.util.lang.lazy.LazyValue;
 import consulo.util.lang.ref.SimpleReference;
 import consulo.util.lang.reflect.ReflectionUtil;
@@ -2594,7 +2594,7 @@ public class UIUtil {
      * DO NOT INVOKE THIS METHOD FROM UNDER READ ACTION.
      *
      * @param runnable a runnable to invoke
-     * @see #invokeAndWaitIfNeeded(ThrowableRunnable)
+     * @see #invokeAndWaitIfNeeded(ThrowingRunnable)
      */
     @Deprecated
     @DeprecationInfo("Use UIAccess or Project#getUIAccess()")
@@ -2627,9 +2627,9 @@ public class UIUtil {
 
     @Deprecated
     @DeprecationInfo("Use UIAccess or Project#getUIAccess()")
-    public static void invokeAndWaitIfNeeded(@RequiredUIAccess ThrowableRunnable runnable) throws Throwable {
+    public static void invokeAndWaitIfNeeded(@RequiredUIAccess ThrowingRunnable<?> runnable) throws Throwable {
         if (EDT.isCurrentThreadEdt()) {
-            runnable.run();
+            runnable.runWithException();
         }
         else {
             SimpleReference<Throwable> ref = new SimpleReference<Throwable>();
@@ -2637,7 +2637,7 @@ public class UIUtil {
                 @Override
                 public void run() {
                     try {
-                        runnable.run();
+                        runnable.runWithException();
                     }
                     catch (Throwable throwable) {
                         ref.set(throwable);

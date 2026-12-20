@@ -20,7 +20,7 @@ import consulo.project.Project;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.SmartList;
 import consulo.util.lang.StringEscapeUtil;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import org.jspecify.annotations.Nullable;
 
 import java.util.*;
@@ -174,8 +174,8 @@ public class PatchReader {
     }
 
     
-    public ThrowableSupplier<Map<String, Map<String, CharSequence>>, PatchSyntaxException> getAdditionalInfo(@Nullable Set<String> paths) {
-        ThrowableSupplier<Map<String, Map<String, CharSequence>>, PatchSyntaxException> result;
+    public ThrowingSupplier<Map<String, Map<String, CharSequence>>, PatchSyntaxException> getAdditionalInfo(@Nullable Set<String> paths) {
+        ThrowingSupplier<Map<String, Map<String, CharSequence>>, PatchSyntaxException> result;
         PatchSyntaxException e = myAdditionalInfoParser.getSyntaxException();
 
         if (e != null) {

@@ -16,7 +16,7 @@
 package consulo.externalService.impl.internal;
 
 import consulo.logging.Logger;
-import consulo.util.lang.function.ThrowableFunction;
+import consulo.util.lang.function.ThrowingFunction;
 
 import javax.net.ssl.SSLException;
 import java.io.IOException;
@@ -57,10 +57,10 @@ public final class WebServiceApiFallback {
      * @param sender sends the request to the url it is given - the url of the other host on the second try
      * @throws IOException what the last try threw, the first one suppressed
      */
-    public static <T> T request(WebServiceApi api, String url, ThrowableFunction<String, T, IOException> sender) throws IOException {
+    public static <T> T request(WebServiceApi api, String url, ThrowingFunction<String, T, IOException> sender) throws IOException {
         String fallbackUrl = api.buildFallbackUrl(url);
         if (fallbackUrl == null) {
-            return sender.apply(url);
+            return sender.applyWithException(url);
         }
 
         List<String> urls = ourFallbackFirst.get() ? List.of(fallbackUrl, url) : List.of(url, fallbackUrl);
@@ -68,7 +68,7 @@ public final class WebServiceApiFallback {
         IOException error = null;
         for (String next : urls) {
             try {
-                T result = sender.apply(next);
+                T result = sender.applyWithException(next);
                 ourFallbackFirst.set(next.equals(fallbackUrl));
                 return result;
             }

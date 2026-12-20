@@ -18,7 +18,7 @@ package consulo.project;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.application.Application;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
@@ -57,12 +57,12 @@ public abstract class ProjectLocator {
     public static <T, E extends Throwable> T computeWithPreferredProject(
         VirtualFile file,
         Project preferredProject,
-        ThrowableSupplier<T, E> action
+        ThrowingSupplier<T, E> action
     ) throws E {
         Map<VirtualFile, Project> local = ourPreferredProjects.get();
         local.put(file, preferredProject);
         try {
-            return action.get();
+            return action.getWithException();
         }
         finally {
             local.remove(file);

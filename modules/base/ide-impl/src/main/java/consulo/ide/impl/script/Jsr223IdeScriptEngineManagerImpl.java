@@ -25,7 +25,7 @@ import consulo.util.collection.Maps;
 import consulo.util.lang.ClassLoaderUtil;
 import consulo.util.lang.ObjectUtil;
 import consulo.util.lang.StringHash;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import jakarta.inject.Singleton;
 import org.jspecify.annotations.Nullable;
 
@@ -191,7 +191,7 @@ public class Jsr223IdeScriptEngineManagerImpl extends IdeScriptEngineManager {
 
         @Override
         public Object eval(String script) throws IdeScriptException {
-            return ClassLoaderUtil.runWithClassLoader(myLoader, (ThrowableSupplier<Object, IdeScriptException>) () -> {
+            return ClassLoaderUtil.runWithClassLoader(myLoader, () -> {
                 try {
                     return myEngine.eval(script);
                 }

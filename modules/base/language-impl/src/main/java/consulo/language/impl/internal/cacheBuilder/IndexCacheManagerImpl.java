@@ -39,7 +39,6 @@ import jakarta.inject.Singleton;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 
 /**
  * @author Eugene Zhuravlev
@@ -97,24 +96,21 @@ public class IndexCacheManagerImpl implements CacheManager {
       return true;
     }
     try {
-      return myProject.getApplication().runReadAction((Supplier<Boolean>)() -> {
-        return FileBasedIndex.getInstance().processValues(IdIndex.NAME, new IdIndexEntry(word, caseSensitively),
-                                                          null,
-                                                          new FileBasedIndex.ValueProcessor<>() {
-                                                            final FileIndexFacade index = FileIndexFacade.getInstance(myProject);
+      return myProject.getApplication().runReadAction(() -> FileBasedIndex.getInstance().processValues(
+        IdIndex.NAME,
+        new IdIndexEntry(word, caseSensitively),
+        null,
+        new FileBasedIndex.ValueProcessor<>() {
+          final FileIndexFacade index = FileIndexFacade.getInstance(myProject);
 
-                                                            @Override
-                                                            public boolean process(VirtualFile file, Integer value) {
-                                                              ProgressIndicatorProvider.checkCanceled();
-                                                              int mask = value.intValue();
-                                                              if ((mask & occurrenceMask) != 0 && index.shouldBeFound(scope, file)) {
-                                                                if (!fileProcessor.test(file))
-                                                                  return false;
-                                                              }
-                                                              return true;
-                                                            }
-                                                          }, scope);
-      });
+          @Override
+          public boolean process(VirtualFile file, Integer value) {
+            ProgressIndicatorProvider.checkCanceled();
+            return (value & occurrenceMask) == 0 || !index.shouldBeFound(scope, file) || fileProcessor.test(file);
+          }
+        },
+        scope
+      ));
     }
     catch (IndexNotReadyException e) {
       throw new ProcessCanceledException();

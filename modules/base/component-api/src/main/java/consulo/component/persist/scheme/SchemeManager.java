@@ -15,7 +15,7 @@
  */
 package consulo.component.persist.scheme;
 
-import consulo.util.lang.function.ThrowableFunction;
+import consulo.util.lang.function.ThrowingFunction;
 import org.jspecify.annotations.Nullable;
 import org.jdom.Element;
 
@@ -47,6 +47,6 @@ public abstract class SchemeManager<T, E extends ExternalizableScheme> {
 
     public abstract File getRootDirectory();
 
-    public void loadBundledScheme(URL requestor, ThrowableFunction<Element, T, Throwable> converter) {
+    public void loadBundledScheme(URL requestor, ThrowingFunction<Element, T, Throwable> converter) {
     }
 }

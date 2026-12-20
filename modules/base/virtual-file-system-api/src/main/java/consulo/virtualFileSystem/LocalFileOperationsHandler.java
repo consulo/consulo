@@ -15,7 +15,7 @@
  */
 package consulo.virtualFileSystem;
 
-import consulo.util.lang.function.ThrowableConsumer;
+import consulo.util.lang.function.ThrowingConsumer;
 
 import org.jspecify.annotations.Nullable;
 import java.io.File;
@@ -37,5 +37,5 @@ public interface LocalFileOperationsHandler {
 
   boolean createDirectory(VirtualFile dir, String name) throws IOException;
 
-  void afterDone(ThrowableConsumer<LocalFileOperationsHandler, IOException> invoker);
+  void afterDone(ThrowingConsumer<LocalFileOperationsHandler, IOException> invoker);
 }

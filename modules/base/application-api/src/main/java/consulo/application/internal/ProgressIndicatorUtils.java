@@ -16,7 +16,7 @@ import consulo.disposer.Disposer;
 import consulo.logging.Logger;
 import consulo.util.collection.Lists;
 import consulo.util.lang.ExceptionUtil;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.util.lang.ref.SimpleReference;
 import org.jspecify.annotations.Nullable;
 
@@ -390,12 +390,12 @@ public class ProgressIndicatorUtils {
         Lock lock,
         int timeout,
         TimeUnit timeUnit,
-        ThrowableSupplier<T, E> computable
+        ThrowingSupplier<T, E> computable
     ) throws E, ProcessCanceledException {
         awaitWithCheckCanceled(lock, timeout, timeUnit);
 
         try {
-            return computable.get();
+            return computable.getWithException();
         }
         finally {
             lock.unlock();
@@ -439,13 +439,13 @@ public class ProgressIndicatorUtils {
         awaitWithCheckCanceled(() -> lock.tryLock(timeout, timeUnit));
     }
 
-    public static void awaitWithCheckCanceled(ThrowableSupplier<Boolean, ? extends Exception> waiter) {
+    public static void awaitWithCheckCanceled(ThrowingSupplier<Boolean, ? extends Exception> waiter) {
         ProgressIndicator indicator = ProgressManager.getInstance().getProgressIndicator();
         boolean success = false;
         while (!success) {
             checkCancelledEvenWithPCEDisabled(indicator);
             try {
-                success = waiter.get();
+                success = waiter.getWithException();
             }
             catch (Exception e) {
                 //noinspection InstanceofCatchParameter

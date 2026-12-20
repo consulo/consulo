@@ -29,8 +29,8 @@ import consulo.ide.impl.idea.codeInspection.offline.OfflineProblemDescriptor;
 import consulo.ide.impl.idea.codeInspection.offlineViewer.OfflineInspectionRVContentProvider;
 import consulo.ide.impl.idea.codeInspection.offlineViewer.OfflineViewParseUtil;
 import consulo.ide.impl.idea.codeInspection.ui.InspectionResultsView;
-import consulo.language.editor.impl.internal.inspection.InspectionProjectProfileManager;
 import consulo.language.editor.impl.inspection.reference.RefManagerImpl;
+import consulo.language.editor.impl.internal.inspection.InspectionProjectProfileManager;
 import consulo.language.editor.impl.internal.inspection.scheme.InspectionProfileImpl;
 import consulo.language.editor.impl.internal.inspection.scheme.InspectionToolRegistrar;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
@@ -56,14 +56,17 @@ import consulo.ui.ex.awt.Messages;
 import consulo.ui.ex.awt.tree.TreeUtil;
 import consulo.ui.image.Image;
 import consulo.virtualFileSystem.VirtualFile;
-import org.jspecify.annotations.Nullable;
 import jakarta.inject.Inject;
+import org.jspecify.annotations.Nullable;
 
 import javax.swing.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
-import java.util.function.Supplier;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * @author anna
@@ -124,17 +127,10 @@ public class ViewOfflineResultsAction extends LegacyDumbAwareAction {
                         String shortName = inspectionFile.getNameWithoutExtension();
                         String extension = inspectionFile.getExtension();
                         if (shortName.equals(InspectionApplication.DESCRIPTIONS)) {
-                            profileName[0] = myApplication.runReadAction(
-                                (Supplier<String>) () -> OfflineViewParseUtil.parseProfileName(inspectionFile)
-                            );
+                            profileName[0] = myApplication.runReadAction(() -> OfflineViewParseUtil.parseProfileName(inspectionFile));
                         }
                         else if (XML_EXTENSION.equals(extension)) {
-                            resMap.put(shortName, myApplication.runReadAction(new Supplier<>() {
-                                @Override
-                                public Map<String, Set<OfflineProblemDescriptor>> get() {
-                                    return OfflineViewParseUtil.parse(inspectionFile);
-                                }
-                            }));
+                            resMap.put(shortName, myApplication.runReadAction(() -> OfflineViewParseUtil.parse(inspectionFile)));
                         }
                     }
                 }

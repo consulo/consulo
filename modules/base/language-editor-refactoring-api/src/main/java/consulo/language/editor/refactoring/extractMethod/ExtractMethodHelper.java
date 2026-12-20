@@ -39,7 +39,7 @@ import consulo.ui.ex.awt.ReplacePromptDialog;
 import consulo.ui.ex.awt.UIUtil;
 import consulo.undoRedo.CommandProcessor;
 import consulo.util.lang.Pair;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 
 import java.util.*;
 import java.util.function.Consumer;
@@ -98,10 +98,10 @@ public class ExtractMethodHelper {
         try {
             //noinspection RedundantCast
             return ProgressManager.getInstance().runProcessWithProgressSynchronously(
-                (ThrowableSupplier<List<SimpleMatch>, RuntimeException>)() -> {
+                ThrowingSupplier.of(() -> {
                     ProgressManager.getInstance().getProgressIndicator().setIndeterminate(true);
                     return ReadAction.compute(() -> finder.findDuplicates(searchScopes, generatedMethod));
-                },
+                }),
                 RefactoringLocalize.searchingForDuplicates(),
                 true,
                 project

@@ -1,7 +1,7 @@
 // Copyright 2000-2024 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.fileEditor.impl.internal.largeFileEditor;
 
-import consulo.application.ApplicationManager;
+import consulo.application.Application;
 import consulo.document.Document;
 import consulo.document.event.DocumentListener;
 import consulo.fileEditor.internal.largeFileEditor.Page;
@@ -106,8 +106,7 @@ public final class DocumentOfPagesModel {
     }
 
     private static void runAsWriteAction(Project project, Runnable action) {
-        CommandProcessor.getInstance().executeCommand(
-            project, () -> ApplicationManager.getApplication().runWriteAction(action), null, null);
+        CommandProcessor.getInstance().executeCommand(project, () -> Application.get().runWriteAction(action), null, null);
     }
 
     public AbsoluteSymbolPosition offsetToAbsoluteSymbolPosition(int offset) {

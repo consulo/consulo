@@ -28,7 +28,7 @@ import consulo.platform.Platform;
 import consulo.project.Project;
 import consulo.test.light.LightApplicationBuilder;
 import consulo.test.light.LightProjectBuilder;
-import consulo.util.lang.function.ThrowableRunnable;
+import consulo.util.lang.function.ThrowingRunnable;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.VirtualFileManager;
 import jakarta.inject.Inject;
@@ -44,7 +44,7 @@ import java.nio.file.Path;
  * @since 2018-08-25
  */
 public class FrameworkTest {
-  public static class TextFileParserTest implements ThrowableRunnable<Throwable> {
+  public static class TextFileParserTest implements ThrowingRunnable<Throwable> {
 
     private final PsiFileFactory myPsiFileFactory;
 
@@ -54,7 +54,7 @@ public class FrameworkTest {
     }
 
     @Override
-    public void run() throws Throwable {
+    public void runWithException() throws Throwable {
       String fileName = "test.txt";
 
       PsiFile file = myPsiFileFactory.createFileFromText(fileName, PlainTextFileType.INSTANCE, "some test");
@@ -158,7 +158,7 @@ public class FrameworkTest {
 
       TextFileParserTest parser = project.getUnbindedInstance(TextFileParserTest.class);
 
-      parser.run();
+      parser.runWithException();
     }
   }
 }

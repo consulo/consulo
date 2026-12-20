@@ -17,7 +17,7 @@ package consulo.language.index.impl.internal;
 
 import consulo.application.progress.ProgressManager;
 import consulo.index.io.StorageException;
-import consulo.util.lang.function.ThrowableRunnable;
+import consulo.util.lang.function.ThrowingRunnable;
 import consulo.index.io.ID;
 import consulo.util.lang.TimeoutUtil;
 
@@ -51,7 +51,7 @@ enum RebuildStatus {
     return ourRebuildStatus.get(indexId).compareAndSet(OK, REQUIRES_REBUILD);
   }
 
-  static void clearIndexIfNecessary(ID<?, ?> indexId, ThrowableRunnable<StorageException> clearAction) throws StorageException {
+  static void clearIndexIfNecessary(ID<?, ?> indexId, ThrowingRunnable<StorageException> clearAction) throws StorageException {
     AtomicReference<RebuildStatus> rebuildStatus = ourRebuildStatus.get(indexId);
     if (rebuildStatus == null) {
       throw new StorageException("Problem updating " + indexId);
@@ -64,9 +64,9 @@ enum RebuildStatus {
     }
   }
 
-  private static void doClear(ThrowableRunnable<StorageException> clearAction, AtomicReference<RebuildStatus> status) throws StorageException {
+  private static void doClear(ThrowingRunnable<StorageException> clearAction, AtomicReference<RebuildStatus> status) throws StorageException {
     try {
-      clearAction.run();
+      clearAction.runWithException();
     }
     catch (StorageException e) {
       status.compareAndSet(DOING_REBUILD, REQUIRES_REBUILD);

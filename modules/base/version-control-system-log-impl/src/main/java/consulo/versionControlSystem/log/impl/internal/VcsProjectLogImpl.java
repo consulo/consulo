@@ -24,7 +24,7 @@ import consulo.project.Project;
 import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.toolWindow.ToolWindow;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.versionControlSystem.ProjectLevelVcsManager;
 import consulo.versionControlSystem.VcsInitObject;
 import consulo.versionControlSystem.internal.ProjectLevelVcsManagerEx;
@@ -250,10 +250,10 @@ public class VcsProjectLogImpl implements VcsProjectLog {
     }
 
     @Override
-    public <T, E extends Throwable> T runWithFreezing(ThrowableSupplier<T, E> operation) throws E {
+    public <T, E extends Throwable> T runWithFreezing(ThrowingSupplier<T, E> operation) throws E {
         VcsLogManager logManager = getLogManager();
         if (logManager == null) {
-            return operation.get();
+            return operation.getWithException();
         }
         return logManager.runWithFreezing(operation);
     }

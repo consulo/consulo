@@ -23,8 +23,8 @@ import consulo.application.util.registry.Registry;
 import consulo.logging.Logger;
 import consulo.util.collection.FList;
 import consulo.util.lang.SystemProperties;
-import consulo.util.lang.function.ThrowableRunnable;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingRunnable;
+import consulo.util.lang.function.ThrowingSupplier;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
@@ -229,8 +229,8 @@ public final class SlowOperations {
      * Otherwise, file a ticket and use {@link #knownIssue(String)} if not possible.
      */
     @Deprecated
-    public static <T, E extends Throwable> T allowSlowOperations(ThrowableSupplier<T, E> computable) throws E {
-        return computable.get();
+    public static <T, E extends Throwable> T allowSlowOperations(ThrowingSupplier<T, E> computable) throws E {
+        return computable.getWithException();
     }
 
     /**
@@ -238,9 +238,9 @@ public final class SlowOperations {
      * Otherwise, file a ticket and use {@link #knownIssue(String)} if not possible.
      */
     @Deprecated
-    public static <E extends Throwable> void allowSlowOperations(ThrowableRunnable<E> runnable) throws E {
+    public static <E extends Throwable> void allowSlowOperations(ThrowingRunnable<E> runnable) throws E {
         try (AccessToken ignore = startSection(GENERIC)) {
-            runnable.run();
+            runnable.runWithException();
         }
     }
 

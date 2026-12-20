@@ -26,9 +26,9 @@ import consulo.project.Project;
 import consulo.ui.ex.tree.SimpleTreeAnchorizerValue;
 import consulo.ui.ex.tree.TreeAnchorizer;
 import consulo.ui.ex.tree.TreeAnchorizerValue;
-import org.jspecify.annotations.Nullable;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
+import org.jspecify.annotations.Nullable;
 
 import java.util.function.Supplier;
 
@@ -49,7 +49,7 @@ public class PsiTreeAnchorizer extends TreeAnchorizer {
     @Override
     public TreeAnchorizerValue<?> createAnchorValue(Object element) {
         if (element instanceof PsiElement psiElement) {
-            return myApplication.runReadAction((Supplier<TreeAnchorizerValue<?>>) () -> {
+            return myApplication.runReadAction(() -> {
                 if (!psiElement.isValid()) {
                     return new SimpleTreeAnchorizerValue(psiElement);
                 }
@@ -68,7 +68,7 @@ public class PsiTreeAnchorizer extends TreeAnchorizer {
     @Override
     public Object createAnchor(Object element) {
         if (element instanceof PsiElement psi) {
-            return myApplication.runReadAction((Supplier<Object>) () -> {
+            return myApplication.runReadAction(() -> {
                 if (!psi.isValid()) {
                     return psi;
                 }

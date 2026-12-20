@@ -15,6 +15,7 @@
  */
 package consulo.application.impl.internal.concurent;
 
+import consulo.application.Application;
 import consulo.application.ApplicationManager;
 import consulo.application.internal.ApplicationEx;
 import consulo.application.internal.ApplicationManagerEx;
@@ -241,7 +242,7 @@ class ApplierCompleter<T> extends CountedCompleter<Void> {
     // these tasks could not be executed in the other thread; do them here
     for (ApplierCompleter<T> task : failedSubTasks) {
       ProgressManager.checkCanceled();
-      ApplicationManager.getApplication().runReadAction(() -> task.wrapInReadActionAndIndicator(() -> {
+      Application.get().runReadAction(() -> task.wrapInReadActionAndIndicator(() -> {
         for (int i = task.lo; i < task.hi; ++i) {
           ProgressManager.checkCanceled();
           if (!task.processor.test(task.array.get(i))) {

@@ -25,7 +25,7 @@ import consulo.undoRedo.builder.RunnableCommandBuilder;
 import consulo.undoRedo.event.CommandListener;
 import consulo.undoRedo.internal.builder.BaseExecutableCommandBuilder;
 import consulo.undoRedo.internal.builder.WrappableRunnableCommandBuilder;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.localize.LocalizeValue;
 import jakarta.inject.Inject;
@@ -72,7 +72,7 @@ public class HeadlessCommandProcessor extends CommandProcessor {
         }
 
         @Override
-        public ExecutionResult<R> execute(ThrowableSupplier<R, ? extends Throwable> executable) {
+        public ExecutionResult<R> execute(ThrowingSupplier<R, ? extends Throwable> executable) {
             LocalizeValue outerName = myCommandName.get();
             myCommandDepth.set(myCommandDepth.get() + 1);
             myCommandName.set(myName);

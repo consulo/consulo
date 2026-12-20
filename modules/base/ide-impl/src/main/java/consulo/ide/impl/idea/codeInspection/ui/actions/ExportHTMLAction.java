@@ -17,7 +17,7 @@ package consulo.ide.impl.idea.codeInspection.ui.actions;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.AllIcons;
-import consulo.application.ApplicationManager;
+import consulo.application.Application;
 import consulo.application.dumb.DumbAware;
 import consulo.application.progress.ProgressManager;
 import consulo.component.ProcessCanceledException;
@@ -54,7 +54,6 @@ import consulo.ui.ex.popup.ListPopup;
 import consulo.ui.ex.popup.PopupStep;
 import consulo.util.jdom.JDOMUtil;
 import consulo.util.lang.Comparing;
-import consulo.util.lang.function.ThrowableRunnable;
 import consulo.webBrowser.BrowserUtil;
 import org.jdom.Document;
 import org.jdom.Element;
@@ -62,7 +61,13 @@ import org.jdom.Element;
 import javax.swing.*;
 import java.io.File;
 import java.io.IOException;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * @author anna
@@ -110,7 +115,8 @@ public class ExportHTMLAction extends AnAction implements DumbAware {
         exportToHTMLDialog.apply();
 
         String outputDirectoryName = exportToHTMLSettings.OUTPUT_DIRECTORY;
-        ApplicationManager.getApplication().invokeLater(() -> {
+        Application application = Application.get();
+        application.invokeLater(() -> {
             Runnable exportRunnable = () -> {
                 if (!exportToHTML) {
                     dupm2XML(outputDirectoryName);
@@ -122,7 +128,7 @@ public class ExportHTMLAction extends AnAction implements DumbAware {
                         InspectionTreeNode root = myView.getTree().getRoot();
                         TreeUtil.traverse(root, node -> {
                             if (node instanceof InspectionNode) {
-                                ApplicationManager.getApplication().runReadAction(() -> exportHTML(maker, (InspectionNode) node));
+                                application.runReadAction(() -> exportHTML(maker, (InspectionNode) node));
                             }
                             return true;
                         });
@@ -222,23 +228,21 @@ public class ExportHTMLAction extends AnAction implements DumbAware {
 
     @RequiredReadAction
     private void exportHTML(HTMLExportFrameMaker frameMaker, InspectionNode node) {
-        final Set<InspectionToolWrapper> toolWrappers = getWorkedTools(node);
+        Set<InspectionToolWrapper> toolWrappers = getWorkedTools(node);
         InspectionToolWrapper toolWrapper = node.getToolWrapper();
 
-        final HTMLExporter exporter =
-            new HTMLExporter(
-                frameMaker.getRootFolder() + "/" + toolWrapper.getShortName(),
-                myView.getGlobalInspectionContext().getPresentation(toolWrapper).getComposer()
-            );
+        HTMLExporter exporter = new HTMLExporter(
+            frameMaker.getRootFolder() + "/" + toolWrapper.getShortName(),
+            myView.getGlobalInspectionContext().getPresentation(toolWrapper).getComposer()
+        );
         frameMaker.startInspection(toolWrapper);
-        HTMLExportUtil.runExport(myView.getProject(), new ThrowableRunnable<>() {
-            @Override
-            @RequiredReadAction
-            public void run() throws IOException {
+        HTMLExportUtil.runExport(
+            myView.getProject(),
+            () -> {
                 exportHTML(toolWrappers, exporter);
                 exporter.generateReferencedPages();
             }
-        });
+        );
     }
 
     @SuppressWarnings({"HardCodedStringLiteral"})

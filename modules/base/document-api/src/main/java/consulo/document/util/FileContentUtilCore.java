@@ -15,17 +15,22 @@
  */
 package consulo.document.util;
 
-import consulo.application.ApplicationManager;
+import consulo.annotation.access.RequiredWriteAction;
+import consulo.application.Application;
 import consulo.document.Document;
 import consulo.document.FileDocumentManager;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.event.BulkFileListener;
 import consulo.virtualFileSystem.event.VFileEvent;
 import consulo.virtualFileSystem.event.VFilePropertyChangeEvent;
-import consulo.annotation.access.RequiredWriteAction;
-import consulo.ui.annotation.RequiredUIAccess;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 /**
  * @author peter
@@ -40,15 +45,16 @@ public class FileContentUtilCore {
 
   @RequiredUIAccess
   public static void reparseFiles(Collection<? extends VirtualFile> files) {
-    ApplicationManager.getApplication().runWriteAction(() -> {
+    Application application = Application.get();
+    application.runWriteAction(() -> {
       // files must be processed under one write action to prevent firing event for invalid files.
       Set<VFilePropertyChangeEvent> events = new HashSet<>();
       for (VirtualFile file : files) {
         saveOrReload(file, events);
       }
 
-      BulkFileListener publisher = ApplicationManager.getApplication().getMessageBus().syncPublisher(BulkFileListener.class);
-      List<VFileEvent> eventList = new ArrayList<VFileEvent>(events);
+      BulkFileListener publisher = application.getMessageBus().syncPublisher(BulkFileListener.class);
+      List<VFileEvent> eventList = new ArrayList<>(events);
       publisher.before(eventList);
       publisher.after(eventList);
     });

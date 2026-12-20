@@ -36,7 +36,7 @@ import consulo.util.io.URLUtil;
 import consulo.util.jdom.JDOMUtil;
 import consulo.util.lang.Comparing;
 import consulo.util.lang.StringUtil;
-import consulo.util.lang.function.ThrowableFunction;
+import consulo.util.lang.function.ThrowingFunction;
 import consulo.util.xml.serializer.InvalidDataException;
 import consulo.util.xml.serializer.WriteExternalException;
 import consulo.virtualFileSystem.LocalFileSystem;
@@ -177,9 +177,9 @@ public class SchemeManagerImpl<T, E extends ExternalizableScheme> extends Abstra
   }
 
   @Override
-  public void loadBundledScheme(URL url, ThrowableFunction<Element, T, Throwable> converter) {
+  public void loadBundledScheme(URL url, ThrowingFunction<Element, T, Throwable> converter) {
     try {
-      addNewScheme(converter.apply(JDOMUtil.load(URLUtil.openStream(url))), false);
+      addNewScheme(converter.applyWithException(JDOMUtil.load(URLUtil.openStream(url))), false);
     }
     catch (Throwable e) {
       LOG.error("Cannot read scheme from " + url, e);

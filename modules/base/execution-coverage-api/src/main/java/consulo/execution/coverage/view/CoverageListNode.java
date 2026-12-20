@@ -1,32 +1,35 @@
 package consulo.execution.coverage.view;
 
-import consulo.navigation.NavigateOptions;
-import consulo.navigation.Navigatable;
-import consulo.util.concurrent.coroutine.Coroutine;
-import consulo.navigation.NavigationRequest;
-import consulo.navigation.NavigationResult;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.execution.coverage.CoverageSuitesBundle;
 import consulo.execution.coverage.CoverageViewManager;
 import consulo.language.editor.util.LanguageEditorNavigationUtil;
 import consulo.language.icon.IconDescriptorUpdaters;
-import consulo.language.psi.*;
+import consulo.language.psi.PsiDirectory;
+import consulo.language.psi.PsiDirectoryContainer;
+import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiFile;
+import consulo.language.psi.PsiNamedElement;
+import consulo.language.psi.PsiQualifiedNamedElement;
+import consulo.language.psi.PsiUtilCore;
+import consulo.navigation.Navigatable;
+import consulo.navigation.NavigateOptions;
 import consulo.navigation.NavigationItem;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigationResult;
 import consulo.project.Project;
 import consulo.project.ui.view.tree.AbstractTreeNode;
-import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.tree.PresentationData;
+import consulo.util.concurrent.coroutine.Coroutine;
 import consulo.util.lang.Comparing;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.status.FileStatus;
 import consulo.virtualFileSystem.status.FileStatusManager;
 import consulo.virtualFileSystem.util.VirtualFileUtil;
-import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Objects;
-import java.util.function.Supplier;
 
 /**
  * @author anna
@@ -44,13 +47,12 @@ public class CoverageListNode extends AbstractTreeNode<PsiNamedElement> {
         CoverageViewManager.StateBean stateBean
     ) {
         super(project, classOrPackage);
-        myName = myProject.getApplication().runReadAction((Supplier<String>) () -> classOrPackage.getName());
+        myName = myProject.getApplication().runReadAction(classOrPackage::getName);
         myBundle = bundle;
         myStateBean = stateBean;
         myFileStatusManager = FileStatusManager.getInstance(myProject);
     }
 
-    
     @Override
     @RequiredReadAction
     public Collection<? extends AbstractTreeNode> getChildren() {
@@ -78,14 +80,11 @@ public class CoverageListNode extends AbstractTreeNode<PsiNamedElement> {
     
     @Override
     public FileStatus getFileStatus() {
-        PsiFile containingFile = myProject.getApplication().runReadAction(new Supplier<PsiFile>() {
-            @Override
-            public @Nullable PsiFile get() {
-                if (getValue() instanceof PsiElement element && element.isValid()) {
-                    return element.getContainingFile();
-                }
-                return null;
+        PsiFile containingFile = myProject.getApplication().runReadAction(() -> {
+            if (getValue() instanceof PsiElement element && element.isValid()) {
+                return element.getContainingFile();
             }
+            return null;
         });
         return containingFile != null ? myFileStatusManager.getStatus(containingFile.getVirtualFile()) : super.getFileStatus();
     }
@@ -112,7 +111,7 @@ public class CoverageListNode extends AbstractTreeNode<PsiNamedElement> {
 
     @Override
     public int getWeight() {
-        return myProject.getApplication().runReadAction((Supplier<Integer>) () -> {
+        return myProject.getApplication().runReadAction(() -> {
             //todo weighted
             if (getValue() instanceof PsiElement element && element.getContainingFile() != null) {
                 return 40;

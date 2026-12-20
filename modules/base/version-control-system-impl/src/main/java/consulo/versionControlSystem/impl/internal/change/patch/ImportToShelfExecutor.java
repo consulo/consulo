@@ -24,7 +24,7 @@ import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.MultiMap;
 import consulo.util.io.FileUtil;
 import consulo.util.io.PathUtil;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.versionControlSystem.AbstractVcsHelper;
 import consulo.versionControlSystem.VcsException;
 import consulo.versionControlSystem.change.CommitContext;
@@ -66,7 +66,7 @@ public class ImportToShelfExecutor implements ApplyPatchExecutor<TextFilePatchIn
         final MultiMap<VirtualFile, TextFilePatchInProgress> patchGroupsToApply,
         @Nullable LocalChangeList localList,
         final @Nullable String fileName,
-        @Nullable ThrowableSupplier<Map<String, Map<String, CharSequence>>, PatchSyntaxException> additionalInfo
+        @Nullable ThrowingSupplier<Map<String, Map<String, CharSequence>>, PatchSyntaxException> additionalInfo
     ) {
         if (fileName == null) {
             LOG.error("Patch file name shouldn't be null");
@@ -101,7 +101,7 @@ public class ImportToShelfExecutor implements ApplyPatchExecutor<TextFilePatchIn
                     if (additionalInfo != null) {
                         try {
                             Map<String, PatchEP> extensions = new HashMap<>();
-                            for (Map.Entry<String, Map<String, CharSequence>> entry : additionalInfo.get().entrySet()) {
+                            for (Map.Entry<String, Map<String, CharSequence>> entry : additionalInfo.getWithException().entrySet()) {
                                 String filePath = entry.getKey();
                                 Map<String, CharSequence> extToValue = entry.getValue();
                                 for (Map.Entry<String, CharSequence> innerEntry : extToValue.entrySet()) {

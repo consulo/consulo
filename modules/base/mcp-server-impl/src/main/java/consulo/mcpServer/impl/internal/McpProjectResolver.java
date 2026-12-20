@@ -33,7 +33,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.function.Supplier;
 
 /**
  * @author VISTALL
@@ -95,7 +94,7 @@ public class McpProjectResolver {
             return null;
         }
 
-        List<McpProjectMatch> matches = myApplication.runReadAction((Supplier<List<McpProjectMatch>>) () -> collectMatches(target));
+        List<McpProjectMatch> matches = myApplication.runReadAction(() -> collectMatches(target));
         if (matches.isEmpty()) {
             return null;
         }

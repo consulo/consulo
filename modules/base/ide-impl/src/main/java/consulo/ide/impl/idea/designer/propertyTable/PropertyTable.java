@@ -26,9 +26,12 @@ import consulo.ide.impl.idea.designer.propertyTable.renderers.LabelPropertyRende
 import consulo.ide.impl.idea.ide.ui.search.SearchUtil;
 import consulo.language.editor.annotation.HighlightSeverity;
 import consulo.logging.Logger;
-import consulo.ui.ex.Cell;
 import consulo.ui.ex.SimpleTextAttributes;
-import consulo.ui.ex.awt.*;
+import consulo.ui.ex.awt.ColoredTableCellRenderer;
+import consulo.ui.ex.awt.IdeFocusTraversalPolicy;
+import consulo.ui.ex.awt.Messages;
+import consulo.ui.ex.awt.SimpleColoredComponent;
+import consulo.ui.ex.awt.UIUtil;
 import consulo.ui.ex.awt.paint.ToolwindowPaintUtil;
 import consulo.ui.ex.awt.speedSearch.SpeedSearchComparator;
 import consulo.ui.ex.awt.speedSearch.TableSpeedSearch;
@@ -39,7 +42,7 @@ import consulo.ui.ex.util.TextAttributesUtil;
 import consulo.util.lang.Comparing;
 import consulo.util.lang.Pair;
 import consulo.util.lang.StringUtil;
-import consulo.util.lang.function.ThrowableRunnable;
+import consulo.util.lang.function.ThrowingRunnable;
 import consulo.virtualFileSystem.status.FileStatus;
 import org.jspecify.annotations.Nullable;
 
@@ -57,9 +60,14 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.text.MessageFormat;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.EventObject;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
-import java.util.function.BiFunction;
+import java.util.Set;
 
 /**
  * @author Alexander Lobas
@@ -228,13 +236,10 @@ public abstract class PropertyTable extends JBTable {
         cellEditor.stopCellEditing();
       }
 
-      doRestoreDefault(new ThrowableRunnable<Exception>() {
-        @Override
-        public void run() throws Exception {
-          for (PropertiesContainer component : myContainers) {
-            if (!property.isDefaultRecursively(component)) {
-              property.setDefaultValue(component);
-            }
+      doRestoreDefault(() -> {
+        for (PropertiesContainer component : myContainers) {
+          if (!property.isDefaultRecursively(component)) {
+            property.setDefaultValue(component);
           }
         }
       });
@@ -243,7 +248,7 @@ public abstract class PropertyTable extends JBTable {
     }
   }
 
-  protected abstract boolean doRestoreDefault(ThrowableRunnable<Exception> runnable);
+  protected abstract boolean doRestoreDefault(ThrowingRunnable<Exception> runnable);
 
   public @Nullable ErrorInfo getErrorInfoForRow(int row) {
     if (myContainers.size() != 1) {
@@ -813,13 +818,10 @@ public abstract class PropertyTable extends JBTable {
     final boolean[] needRefresh = new boolean[1];
 
     if (isNewValue) {
-      isSetValue = doSetValue(new ThrowableRunnable<Exception>() {
-        @Override
-        public void run() throws Exception {
-          for (PropertiesContainer component : myContainers) {
-            property.setValue(component, newValue);
-            needRefresh[0] |= property.needRefreshPropertyList(component, oldValue[0], newValue);
-          }
+      isSetValue = doSetValue(() -> {
+        for (PropertiesContainer component : myContainers) {
+          property.setValue(component, newValue);
+          needRefresh[0] |= property.needRefreshPropertyList(component, oldValue[0], newValue);
         }
       });
     }
@@ -836,7 +838,7 @@ public abstract class PropertyTable extends JBTable {
     return isSetValue;
   }
 
-  protected abstract boolean doSetValue(ThrowableRunnable<Exception> runnable);
+  protected abstract boolean doSetValue(ThrowingRunnable<Exception> runnable);
 
   private static void showInvalidInput(Exception e) {
     Throwable cause = e.getCause();

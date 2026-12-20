@@ -22,17 +22,30 @@ import consulo.application.Application;
 import consulo.application.internal.ApplicationEx;
 import consulo.codeEditor.*;
 import consulo.codeEditor.action.EditorActionManager;
-import consulo.codeEditor.event.*;
+import consulo.codeEditor.event.CaretEvent;
+import consulo.codeEditor.event.CaretListener;
+import consulo.codeEditor.event.EditorMouseEvent;
+import consulo.codeEditor.event.EditorMouseEventArea;
+import consulo.codeEditor.event.EditorMouseListener;
+import consulo.codeEditor.event.EditorMouseMotionListener;
+import consulo.codeEditor.event.SelectionEvent;
+import consulo.codeEditor.event.SelectionListener;
 import consulo.codeEditor.impl.*;
 import consulo.codeEditor.impl.internal.floating.EditorFloatingToolbarInstaller;
 import consulo.codeEditor.internal.CaretPixelLocationProvider;
 import consulo.codeEditor.internal.EditorSelectionGestureListener;
 import consulo.codeEditor.internal.EditorSelectionGestureSupport;
-import consulo.codeEditor.toolbar.floating.CodeFloatingToolbar;
 import consulo.codeEditor.localize.CodeEditorLocalize;
 import consulo.codeEditor.markup.*;
+import consulo.codeEditor.toolbar.floating.CodeFloatingToolbar;
 import consulo.codeEditor.util.EditorUtil;
-import consulo.colorScheme.*;
+import consulo.colorScheme.EditorColorKey;
+import consulo.colorScheme.EditorColorsScheme;
+import consulo.colorScheme.EditorFontType;
+import consulo.colorScheme.EffectType;
+import consulo.colorScheme.TextAttributes;
+import consulo.colorScheme.TextAttributesEffectsBuilder;
+import consulo.colorScheme.TextAttributesKey;
 import consulo.dataContext.DataContext;
 import consulo.dataContext.DataManager;
 import consulo.dataContext.DataSink;
@@ -48,17 +61,25 @@ import consulo.ide.impl.idea.codeInsight.navigation.actions.GotoDeclarationActio
 import consulo.ide.impl.idea.openapi.actionSystem.impl.SimpleDataContext;
 import consulo.language.editor.highlight.EditorHighlighterFactory;
 import consulo.language.editor.highlight.EmptyEditorHighlighter;
-import consulo.language.editor.impl.internal.markup.*;
+import consulo.language.editor.impl.internal.markup.AnalyzerStatus;
+import consulo.language.editor.impl.internal.markup.AnalyzingType;
+import consulo.language.editor.impl.internal.markup.ErrorStripeRenderer;
+import consulo.language.editor.impl.internal.markup.PassWrapper;
+import consulo.language.editor.impl.internal.markup.StatusItem;
 import consulo.language.editor.rawHighlight.HighlightInfo;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.platform.Platform;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.Project;
-import consulo.ui.*;
 import consulo.ui.Component;
-import consulo.ui.image.Image;
-import consulo.ui.layout.DockLayout;
+import consulo.ui.HasFocus;
+import consulo.ui.Length;
+import consulo.ui.Point2D;
+import consulo.ui.RelativePoint2D;
+import consulo.ui.Size2D;
+import consulo.ui.Space;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.color.ColorValue;
 import consulo.ui.cursor.Cursor;
@@ -67,9 +88,16 @@ import consulo.ui.event.ComponentEvent;
 import consulo.ui.event.details.InputDetails;
 import consulo.ui.event.details.ModifiedInputDetails;
 import consulo.ui.event.details.MouseInputDetails;
-import consulo.ui.ex.action.*;
+import consulo.ui.ex.action.ActionGroup;
+import consulo.ui.ex.action.ActionPlaces;
+import consulo.ui.ex.action.AnAction;
+import consulo.ui.ex.action.AnActionEvent;
+import consulo.ui.ex.action.CustomActionsSchema;
+import consulo.ui.ex.action.IdeActions;
 import consulo.ui.ex.impl.internal.action.ActionRunnerAsync;
 import consulo.ui.ex.impl.internal.action.UnifiedActionMenuExpander;
+import consulo.ui.image.Image;
+import consulo.ui.layout.DockLayout;
 import consulo.undoRedo.CommandProcessor;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.dataholder.Key;
@@ -90,11 +118,11 @@ import consulo.web.ui.impl.internal.action.WebActionContextMenu;
 import consulo.web.ui.impl.internal.base.ComponentHolder;
 import consulo.web.ui.impl.internal.base.FromVaadinComponentWrapper;
 import consulo.web.ui.impl.internal.base.TargetVaadin;
-import consulo.web.ui.impl.internal.vaadin.WebLength;
 import consulo.web.ui.impl.internal.base.VaadinComponentDelegate;
 import consulo.web.ui.impl.internal.base.WebAwtBridgeComponent;
 import consulo.web.ui.impl.internal.base.WebShortcutDispatcher;
 import consulo.web.ui.impl.internal.image.WebImageElement;
+import consulo.web.ui.impl.internal.vaadin.WebLength;
 import org.intellij.lang.annotations.MagicConstant;
 import org.jspecify.annotations.Nullable;
 
@@ -103,13 +131,12 @@ import java.awt.*;
 import java.awt.event.MouseEvent;
 import java.util.*;
 import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.IntUnaryOperator;
-import java.util.function.Supplier;
 
 /**
  * @author VISTALL
@@ -435,13 +462,13 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
             ((WebScrollingModelImpl) myScrollingModel)
                 .setVisibleAreaFromClient(new Rectangle(event.getX(), event.getY(), event.getWidth(), event.getHeight()));
 
-            if (Application.get().runReadAction((Supplier<Boolean>) this::isVisibleAreaNearStyleWindowEdge)) {
+            if (Application.get().runReadAction(this::isVisibleAreaNearStyleWindowEdge)) {
                 scheduleStyleWindowUpdate();
             }
         });
 
         vaadin.addTooltipRequestListener(event -> {
-            String html = Application.get().runReadAction((Supplier<String>) () -> findTooltipHtml(event.getOffset()));
+            String html = Application.get().runReadAction(() -> findTooltipHtml(event.getOffset()));
             vaadin.setTooltipHtml(event.getStart(), event.getEnd(), html == null ? "" : html);
         });
 
@@ -472,7 +499,7 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
         );
 
         vaadin.addAnnotationHoverListener(
-            event -> Application.get().runReadAction((Runnable) () -> performAnnotationHover(event.getLine()))
+            event -> Application.get().runReadAction(() -> performAnnotationHover(event.getLine()))
         );
 
         vaadin.addAnnotationClickListener(event -> performAnnotationClick(event.getLine(), event.getColumn()));
@@ -582,7 +609,7 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
             // pushed again even though they did not change
             vaadin.invalidatePushed("textAnnotations");
 
-            Application.get().runReadAction((Runnable) this::updateTextAnnotations);
+            Application.get().runReadAction(this::updateTextAnnotations);
         });
 
 
@@ -1146,21 +1173,21 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
      * the traffic light is refreshed by the daemon on its own schedule, not through the markup listener
      */
     void scheduleAnalyzeStatusUpdate() {
-        giveUI(() -> Application.get().runReadAction((Runnable) this::updateAnalyzeStatus));
+        giveUI(() -> Application.get().runReadAction(this::updateAnalyzeStatus));
     }
 
     /**
      * the folding pass closes its batch off the ui thread, the browser can only be touched from it
      */
     void scheduleFoldRegionsUpdate() {
-        giveUI(() -> Application.get().runReadAction((Runnable) this::updateFoldRegions));
+        giveUI(() -> Application.get().runReadAction(this::updateFoldRegions));
     }
 
     /**
      * the line status tracker recomputes its ranges on a pooled thread
      */
     void scheduleGutterBandsUpdate() {
-        giveUI(() -> Application.get().runReadAction((Runnable) this::updateGutterBands));
+        giveUI(() -> Application.get().runReadAction(this::updateGutterBands));
     }
 
     void scheduleGutterHoverUpdate() {
@@ -1179,7 +1206,7 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
             boolean scheduled = giveUI(() -> {
                 myTextAnnotationsUpdateScheduled.set(false);
 
-                Application.get().runReadAction((Runnable) this::updateTextAnnotations);
+                Application.get().runReadAction(this::updateTextAnnotations);
             });
 
             if (!scheduled) {
@@ -1192,7 +1219,7 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
      * the stripe settings - visibility, mark height - are pushed from wherever the platform changes them
      */
     void scheduleErrorStripeUpdate() {
-        giveUI(() -> Application.get().runReadAction((Runnable) this::updateErrorStripeMarks));
+        giveUI(() -> Application.get().runReadAction(this::updateErrorStripeMarks));
     }
 
     /**
@@ -1414,7 +1441,7 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
 
     public void update() {
         // the highlighter walk touches the document and the psi backed settings
-        Application.get().runReadAction((Runnable) () -> {
+        Application.get().runReadAction(() -> {
             // the ruler needs the icons before it draws an anchor with them
             updateFoldingAnchors();
 
@@ -2170,7 +2197,7 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
             boolean scheduled = giveUILater(() -> {
                 myStyleWindowUpdateScheduled.set(false);
 
-                Application.get().runReadAction((Runnable) () -> {
+                Application.get().runReadAction(() -> {
                     // the open fold regions and the gutter marks follow the same window as the styles do
                     updateFoldRegions();
 
@@ -2625,7 +2652,7 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
         // a region that never expands leaves the batch untouched, and then nothing pushed the state the browser
         // already applied back
         if (region.isValid() && region.isExpanded() != expanded) {
-            Application.get().runReadAction((Runnable) this::updateFoldRegions);
+            Application.get().runReadAction(this::updateFoldRegions);
         }
     }
 

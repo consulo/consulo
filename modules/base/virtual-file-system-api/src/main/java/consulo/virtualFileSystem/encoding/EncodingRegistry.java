@@ -4,7 +4,7 @@ package consulo.virtualFileSystem.encoding;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.annotation.DeprecationInfo;
 import consulo.component.internal.RootComponentHolder;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 
 import org.jspecify.annotations.Nullable;
 import java.nio.charset.Charset;
@@ -58,7 +58,7 @@ public interface EncodingRegistry {
   @DeprecationInfo("Use method with registry inside")
   public static <E extends Throwable> VirtualFile doActionAndRestoreEncoding(
     VirtualFile fileBefore,
-    ThrowableSupplier<@Nullable ? extends VirtualFile, E> action
+    ThrowingSupplier<@Nullable ? extends VirtualFile, E> action
   ) throws E {
     return doActionAndRestoreEncoding(getInstance(), fileBefore, action);
   }
@@ -66,12 +66,12 @@ public interface EncodingRegistry {
   public static <E extends Throwable> VirtualFile doActionAndRestoreEncoding(
     EncodingRegistry registry,
     VirtualFile fileBefore,
-    ThrowableSupplier<? extends VirtualFile, E> action
+    ThrowingSupplier<? extends VirtualFile, E> action
   ) throws E {
     Charset charsetBefore = registry.getEncoding(fileBefore, true);
     VirtualFile fileAfter = null;
     try {
-      fileAfter = action.get();
+      fileAfter = action.getWithException();
       return fileAfter;
     }
     finally {

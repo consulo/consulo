@@ -18,7 +18,7 @@ package consulo.language.index.impl.internal;
 import consulo.application.Application;
 import consulo.index.io.ID;
 import consulo.logging.Logger;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 
 import java.text.MessageFormat;
 
@@ -40,11 +40,11 @@ public class IndexAccessValidator {
         }
     }
 
-    public <T, E extends Throwable> T validate(ID<?, ?> indexKey, ThrowableSupplier<T, E> runnable) throws E {
+    public <T, E extends Throwable> T validate(ID<?, ?> indexKey, ThrowingSupplier<T, E> runnable) throws E {
         checkAccessingIndexDuringOtherIndexProcessing(indexKey);
         ourAlreadyProcessingIndices.set(indexKey);
         try {
-            return runnable.get();
+            return runnable.getWithException();
         }
         finally {
             ourAlreadyProcessingIndices.set(null);

@@ -180,7 +180,7 @@ public final class ReadWriteLock<I, R, O> extends CoroutineStep<I, O> {
                 return STALE;
             }
             //noinspection RequiredXAction
-            return writeLockApplication.runWriteAction((Supplier<O>) () -> myWrite.apply(value, continuation));
+            return writeLockApplication.runWriteAction(() -> myWrite.apply(value, continuation));
         }
         finally {
             writeLockApplication.releaseWriteIntentLock();

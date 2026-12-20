@@ -20,7 +20,7 @@ import consulo.application.progress.ProgressManager;
 import consulo.application.progress.Task;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.versionControlSystem.AbstractVcsHelper;
 import consulo.versionControlSystem.ProjectLevelVcsManager;
 import consulo.versionControlSystem.VcsException;
@@ -38,7 +38,7 @@ public class VcsBackgroundableComputable<T> extends Task.Backgroundable {
     private final Project myProject;
     private final BackgroundableActionEnabledHandler myHandler;
     private final Object myActionParameter;
-    private final ThrowableSupplier<T, VcsException> myBackgroundable;
+    private final ThrowingSupplier<T, VcsException> myBackgroundable;
 
     private final Consumer<T> myAwtSuccessContinuation;
     private final Runnable myAwtErrorContinuation;
@@ -50,7 +50,7 @@ public class VcsBackgroundableComputable<T> extends Task.Backgroundable {
         Project project,
         String title,
         String errorTitle,
-        ThrowableSupplier<T, VcsException> backgroundable,
+        ThrowingSupplier<T, VcsException> backgroundable,
         Consumer<T> awtSuccessContinuation,
         Runnable awtErrorContinuation,
         BackgroundableActionEnabledHandler handler,
@@ -71,7 +71,7 @@ public class VcsBackgroundableComputable<T> extends Task.Backgroundable {
         @Nullable VcsBackgroundableActions actionKey,
         @Nullable Object actionParameter,
         String title,
-        ThrowableSupplier<T, VcsException> backgroundable,
+        ThrowingSupplier<T, VcsException> backgroundable,
         @Nullable Consumer<T> awtSuccessContinuation
     ) {
         createAndRun(project, actionKey, actionParameter, title, null, backgroundable, awtSuccessContinuation, null, true);
@@ -83,7 +83,7 @@ public class VcsBackgroundableComputable<T> extends Task.Backgroundable {
         @Nullable Object actionParameter,
         String title,
         String errorTitle,
-        ThrowableSupplier<T, VcsException> backgroundable
+        ThrowingSupplier<T, VcsException> backgroundable
     ) {
         createAndRun(project, actionKey, actionParameter, title, errorTitle, backgroundable, null, null);
     }
@@ -94,7 +94,7 @@ public class VcsBackgroundableComputable<T> extends Task.Backgroundable {
         @Nullable Object actionParameter,
         String title,
         String errorTitle,
-        ThrowableSupplier<T, VcsException> backgroundable,
+        ThrowingSupplier<T, VcsException> backgroundable,
         @Nullable Consumer<T> awtSuccessContinuation,
         @Nullable Runnable awtErrorContinuation
     ) {
@@ -116,7 +116,7 @@ public class VcsBackgroundableComputable<T> extends Task.Backgroundable {
         @Nullable Object actionParameter,
         String title,
         String errorTitle,
-        ThrowableSupplier<T, VcsException> backgroundable,
+        ThrowingSupplier<T, VcsException> backgroundable,
         @Nullable Consumer<T> awtSuccessContinuation,
         @Nullable Runnable awtErrorContinuation, boolean silent
     ) {
@@ -153,7 +153,7 @@ public class VcsBackgroundableComputable<T> extends Task.Backgroundable {
     @Override
     public void run(ProgressIndicator indicator) {
         try {
-            myResult = myBackgroundable.get();
+            myResult = myBackgroundable.getWithException();
         }
         catch (VcsException e) {
             myException = e;

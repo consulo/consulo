@@ -17,8 +17,8 @@ package consulo.application;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.logging.Logger;
-import consulo.util.lang.function.ThrowableRunnable;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingRunnable;
+import consulo.util.lang.function.ThrowingSupplier;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -29,11 +29,11 @@ import org.jspecify.annotations.Nullable;
 public final class AccessRule {
     private static final Logger LOG = Logger.getInstance(AccessRule.class);
 
-    public static <E extends Throwable> void read(@RequiredReadAction ThrowableRunnable<E> action) throws E {
+    public static <E extends Throwable> void read(@RequiredReadAction ThrowingRunnable<E> action) throws E {
         ReadAction.run(action);
     }
 
-    public static @Nullable <T, E extends Throwable> T read(@RequiredReadAction ThrowableSupplier<T, E> action) throws E {
+    public static @Nullable <T, E extends Throwable> T read(@RequiredReadAction ThrowingSupplier<T, E> action) throws E {
         return ReadAction.compute(action);
     }
 }

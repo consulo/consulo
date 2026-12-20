@@ -17,14 +17,12 @@ package consulo.ide.impl.idea.codeInsight.editorActions;
 
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.Application;
-import consulo.application.ApplicationManager;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.action.EditorActionUtil;
 import consulo.document.Document;
 import consulo.document.RangeMarker;
 import consulo.document.impl.DocumentImpl;
 import consulo.document.util.TextRange;
-import consulo.util.lang.StringUtil;
 import consulo.language.codeStyle.CodeStyleSettingsManager;
 import consulo.language.codeStyle.PreserveIndentOnPaste;
 import consulo.language.editor.CodeInsightSettings;
@@ -33,6 +31,7 @@ import consulo.language.psi.PsiFile;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.lang.CharFilter;
+import consulo.util.lang.StringUtil;
 import consulo.util.lang.ref.SimpleReference;
 import consulo.virtualFileSystem.fileType.FileType;
 import jakarta.inject.Inject;
@@ -111,17 +110,11 @@ public class CopyPasteIndentProcessor extends CopyPastePostProcessor<IndentTrans
       return;
     }
     //System.out.println("--- before indent ---\n" + document.getText());
-    ApplicationManager.getApplication().runWriteAction(new Runnable() {
+    project.getApplication().runWriteAction(new Runnable() {
       @Override
       public void run() {
-        final boolean useTabs =
-                CodeStyleSettingsManager.getSettings(project).useTabCharacter(psiFile.getFileType());
-        CharFilter NOT_INDENT_FILTER = new CharFilter() {
-          @Override
-          public boolean accept(char ch) {
-            return useTabs? ch != '\t' : ch != ' ';
-          }
-        };
+        boolean useTabs = CodeStyleSettingsManager.getSettings(project).useTabCharacter(psiFile.getFileType());
+        CharFilter NOT_INDENT_FILTER = ch -> useTabs? ch != '\t' : ch != ' ';
         String pastedText = document.getText(TextRange.create(bounds));
 
         int startLine = document.getLineNumber(bounds.getStartOffset());

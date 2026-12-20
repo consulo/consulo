@@ -35,7 +35,7 @@ import consulo.util.concurrent.coroutine.CoroutineContext;
 import consulo.util.concurrent.coroutine.CoroutineContextOwner;
 import consulo.util.dataholder.Key;
 import consulo.util.lang.SemVer;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.util.lang.ref.SimpleReference;
 import org.jspecify.annotations.Nullable;
 
@@ -103,7 +103,7 @@ public interface Application extends ComponentManager, CoroutineContextOwner {
      * @return true if action was run while holding the lock, false if was unable to get the lock and action was not run
      */
     <T, E extends Throwable> boolean tryRunReadAction(SimpleReference<T> ref,
-                                                      @RequiredReadAction ThrowableSupplier<T, E> computation) throws E;
+                                                      @RequiredReadAction ThrowingSupplier<T, E> computation) throws E;
 
     /**
      * Runs the specified computation in a read action. Can be called from any thread. The action is executed
@@ -114,7 +114,7 @@ public interface Application extends ComponentManager, CoroutineContextOwner {
      * @return the result returned by the computation.
      * @throws E rethrown from the computation
      */
-    <T extends @Nullable Object, E extends Throwable> T runReadAction(@RequiredReadAction ThrowableSupplier<T, E> computation) throws E;
+    <T extends @Nullable Object, E extends Throwable> T runReadAction(@RequiredReadAction ThrowingSupplier<T, E> computation) throws E;
 
     /**
      * Runs the specified write action. Must be called from the Swing dispatch thread. The action is executed
@@ -149,7 +149,7 @@ public interface Application extends ComponentManager, CoroutineContextOwner {
      */
     @Deprecated(forRemoval = true)
     @DeprecationInfo("Please use consulo.application.concurrent.coroutine.WriteLock")
-    <T extends @Nullable Object, E extends Throwable> T runWriteAction(@RequiredWriteAction ThrowableSupplier<T, E> computation) throws E;
+    <T extends @Nullable Object, E extends Throwable> T runWriteAction(@RequiredWriteAction ThrowingSupplier<T, E> computation) throws E;
 
     /**
      * Returns {@code true} if there is currently executing write action of the specified class.

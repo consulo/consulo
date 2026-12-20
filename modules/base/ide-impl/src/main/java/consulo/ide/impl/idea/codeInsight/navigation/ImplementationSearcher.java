@@ -38,13 +38,12 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.HashSet;
 import java.util.Set;
-import java.util.function.Supplier;
 
 public class ImplementationSearcher {
     public static final LocalizeValue SEARCHING_FOR_IMPLEMENTATIONS = CodeInsightLocalize.searchingForImplementations();
 
     @Nullable PsiElement[] searchImplementations(Editor editor, PsiElement element, int offset) {
-        boolean onRef = Application.get().runReadAction((Supplier<Boolean>) () -> {
+        boolean onRef = Application.get().runReadAction(() -> {
             Set<String> flags = new HashSet<>(getFlags());
             flags.remove(TargetElementUtilExtender.REFERENCED_ELEMENT_ACCEPTED);
             flags.remove(TargetElementUtilExtender.LOOKUP_ITEM_ACCEPTED);
@@ -55,7 +54,7 @@ public class ImplementationSearcher {
             element,
             editor,
             onRef && Application.get().runReadAction(
-                (Supplier<Boolean>) () -> element == null || TargetElementUtil.includeSelfInGotoImplementation(element)
+                () -> element == null || TargetElementUtil.includeSelfInGotoImplementation(element)
             ),
             onRef
         );
@@ -79,7 +78,7 @@ public class ImplementationSearcher {
     }
 
     protected static SearchScope getSearchScope(PsiElement element, Editor editor) {
-        return Application.get().runReadAction((Supplier<SearchScope>) () -> TargetElementUtil.getSearchScope(editor, element));
+        return Application.get().runReadAction(() -> TargetElementUtil.getSearchScope(editor, element));
     }
 
     /**
@@ -112,7 +111,7 @@ public class ImplementationSearcher {
     }
 
     private static void dumbModeNotification(PsiElement element) {
-        Project project = Application.get().runReadAction((Supplier<Project>) element::getProject);
+        Project project = Application.get().runReadAction(element::getProject);
         DumbService.getInstance(project).showDumbModeNotification("Implementation information isn't available while indices are built");
     }
 

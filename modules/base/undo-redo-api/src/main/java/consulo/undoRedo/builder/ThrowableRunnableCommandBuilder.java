@@ -16,11 +16,9 @@
 package consulo.undoRedo.builder;
 
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.util.lang.function.ThrowableRunnable;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingRunnable;
+import consulo.util.lang.function.ThrowingSupplier;
 import org.jspecify.annotations.Nullable;
-
-import java.util.function.Consumer;
 
 /**
  * @author UNV
@@ -32,16 +30,16 @@ public interface ThrowableRunnableCommandBuilder<R extends @Nullable Object, E e
     Class<E> getExceptionClass();
 
     @SuppressWarnings("NullAway")
-    default void run(@RequiredUIAccess ThrowableRunnable<E> runnable) throws E {
+    default void run(@RequiredUIAccess ThrowingRunnable<E> runnable) throws E {
         execute(() -> {
-            runnable.run();
+            runnable.runWithException();
             // This is a technical null. If we're here R and it's nullability has no meaning. We're not returning
             // any result to the user anyway. But we cannot describe this to static validator, so disabling NullAway here.
             return null;
         });
     }
 
-    default R compute(@RequiredUIAccess ThrowableSupplier<R, E> supplier) throws E {
+    default R compute(@RequiredUIAccess ThrowingSupplier<R, E> supplier) throws E {
         return execute(supplier).get(getExceptionClass());
     }
 }

@@ -94,9 +94,8 @@ public class InitialVfsRefreshService implements Disposable {
                     return;
                 }
                 LOG.info(projectId + ": marking roots for initial VFS refresh");
-                List<VirtualFile> roots = application.runReadAction(
-                    (Supplier<List<VirtualFile>>) () -> ProjectRootManagerEx.getInstanceEx(myProject).markRootsForRefresh()
-                );
+                List<VirtualFile> roots =
+                    application.runReadAction(() -> ProjectRootManagerEx.getInstanceEx(myProject).markRootsForRefresh());
                 LOG.info(projectId + ": starting initial VFS refresh of " + roots.size() + " roots");
                 long t = System.nanoTime();
                 RefreshSession session = RefreshQueue.getInstance().createSession(true, true, () -> {

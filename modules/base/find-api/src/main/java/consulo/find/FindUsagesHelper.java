@@ -33,7 +33,6 @@ import consulo.usage.UsageInfoFactory;
 
 import java.util.Collection;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 
 public class FindUsagesHelper {
     private static final Logger LOG = Logger.getInstance(FindUsagesHelper.class);
@@ -46,12 +45,14 @@ public class FindUsagesHelper {
         Predicate<UsageInfo> processor
     ) {
         TextRange elementTextRange = Application.get().runReadAction(
-            (Supplier<TextRange>)() -> !element.isValid() || element instanceof PsiCompiledElement ? null : element.getTextRange()
+            () -> !element.isValid() || element instanceof PsiCompiledElement ? null : element.getTextRange()
         );
         @RequiredReadAction
         UsageInfoFactory factory = (usage, startOffset, endOffset) -> {
-            if (elementTextRange != null && usage.getContainingFile() == element.getContainingFile() && elementTextRange.contains(
-                startOffset) && elementTextRange.contains(endOffset)) {
+            if (elementTextRange != null
+                && usage.getContainingFile() == element.getContainingFile()
+                && elementTextRange.contains(startOffset)
+                && elementTextRange.contains(endOffset)) {
                 return null;
             }
 

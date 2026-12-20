@@ -13,19 +13,22 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package consulo.language.editor.impl.inspection.reference;
 
-import consulo.application.ApplicationManager;
+import consulo.application.Application;
 import consulo.application.ReadAction;
-import consulo.language.editor.inspection.reference.*;
+import consulo.language.editor.inspection.reference.RefDirectory;
+import consulo.language.editor.inspection.reference.RefManager;
+import consulo.language.editor.inspection.reference.RefModule;
+import consulo.language.editor.inspection.reference.RefVisitor;
+import consulo.language.editor.inspection.reference.WritableRefElement;
+import consulo.language.editor.inspection.reference.WritableRefEntity;
 import consulo.language.psi.PsiDirectory;
 import consulo.language.psi.PsiElement;
 import consulo.language.util.ModuleUtilCore;
 import consulo.module.content.ProjectFileIndex;
 import consulo.util.lang.ObjectUtil;
 import consulo.virtualFileSystem.VirtualFile;
-
 import org.jspecify.annotations.Nullable;
 
 public class RefDirectoryImpl extends RefElementImpl implements RefDirectory {
@@ -57,7 +60,7 @@ public class RefDirectoryImpl extends RefElementImpl implements RefDirectory {
 
   @Override
   public void accept(RefVisitor visitor) {
-    ApplicationManager.getApplication().runReadAction(() -> visitor.visitDirectory(this));
+    Application.get().runReadAction(() -> visitor.visitDirectory(this));
   }
 
   @Override

@@ -22,7 +22,7 @@ import consulo.util.io.NetUtil;
 import consulo.util.io.Url;
 import consulo.util.io.Urls;
 import consulo.util.lang.StringUtil;
-import consulo.util.lang.function.ThrowableFunction;
+import consulo.util.lang.function.ThrowingFunction;
 import io.netty.channel.oio.OioEventLoopGroup;
 import io.netty.resolver.HostsFileEntriesResolver;
 import io.netty.resolver.ResolvedAddressTypes;
@@ -177,20 +177,20 @@ public class BuiltInServerManagerImpl extends BuiltInServerManager {
             return false;
         }
 
-        ThrowableFunction<InetAddress, Boolean, SocketException> isLocal = inetAddress -> inetAddress.isAnyLocalAddress()
+        ThrowingFunction<InetAddress, Boolean, SocketException> isLocal = inetAddress -> inetAddress.isAnyLocalAddress()
             || inetAddress.isLoopbackAddress()
             || NetworkInterface.getByInetAddress(inetAddress) != null;
 
         try {
             InetAddress address = InetAddress.getByName(host);
-            if (!isLocal.apply(address)) {
+            if (!isLocal.applyWithException(address)) {
                 return false;
             }
             // be aware - on windows hosts file doesn't contain localhost
             // hosts can contain remote addresses, so, we check it
             if (hostsOnly && !InetAddresses.isInetAddress(host)) {
                 InetAddress hostInetAddress = HostsFileEntriesResolver.DEFAULT.address(host, ResolvedAddressTypes.IPV4_PREFERRED);
-                return hostInetAddress != null && isLocal.apply(hostInetAddress);
+                return hostInetAddress != null && isLocal.applyWithException(hostInetAddress);
             }
             else {
                 return true;

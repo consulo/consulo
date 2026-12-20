@@ -31,7 +31,7 @@ import consulo.ui.ModalityState;
 import consulo.ui.image.Image;
 import consulo.util.io.FilePermissionCopier;
 import consulo.util.io.FileUtil;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.virtualFileSystem.*;
 import consulo.virtualFileSystem.fileType.FileTypeRegistry;
 import consulo.virtualFileSystem.util.VirtualFileUtil;
@@ -107,7 +107,7 @@ public class VirtualFileDiffElement extends DiffElement<VirtualFile> {
 
   @Override
   public byte @Nullable [] getContent() throws IOException {
-    return Application.get().runReadAction((ThrowableSupplier<byte[], IOException>) myFile::contentsToByteArray);
+    return Application.get().runReadAction(ThrowingSupplier.of(myFile::contentsToByteArray));
   }
 
   @Override

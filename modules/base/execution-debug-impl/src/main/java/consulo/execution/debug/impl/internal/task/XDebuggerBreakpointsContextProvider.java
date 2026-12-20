@@ -16,12 +16,14 @@
 package consulo.execution.debug.impl.internal.task;
 
 import consulo.annotation.component.ExtensionImpl;
-import consulo.application.ApplicationManager;
+import consulo.application.Application;
 import consulo.execution.debug.XDebuggerManager;
 import consulo.execution.debug.impl.internal.breakpoint.XBreakpointBase;
 import consulo.execution.debug.impl.internal.breakpoint.XBreakpointManagerImpl;
 import consulo.task.context.WorkingContextProvider;
-import consulo.util.xml.serializer.*;
+import consulo.util.xml.serializer.InvalidDataException;
+import consulo.util.xml.serializer.WriteExternalException;
+import consulo.util.xml.serializer.XmlSerializer;
 import jakarta.inject.Inject;
 import org.jdom.Element;
 
@@ -31,7 +33,6 @@ import org.jdom.Element;
  */
 @ExtensionImpl
 public class XDebuggerBreakpointsContextProvider extends WorkingContextProvider {
-
   private final XBreakpointManagerImpl myBreakpointManager;
 
   @Inject
@@ -39,13 +40,11 @@ public class XDebuggerBreakpointsContextProvider extends WorkingContextProvider 
     myBreakpointManager = (XBreakpointManagerImpl)debuggerManager.getBreakpointManager();
   }
 
-  
   @Override
   public String getId() {
     return "xDebugger";
   }
 
-  
   @Override
   public String getDescription() {
     return "XDebugger breakpoints";
@@ -68,7 +67,7 @@ public class XDebuggerBreakpointsContextProvider extends WorkingContextProvider 
   public void clearContext() {
     XBreakpointBase<?, ?, ?>[] breakpoints = myBreakpointManager.getAllBreakpoints();
     for (XBreakpointBase<?, ?, ?> breakpoint : breakpoints) {
-      ApplicationManager.getApplication().runWriteAction(() -> myBreakpointManager.removeBreakpoint(breakpoint));
+      Application.get().runWriteAction(() -> myBreakpointManager.removeBreakpoint(breakpoint));
     }
   }
 }

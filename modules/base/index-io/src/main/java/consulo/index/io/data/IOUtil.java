@@ -4,7 +4,7 @@ package consulo.index.io.data;
 import consulo.util.io.FileUtil;
 import consulo.util.lang.StringUtil;
 import consulo.util.lang.ThreadLocalCachedValue;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 
 import org.jspecify.annotations.Nullable;
 import java.io.*;
@@ -223,23 +223,23 @@ public class IOUtil {
     return ok;
   }
 
-  public static <T> T openCleanOrResetBroken(ThrowableSupplier<T, ? extends IOException> factoryComputable, Path file) throws IOException {
+  public static <T> T openCleanOrResetBroken(ThrowingSupplier<T, ? extends IOException> factoryComputable, Path file) throws IOException {
     return openCleanOrResetBroken(factoryComputable, () -> deleteAllFilesStartingWith(file));
   }
 
-  public static <T> T openCleanOrResetBroken(ThrowableSupplier<T, ? extends IOException> factoryComputable, File file) throws IOException {
+  public static <T> T openCleanOrResetBroken(ThrowingSupplier<T, ? extends IOException> factoryComputable, File file) throws IOException {
     return openCleanOrResetBroken(factoryComputable, () -> deleteAllFilesStartingWith(file));
   }
 
-  public static <T> T openCleanOrResetBroken(ThrowableSupplier<T, ? extends IOException> factoryComputable, Runnable cleanupCallback) throws IOException {
+  public static <T> T openCleanOrResetBroken(ThrowingSupplier<T, ? extends IOException> factoryComputable, Runnable cleanupCallback) throws IOException {
     try {
-      return factoryComputable.get();
+      return factoryComputable.getWithException();
     }
     catch (IOException ex) {
       cleanupCallback.run();
     }
 
-    return factoryComputable.get();
+    return factoryComputable.getWithException();
   }
 
   public static void writeStringList(DataOutput out, Collection<String> list) throws IOException {

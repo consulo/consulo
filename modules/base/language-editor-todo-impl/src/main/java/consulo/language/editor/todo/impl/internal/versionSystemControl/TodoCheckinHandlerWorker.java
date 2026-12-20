@@ -15,11 +15,19 @@
  */
 package consulo.language.editor.todo.impl.internal.versionSystemControl;
 
-import consulo.application.ApplicationManager;
+import consulo.application.Application;
 import consulo.application.ReadAction;
 import consulo.application.progress.ProgressManager;
 import consulo.application.util.diff.FilesTooBigForDiffException;
-import consulo.diff.old.*;
+import consulo.diff.old.ComparisonPolicyOld;
+import consulo.diff.old.DiffCorrectionOld;
+import consulo.diff.old.DiffFragmentOld;
+import consulo.diff.old.DiffFragmentsProcessorOld;
+import consulo.diff.old.DiffPolicyOld;
+import consulo.diff.old.DiffString;
+import consulo.diff.old.FragmentSide;
+import consulo.diff.old.LineFragment;
+import consulo.diff.old.TextDiffTypeEnum;
 import consulo.document.util.TextRange;
 import consulo.language.editor.todo.TodoFilter;
 import consulo.language.editor.todo.impl.internal.node.TodoIndexPatternProvider;
@@ -27,7 +35,11 @@ import consulo.language.editor.todo.impl.internal.search.TodoItemsCreator;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiFileFactory;
 import consulo.language.psi.PsiManager;
-import consulo.language.psi.search.*;
+import consulo.language.psi.search.IndexPatternOccurrence;
+import consulo.language.psi.search.IndexPatternSearch;
+import consulo.language.psi.search.LightIndexPatternSearch;
+import consulo.language.psi.search.PsiTodoSearchHelper;
+import consulo.language.psi.search.TodoItem;
 import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.util.collection.SmartList;
@@ -40,7 +52,13 @@ import consulo.virtualFileSystem.LocalFileSystem;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -233,17 +251,16 @@ public class TodoCheckinHandlerWorker {
 
         private void checkEditedFragment(TodoItem newTodoItem) {
             if (myBeforeFile == null) {
-                myBeforeFile = ApplicationManager.getApplication().runReadAction(new Supplier<PsiFile>() {
-                    @Override
-                    public PsiFile get() {
-                        return myPsiFileFactory.createFileFromText("old" + myAfterFile.getName(), myAfterFile.getFileType(), myBeforeContent);
-                    }
-                });
+                myBeforeFile = Application.get().runReadAction(() -> myPsiFileFactory.createFileFromText(
+                    "old" + myAfterFile.getName(),
+                    myAfterFile.getFileType(),
+                    myBeforeContent
+                ));
             }
             if (myOldItems == null) {
-                Collection<IndexPatternOccurrence> all =
-                    LightIndexPatternSearch.SEARCH.createQuery(new IndexPatternSearch.SearchParameters(myBeforeFile, TodoIndexPatternProvider
-                        .getInstance())).findAll();
+                Collection<IndexPatternOccurrence> all = LightIndexPatternSearch.SEARCH
+                    .createQuery(new IndexPatternSearch.SearchParameters(myBeforeFile, TodoIndexPatternProvider.getInstance()))
+                    .findAll();
 
                 TodoItemsCreator todoItemsCreator = new TodoItemsCreator();
                 myOldItems = new ArrayList<TodoItem>();

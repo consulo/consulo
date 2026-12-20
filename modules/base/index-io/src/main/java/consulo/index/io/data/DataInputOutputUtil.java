@@ -15,8 +15,8 @@
  */
 package consulo.index.io.data;
 
-import consulo.util.lang.function.ThrowableConsumer;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingConsumer;
+import consulo.util.lang.function.ThrowingSupplier;
 
 import org.jspecify.annotations.Nullable;
 import java.io.DataInput;
@@ -94,11 +94,11 @@ public class DataInputOutputUtil {
    * Writes the given collection to the output using the given procedure to write each element.
    * Should be coupled with {@link #readSeq}
    */
-  public static <T> void writeSeq(DataOutput out, Collection<? extends T> collection, @SuppressWarnings("BoundedWildcard") ThrowableConsumer<T, IOException> writeElement)
+  public static <T> void writeSeq(DataOutput out, Collection<? extends T> collection, @SuppressWarnings("BoundedWildcard") ThrowingConsumer<T, IOException> writeElement)
           throws IOException {
     writeINT(out, collection.size());
     for (T t : collection) {
-      writeElement.consume(t);
+      writeElement.acceptWithException(t);
     }
   }
 
@@ -106,11 +106,11 @@ public class DataInputOutputUtil {
    * Reads a collection using the given function to read each element.
    * Should be coupled with {@link #writeSeq}
    */
-  public static <T> List<T> readSeq(DataInput in, @SuppressWarnings("BoundedWildcard") ThrowableSupplier<? extends T, IOException> readElement) throws IOException {
+  public static <T> List<T> readSeq(DataInput in, @SuppressWarnings("BoundedWildcard") ThrowingSupplier<? extends T, IOException> readElement) throws IOException {
     int size = readINT(in);
     List<T> result = new ArrayList<>(size);
     for (int i = 0; i < size; i++) {
-      result.add(readElement.get());
+      result.add(readElement.getWithException());
     }
     return result;
   }
@@ -121,12 +121,12 @@ public class DataInputOutputUtil {
    */
   public static <K, V> void writeMap(DataOutput out,
                                      Map<? extends K, ? extends V> map,
-                                     ThrowableConsumer<K, ? extends IOException> writeKey,
-                                     ThrowableConsumer<V, ? extends IOException> writeValue) throws IOException {
+                                     ThrowingConsumer<K, ? extends IOException> writeKey,
+                                     ThrowingConsumer<V, ? extends IOException> writeValue) throws IOException {
     writeINT(out, map.size());
     for (Map.Entry<? extends K, ? extends V> e : map.entrySet()) {
-      writeKey.consume(e.getKey());
-      writeValue.consume(e.getValue());
+      writeKey.acceptWithException(e.getKey());
+      writeValue.acceptWithException(e.getValue());
     }
   }
 
@@ -135,12 +135,12 @@ public class DataInputOutputUtil {
    * Should be coupled with {@link #writeMap}
    */
   public static <K, V> Map<K, V> readMap(DataInput in,
-                                         ThrowableSupplier<? extends K, ? extends IOException> readKey,
-                                         ThrowableSupplier<? extends V, ? extends IOException> readValue) throws IOException {
+                                         ThrowingSupplier<? extends K, ? extends IOException> readKey,
+                                         ThrowingSupplier<? extends V, ? extends IOException> readValue) throws IOException {
     int size = readINT(in);
-    Map<K, V> result = new LinkedHashMap<K, V>();
+    Map<K, V> result = new LinkedHashMap<>();
     for (int i = 0; i < size; i++) {
-      result.put(readKey.get(), readValue.get());
+      result.put(readKey.getWithException(), readValue.getWithException());
     }
     return result;
   }
@@ -245,16 +245,16 @@ public class DataInputOutputUtil {
    * Writes the given (possibly null) element to the output using the given procedure to write the element if it's not null.
    * Should be coupled with {@link #readNullable}
    */
-  public static <T> void writeNullable(DataOutput out, @Nullable T value, ThrowableConsumer<T, IOException> writeValue) throws IOException {
+  public static <T> void writeNullable(DataOutput out, @Nullable T value, ThrowingConsumer<T, IOException> writeValue) throws IOException {
     out.writeBoolean(value != null);
-    if (value != null) writeValue.consume(value);
+    if (value != null) writeValue.acceptWithException(value);
   }
 
   /**
    * Reads an element from the stream, using the given function to read it when a not-null element is expected, or returns null otherwise.
    * Should be coupled with {@link #writeNullable}
    */
-  public static @Nullable <T> T readNullable(DataInput in, ThrowableSupplier<T, IOException> readValue) throws IOException {
-    return in.readBoolean() ? readValue.get() : null;
+  public static @Nullable <T> T readNullable(DataInput in, ThrowingSupplier<T, IOException> readValue) throws IOException {
+    return in.readBoolean() ? readValue.getWithException() : null;
   }
 }

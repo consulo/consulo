@@ -25,7 +25,7 @@ import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.image.Image;
 import consulo.util.lang.Pair;
 import consulo.util.lang.ThreeState;
-import consulo.util.lang.function.ThrowableRunnable;
+import consulo.util.lang.function.ThrowingRunnable;
 import consulo.versionControlSystem.annotate.AnnotationProvider;
 import consulo.versionControlSystem.change.ChangeProvider;
 import consulo.versionControlSystem.change.CommitExecutor;
@@ -625,7 +625,7 @@ public abstract class AbstractVcs<ComList extends CommittedChangeList> extends S
 
     public @Nullable CommittedChangeList loadRevisions(VirtualFile vf, VcsRevisionNumber number) {
         CommittedChangeList[] list = new CommittedChangeList[1];
-        ThrowableRunnable<VcsException> runnable = () -> {
+        ThrowingRunnable<VcsException> runnable = () -> {
             Pair<CommittedChangeList, FilePath> pair = getCommittedChangesProvider().getOneList(vf, number);
             if (pair != null) {
                 list[0] = pair.getFirst();

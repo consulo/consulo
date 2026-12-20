@@ -8,7 +8,7 @@ import consulo.desktop.awt.fileChooser.impl.FileLookup.Finder;
 import consulo.logging.Logger;
 import consulo.platform.Platform;
 import consulo.util.lang.StringUtil;
-import consulo.util.lang.function.ThrowableRunnable;
+import consulo.util.lang.function.ThrowingRunnable;
 import org.jspecify.annotations.Nullable;
 
 import javax.swing.*;
@@ -74,9 +74,9 @@ public final class FileTextFieldUtil {
       result.effectivePrefix = typedText;
     }
 
-    ReadAction.run(new ThrowableRunnable<>() {
+    ReadAction.run(new ThrowingRunnable<>() {
       @Override
-      public void run() {
+      public void runWithException() {
         if (result.current != null) {
           result.myToComplete.addAll(getMatchingChildren(result.effectivePrefix, result.current));
 

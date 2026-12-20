@@ -26,8 +26,6 @@ import consulo.ui.annotation.RequiredUIAccess;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
-import java.util.function.Supplier;
-
 /**
  * Extracted part of {@link OpenFileHyperlinkInfo}.
  *
@@ -109,7 +107,7 @@ public abstract class FileHyperlinkInfoBase implements FileHyperlinkInfo {
    * @return calculated offset or UNDEFINED_OFFSET if it's impossible to calculate
    */
   private static int calculateOffset(VirtualFile file, int documentLine, int documentColumn) {
-    return Application.get().runReadAction((Supplier<Integer>)() -> {
+    return Application.get().runReadAction(() -> {
       Document document = FileDocumentManager.getInstance().getDocument(file);
       if (document != null) {
         int lineCount = document.getLineCount();

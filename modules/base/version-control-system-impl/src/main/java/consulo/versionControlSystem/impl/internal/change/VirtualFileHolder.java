@@ -15,7 +15,6 @@
  */
 package consulo.versionControlSystem.impl.internal.change;
 
-import consulo.application.ApplicationManager;
 import consulo.project.Project;
 import consulo.versionControlSystem.AbstractVcs;
 import consulo.versionControlSystem.FilePath;
@@ -24,8 +23,12 @@ import consulo.versionControlSystem.change.FileHolder;
 import consulo.versionControlSystem.change.VcsModifiableDirtyScope;
 import consulo.virtualFileSystem.VirtualFile;
 
-import java.util.*;
-import java.util.function.Supplier;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Set;
 
 /**
  * @author max
@@ -58,7 +61,7 @@ public class VirtualFileHolder implements FileHolder {
 
   // returns number of removed directories
   static int cleanScope(Project project, Collection<VirtualFile> files, VcsModifiableDirtyScope scope) {
-    return ApplicationManager.getApplication().runReadAction((Supplier<Integer>) () -> {
+    return project.getApplication().runReadAction(() -> {
       int result = 0;
       // to avoid deadlocks caused by incorrect lock ordering, need to lock on this after taking read action
       if (project.isDisposed() || files.isEmpty()) return 0;

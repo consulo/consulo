@@ -44,7 +44,6 @@ import consulo.versionControlSystem.change.VcsFreezingProcessListener;
 import consulo.versionControlSystem.history.VcsRevisionNumber;
 import consulo.versionControlSystem.impl.internal.change.ChangeListManagerImpl;
 import consulo.versionControlSystem.impl.internal.change.conflict.ChangelistConflictFileStatusProvider;
-import consulo.versionControlSystem.lineStatus.LineStatusTrackerI;
 import consulo.versionControlSystem.lineStatus.LineStatusTrackerListener;
 import consulo.versionControlSystem.lineStatus.LineStatusTrackerManagerI;
 import consulo.versionControlSystem.localize.VcsLocalize;
@@ -75,7 +74,6 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 
 @Singleton
 @ServiceImpl
@@ -1216,7 +1214,7 @@ public class LineStatusTrackerManager implements LineStatusTrackerManagerI, Disp
         }
         for (ChangelistsLocalLineStatusTracker.State state : trackerStates) {
             VirtualFile virtualFile = state.virtualFile();
-            Document document = myApplication.runReadAction((Supplier<@Nullable Document>) () -> FileDocumentManager.getInstance().getDocument(virtualFile));
+            Document document = myApplication.runReadAction(() -> FileDocumentManager.getInstance().getDocument(virtualFile));
             if (document == null) {
                 continue;
             }

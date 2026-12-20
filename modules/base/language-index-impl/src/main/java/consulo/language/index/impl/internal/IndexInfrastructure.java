@@ -13,7 +13,7 @@ import consulo.language.psi.stub.StubIndexKey;
 import consulo.logging.Logger;
 import consulo.util.lang.StringUtil;
 import consulo.util.lang.SystemProperties;
-import consulo.util.lang.function.ThrowableRunnable;
+import consulo.util.lang.function.ThrowingRunnable;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.internal.PersistentFS;
 import org.jspecify.annotations.Nullable;
@@ -111,7 +111,7 @@ public class IndexInfrastructure {
   }
 
   public abstract static class DataInitialization<T> implements Callable<T> {
-    private final List<ThrowableRunnable<?>> myNestedInitializationTasks = new ArrayList<>();
+    private final List<ThrowingRunnable<?>> myNestedInitializationTasks = new ArrayList<>();
 
     @Override
     public final T call() throws Exception {
@@ -135,7 +135,7 @@ public class IndexInfrastructure {
 
     protected abstract void onThrowable(Throwable t);
 
-    protected void addNestedInitializationTask(ThrowableRunnable<?> nestedInitializationTask) {
+    protected void addNestedInitializationTask(ThrowingRunnable<?> nestedInitializationTask) {
       myNestedInitializationTasks.add(nestedInitializationTask);
     }
 
@@ -154,7 +154,7 @@ public class IndexInfrastructure {
           .createBoundedApplicationPoolExecutor("IndexInfrastructure.DataInitialization.RunParallelNestedInitializationTasks",
                                                 PooledThreadExecutor.getInstance(), initializationThreadCount());
 
-        for (ThrowableRunnable<?> callable : myNestedInitializationTasks) {
+        for (ThrowingRunnable<?> callable : myNestedInitializationTasks) {
           taskExecutor.execute(() -> executeNestedInitializationTask(callable, proceedLatch));
         }
 
@@ -162,20 +162,20 @@ public class IndexInfrastructure {
         taskExecutor.shutdown();
       }
       else {
-        for (ThrowableRunnable<?> callable : myNestedInitializationTasks) {
+        for (ThrowingRunnable<?> callable : myNestedInitializationTasks) {
           executeNestedInitializationTask(callable, proceedLatch);
         }
       }
     }
 
-    private void executeNestedInitializationTask(ThrowableRunnable<?> callable, CountDownLatch proceedLatch) {
+    private void executeNestedInitializationTask(ThrowingRunnable<?> callable, CountDownLatch proceedLatch) {
       Application app = ApplicationManager.getApplication();
       try {
         // To correctly apply file removals in indices's shutdown hook we should process all initialization tasks
         // Todo: make processing removed files more robust because ignoring 'dispose in progress' delays application exit and
         // may cause memory leaks IDEA-183718, IDEA-169374,
         if (app.isDisposed() /*|| app.isDisposeInProgress()*/) return;
-        callable.run();
+        callable.runWithException();
       }
       catch (Throwable t) {
         onThrowable(t);

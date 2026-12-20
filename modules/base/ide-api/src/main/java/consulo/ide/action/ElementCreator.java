@@ -32,7 +32,7 @@ import consulo.ui.ex.awt.UIUtil;
 import consulo.undoRedo.CommandProcessor;
 import consulo.undoRedo.UndoConfirmationPolicy;
 import consulo.util.collection.ContainerUtil;
-import consulo.util.lang.function.ThrowableRunnable;
+import consulo.util.lang.function.ThrowingRunnable;
 import consulo.util.lang.ref.SimpleReference;
 import org.jspecify.annotations.Nullable;
 
@@ -87,7 +87,7 @@ public abstract class ElementCreator {
     }
 
     @RequiredUIAccess
-    private @Nullable Exception executeCommand(LocalizeValue commandName, ThrowableRunnable<Exception> invokeCreate) {
+    private @Nullable Exception executeCommand(LocalizeValue commandName, ThrowingRunnable<Exception> invokeCreate) {
         return CommandProcessor.getInstance().<Exception>newCommand()
             .project(myProject)
             .name(commandName)
@@ -95,7 +95,7 @@ public abstract class ElementCreator {
             .compute(() -> {
                 LocalHistoryAction action = LocalHistory.getInstance().startAction(commandName);
                 try {
-                    invokeCreate.run();
+                    invokeCreate.runWithException();
                     return null;
                 }
                 catch (Exception ex) {

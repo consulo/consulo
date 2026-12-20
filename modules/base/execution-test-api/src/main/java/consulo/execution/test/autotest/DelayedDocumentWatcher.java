@@ -37,7 +37,6 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 
 public class DelayedDocumentWatcher implements AutoTestWatcher {
     // All instance fields are be accessed from EDT
@@ -166,7 +165,7 @@ public class DelayedDocumentWatcher implements AutoTestWatcher {
     private void asyncCheckErrors(Collection<VirtualFile> files, Consumer<Boolean> errorsFoundConsumer) {
         Application app = myProject.getApplication();
         app.executeOnPooledThread(() -> {
-            boolean errorsFound = app.runReadAction((Supplier<Boolean>)() -> {
+            boolean errorsFound = app.runReadAction(() -> {
                 for (VirtualFile file : files) {
                     if (PsiErrorElementUtil.hasErrors(myProject, file)) {
                         return true;

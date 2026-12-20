@@ -13,10 +13,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package consulo.language.editor.impl.inspection.reference;
 
-import consulo.application.ApplicationManager;
+import consulo.application.Application;
 import consulo.language.editor.inspection.reference.RefEntity;
 import consulo.language.editor.inspection.reference.RefManager;
 import consulo.language.editor.inspection.reference.RefVisitor;
@@ -24,8 +23,8 @@ import consulo.language.editor.inspection.reference.WritableRefEntity;
 import consulo.util.dataholder.Key;
 import consulo.util.lang.BitUtil;
 import consulo.util.lang.ObjectUtil;
-
 import org.jspecify.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -105,7 +104,7 @@ public abstract class RefEntityImpl implements RefEntity, WritableRefEntity {
 
   @Override
   public void accept(RefVisitor refVisitor) {
-    ApplicationManager.getApplication().runReadAction(() -> refVisitor.visitElement(this));
+    Application.get().runReadAction(() -> refVisitor.visitElement(this));
   }
 
   @Override

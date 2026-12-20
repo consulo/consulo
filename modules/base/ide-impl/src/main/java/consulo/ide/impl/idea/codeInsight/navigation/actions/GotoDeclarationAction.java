@@ -15,9 +15,9 @@
  */
 package consulo.ide.impl.idea.codeInsight.navigation.actions;
 
-import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ActionImpl;
+import consulo.application.AccessToken;
 import consulo.application.Application;
 import consulo.application.dumb.DumbAware;
 import consulo.application.dumb.IndexNotReadyException;
@@ -30,6 +30,10 @@ import consulo.component.extension.ExtensionException;
 import consulo.document.Document;
 import consulo.document.util.TextRange;
 import consulo.externalService.statistic.FeatureUsageTracker;
+import consulo.fileEditor.EditorNotifications;
+import consulo.fileEditor.FileEditor;
+import consulo.fileEditor.FileEditorManager;
+import consulo.language.editor.DaemonCodeAnalyzer;
 import consulo.language.editor.TargetElementUtil;
 import consulo.language.editor.TargetElementUtilExtender;
 import consulo.language.editor.action.CodeInsightActionHandler;
@@ -37,53 +41,57 @@ import consulo.language.editor.hint.HintManager;
 import consulo.language.editor.impl.action.BaseCodeInsightAction;
 import consulo.language.editor.inject.EditorWindow;
 import consulo.language.editor.localize.CodeInsightLocalize;
-import consulo.application.AccessToken;
-import consulo.fileEditor.EditorNotifications;
-import consulo.language.editor.DaemonCodeAnalyzer;
-import consulo.fileEditor.FileEditor;
-import consulo.fileEditor.FileEditorManager;
 import consulo.language.editor.navigation.GotoDeclarationHandler;
-import consulo.language.editor.navigation.NavigationContexts;
-
-import consulo.ui.RelativePoint2D;
-import consulo.usage.ShowUsagesManager;
-import java.util.List;
-import java.util.Map;
-import consulo.language.psi.stub.ModuleAwareIndexOptions;
-import consulo.language.psi.stub.IndexOption;
 import consulo.language.editor.navigation.NavigationContext;
-import consulo.virtualFileSystem.VirtualFile;
+import consulo.language.editor.navigation.NavigationContexts;
 import consulo.language.editor.ui.DefaultPsiElementCellRenderer;
 import consulo.language.editor.ui.PopupNavigationUtil;
 import consulo.language.editor.ui.PsiElementListCellRenderer;
 import consulo.language.editor.ui.navigation.GotoDeclarationHandlerEx;
-import consulo.language.psi.*;
+import consulo.language.psi.PsiCompiledElement;
+import consulo.language.psi.PsiDocumentManager;
+import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiFile;
+import consulo.language.psi.PsiNameIdentifierOwner;
+import consulo.language.psi.PsiReference;
+import consulo.language.psi.PsiUtilCore;
 import consulo.language.psi.resolve.PsiElementProcessor;
+import consulo.language.psi.stub.IndexOption;
+import consulo.language.psi.stub.ModuleAwareIndexOptions;
 import consulo.language.psi.util.EditSourceUtil;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.navigation.Navigatable;
+import consulo.navigation.NavigationRunner;
 import consulo.platform.base.localize.ActionLocalize;
 import consulo.project.DumbService;
 import consulo.project.Project;
+import consulo.ui.RelativePoint2D;
+import consulo.ui.UIAction;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.RelativePoint;
 import consulo.ui.ex.action.ActionPlaces;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.coroutine.ActionSafeReadLock;
-import consulo.ui.UIAction;
-import consulo.util.concurrent.coroutine.Coroutine;
 import consulo.ui.ex.popup.JBPopup;
+import consulo.usage.ShowUsagesManager;
+import consulo.util.concurrent.coroutine.Coroutine;
 import consulo.util.lang.ObjectUtil;
 import consulo.util.lang.Pair;
-import org.jspecify.annotations.Nullable;
+import consulo.virtualFileSystem.VirtualFile;
 import jakarta.inject.Inject;
+import org.jspecify.annotations.Nullable;
 
 import java.awt.event.InputEvent;
 import java.awt.event.MouseEvent;
 import java.text.MessageFormat;
-import java.util.*;
-import java.util.function.Supplier;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @ActionImpl(id = "GotoDeclaration")
 public class GotoDeclarationAction extends BaseCodeInsightAction implements CodeInsightActionHandler, DumbAware {
@@ -157,7 +165,7 @@ public class GotoDeclarationAction extends BaseCodeInsightAction implements Code
 
         DumbService dumbService = DumbService.getInstance(project);
 
-        Navigatable navigatable = Application.get().runReadAction((Supplier<Navigatable>) () -> {
+        Navigatable navigatable = Application.get().runReadAction(() -> {
             dumbService.setAlternativeResolveEnabled(true);
             try {
                 return findDeclarationNavigatable(project, editor, offset);

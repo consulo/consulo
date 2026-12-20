@@ -19,7 +19,7 @@ import consulo.application.Application;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.concurrent.ThreadIssueException;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 
 /**
  * This is hack - in idea world we must not allow running Code Editor code from read lock (not ui thread)
@@ -47,16 +47,16 @@ public class CodeEditorAssertion {
      * without any locks. Hence, editor models should use this method to ensure consistency: on EDT the action runs in
      * place without acquiring a read lock, otherwise it runs under a read action.
      */
-    public static <T, E extends Throwable> T compute(ThrowableSupplier<T, E> action) throws E {
+    public static <T, E extends Throwable> T compute(ThrowingSupplier<T, E> action) throws E {
         Application application = Application.get();
         if (application.isDispatchThread()) {
-            return action.get();
+            return action.getWithException();
         }
         return application.runReadAction(action);
     }
 
     /**
-     * @see #compute(ThrowableSupplier)
+     * @see #compute(ThrowingSupplier)
      */
     public static void run(Runnable action) {
         Application application = Application.get();

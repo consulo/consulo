@@ -1,6 +1,6 @@
 package consulo.language.editor.impl.internal.generation;
 
-import consulo.application.ApplicationManager;
+import consulo.application.Application;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.EditorFactory;
 import consulo.dataContext.DataContext;
@@ -118,7 +118,7 @@ public class GenerateByPatternDialog extends DialogWrapper {
 
   @RequiredUIAccess
   private void updateDetails(PatternDescriptor descriptor) {
-    ApplicationManager.getApplication().runWriteAction(() -> {
+    Application.get().runWriteAction(() -> {
       Template template = descriptor.getTemplate();
       if (template instanceof Template) {
         String text = template.getString();

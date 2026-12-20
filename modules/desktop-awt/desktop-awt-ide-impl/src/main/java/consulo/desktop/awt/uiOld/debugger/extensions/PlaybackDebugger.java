@@ -17,53 +17,60 @@ package consulo.desktop.awt.uiOld.debugger.extensions;
 
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.Application;
-import consulo.application.ApplicationManager;
+import consulo.application.ui.wm.IdeFocusManager;
+import consulo.desktop.awt.uiOld.debugger.UiDebuggerExtension;
+import consulo.desktop.awt.wm.impl.DesktopIdeFrameImpl;
 import consulo.fileChooser.FileChooser;
 import consulo.fileChooser.FileChooserDescriptor;
 import consulo.fileChooser.node.FileElement;
-import consulo.ide.impl.idea.openapi.fileChooser.ex.FileChooserKeys;
-import consulo.localize.LocalizeValue;
-import consulo.platform.base.icon.PlatformIconGroup;
-import consulo.project.Project;
-import consulo.ui.UIAccess;
-import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.Messages;
 import consulo.ide.ServiceManager;
-import consulo.ui.ex.awt.Splitter;
+import consulo.ide.impl.idea.openapi.fileChooser.ex.FileChooserKeys;
 import consulo.ide.impl.idea.openapi.ui.playback.PlaybackContext;
 import consulo.ide.impl.idea.openapi.ui.playback.PlaybackRunner;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
-import consulo.util.lang.StringUtil;
-import consulo.ui.ex.action.DefaultActionGroup;
-import consulo.ui.ex.action.*;
-import consulo.util.io.CharsetToolkit;
-import consulo.virtualFileSystem.LocalFileSystem;
-import consulo.virtualFileSystem.encoding.EncodingRegistry;
-import consulo.application.ui.wm.IdeFocusManager;
-import consulo.project.ui.wm.IdeFrame;
-import consulo.project.ui.wm.WindowManager;
-import consulo.project.ui.internal.WindowManagerEx;
-import consulo.ui.ex.JBColor;
-import consulo.ui.ex.awt.ScrollPaneFactory;
-import consulo.desktop.awt.uiOld.debugger.UiDebuggerExtension;
-import consulo.desktop.awt.uiOld.debugger.extensions.UiScriptFileType;
 import consulo.ide.impl.idea.util.WaitFor;
-import consulo.ui.ex.awt.UIUtil;
-import consulo.desktop.awt.wm.impl.DesktopIdeFrameImpl;
+import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
+import consulo.platform.base.icon.PlatformIconGroup;
+import consulo.project.Project;
+import consulo.project.ui.internal.WindowManagerEx;
+import consulo.project.ui.wm.IdeFrame;
+import consulo.project.ui.wm.IdeFrameUtil;
+import consulo.project.ui.wm.WindowManager;
+import consulo.ui.UIAccess;
 import consulo.ui.Window;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.ex.JBColor;
+import consulo.ui.ex.action.ActionManager;
+import consulo.ui.ex.action.ActionPlaces;
+import consulo.ui.ex.action.ActionToolbar;
+import consulo.ui.ex.action.AnAction;
+import consulo.ui.ex.action.AnActionEvent;
+import consulo.ui.ex.action.CustomShortcutSet;
+import consulo.ui.ex.action.DefaultActionGroup;
+import consulo.ui.ex.action.LegacyAnAction;
+import consulo.ui.ex.awt.Messages;
+import consulo.ui.ex.awt.ScrollPaneFactory;
+import consulo.ui.ex.awt.Splitter;
+import consulo.ui.ex.awt.UIUtil;
+import consulo.ui.ex.awtUnsafe.TargetAWT;
+import consulo.util.io.CharsetToolkit;
+import consulo.util.lang.StringUtil;
+import consulo.virtualFileSystem.LocalFileSystem;
 import consulo.virtualFileSystem.VirtualFile;
+import consulo.virtualFileSystem.encoding.EncodingRegistry;
 import consulo.virtualFileSystem.event.VirtualFileAdapter;
 import consulo.virtualFileSystem.event.VirtualFileEvent;
-import consulo.project.ui.wm.IdeFrameUtil;
-
 import consulo.virtualFileSystem.util.VirtualFileUtil;
 import org.jspecify.annotations.Nullable;
 
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
-import javax.swing.text.*;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.Document;
+import javax.swing.text.SimpleAttributeSet;
+import javax.swing.text.StyleConstants;
+import javax.swing.text.StyledEditorKit;
 import java.awt.*;
 import java.io.File;
 import java.io.IOException;
@@ -265,12 +272,7 @@ public class PlaybackDebugger implements UiDebuggerExtension, PlaybackRunner.Sta
     }
 
     private void fillDocument(final String text) {
-        ApplicationManager.getApplication().runWriteAction(new Runnable() {
-            @Override
-            public void run() {
-                myCodeEditor.setText(text == null ? "" : text);
-            }
-        });
+        Application.get().runWriteAction(() -> myCodeEditor.setText(text == null ? "" : text));
     }
 
     private @Nullable VirtualFile pathToFile() {

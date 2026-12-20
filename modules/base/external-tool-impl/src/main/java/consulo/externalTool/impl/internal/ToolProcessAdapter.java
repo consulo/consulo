@@ -15,7 +15,7 @@
  */
 package consulo.externalTool.impl.internal;
 
-import consulo.application.ApplicationManager;
+import consulo.application.Application;
 import consulo.process.event.ProcessAdapter;
 import consulo.process.event.ProcessEvent;
 import consulo.project.Project;
@@ -40,12 +40,7 @@ public class ToolProcessAdapter extends ProcessAdapter {
   @Override
   public void processTerminated(ProcessEvent event) {
     if (mySynchronizeAfterExecution) {
-      ApplicationManager.getApplication().runReadAction(new Runnable() {
-        @Override
-        public void run() {
-          VirtualFileManager.getInstance().asyncRefresh(EmptyRunnable.getInstance());
-        }
-      });
+      Application.get().runReadAction(()-> VirtualFileManager.getInstance().asyncRefresh(EmptyRunnable.getInstance()));
     }
   }
 }

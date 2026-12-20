@@ -49,7 +49,7 @@ import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.TabbedLayout;
 import consulo.ui.model.FlatDataModel;
 import consulo.ui.model.MutableFlatDataModel;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.virtualFileSystem.LocalFileSystem;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.util.VirtualFileUtil;
@@ -297,15 +297,10 @@ public class AIAgentInstructionsConfigurable implements ProjectConfigurable {
             .showAsync();
     }
 
-    private void create(ThrowableSupplier<Path, IOException> creation, UIAccess uiAccess) {
+    private void create(ThrowingSupplier<Path, IOException> creation, UIAccess uiAccess) {
         CompletableFuture.supplyAsync(() -> {
-            try {
-                Path file = creation.get();
-                return LocalFileSystem.getInstance().refreshAndFindFileByNioFile(file);
-            }
-            catch (IOException e) {
-                throw new CompletionException(e);
-            }
+            Path file = creation.get(CompletionException::new);
+            return LocalFileSystem.getInstance().refreshAndFindFileByNioFile(file);
         }, myConcurrency.executor()).whenCompleteAsync((file, error) -> {
             if (error != null) {
                 Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;

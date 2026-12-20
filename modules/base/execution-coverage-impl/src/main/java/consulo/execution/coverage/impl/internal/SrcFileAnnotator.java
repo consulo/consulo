@@ -3,10 +3,6 @@
  */
 package consulo.execution.coverage.impl.internal;
 
-import consulo.execution.coverage.data.CoverageUnit;
-import consulo.execution.coverage.data.LineStatus;
-import consulo.execution.coverage.data.CoverageLine;
-import consulo.execution.coverage.data.CoverageProjectData;
 import consulo.application.util.LineTokenizer;
 import consulo.application.util.diff.Diff;
 import consulo.application.util.diff.FilesTooBigForDiffException;
@@ -29,6 +25,10 @@ import consulo.execution.coverage.CoverageDataManager;
 import consulo.execution.coverage.CoverageEngine;
 import consulo.execution.coverage.CoverageSuite;
 import consulo.execution.coverage.CoverageSuitesBundle;
+import consulo.execution.coverage.data.CoverageLine;
+import consulo.execution.coverage.data.CoverageProjectData;
+import consulo.execution.coverage.data.CoverageUnit;
+import consulo.execution.coverage.data.LineStatus;
 import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorManager;
 import consulo.fileEditor.TextEditor;
@@ -57,8 +57,14 @@ import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import org.jspecify.annotations.Nullable;
 
 import java.io.File;
-import java.util.*;
-import java.util.function.Supplier;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
 
 /**
  * @author ven
@@ -273,7 +279,7 @@ public class SrcFileAnnotator implements Disposable {
             return;
         }
 
-        Module module = myProject.getApplication().runReadAction((Supplier<Module>) () -> myFile.getModule());
+        Module module = myProject.getApplication().runReadAction(myFile::getModule);
         if (module != null) {
             if (engine.recompileProjectAndRerunAction(
                 module,

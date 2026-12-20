@@ -19,8 +19,8 @@ import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.application.Application;
 import consulo.util.dataholder.KeyWithDefaultValue;
-import consulo.util.lang.function.ThrowableRunnable;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingRunnable;
+import consulo.util.lang.function.ThrowingSupplier;
 
 import java.util.function.Supplier;
 
@@ -36,19 +36,19 @@ public interface ProjectViewInternalHelper {
     return Application.get().getInstance(ProjectViewInternalHelper.class);
   }
 
-  default <E extends Throwable> void disallowTreeLoading(ThrowableRunnable<E> runnable) throws E {
+  default <E extends Throwable> void disallowTreeLoading(ThrowingRunnable<E> runnable) throws E {
     disallowTreeLoading(toComputable(runnable));
   }
 
-  default <T, E extends Throwable> T disallowTreeLoading(ThrowableSupplier<? extends T, E> computable) throws E {
+  default <T, E extends Throwable> T disallowTreeLoading(ThrowingSupplier<? extends T, E> computable) throws E {
     return disallowTreeLoading(computable, () -> null);
   }
 
-  <T, E extends Throwable> T disallowTreeLoading(ThrowableSupplier<? extends T, E> computable, Supplier<String> debugInfo) throws E;
+  <T, E extends Throwable> T disallowTreeLoading(ThrowingSupplier<? extends T, E> computable, Supplier<String> debugInfo) throws E;
 
-  private static <E extends Throwable> ThrowableSupplier<?, E> toComputable(ThrowableRunnable<? extends E> runnable) {
+  private static <E extends Throwable> ThrowingSupplier<?, E> toComputable(ThrowingRunnable<? extends E> runnable) {
     return () -> {
-      runnable.run();
+      runnable.runWithException();
       return null;
     };
   }

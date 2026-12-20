@@ -15,6 +15,7 @@
  */
 package consulo.ide.impl.idea.openapi.command.impl;
 
+import consulo.application.Application;
 import consulo.application.ApplicationManager;
 import consulo.document.DocumentReference;
 import consulo.document.internal.DocumentEx;
@@ -28,16 +29,23 @@ import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
 import consulo.project.ProjectManager;
 import consulo.ui.ex.awt.Messages;
+import consulo.undoRedo.FinishMarkAction;
+import consulo.undoRedo.StartMarkAction;
 import consulo.undoRedo.UndoConfirmationPolicy;
 import consulo.undoRedo.UndoableAction;
 import consulo.undoRedo.UnexpectedUndoException;
-import consulo.undoRedo.FinishMarkAction;
-import consulo.undoRedo.StartMarkAction;
 import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedList;
+import java.util.List;
+import java.util.Set;
 
 class UndoableGroup {
   private static final Logger LOG = Logger.getInstance(UndoableGroup.class);
@@ -124,7 +132,7 @@ class UndoableGroup {
     // perform undo action by action, setting bulk update flag if possible
     // if multiple consecutive actions share a document, then set the bulk flag only once
     UnexpectedUndoException[] exception = {null};
-    ApplicationManager.getApplication().runWriteAction(() -> {
+    Application.get().runWriteAction(() -> {
       Set<DocumentEx> bulkDocuments = new HashSet<>();
       try {
         for (UndoableAction action : isUndo ? ContainerUtil.iterateBackward(myActions) : myActions) {

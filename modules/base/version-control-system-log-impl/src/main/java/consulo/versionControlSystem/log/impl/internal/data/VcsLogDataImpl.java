@@ -25,7 +25,7 @@ import consulo.disposer.Disposer;
 import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.util.collection.Lists;
-import consulo.util.lang.function.ThrowableConsumer;
+import consulo.util.lang.function.ThrowingConsumer;
 import consulo.versionControlSystem.VcsException;
 import consulo.versionControlSystem.log.*;
 import consulo.versionControlSystem.log.impl.internal.FatalErrorHandler;
@@ -50,15 +50,10 @@ public class VcsLogDataImpl implements VcsLogData {
     };
     public static final int RECENT_COMMITS_COUNT = Registry.intValue("vcs.log.recent.commits.count", 1000);
 
-    
     private final Project myProject;
-    
     private final Map<VirtualFile, VcsLogProvider> myLogProviders;
-    
     private final BackgroundTaskQueue myDataLoaderQueue;
-    
     private final MiniDetailsGetter myMiniDetailsGetter;
-    
     private final CommitDetailsGetter myDetailsGetter;
 
     /**
@@ -74,20 +69,13 @@ public class VcsLogDataImpl implements VcsLogData {
      * thus it would be annoying to re-load them from VCS if the cache overflows.
      */
     private final TopCommitsCache myTopCommitsDetailsCache;
-    
     private final VcsUserRegistryImpl myUserRegistry;
-    
     private final VcsLogStorage myHashMap;
-    
     private final ContainingBranchesGetter myContainingBranchesGetter;
-    
     private final VcsLogRefresherImpl myRefresher;
-    
     private final List<DataPackChangeListener> myDataPackChangeListeners = Lists.newLockFreeCopyOnWriteList();
 
-    
     private final FatalErrorHandler myFatalErrorsConsumer;
-    
     private final VcsLogIndex myIndex;
 
     public VcsLogDataImpl(Project project, Map<VirtualFile, VcsLogProvider> logProviders, FatalErrorHandler fatalErrorsConsumer) {
@@ -138,17 +126,14 @@ public class VcsLogDataImpl implements VcsLogData {
         myContainingBranchesGetter = new ContainingBranchesGetter(this, this);
     }
 
-    
     private VcsLogStorage createLogHashMap() {
-        VcsLogStorage hashMap;
         try {
-            hashMap = new VcsLogStorageImpl(myProject, myLogProviders, myFatalErrorsConsumer, this);
+            return new VcsLogStorageImpl(myProject, myLogProviders, myFatalErrorsConsumer, this);
         }
         catch (IOException e) {
-            hashMap = new InMemoryStorage();
             LOG.error("Falling back to in-memory hashes", e);
+            return new InMemoryStorage();
         }
-        return hashMap;
     }
 
     private void fireDataPackChangeEvent(DataPack dataPack) {
@@ -167,7 +152,6 @@ public class VcsLogDataImpl implements VcsLogData {
         myDataPackChangeListeners.remove(listener);
     }
 
-    
     public DataPack getDataPack() {
         return myRefresher.getCurrentDataPack();
     }
@@ -182,7 +166,6 @@ public class VcsLogDataImpl implements VcsLogData {
         return myContainingBranchesGetter.getContainingBranchesSynchronously(root, hash);
     }
 
-    
     public VisiblePackBuilder createVisiblePackBuilder() {
         return new VisiblePackBuilder(myLogProviders, myHashMap, myTopCommitsDetailsCache, myDetailsGetter, myIndex);
     }
@@ -197,7 +180,6 @@ public class VcsLogDataImpl implements VcsLogData {
         return myHashMap.getCommitIndex(hash, root);
     }
 
-    
     public VcsLogStorage getHashMap() {
         return myHashMap;
     }
@@ -239,13 +221,11 @@ public class VcsLogDataImpl implements VcsLogData {
         myTopCommitsDetailsCache.clear();
     }
 
-    
     @Override
     public Set<VcsUser> getAllUsers() {
         return myUserRegistry.getUsers();
     }
 
-    
     @Override
     public Map<VirtualFile, VcsUser> getCurrentUser() {
         return myCurrentUser;
@@ -257,32 +237,24 @@ public class VcsLogDataImpl implements VcsLogData {
         return myProject;
     }
 
-    
     public Collection<VirtualFile> getRoots() {
         return myLogProviders.keySet();
     }
 
-    
     public Map<VirtualFile, VcsLogProvider> getLogProviders() {
         return myLogProviders;
     }
 
-    
     public ContainingBranchesGetter getContainingBranchesGetter() {
         return myContainingBranchesGetter;
     }
 
-    private void runInBackground(ThrowableConsumer<ProgressIndicator, VcsException> task) {
+    private void runInBackground(ThrowingConsumer<ProgressIndicator, VcsException> task) {
         Task.Backgroundable backgroundable = new Task.Backgroundable(myProject, "Loading History…", false) {
             @Override
             public void run(ProgressIndicator indicator) {
                 indicator.setIndeterminate(true);
-                try {
-                    task.consume(indicator);
-                }
-                catch (VcsException e) {
-                    throw new RuntimeException(e); // TODO
-                }
+                task.accept(indicator);
             }
         };
         myDataLoaderQueue.run(backgroundable, null, myRefresher.getProgress().createProgressIndicator());
@@ -320,28 +292,23 @@ public class VcsLogDataImpl implements VcsLogData {
         resetState();
     }
 
-    
     @Override
     public VcsLogProvider getLogProvider(VirtualFile root) {
         return myLogProviders.get(root);
     }
 
-    
     public VcsUserRegistryImpl getUserRegistry() {
         return myUserRegistry;
     }
 
-    
     public VcsLogProgress getProgress() {
         return myRefresher.getProgress();
     }
 
-    
     public TopCommitsCache getTopCommitsCache() {
         return myTopCommitsDetailsCache;
     }
 
-    
     public VcsLogIndex getIndex() {
         return myIndex;
     }

@@ -28,7 +28,7 @@ import consulo.index.io.data.IOUtil;
 import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.util.io.FileUtil;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import org.jspecify.annotations.Nullable;
@@ -106,7 +106,7 @@ public class TestStateStorage implements Disposable {
     if (myMap != null && myMap.isDirty()) myMap.force();
   }
 
-  private static ThrowableSupplier<PersistentHashMap<String, Record>, IOException> getComputable(File file) {
+  private static ThrowingSupplier<PersistentHashMap<String, Record>, IOException> getComputable(File file) {
     return () -> new PersistentHashMap<>(file.toPath(), EnumeratorStringDescriptor.INSTANCE, new DataExternalizer<Record>() {
       @Override
       public void save(DataOutput out, Record value) throws IOException {

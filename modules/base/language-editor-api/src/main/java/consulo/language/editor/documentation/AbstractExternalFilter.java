@@ -30,10 +30,14 @@ import consulo.virtualFileSystem.VirtualFileManager;
 import consulo.virtualFileSystem.util.VirtualFileUtil;
 import org.jspecify.annotations.Nullable;
 
-import java.io.*;
+import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.io.UnsupportedEncodingException;
 import java.net.URL;
 import java.util.Locale;
-import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -44,32 +48,17 @@ public abstract class AbstractExternalFilter {
   private static final Pattern ourClassDataEndPattern = Pattern.compile("SUMMARY ========", Pattern.CASE_INSENSITIVE);
   private static final Pattern ourNonClassDataEndPattern = Pattern.compile("<A NAME=", Pattern.CASE_INSENSITIVE);
 
-  
   protected static final Pattern ourAnchorSuffix = Pattern.compile("#(.*)$");
-  protected static
-  
-  final Pattern ourHtmlFileSuffix = Pattern.compile("/([^/]*[.][hH][tT][mM][lL]?)$");
-  private static
-  
-  final Pattern ourAnnihilator = Pattern.compile("/[^/^.]*/[.][.]/");
-  private static
-  
-  final String JAR_PROTOCOL = "jar:";
-  
+  protected static final Pattern ourHtmlFileSuffix = Pattern.compile("/([^/]*[.][hH][tT][mM][lL]?)$");
+  private static final Pattern ourAnnihilator = Pattern.compile("/[^/^.]*/[.][.]/");
+  private static final String JAR_PROTOCOL = "jar:";
   private static final String HR = "<HR>";
-  
   private static final String P = "<P>";
-  
   private static final String DL = "<DL>";
-  
   protected static final String H2 = "</H2>";
-  
   protected static final String HTML_CLOSE = "</HTML>";
-  
   protected static final String HTML = "<HTML>";
-  
   private static final String BR = "<BR>";
-  
   private static final String DT = "<DT>";
   private static final Pattern CHARSET_META_PATTERN =
     Pattern.compile("<meta[^>]+\\s*charset=\"?([\\w\\-]*)\\s*\">", Pattern.CASE_INSENSITIVE);
@@ -98,10 +87,7 @@ public abstract class AbstractExternalFilter {
         prev = matcher.end(1) + 1;
         ready.append(before);
         ready.append("\"");
-        ready.append(ApplicationManager.getApplication().runReadAction((Supplier<String>)() -> {
-          return convertReference(root, href.toString());
-        }
-        ));
+        ready.append(Application.get().runReadAction(() -> convertReference(root, href.toString())));
         ready.append("\"");
       }
 

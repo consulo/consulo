@@ -360,7 +360,7 @@ public class DumbServiceImpl extends DumbServiceInternal implements Disposable, 
             publicationScheduled();
             // If already dumb - just increment the counter. We don't need a write action (to not interrupt NBRA), neither we need EDT.
             // Otherwise, increment the counter under write action because this will change dumb state
-            boolean enteredDumb = myApplication.runWriteAction((Supplier<Boolean>) this::doIncrementStateCounter);
+            boolean enteredDumb = myApplication.runWriteAction(this::doIncrementStateCounter);
             // here we are forcing the execution of listeners in a separate EDT event
             // Assume the listeners run in a single EDT event:
             // ```
@@ -485,7 +485,7 @@ public class DumbServiceImpl extends DumbServiceInternal implements Disposable, 
         // Otherwise, decrement the counter under write action because this will change dumb state
         if (tryDecrementDumbCounter()) {
             publicationScheduled();
-            boolean exitDumb = myApplication.runWriteAction((Supplier<Boolean>) this::doDecrementDumbCounter);
+            boolean exitDumb = myApplication.runWriteAction(this::doDecrementDumbCounter);
             // for rationale for this `invokeLater`, see explanation in `incrementDumbCounterBlocking`
             executePublication(() -> publishDecrementEvents(exitDumb));
         }

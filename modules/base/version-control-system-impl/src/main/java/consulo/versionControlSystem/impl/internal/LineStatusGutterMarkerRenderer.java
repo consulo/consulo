@@ -15,6 +15,7 @@
  */
 package consulo.versionControlSystem.impl.internal;
 
+import consulo.application.Application;
 import consulo.application.ApplicationManager;
 import consulo.application.util.concurrent.AppExecutorUtil;
 import consulo.codeEditor.DocumentMarkupModel;
@@ -23,7 +24,14 @@ import consulo.codeEditor.EditorEx;
 import consulo.codeEditor.EditorFactory;
 import consulo.codeEditor.event.EditorFactoryEvent;
 import consulo.codeEditor.event.EditorFactoryListener;
-import consulo.codeEditor.markup.*;
+import consulo.codeEditor.markup.EditorGutterArea;
+import consulo.codeEditor.markup.HighlighterLayer;
+import consulo.codeEditor.markup.HighlighterTargetArea;
+import consulo.codeEditor.markup.LineMarkerPresentation;
+import consulo.codeEditor.markup.LineMarkerPresentationContext;
+import consulo.codeEditor.markup.LineMarkerPresentationProvider;
+import consulo.codeEditor.markup.MarkupModel;
+import consulo.codeEditor.markup.RangeHighlighter;
 import consulo.diff.internal.DiffImplUtil;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
@@ -39,8 +47,8 @@ import consulo.ui.ex.action.AnAction;
 import consulo.util.collection.PeekableIterator;
 import consulo.util.collection.PeekableIteratorWrapper;
 import consulo.versionControlSystem.internal.LineStatusMarkerPopupFactory;
-import consulo.versionControlSystem.lineStatus.LineStatusTrackerListener;
 import consulo.versionControlSystem.internal.VcsChangePresentation;
+import consulo.versionControlSystem.lineStatus.LineStatusTrackerListener;
 import consulo.versionControlSystem.lineStatus.VcsRange;
 import org.jspecify.annotations.Nullable;
 
@@ -172,7 +180,7 @@ public class LineStatusGutterMarkerRenderer {
             LOG.warn("Line marker highlighter was recovered. This incident will be reported.");
             disposeHighlighter(myGutterHighlighter);
             myGutterHighlighter = createGutterHighlighter();
-            ApplicationManager.getApplication().runReadAction(() -> updateHighlighters());
+            Application.get().runReadAction(this::updateHighlighters);
         });
     }
 
@@ -181,7 +189,7 @@ public class LineStatusGutterMarkerRenderer {
             return;
         }
         AppExecutorUtil.getAppScheduledExecutorService().schedule(
-            () -> ApplicationManager.getApplication().invokeLater(() -> {
+            () -> Application.get().invokeLater(() -> {
                 scheduled.set(false);
                 if (!myDisposed) {
                     task.run();

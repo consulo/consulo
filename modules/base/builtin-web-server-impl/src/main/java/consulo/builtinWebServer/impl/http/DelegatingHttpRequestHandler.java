@@ -7,7 +7,7 @@ import consulo.builtinWebServer.http.util.HttpRequestUtil;
 import consulo.builtinWebServer.impl.webSocket.WebSocketHandler;
 import consulo.builtinWebServer.impl.webSocket.WebSocketHandshakeHandler;
 import consulo.logging.Logger;
-import consulo.util.lang.function.ThrowableFunction;
+import consulo.util.lang.function.ThrowingFunction;
 import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.handler.codec.http.*;
@@ -56,7 +56,7 @@ final class DelegatingHttpRequestHandler extends DelegatingHttpRequestHandlerBas
     @Override
     protected HttpResponse process(ChannelHandlerContext context, FullHttpRequest request, QueryStringDecoder urlDecoder) throws Exception {
         consulo.builtinWebServer.http.HttpRequest httpRequest = new HttpRequestImpl(request, urlDecoder, context);
-        ThrowableFunction<HttpRequestHandler, HttpResponse, IOException> checkAndProcess = httpRequestHandler -> {
+        ThrowingFunction<HttpRequestHandler, HttpResponse, IOException> checkAndProcess = httpRequestHandler -> {
             if (isApplicable(httpRequestHandler, httpRequest)) {
                 return httpRequestHandler.process(httpRequest);
             }
@@ -66,7 +66,7 @@ final class DelegatingHttpRequestHandler extends DelegatingHttpRequestHandlerBas
         Attribute<HttpRequestHandler> prevHandlerAttribute = context.channel().attr(PREV_HANDLER);
         HttpRequestHandler connectedHandler = prevHandlerAttribute.get();
         if (connectedHandler != null) {
-            HttpResponse temp = checkAndProcess.apply(connectedHandler);
+            HttpResponse temp = checkAndProcess.applyWithException(connectedHandler);
             if (temp != null) {
                 return temp;
             }
@@ -76,7 +76,7 @@ final class DelegatingHttpRequestHandler extends DelegatingHttpRequestHandlerBas
 
         return Application.get().getExtensionPoint(HttpRequestHandler.class).computeSafeIfAny(handler -> {
             try {
-                HttpResponse temp = checkAndProcess.apply(handler);
+                HttpResponse temp = checkAndProcess.applyWithException(handler);
                 if (temp != null) {
                     prevHandlerAttribute.set(handler);
                     return temp;

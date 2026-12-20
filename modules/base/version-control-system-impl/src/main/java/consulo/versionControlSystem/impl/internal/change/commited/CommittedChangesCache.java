@@ -40,7 +40,12 @@ import consulo.util.lang.Pair;
 import consulo.util.lang.ref.Ref;
 import consulo.versionControlSystem.*;
 import consulo.versionControlSystem.change.Change;
-import consulo.versionControlSystem.change.commited.*;
+import consulo.versionControlSystem.change.commited.CommittedChangesListener;
+import consulo.versionControlSystem.change.commited.CommittedChangesReloadListener;
+import consulo.versionControlSystem.change.commited.ReceivedChangeList;
+import consulo.versionControlSystem.change.commited.RepositoryLocationGroup;
+import consulo.versionControlSystem.change.commited.VcsCommittedListsZipper;
+import consulo.versionControlSystem.change.commited.VcsCommittedListsZipperAdapter;
 import consulo.versionControlSystem.impl.internal.MessageBusUtil;
 import consulo.versionControlSystem.impl.internal.ProgressManagerQueue;
 import consulo.versionControlSystem.internal.ProjectLevelVcsManagerEx;
@@ -63,7 +68,6 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.function.Supplier;
 
 /**
  * @author yole
@@ -167,20 +171,15 @@ public class CommittedChangesCache implements PersistentStateComponent<Committed
       myLocationCache = new RepositoryLocationCache(project);
       myCachesHolder = new CachesHolder(project, myLocationCache);
       myTaskQueue = new ProgressManagerQueue(project, VcsLocalize.committedChangesRefreshProgress().get());
-      ((ProjectLevelVcsManagerEx)vcsManager).addInitializationRequest(VcsInitObject.COMMITTED_CHANGES_CACHE, new Runnable() {
-        @Override
-        public void run() {
-          ApplicationManager.getApplication().runReadAction(new Runnable() {
-            @Override
-            public void run() {
-              if (myProject.isDisposed()) return;
-              myTaskQueue.start();
-              myConnection.subscribe(VcsMappingListener.class, vcsListener);
-              myConnection.subscribe(PluginVcsMappingListener.class, vcsListener);
-            }
-          });
-        }
-      });
+      ((ProjectLevelVcsManagerEx)vcsManager).addInitializationRequest(
+        VcsInitObject.COMMITTED_CHANGES_CACHE,
+        () -> myProject.getApplication().runReadAction(() -> {
+          if (myProject.isDisposed()) return;
+          myTaskQueue.start();
+          myConnection.subscribe(VcsMappingListener.class, vcsListener);
+          myConnection.subscribe(PluginVcsMappingListener.class, vcsListener);
+        })
+      );
       Disposer.register(project, () -> {
         cancelRefreshTimer();
         myConnection.disconnect();
@@ -909,7 +908,7 @@ public class CommittedChangesCache implements PersistentStateComponent<Committed
   }
 
   private CommittedChangesListener getPublisher(Consumer<CommittedChangesListener> listener) {
-    return ApplicationManager.getApplication().runReadAction((Supplier<CommittedChangesListener>)() -> {
+    return myProject.getApplication().runReadAction(() -> {
       if (myProject.isDisposed()) throw new ProcessCanceledException();
       return myBus.syncPublisher(CommittedChangesListener.class);
     });

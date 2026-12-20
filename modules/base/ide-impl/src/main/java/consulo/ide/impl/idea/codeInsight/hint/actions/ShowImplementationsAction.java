@@ -31,7 +31,6 @@ import consulo.fileEditor.FileEditorManager;
 import consulo.fileEditor.TextEditor;
 import consulo.ide.impl.idea.codeInsight.hint.ImplementationViewComponentImpl;
 import consulo.ide.impl.idea.codeInsight.navigation.ImplementationSearcher;
-import consulo.project.ui.impl.internal.progress.BackgroundableProcessIndicator;
 import consulo.ide.impl.idea.ui.popup.PopupPositionManager;
 import consulo.ide.impl.idea.ui.popup.PopupUpdateProcessor;
 import consulo.language.editor.TargetElementUtil;
@@ -41,13 +40,21 @@ import consulo.language.editor.internal.DocumentationManagerHelper;
 import consulo.language.editor.localize.CodeInsightLocalize;
 import consulo.language.editor.ui.navigation.BackgroundUpdaterTaskBase;
 import consulo.language.pom.PomTargetPsiElement;
-import consulo.language.psi.*;
+import consulo.language.psi.PsiCompiledElement;
+import consulo.language.psi.PsiDocumentManager;
+import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiFile;
+import consulo.language.psi.PsiPolyVariantReference;
+import consulo.language.psi.PsiReference;
+import consulo.language.psi.PsiUtilCore;
+import consulo.language.psi.ResolveResult;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.language.psi.util.SymbolPresentationUtil;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.platform.base.localize.ActionLocalize;
 import consulo.project.Project;
+import consulo.project.ui.impl.internal.progress.BackgroundableProcessIndicator;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.IdeActions;
@@ -70,8 +77,12 @@ import org.jspecify.annotations.Nullable;
 
 import java.lang.ref.Reference;
 import java.lang.ref.WeakReference;
-import java.util.*;
-import java.util.function.Supplier;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 
 @ActionImpl(id = IdeActions.ACTION_QUICK_IMPLEMENTATIONS)
 public class ShowImplementationsAction extends LegacyAnAction implements PopupAction {
@@ -440,7 +451,7 @@ public class ShowImplementationsAction extends LegacyAnAction implements PopupAc
         // if the definition is the tree parent of the target element, filter out the target element
         for (int i = 1; i < targetElements.length; i++) {
             PsiElement targetElement = targetElements[i];
-            if (Application.get().runReadAction((Supplier<Boolean>)() -> PsiTreeUtil.isAncestor(targetElement, targetElements[0], true))) {
+            if (Application.get().runReadAction(() -> PsiTreeUtil.isAncestor(targetElement, targetElements[0], true))) {
                 unique.remove(targetElements[0]);
                 break;
             }

@@ -177,16 +177,22 @@ public class FileCacheConflictTest {
     }
 
     private static void edit(Application application, Document document, String text) {
-        WriteAction.run(() -> application.getInstance(TransferredWriteActionService.class).runOnEdtWithTransferredWriteActionAndWait(
-            () -> CommandProcessor.getInstance().runUndoTransparentAction(
-                () -> document.replaceString(0, document.getTextLength(), text))));
+        WriteAction.run(
+            () -> application.getInstance(TransferredWriteActionService.class).runOnEdtWithTransferredWriteActionAndWait(
+                () -> CommandProcessor.getInstance().runUndoTransparentAction(
+                    () -> document.replaceString(0, document.getTextLength(), text)
+                )
+            )
+        );
         assertThat(FileDocumentManager.getInstance().isDocumentUnsaved(document)).isTrue();
     }
 
     private static void changeOnDisk(Application application, Fixture fixture, Path path, String text) throws Exception {
         Files.writeString(path, text);
-        WriteAction.run(() -> application.getInstance(TransferredWriteActionService.class).runOnEdtWithTransferredWriteActionAndWait(
-            () -> fixture.file().refresh(false, false)));
+        WriteAction.run(
+            () -> application.getInstance(TransferredWriteActionService.class)
+                .runOnEdtWithTransferredWriteActionAndWait(() -> fixture.file().refresh(false, false))
+        );
     }
 
     private static String readQuietly(Path path) {

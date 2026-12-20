@@ -22,8 +22,6 @@ import consulo.content.scope.SearchScope;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.scope.PsiSearchScopeUtil;
 
-import java.util.function.Supplier;
-
 /**
  * The search is used in two IDE navigation functions namely Go To Implementation (Ctrl+Alt+B) and
  * Quick View Definition (Ctrl+Shift+I). Default searchers produce implementing/overriding methods if the method
@@ -56,13 +54,8 @@ public class DefinitionsScopedSearch extends ExtensibleQueryFactory<PsiElement, 
     private final SearchScope myScope;
     private final boolean myCheckDeep;
 
-    public SearchParameters(final PsiElement element) {
-      this(element, Application.get().runReadAction(new Supplier<SearchScope>() {
-        @Override
-        public SearchScope get() {
-          return element.getUseScope();
-        }
-      }), true);
+    public SearchParameters(PsiElement element) {
+      this(element, Application.get().runReadAction(element::getUseScope), true);
     }
 
     public SearchParameters(PsiElement element, SearchScope scope, boolean checkDeep) {
@@ -80,7 +73,7 @@ public class DefinitionsScopedSearch extends ExtensibleQueryFactory<PsiElement, 
     }
 
     public SearchScope getScope() {
-      return Application.get().runReadAction((Supplier<SearchScope>)() -> myScope.intersectWith(PsiSearchScopeUtil.getUseScope(myElement)));
+      return Application.get().runReadAction(() -> myScope.intersectWith(PsiSearchScopeUtil.getUseScope(myElement)));
     }
   }
 }

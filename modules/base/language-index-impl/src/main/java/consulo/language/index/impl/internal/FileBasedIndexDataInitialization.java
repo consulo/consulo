@@ -81,9 +81,7 @@ final class FileBasedIndexDataInitialization
 
             addNestedInitializationTask(() -> {
                 try {
-                    myStaleIds.addAll(
-                        FileBasedIndexImpl.registerIndexer(extension, myState, myRegistrationResultSink, allDirtyFiles)
-                    );
+                    myStaleIds.addAll(FileBasedIndexImpl.registerIndexer(extension, myState, myRegistrationResultSink, allDirtyFiles));
                 }
                 catch (IOException io) {
                     throw io;

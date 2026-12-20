@@ -35,13 +35,11 @@ import consulo.util.io.FileUtil;
 import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.LocalFileSystem;
 import consulo.virtualFileSystem.VirtualFile;
-import org.jspecify.annotations.Nullable;
 
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.PrintStream;
-import java.util.function.Supplier;
 
 /**
  * @author anna
@@ -122,20 +120,17 @@ public class OutputFileUtil {
                         @Override
                         @RequiredUIAccess
                         public void navigate(Project project) {
-                            VirtualFile file = Application.get().runWriteAction(new Supplier<VirtualFile>() {
-                                @Override
-                                public @Nullable VirtualFile get() {
-                                    return LocalFileSystem.getInstance()
-                                        .refreshAndFindFileByPath(FileUtil.toSystemIndependentName(filePath));
-                                }
-                            });
+                            Application application = project.getApplication();
+                            VirtualFile file = application.runWriteAction(
+                                () -> LocalFileSystem.getInstance().refreshAndFindFileByPath(FileUtil.toSystemIndependentName(filePath))
+                            );
 
                             if (file != null) {
                                 file.refresh(false, false);
-                                Application.get().runReadAction(() -> {
-                                    FileEditorManager.getInstance(project)
-                                        .openTextEditorAsync(OpenFileDescriptorFactory.getInstance(project).newBuilder(file).build(), true);
-                                });
+                                application.runReadAction(
+                                    () -> FileEditorManager.getInstance(project)
+                                        .openTextEditorAsync(OpenFileDescriptorFactory.getInstance(project).newBuilder(file).build(), true)
+                                );
                             }
                         }
                     }

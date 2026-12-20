@@ -18,7 +18,7 @@ package consulo.test.light.impl;
 import consulo.application.progress.*;
 import consulo.component.ComponentManager;
 import consulo.component.ProcessCanceledException;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import org.jspecify.annotations.Nullable;
 
 import java.util.function.Supplier;
@@ -80,12 +80,12 @@ public class LightProgressManager extends ProgressManager {
 
     @Override
     public <T, E extends Exception> T runProcessWithProgressSynchronously(
-        ThrowableSupplier<T, E> process,
+        ThrowingSupplier<T, E> process,
         String progressTitle,
         boolean canBeCanceled,
         @Nullable ComponentManager project
     ) throws E {
-        return process.get();
+        return process.getWithException();
     }
 
     @Override
@@ -138,8 +138,8 @@ public class LightProgressManager extends ProgressManager {
     }
 
     @Override
-    public <T, E extends Throwable> T computePrioritized(ThrowableSupplier<T, E> computable) throws E {
-        return computable.get();
+    public <T, E extends Throwable> T computePrioritized(ThrowingSupplier<T, E> computable) throws E {
+        return computable.getWithException();
     }
 
     @Override

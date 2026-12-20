@@ -2,7 +2,7 @@
 package consulo.ide.impl.idea.openapi.file.exclude;
 
 import com.google.common.collect.Sets;
-import consulo.application.ApplicationManager;
+import consulo.application.Application;
 import consulo.application.WriteAction;
 import consulo.component.persist.PersistentStateComponent;
 import consulo.document.util.FileContentUtilCore;
@@ -58,13 +58,12 @@ abstract class PersistentFileSetManager implements PersistentStateComponent<Elem
 
   private static void onFileSettingsChanged(Collection<? extends VirtualFile> files) {
     // later because component load could be performed in background
-    ApplicationManager.getApplication().invokeLater(() -> {
-      WriteAction.run(() -> CachedFileType.clearCache());
+    Application.get().invokeLater(() -> {
+      WriteAction.run(CachedFileType::clearCache);
       FileContentUtilCore.reparseFiles(files);
     });
   }
 
-  
   Collection<VirtualFile> getFiles() {
     return myMap.keySet();
   }

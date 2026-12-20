@@ -17,25 +17,39 @@ package consulo.ide.impl.idea.codeEditor.printing;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
+import consulo.application.ReadAction;
 import consulo.application.progress.ProgressIndicator;
 import consulo.application.progress.ProgressManager;
 import consulo.codeEditor.Editor;
 import consulo.configurable.ConfigurationException;
 import consulo.dataContext.DataContext;
 import consulo.language.editor.action.PrintOption;
-import consulo.language.psi.*;
+import consulo.language.psi.PsiBinaryFile;
+import consulo.language.psi.PsiDirectory;
+import consulo.language.psi.PsiDocumentManager;
+import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiFile;
+import consulo.language.psi.PsiPackageHelper;
+import consulo.language.psi.PsiReference;
 import consulo.logging.Logger;
 import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.awt.Messages;
-import consulo.util.lang.function.ThrowableSupplier;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.webBrowser.BrowserUtil;
 
-import java.io.*;
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.TreeMap;
 
 class ExportToHTMLManager {
   private static final Logger LOG = Logger.getInstance(ExportToHTMLManager.class);
@@ -135,7 +149,7 @@ class ExportToHTMLManager {
     Map<PsiFile, PsiFile> filesMap
   ) {
     try {
-      return project.getApplication().runReadAction((ThrowableSupplier<Boolean, FileNotFoundException>)() -> {
+      return project.getApplication().runReadAction(() -> {
         ExportToHTMLSettings exportToHTMLSettings = ExportToHTMLSettings.getInstance(project);
 
         if (psiFile instanceof PsiBinaryFile) {
@@ -248,10 +262,7 @@ class ExportToHTMLManager {
       boolean isRecursive = myExportToHTMLSettings.isIncludeSubdirectories();
 
       try {
-        myProject.getApplication().runReadAction((ThrowableSupplier<Void, FileNotFoundException>)() -> {
-          addToPsiFileList(myPsiDirectory, filesList, isRecursive, myOutputDirectoryName);
-          return null;
-        });
+        ReadAction.run(() -> addToPsiFileList(myPsiDirectory, filesList, isRecursive, myOutputDirectoryName));
       }
       catch (FileNotFoundException e) {
         myLastException = e;

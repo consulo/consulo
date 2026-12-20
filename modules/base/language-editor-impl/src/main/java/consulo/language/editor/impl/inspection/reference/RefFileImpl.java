@@ -15,7 +15,6 @@
  */
 package consulo.language.editor.impl.inspection.reference;
 
-import consulo.application.ApplicationManager;
 import consulo.language.editor.inspection.reference.RefElement;
 import consulo.language.editor.inspection.reference.RefFile;
 import consulo.language.editor.inspection.reference.RefManager;
@@ -26,7 +25,6 @@ import consulo.language.psi.PsiManager;
 import consulo.project.macro.ProjectPathMacroManager;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.VirtualFileManager;
-
 import org.jspecify.annotations.Nullable;
 
 public class RefFileImpl extends RefElementImpl implements RefFile {
@@ -41,7 +39,7 @@ public class RefFileImpl extends RefElementImpl implements RefFile {
 
   @Override
   public void accept(RefVisitor visitor) {
-    ApplicationManager.getApplication().runReadAction(() -> visitor.visitFile(this));
+    getRefManager().getProject().getApplication().runReadAction(() -> visitor.visitFile(this));
   }
 
   @Override

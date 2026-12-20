@@ -50,7 +50,7 @@ import consulo.ui.ex.localize.UILocalize;
 import consulo.ui.image.Image;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.lang.StringUtil;
-import consulo.util.lang.function.ThrowableConsumer;
+import consulo.util.lang.function.ThrowingConsumer;
 import consulo.virtualFileSystem.LocalFileSystem;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.VirtualFileManager;
@@ -325,9 +325,9 @@ public class FileChooserDialogImpl extends DialogWrapper implements FileLookup {
             }
             myChooserDescriptor.validateSelectedPaths(paths);
 
-            ThrowableConsumer<List<VirtualFile>, Exception> validator = myChooserDescriptor.getVirtualFilesValidator();
+            ThrowingConsumer<List<VirtualFile>, Exception> validator = myChooserDescriptor.getVirtualFilesValidator();
             if (validator != null) {
-                validator.consume(List.of(files));
+                validator.acceptWithException(List.of(files));
             }
         }
         catch (Exception e) {

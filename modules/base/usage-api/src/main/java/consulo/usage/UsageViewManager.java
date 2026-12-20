@@ -91,7 +91,7 @@ public abstract class UsageViewManager {
         if (!(usage instanceof PsiElementUsage elementUsage)) {
             return false;
         }
-        return Application.get().runReadAction((Supplier<Boolean>)() -> {
+        return Application.get().runReadAction(() -> {
             PsiElement element = elementUsage.getElement();
             if (element == null) {
                 return false;

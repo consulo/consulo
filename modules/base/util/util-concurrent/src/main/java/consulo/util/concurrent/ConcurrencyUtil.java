@@ -16,8 +16,8 @@
 package consulo.util.concurrent;
 
 import consulo.util.concurrent.internal.SameThreadExecutorService;
-import consulo.util.lang.function.ThrowableRunnable;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingRunnable;
+import consulo.util.lang.function.ThrowingSupplier;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -226,20 +226,20 @@ public class ConcurrencyUtil {
         };
     }
 
-    public static <T, E extends Throwable> @Nullable T withLock(Lock lock, ThrowableSupplier<T, E> runnable) throws E {
+    public static <T, E extends Throwable> @Nullable T withLock(Lock lock, ThrowingSupplier<T, E> runnable) throws E {
         lock.lock();
         try {
-            return runnable.get();
+            return runnable.getWithException();
         }
         finally {
             lock.unlock();
         }
     }
 
-    public static <E extends Throwable> void withLock(Lock lock, ThrowableRunnable<E> runnable) throws E {
+    public static <E extends Throwable> void withLock(Lock lock, ThrowingRunnable<E> runnable) throws E {
         lock.lock();
         try {
-            runnable.run();
+            runnable.runWithException();
         }
         finally {
             lock.unlock();

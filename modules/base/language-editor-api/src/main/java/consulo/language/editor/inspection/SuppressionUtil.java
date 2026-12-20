@@ -18,10 +18,16 @@ package consulo.language.editor.inspection;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
+import consulo.application.Application;
 import consulo.language.Commenter;
 import consulo.language.Language;
 import consulo.language.file.FileViewProvider;
-import consulo.language.psi.*;
+import consulo.language.psi.PsiComment;
+import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiFile;
+import consulo.language.psi.PsiParserFacade;
+import consulo.language.psi.PsiUtilCore;
+import consulo.language.psi.PsiWhiteSpace;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.language.template.TemplateLanguageFileViewProvider;
 import consulo.project.Project;
@@ -30,8 +36,11 @@ import consulo.util.lang.Couple;
 import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
 
-import java.util.*;
-import java.util.function.Supplier;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -96,16 +105,10 @@ public class SuppressionUtil {
         return null;
     }
 
-    public static boolean isSuppressedInStatement(
-        PsiElement place,
-        String toolId,
-        Class<? extends PsiElement> statementClass
-    ) {
-        return place.getApplication()
-            .runReadAction((Supplier<Object>)() -> getStatementToolSuppressedIn(place, toolId, statementClass)) != null;
+    public static boolean isSuppressedInStatement(PsiElement place, String toolId, Class<? extends PsiElement> statementClass) {
+        return Application.get().runReadAction(() -> getStatementToolSuppressedIn(place, toolId, statementClass)) != null;
     }
 
-    
     public static PsiComment createComment(Project project, String commentText, Language language) {
         PsiParserFacade parserFacade = PsiParserFacade.SERVICE.getInstance(project);
         return parserFacade.createLineOrBlockCommentFromText(language, commentText);

@@ -400,7 +400,7 @@ public final class PerformSuggestedRefactoring {
         RenameRefactoring refactoring = RefactoringFactory.getInstance(project).createRename(data.getDeclaration(), newName, true, textOccurrencesEnabled);
         refactoring.respectAllAutomaticRenames();
         boolean hasNonCodeUsages = ProgressManager.getInstance().runProcess(
-            () -> Application.get().runReadAction((java.util.function.Supplier<Boolean>) refactoring::hasNonCodeUsages),
+            () -> Application.get().runReadAction(refactoring::hasNonCodeUsages),
             new EmptyProgressIndicator()
         );
         if (hasNonCodeUsages && !Application.get().isHeadlessEnvironment()) {
@@ -438,9 +438,7 @@ public final class PerformSuggestedRefactoring {
 
         int relativeCaretOffset = editor.getCaretModel().getOffset() - anchorOffset(refactoringSupport, data.getDeclaration());
 
-        Runnable restoreNewSignature = Application.get().runWriteAction(
-            (java.util.function.Supplier<Runnable>) () -> data.restoreInitialState(refactoringSupport)
-        );
+        Runnable restoreNewSignature = Application.get().runWriteAction(() -> data.restoreInitialState(refactoringSupport));
 
         refactoringSupport.getExecution().performChangeSignature(data, newParameterValues, preparedData);
 

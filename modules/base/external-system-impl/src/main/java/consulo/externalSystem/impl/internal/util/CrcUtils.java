@@ -1,6 +1,7 @@
 // Copyright 2000-2019 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.externalSystem.impl.internal.util;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
 import consulo.document.Document;
 import consulo.externalSystem.model.ProjectSystemId;
@@ -9,7 +10,7 @@ import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.util.dataholder.Key;
 import consulo.util.dataholder.UserDataHolder;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.util.VirtualFileUtil;
 import org.jspecify.annotations.Nullable;
@@ -58,11 +59,12 @@ public final class CrcUtils {
         return crc32.getValue();
     }
 
+    @RequiredReadAction
     private static long findOrCalculateCrc(
         Application application,
         UserDataHolder holder,
         long modificationStamp,
-        ThrowableSupplier<Long, IOException> calculate
+        ThrowingSupplier<Long, IOException> calculate
     ) {
         application.assertReadAccessAllowed();
         Long cachedCrc = getCachedCrc(holder, modificationStamp);
@@ -71,7 +73,7 @@ public final class CrcUtils {
         }
         long crc;
         try {
-            crc = calculate.get();
+            crc = calculate.getWithException();
         }
         catch (IOException e) {
             LOG.warn(e);

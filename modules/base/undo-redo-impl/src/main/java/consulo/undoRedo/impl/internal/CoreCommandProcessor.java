@@ -19,7 +19,7 @@ import consulo.undoRedo.internal.builder.BaseExecutableCommandBuilder;
 import consulo.undoRedo.internal.builder.WrappableRunnableCommandBuilder;
 import consulo.util.collection.Lists;
 import consulo.util.lang.EmptyRunnable;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.util.lang.ref.SimpleReference;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
@@ -57,7 +57,7 @@ public class CoreCommandProcessor extends CommandProcessorEx {
         @Override
         @RequiredUIAccess
         @SuppressWarnings("unchecked")
-        public ExecutionResult<R> execute(ThrowableSupplier<R, ? extends Throwable> executable) {
+        public ExecutionResult<R> execute(ThrowingSupplier<R, ? extends Throwable> executable) {
             SimpleReference<ExecutionResult<R>> result = SimpleReference.create();
             executeCommand(build(() -> result.set(super.execute(executable))));
             return result.isNull() ? new ExecutionResult((R)null) : result.get();

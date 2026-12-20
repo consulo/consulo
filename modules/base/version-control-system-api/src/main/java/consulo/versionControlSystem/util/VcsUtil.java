@@ -15,7 +15,6 @@
  */
 package consulo.versionControlSystem.util;
 
-import consulo.versionControlSystem.internal.VcsMappingResolver;
 import consulo.application.Application;
 import consulo.application.ApplicationPropertiesComponent;
 import consulo.application.internal.ProgressIndicatorUtils;
@@ -35,13 +34,19 @@ import consulo.util.lang.Comparing;
 import consulo.util.lang.ObjectUtil;
 import consulo.util.lang.StringUtil;
 import consulo.util.lang.ref.SimpleReference;
-import consulo.versionControlSystem.*;
+import consulo.versionControlSystem.AbstractVcs;
+import consulo.versionControlSystem.FilePath;
+import consulo.versionControlSystem.ProjectLevelVcsManager;
+import consulo.versionControlSystem.VcsDirectoryMapping;
+import consulo.versionControlSystem.VcsException;
+import consulo.versionControlSystem.VcsSymlinkResolver;
 import consulo.versionControlSystem.action.VcsContextFactory;
 import consulo.versionControlSystem.change.Change;
 import consulo.versionControlSystem.change.ChangeListManager;
 import consulo.versionControlSystem.change.ContentRevision;
 import consulo.versionControlSystem.change.CurrentContentRevision;
 import consulo.versionControlSystem.change.VcsDirtyScopeManager;
+import consulo.versionControlSystem.internal.VcsMappingResolver;
 import consulo.versionControlSystem.localize.VcsLocalize;
 import consulo.versionControlSystem.root.VcsRoot;
 import consulo.versionControlSystem.root.VcsRootDetector;
@@ -54,13 +59,19 @@ import consulo.virtualFileSystem.util.VirtualFileUtil;
 import consulo.virtualFileSystem.util.VirtualFileVisitor;
 import org.jspecify.annotations.Nullable;
 
-import java.util.concurrent.Future;
 import java.io.File;
-import java.nio.file.Path;
 import java.io.IOException;
-import java.util.*;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.Future;
 import java.util.function.Function;
-import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 @SuppressWarnings({"UtilityClassWithoutPrivateConstructor"})
@@ -235,21 +246,11 @@ public class VcsUtil {
     }
 
     public static @Nullable VirtualFile getVirtualFile(final String path) {
-        return Application.get().runReadAction(new Supplier<VirtualFile>() {
-            @Override
-            public @Nullable VirtualFile get() {
-                return LocalFileSystem.getInstance().findFileByPath(path.replace(File.separatorChar, '/'));
-            }
-        });
+        return Application.get().runReadAction(() -> LocalFileSystem.getInstance().findFileByPath(path.replace(File.separatorChar, '/')));
     }
 
     public static @Nullable VirtualFile getVirtualFile(final File file) {
-        return Application.get().runReadAction(new Supplier<VirtualFile>() {
-            @Override
-            public @Nullable VirtualFile get() {
-                return LocalFileSystem.getInstance().findFileByIoFile(file);
-            }
-        });
+        return Application.get().runReadAction(() -> LocalFileSystem.getInstance().findFileByIoFile(file));
     }
 
     public static @Nullable VirtualFile getVirtualFileWithRefresh(File file) {
@@ -264,15 +265,14 @@ public class VcsUtil {
         return result;
     }
 
-    public static String getFileContent(final String path) {
-        return Application.get().runReadAction((Supplier<String>) () -> {
-            VirtualFile vFile = getVirtualFile(path);
-            assert vFile != null;
+    public static String getFileContent(String path) {
+        return Application.get().runReadAction(() -> {
+            VirtualFile vFile = Objects.requireNonNull(getVirtualFile(path));
             return FileDocumentManager.getInstance().getDocument(vFile).getText();
         });
     }
 
-    public static @Nullable byte[] getFileByteContent(File file) {
+    public static byte @Nullable [] getFileByteContent(File file) {
         try {
             return RawFileLoader.getInstance().loadFileBytes(file);
         }
@@ -320,7 +320,6 @@ public class VcsUtil {
     public static FilePath getFilePath(VirtualFile parent, String name) {
         return VcsContextFactory.getInstance().createFilePathOn(parent, name);
     }
-
 
     public static FilePath getFilePath(VirtualFile parent, String fileName, boolean isDirectory) {
         return VcsContextFactory.getInstance().createFilePath(parent, fileName, isDirectory);

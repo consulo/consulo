@@ -21,8 +21,8 @@ import consulo.util.lang.BitUtil;
 import consulo.util.lang.ExceptionUtil;
 import consulo.util.lang.StringUtil;
 import consulo.util.lang.SystemProperties;
-import consulo.util.lang.function.ThrowableRunnable;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingRunnable;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.virtualFileSystem.FileAttribute;
 import consulo.virtualFileSystem.impl.internal.entry.VfsDependentEnum;
 import consulo.virtualFileSystem.impl.internal.entry.VirtualDirectoryImpl;
@@ -992,12 +992,12 @@ public class FSRecords {
         return readAndHandleErrors(() -> findAttributePage(id, ourChildrenAttr, false) != 0);
     }
 
-    private static <T> T readAndHandleErrors(ThrowableSupplier<T, ?> action) {
+    private static <T> T readAndHandleErrors(ThrowingSupplier<T, ?> action) {
         assert lock.getReadHoldCount() == 0; // otherwise DbConnection.handleError(e) (requires write lock) could fail
         try {
             r.lock();
             try {
-                return action.get();
+                return action.getWithException();
             }
             finally {
                 r.unlock();
@@ -1009,10 +1009,10 @@ public class FSRecords {
         }
     }
 
-    private static <T> T writeAndHandleErrors(ThrowableSupplier<T, ?> action) {
+    private static <T> T writeAndHandleErrors(ThrowingSupplier<T, ?> action) {
         try {
             w.lock();
-            return action.get();
+            return action.getWithException();
         }
         catch (Throwable e) {
             DbConnection.handleError(e);
@@ -1023,10 +1023,10 @@ public class FSRecords {
         }
     }
 
-    private static void writeAndHandleErrors(ThrowableRunnable<?> action) {
+    private static void writeAndHandleErrors(ThrowingRunnable<?> action) {
         try {
             w.lock();
-            action.run();
+            action.runWithException();
         }
         catch (Throwable e) {
             DbConnection.handleError(e);
@@ -1122,12 +1122,12 @@ public class FSRecords {
     }
 
     static @Nullable VirtualFileSystemEntry findFileById(int id, ConcurrentIntObjectMap<VirtualFileSystemEntry> idToDirCache) {
-        class ParentFinder implements ThrowableSupplier<Void, Throwable> {
+        class ParentFinder implements ThrowingSupplier<Void, Throwable> {
             private @Nullable IntList path;
             private VirtualFileSystemEntry foundParent;
 
             @Override
-            public Void get() {
+            public Void getWithException() {
                 int currentId = id;
                 while (true) {
                     int parentId = getRecordInt(currentId, PARENT_OFFSET);
@@ -1164,10 +1164,10 @@ public class FSRecords {
             }
 
             private VirtualFileSystemEntry findChild(VirtualFileSystemEntry parent, int childId) {
-                if (!(parent instanceof VirtualDirectoryImpl)) {
+                if (!(parent instanceof VirtualDirectoryImpl vDir)) {
                     return null;
                 }
-                VirtualFileSystemEntry child = ((VirtualDirectoryImpl) parent).doFindChildById(childId);
+                VirtualFileSystemEntry child = vDir.doFindChildById(childId);
                 if (child instanceof VirtualDirectoryImpl) {
                     VirtualFileSystemEntry old = idToDirCache.putIfAbsent(childId, child);
                     if (old != null) {

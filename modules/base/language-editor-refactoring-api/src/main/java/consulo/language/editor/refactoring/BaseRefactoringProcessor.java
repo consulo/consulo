@@ -48,7 +48,7 @@ import consulo.util.collection.Sets;
 import consulo.util.concurrent.coroutine.Coroutine;
 import consulo.util.concurrent.coroutine.CoroutineScope;
 import consulo.util.lang.StringUtil;
-import consulo.util.lang.function.ThrowableRunnable;
+import consulo.util.lang.function.ThrowingRunnable;
 import consulo.util.lang.ref.SimpleReference;
 import org.jetbrains.annotations.TestOnly;
 import org.jspecify.annotations.Nullable;
@@ -341,10 +341,10 @@ public abstract class BaseRefactoringProcessor implements Runnable {
     }
 
     @TestOnly
-    public static <T extends Throwable> void runWithDisabledPreview(ThrowableRunnable<T> runnable) throws T {
+    public static <T extends Throwable> void runWithDisabledPreview(ThrowingRunnable<T> runnable) throws T {
         PREVIEW_IN_TESTS = false;
         try {
-            runnable.run();
+            runnable.runWithException();
         }
         finally {
             PREVIEW_IN_TESTS = true;
@@ -820,10 +820,10 @@ public abstract class BaseRefactoringProcessor implements Runnable {
         }
 
         @TestOnly
-        public static <T extends Throwable> void withIgnoredConflicts(ThrowableRunnable<T> r) throws T {
+        public static <T extends Throwable> void withIgnoredConflicts(ThrowingRunnable<T> r) throws T {
             try {
                 myTestIgnore = true;
-                r.run();
+                r.runWithException();
             }
             finally {
                 myTestIgnore = false;

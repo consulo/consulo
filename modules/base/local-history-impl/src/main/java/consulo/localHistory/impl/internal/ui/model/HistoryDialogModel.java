@@ -40,7 +40,6 @@ import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
-import java.util.function.Supplier;
 
 public abstract class HistoryDialogModel {
   protected final Project myProject;
@@ -81,7 +80,7 @@ public abstract class HistoryDialogModel {
   }
 
   protected Pair<Revision, List<RevisionItem>> calcRevisionsCache() {
-    return myProject.getApplication().runReadAction((Supplier<Pair<Revision,List<RevisionItem>>>)()-> {
+    return myProject.getApplication().runReadAction(() -> {
       myGateway.registerUnsavedDocuments(myVcs);
       String path = myFile.getPath();
       RootEntry root = myGateway.createTransientRootEntry();

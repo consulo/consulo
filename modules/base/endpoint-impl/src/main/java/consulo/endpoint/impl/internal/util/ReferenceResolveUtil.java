@@ -10,7 +10,7 @@ import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiReference;
 import consulo.language.psi.ResolveResult;
 import consulo.localize.LocalizeValue;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 import consulo.util.lang.lazy.LazyValue;
 import org.jspecify.annotations.Nullable;
 
@@ -26,7 +26,7 @@ public final class ReferenceResolveUtil {
     public static <T> LazyValue<T> lazySynchronousResolve(LocalizeValue statusMessage, Supplier<T> provider) {
         return LazyValue.notNull(() -> {
             if (Application.get().isDispatchThread()) {
-                ThrowableSupplier<T, RuntimeException> readAction = () -> ReadAction.<T, RuntimeException>compute(provider::get);
+                ThrowingSupplier<T, RuntimeException> readAction = () -> ReadAction.<T, RuntimeException>compute(provider::get);
                 return ProgressManager.getInstance().<T, RuntimeException>runProcessWithProgressSynchronously(
                     readAction,
                     statusMessage,

@@ -24,21 +24,29 @@ import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.logging.Logger;
 import consulo.platform.PlatformNioFileSystem;
-import consulo.virtualFileSystem.archive.ArchivePath;
 import consulo.proxy.EventDispatcher;
 import consulo.ui.UIAccess;
 import consulo.ui.image.Image;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.Lists;
 import consulo.util.io.FileUtil;
-import consulo.virtualFileSystem.*;
+import consulo.virtualFileSystem.CachingVirtualFileSystem;
+import consulo.virtualFileSystem.LocalFileProvider;
+import consulo.virtualFileSystem.RefreshableFileSystem;
+import consulo.virtualFileSystem.StandardFileSystems;
+import consulo.virtualFileSystem.VirtualFile;
+import consulo.virtualFileSystem.VirtualFilePresentation;
+import consulo.virtualFileSystem.VirtualFileSystem;
+import consulo.virtualFileSystem.archive.ArchivePath;
 import consulo.virtualFileSystem.event.*;
 import jakarta.inject.Inject;
 import org.jspecify.annotations.Nullable;
 
 import java.nio.file.FileSystems;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class BaseVirtualFileManager extends VirtualFileManagerEx {
@@ -233,16 +241,13 @@ public class BaseVirtualFileManager extends VirtualFileManagerEx {
             @Override
             public void run() {
                 if (virtualFile.isValid() && !myApplication.isDisposed()) {
-                    myApplication.runWriteAction(new Runnable() {
-                        @Override
-                        public void run() {
-                            List<VFilePropertyChangeEvent> events = Collections.singletonList(
-                                new VFilePropertyChangeEvent(this, virtualFile, property, oldValue, newValue, false)
-                            );
-                            BulkFileListener listener = myApplication.getMessageBus().syncPublisher(BulkFileListener.class);
-                            listener.before(events);
-                            listener.after(events);
-                        }
+                    myApplication.runWriteAction(() -> {
+                        List<VFilePropertyChangeEvent> events = Collections.singletonList(
+                            new VFilePropertyChangeEvent(this, virtualFile, property, oldValue, newValue, false)
+                        );
+                        BulkFileListener listener = myApplication.getMessageBus().syncPublisher(BulkFileListener.class);
+                        listener.before(events);
+                        listener.after(events);
                     });
                 }
             }

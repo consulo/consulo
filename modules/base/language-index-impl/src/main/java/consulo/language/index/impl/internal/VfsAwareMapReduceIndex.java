@@ -222,13 +222,11 @@ public class VfsAwareMapReduceIndex<Key, Value, Input, FileIndexMetaData> extend
   @Override
   public void cleanupForNextTest() {
     MemoryIndexStorage<Key, Value> memStorage = (MemoryIndexStorage<Key, Value>)getStorage();
-    ConcurrencyUtil.withLock(getReadLock(), () -> memStorage.clearCaches());
+    ConcurrencyUtil.withLock(getReadLock(), memStorage::clearCaches);
   }
 
   @Override
-  public boolean processAllKeys(Predicate<? super Key> processor,
-                                SearchScope scope,
-                                @Nullable IdFilter idFilter) throws StorageException {
+  public boolean processAllKeys(Predicate<? super Key> processor, SearchScope scope, @Nullable IdFilter idFilter) throws StorageException {
     Lock lock = getReadLock();
     lock.lock();
     try {

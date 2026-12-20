@@ -19,7 +19,7 @@ import consulo.container.boot.ContainerPathManager;
 import consulo.index.io.PersistentHashMap;
 import consulo.index.io.data.IOUtil;
 import consulo.logging.Logger;
-import consulo.util.lang.function.ThrowableSupplier;
+import consulo.util.lang.function.ThrowingSupplier;
 
 import java.io.File;
 import java.io.IOException;
@@ -38,7 +38,7 @@ public final class ModuleAwareIndexStorages {
         return root.resolve(fileName).toFile();
     }
 
-    public static <K, V> PersistentHashMap<K, V> open(File file, ThrowableSupplier<PersistentHashMap<K, V>, IOException> factory) throws IOException {
+    public static <K, V> PersistentHashMap<K, V> open(File file, ThrowingSupplier<PersistentHashMap<K, V>, IOException> factory) throws IOException {
         return IOUtil.openCleanOrResetBroken(factory, () -> {
             LOG.warn("Resetting " + file + ": the storage was not closed correctly or its format changed");
             IOUtil.deleteAllFilesStartingWith(file);

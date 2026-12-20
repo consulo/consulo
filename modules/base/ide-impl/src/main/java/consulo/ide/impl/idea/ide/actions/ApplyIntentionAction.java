@@ -31,7 +31,6 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Supplier;
 
 public class ApplyIntentionAction extends AnAction {
     private final IntentionAction myAction;
@@ -56,7 +55,7 @@ public class ApplyIntentionAction extends AnAction {
     }
 
     public LocalizeValue getName() {
-        return Application.get().runReadAction((Supplier<LocalizeValue>)myAction::getText);
+        return Application.get().runReadAction(myAction::getText);
     }
 
     public static @Nullable ApplyIntentionAction[] getAvailableIntentions(Editor editor, PsiFile file) {
@@ -74,7 +73,7 @@ public class ApplyIntentionAction extends AnAction {
         ApplyIntentionAction[] result = new ApplyIntentionAction[actions.size()];
         for (int i = 0; i < result.length; i++) {
             IntentionActionDescriptor descriptor = actions.get(i);
-            LocalizeValue actionText = Application.get().runReadAction((Supplier<LocalizeValue>)() -> descriptor.getAction().getText());
+            LocalizeValue actionText = Application.get().runReadAction(() -> descriptor.getAction().getText());
             result[i] = new ApplyIntentionAction(descriptor, actionText, editor, file);
         }
         return result;

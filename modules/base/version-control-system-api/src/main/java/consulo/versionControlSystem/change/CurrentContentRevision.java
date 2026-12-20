@@ -13,17 +13,15 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package consulo.versionControlSystem.change;
 
-import consulo.application.ApplicationManager;
+import consulo.application.Application;
 import consulo.document.Document;
 import consulo.document.FileDocumentManager;
 import consulo.versionControlSystem.FilePath;
 import consulo.versionControlSystem.history.VcsRevisionNumber;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
-import java.util.function.Supplier;
 
 /**
  * @author max
@@ -44,7 +42,7 @@ public class CurrentContentRevision implements ContentRevision {
       if (vFile == null) return null;
     }
     VirtualFile finalVFile = vFile;
-    Document doc = ApplicationManager.getApplication().runReadAction((Supplier<Document>)() -> FileDocumentManager.getInstance().getDocument(finalVFile));
+    Document doc = Application.get().runReadAction(() -> FileDocumentManager.getInstance().getDocument(finalVFile));
     if (doc == null) return null;
     return doc.getText();
   }

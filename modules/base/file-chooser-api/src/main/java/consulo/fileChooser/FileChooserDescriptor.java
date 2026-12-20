@@ -16,22 +16,18 @@
 package consulo.fileChooser;
 
 import consulo.annotation.DeprecationInfo;
-import consulo.component.util.Iconable;
 import consulo.fileChooser.localize.FileChooserLocalize;
 import consulo.fileChooser.provider.FileOperateDialogProvider;
 import consulo.fileChooser.util.FileChooserUtil;
 import consulo.localize.LocalizeValue;
 import consulo.platform.Platform;
-import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.image.Image;
-import consulo.ui.image.ImageEffects;
 import consulo.util.dataholder.UserDataHolderBase;
 import consulo.util.lang.Pair;
-import consulo.util.lang.function.ThrowableConsumer;
+import consulo.util.lang.function.ThrowingConsumer;
 import consulo.virtualFileSystem.VFileProperty;
 import consulo.virtualFileSystem.VirtualFile;
-import consulo.virtualFileSystem.VirtualFileManager;
 import consulo.virtualFileSystem.archive.ArchiveFileType;
 import consulo.virtualFileSystem.fileType.FileTypeRegistry;
 import org.jspecify.annotations.Nullable;
@@ -62,7 +58,7 @@ public class FileChooserDescriptor extends UserDataHolderBase implements Cloneab
     private boolean myShowHiddenFiles = false;
     private @Nullable Predicate<VirtualFile> myFileFilter = null;
     private @Nullable Pair<LocalizeValue, List<String>> myExtensionFilter = null;
-    private @Nullable ThrowableConsumer<List<VirtualFile>, Exception> myVirtualFilesValidator = null;
+    private @Nullable ThrowingConsumer<List<VirtualFile>, Exception> myVirtualFilesValidator = null;
     private @Nullable String myForceOperateDialogProviderId = null;
     private @Nullable Platform myPlatform = null;
     private boolean myAnyPlatform = false;
@@ -388,12 +384,12 @@ public class FileChooserDescriptor extends UserDataHolderBase implements Cloneab
      * <p>
      * The validator throws if the chosen files cannot be accepted, the exception message will be shown in the UI.
      */
-    public FileChooserDescriptor withVirtualFilesValidator(@Nullable ThrowableConsumer<List<VirtualFile>, Exception> validator) {
+    public FileChooserDescriptor withVirtualFilesValidator(@Nullable ThrowingConsumer<List<VirtualFile>, Exception> validator) {
         myVirtualFilesValidator = validator;
         return this;
     }
 
-    public @Nullable ThrowableConsumer<List<VirtualFile>, Exception> getVirtualFilesValidator() {
+    public @Nullable ThrowingConsumer<List<VirtualFile>, Exception> getVirtualFilesValidator() {
         return myVirtualFilesValidator;
     }
 

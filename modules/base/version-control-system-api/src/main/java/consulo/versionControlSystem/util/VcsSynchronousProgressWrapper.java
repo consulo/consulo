@@ -18,7 +18,7 @@ package consulo.versionControlSystem.util;
 import consulo.application.ApplicationManager;
 import consulo.application.progress.ProgressManager;
 import consulo.project.Project;
-import consulo.util.lang.function.ThrowableRunnable;
+import consulo.util.lang.function.ThrowingRunnable;
 import consulo.versionControlSystem.AbstractVcsHelper;
 import consulo.versionControlSystem.VcsException;
 
@@ -30,11 +30,11 @@ public class VcsSynchronousProgressWrapper {
   private VcsSynchronousProgressWrapper() {
   }
 
-  public static boolean wrap(ThrowableRunnable<VcsException> runnable, Project project, String title) {
+  public static boolean wrap(ThrowingRunnable<VcsException> runnable, Project project, String title) {
     VcsException[] exc = new VcsException[1];
     Runnable process = () -> {
       try {
-        runnable.run();
+        runnable.runWithException();
       }
       catch (VcsException e) {
         exc[0] = e;

@@ -19,14 +19,26 @@ package consulo.language.editor.impl.inspection;
 import consulo.application.Application;
 import consulo.application.dumb.IndexNotReadyException;
 import consulo.application.internal.ProgressWrapper;
-import consulo.application.progress.*;
+import consulo.application.progress.EmptyProgressIndicator;
+import consulo.application.progress.PerformInBackgroundOption;
+import consulo.application.progress.ProgressIndicator;
+import consulo.application.progress.ProgressIndicatorProvider;
+import consulo.application.progress.ProgressManager;
+import consulo.application.progress.Task;
 import consulo.component.ProcessCanceledException;
 import consulo.content.scope.NamedScope;
 import consulo.language.editor.impl.inspection.reference.RefElementImpl;
 import consulo.language.editor.impl.inspection.reference.RefManagerImpl;
 import consulo.language.editor.impl.internal.inspection.scheme.InspectionProfileImpl;
 import consulo.language.editor.impl.internal.inspection.scheme.ToolsImpl;
-import consulo.language.editor.inspection.*;
+import consulo.language.editor.inspection.GlobalInspectionContext;
+import consulo.language.editor.inspection.GlobalInspectionContextExtension;
+import consulo.language.editor.inspection.GlobalInspectionContextUtil;
+import consulo.language.editor.inspection.GlobalInspectionTool;
+import consulo.language.editor.inspection.GlobalSimpleInspectionTool;
+import consulo.language.editor.inspection.InspectionExtensionsFactory;
+import consulo.language.editor.inspection.InspectionTool;
+import consulo.language.editor.inspection.SuppressionUtil;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.inspection.reference.RefElement;
 import consulo.language.editor.inspection.reference.RefEntity;
@@ -35,7 +47,12 @@ import consulo.language.editor.inspection.scheme.*;
 import consulo.language.editor.internal.DaemonProgressIndicator;
 import consulo.language.editor.internal.inspection.ScopeToolState;
 import consulo.language.editor.scope.AnalysisScope;
-import consulo.language.psi.*;
+import consulo.language.psi.PsiDocumentManager;
+import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiFile;
+import consulo.language.psi.PsiManager;
+import consulo.language.psi.SmartPointerManager;
+import consulo.language.psi.SmartPsiElementPointer;
 import consulo.language.psi.scope.LocalSearchScope;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
@@ -50,8 +67,12 @@ import consulo.util.dataholder.Key;
 import consulo.util.dataholder.UserDataHolderBase;
 import org.jspecify.annotations.Nullable;
 
-import java.util.*;
-import java.util.function.Supplier;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 public class GlobalInspectionContextBase extends UserDataHolderBase implements GlobalInspectionContext {
     private static final Logger LOG = Logger.getInstance(GlobalInspectionContextBase.class);
@@ -209,8 +230,8 @@ public class GlobalInspectionContextBase extends UserDataHolderBase implements G
     
     public RefManager getRefManager() {
         if (myRefManager == null) {
-            myRefManager = Application.get().runReadAction((Supplier<RefManagerImpl>)() -> new RefManagerImpl(
-                myProject, myCurrentScope, GlobalInspectionContextBase.this));
+            myRefManager =
+                Application.get().runReadAction(() -> new RefManagerImpl(myProject, myCurrentScope, GlobalInspectionContextBase.this));
         }
         return myRefManager;
     }

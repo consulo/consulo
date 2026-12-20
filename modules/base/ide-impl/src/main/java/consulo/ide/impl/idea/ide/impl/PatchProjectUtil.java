@@ -15,7 +15,7 @@
  */
 package consulo.ide.impl.idea.ide.impl;
 
-import consulo.application.ApplicationManager;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.content.ContentIterator;
 import consulo.content.base.ExcludedContentFolderTypeProvider;
 import consulo.module.ModifiableModuleModel;
@@ -45,124 +45,135 @@ import java.util.regex.Pattern;
  * @author max
  */
 public class PatchProjectUtil {
-  private PatchProjectUtil() {
-  }
+    private PatchProjectUtil() {
+    }
 
-  public static void patchProject(final Project project) {
-    final Map<Pattern, Set<Pattern>> excludePatterns = loadPatterns("idea.exclude.patterns");
-    final Map<Pattern, Set<Pattern>> includePatterns = loadPatterns("idea.include.patterns");
+    @RequiredReadAction
+    public static void patchProject(Project project) {
+        Map<Pattern, Set<Pattern>> excludePatterns = loadPatterns("idea.exclude.patterns");
+        Map<Pattern, Set<Pattern>> includePatterns = loadPatterns("idea.include.patterns");
 
-    if (excludePatterns.isEmpty() && includePatterns.isEmpty()) return;
-    ProjectFileIndex index = ProjectRootManager.getInstance(project).getFileIndex();
-    final ModifiableModuleModel modulesModel = ModuleManager.getInstance(project).getModifiableModel();
-    final Module[] modules = modulesModel.getModules();
-    final ModifiableRootModel[] models = new ModifiableRootModel[modules.length];
-    for (int i = 0; i < modules.length; i++) {
-      models[i] = ModuleRootManager.getInstance(modules[i]).getModifiableModel();
-      final int idx = i;
-      ContentEntry[] contentEntries = models[i].getContentEntries();
-      for (final ContentEntry contentEntry : contentEntries) {
-        final VirtualFile contentRoot = contentEntry.getFile();
-        if (contentRoot == null) continue;
-        final Set<VirtualFile> included = new HashSet<VirtualFile>();
-        iterate(contentRoot, new ContentIterator() {
-          @Override
-          public boolean processFile(VirtualFile fileOrDir) {
-            String relativeName = VirtualFileUtil.getRelativePath(fileOrDir, contentRoot, '/');
-            for (Pattern module : excludePatterns.keySet()) {
-              if (module == null || module.matcher(modules[idx].getName()).matches()) {
-                Set<Pattern> dirPatterns = excludePatterns.get(module);
-                for (Pattern pattern : dirPatterns) {
-                  if (pattern.matcher(relativeName).matches()) {
-                    contentEntry.addFolder(fileOrDir, ExcludedContentFolderTypeProvider.getInstance());
+        if (excludePatterns.isEmpty() && includePatterns.isEmpty()) {
+            return;
+        }
+        ProjectFileIndex index = ProjectRootManager.getInstance(project).getFileIndex();
+        ModifiableModuleModel modulesModel = ModuleManager.getInstance(project).getModifiableModel();
+        Module[] modules = modulesModel.getModules();
+        ModifiableRootModel[] models = new ModifiableRootModel[modules.length];
+        for (int i = 0; i < modules.length; i++) {
+            models[i] = ModuleRootManager.getInstance(modules[i]).getModifiableModel();
+            int idx = i;
+            ContentEntry[] contentEntries = models[i].getContentEntries();
+            for (ContentEntry contentEntry : contentEntries) {
+                VirtualFile contentRoot = contentEntry.getFile();
+                if (contentRoot == null) {
+                    continue;
+                }
+                Set<VirtualFile> included = new HashSet<>();
+                iterate(contentRoot,
+                    fileOrDir -> {
+                        String relativeName = VirtualFileUtil.getRelativePath(fileOrDir, contentRoot, '/');
+                        for (Pattern module : excludePatterns.keySet()) {
+                            if (module == null || module.matcher(modules[idx].getName()).matches()) {
+                                Set<Pattern> dirPatterns = excludePatterns.get(module);
+                                for (Pattern pattern : dirPatterns) {
+                                    if (pattern.matcher(relativeName).matches()) {
+                                        contentEntry.addFolder(fileOrDir, ExcludedContentFolderTypeProvider.getInstance());
+                                        return false;
+                                    }
+                                }
+                            }
+                        }
+                        if (includePatterns.isEmpty()) {
+                            return true;
+                        }
+                        for (Pattern module : includePatterns.keySet()) {
+                            if (module == null || module.matcher(modules[idx].getName()).matches()) {
+                                Set<Pattern> dirPatterns = includePatterns.get(module);
+                                for (Pattern pattern : dirPatterns) {
+                                    if (pattern.matcher(relativeName).matches()) {
+                                        included.add(fileOrDir);
+                                        return true;
+                                    }
+                                }
+                            }
+                        }
+                        return true;
+                    }, index
+                );
+                processIncluded(contentEntry, included);
+            }
+        }
+
+        project.getApplication().runWriteAction(() -> ModifiableModelCommitter.getInstance(project).multiCommit(models, modulesModel));
+    }
+
+    public static void processIncluded(ContentEntry contentEntry, Set<VirtualFile> included) {
+        if (included.isEmpty()) {
+            return;
+        }
+        Set<VirtualFile> parents = new HashSet<>();
+        for (VirtualFile file : included) {
+            if (Comparing.equal(file, contentEntry.getFile())) {
+                return;
+            }
+            VirtualFile parent = file.getParent();
+            if (parent == null || parents.contains(parent)) {
+                continue;
+            }
+            parents.add(parent);
+            for (VirtualFile toExclude : parent.getRequiredChildren()) {  // if it will ever dead-loop on symlink blame anna.kozlova
+                boolean toExcludeSibling = true;
+                for (VirtualFile includeRoot : included) {
+                    if (VirtualFileUtil.isAncestor(toExclude, includeRoot, false)) {
+                        toExcludeSibling = false;
+                    }
+                }
+                if (toExcludeSibling) {
+                    contentEntry.addFolder(toExclude, ExcludedContentFolderTypeProvider.getInstance());
+                }
+            }
+        }
+        processIncluded(contentEntry, parents);
+    }
+
+    public static void iterate(VirtualFile contentRoot, final ContentIterator iterator, final ProjectFileIndex idx) {
+        VirtualFileUtil.visitChildrenRecursively(contentRoot, new VirtualFileVisitor() {
+            @Override
+            public boolean visitFile(VirtualFile file) {
+                if (!iterator.processFile(file)) {
                     return false;
-                  }
                 }
-              }
-            }
-            if (includePatterns.isEmpty()) return true;
-            for (Pattern module : includePatterns.keySet()) {
-              if (module == null || module.matcher(modules[idx].getName()).matches()) {
-                Set<Pattern> dirPatterns = includePatterns.get(module);
-                for (Pattern pattern : dirPatterns) {
-                  if (pattern.matcher(relativeName).matches()) {
-                    included.add(fileOrDir);
-                    return true;
-                  }
+                if (idx.getModuleForFile(file) == null) {
+                    return false;  // already excluded
                 }
-              }
+                return true;
             }
-            return true;
-          }
-        }, index);
-        processIncluded(contentEntry, included);
-      }
+        });
     }
 
-    ApplicationManager.getApplication().runWriteAction(new Runnable() {
-      @Override
-      public void run() {
-        ModifiableModelCommitter.getInstance(project).multiCommit(models, modulesModel);
-      }
-    });
-  }
-
-  public static void processIncluded(ContentEntry contentEntry, Set<VirtualFile> included) {
-    if (included.isEmpty()) return;
-    Set<VirtualFile> parents = new HashSet<VirtualFile>();
-    for (VirtualFile file : included) {
-      if (Comparing.equal(file, contentEntry.getFile())) return;
-      VirtualFile parent = file.getParent();
-      if (parent == null || parents.contains(parent)) continue;
-      parents.add(parent);
-      for (VirtualFile toExclude : parent.getRequiredChildren()) {  // if it will ever dead-loop on symlink blame anna.kozlova
-        boolean toExcludeSibling = true;
-        for (VirtualFile includeRoot : included) {
-          if (VirtualFileUtil.isAncestor(toExclude, includeRoot, false)) {
-            toExcludeSibling = false;
-          }
+    public static Map<Pattern, Set<Pattern>> loadPatterns(String propertyKey) {
+        Map<Pattern, Set<Pattern>> result = new HashMap<>();
+        String patterns = System.getProperty(propertyKey);
+        if (patterns != null) {
+            String[] pathPatterns = patterns.split(";");
+            for (String excludedPattern : pathPatterns) {
+                String module = null;
+                int idx = 0;
+                if (excludedPattern.startsWith("[")) {
+                    idx = excludedPattern.indexOf("]") + 1;
+                    module = excludedPattern.substring(1, idx - 1);
+                }
+                Pattern modulePattern = module != null ? Pattern.compile(StringUtil.replace(module, "*", ".*")) : null;
+                Pattern pattern = Pattern.compile(FileUtil.convertAntToRegexp(excludedPattern.substring(idx)));
+                Set<Pattern> dirPatterns = result.get(modulePattern);
+                if (dirPatterns == null) {
+                    dirPatterns = new HashSet<>();
+                    result.put(modulePattern, dirPatterns);
+                }
+                dirPatterns.add(pattern);
+            }
         }
-        if (toExcludeSibling) {
-          contentEntry.addFolder(toExclude, ExcludedContentFolderTypeProvider.getInstance());
-        }
-      }
+        return result;
     }
-    processIncluded(contentEntry, parents);
-  }
-
-  public static void iterate(VirtualFile contentRoot, final ContentIterator iterator, final ProjectFileIndex idx) {
-    VirtualFileUtil.visitChildrenRecursively(contentRoot, new VirtualFileVisitor() {
-      @Override
-      public boolean visitFile(VirtualFile file) {
-        if (!iterator.processFile(file)) return false;
-        if (idx.getModuleForFile(file) == null) return false;  // already excluded
-        return true;
-      }
-    });
-  }
-
-  public static Map<Pattern, Set<Pattern>> loadPatterns(String propertyKey) {
-    Map<Pattern, Set<Pattern>> result = new HashMap<Pattern, Set<Pattern>>();
-    String patterns = System.getProperty(propertyKey);
-    if (patterns != null) {
-      String[] pathPatterns = patterns.split(";");
-      for (String excludedPattern : pathPatterns) {
-        String module = null;
-        int idx = 0;
-        if (excludedPattern.startsWith("[")) {
-          idx = excludedPattern.indexOf("]") + 1;
-          module = excludedPattern.substring(1, idx - 1);
-        }
-        Pattern modulePattern = module != null ? Pattern.compile(StringUtil.replace(module, "*", ".*")) : null;
-        Pattern pattern = Pattern.compile(FileUtil.convertAntToRegexp(excludedPattern.substring(idx)));
-        Set<Pattern> dirPatterns = result.get(modulePattern);
-        if (dirPatterns == null) {
-          dirPatterns = new HashSet<Pattern>();
-          result.put(modulePattern, dirPatterns);
-        }
-        dirPatterns.add(pattern);
-      }
-    }
-    return result;
-  }
 }
