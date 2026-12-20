@@ -324,6 +324,8 @@ prompt.debug.no.endpoint:
     text: (the HTTP endpoint is not available - use the log file only)
 prompt.plan.instructions:
     text: 'Plan mode: If anything is ambiguous, under-specified, or could be done in multiple reasonable ways, stop and ask the user questions before you propose a detailed plan or lock in design choices. When helpful, list concrete options (A/B/...) and tradeoffs. Do not silently pick defaults or assume answers - wait for the user''s reply. Only after the user answers should you finalize or refine the implementation plan.'
+prompt.code.links:
+    text: 'Links to code: when you mention a class, method or field, write it as a markdown link to its qualified name with the symbol scheme - [Name](symbol:com.example.Name), [Name.method](symbol:com.example.Name#method), [Name.FIELD](symbol:com.example.Name#FIELD). Link a file by its path relative to the project root - [Name.java](src/main/java/com/example/Name.java). Prefer qualified names to line numbers. The IDE opens these links.'
 button.debug.reproduced:
     text: I reproduced it
 button.debug.cleanup:
@@ -342,6 +344,8 @@ prompt.plan.build:
     text: Implement the plan above.
 button.plan.view:
     text: View Plan
+label.link.missing:
+    text: 'Cannot find {0}'
 label.file.missing:
     text: '{0} does not exist'
 label.usage.context.title:

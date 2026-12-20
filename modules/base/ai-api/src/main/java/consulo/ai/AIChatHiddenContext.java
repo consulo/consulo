@@ -20,8 +20,8 @@ import org.jspecify.annotations.Nullable;
 import java.util.regex.Pattern;
 
 /**
- * Context sent in front of a prompt but never shown in the chat - the rules the user gave every agent and the
- * instructions of a mode of the chat. Each goes in a tagged block which {@link #strip} takes out of the text again.
+ * Context sent in front of a prompt but never shown in the chat - the rules the user gave every agent, the
+ * instructions of a mode of the chat and how to link code. Each goes in a tagged block which {@link #strip} takes out of the text again.
  *
  * @author VISTALL
  * @since 2026-11-14
@@ -30,7 +30,8 @@ public final class AIChatHiddenContext {
     private static final String RULES_TAG = "user_rules";
     private static final String RULES_INTRO = "Global user rules - always apply them, they are hidden from the chat:";
     private static final String MODE_TAG = "mode_instructions";
-    private static final Pattern BLOCK = Pattern.compile("<(" + RULES_TAG + "|" + MODE_TAG + ")>.*?</\\1>\\s*", Pattern.DOTALL);
+    private static final String LINKS_TAG = "code_links";
+    private static final Pattern BLOCK = Pattern.compile("<(" + RULES_TAG + "|" + MODE_TAG + "|" + LINKS_TAG + ")>.*?</\\1>\\s*", Pattern.DOTALL);
 
     private AIChatHiddenContext() {
     }
@@ -51,10 +52,17 @@ public final class AIChatHiddenContext {
     }
 
     /**
+     * The block telling the agent how to link the code it mentions, so the chat can open it.
+     */
+    public static String codeLinks(String instructions) {
+        return block(LINKS_TAG, instructions.strip());
+    }
+
+    /**
      * The text as the user wrote it - without the hidden blocks it was sent with.
      */
     public static String strip(String text) {
-        return text.contains("</" + RULES_TAG + ">") || text.contains("</" + MODE_TAG + ">") ? BLOCK.matcher(text).replaceAll("") : text;
+        return text.contains("</" + RULES_TAG + ">") || text.contains("</" + MODE_TAG + ">") || text.contains("</" + LINKS_TAG + ">") ? BLOCK.matcher(text).replaceAll("") : text;
     }
 
     private static String block(String tag, String text) {

@@ -282,9 +282,22 @@ final class AIChatAnswer {
         for (AIChatToolCallView view : myToolCalls.values()) {
             view.stop();
         }
-        if (myParts) {
+        if (!myParts && hasInlineSymbols()) {
+            // the text streamed in as written - the qualified names in it become links now it is complete
+            toParts();
+        }
+        else if (myParts) {
             render();
         }
+    }
+
+    private boolean hasInlineSymbols() {
+        for (Segment segment : mySegments) {
+            if (segment instanceof TextSegment text && AIChatLinks.hasInlineSymbols(text.myText)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @RequiredUIAccess
@@ -292,7 +305,7 @@ final class AIChatAnswer {
         int codeIndex = 0;
         for (AIChatTextBlock block : AIChatTextBlock.split(segment.myText.toString())) {
             if (!block.code()) {
-                parts.add(MessageListItemPart.text(block.text()));
+                parts.add(MessageListItemPart.text(AIChatLinks.linkInlineSymbols(block.text())));
                 continue;
             }
             AIChatCodeBlock view;

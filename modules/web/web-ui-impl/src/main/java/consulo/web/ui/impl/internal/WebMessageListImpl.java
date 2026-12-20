@@ -43,12 +43,18 @@ import consulo.web.ui.impl.internal.base.WebInputDetails;
 import consulo.web.ui.impl.internal.image.WebImageUrl;
 import org.jspecify.annotations.Nullable;
 
+import java.net.URLDecoder;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The messages are {@code vaadin-message} elements of a list of its own rather than a {@code vaadin-message-list}: that
@@ -203,7 +209,7 @@ public class WebMessageListImpl extends VaadinComponentDelegate<WebMessageListIm
         private Element createText(String text) {
             if (myMarkdown) {
                 Element markdown = new Element("vaadin-markdown");
-                markdown.setProperty("content", resolveImages(text));
+                markdown.setProperty("content", markdownContent(text));
                 return markdown;
             }
             Element span = new Element("span");
@@ -228,7 +234,7 @@ public class WebMessageListImpl extends VaadinComponentDelegate<WebMessageListIm
             if (myParts.isEmpty() && myContent.size() == 1 && !text.isEmpty()) {
                 Element element = myContent.get(0);
                 if (myMarkdown) {
-                    element.setProperty("content", resolveImages(text));
+                    element.setProperty("content", markdownContent(text));
                 }
                 else {
                     element.setText(text);
@@ -375,6 +381,15 @@ public class WebMessageListImpl extends VaadinComponentDelegate<WebMessageListIm
     private static final int PAGE_SIZE = 40;
     private static final String LOAD_EARLIER_EVENT = "consulo-load-earlier";
     private static final String SELECTION_EVENT = "consulo-selection";
+    /**
+     * The target of a markdown link with a scheme - {@code ](scheme:...)}, maybe in angle brackets.
+     */
+    private static final Pattern LINK_TARGET = Pattern.compile("\\]\\(<?([A-Za-z][A-Za-z0-9+.\\-]*:[^)\\s>]*)>?\\)");
+    /**
+     * The schemes the markdown of the browser keeps - and the ones of images, which are no links to click.
+     */
+    private static final Set<String> KEPT_SCHEMES = Set.of("http", "https", "mailto", "tel", "ftp", "ftps", "data", "blob");
+    private static final String KEPT_TARGET = "#consulo-link=";
     private static final int SELECTION_DEBOUNCE_MS = 100;
 
     private boolean myMarkdown;
@@ -444,10 +459,13 @@ public class WebMessageListImpl extends VaadinComponentDelegate<WebMessageListIm
 
     @RequiredUIAccess
     private void onLink(DomEvent event, InputDetails details) {
-        String href = event.getEventData().path(LINK_HREF).asString("");
-        if (href.isEmpty()) {
+        String written = event.getEventData().path(LINK_HREF).asString("");
+        if (written.isEmpty()) {
             return;
         }
+        String href = written.startsWith(KEPT_TARGET)
+            ? URLDecoder.decode(written.substring(KEPT_TARGET.length()), StandardCharsets.UTF_8)
+            : written;
 
         if (dataObject().hasListeners(HyperlinkEvent.class)) {
             getListenerDispatcher(HyperlinkEvent.class).onEvent(new HyperlinkEvent(this, href, details));
@@ -648,6 +666,33 @@ public class WebMessageListImpl extends VaadinComponentDelegate<WebMessageListIm
     @Override
     public @Nullable AsyncHtmlImageLoader getImageLoader() {
         return myImageLoader;
+    }
+
+    private String markdownContent(String text) {
+        return keepLinkTargets(resolveImages(text));
+    }
+
+    /**
+     * The markdown of the browser keeps the targets of web links and paths only - any other scheme, like the
+     * {@code file:} of a file, loses its target to the sanitizer. Such a target goes in the fragment of the link, and a
+     * click hands it back as written.
+     */
+    static String keepLinkTargets(String markdown) {
+        if (!markdown.contains("](")) {
+            return markdown;
+        }
+        Matcher link = LINK_TARGET.matcher(markdown);
+        StringBuilder kept = new StringBuilder();
+        while (link.find()) {
+            String target = link.group(1);
+            String scheme = target.substring(0, target.indexOf(':')).toLowerCase(Locale.ROOT);
+            String replacement = KEPT_SCHEMES.contains(scheme)
+                ? link.group()
+                : "](" + KEPT_TARGET + URLEncoder.encode(target, StandardCharsets.UTF_8) + ")";
+            link.appendReplacement(kept, Matcher.quoteReplacement(replacement));
+        }
+        link.appendTail(kept);
+        return kept.toString();
     }
 
     private String resolveImages(String markdown) {

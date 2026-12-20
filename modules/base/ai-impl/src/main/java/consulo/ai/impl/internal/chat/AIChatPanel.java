@@ -367,6 +367,9 @@ public class AIChatPanel implements Disposable {
         myMessages.setShowAvatars(false);
         // a word picked in the messages is what the search popups start with
         myRoot.putUserData(UiDataProvider.KEY, sink -> sink.set(PlatformDataKeys.PREDEFINED_TEXT, selectedSearchText()));
+        // the agent links the code it mentions by qualified name, files by path - the chat opens them
+        AIChatLinks links = new AIChatLinks(project, projectDirectory(), target -> log(AILocalize.labelLinkMissing(target).get()));
+        myMessages.addHyperlinkListener(event -> links.open(event.getDescription()));
 
         myInput = AIChatInputFactory.getInstance().create(
             project,
@@ -1292,6 +1295,9 @@ public class AIChatPanel implements Disposable {
         if (rules != null) {
             content.add(AIContent.text(rules));
         }
+        // how to link the code it mentions, hidden too - the chat opens such links
+        content.add(AIContent.text(AIChatHiddenContext.codeLinks(AILocalize.promptCodeLinks().get())));
+        int textIndex = content.size();
         content.add(AIContent.text(text));
         for (AIChatAttachment attachment : attachments) {
             content.addAll(attachment.content());
@@ -1315,9 +1321,9 @@ public class AIChatPanel implements Disposable {
                 return CompletableFuture.<AIResponse>failedFuture(new CancellationException());
             }
             if (mode != null) {
-                content.add(rules == null ? 0 : 1, AIContent.text(mode));
+                content.add(textIndex, AIContent.text(mode));
             }
-            return attachments.isEmpty() && rules == null && mode == null ? session.send(text, listener) : session.send(content, listener);
+            return session.send(content, listener);
         }, myUIAccess)
             .whenComplete((response, throwable) -> myUIAccess.give(() -> finish(session, answer(), response, throwable)));
     }

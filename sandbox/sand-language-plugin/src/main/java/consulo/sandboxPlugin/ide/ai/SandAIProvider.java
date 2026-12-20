@@ -15,6 +15,7 @@
  */
 package consulo.sandboxPlugin.ide.ai;
 
+import consulo.ai.AIChatHiddenContext;
 import consulo.ai.AIChatInfo;
 import consulo.ai.AIContent;
 import consulo.ai.AIMessage;
@@ -143,7 +144,11 @@ public class SandAIProvider implements AIProviderTypeWithChats {
      */
     @Override
     public CompletableFuture<AIResponse> chat(AIProvider provider, AIRequest request, @Nullable AIStreamListener listener) {
-        String prompt = request.getMessages().isEmpty() ? "" : request.getMessages().getLast().getText();
+        // what the user wrote - without the rules and instructions the chat sends hidden in front of it
+        String prompt = request.getMessages().isEmpty() ? "" : AIChatHiddenContext.strip(request.getMessages().getLast().getText()).strip();
+        if (prompt.equals("/links")) {
+            return answer(LINKS, listener);
+        }
         if (prompt.strip().equals("/long")) {
             return streamLong(listener);
         }
@@ -168,6 +173,26 @@ public class SandAIProvider implements AIProviderTypeWithChats {
 
         return CompletableFuture.completedFuture(
             new AIResponse(AIMessage.assistant(answer), AIStopReason.END_TURN, AIUsage.UNKNOWN));
+    }
+
+    /**
+     * An answer with every kind of link an agent writes - to try how the chat opens them.
+     */
+    private static final String LINKS = """
+        Links to code:
+
+        - the class [Part1](symbol:Part1), found by its qualified name
+        - [a class which is not there](symbol:com.example.Missing)
+        - inline code with a qualified name, `com.example.Missing#run(int)`, and without one, `Writer.flush()`
+        - the file [a.txt](src/a.txt), and [its second line](src/a.txt#L2)
+        - the site [consulo.io](https://consulo.io)
+        """;
+
+    private static CompletableFuture<AIResponse> answer(String answer, @Nullable AIStreamListener listener) {
+        if (listener != null) {
+            listener.onTextDelta(answer);
+        }
+        return CompletableFuture.completedFuture(new AIResponse(AIMessage.assistant(answer), AIStopReason.END_TURN, AIUsage.UNKNOWN));
     }
 
     /**
