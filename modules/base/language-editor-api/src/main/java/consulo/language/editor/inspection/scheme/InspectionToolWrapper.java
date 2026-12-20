@@ -52,7 +52,8 @@ public abstract class InspectionToolWrapper<T extends InspectionTool> {
     protected final T myTool;
     
     private final HighlightDisplayKey myHighlightDisplayKey;
-    protected InspectionToolState<Object> myStateProvider;
+    // created on first use; the passes, the settings UI and a save may ask for it at once and must all get one object
+    protected volatile @Nullable InspectionToolState<Object> myStateProvider;
 
     protected InspectionToolWrapper(T tool, HighlightDisplayKey highlightDisplayKey) {
         myTool = tool;
@@ -114,10 +115,17 @@ public abstract class InspectionToolWrapper<T extends InspectionTool> {
 
     @SuppressWarnings("unchecked")
     public InspectionToolState<Object> getToolState() {
-        if (myStateProvider == null) {
-            myStateProvider = (InspectionToolState<Object>) myTool.createStateProvider();
+        InspectionToolState<Object> provider = myStateProvider;
+        if (provider == null) {
+            synchronized (this) {
+                provider = myStateProvider;
+                if (provider == null) {
+                    provider = (InspectionToolState<Object>) myTool.createStateProvider();
+                    myStateProvider = provider;
+                }
+            }
         }
-        return myStateProvider;
+        return provider;
     }
 
     public Object getState() {
