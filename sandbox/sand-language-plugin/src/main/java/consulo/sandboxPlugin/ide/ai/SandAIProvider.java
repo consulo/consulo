@@ -16,11 +16,14 @@
 package consulo.sandboxPlugin.ide.ai;
 
 import consulo.ai.AIChatInfo;
+import consulo.ai.AIContent;
 import consulo.ai.AIMessage;
 import consulo.ai.AIRequest;
 import consulo.ai.AIResponse;
+import consulo.ai.AIRole;
 import consulo.ai.AIStopReason;
 import consulo.ai.AIStreamListener;
+import consulo.ai.AITool;
 import consulo.ai.AIUsage;
 import consulo.ai.AIModel;
 import consulo.ai.AIModelCapability;
@@ -37,6 +40,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Fake provider used to exercise the AI settings UI and the model registry without needing a real
@@ -143,6 +147,17 @@ public class SandAIProvider implements AIProviderTypeWithChats {
         if (prompt.strip().equals("/long")) {
             return streamLong(listener);
         }
+        if (prompt.strip().equals("/tool")) {
+            return useTool(request, listener);
+        }
+        AIContent.ToolResult toolResult = lastToolResult(request);
+        if (toolResult != null) {
+            String answer = toolResult.error() ? "The tool failed." : "The tool answered.";
+            if (listener != null) {
+                listener.onTextDelta(answer);
+            }
+            return CompletableFuture.completedFuture(new AIResponse(AIMessage.assistant(answer), AIStopReason.END_TURN, AIUsage.UNKNOWN));
+        }
         String answer = "echo: " + prompt;
 
         if (listener != null) {
@@ -153,6 +168,40 @@ public class SandAIProvider implements AIProviderTypeWithChats {
 
         return CompletableFuture.completedFuture(
             new AIResponse(AIMessage.assistant(answer), AIStopReason.END_TURN, AIUsage.UNKNOWN));
+    }
+
+    /**
+     * Asks the platform to run one of the tools of the IDE - to try how the chat shows a tool and its result.
+     */
+    private static CompletableFuture<AIResponse> useTool(AIRequest request, @Nullable AIStreamListener listener) {
+        List<AITool> tools = request.getTools();
+        if (tools.isEmpty()) {
+            String answer = "No tools to call.";
+            if (listener != null) {
+                listener.onTextDelta(answer);
+            }
+            return CompletableFuture.completedFuture(new AIResponse(AIMessage.assistant(answer), AIStopReason.END_TURN, AIUsage.UNKNOWN));
+        }
+        AITool tool = tools.stream().filter(it -> it.getName().equals("get_open_projects")).findFirst().orElse(tools.getFirst());
+        AIContent.ToolUse toolUse = AIContent.toolUse("sand-" + UUID.randomUUID(), tool.getName(), "{}");
+        if (listener != null) {
+            listener.onTextDelta("Let me ask the IDE.");
+            listener.onToolUse(toolUse);
+        }
+        AIMessage message = AIMessage.of(AIRole.ASSISTANT, AIContent.text("Let me ask the IDE."), toolUse);
+        return CompletableFuture.completedFuture(new AIResponse(message, AIStopReason.TOOL_USE, AIUsage.UNKNOWN));
+    }
+
+    private static AIContent.@Nullable ToolResult lastToolResult(AIRequest request) {
+        if (request.getMessages().isEmpty()) {
+            return null;
+        }
+        for (AIContent content : request.getMessages().getLast().content()) {
+            if (content instanceof AIContent.ToolResult result) {
+                return result;
+            }
+        }
+        return null;
     }
 
     /**

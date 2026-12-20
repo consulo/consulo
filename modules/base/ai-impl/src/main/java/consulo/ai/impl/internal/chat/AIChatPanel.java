@@ -97,6 +97,7 @@ import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -1138,7 +1139,6 @@ public class AIChatPanel implements Disposable {
         myStopButton.setVisible(true);
         myAnswer = newAnswer();
 
-        int historySize = session.getMessages().size();
         AIStreamListener listener = new AIStreamListener() {
             @Override
             public void onTextDelta(String delta) {
@@ -1160,7 +1160,16 @@ public class AIChatPanel implements Disposable {
 
             @Override
             public void onToolUse(AIContent.ToolUse toolUse) {
-                myUIAccess.give(() -> answer().getItem().setWritingStatus(AILocalize.labelWritingTool(toolUse.toolName())));
+                myUIAccess.give(() -> {
+                    AIChatAnswer answer = answer();
+                    answer.toolCall(AIChatToolCallView.running(toolUse));
+                    answer.getItem().setWritingStatus(AILocalize.labelWritingTool(toolUse.toolName()));
+                });
+            }
+
+            @Override
+            public void onToolResult(AIContent.ToolUse toolUse, AIContent.ToolResult result) {
+                myUIAccess.give(() -> answer().toolCall(AIChatToolCallView.finished(toolUse, result)));
             }
 
             @Override
@@ -1293,12 +1302,11 @@ public class AIChatPanel implements Disposable {
             }
             return attachments.isEmpty() && rules == null && mode == null ? session.send(text, listener) : session.send(content, listener);
         }, myUIAccess)
-            .whenComplete((response, throwable) -> myUIAccess.give(() -> finish(session, historySize, answer(), response, throwable)));
+            .whenComplete((response, throwable) -> myUIAccess.give(() -> finish(session, answer(), response, throwable)));
     }
 
     @RequiredUIAccess
     private void finish(AIChatSession session,
-                        int historySize,
                         AIChatAnswer answer,
                         @Nullable AIResponse response,
                         @Nullable Throwable throwable) {
@@ -1351,14 +1359,6 @@ public class AIChatPanel implements Disposable {
             if (response != null) {
                 myTurnUsage = response.usage();
                 updateUsage();
-            }
-
-            // the tools the platform ran for the model this turn - the ones of an agent are in the answer already
-            List<AIMessage> messages = session.getMessages();
-            for (AIMessage message : messages.subList(Math.min(historySize, messages.size()), messages.size())) {
-                for (AIContent.ToolUse toolUse : message.getToolUses()) {
-                    append(LocalizeValue.empty(), AILocalize.labelToolCall(toolUse.toolName()).get(), MessageListItemStyle.SYSTEM);
-                }
             }
         }
 
@@ -1732,8 +1732,14 @@ public class AIChatPanel implements Disposable {
      */
     @RequiredUIAccess
     private void showHistory(List<AIMessage> history) {
+        Map<String, AIContent.ToolResult> toolResults = new HashMap<>();
         List<AIMessage> shown = new ArrayList<>();
         for (AIMessage message : history) {
+            for (AIContent content : message.content()) {
+                if (content instanceof AIContent.ToolResult result) {
+                    toolResults.put(result.toolUseId(), result);
+                }
+            }
             // the answers to tools of the platform travel as messages of the user - they are not something the user said
             if (message.role() == AIRole.USER && message.getText().isEmpty()) {
                 continue;
@@ -1753,16 +1759,25 @@ public class AIChatPanel implements Disposable {
             }
             else {
                 AIChatAnswer answer = newAnswer();
-                answer.show(message.content());
+                answer.show(withToolResults(message.content(), toolResults));
                 answer.finish();
-                for (AIContent.ToolUse toolUse : message.getToolUses()) {
-                    append(LocalizeValue.empty(), AILocalize.labelToolCall(toolUse.toolName()).get(), MessageListItemStyle.SYSTEM);
-                }
             }
         }
         for (MessageListItem item : myMessages.getItems()) {
             item.setTime(null);
         }
+    }
+
+    /**
+     * The tools the platform ran for the model as calls with what they answered - the answers travel in the messages
+     * of the user after them.
+     */
+    private static List<AIContent> withToolResults(List<AIContent> content, Map<String, AIContent.ToolResult> toolResults) {
+        List<AIContent> result = new ArrayList<>(content.size());
+        for (AIContent block : content) {
+            result.add(block instanceof AIContent.ToolUse toolUse ? AIChatToolCallView.finished(toolUse, toolResults.get(toolUse.id())) : block);
+        }
+        return result;
     }
 
     @RequiredUIAccess

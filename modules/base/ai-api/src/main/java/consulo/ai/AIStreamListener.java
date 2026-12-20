@@ -56,6 +56,13 @@ public interface AIStreamListener {
     }
 
     /**
+     * The platform ran a tool the model asked for - what the tool answered. Not called for the tools an agent runs on
+     * its own side, those are told by {@link #onToolCall}.
+     */
+    default void onToolResult(AIContent.ToolUse toolUse, AIContent.ToolResult result) {
+    }
+
+    /**
      * An image in the answer - a picture the model drew, a screenshot it took.
      */
     default void onImage(AIContent.Image image) {

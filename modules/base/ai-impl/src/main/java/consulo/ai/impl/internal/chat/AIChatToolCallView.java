@@ -19,6 +19,7 @@ import consulo.navigation.NavigationRunner;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import consulo.ai.AIChangesViewer;
 import consulo.ai.AIContent;
 import consulo.ai.AIToolCallContent;
@@ -297,6 +298,39 @@ final class AIChatToolCallView {
     private static String string(JsonObject object, String name) {
         JsonElement element = object.get(name);
         return element == null || !element.isJsonPrimitive() ? "" : element.getAsString();
+    }
+
+    /**
+     * A tool the platform runs for the model, shown as a call - running until its result is known.
+     */
+    static AIContent.ToolCall running(AIContent.ToolUse toolUse) {
+        return toolCall(toolUse, AIToolCallStatus.IN_PROGRESS, "");
+    }
+
+    /**
+     * A tool the platform ran for the model, shown as a call with what it answered - a call without a result, one the
+     * turn stopped before, is done with nothing to show.
+     */
+    static AIContent.ToolCall finished(AIContent.ToolUse toolUse, AIContent.@Nullable ToolResult result) {
+        if (result == null) {
+            return toolCall(toolUse, AIToolCallStatus.COMPLETED, "");
+        }
+        AIToolCallStatus status = result.error() ? AIToolCallStatus.FAILED : AIToolCallStatus.COMPLETED;
+        return toolCall(toolUse, status, new JsonPrimitive(result.content()).toString());
+    }
+
+    private static AIContent.ToolCall toolCall(AIContent.ToolUse toolUse, AIToolCallStatus status, String outputJson) {
+        return new AIContent.ToolCall(
+            toolUse.id(),
+            null,
+            toolUse.toolName(),
+            "",
+            status,
+            List.of(),
+            List.of(),
+            toolUse.argumentsJson(),
+            outputJson
+        );
     }
 
     /**

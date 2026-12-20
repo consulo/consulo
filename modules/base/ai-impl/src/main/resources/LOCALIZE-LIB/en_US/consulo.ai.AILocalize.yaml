@@ -28,8 +28,6 @@ label.you:
     text: You
 label.assistant:
     text: Assistant
-label.tool.call:
-    text: called {0}
 label.failed:
     text: Request failed - {0}
 label.name:

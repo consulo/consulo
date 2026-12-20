@@ -201,33 +201,37 @@ public final class AIChatSession {
                 return CompletableFuture.completedFuture(response);
             }
 
-            return runTools(response).thenCompose(ignored -> round(listener, round + 1));
+            return runTools(response, listener).thenCompose(ignored -> round(listener, round + 1));
         });
     }
 
-    private CompletableFuture<Void> runTools(AIResponse response) {
+    private CompletableFuture<Void> runTools(AIResponse response, @Nullable AIStreamListener listener) {
         CompletableFuture<Void> chain = CompletableFuture.completedFuture(null);
 
         for (AIContent.ToolUse toolUse : response.getToolUses()) {
-            chain = chain.thenCompose(ignored -> callTool(toolUse));
+            chain = chain.thenCompose(ignored -> callTool(toolUse, listener));
         }
         return chain;
     }
 
-    private CompletableFuture<Void> callTool(AIContent.ToolUse toolUse) {
+    private CompletableFuture<Void> callTool(AIContent.ToolUse toolUse, @Nullable AIStreamListener listener) {
         AITool tool = AIToolManager.getInstance().findTool(myProject, toolUse.toolName());
         if (tool == null) {
-            addToolResult(toolUse, AIToolResult.error("No such tool: " + toolUse.toolName()));
+            addToolResult(toolUse, AIToolResult.error("No such tool: " + toolUse.toolName()), listener);
             return CompletableFuture.completedFuture(null);
         }
 
         // a failing tool is reported back to the model rather than aborting the conversation
         return tool.call(myProject, toolUse.argumentsJson())
             .exceptionally(throwable -> AIToolResult.error(String.valueOf(throwable.getMessage())))
-            .thenAccept(result -> addToolResult(toolUse, result));
+            .thenAccept(result -> addToolResult(toolUse, result, listener));
     }
 
-    private void addToolResult(AIContent.ToolUse toolUse, AIToolResult result) {
-        myMessages.add(AIMessage.of(AIRole.USER, AIContent.toolResult(toolUse.id(), result.content(), result.error())));
+    private void addToolResult(AIContent.ToolUse toolUse, AIToolResult result, @Nullable AIStreamListener listener) {
+        AIContent.ToolResult toolResult = AIContent.toolResult(toolUse.id(), result.content(), result.error());
+        myMessages.add(AIMessage.of(AIRole.USER, toolResult));
+        if (listener != null) {
+            listener.onToolResult(toolUse, toolResult);
+        }
     }
 }
