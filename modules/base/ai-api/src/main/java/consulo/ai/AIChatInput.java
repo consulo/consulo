@@ -22,8 +22,8 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * The box a chat message is written in: Enter sends, Shift+Enter breaks the line, the arrows on the first and the last
- * line bring back what was sent before, and {@code /} and {@code @} complete commands and files.
+ * The box a chat message is written in: Enter sends, the arrows on the first and the last line bring back what was
+ * sent before, and {@code /} and {@code @} complete commands and files.
  *
  * @author VISTALL
  * @since 2026-11-13

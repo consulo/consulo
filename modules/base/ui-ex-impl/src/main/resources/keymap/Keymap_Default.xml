@@ -1142,6 +1142,12 @@
   <action id="Console.Execute.Multiline">
     <keyboard-shortcut first-keystroke="control ENTER"/>
   </action>
+  <action id="AI.Chat.SendMessage">
+    <keyboard-shortcut first-keystroke="control ENTER"/>
+  </action>
+  <action id="AI.Chat.NewLine">
+    <keyboard-shortcut first-keystroke="shift ENTER"/>
+  </action>
 
   <action id="Console.History.Next"/>
   <action id="Console.History.Previous"/>

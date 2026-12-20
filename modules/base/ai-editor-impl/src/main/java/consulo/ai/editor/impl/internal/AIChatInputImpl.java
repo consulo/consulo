@@ -23,6 +23,7 @@ import consulo.ai.editor.localize.AIEditorLocalize;
 import consulo.application.Application;
 import consulo.application.util.matcher.PrefixMatcher;
 import consulo.codeEditor.Editor;
+import consulo.dataContext.UiDataProvider;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.document.Document;
@@ -57,7 +58,6 @@ import consulo.ui.clipboard.DataTransfer;
 import consulo.ui.clipboard.DataTransferType;
 import consulo.ui.event.details.KeyCode;
 import consulo.ui.event.details.KeyStroke;
-import consulo.ui.event.details.ModifiedInputDetails.Modifier;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.CommonShortcuts;
 import consulo.ui.ex.action.CustomShortcutSet;
@@ -68,6 +68,7 @@ import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.HorizontalLayout;
 import consulo.ui.layout.HorizontalLayoutStyle;
 import consulo.ui.layout.LayoutStyle;
+import consulo.util.dataholder.Key;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
@@ -96,6 +97,8 @@ import consulo.codeEditor.util.EditorModificationUtil;
 final class AIChatInputImpl implements AIChatInput {
 
     private static final Logger LOG = Logger.getInstance(AIChatInputImpl.class);
+
+    static final Key<AIChatInputImpl> KEY = Key.create(AIChatInputImpl.class);
 
     private static final int MAX_FILES = 50;
     private static final long MAX_IMAGE_BYTES = 10L * 1024 * 1024;
@@ -170,8 +173,10 @@ final class AIChatInputImpl implements AIChatInput {
             }
         }, parentDisposable);
 
+        // the keys of the keymap find the box through the data of its components
+        myRoot.putUserData(UiDataProvider.KEY, sink -> sink.set(KEY, this));
+
         registerKey(KeyStroke.pressed(KeyCode.ENTER), parentDisposable, editor -> true, editor -> submit());
-        registerKey(KeyStroke.pressed(KeyCode.ENTER, Modifier.SHIFT), parentDisposable, editor -> true, this::breakLine);
         registerKey(KeyStroke.pressed(KeyCode.UP), parentDisposable, this::canGoBack, editor -> goBack());
         installImagePaste(parentDisposable);
         DropHandler dropHandler = (component, transfer, checkOnly) -> {
@@ -363,10 +368,7 @@ final class AIChatInputImpl implements AIChatInput {
             @Override
             public void updateAtUI(AnActionEvent e) {
                 Editor editor = myEditorBox.getEditor();
-                // a completion still looking for items has nothing to choose yet - a key typed fast after the text is the chat's
-                Lookup lookup = LookupManager.getInstance(myProject).getActiveLookup();
-                boolean choosing = lookup != null && !lookup.getItems().isEmpty();
-                e.getPresentation().setEnabled(editor != null && !choosing && enabled.test(editor));
+                e.getPresentation().setEnabled(editor != null && !isChoosing() && enabled.test(editor));
             }
 
             @RequiredUIAccess
@@ -379,6 +381,40 @@ final class AIChatInputImpl implements AIChatInput {
             }
         }
         new KeyAction().registerCustomShortcutSet(new CustomShortcutSet(keyStroke), myEditorBox, parentDisposable);
+    }
+
+    /**
+     * A completion still looking for items has nothing to choose yet - a key typed fast after the text is the chat's.
+     */
+    @RequiredUIAccess
+    private boolean isChoosing() {
+        Lookup lookup = LookupManager.getInstance(myProject).getActiveLookup();
+        return lookup != null && !lookup.getItems().isEmpty();
+    }
+
+    /**
+     * Whether the box can take a line break now - not while the completion offers its items.
+     */
+    @RequiredUIAccess
+    boolean canBreakLine() {
+        return myEditorBox.getEditor() != null && !isChoosing();
+    }
+
+    @RequiredUIAccess
+    void breakLine() {
+        Editor editor = myEditorBox.getEditor();
+        if (editor != null) {
+            breakLine(editor);
+        }
+    }
+
+    /**
+     * Sends over an open completion too - it chooses no item, it closes the popup.
+     */
+    @RequiredUIAccess
+    void sendNow() {
+        LookupManager.hideActiveLookup(myProject);
+        submit();
     }
 
     /**

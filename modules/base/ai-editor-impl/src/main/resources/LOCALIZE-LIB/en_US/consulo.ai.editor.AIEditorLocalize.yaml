@@ -66,3 +66,11 @@ configurable.editor:
     text: Editor
 checkbox.show.editor.popup.group:
     text: Show AI action group in editor popup
+action.chat.send.message.text:
+    text: Send AI Chat Message
+action.chat.send.message.description:
+    text: Send the message of the AI chat box, even while the completion is open
+action.chat.new.line.text:
+    text: New Line in AI Chat Message
+action.chat.new.line.description:
+    text: Break the line in the AI chat box
