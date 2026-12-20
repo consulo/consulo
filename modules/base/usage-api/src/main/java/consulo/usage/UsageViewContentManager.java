@@ -4,8 +4,13 @@ package consulo.usage;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.project.Project;
+import consulo.project.ui.notification.NotificationType;
 import consulo.ui.Component;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.event.ComponentEventListener;
+import consulo.ui.event.HyperlinkEvent;
 import consulo.ui.ex.content.Content;
+import consulo.ui.image.Image;
 import org.jspecify.annotations.Nullable;
 
 import javax.swing.*;
@@ -60,4 +65,16 @@ public abstract class UsageViewContentManager {
     public abstract Content getSelectedContent();
 
     public abstract void closeContent(Content usageView);
+
+    /**
+     * Shows a short message pointing at the Find tool window, e.g. about a search in progress. A click on a link of
+     * {@code htmlBody} closes the message and reports the {@code href} of the link to {@code linkListener}.
+     */
+    @RequiredUIAccess
+    public abstract void notifyByBalloon(
+        NotificationType type,
+        String htmlBody,
+        @Nullable Image icon,
+        @Nullable ComponentEventListener<Component, HyperlinkEvent> linkListener
+    );
 }

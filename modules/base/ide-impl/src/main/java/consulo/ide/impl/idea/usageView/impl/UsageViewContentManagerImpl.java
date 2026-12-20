@@ -11,7 +11,11 @@ import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.Project;
 import consulo.project.ui.wm.ToolWindowId;
 import consulo.project.ui.wm.ToolWindowManager;
+import consulo.project.ui.notification.NotificationType;
 import consulo.ui.Component;
+import consulo.ui.event.ComponentEventListener;
+import consulo.ui.event.HyperlinkEvent;
+import consulo.ui.image.Image;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.DefaultActionGroup;
@@ -49,10 +53,12 @@ public class UsageViewContentManagerImpl extends UsageViewContentManager {
     private final Key<Boolean> NOT_REUSABLE_CONTENT_KEY = Key.create("UsageTreeManager.NOT_REUSABLE_CONTENT_KEY");
     private final Key<UsageView> NEW_USAGE_VIEW_KEY = Key.create("NEW_USAGE_VIEW_KEY");
     private final ContentManager myFindContentManager;
+    private final ToolWindowManager myToolWindowManager;
 
     @Inject
     @RequiredUIAccess
     public UsageViewContentManagerImpl(Project project, ToolWindowManager toolWindowManager) {
+        myToolWindowManager = toolWindowManager;
         ToolWindow toolWindow = toolWindowManager.registerToolWindow(ToolWindowId.FIND, true, ToolWindowAnchor.BOTTOM, project, true);
         //toolWindow.setHelpId(UsageViewImpl.HELP_ID);
         toolWindow.setDisplayName(FindLocalize.toolwindowFindDisplayName());
@@ -232,5 +238,16 @@ public class UsageViewContentManagerImpl extends UsageViewContentManager {
     public void closeContent(Content content) {
         myFindContentManager.removeContent(content, true);
         content.release();
+    }
+
+    @Override
+    @RequiredUIAccess
+    public void notifyByBalloon(
+        NotificationType type,
+        String htmlBody,
+        @Nullable Image icon,
+        @Nullable ComponentEventListener<Component, HyperlinkEvent> linkListener
+    ) {
+        myToolWindowManager.notifyByBalloon(ToolWindowId.FIND, type, htmlBody, icon, linkListener);
     }
 }
