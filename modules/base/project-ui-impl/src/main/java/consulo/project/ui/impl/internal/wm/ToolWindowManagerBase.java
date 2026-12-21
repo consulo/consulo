@@ -1422,6 +1422,20 @@ public abstract class ToolWindowManagerBase extends ToolWindowManagerEx implemen
     }
 
     @Override
+    @RequiredUIAccess
+    public List<ToolWindow> getLastActiveToolWindows() {
+        UIAccess.assertIsUIThread();
+        List<ToolWindow> toolWindows = new ArrayList<>();
+        for (String id : myActiveStack.getPersistentStack()) {
+            ToolWindow toolWindow = getToolWindow(id);
+            if (toolWindow != null && toolWindow.isAvailable()) {
+                toolWindows.add(toolWindow);
+            }
+        }
+        return toolWindows;
+    }
+
+    @Override
     public void clearSideStack() {
         mySideStack.clear();
     }

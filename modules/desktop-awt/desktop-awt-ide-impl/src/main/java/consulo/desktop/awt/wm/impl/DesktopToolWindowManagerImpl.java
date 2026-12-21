@@ -813,23 +813,6 @@ public final class DesktopToolWindowManagerImpl extends ToolWindowManagerBase {
 
     @Override
     @RequiredUIAccess
-    public @Nullable String getLastActiveToolWindowId(@Nullable Predicate<JComponent> condition) {
-        UIAccess.assertIsUIThread();
-        String lastActiveToolWindowId = null;
-        for (int i = 0; i < myActiveStack.getPersistentSize(); i++) {
-            String id = myActiveStack.peekPersistent(i);
-            ToolWindow toolWindow = getToolWindow(id);
-            LOG.assertTrue(toolWindow != null);
-            if (toolWindow.isAvailable() && (condition == null || condition.test(toolWindow.getComponent()))) {
-                lastActiveToolWindowId = id;
-                break;
-            }
-        }
-        return lastActiveToolWindowId;
-    }
-
-    @Override
-    @RequiredUIAccess
     protected Element getStateImpl() {
         if (myFrame == null) {
             // do nothing if the project was not opened

@@ -20,6 +20,7 @@ import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.dumb.DumbAware;
 import consulo.dataContext.DataContext;
+import consulo.dataContext.DataManager;
 import consulo.localize.LocalizeValue;
 import consulo.navigation.Navigatable;
 import consulo.project.Project;
@@ -32,6 +33,7 @@ import consulo.ui.ex.action.*;
 import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.ui.ex.content.Content;
 import consulo.ui.ex.content.ContentManager;
+import consulo.ui.ex.toolWindow.ToolWindow;
 import consulo.ui.UIAction;
 import consulo.ui.image.Image;
 import consulo.util.concurrent.coroutine.Coroutine;
@@ -114,15 +116,29 @@ abstract class OccurenceNavigatorActionBase extends AnAction implements DumbAwar
 
         ContentManager contentManager = ContentManagerUtil.getContentManagerFromContext(dataContext, false);
         if (contentManager != null) {
-            Content content = contentManager.getSelectedContent();
-            if (content == null) {
-                return null;
+            OccurenceNavigator navigator = findNavigator(contentManager);
+            if (navigator != null) {
+                return navigator;
             }
-            JComponent component = content.getComponent();
-            return findNavigator(component);
         }
 
-        return (OccurenceNavigator) getOccurenceNavigatorFromContext(dataContext);
+        return getOccurenceNavigatorFromContext(dataContext);
+    }
+
+    /**
+     * The navigator of the content shown: one a view publishes in the data of its content - which every frontend
+     * answers for - or a swing component inside the content which is one.
+     */
+    @RequiredUIAccess
+    private static @Nullable OccurenceNavigator findNavigator(ContentManager contentManager) {
+        Content content = contentManager.getSelectedContent();
+        if (content == null) {
+            return null;
+        }
+
+        JComponent component = content.getComponent();
+        OccurenceNavigator published = DataManager.getInstance().getDataContext(component).getData(OccurenceNavigator.KEY);
+        return published != null ? published : findNavigator(component);
     }
 
     private static @Nullable OccurenceNavigator findNavigator(JComponent parent) {
@@ -152,14 +168,13 @@ abstract class OccurenceNavigatorActionBase extends AnAction implements DumbAwar
     }
 
     @RequiredUIAccess
-    private static @Nullable Component getOccurenceNavigatorFromContext(DataContext dataContext) {
+    private static @Nullable OccurenceNavigator getOccurenceNavigatorFromContext(DataContext dataContext) {
+        // a frontend without an awt hierarchy has no window here
         Window window = TargetAWT.to(WindowManagerEx.getInstanceEx().getMostRecentFocusedWindow());
-
         if (window != null) {
-            Component component = window.getFocusOwner();
-            for (Component c = component; c != null; c = c.getParent()) {
-                if (c instanceof OccurenceNavigator) {
-                    return c;
+            for (Component c = window.getFocusOwner(); c != null; c = c.getParent()) {
+                if (c instanceof OccurenceNavigator occurenceNavigator) {
+                    return occurenceNavigator;
                 }
             }
         }
@@ -169,12 +184,13 @@ abstract class OccurenceNavigatorActionBase extends AnAction implements DumbAwar
             return null;
         }
 
-        ToolWindowManagerEx mgr = ToolWindowManagerEx.getInstanceEx(project);
-
-        String id = mgr.getLastActiveToolWindowId(component -> findNavigator(component) != null);
-        if (id == null) {
-            return null;
+        // from the editor, the tool window used last which has occurrences is gone through - the problems of a failed build
+        for (ToolWindow toolWindow : ToolWindowManagerEx.getInstanceEx(project).getLastActiveToolWindows()) {
+            OccurenceNavigator navigator = findNavigator(toolWindow.getContentManager());
+            if (navigator != null) {
+                return navigator;
+            }
         }
-        return (Component) findNavigator(mgr.getToolWindow(id).getComponent());
+        return null;
     }
 }

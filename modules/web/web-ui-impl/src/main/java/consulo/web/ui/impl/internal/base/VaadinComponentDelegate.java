@@ -315,9 +315,17 @@ public abstract class VaadinComponentDelegate<T extends com.vaadin.flow.componen
         if (this instanceof Layout) {
             registration.setFilter(KEY_LEFT_BY_DESCENDANT);
         }
-        else {
+        else if (keyListenersKeepKeymapKeys()) {
             keepKeysFromShortcuts();
         }
+    }
+
+    /**
+     * Whether a key listener added to the component takes the keys of the keymap for it, see {@link #keepKeysFromShortcuts()}.
+     * A component which runs the keymap itself answers no - its listeners only watch, and get the keys the keymap leaves.
+     */
+    protected boolean keyListenersKeepKeymapKeys() {
+        return true;
     }
 
     /**

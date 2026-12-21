@@ -59,8 +59,15 @@ public abstract class ToolWindowManagerEx extends ToolWindowManager {
      */
     @RequiredUIAccess
     public @Nullable String getLastActiveToolWindowId() {
-        return getLastActiveToolWindowId(null);
+        List<ToolWindow> toolWindows = getLastActiveToolWindows();
+        return toolWindows.isEmpty() ? null : toolWindows.get(0).getId();
     }
+
+    /**
+     * @return the available tool windows which were activated, the one activated last coming first
+     */
+    @RequiredUIAccess
+    public abstract List<ToolWindow> getLastActiveToolWindows();
 
     /**
      * @return layout of tool windows.
@@ -107,7 +114,14 @@ public abstract class ToolWindowManagerEx extends ToolWindowManager {
      */
     @RequiredUIAccess
     @Deprecated
+    @DeprecationInfo("Use #getLastActiveToolWindows()")
     public @Nullable String getLastActiveToolWindowId(@Nullable Predicate<JComponent> condition) {
+        for (ToolWindow toolWindow : getLastActiveToolWindows()) {
+            JComponent component = toolWindow.getComponent();
+            if (condition == null || component != null && condition.test(component)) {
+                return toolWindow.getId();
+            }
+        }
         return null;
     }
     // endregion

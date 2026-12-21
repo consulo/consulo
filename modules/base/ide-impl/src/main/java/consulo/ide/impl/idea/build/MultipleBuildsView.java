@@ -42,6 +42,7 @@ import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.OccurenceNavigator;
 import consulo.ui.ex.action.ActionToolbar;
 import consulo.ui.ex.action.ActionToolbarFactory;
+import consulo.ui.ex.action.CommonActionsManager;
 import consulo.ui.ex.action.DefaultActionGroup;
 import consulo.ui.ex.content.Content;
 import consulo.ui.ex.content.ContentFactory;
@@ -85,6 +86,7 @@ public class MultipleBuildsView implements Disposable {
     private final List<AbstractViewManager.BuildInfo> myBuilds = new ArrayList<>();
 
     private final DefaultActionGroup myToolbarActions = new DefaultActionGroup();
+    private final BuildsNavigator myNavigator = new BuildsNavigator();
 
     private AbstractViewManager.@Nullable BuildInfo myShownBuild;
     private boolean myFirstErrorShown;
@@ -308,6 +310,9 @@ public class MultipleBuildsView implements Disposable {
         layoutShownBuild();
 
         myViewManager.configureToolbar(myToolbarActions, this, buildInfo);
+        CommonActionsManager commonActions = CommonActionsManager.getInstance();
+        myToolbarActions.add(commonActions.createPrevOccurenceAction(myNavigator));
+        myToolbarActions.add(commonActions.createNextOccurenceAction(myNavigator));
         myToolbarActions.add(view.createFilteringActions());
         myToolbar.updateActionsImmediately();
     }
@@ -379,11 +384,10 @@ public class MultipleBuildsView implements Disposable {
         myToolbar = ActionToolbarFactory.getInstance()
             .createActionToolbar(TOOLBAR_PLACE, myToolbarActions, ActionToolbar.Style.VERTICAL);
 
-        BuildsNavigator navigator = new BuildsNavigator();
         myRoot = DockLayout.create();
         myRoot.putUserData(UiDataProvider.KEY, sink -> {
             sink.set(Project.KEY, myProject);
-            sink.set(OccurenceNavigator.KEY, navigator);
+            sink.set(OccurenceNavigator.KEY, myNavigator);
         });
         myRoot.left(myToolbar.getUIComponent());
 

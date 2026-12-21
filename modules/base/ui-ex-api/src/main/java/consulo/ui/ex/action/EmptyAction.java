@@ -20,6 +20,7 @@ import consulo.util.concurrent.coroutine.step.CodeExecution;
 import consulo.util.concurrent.coroutine.step.CompletableFutureStep;
 
 import consulo.localize.LocalizeValue;
+import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.util.ActionUtil;
 import consulo.ui.image.Image;
@@ -94,6 +95,18 @@ public final class EmptyAction extends AnAction implements AnActionWithSyncUpdat
      * because it will erase shortcuts, assigned to this action in keymap.
      */
     public static AnAction registerWithShortcutSet(String id, ShortcutSet shortcutSet, JComponent component) {
+        AnAction newAction = wrap(ActionManager.getInstance().getAction(id));
+        newAction.registerCustomShortcutSet(shortcutSet, component);
+        return newAction;
+    }
+
+    /**
+     * Registers global action on a component with a custom shortcut set.
+     * <p>
+     * When the action is not enabled, the key goes on to the component as if nothing was registered.
+     */
+    @RequiredUIAccess
+    public static AnAction registerWithShortcutSet(String id, ShortcutSet shortcutSet, Component component) {
         AnAction newAction = wrap(ActionManager.getInstance().getAction(id));
         newAction.registerCustomShortcutSet(shortcutSet, component);
         return newAction;

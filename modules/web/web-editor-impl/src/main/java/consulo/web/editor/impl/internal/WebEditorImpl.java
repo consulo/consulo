@@ -185,6 +185,15 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
         public void focus() {
             toVaadinComponent().focusText();
         }
+
+        /**
+         * Every action of the editor is one of the keymap, so the keymap goes on running while the platform watches the
+         * keys of the editor - the ctrl hover and the shift preview listen for the modifiers only.
+         */
+        @Override
+        protected boolean keyListenersKeepKeymapKeys() {
+            return false;
+        }
     }
 
     private static final Key<Integer> ANNOTATION_ID = Key.create("annotation.id");

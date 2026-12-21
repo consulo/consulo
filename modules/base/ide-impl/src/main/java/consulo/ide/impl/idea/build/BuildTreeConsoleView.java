@@ -61,7 +61,9 @@ import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.AsyncToggleAction;
 import consulo.ui.ex.action.CommonActionsManager;
+import consulo.ui.ex.action.CommonShortcuts;
 import consulo.ui.ex.action.DefaultActionGroup;
+import consulo.ui.ex.action.EmptyAction;
 import consulo.ui.ex.action.IdeActions;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.ScrollableLayout;
@@ -121,6 +123,12 @@ public class BuildTreeConsoleView extends BaseBuildTreeConsoleView implements Oc
     private volatile Problems myProblems = new Problems(List.of(), Map.of());
 
     /**
+     * The node the problems are gone through from. The tree selects a node a while after it is asked to, and a key pressed
+     * meanwhile goes on from the problem it was asked for rather than from the one still selected.
+     */
+    private @Nullable ExecutionNodeImpl myOccurenceNode;
+
+    /**
      * @param executionConsole the console of the build as a whole, shown for its root
      */
     @RequiredUIAccess
@@ -133,6 +141,8 @@ public class BuildTreeConsoleView extends BaseBuildTreeConsoleView implements Oc
             return value == null ? "" : value.getName();
         });
         myTree.addContextMenuListener(this::showContextMenu);
+        // a node with nowhere to go to leaves the key to the tree
+        EmptyAction.registerWithShortcutSet(IdeActions.ACTION_EDIT_SOURCE, CommonShortcuts.ENTER, myTree);
 
         myConsoleViewHandler = new ConsoleViewHandler(
             project,
@@ -144,7 +154,8 @@ public class BuildTreeConsoleView extends BaseBuildTreeConsoleView implements Oc
 
         myTree.addSelectListener(event -> {
             TreeNode<ExecutionNodeImpl> selected = myTree.getSelectedNode();
-            myConsoleViewHandler.setNode(selected == null ? null : selected.getValue());
+            myOccurenceNode = selected == null ? null : selected.getValue();
+            myConsoleViewHandler.setNode(myOccurenceNode);
         });
 
         ApplicationPropertiesComponent properties = ApplicationPropertiesComponent.getInstance();
@@ -463,8 +474,7 @@ public class BuildTreeConsoleView extends BaseBuildTreeConsoleView implements Oc
     }
 
     private int getOccurenceIndex(Problems problems, boolean next) {
-        TreeNode<ExecutionNodeImpl> selected = myTree.getSelectedNode();
-        ExecutionNodeImpl node = selected == null ? null : selected.getValue();
+        ExecutionNodeImpl node = myOccurenceNode;
         int position = node == null ? 0 : problems.positions().getOrDefault(node, 0);
         if (!next) {
             return position - 1;
@@ -486,6 +496,7 @@ public class BuildTreeConsoleView extends BaseBuildTreeConsoleView implements Oc
             return null;
         }
         Problem problem = problems.list().get(index);
+        myOccurenceNode = problem.node();
         selectNode(problem.node());
         return new OccurenceInfo(problem.navigatable(), index + 1, problems.list().size());
     }
