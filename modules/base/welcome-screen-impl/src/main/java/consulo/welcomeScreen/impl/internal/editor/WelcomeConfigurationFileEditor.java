@@ -21,11 +21,12 @@ import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.fileEditor.FileEditorManager;
 import consulo.fileEditor.internal.VetoActionCloseHandler;
+import consulo.ide.impl.idea.ide.PopupProjectGroupActionGroup;
 import consulo.ide.impl.idea.ide.ReopenProjectAction;
 import consulo.project.Project;
-import consulo.project.internal.ProjectOpenSetting;
 import consulo.project.ProjectType;
 import consulo.project.RecentProjectsManager;
+import consulo.project.internal.ProjectOpenSetting;
 import consulo.project.internal.RecentProjectsChecker;
 import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -78,12 +79,16 @@ public class WelcomeConfigurationFileEditor extends ConfigurationFileEditor impl
             return component;
         }
 
-        AnAction[] recentProjectsActions = myRecentProjectsManager.getRecentProjectsActions(false);
+        AnAction[] recentProjectsActions =
+            myRecentProjectsManager.getRecentProjectsActions(RecentProjectsManager.RECENT_ACTIONS_USE_GROUPS_WELCOME_MENU);
 
         List<String> pathsToCheck = new ArrayList<>();
         for (AnAction action : recentProjectsActions) {
             if (action instanceof ReopenProjectAction reopenProjectAction) {
                 pathsToCheck.add(reopenProjectAction.getProjectPath());
+            }
+            else if (action instanceof PopupProjectGroupActionGroup group) {
+                pathsToCheck.addAll(group.getGroup().getProjects());
             }
         }
         RecentProjectsChecker.getInstance().addCallback(myCheckerCallback, pathsToCheck);
