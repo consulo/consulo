@@ -35,7 +35,7 @@ import consulo.ui.ex.dialog.DialogService;
 import consulo.ui.ex.dialog.DialogValue;
 import consulo.ui.ex.dialog.action.DialogCancelAction;
 import consulo.ui.ex.dialog.action.DialogOkAction;
-import consulo.ui.layout.VerticalLayout;
+import consulo.ui.layout.DockLayout;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -95,14 +95,14 @@ public abstract class RefactoringDialogDescriptor extends DialogDescriptor {
     @Override
     @RequiredUIAccess
     public Component createCenterComponent(Disposable uiDisposable) {
-        VerticalLayout root = VerticalLayout.create();
-        root.add(createContentComponent(uiDisposable));
+        DockLayout root = DockLayout.create();
+        root.center(createContentComponent(uiDisposable));
 
         Toast errorToast = Toast.create();
         errorToast.addStyle(ToastStyle.ERROR);
         errorToast.setVisible(false);
         myErrorToast = errorToast;
-        root.add(errorToast);
+        root.bottom(errorToast);
 
         validateButtons();
         return root;

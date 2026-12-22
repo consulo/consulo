@@ -144,6 +144,7 @@ public class DesktopAwtDialogService implements DialogService {
         private final Dialog myDialog;
 
         private @Nullable TitlelessDecorator myTitlelessDecorator;
+        private @Nullable Dimension myOpenSize;
 
         protected DialogWrapperImpl(DialogDescriptor descriptor, Dialog dialog) {
             super(true);
@@ -306,9 +307,15 @@ public class DesktopAwtDialogService implements DialogService {
             myDescriptor.setSizeUpdater(() -> {
                 java.awt.Window window = getWindow();
                 if (window != null && window.isShowing()) {
+                    Dimension openSize = myOpenSize;
+                    if (openSize == null) {
+                        openSize = window.getSize();
+                        myOpenSize = openSize;
+                    }
+
                     Dimension preferred = window.getPreferredSize();
                     window.setMinimumSize(preferred);
-                    window.setSize(preferred);
+                    window.setSize(Math.max(preferred.width, openSize.width), Math.max(preferred.height, openSize.height));
                     window.validate();
                 }
             });

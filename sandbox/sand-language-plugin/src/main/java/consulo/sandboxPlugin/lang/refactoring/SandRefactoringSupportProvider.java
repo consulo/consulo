@@ -15,6 +15,9 @@
  */
 package consulo.sandboxPlugin.lang.refactoring;
 
+import consulo.language.editor.refactoring.changeSignature.ChangeSignatureHandler;
+import consulo.sandboxPlugin.lang.refactoring.changeSignature.SandChangeSignatureHandler;
+import org.jspecify.annotations.Nullable;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.language.Language;
 import consulo.language.editor.refactoring.RefactoringSupportProvider;
@@ -31,6 +34,11 @@ public class SandRefactoringSupportProvider extends RefactoringSupportProvider {
     @Override
     public boolean isSafeDeleteAvailable(PsiElement element) {
         return element instanceof SandClass;
+    }
+
+    @Override
+    public @Nullable ChangeSignatureHandler getChangeSignatureHandler() {
+        return new SandChangeSignatureHandler();
     }
 
     @Override

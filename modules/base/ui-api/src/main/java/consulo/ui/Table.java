@@ -19,6 +19,7 @@ import consulo.disposer.Disposable;
 import consulo.localize.LocalizeValue;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.event.ComponentEventListener;
+import consulo.ui.event.TableClickEvent;
 import consulo.ui.event.TableDoubleClickEvent;
 import consulo.ui.event.TableSelectEvent;
 import consulo.ui.internal.UIInternal;
@@ -97,6 +98,11 @@ public interface Table<Item> extends Component, HasFocus, HasSpeedSearch<Item>, 
     @SuppressWarnings({"unchecked", "rawtypes"})
     default Disposable addSelectListener(ComponentEventListener<Table<Item>, TableSelectEvent<Item>> listener) {
         return addListener((Class) TableSelectEvent.class, listener);
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    default Disposable addRowClickListener(ComponentEventListener<Table<Item>, TableClickEvent<Item>> listener) {
+        return addListener((Class) TableClickEvent.class, listener);
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})

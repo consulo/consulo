@@ -60,13 +60,47 @@ public class WebTableLayoutImpl extends VaadinComponentDelegate<WebTableLayoutIm
                     hasSize.setWidthFull();
                 }
 
-                dataCell.getStyle().set("width", "100%");
                 getStyle().set("width", "100%");
+            }
+            else {
+                // the fill cells of a row share all of its width, and the browser would squeeze the others down to
+                // their minimum - a cell that does not fill keeps its natural width, as in the awt layout
+                vComponent.getElement().getStyle().set("min-width", "max-content");
             }
 
             dataCell.add(vComponent);
 
+            shareRowWidth(cell.getRow());
+
             updateFiller();
+        }
+
+        private void shareRowWidth(int row) {
+            List<TableCell> fillCells = new ArrayList<>();
+            boolean naturalCells = false;
+            for (TableCell cell : myChildren.values()) {
+                if (cell.getRow() == row) {
+                    if (cell.isFill()) {
+                        fillCells.add(cell);
+                    }
+                    else {
+                        naturalCells = true;
+                    }
+                }
+            }
+
+            if (fillCells.isEmpty()) {
+                return;
+            }
+
+            String width = (100.0 / fillCells.size()) + "%";
+            // next to cells of a natural width, a zero max width keeps the content of the fill cells from holding
+            // their columns open - otherwise the row does not fit and the table runs past its parent
+            String maxWidth = naturalCells ? "0" : null;
+            for (TableCell cell : fillCells) {
+                getRow(row).flatMap(tableRow -> tableRow.getDataCell(cell.getColumn()))
+                    .ifPresent(dataCell -> dataCell.getStyle().set("width", width).set("max-width", maxWidth));
+            }
         }
 
         private void updateFiller() {

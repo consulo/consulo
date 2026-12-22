@@ -1,5 +1,5 @@
 /*
- * Copyright 2000-2013 JetBrains s.r.o.
+ * Copyright 2000-2017 JetBrains s.r.o.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,588 +15,632 @@
  */
 package consulo.language.editor.refactoring.changeSignature;
 
-import consulo.application.ui.wm.IdeFocusManager;
-import consulo.component.ProcessCanceledException;
+import consulo.annotation.access.RequiredReadAction;
+import consulo.application.concurrent.coroutine.DisposableCoroutineScope;
+import consulo.application.concurrent.coroutine.ReadLock;
+import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.document.Document;
-import consulo.document.event.DocumentAdapter;
-import consulo.document.event.DocumentEvent;
-import consulo.document.event.DocumentListener;
 import consulo.language.editor.refactoring.BaseRefactoringProcessor;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
-import consulo.language.editor.refactoring.ui.*;
-import consulo.language.editor.refactoring.util.CommonRefactoringUtil;
-import consulo.language.editor.ui.awt.EditorTextField;
+import consulo.language.editor.refactoring.ui.ComboBoxVisibilityPanel;
+import consulo.language.editor.refactoring.ui.DelegationPanel;
+import consulo.language.editor.refactoring.ui.RefactoringDialogDescriptor;
+import consulo.language.editor.ui.EditorBox;
+import consulo.language.editor.ui.EditorBoxBuilderFactory;
+import consulo.language.editor.ui.VisibilityPanelBase;
 import consulo.language.file.LanguageFileType;
 import consulo.language.psi.PsiCodeFragment;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiElement;
 import consulo.localize.LocalizeValue;
-import consulo.logging.Logger;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.Project;
-import consulo.ui.Label;
+import consulo.ui.*;
+import consulo.ui.event.TableSelectEvent;
+import consulo.ui.event.details.MouseInputDetails;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnActionEvent;
-import consulo.ui.ex.action.CustomShortcutSet;
-import consulo.ui.ex.awt.*;
-import consulo.ui.ex.awt.table.JBTable;
-import consulo.ui.ex.awt.table.JBTableRowEditor;
-import consulo.ui.ex.awt.table.TableView;
-import consulo.ui.ex.awt.tree.Tree;
-import consulo.ui.ex.awt.util.Alarm;
-import consulo.ui.ex.awt.util.TableUtil;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
+import consulo.ui.ex.action.AnActionWithSyncUpdate;
+import consulo.ui.ex.action.DumbAwareAction;
+import consulo.ui.ex.toolbar.*;
+import consulo.ui.layout.DockLayout;
+import consulo.ui.layout.LabeledLayout;
+import consulo.ui.layout.LabeledLayoutStyle;
+import consulo.ui.layout.TabbedLayout;
+import consulo.ui.layout.TableLayout;
+import consulo.ui.layout.VerticalLayout;
+import consulo.ui.model.FlatDataModel;
+import consulo.ui.model.MutableFlatDataModel;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.util.concurrent.coroutine.step.CompletableFutureStep;
 import consulo.util.lang.Pair;
-import consulo.util.lang.ref.Ref;
-import consulo.util.lang.ref.SimpleReference;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.border.EmptyBorder;
-import javax.swing.event.ChangeEvent;
-import javax.swing.event.ChangeListener;
-import javax.swing.event.TableModelEvent;
-import javax.swing.event.TableModelListener;
-import javax.swing.table.TableCellEditor;
-import java.awt.*;
-import java.awt.event.FocusAdapter;
-import java.awt.event.FocusEvent;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * @author Konstantin Bulenkov
+ * The Change Signature dialog. The parameters are rows of a table; the selected one shows its
+ * {@link ParameterRowEditor} under its row.
+ * <p/>
+ * {@link #calculateSignature()} runs under a read action off the UI thread, so it may use only the state the
+ * dialog keeps for it: {@link #getMethodName()}, {@link #getVisibility()}, {@link #getItems()},
+ * {@link #getParameters()}, {@link #isGenerateDelegate()} and the code fragments of the items.
  */
 public abstract class ChangeSignatureDialogBase<
     ParamInfo extends ParameterInfo,
     Method extends PsiElement,
     Visibility,
     Descriptor extends MethodDescriptor<ParamInfo, Visibility>,
-    ParameterTableModelItem extends ParameterTableModelItemBase<ParamInfo>,
-    ParameterTableModel extends ParameterTableModelBase<ParamInfo, ParameterTableModelItem>
-    > extends RefactoringDialog {
-    private static final Logger LOG = Logger.getInstance(ChangeSignatureDialogBase.class);
+    Item extends ParameterTableModelItemBase<ParamInfo>
+    > extends RefactoringDialogDescriptor {
 
-    protected static final String EXIT_SILENTLY = "";
+    /**
+     * Returned by {@link #validateAndCommitData()} to keep the dialog open without showing an error.
+     */
+    protected static final LocalizeValue EXIT_SILENTLY = LocalizeValue.empty();
+
+    private static final long UPDATE_SIGNATURE_DELAY_MS = 100;
 
     protected final Descriptor myMethod;
-    private final boolean myAllowDelegation;
-    protected JPanel myNamePanel;
-    protected EditorTextField myNameField;
-    protected EditorTextField myReturnTypeField;
-    protected JBListTableWitEditors myParametersList;
-    protected TableView<ParameterTableModelItem> myParametersTable;
-    protected final ParameterTableModel myParametersTableModel;
-    private final UpdateSignatureListener mySignatureUpdater = new UpdateSignatureListener();
-    private MethodSignatureComponent mySignatureArea;
-    private final Alarm myUpdateSignatureAlarm = new Alarm(Alarm.ThreadToUse.SWING_THREAD);
-
-    protected VisibilityPanelBase<Visibility> myVisibilityPanel;
-
-    protected @Nullable PsiCodeFragment myReturnTypeCodeFragment;
-    private DelegationPanel myDelegationPanel;
-    protected AnActionButton myPropagateParamChangesButton;
-    protected Set<Method> myMethodsToPropagateParameters = null;
-    private boolean myDisposed;
-
-    private Tree myParameterPropagationTreeToReuse;
-
     protected final PsiElement myDefaultValueContext;
+    private final boolean myAllowDelegation;
+    private final int myOriginalParameterCount;
+
+    private volatile List<Item> myItems = List.of();
+    private volatile String myMethodName;
+    private volatile @Nullable Visibility myVisibility;
+    private volatile boolean myGenerateDelegate;
+
+    protected @Nullable EditorBox myNameBox;
+    protected @Nullable EditorBox myReturnTypeBox;
+    protected @Nullable PsiCodeFragment myReturnTypeCodeFragment;
+    protected @Nullable VisibilityPanelBase<Visibility> myVisibilityPanel;
+    protected @Nullable Set<Method> myMethodsToPropagateParameters;
+
+    private @Nullable DelegationPanel myDelegationPanel;
+    private @Nullable EditorBox mySignatureBox;
+    private @Nullable Table<Item> myTable;
+    private @Nullable MutableFlatDataModel<Item> myModel;
+    private @Nullable Item myEditedItem;
+    private @Nullable Item myOpenedByMouse;
+    private @Nullable ParameterRowEditor myRowEditor;
+    private @Nullable MethodNodeBase<Method> myPropagationRoot;
+    private @Nullable Disposable myUIDisposable;
+    private @Nullable ScheduledFuture<?> myScheduledUpdate;
+    private int mySignatureRequest;
 
     protected abstract LanguageFileType getFileType();
 
-    protected abstract ParameterTableModel createParametersInfoModel(Descriptor method);
+    /**
+     * @param parameter an existing parameter of the method, or {@code null} for a parameter the user adds
+     */
+    protected abstract Item createItem(@Nullable ParamInfo parameter);
 
     protected abstract BaseRefactoringProcessor createRefactoringProcessor();
 
     protected abstract PsiCodeFragment createReturnTypeCodeFragment();
 
-    protected abstract @Nullable CallerChooserBase<Method> createCallerChooser(String title, Tree treeToReuse, Consumer<Set<Method>> callback);
+    @RequiredUIAccess
+    protected abstract ParameterRowEditor createRowEditor(Item item);
 
-    protected abstract @Nullable String validateAndCommitData();
+    protected abstract @Nullable CallerChooserBase<Method> createCallerChooser(
+        LocalizeValue title,
+        @Nullable MethodNodeBase<Method> previousRoot,
+        Consumer<Set<Method>> callback
+    );
 
+    /**
+     * @return {@code null} when the data is valid, {@link #EXIT_SILENTLY} to keep the dialog open quietly, otherwise
+     * the error to show
+     */
+    @RequiredUIAccess
+    protected abstract @Nullable LocalizeValue validateAndCommitData();
+
+    @RequiredReadAction
     protected abstract String calculateSignature();
 
+    @RequiredUIAccess
     protected abstract VisibilityPanelBase<Visibility> createVisibilityControl();
 
     public ChangeSignatureDialogBase(Project project, Descriptor method, boolean allowDelegation, PsiElement defaultValueContext) {
-        super(project, true);
+        super(project, ChangeSignatureHandler.REFACTORING_NAME);
         myMethod = method;
         myDefaultValueContext = defaultValueContext;
-        myParametersTableModel = createParametersInfoModel(method);
         myAllowDelegation = allowDelegation;
+        myMethodName = method.getName();
+        myVisibility = method.getVisibility();
+        myOriginalParameterCount = method.getParametersCount();
 
         setParameterInfos(method.getParameters());
-
-        setTitle(ChangeSignatureHandler.REFACTORING_NAME);
-        init();
-        doUpdateSignature();
-        Disposer.register(myDisposable, () -> {
-            myUpdateSignatureAlarm.cancelAllRequests();
-            myDisposed = true;
-        });
     }
 
     public void setParameterInfos(List<ParamInfo> parameterInfos) {
-        myParametersTableModel.setParameterInfos(parameterInfos);
-        updateSignature();
+        List<Item> items = new ArrayList<>(parameterInfos.size());
+        for (ParamInfo info : parameterInfos) {
+            items.add(createItem(info));
+        }
+        myItems = List.copyOf(items);
+
+        MutableFlatDataModel<Item> model = myModel;
+        if (model != null) {
+            closeRowEditor();
+            model.replaceAll(items);
+            updateSignature();
+        }
     }
 
-    protected String getMethodName() {
-        if (myNameField != null) {
-            return myNameField.getText().trim();
-        }
-        else {
-            return myMethod.getName();
-        }
-    }
-
-    protected @Nullable Visibility getVisibility() {
-        if (myVisibilityPanel != null) {
-            return myVisibilityPanel.getVisibility();
-        }
-        else {
-            return myMethod.getVisibility();
-        }
+    public List<Item> getItems() {
+        return myItems;
     }
 
     public List<ParamInfo> getParameters() {
-        List<ParamInfo> result = new ArrayList<>(myParametersTableModel.getRowCount());
-        for (ParameterTableModelItemBase<ParamInfo> item : myParametersTableModel.getItems()) {
+        List<Item> items = myItems;
+        List<ParamInfo> result = new ArrayList<>(items.size());
+        for (Item item : items) {
             result.add(item.parameter);
         }
         return result;
     }
 
-    @RequiredUIAccess
+    protected String getMethodName() {
+        return myMethodName.trim();
+    }
+
+    protected @Nullable Visibility getVisibility() {
+        return myVisibility;
+    }
+
     public boolean isGenerateDelegate() {
-        return myAllowDelegation && myDelegationPanel.isGenerateDelegate();
+        return myAllowDelegation && myGenerateDelegate;
+    }
+
+    protected @Nullable Table<Item> getTable() {
+        return myTable;
+    }
+
+    protected @Nullable Item getEditedItem() {
+        return myEditedItem;
     }
 
     @Override
-    @RequiredUIAccess
-    public JComponent getPreferredFocusedComponent() {
-        JTable table = getTableComponent();
-
-        if (table != null && table.getRowCount() > 0) {
-            if (table.getColumnModel().getSelectedColumnCount() == 0) {
-                int selectedIdx = getSelectedIdx();
-                table.getSelectionModel().setSelectionInterval(selectedIdx, selectedIdx);
-                table.getColumnModel().getSelectionModel().setSelectionInterval(0, 0);
-            }
-            return table;
-        }
-        else {
-            return myNameField == null ? super.getPreferredFocusedComponent() : myNameField;
-        }
-    }
-
-    protected int getSelectedIdx() {
-        return 0;
-    }
-
-    protected JBTable getTableComponent() {
-        return myParametersList == null ? myParametersTable : myParametersList.getTable();
-    }
-
-    @Override
-    protected JComponent createNorthPanel() {
-        JPanel panel = new JPanel(new GridBagLayout());
-        GridBagConstraints gbc = new GridBagConstraints(
-            0, 0, 1, 1, 0, 1, GridBagConstraints.WEST, GridBagConstraints.HORIZONTAL,
-            JBUI.emptyInsets(), 0, 0
-        );
-
-        myNamePanel = new JPanel(new BorderLayout(0, 2));
-        myNameField = new EditorTextField(myMethod.getName());
-        Label nameLabel = Label.create(RefactoringLocalize.changesignatureNamePrompt());
-        nameLabel.setTarget(TargetAWT.wrap(myNameField));
-        myNameField.setEnabled(myMethod.canChangeName());
-        if (myMethod.canChangeName()) {
-            myNameField.addDocumentListener(mySignatureUpdater);
-            myNameField.setPreferredWidth(200);
-        }
-        myNamePanel.add(TargetAWT.to(nameLabel), BorderLayout.NORTH);
-        myNamePanel.add(myNameField, BorderLayout.SOUTH);
-
-        createVisibilityPanel();
-
-        if (myMethod.canChangeVisibility() && myVisibilityPanel instanceof ComboBoxVisibilityPanel comboBoxVisibilityPanel) {
-            comboBoxVisibilityPanel.registerUpDownActionsFor(myNameField);
-            myVisibilityPanel.setBorder(new EmptyBorder(0, 0, 0, 8));
-            panel.add(myVisibilityPanel, gbc);
-            gbc.gridx++;
-        }
-
-        gbc.weightx = 1;
-
-        if (myMethod.canChangeReturnType() != MethodDescriptor.ReadWriteOption.None) {
-            JPanel typePanel = new JPanel(new BorderLayout(0, 2));
-            typePanel.setBorder(new EmptyBorder(0, 0, 0, 8));
-            Label typeLabel = Label.create(RefactoringLocalize.changesignatureReturnTypePrompt());
-            myReturnTypeCodeFragment = createReturnTypeCodeFragment();
-            Document document = PsiDocumentManager.getInstance(myProject).getDocument(myReturnTypeCodeFragment);
-            myReturnTypeField = createReturnTypeTextField(document);
-            ((ComboBoxVisibilityPanel) myVisibilityPanel).registerUpDownActionsFor(myReturnTypeField);
-            typeLabel.setTarget(TargetAWT.wrap(myReturnTypeField));
-
-            if (myMethod.canChangeReturnType() == MethodDescriptor.ReadWriteOption.ReadWrite) {
-                myReturnTypeField.setPreferredWidth(200);
-                myReturnTypeField.addDocumentListener(mySignatureUpdater);
-            }
-            else {
-                myReturnTypeField.setEnabled(false);
-            }
-
-            typePanel.add(TargetAWT.to(typeLabel), BorderLayout.NORTH);
-            typePanel.add(myReturnTypeField, BorderLayout.SOUTH);
-            panel.add(typePanel, gbc);
-            gbc.gridx++;
-        }
-
-        panel.add(myNamePanel, gbc);
-
-        return panel;
-    }
-
-    protected EditorTextField createReturnTypeTextField(Document document) {
-        return new EditorTextField(document, myProject, getFileType());
-    }
-
-    @RequiredUIAccess
-    protected DelegationPanel createDelegationPanel() {
-        return new DelegationPanel() {
-            @Override
-            protected void stateModified() {
-                myParametersTableModel.fireTableDataChanged();
-                myParametersTable.repaint();
-            }
-        };
-    }
-
-    @Override
-    @RequiredUIAccess
-    protected JComponent createCenterPanel() {
-        JPanel panel = new JPanel(new BorderLayout());
-
-        //Should be called from here to initialize fields !!!
-        JComponent optionsPanel = createOptionsPanel();
-
-        JPanel subPanel = new JPanel(new BorderLayout());
-        List<Pair<String, JPanel>> panels = createAdditionalPanels();
-        if (myMethod.canChangeParameters()) {
-            JPanel parametersPanel = createParametersPanel(!panels.isEmpty());
-            if (!panels.isEmpty()) {
-                parametersPanel.setBorder(IdeBorderFactory.createEmptyBorder());
-            }
-            subPanel.add(parametersPanel, BorderLayout.CENTER);
-        }
-
-        if (myMethod.canChangeVisibility() && !(myVisibilityPanel instanceof ComboBoxVisibilityPanel)) {
-            subPanel.add(myVisibilityPanel, myMethod.canChangeParameters() ? BorderLayout.EAST : BorderLayout.CENTER);
-        }
-
-        panel.add(subPanel, BorderLayout.CENTER);
-        JPanel main;
-        if (panels.isEmpty()) {
-            main = panel;
-        }
-        else {
-            TabbedPaneWrapper tabbedPane = new TabbedPaneWrapper(getDisposable());
-            tabbedPane.addTab(RefactoringLocalize.parametersBorderTitle().get(), panel);
-            for (Pair<String, JPanel> extraPanel : panels) {
-                tabbedPane.addTab(extraPanel.first, extraPanel.second);
-            }
-            main = new JPanel(new BorderLayout());
-            JComponent tabs = tabbedPane.getComponent();
-            main.add(tabs, BorderLayout.CENTER);
-            //remove traversal policies
-            for (JComponent c : UIUtil.findComponentsOfType(tabs, JComponent.class)) {
-                c.setFocusCycleRoot(false);
-                c.setFocusTraversalPolicy(null);
-            }
-        }
-        JPanel bottom = new JPanel(new BorderLayout());
-        bottom.add(optionsPanel, BorderLayout.NORTH);
-        bottom.add(createSignaturePanel(), BorderLayout.SOUTH);
-        main.add(bottom, BorderLayout.SOUTH);
-        main.setBorder(IdeBorderFactory.createEmptyBorder(5, 0, 0, 0));
-        return main;
-    }
-
-    @RequiredUIAccess
-    protected JComponent createOptionsPanel() {
-        JPanel panel = new JPanel(new BorderLayout());
-        if (myAllowDelegation) {
-            myDelegationPanel = createDelegationPanel();
-            panel.add(TargetAWT.to(myDelegationPanel.getComponent()), BorderLayout.WEST);
-        }
-
-        myPropagateParamChangesButton = new AnActionButton(
-            RefactoringLocalize.changesignaturePropagateParametersTitle(),
-            LocalizeValue.empty(),
-            PlatformIconGroup.nodesParameter()
-        ) {
-            @Override
-            @RequiredUIAccess
-            public void actionPerformed(AnActionEvent e) {
-                SimpleReference<CallerChooserBase<Method>> chooser = new SimpleReference<>();
-                Consumer<Set<Method>> callback = callers -> {
-                    myMethodsToPropagateParameters = callers;
-                    myParameterPropagationTreeToReuse = chooser.get().getTree();
-                };
-                try {
-                    LocalizeValue message = RefactoringLocalize.changesignatureParameterCallerChooser();
-                    chooser.set(createCallerChooser(message.get(), myParameterPropagationTreeToReuse, callback));
-                }
-                catch (ProcessCanceledException ex) {
-                    // user cancelled initial callers search, don't show dialog
-                    return;
-                }
-                chooser.get().show();
-            }
-        };
-
-        JPanel result = new JPanel(new VerticalFlowLayout(VerticalFlowLayout.TOP));
-        result.add(panel);
-        return result;
-    }
-
-    protected JPanel createVisibilityPanel() {
-        myVisibilityPanel = createVisibilityControl();
-        myVisibilityPanel.setVisibility(myMethod.getVisibility());
-        myVisibilityPanel.addListener(mySignatureUpdater);
-        return myVisibilityPanel;
-    }
-
-    
-    protected List<Pair<String, JPanel>> createAdditionalPanels() {
-        return Collections.emptyList();
-    }
-
-    @Override
-    protected String getDimensionServiceKey() {
+    public @Nullable String getDimensionServiceKey() {
         return "refactoring.ChangeSignatureDialog";
     }
 
-    protected boolean isListTableViewSupported() {
-        return false;
+    @Override
+    public @Nullable String getHelpId() {
+        return "refactoring.changeSignature";
     }
 
-    protected JPanel createParametersPanel(boolean hasTabsInDialog) {
-        myParametersTable = new TableView<>(myParametersTableModel) {
-            @Override
-            public void removeEditor() {
-                clearEditorListeners();
-                super.removeEditor();
-            }
-
-            @Override
-            public void editingStopped(ChangeEvent e) {
-                super.editingStopped(e);
-                repaint(); // to update disabled cells background
-            }
-
-            private void clearEditorListeners() {
-                TableCellEditor editor = getCellEditor();
-                if (editor instanceof StringTableCellEditor ed) {
-                    ed.clearListeners();
-                }
-                else if (editor instanceof CodeFragmentTableCellEditorBase ed) {
-                    ed.clearListeners();
-                }
-            }
-
-            @Override
-            public Component prepareEditor(TableCellEditor editor, final int row, final int column) {
-                DocumentAdapter listener = new DocumentAdapter() {
-                    @Override
-                    public void documentChanged(DocumentEvent e) {
-                        TableCellEditor ed = myParametersTable.getCellEditor();
-                        if (ed != null) {
-                            Object editorValue = ed.getCellEditorValue();
-                            myParametersTableModel.setValueAtWithoutUpdate(editorValue, row, column);
-                            updateSignature();
-                        }
-                    }
-                };
-
-                if (editor instanceof StringTableCellEditor ed) {
-                    ed.addDocumentListener(listener);
-                }
-                else if (editor instanceof CodeFragmentTableCellEditorBase ed) {
-                    ed.addDocumentListener(listener);
-                }
-                return super.prepareEditor(editor, row, column);
-            }
-
-            @Override
-            public void editingCanceled(ChangeEvent e) {
-                super.editingCanceled(e);
-            }
-        };
-
-        myParametersTable.setCellSelectionEnabled(true);
-        myParametersTable.getSelectionModel().setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        myParametersTable.getSelectionModel().setSelectionInterval(0, 0);
-        myParametersTable.setSurrendersFocusOnKeystroke(true);
-        myPropagateParamChangesButton.setShortcut(CustomShortcutSet.fromString("alt G"));
-
-        if (isListTableViewSupported()) {
-            myParametersList = new JBListTableWitEditors(myParametersTable) {
-                @Override
-                protected JComponent getRowRenderer(JTable table, int row, boolean selected, boolean focused) {
-                    List<ParameterTableModelItem> items = myParametersTable.getItems();
-                    return getRowPresentation(items.get(row), selected, focused);
-                }
-
-                @Override
-                protected boolean isRowEmpty(int row) {
-                    List<ParameterTableModelItem> items = myParametersTable.getItems();
-                    return isEmptyRow(items.get(row));
-                }
-
-                @Override
-                protected JBTableRowEditor getRowEditor(int row) {
-                    List<ParameterTableModelItem> items = myParametersTable.getItems();
-                    JBTableRowEditor editor = getTableEditor(myParametersList.getTable(), items.get(row));
-                    LOG.assertTrue(editor != null);
-                    editor.addDocumentListener((e, column) -> {
-                        if (myParametersTableModel.getColumnClass(column).equals(String.class)) {
-                            myParametersTableModel.setValueAtWithoutUpdate(e.getDocument().getText(), row, column);
-                        }
-
-                        updateSignature();
-                    });
-                    return editor;
-                }
-            };
-            JPanel buttonsPanel = ToolbarDecorator.createDecorator(myParametersList.getTable())
-                .addExtraAction(myPropagateParamChangesButton)
-                .createPanel();
-            myParametersList.getTable().getModel().addTableModelListener(mySignatureUpdater);
-            return buttonsPanel;
-        }
-        else {
-            JPanel buttonsPanel = ToolbarDecorator.createDecorator(getTableComponent())
-                .addExtraAction(myPropagateParamChangesButton)
-                .createPanel();
-
-            myPropagateParamChangesButton.setEnabled(false);
-            myPropagateParamChangesButton.setVisible(false);
-
-            myParametersTableModel.addTableModelListener(mySignatureUpdater);
-
-            customizeParametersTable(myParametersTable);
-            return buttonsPanel;
-        }
+    @Override
+    public @Nullable WidthAndHeight getInitialSize() {
+        return WidthAndHeight.ofPixel(750, 700);
     }
 
-    protected @Nullable JBTableRowEditor getTableEditor(JTable table, ParameterTableModelItemBase<ParamInfo> item) {
-        return null;
-    }
-
-    protected boolean isEmptyRow(ParameterTableModelItemBase<ParamInfo> row) {
-        return false;
-    }
-
-    protected @Nullable JComponent getRowPresentation(ParameterTableModelItemBase<ParamInfo> item, boolean selected, boolean focused) {
-        return null;
-    }
-
-    protected void customizeParametersTable(TableView<ParameterTableModelItem> table) {
-    }
-
-    private JComponent createSignaturePanel() {
-        mySignatureArea = createSignaturePreviewComponent();
-        JPanel panel = new JPanel(new BorderLayout());
-        panel.add(SeparatorFactory.createSeparator(RefactoringLocalize.signaturePreviewBorderTitle().get(), null), BorderLayout.NORTH);
-        panel.add(mySignatureArea, BorderLayout.CENTER);
-        mySignatureArea.setPreferredSize(new Dimension(-1, 130));
-        mySignatureArea.setMinimumSize(new Dimension(-1, 130));
-        mySignatureArea.addFocusListener(new FocusAdapter() {
-            @Override
-            public void focusGained(FocusEvent e) {
-                Container root = findTraversalRoot(getContentPane());
-
-                if (root != null) {
-                    Component c = root.getFocusTraversalPolicy().getComponentAfter(root, mySignatureArea);
-                    if (c != null) {
-                        IdeFocusManager.findInstance().requestFocus(c, true);
-                    }
-                }
+    @Override
+    @RequiredUIAccess
+    protected Component createContentComponent(Disposable uiDisposable) {
+        myUIDisposable = uiDisposable;
+        Disposer.register(uiDisposable, () -> {
+            myUIDisposable = null;
+            ScheduledFuture<?> scheduled = myScheduledUpdate;
+            if (scheduled != null) {
+                scheduled.cancel(false);
             }
         });
+
+        DockLayout root = DockLayout.create();
+        root.top(createNorthComponent());
+        root.center(createMainComponent());
+
+        VerticalLayout bottom = VerticalLayout.create();
+        Component options = createOptionsComponent();
+        if (options != null) {
+            bottom.add(options);
+        }
+        bottom.add(createSignatureComponent());
+        root.bottom(bottom);
+
         updateSignature();
-        return panel;
-    }
-
-    private static Container findTraversalRoot(Container container) {
-        Container current = KeyboardFocusManager.getCurrentKeyboardFocusManager().getCurrentFocusCycleRoot();
-        Container root;
-
-        if (current == container) {
-            root = container;
-        }
-        else {
-            root = container.getFocusCycleRootAncestor();
-            if (root == null) {
-                root = container;
-            }
-        }
-
-        if (root != current) {
-            KeyboardFocusManager.getCurrentKeyboardFocusManager().setGlobalCurrentFocusCycleRoot(root);
-        }
         return root;
     }
 
-    protected MethodSignatureComponent createSignaturePreviewComponent() {
-        return new MethodSignatureComponent(calculateSignature(), getProject(), getFileType());
+    @RequiredUIAccess
+    protected Component createNorthComponent() {
+        TableLayout fields = TableLayout.create(StaticPosition.TOP);
+        int column = 0;
+
+        VisibilityPanelBase<Visibility> visibilityPanel = createVisibilityPanel();
+        if (myMethod.canChangeVisibility() && visibilityPanel instanceof ComboBoxVisibilityPanel) {
+            fields.add(visibilityPanel.getComponent(), TableLayout.cell(0, column++));
+        }
+
+        if (myMethod.canChangeReturnType() != MethodDescriptor.ReadWriteOption.None) {
+            PsiCodeFragment fragment = createReturnTypeCodeFragment();
+            myReturnTypeCodeFragment = fragment;
+            Document document = Objects.requireNonNull(PsiDocumentManager.getInstance(myProject).getDocument(fragment));
+            EditorBox returnTypeBox = createReturnTypeBox(document);
+            myReturnTypeBox = returnTypeBox;
+            if (myMethod.canChangeReturnType() == MethodDescriptor.ReadWriteOption.ReadWrite) {
+                returnTypeBox.addValueListener(event -> updateSignature());
+            }
+            else {
+                returnTypeBox.setEnabled(false);
+            }
+            fields.add(labeled(RefactoringLocalize.changesignatureReturnTypePrompt(), returnTypeBox), TableLayout.cell(0, column++).fill());
+        }
+
+        EditorBox nameBox = myProject.getApplication()
+            .getInstance(EditorBoxBuilderFactory.class)
+            .create(myProject)
+            .text(myMethod.getName())
+            .fileType(getFileType())
+            .build();
+        nameBox.setId("changeSignatureName");
+        nameBox.setEnabled(myMethod.canChangeName());
+        if (myMethod.canChangeName()) {
+            nameBox.addValueListener(event -> {
+                String value = event.getValue();
+                myMethodName = value == null ? "" : value;
+                updateSignature();
+            });
+        }
+        myNameBox = nameBox;
+        fields.add(labeled(RefactoringLocalize.changesignatureNamePrompt(), nameBox), TableLayout.cell(0, column).fill());
+        return fields;
     }
 
-    protected void updateSignature() {
-        if (mySignatureArea == null || myPropagateParamChangesButton == null) {
+    @RequiredUIAccess
+    protected EditorBox createReturnTypeBox(Document document) {
+        return myProject.getApplication()
+            .getInstance(EditorBoxBuilderFactory.class)
+            .create(myProject)
+            .document(document)
+            .fileType(getFileType())
+            .build();
+    }
+
+    @RequiredUIAccess
+    private VisibilityPanelBase<Visibility> createVisibilityPanel() {
+        VisibilityPanelBase<Visibility> panel = createVisibilityControl();
+        panel.setVisibility(myMethod.getVisibility());
+        panel.addListener(event -> {
+            myVisibility = panel.getVisibility();
+            updateSignature();
+        });
+        myVisibilityPanel = panel;
+        return panel;
+    }
+
+    @RequiredUIAccess
+    private Component createMainComponent() {
+        DockLayout parameters = DockLayout.create();
+        if (myMethod.canChangeParameters()) {
+            parameters.center(createParametersComponent());
+        }
+
+        VisibilityPanelBase<Visibility> visibilityPanel = myVisibilityPanel;
+        if (myMethod.canChangeVisibility() && visibilityPanel != null && !(visibilityPanel instanceof ComboBoxVisibilityPanel)) {
+            if (myMethod.canChangeParameters()) {
+                parameters.right(visibilityPanel.getComponent());
+            }
+            else {
+                parameters.center(visibilityPanel.getComponent());
+            }
+        }
+
+        List<Pair<LocalizeValue, Component>> tabs = createAdditionalTabs();
+        if (tabs.isEmpty()) {
+            return parameters;
+        }
+
+        TabbedLayout tabbedLayout = TabbedLayout.create();
+        tabbedLayout.addTab(RefactoringLocalize.parametersBorderTitle(), parameters);
+        for (Pair<LocalizeValue, Component> tab : tabs) {
+            tabbedLayout.addTab(tab.getFirst(), tab.getSecond());
+        }
+        return tabbedLayout;
+    }
+
+    @RequiredUIAccess
+    protected List<Pair<LocalizeValue, Component>> createAdditionalTabs() {
+        return List.of();
+    }
+
+    @RequiredUIAccess
+    protected @Nullable Component createOptionsComponent() {
+        if (!myAllowDelegation) {
+            return null;
+        }
+
+        DelegationPanel delegationPanel = new DelegationPanel() {
+            @Override
+            @RequiredUIAccess
+            protected void stateModified() {
+                myGenerateDelegate = isGenerateDelegate();
+                refreshRows();
+                updateSignature();
+            }
+        };
+        myDelegationPanel = delegationPanel;
+        return delegationPanel.getComponent();
+    }
+
+    @RequiredUIAccess
+    protected Component createParametersComponent() {
+        MutableFlatDataModel<Item> model = FlatDataModel.of(myItems);
+        myModel = model;
+
+        Table<Item> table = Table.create(model);
+        table.setId("changeSignatureParameters");
+        table.setShowHeader(false);
+        table.addColumn(LocalizeValue.empty(), item -> item).setRenderer((presentation, renderItem) -> {
+            Item item = renderItem.getValue();
+            if (item != null) {
+                presentation.append(getRowPresentation(item));
+            }
+        });
+        table.setDetailsRenderer(this::createRowEditorComponent);
+        table.addSelectListener(this::onRowSelected);
+        table.addRowClickListener(event -> onRowClicked(event.getValue()));
+        myTable = table;
+
+        customizeParametersTable(table);
+
+        ToolbarDecoratorBuilder<Item> builder = myProject.getApplication()
+            .getInstance(ToolbarDecoratorBuilderFactory.class)
+            .create(table)
+            .addOrReplaceAction(new ParameterAddAction())
+            .addOrReplaceAction(new ParameterRemoveAction())
+            .addOrReplaceAction(new ParameterUpAction())
+            .addOrReplaceAction(new ParameterDownAction())
+            .disableAction(EditAction.class);
+        if (isPropagateParametersSupported()) {
+            builder.addExtraAction(new PropagateParametersAction());
+        }
+        return builder.build();
+    }
+
+    protected void customizeParametersTable(Table<Item> table) {
+    }
+
+    /**
+     * The one-line text of a parameter row. The default is the text of the type fragment followed by the name.
+     */
+    @RequiredUIAccess
+    protected LocalizeValue getRowPresentation(Item item) {
+        String type = getFragmentText(item.typeCodeFragment);
+        String name = item.parameter.getName();
+        return LocalizeValue.of(type.isEmpty() ? name : type + " " + name);
+    }
+
+    protected String getFragmentText(@Nullable PsiCodeFragment fragment) {
+        if (fragment == null) {
+            return "";
+        }
+        Document document = PsiDocumentManager.getInstance(myProject).getDocument(fragment);
+        return document == null ? "" : document.getText().trim();
+    }
+
+    protected boolean isEmptyRow(Item item) {
+        return false;
+    }
+
+    protected boolean isPropagateParametersSupported() {
+        return false;
+    }
+
+    @RequiredUIAccess
+    private Component createRowEditorComponent(Item item) {
+        ParameterRowEditor editor = createRowEditor(item);
+        editor.addChangeListener(() -> {
+            editor.commit();
+            updateSignature();
+        });
+        myRowEditor = editor;
+        myEditedItem = item;
+        return editor.getComponent();
+    }
+
+    @RequiredUIAccess
+    private void onRowSelected(TableSelectEvent<Item> event) {
+        Item item = event.getValue();
+        boolean opened = item != null && myEditedItem != item;
+        showRowEditor(item);
+        // the click of this selection comes next - it must not hide what it has just opened
+        myOpenedByMouse = opened && event.getInputDetails() instanceof MouseInputDetails ? item : null;
+    }
+
+    /**
+     * A click on a row opens its editor, a click on the row of the open editor hides it.
+     */
+    @RequiredUIAccess
+    private void onRowClicked(@Nullable Item item) {
+        Item openedByMouse = myOpenedByMouse;
+        myOpenedByMouse = null;
+        if (item == null || item == openedByMouse) {
             return;
         }
 
-        Runnable updateRunnable = () -> {
-            if (myDisposed) {
-                return;
-            }
-            myUpdateSignatureAlarm.cancelAllRequests();
-            myUpdateSignatureAlarm.addRequest(this::updateSignatureAlarmFired, 100);
-        };
-        //noinspection SSBasedInspection
-        SwingUtilities.invokeLater(updateRunnable);
-    }
-
-    protected void updateSignatureAlarmFired() {
-        doUpdateSignature();
-        updatePropagateButtons();
-    }
-
-    private void doUpdateSignature() {
-        PsiDocumentManager.getInstance(myProject).commitAllDocuments();
-        mySignatureArea.setSignature(calculateSignature());
-    }
-
-    protected void updatePropagateButtons() {
-        if (myPropagateParamChangesButton != null) {
-            myPropagateParamChangesButton.setEnabled(!isGenerateDelegate() && mayPropagateParameters());
+        if (myEditedItem == item) {
+            closeRowEditor();
         }
+        else {
+            showRowEditor(item);
+        }
+    }
+
+    @RequiredUIAccess
+    private void showRowEditor(@Nullable Item item) {
+        Table<Item> table = myTable;
+        if (table == null || myEditedItem == item) {
+            return;
+        }
+
+        closeRowEditor();
+        if (item != null) {
+            myEditedItem = item;
+            table.setDetailsVisible(item, true);
+        }
+    }
+
+    @RequiredUIAccess
+    private void closeRowEditor() {
+        Item item = myEditedItem;
+        ParameterRowEditor editor = myRowEditor;
+        myEditedItem = null;
+        myRowEditor = null;
+        if (editor != null) {
+            editor.commit();
+        }
+
+        Table<Item> table = myTable;
+        MutableFlatDataModel<Item> model = myModel;
+        if (item != null && table != null) {
+            table.setDetailsVisible(item, false);
+            if (model != null && model.indexOf(item) >= 0) {
+                model.update(item);
+            }
+        }
+    }
+
+    @RequiredUIAccess
+    private void focusRowEditor(Item item) {
+        ParameterRowEditor editor = myRowEditor;
+        if (editor != null && myEditedItem == item) {
+            HasFocus component = editor.getPreferredFocusedComponent();
+            if (component != null) {
+                component.focus();
+            }
+        }
+    }
+
+    @RequiredUIAccess
+    private void refreshRows() {
+        MutableFlatDataModel<Item> model = myModel;
+        if (model == null) {
+            return;
+        }
+        for (Item item : myItems) {
+            if (item != myEditedItem) {
+                model.update(item);
+            }
+        }
+    }
+
+    @RequiredUIAccess
+    private void moveItem(Item item, int delta) {
+        MutableFlatDataModel<Item> model = myModel;
+        Table<Item> table = myTable;
+        List<Item> items = new ArrayList<>(myItems);
+        int index = items.indexOf(item);
+        int newIndex = index + delta;
+        if (model == null || table == null || index < 0 || newIndex < 0 || newIndex >= items.size()) {
+            return;
+        }
+
+        closeRowEditor();
+        items.remove(index);
+        items.add(newIndex, item);
+        myItems = List.copyOf(items);
+        model.replaceAll(items);
+        table.select(item);
+        showRowEditor(item);
+        updateSignature();
+    }
+
+    @Override
+    @RequiredUIAccess
+    public @Nullable Component getPreferredFocusedComponent() {
+        Table<Item> table = myTable;
+        if (table != null && !myItems.isEmpty()) {
+            return table;
+        }
+        return myNameBox;
+    }
+
+    @RequiredUIAccess
+    private Component createSignatureComponent() {
+        EditorBox signatureBox = myProject.getApplication()
+            .getInstance(EditorBoxBuilderFactory.class)
+            .create(myProject)
+            .viewer()
+            .multiline()
+            .fileType(getFileType())
+            .build();
+        signatureBox.setId("changeSignaturePreview");
+        signatureBox.setSize(new Size2D(-1, 130));
+        mySignatureBox = signatureBox;
+        LabeledLayout layout = LabeledLayout.create(RefactoringLocalize.signaturePreviewBorderTitle(), signatureBox);
+        layout.addStyle(LabeledLayoutStyle.NO_INDENT);
+        return layout;
+    }
+
+    /**
+     * Recomputes the signature preview a moment after the last call.
+     */
+    @RequiredUIAccess
+    public void updateSignature() {
+        if (myUIDisposable == null || mySignatureBox == null) {
+            return;
+        }
+
+        ScheduledFuture<?> scheduled = myScheduledUpdate;
+        if (scheduled != null) {
+            scheduled.cancel(false);
+        }
+
+        UIAccess uiAccess = UIAccess.current();
+        myScheduledUpdate = uiAccess.getScheduler()
+            .schedule(this::doUpdateSignature, ModalityState.any(), UPDATE_SIGNATURE_DELAY_MS, TimeUnit.MILLISECONDS);
+    }
+
+    @RequiredUIAccess
+    private void doUpdateSignature() {
+        Disposable uiDisposable = myUIDisposable;
+        if (uiDisposable == null) {
+            return;
+        }
+
+        ParameterRowEditor editor = myRowEditor;
+        if (editor != null) {
+            editor.commit();
+        }
+
+        int request = ++mySignatureRequest;
+        CompletableFuture<Object> committed = new CompletableFuture<>();
+        PsiDocumentManager.getInstance(myProject).performWhenAllCommitted(() -> committed.complete(this));
+
+        DisposableCoroutineScope.launchAsync(
+            myProject.coroutineContext(),
+            uiDisposable,
+            () -> Coroutine
+                .first(CompletableFutureStep.<Object, Object>await(ignored -> committed))
+                .then(ReadLock.<Object, String>apply(ignored -> calculateSignature()))
+                .then(UIAction.<String, Object>apply(signature -> {
+                    EditorBox signatureBox = mySignatureBox;
+                    if (request == mySignatureRequest && signatureBox != null) {
+                        signatureBox.setValue(signature);
+                    }
+                    return null;
+                }))
+        );
     }
 
     protected boolean mayPropagateParameters() {
         List<ParamInfo> infos = getParameters();
-        if (infos.size() <= myMethod.getParametersCount()) {
+        if (infos.size() <= myOriginalParameterCount) {
             return false;
         }
-        for (int i = 0; i < myMethod.getParametersCount(); i++) {
+        for (int i = 0; i < myOriginalParameterCount; i++) {
             if (infos.get(i).getOldIndex() != i) {
                 return false;
             }
@@ -607,66 +651,131 @@ public abstract class ChangeSignatureDialogBase<
     @Override
     @RequiredUIAccess
     protected void doAction() {
-        if (myParametersTable != null) {
-            TableUtil.stopEditing(myParametersTable);
-        }
-        String message = validateAndCommitData();
+        closeRowEditor();
+
+        LocalizeValue message = validateAndCommitData();
         if (message != null) {
-            if (message != EXIT_SILENTLY) {
-                CommonRefactoringUtil.showErrorMessage(
-                    LocalizeValue.localizeTODO(getTitle()),
-                    LocalizeValue.localizeTODO(message),
-                    getHelpId(),
-                    myProject
-                );
+            if (message.isNotEmpty()) {
+                setErrorText(message);
             }
             return;
         }
+
         if (myMethodsToPropagateParameters != null && !mayPropagateParameters()) {
-            Messages.showWarningDialog(
-                myProject,
-                RefactoringLocalize.changesignatureParametersWontPropagate().get(),
-                ChangeSignatureHandler.REFACTORING_NAME.get()
-            );
             myMethodsToPropagateParameters = null;
+            UIAccess uiAccess = UIAccess.current();
+            MessageBoxes.okWarning(RefactoringLocalize.changesignatureParametersWontPropagate())
+                .title(ChangeSignatureHandler.REFACTORING_NAME)
+                .showAsync(Objects.requireNonNullElse(myTable, Objects.requireNonNull(myNameBox)))
+                .whenComplete((value, error) -> uiAccess.give(() -> invokeRefactoring(createRefactoringProcessor())));
+            return;
         }
 
         invokeRefactoring(createRefactoringProcessor());
     }
 
-    @Override
-    protected String getHelpId() {
-        return "refactoring.changeSignature";
-    }
+    private final class ParameterAddAction extends AddAction<Item> {
+        @Override
+        @RequiredUIAccess
+        protected void doAdd(AnActionEvent e) {
+            MutableFlatDataModel<Item> model = myModel;
+            Table<Item> table = myTable;
+            if (model == null || table == null) {
+                return;
+            }
 
-    
-    public UpdateSignatureListener getSignatureUpdater() {
-        return mySignatureUpdater;
-    }
-
-    class UpdateSignatureListener implements ChangeListener, DocumentListener, TableModelListener {
-        private void update() {
+            closeRowEditor();
+            Item item = createItem(null);
+            List<Item> items = new ArrayList<>(myItems);
+            items.add(item);
+            myItems = List.copyOf(items);
+            model.add(item);
+            table.select(item);
+            showRowEditor(item);
+            focusRowEditor(item);
             updateSignature();
         }
+    }
 
+    private final class ParameterRemoveAction extends RemoveAction<Item> {
         @Override
-        public void stateChanged(ChangeEvent e) {
-            update();
+        @RequiredUIAccess
+        protected void doRemove(Item value, AnActionEvent e) {
+            MutableFlatDataModel<Item> model = myModel;
+            Table<Item> table = myTable;
+            if (model == null || table == null) {
+                return;
+            }
+
+            List<Item> items = new ArrayList<>(myItems);
+            int index = items.indexOf(value);
+            if (index < 0) {
+                return;
+            }
+
+            closeRowEditor();
+            items.remove(index);
+            myItems = List.copyOf(items);
+            model.remove(value);
+            if (!items.isEmpty()) {
+                Item next = items.get(Math.min(index, items.size() - 1));
+                table.select(next);
+                showRowEditor(next);
+            }
+            updateSignature();
+        }
+    }
+
+    private final class ParameterUpAction extends UpMoveAction<Item> {
+        @Override
+        @RequiredUIAccess
+        protected void doUp(Item value, AnActionEvent e) {
+            moveItem(value, -1);
+        }
+    }
+
+    private final class ParameterDownAction extends DownMoveAction<Item> {
+        @Override
+        @RequiredUIAccess
+        protected void doDown(Item value, AnActionEvent e) {
+            moveItem(value, 1);
+        }
+    }
+
+    private final class PropagateParametersAction extends DumbAwareAction implements AnActionWithSyncUpdate {
+        private PropagateParametersAction() {
+            super(RefactoringLocalize.changesignaturePropagateParametersTitle(), LocalizeValue.empty(), PlatformIconGroup.nodesParameter());
         }
 
         @Override
-        public void documentChanged(DocumentEvent event) {
-            update();
+        @RequiredUIAccess
+        public void actionPerformed(AnActionEvent e) {
+            CallerChooserBase<Method> chooser = createCallerChooser(
+                RefactoringLocalize.changesignatureParameterCallerChooser(),
+                myPropagationRoot,
+                callers -> myMethodsToPropagateParameters = callers
+            );
+            if (chooser == null) {
+                return;
+            }
+            myPropagationRoot = chooser.getRoot();
+            chooser.showAsync();
         }
 
         @Override
-        public void tableChanged(TableModelEvent e) {
-            update();
+        public void update(AnActionEvent e) {
+            e.getPresentation().setEnabled(!isGenerateDelegate() && mayPropagateParameters());
         }
+    }
 
-        //---ignored
-        @Override
-        public void beforeDocumentChange(DocumentEvent event) {
-        }
+    @RequiredUIAccess
+    private static Component labeled(LocalizeValue label, Component component) {
+        Label labelComponent = Label.create(label);
+        labelComponent.setTarget(component);
+
+        DockLayout layout = DockLayout.create();
+        layout.top(labelComponent);
+        layout.center(component);
+        return layout;
     }
 }

@@ -16,111 +16,113 @@
 package consulo.language.editor.refactoring.ui;
 
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
-import consulo.language.editor.ui.awt.UpDownHandler;
+import consulo.language.editor.ui.VisibilityPanelBase;
 import consulo.localize.LocalizeValue;
+import consulo.ui.ComboBox;
+import consulo.ui.Component;
 import consulo.ui.Label;
-import consulo.ui.ex.awt.ListCellRendererWrapper;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.layout.DockLayout;
+import consulo.ui.model.FlatDataModel;
+import consulo.ui.model.MutableFlatDataModel;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.event.ChangeEvent;
-import javax.swing.event.ChangeListener;
-import java.awt.*;
-import java.awt.event.ActionEvent;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
  * @author Konstantin Bulenkov
  */
 public class ComboBoxVisibilityPanel<V> extends VisibilityPanelBase<V> {
-    private final Label myLabel;
-    protected final JComboBox<V> myComboBox;
-    private final Map<V, String> myNamesMap = new HashMap<>();
+    private final MutableFlatDataModel<V> myModel;
+    protected final ComboBox<V> myComboBox;
+    private final Component myComponent;
+    private final Map<V, LocalizeValue> myNamesMap = new HashMap<>();
 
-    public ComboBoxVisibilityPanel(LocalizeValue label, V[] options, String[] presentableNames) {
-        setLayout(new BorderLayout(0, 2));
-        myLabel = Label.create(label);
-        add(TargetAWT.to(myLabel), BorderLayout.NORTH);
-        myComboBox = new JComboBox<>(options);
-        myComboBox.setRenderer(getRenderer());
-        add(myComboBox, BorderLayout.SOUTH);
+    @RequiredUIAccess
+    public ComboBoxVisibilityPanel(LocalizeValue label, V[] options, LocalizeValue[] presentableNames) {
+        List<V> items = new ArrayList<>(options.length);
         for (int i = 0; i < options.length; i++) {
+            items.add(options[i]);
             myNamesMap.put(options[i], presentableNames[i]);
         }
-        myComboBox.addActionListener(new AbstractAction() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                myEventDispatcher.getMulticaster().stateChanged(new ChangeEvent(ComboBoxVisibilityPanel.this));
-            }
-        });
 
-        myLabel.setTarget(TargetAWT.wrap(myComboBox));
-        myLabel.addFocusListener(event -> myComboBox.showPopup());
+        myModel = FlatDataModel.of(items);
+        myComboBox = ComboBox.create(myModel);
+        myComboBox.setTextRenderer(this::getPresentableName);
+        myComboBox.addValueListener(event -> myEventDispatcher.getMulticaster().visibilityChanged(this));
+        Label labelComponent = Label.create(label);
+        labelComponent.setTarget(myComboBox);
+        DockLayout layout = DockLayout.create();
+        layout.top(labelComponent);
+        layout.center(myComboBox);
+        myComponent = layout;
     }
 
-    protected ListCellRendererWrapper getRenderer() {
-        return new ListCellRendererWrapper() {
-            @Override
-            public void customize(JList list, Object value, int index, boolean selected, boolean hasFocus) {
-                setText(myNamesMap.get((V) value));
-            }
-        };
+    @RequiredUIAccess
+    public ComboBoxVisibilityPanel(LocalizeValue label, V[] options) {
+        this(label, options, getObjectNames(options));
     }
 
-    public ComboBoxVisibilityPanel(LocalizeValue name, V[] options) {
-        this(name, options, getObjectNames(options));
-    }
-
-    private static String[] getObjectNames(Object[] options) {
-        String[] names = new String[options.length];
-
-        for (int i = 0; i < options.length; i++) {
-            names[i] = options[i].toString();
-        }
-
-        return names;
-    }
-
+    @RequiredUIAccess
     public ComboBoxVisibilityPanel(V[] options) {
         this(RefactoringLocalize.visibilityComboTitle(), options);
     }
 
-    public ComboBoxVisibilityPanel(V[] options, String[] presentableNames) {
+    @RequiredUIAccess
+    public ComboBoxVisibilityPanel(V[] options, LocalizeValue[] presentableNames) {
         this(RefactoringLocalize.visibilityComboTitle(), options, presentableNames);
     }
 
-    protected void addOption(int index, V option, String presentableName, boolean select) {
+    private static LocalizeValue[] getObjectNames(Object[] options) {
+        LocalizeValue[] names = new LocalizeValue[options.length];
+        for (int i = 0; i < options.length; i++) {
+            names[i] = LocalizeValue.of(options[i].toString());
+        }
+        return names;
+    }
+
+    protected LocalizeValue getPresentableName(@Nullable V value) {
+        if (value == null) {
+            return LocalizeValue.empty();
+        }
+        return myNamesMap.getOrDefault(value, LocalizeValue.of(value.toString()));
+    }
+
+    @RequiredUIAccess
+    protected void addOption(int index, V option, LocalizeValue presentableName, boolean select) {
         myNamesMap.put(option, presentableName);
-        myComboBox.insertItemAt(option, index);
+        myModel.add(option, index);
 
         if (select) {
-            myComboBox.setSelectedIndex(index);
+            myComboBox.setValue(option);
         }
     }
 
+    @RequiredUIAccess
     protected void addOption(V option) {
-        addOption(myComboBox.getItemCount(), option, option.toString(), false);
+        addOption(myModel.getSize(), option, LocalizeValue.of(option.toString()), false);
+    }
+
+    public ComboBox<V> getComboBox() {
+        return myComboBox;
     }
 
     @Override
-    @SuppressWarnings("unchecked")
-    public V getVisibility() {
-        return (V) myComboBox.getSelectedItem();
+    public Component getComponent() {
+        return myComponent;
     }
 
     @Override
-    public void addListener(ChangeListener listener) {
-        myEventDispatcher.addListener(listener);
-    }
-
-    public final void registerUpDownActionsFor(JComponent input) {
-        UpDownHandler.register(input, myComboBox);
+    public @Nullable V getVisibility() {
+        return myComboBox.getValue();
     }
 
     @Override
+    @RequiredUIAccess
     public void setVisibility(V visibility) {
-        myComboBox.setSelectedItem(visibility);
-        myEventDispatcher.getMulticaster().stateChanged(new ChangeEvent(this));
+        myComboBox.setValue(visibility);
     }
 }

@@ -23,6 +23,7 @@ import consulo.ui.TableColumn;
 import consulo.ui.TransferHandler;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.color.ColorValue;
+import consulo.ui.event.TableClickEvent;
 import consulo.ui.event.TableDoubleClickEvent;
 import consulo.ui.event.TableSelectEvent;
 import consulo.ui.impl.table.TableColumnImpl;
@@ -159,6 +160,11 @@ public class HeadlessTable<Item> extends HeadlessComponentBase implements Table<
 
         mySelected.clear();
         fireSelectionChanged();
+    }
+
+    @RequiredUIAccess
+    public void click(Item item) {
+        getListenerDispatcher(TableClickEvent.class).onEvent(new TableClickEvent(this, item));
     }
 
     @RequiredUIAccess

@@ -29,6 +29,7 @@ import consulo.ui.Table;
 import consulo.ui.TableColumn;
 import consulo.ui.TransferHandler;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.event.TableClickEvent;
 import consulo.ui.event.TableDoubleClickEvent;
 import consulo.ui.event.TableSelectEvent;
 import consulo.ui.ex.awt.ColumnInfo;
@@ -45,6 +46,7 @@ import consulo.ui.model.LazyFlatDataModel;
 import org.jspecify.annotations.Nullable;
 
 import javax.swing.*;
+import java.awt.KeyboardFocusManager;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.MouseAdapter;
@@ -132,7 +134,7 @@ class DesktopTableImpl<Item> extends SwingComponentDelegate<TableView<Item>> imp
         for (Item item : myDetails.getItems()) {
             Component details = myDetails.get(item);
             if (details != null) {
-                tableView.add(TargetAWT.to(details));
+                addDetails(tableView, details);
             }
         }
         tableModel.addTableModelListener(e -> dropMissingDetails(tableView));
@@ -147,7 +149,7 @@ class DesktopTableImpl<Item> extends SwingComponentDelegate<TableView<Item>> imp
         new DoubleClickListener() {
             @Override
             protected boolean onDoubleClick(MouseEvent event) {
-                int row = tableView.rowAtPoint(event.getPoint());
+                int row = cellRowAt(tableView, event.getPoint());
                 if (row < 0) {
                     return false;
                 }
@@ -156,6 +158,20 @@ class DesktopTableImpl<Item> extends SwingComponentDelegate<TableView<Item>> imp
                 return true;
             }
         }.installOn(tableView);
+
+        tableView.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (e.getButton() != MouseEvent.BUTTON1 || e.getClickCount() != 1) {
+                    return;
+                }
+                int row = cellRowAt(tableView, e.getPoint());
+                if (row >= 0) {
+                    getListenerDispatcher(TableClickEvent.class)
+                        .onEvent(new TableClickEvent(DesktopTableImpl.this, tableView.getRow(row), DesktopAWTInputDetails.convert(tableView, e)));
+                }
+            }
+        });
 
         MouseAdapter cellImageMouse = new MouseAdapter() {
             @Override
@@ -195,6 +211,36 @@ class DesktopTableImpl<Item> extends SwingComponentDelegate<TableView<Item>> imp
         });
 
         return tableView;
+    }
+
+    /**
+     * A table moves between its cells with Tab and leaves with Ctrl+Tab, and a component that has no keys of its own
+     * takes those of its parent - so the details bring back the usual keys and Tab moves between their fields.
+     */
+    private static void addDetails(JTable table, Component details) {
+        java.awt.Component awtDetails = TargetAWT.to(details);
+        KeyboardFocusManager focusManager = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+        awtDetails.setFocusTraversalKeys(
+            KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS,
+            focusManager.getDefaultFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS)
+        );
+        awtDetails.setFocusTraversalKeys(
+            KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS,
+            focusManager.getDefaultFocusTraversalKeys(KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS)
+        );
+        table.add(awtDetails);
+    }
+
+    /**
+     * The row whose cells are under the point, or -1 - also for a point on the details under a row.
+     */
+    private static int cellRowAt(JTable table, Point point) {
+        int row = table.rowAtPoint(point);
+        if (row < 0) {
+            return -1;
+        }
+        Rectangle cells = table.getCellRect(row, 0, true);
+        return point.y < cells.y + cells.height ? row : -1;
     }
 
     private static void selectRowUnderPopupTrigger(JTable table, MouseEvent e) {
@@ -491,7 +537,7 @@ class DesktopTableImpl<Item> extends SwingComponentDelegate<TableView<Item>> imp
             Component details = myDetails.show(item);
             if (details != null && isInitialized()) {
                 TableView<Item> tableView = toAWTComponent();
-                tableView.add(TargetAWT.to(details));
+                addDetails(tableView, details);
                 tableView.revalidate();
                 tableView.repaint();
             }

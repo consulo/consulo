@@ -18,6 +18,7 @@ package consulo.web.ui.impl.internal;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.dependency.StyleSheet;
 import com.vaadin.flow.component.grid.Grid;
+import com.vaadin.flow.component.grid.GridSingleSelectionModel;
 import com.vaadin.flow.component.grid.GridVariant;
 import com.vaadin.flow.component.grid.dnd.GridDropLocation;
 import com.vaadin.flow.component.grid.dnd.GridDropMode;
@@ -38,6 +39,7 @@ import consulo.ui.TransferHandler;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.clipboard.DataTransfer;
 import consulo.ui.color.ColorValue;
+import consulo.ui.event.TableClickEvent;
 import consulo.ui.event.TableDoubleClickEvent;
 import consulo.ui.event.TableSelectEvent;
 import consulo.ui.impl.SpeedSearchSupport;
@@ -49,6 +51,8 @@ import consulo.web.ui.impl.internal.base.FromVaadinComponentWrapper;
 import consulo.web.ui.impl.internal.base.TargetVaadin;
 import consulo.web.ui.impl.internal.base.VaadinComponentDelegate;
 import consulo.web.ui.impl.internal.base.WebInputDetails;
+import consulo.ui.event.details.InputDetails;
+import consulo.ui.event.details.ProgrammaticInputDetails;
 import consulo.web.ui.impl.internal.vaadin.WebLength;
 import org.jspecify.annotations.Nullable;
 
@@ -157,6 +161,7 @@ public class WebTableImpl<Item> extends VaadinComponentDelegate<WebTableImpl<Ite
         Vaadin grid = toVaadinComponent();
         grid.addThemeVariants(GridVariant.NO_ROW_BORDERS, GridVariant.COLUMN_BORDERS, GridVariant.NO_BORDER);
         grid.setSelectionMode(Grid.SelectionMode.SINGLE);
+        keepSingleSelectionOnClick(grid);
         grid.setDetailsVisibleOnClick(false);
         grid.setItems(myDataProvider);
 
@@ -167,6 +172,11 @@ public class WebTableImpl<Item> extends VaadinComponentDelegate<WebTableImpl<Ite
         grid.addItemClickListener(event -> {
             if (myAllowMultipleSelect) {
                 selectClicked(event.getItem(), event.isCtrlKey() || event.isMetaKey(), event.isShiftKey());
+            }
+            // a click on the details under a row has no column
+            if (event.getClickCount() == 1 && event.getColumn() != null) {
+                getListenerDispatcher(TableClickEvent.class)
+                    .onEvent(new TableClickEvent(this, event.getItem(), WebInputDetails.details(event)));
             }
         });
 
@@ -353,8 +363,21 @@ public class WebTableImpl<Item> extends VaadinComponentDelegate<WebTableImpl<Ite
                 myDataProvider.refreshItem(changed);
             }
 
-            getListenerDispatcher(TableSelectEvent.class).onEvent(new TableSelectEvent(this, selected));
+            // a selection the browser made comes from a click on a row - the keys select on the server
+            InputDetails inputDetails = event.isFromClient()
+                ? WebInputDetails.mouse(0, 0, 0, 0, 0, false, false, false, false)
+                : ProgrammaticInputDetails.INSTANCE;
+            getListenerDispatcher(TableSelectEvent.class).onEvent(new TableSelectEvent(this, selected, inputDetails));
         });
+    }
+
+    /**
+     * A click on the selected row keeps it selected, as in the desktop tables - the grid would clear the selection.
+     */
+    private static void keepSingleSelectionOnClick(Grid<?> grid) {
+        if (grid.getSelectionModel() instanceof GridSingleSelectionModel<?> single) {
+            single.setDeselectAllowed(false);
+        }
     }
 
     private Set<Item> changedSelection(SelectionEvent<Grid<Item>, Item> event) {
@@ -470,6 +493,9 @@ public class WebTableImpl<Item> extends VaadinComponentDelegate<WebTableImpl<Ite
         grid.setSelectionMode(allow ? Grid.SelectionMode.MULTI : Grid.SelectionMode.SINGLE);
         if (allow) {
             WebGridSelectionColumn.hide(grid);
+        }
+        else {
+            keepSingleSelectionOnClick(grid);
         }
 
         installSelectionListener();

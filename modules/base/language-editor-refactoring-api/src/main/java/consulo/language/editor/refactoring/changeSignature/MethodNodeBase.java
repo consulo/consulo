@@ -16,116 +16,117 @@
 package consulo.language.editor.refactoring.changeSignature;
 
 import consulo.annotation.access.RequiredReadAction;
-import consulo.application.progress.ProgressManager;
 import consulo.component.util.Iconable;
-import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.icon.IconDescriptorUpdaters;
 import consulo.language.psi.PsiElement;
 import consulo.project.Project;
-import consulo.ui.ex.awt.tree.CheckedTreeNode;
-import consulo.ui.ex.awt.tree.ColoredTreeCellRenderer;
-import consulo.util.lang.ref.Ref;
+import consulo.ui.TextItemPresentation;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.tree.TreeNode;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
-public abstract class MethodNodeBase<M extends PsiElement> extends CheckedTreeNode {
-  protected final M myMethod;
-  protected final Set<M> myCalled;
-  protected final Project myProject;
-  protected final Runnable myCancelCallback;
-  private boolean myOldChecked;
+/**
+ * A method in the caller tree of {@link CallerChooserBase}. Its children are its callers. They and the text of the
+ * node are computed once, under a read action, and kept, so a chooser opened again over the same root shows the
+ * tree as it was left.
+ */
+public abstract class MethodNodeBase<M extends PsiElement> {
+    protected final @Nullable M myMethod;
+    protected final Set<M> myCalled;
+    protected final Project myProject;
 
-  protected abstract MethodNodeBase<M> createNode(M caller, HashSet<M> called);
+    private @Nullable MethodNodeBase<M> myParent;
+    private volatile @Nullable List<MethodNodeBase<M>> myChildren;
+    private volatile @Nullable MethodNodePresentation myPresentation;
+    private boolean myChecked;
 
-  protected abstract List<M> computeCallers();
+    protected abstract MethodNodeBase<M> createNode(M caller, HashSet<M> called);
 
-  protected abstract void customizeRendererText(ColoredTreeCellRenderer renderer);
+    @RequiredReadAction
+    protected abstract List<M> computeCallers();
 
-  protected MethodNodeBase(M method, Set<M> called, Project project, Runnable cancelCallback) {
-    super(method);
-    myMethod = method;
-    myCalled = called;
-    myProject = project;
-    myCancelCallback = cancelCallback;
-    isChecked = false;
-  }
+    @RequiredReadAction
+    protected abstract void customizeRendererText(TextItemPresentation presentation);
 
-  //IMPORTANT: do not build children in children()
-  private void buildChildren() {
-    if (children == null) {
-      List<M> callers = findCallers();
-      children = new Vector(callers.size());
-      for (M caller : callers) {
-        HashSet<M> called = new HashSet<>(myCalled);
-        called.add(myMethod);
-        MethodNodeBase<M> child = createNode(caller, called);
-        children.add(child);
-        child.parent = this;
-      }
+    protected MethodNodeBase(@Nullable M method, Set<M> called, Project project) {
+        myMethod = method;
+        myCalled = called;
+        myProject = project;
     }
-  }
 
-  @Override
-  public TreeNode getChildAt(int index) {
-    buildChildren();
-    return super.getChildAt(index);
-  }
+    @RequiredReadAction
+    final List<MethodNodeBase<M>> getOrComputeChildren() {
+        List<MethodNodeBase<M>> children = myChildren;
+        if (children != null) {
+            return children;
+        }
 
-  @Override
-  public int getChildCount() {
-    buildChildren();
-    return super.getChildCount();
-  }
-
-  @Override
-  public int getIndex(TreeNode aChild) {
-    buildChildren();
-    return super.getIndex(aChild);
-  }
-
-  private List<M> findCallers() {
-    if (myMethod == null) return Collections.emptyList();
-    Ref<List<M>> callers = new Ref<>();
-    if (!ProgressManager.getInstance().runProcessWithProgressSynchronously(
-      () -> callers.set(computeCallers()),
-      RefactoringLocalize.callerChooserLookingForCallers(),
-      true,
-      myProject
-    )) {
-      myCancelCallback.run();
-      return Collections.emptyList();
+        children = new ArrayList<>();
+        M method = myMethod;
+        if (method != null) {
+            for (M caller : computeCallers()) {
+                HashSet<M> called = new HashSet<>(myCalled);
+                called.add(method);
+                MethodNodeBase<M> child = createNode(caller, called);
+                child.myParent = this;
+                child.computePresentation();
+                children.add(child);
+            }
+        }
+        myChildren = children;
+        return children;
     }
-    return callers.get();
-  }
 
-  @RequiredReadAction
-  public void customizeRenderer(ColoredTreeCellRenderer renderer) {
-    if (myMethod == null) return;
-    int flags = Iconable.ICON_FLAG_VISIBILITY | Iconable.ICON_FLAG_READ_STATUS;
-    renderer.setIcon(IconDescriptorUpdaters.getIcon(myMethod, flags));
+    @RequiredReadAction
+    final void computePresentation() {
+        if (myPresentation != null) {
+            return;
+        }
 
-    customizeRendererText(renderer);
-  }
-
-  @Override
-  public void setEnabled(boolean enabled) {
-    super.setEnabled(enabled);
-    if (!enabled) {
-      myOldChecked = isChecked();
-      setChecked(false);
+        MethodNodePresentation presentation = new MethodNodePresentation();
+        M method = myMethod;
+        if (method != null) {
+            presentation.withIcon(IconDescriptorUpdaters.getIcon(method, Iconable.ICON_FLAG_VISIBILITY | Iconable.ICON_FLAG_READ_STATUS));
+            customizeRendererText(presentation);
+        }
+        myPresentation = presentation;
     }
-    else {
-      setChecked(myOldChecked);
+
+    final void render(TextItemPresentation presentation) {
+        MethodNodePresentation recorded = myPresentation;
+        if (recorded != null) {
+            recorded.renderTo(presentation);
+        }
     }
-  }
 
-  public M getMethod() {
-    return myMethod;
-  }
+    /**
+     * The callers computed so far, or an empty list when they were never asked for.
+     */
+    public List<MethodNodeBase<M>> getLoadedChildren() {
+        List<MethodNodeBase<M>> children = myChildren;
+        return children == null ? List.of() : children;
+    }
 
-  public PsiElement getElementToSearch() {
-    return getMethod();
-  }
+    public @Nullable MethodNodeBase<M> getParent() {
+        return myParent;
+    }
 
+    public boolean isChecked() {
+        return myChecked;
+    }
+
+    public void setChecked(boolean checked) {
+        myChecked = checked;
+    }
+
+    public @Nullable M getMethod() {
+        return myMethod;
+    }
+
+    public @Nullable PsiElement getElementToSearch() {
+        return getMethod();
+    }
 }

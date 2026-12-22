@@ -34,6 +34,7 @@ import consulo.ui.TransferHandler;
 import consulo.ui.ValueComponent;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.color.ColorValue;
+import consulo.ui.event.TableClickEvent;
 import consulo.ui.event.TableDoubleClickEvent;
 import consulo.ui.event.TableSelectEvent;
 import consulo.ui.impl.table.TableColumnImpl;
@@ -385,6 +386,14 @@ public class DesktopQtTableImpl<Item> extends QtComponentDelegate<QTableView>
                     exitHoveredCellImage();
                 }
                 return false;
+            }
+        });
+
+        component.clicked.connect(index -> {
+            Item item = itemAtRow(index.row());
+            if (item != null) {
+                getListenerDispatcher(TableClickEvent.class)
+                    .onEvent(new TableClickEvent(this, item, DesktopQtCurrentInput.current(component)));
             }
         });
 
