@@ -54,27 +54,30 @@ public class WelcomeConfigurationFileEditorProvider implements ConfigurationFile
         myProjectOpenSetting = projectOpenSetting;
     }
 
-    
     @Override
     public String getId() {
         return "welcome";
     }
 
-    
     @Override
     public Image getIcon() {
         return PlatformIconGroup.filetypesAny_type();
     }
 
-    
     @Override
     public LocalizeValue getName() {
         return LocalizeValue.localizeTODO("Welcome");
     }
 
-    
     @Override
     public ConfigurationFileEditor createEditor(Project project, VirtualFile file) {
-        return new WelcomeConfigurationFileEditor(project, file, myRecentProjectsManager.get(), myDataManager, myActionManager, myProjectOpenSetting);
+        return new WelcomeConfigurationFileEditor(
+            project,
+            file,
+            myRecentProjectsManager.get(),
+            myDataManager,
+            myActionManager,
+            myProjectOpenSetting
+        );
     }
 }
