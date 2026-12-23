@@ -93,26 +93,21 @@ public class PostprocessReformattingAspectImpl implements PostprocessReformattin
         myProject = project;
         myPsiManager = psiManager;
 
+        // the formatting of a command is postponed to the end of each of its write actions; commands run on the UI thread,
+        // so a background write which ends while one is open - a document commit, a refresh - is not part of it
         project.getApplication().addApplicationListener(
             new ApplicationListener() {
                 @Override
                 public void writeActionStarted(Object action) {
-                    if (processor != null) {
-                        Project project1 = processor.getCurrentCommandProject();
-                        if (project1 == myProject) {
-                            incrementPostponedCounter();
-                        }
+                    if (isWriteOfCommand(processor)) {
+                        incrementPostponedCounter();
                     }
                 }
 
                 @Override
-                @RequiredUIAccess
                 public void writeActionFinished(Object action) {
-                    if (processor != null) {
-                        Project project1 = processor.getCurrentCommandProject();
-                        if (project1 == myProject) {
-                            decrementPostponedCounter();
-                        }
+                    if (isWriteOfCommand(processor)) {
+                        decrementPostponedCounter();
                     }
                 }
             },
@@ -167,6 +162,10 @@ public class PostprocessReformattingAspectImpl implements PostprocessReformattin
         finally {
             decrementPostponedCounter();
         }
+    }
+
+    private boolean isWriteOfCommand(@Nullable CommandProcessor processor) {
+        return processor != null && UIAccess.isUIThread() && processor.getCurrentCommandProject() == myProject;
     }
 
     private void incrementPostponedCounter() {
