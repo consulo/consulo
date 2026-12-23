@@ -126,28 +126,30 @@ public class CopyFilesOrDirectoriesHandler extends CopyHandlerDelegateBase {
 
     @RequiredUIAccess
     private static void doCopyAsFiles(PsiElement[] elements, @Nullable PsiDirectory defaultTargetDirectory, Project project) {
-        PsiDirectory targetDirectory;
-        String newName;
-        boolean openInEditor;
         VirtualFile[] files = Arrays.stream(elements)
             .map(el -> ((PsiFileSystemItem) el).getVirtualFile()).toArray(VirtualFile[]::new);
         if (project.getApplication().isUnitTestMode()) {
-            targetDirectory = defaultTargetDirectory;
-            newName = null;
-            openInEditor = true;
-        }
-        else {
-            CopyFilesOrDirectoriesDialog dialog = new CopyFilesOrDirectoriesDialog(elements, defaultTargetDirectory, project, false);
-            if (dialog.showAndGet()) {
-                newName = elements.length == 1 ? dialog.getNewName() : null;
-                targetDirectory = dialog.getTargetDirectory();
-                openInEditor = dialog.openInEditor();
-            }
-            else {
-                return;
-            }
+            copyTo(project, files, null, defaultTargetDirectory, true);
+            return;
         }
 
+        CopyFilesOrDirectoriesDialog dialog = new CopyFilesOrDirectoriesDialog(elements, defaultTargetDirectory, project, false);
+        dialog.showAsync().whenComplete((copy, error) -> {
+            if (Boolean.TRUE.equals(copy)) {
+                String newName = elements.length == 1 ? dialog.getNewName() : null;
+                copyTo(project, files, newName, dialog.getTargetDirectory(), dialog.openInEditor());
+            }
+        });
+    }
+
+    @RequiredUIAccess
+    private static void copyTo(
+        Project project,
+        VirtualFile[] files,
+        @Nullable String newName,
+        @Nullable PsiDirectory targetDirectory,
+        boolean openInEditor
+    ) {
         if (targetDirectory != null) {
             PsiManager manager = PsiManager.getInstance(project);
             try {
@@ -198,11 +200,13 @@ public class CopyFilesOrDirectoriesHandler extends CopyHandlerDelegateBase {
 
         PsiElement[] elements = {element};
         VirtualFile file = ((PsiFileSystemItem) element).getVirtualFile();
+        PsiDirectory cloneDirectory = targetDirectory;
         CopyFilesOrDirectoriesDialog dialog = new CopyFilesOrDirectoriesDialog(elements, null, element.getProject(), true);
-        if (dialog.showAndGet()) {
-            String newName = dialog.getNewName();
-            copyImpl(new VirtualFile[]{file}, newName, targetDirectory, true, true);
-        }
+        dialog.showAsync().whenComplete((copy, error) -> {
+            if (Boolean.TRUE.equals(copy)) {
+                copyImpl(new VirtualFile[]{file}, dialog.getNewName(), cloneDirectory, true, true);
+            }
+        });
     }
 
     private static @Nullable PsiDirectory getCommonParentDirectory(PsiElement[] elements) {

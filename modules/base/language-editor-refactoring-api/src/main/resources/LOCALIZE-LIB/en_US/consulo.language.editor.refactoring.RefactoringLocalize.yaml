@@ -190,10 +190,19 @@ cannot.perform.refactoring.with.reason:
         {0}
 cannot.replace.temp.with.query.in.interface:
     text: Cannot replace temp with query in interface.
+change.signature.default.value.title:
+    text: Default value for parameter "{0}" needed
+change.signature.feel.lucky.description:
+    text: |-
+        Variables of the same type would be searched in the method call place.
+        When exactly one variable is found, it would be used.
+        Otherwise parameter place would be left blank.
 change.signature.feel.lucky:
     text: Feel &lucky
 change.signature.leave.blank.default.value:
     text: Leave &blank
+change.signature.leave.blank.description:
+    text: In the method call place the new parameter value would be left blank
 change.signature.use.selected.value:
     text: Use selected &value
 changeClassSignature.bad.default.value:

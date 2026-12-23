@@ -19,18 +19,24 @@ import consulo.language.editor.refactoring.inline.InlineOptionsWithSearchSetting
 import consulo.language.psi.PsiElement;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
+import consulo.ui.annotation.RequiredUIAccess;
 
 /**
  * @author VISTALL
  * @since 2024-09-14
  */
 public class SandInlineOptionsDialog extends InlineOptionsWithSearchSettingsDialog {
-    public SandInlineOptionsDialog(Project project, boolean canBeParent, PsiElement element) {
-        super(project, canBeParent, element);
+    public SandInlineOptionsDialog(Project project, PsiElement element) {
+        super(project, element, LocalizeValue.of("Inline"));
 
         myInvokedOnReference = true;
-        
-        init();
+    }
+
+    @Override
+    @RequiredUIAccess
+    protected void doAction() {
+        super.doAction();
+        closeOKAction();
     }
 
     @Override

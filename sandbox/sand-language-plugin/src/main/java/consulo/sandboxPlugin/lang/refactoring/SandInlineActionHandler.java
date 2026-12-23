@@ -44,7 +44,7 @@ public class SandInlineActionHandler extends InlineActionHandler {
     @Override
     @RequiredUIAccess
     public void inlineElement(Project project, Editor editor, PsiElement element) {
-        SandInlineOptionsDialog dialog = new SandInlineOptionsDialog(project, true, element);
+        SandInlineOptionsDialog dialog = new SandInlineOptionsDialog(project, element);
         dialog.showAsync();
     }
 }

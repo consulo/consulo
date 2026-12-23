@@ -1,5 +1,5 @@
 /*
- * Copyright 2000-2009 JetBrains s.r.o.
+ * Copyright 2000-2012 JetBrains s.r.o.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,26 +13,28 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package consulo.language.editor.refactoring.inline;
 
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.psi.PsiElement;
+import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.CheckBox;
-import consulo.ui.ValueComponent;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.event.ComponentEventListener;
-import consulo.ui.event.ValueComponentEvent;
 import consulo.ui.layout.HorizontalLayout;
 import consulo.ui.layout.VerticalLayout;
+import org.jspecify.annotations.Nullable;
 
+/**
+ * An {@link InlineOptionsDialog} which also searches comments, strings and text occurrences when inlining all
+ * usages. Subclasses call {@code super.doAction()} to remember the choice.
+ */
 public abstract class InlineOptionsWithSearchSettingsDialog extends InlineOptionsDialog {
-    protected CheckBox myCbSearchInComments;
-    protected CheckBox myCbSearchTextOccurrences;
+    private @Nullable CheckBox myCbSearchInComments;
+    private @Nullable CheckBox myCbSearchTextOccurrences;
 
-    protected InlineOptionsWithSearchSettingsDialog(Project project, boolean canBeParent, PsiElement element) {
-        super(project, canBeParent, element);
+    protected InlineOptionsWithSearchSettingsDialog(Project project, PsiElement element, LocalizeValue title) {
+        super(project, element, title);
     }
 
     protected abstract boolean isSearchInCommentsAndStrings();
@@ -44,46 +46,41 @@ public abstract class InlineOptionsWithSearchSettingsDialog extends InlineOption
     protected abstract void saveSearchInTextOccurrences(boolean searchInTextOccurrences);
 
     @Override
+    @RequiredUIAccess
     protected void doAction() {
-        boolean searchInNonJava = myCbSearchTextOccurrences.getValueOrError();
-        boolean searchInComments = myCbSearchInComments.getValueOrError();
-        if (myCbSearchInComments.isEnabled()) {
-            saveSearchInCommentsAndStrings(searchInComments);
+        CheckBox searchInComments = myCbSearchInComments;
+        if (searchInComments != null && searchInComments.isEnabled()) {
+            saveSearchInCommentsAndStrings(searchInComments.getValueOrError());
         }
-        if (myCbSearchTextOccurrences.isEnabled()) {
-            saveSearchInTextOccurrences(searchInNonJava);
+        CheckBox searchTextOccurrences = myCbSearchTextOccurrences;
+        if (searchTextOccurrences != null && searchTextOccurrences.isEnabled()) {
+            saveSearchInTextOccurrences(searchTextOccurrences.getValueOrError());
         }
     }
 
     @RequiredUIAccess
     public void setEnabledSearchSettings(boolean enabled) {
-        myCbSearchInComments.setEnabled(enabled);
-        myCbSearchTextOccurrences.setEnabled(enabled);
-        if (enabled) {
-            myCbSearchInComments.setValue(isSearchInCommentsAndStrings());
-            myCbSearchTextOccurrences.setValue(isSearchForTextOccurrences());
+        CheckBox searchInComments = myCbSearchInComments;
+        CheckBox searchTextOccurrences = myCbSearchTextOccurrences;
+        if (searchInComments == null || searchTextOccurrences == null) {
+            return;
         }
-        else {
-            myCbSearchInComments.setValue(false);
-            myCbSearchTextOccurrences.setValue(false);
-        }
+        searchInComments.setEnabled(enabled);
+        searchTextOccurrences.setEnabled(enabled);
+        searchInComments.setValue(enabled && isSearchInCommentsAndStrings());
+        searchTextOccurrences.setValue(enabled && isSearchForTextOccurrences());
     }
 
-    @RequiredUIAccess
     @Override
+    @RequiredUIAccess
     protected VerticalLayout createCenterUIComponent() {
         VerticalLayout layout = super.createCenterUIComponent();
 
         myCbSearchInComments = CheckBox.create(RefactoringLocalize.searchInCommentsAndStrings(), isSearchInCommentsAndStrings());
         myCbSearchTextOccurrences = CheckBox.create(RefactoringLocalize.searchForTextOccurrences(), isSearchForTextOccurrences());
 
-        ComponentEventListener<ValueComponent<Boolean>, ValueComponentEvent<Boolean>> actionListener = e ->
-            setEnabledSearchSettings(myRbInlineAll.getValueOrError());
-
-        myRbInlineThisOnly.addValueListener(actionListener);
-        myRbInlineAll.addValueListener(actionListener);
-
-        setEnabledSearchSettings(myRbInlineAll.getValueOrError());
+        addInlineThisOnlyListener(thisOnly -> setEnabledSearchSettings(!thisOnly));
+        setEnabledSearchSettings(!isInlineThisOnly());
 
         layout.add(HorizontalLayout.create().add(myCbSearchInComments).add(myCbSearchTextOccurrences));
         return layout;

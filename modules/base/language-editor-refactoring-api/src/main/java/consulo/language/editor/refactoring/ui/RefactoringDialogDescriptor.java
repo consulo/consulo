@@ -179,6 +179,14 @@ public abstract class RefactoringDialogDescriptor extends DialogDescriptor {
         return true;
     }
 
+    /**
+     * Whether Preview may run with the current input, on top of the input being valid. Call
+     * {@link #updateOkButtonState()} once the answer changes.
+     */
+    protected boolean isPreviewEnabled() {
+        return true;
+    }
+
     @Override
     public boolean doUpdateOkButtonState() {
         return myValid;
@@ -233,7 +241,7 @@ public abstract class RefactoringDialogDescriptor extends DialogDescriptor {
 
         @Override
         public void update(AnActionEvent e) {
-            e.getPresentation().setEnabled(doUpdateOkButtonState());
+            e.getPresentation().setEnabled(doUpdateOkButtonState() && isPreviewEnabled());
         }
     }
 }

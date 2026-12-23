@@ -39,7 +39,6 @@ import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.DialogWrapper;
 import consulo.ui.ex.awt.Messages;
 import consulo.ui.ex.awt.ReplacePromptDialog;
 import consulo.ui.ex.awt.UIUtil;
@@ -228,8 +227,10 @@ public abstract class ExtractIncludeFileBase<T extends PsiElement> implements Re
         }
 
         ExtractIncludeDialog dialog = createDialog(file.getContainingDirectory(), getExtractExtension(fileType, children.first));
-        dialog.show();
-        if (dialog.getExitCode() == DialogWrapper.OK_EXIT_CODE) {
+        dialog.showAsync().whenComplete((extract, error) -> {
+            if (!Boolean.TRUE.equals(extract)) {
+                return;
+            }
             PsiDirectory targetDirectory = dialog.getTargetDirectory();
             LOG.assertTrue(targetDirectory != null);
             String targetFileName = dialog.getTargetFileName();
@@ -264,7 +265,7 @@ public abstract class ExtractIncludeFileBase<T extends PsiElement> implements Re
 
                     editor.getSelectionModel().removeSelection();
                 });
-        }
+        });
     }
 
     protected ExtractIncludeDialog createDialog(PsiDirectory containingDirectory, String extractExtension) {

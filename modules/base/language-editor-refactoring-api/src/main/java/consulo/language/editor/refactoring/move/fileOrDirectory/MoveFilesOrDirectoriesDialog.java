@@ -13,19 +13,17 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package consulo.language.editor.refactoring.move.fileOrDirectory;
 
 import consulo.application.ApplicationPropertiesComponent;
-import consulo.application.HelpManager;
-import consulo.application.ui.NonFocusableSetting;
-import consulo.disposer.Disposer;
-import consulo.fileChooser.FileChooserDescriptor;
+import consulo.configurable.ConfigurationException;
+import consulo.disposer.Disposable;
 import consulo.fileChooser.FileChooserDescriptorFactory;
-import consulo.fileChooser.FileChooserFactory;
+import consulo.fileChooser.FileChooserTextBoxBuilder;
 import consulo.language.editor.refactoring.RefactoringSettings;
 import consulo.language.editor.refactoring.copy.CopyFilesOrDirectoriesDialog;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
+import consulo.language.editor.refactoring.ui.RefactoringDialogDescriptor;
 import consulo.language.editor.refactoring.util.CommonRefactoringUtil;
 import consulo.language.editor.refactoring.util.DirectoryUtil;
 import consulo.language.psi.PsiDirectory;
@@ -37,199 +35,207 @@ import consulo.localize.LocalizeValue;
 import consulo.project.DumbService;
 import consulo.project.Project;
 import consulo.ui.CheckBox;
+import consulo.ui.Component;
+import consulo.ui.Label;
+import consulo.ui.TextAttribute;
+import consulo.ui.TextBox;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.RecentsManager;
 import consulo.ui.ex.action.ActionManager;
 import consulo.ui.ex.action.IdeActions;
-import consulo.ui.ex.awt.*;
-import consulo.ui.ex.awt.event.DocumentAdapter;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.ui.ex.keymap.util.KeymapUtil;
+import consulo.ui.layout.VerticalLayout;
+import consulo.ui.util.FormBuilder;
 import consulo.undoRedo.CommandProcessor;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.event.DocumentEvent;
 import java.io.File;
 import java.util.List;
+import java.util.function.Supplier;
 
-public class MoveFilesOrDirectoriesDialog extends DialogWrapper {
+/**
+ * Asks for the directory to move files or directories to, creating it when missing, and hands it to
+ * {@link #performMove(PsiDirectory)} - which closes the dialog with {@link #closeOKAction()} once the move is done.
+ */
+public abstract class MoveFilesOrDirectoriesDialog extends RefactoringDialogDescriptor {
     private static final String RECENT_KEYS = "MoveFile.RECENT_KEYS";
     private static final String MOVE_FILES_OPEN_IN_EDITOR = "MoveFile.OpenInEditor";
 
-    public interface Callback {
-        void run(MoveFilesOrDirectoriesDialog dialog);
+    private final PsiElement[] myElements;
+    private final @Nullable PsiDirectory myInitialTargetDirectory;
+    private final boolean myDumb;
+
+    private @Nullable TextBox myTargetDirectoryBox;
+    private @Nullable CheckBox myCbSearchForReferences;
+    private @Nullable CheckBox myOpenInEditorCb;
+
+    public MoveFilesOrDirectoriesDialog(Project project, PsiElement[] psiElements, @Nullable PsiDirectory initialTargetDirectory) {
+        this(project, RefactoringLocalize.moveTitle(), psiElements, initialTargetDirectory);
     }
 
-    private JLabel myNameLabel;
-    private TextFieldWithHistoryWithBrowseButton myTargetDirectoryField;
-    private String myHelpID;
-    private final Project myProject;
-    private final Callback myCallback;
-    private PsiDirectory myTargetDirectory;
-    private CheckBox myCbSearchForReferences;
-    private CheckBox myOpenInEditorCb;
-
-    public MoveFilesOrDirectoriesDialog(Project project, Callback callback) {
-        super(project, true);
-        myProject = project;
-        myCallback = callback;
-        setTitle(RefactoringLocalize.moveTitle());
-        init();
-    }
-
-    @Override
-    
-    protected Action[] createActions() {
-        return new Action[]{getOKAction(), getCancelAction(), getHelpAction()};
-    }
-
-    @RequiredUIAccess
-    @Override
-    public JComponent getPreferredFocusedComponent() {
-        return myTargetDirectoryField;
-    }
-
-    @Override
-    protected JComponent createCenterPanel() {
-        return null;
+    public MoveFilesOrDirectoriesDialog(
+        Project project,
+        LocalizeValue title,
+        PsiElement[] psiElements,
+        @Nullable PsiDirectory initialTargetDirectory
+    ) {
+        super(project, title);
+        myElements = psiElements;
+        myInitialTargetDirectory = initialTargetDirectory;
+        myDumb = DumbService.isDumb(project);
     }
 
     @Override
     @RequiredUIAccess
-    protected JComponent createNorthPanel() {
-        myNameLabel = JBLabelDecorator.createJBLabelDecorator().setBold(true);
+    protected Component createContentComponent(Disposable uiDisposable) {
+        VerticalLayout layout = VerticalLayout.create();
 
-        myTargetDirectoryField = new TextFieldWithHistoryWithBrowseButton();
+        Label nameLabel = Label.create(getNameLabelText());
+        layout.add(nameLabel);
+
+        FileChooserTextBoxBuilder targetBuilder = FileChooserTextBoxBuilder.create(myProject);
+        targetBuilder.uiDisposable(uiDisposable);
+        targetBuilder.dialogTitle(RefactoringLocalize.selectTargetDirectory());
+        targetBuilder.dialogDescription(RefactoringLocalize.theFileWillBeMovedToThisDirectory());
+        targetBuilder.fileChooserDescriptor(FileChooserDescriptorFactory.createSingleFolderDescriptor());
         List<String> recentEntries = RecentsManager.getInstance(myProject).getRecentEntries(RECENT_KEYS);
         if (recentEntries != null) {
-            myTargetDirectoryField.getChildComponent().setHistory(recentEntries);
+            targetBuilder.history(recentEntries);
         }
-        FileChooserDescriptor descriptor = FileChooserDescriptorFactory.createSingleFolderDescriptor();
-        myTargetDirectoryField.addBrowseFolderListener(
-            RefactoringLocalize.selectTargetDirectory().get(),
-            RefactoringLocalize.theFileWillBeMovedToThisDirectory().get(),
-            myProject,
-            descriptor,
-            TextComponentAccessor.TEXT_FIELD_WITH_HISTORY_WHOLE_TEXT
-        );
-        JTextField textField = myTargetDirectoryField.getChildComponent().getTextEditor();
-        FileChooserFactory.getInstance().installFileCompletion(textField, descriptor, true, getDisposable());
-        textField.getDocument().addDocumentListener(new DocumentAdapter() {
-            @Override
-            protected void textChanged(DocumentEvent e) {
-                validateOKButton();
-            }
-        });
-        myTargetDirectoryField.setTextFieldPreferredWidth(CopyFilesOrDirectoriesDialog.MAX_PATH_LENGTH);
-        Disposer.register(getDisposable(), myTargetDirectoryField);
+        FileChooserTextBoxBuilder.Controller targetController = targetBuilder.build();
+        TextBox targetDirectoryBox = targetController.getComponent();
+        myTargetDirectoryBox = targetDirectoryBox;
 
-        String shortcutText =
-            KeymapUtil.getFirstKeyboardShortcutText(ActionManager.getInstance().getAction(IdeActions.ACTION_CODE_COMPLETION));
-
-        myCbSearchForReferences = CheckBox.create(RefactoringLocalize.searchForReferences());
-        myCbSearchForReferences.setValue(RefactoringSettings.getInstance().MOVE_SEARCH_FOR_REFERENCES_FOR_FILE);
-        NonFocusableSetting.initFocusability(myCbSearchForReferences);
-
-        myOpenInEditorCb = CheckBox.create(LocalizeValue.localizeTODO("Open moved files in editor"));
-        myOpenInEditorCb.setValue(isOpenInEditor());
-        NonFocusableSetting.initFocusability(myOpenInEditorCb);
-
-        return FormBuilder.createFormBuilder().addComponent(myNameLabel)
-            .addLabeledComponent(RefactoringLocalize.moveFilesToDirectoryLabel().get(), myTargetDirectoryField, UIUtil.LARGE_VGAP)
-            .addTooltip(RefactoringLocalize.pathCompletionShortcut(shortcutText).get())
-            .addComponentToRightColumn(TargetAWT.to(myCbSearchForReferences), UIUtil.LARGE_VGAP)
-            .addComponentToRightColumn(TargetAWT.to(myOpenInEditorCb), UIUtil.LARGE_VGAP)
-            .getPanel();
-    }
-
-    public void setData(PsiElement[] psiElements, PsiDirectory initialTargetDirectory, String helpID) {
-        if (psiElements.length == 1) {
-            LocalizeValue text = psiElements[0] instanceof PsiFile file
-                ? RefactoringLocalize.moveFile0(CopyFilesOrDirectoriesDialog.shortenPath(file.getVirtualFile()))
-                : RefactoringLocalize.moveDirectory0(CopyFilesOrDirectoriesDialog.shortenPath(((PsiDirectory)psiElements[0]).getVirtualFile()));
-            myNameLabel.setText(text.get());
-        }
-        else {
-            boolean isFile = true;
-            boolean isDirectory = true;
-            for (PsiElement psiElement : psiElements) {
-                isFile &= psiElement instanceof PsiFile;
-                isDirectory &= psiElement instanceof PsiDirectory;
-            }
-            LocalizeValue text = isFile
-                ? RefactoringLocalize.moveSpecifiedFiles()
-                : isDirectory
-                ? RefactoringLocalize.moveSpecifiedDirectories()
-                : RefactoringLocalize.moveSpecifiedElements();
-            myNameLabel.setText(text.get());
-        }
-
-        String initialTargetPath = initialTargetDirectory == null ? "" : initialTargetDirectory.getVirtualFile().getPresentableUrl();
-        myTargetDirectoryField.getChildComponent().setText(initialTargetPath);
+        String initialTargetPath = myInitialTargetDirectory == null ? "" : myInitialTargetDirectory.getVirtualFile().getPresentableUrl();
+        targetDirectoryBox.setValue(initialTargetPath);
         int lastDirectoryIdx = initialTargetPath.lastIndexOf(File.separator);
         int textLength = initialTargetPath.length();
         if (lastDirectoryIdx > 0 && lastDirectoryIdx + 1 < textLength) {
-            myTargetDirectoryField.getChildComponent().getTextEditor().select(lastDirectoryIdx + 1, textLength);
+            targetDirectoryBox.select(lastDirectoryIdx + 1, textLength);
         }
+        targetDirectoryBox.addValueListener(event -> validateButtons());
 
-        validateOKButton();
-        myHelpID = helpID;
+        FormBuilder form = FormBuilder.create();
+        form.addLabeled(RefactoringLocalize.moveFilesToDirectoryLabel(), targetDirectoryBox);
+        layout.add(form.build());
+
+        String shortcutText =
+            KeymapUtil.getFirstKeyboardShortcutText(ActionManager.getInstance().getAction(IdeActions.ACTION_CODE_COMPLETION));
+        Label tooltip = Label.create(RefactoringLocalize.pathCompletionShortcut(shortcutText));
+        tooltip.setForegroundColor(TextAttribute.GRAYED.getForegroundColor());
+        layout.add(tooltip);
+
+        CheckBox searchForReferences = CheckBox.create(RefactoringLocalize.searchForReferences());
+        searchForReferences.setValue(!myDumb && RefactoringSettings.getInstance().MOVE_SEARCH_FOR_REFERENCES_FOR_FILE);
+        searchForReferences.setEnabled(!myDumb);
+        searchForReferences.setFocusable(false);
+        myCbSearchForReferences = searchForReferences;
+        layout.add(searchForReferences);
+
+        CheckBox openInEditor = CheckBox.create(LocalizeValue.localizeTODO("Open moved files in editor"));
+        openInEditor.setValue(isOpenInEditor());
+        openInEditor.setFocusable(false);
+        myOpenInEditorCb = openInEditor;
+        layout.add(openInEditor);
+        return layout;
+    }
+
+    private LocalizeValue getNameLabelText() {
+        if (myElements.length == 1) {
+            return myElements[0] instanceof PsiFile file
+                ? RefactoringLocalize.moveFile0(CopyFilesOrDirectoriesDialog.shortenPath(file.getVirtualFile()))
+                : RefactoringLocalize.moveDirectory0(CopyFilesOrDirectoriesDialog.shortenPath(((PsiDirectory) myElements[0]).getVirtualFile()));
+        }
+        boolean isFile = true;
+        boolean isDirectory = true;
+        for (PsiElement psiElement : myElements) {
+            isFile &= psiElement instanceof PsiFile;
+            isDirectory &= psiElement instanceof PsiDirectory;
+        }
+        return isFile
+            ? RefactoringLocalize.moveSpecifiedFiles()
+            : isDirectory
+            ? RefactoringLocalize.moveSpecifiedDirectories()
+            : RefactoringLocalize.moveSpecifiedElements();
     }
 
     @Override
     @RequiredUIAccess
-    protected void doHelpAction() {
-        HelpManager.getInstance().invokeHelp(myHelpID);
+    public @Nullable Component getPreferredFocusedComponent() {
+        return myTargetDirectoryBox;
+    }
+
+    @Override
+    public @Nullable String getHelpId() {
+        return "refactoring.moveFile";
+    }
+
+    @Override
+    public @Nullable String getDimensionServiceKey() {
+        return "refactoring.MoveFilesOrDirectoriesDialog";
     }
 
     public static boolean isOpenInEditor() {
         return ApplicationPropertiesComponent.getInstance().getBoolean(MOVE_FILES_OPEN_IN_EDITOR, false);
     }
 
-    private void validateOKButton() {
-        setOKActionEnabled(myTargetDirectoryField.getChildComponent().getText().length() > 0);
+    @Override
+    protected boolean hasPreviewButton() {
+        return false;
+    }
+
+    @Override
+    protected void canRun() throws ConfigurationException {
+        TextBox targetDirectoryBox = myTargetDirectoryBox;
+        if (targetDirectoryBox == null || targetDirectoryBox.getValueOrError().isEmpty()) {
+            throw new ConfigurationException(LocalizeValue.empty());
+        }
     }
 
     @Override
     @RequiredUIAccess
-    protected void doOKAction() {
-        ApplicationPropertiesComponent.getInstance().setValue(MOVE_FILES_OPEN_IN_EDITOR, myOpenInEditorCb.getValue(), false);
-        //myTargetDirectoryField.getChildComponent().addCurrentTextToHistory();
-        RecentsManager.getInstance(myProject).registerRecentEntry(RECENT_KEYS, myTargetDirectoryField.getChildComponent().getText());
-        RefactoringSettings.getInstance().MOVE_SEARCH_FOR_REFERENCES_FOR_FILE = myCbSearchForReferences.getValue();
-
-        if (DumbService.isDumb(myProject)) {
-            Messages.showMessageDialog(myProject, "Move refactoring is not available while indexing is in progress", "Indexing", null);
+    protected void doAction() {
+        TextBox targetDirectoryBox = myTargetDirectoryBox;
+        if (targetDirectoryBox == null) {
             return;
+        }
+        String directoryName = targetDirectoryBox.getValueOrError();
+        RecentsManager.getInstance(myProject).registerRecentEntry(RECENT_KEYS, directoryName);
+        CheckBox searchForReferences = myCbSearchForReferences;
+        if (!myDumb && searchForReferences != null) {
+            RefactoringSettings.getInstance().MOVE_SEARCH_FOR_REFERENCES_FOR_FILE = searchForReferences.getValueOrError();
+        }
+        CheckBox openInEditor = myOpenInEditorCb;
+        if (openInEditor != null) {
+            ApplicationPropertiesComponent.getInstance().setValue(MOVE_FILES_OPEN_IN_EDITOR, openInEditor.getValueOrError(), false);
         }
 
         CommandProcessor.getInstance().newCommand()
             .project(myProject)
             .name(RefactoringLocalize.moveTitle())
             .run(() -> {
-                myProject.getApplication().runWriteAction(() -> {
-                    String directoryName = myTargetDirectoryField.getChildComponent().getText().replace(File.separatorChar, '/');
+                String path = directoryName.replace(File.separatorChar, '/');
+                PsiDirectory targetDirectory = myProject.getApplication().runWriteAction((Supplier<@Nullable PsiDirectory>) () -> {
                     try {
-                        myTargetDirectory = DirectoryUtil.mkdirs(PsiManager.getInstance(myProject), directoryName);
+                        return DirectoryUtil.mkdirs(PsiManager.getInstance(myProject), path);
                     }
                     catch (IncorrectOperationException e) {
-                        // ignore
+                        return null;
                     }
                 });
-                if (myTargetDirectory == null) {
-                    CommonRefactoringUtil.showErrorMessage(
-                        LocalizeValue.localizeTODO(getTitle()),
-                        RefactoringLocalize.cannotCreateDirectory(),
-                        myHelpID,
-                        myProject
-                    );
-                    return;
+                if (targetDirectory == null) {
+                    CommonRefactoringUtil.showErrorMessage(getTitle(), RefactoringLocalize.cannotCreateDirectory(), getHelpId(), myProject);
                 }
-                myCallback.run(this);
+                else {
+                    performMove(targetDirectory);
+                }
             });
     }
 
-    public PsiDirectory getTargetDirectory() {
-        return myTargetDirectory;
-    }
+    /**
+     * Moves the elements to the chosen directory, which exists by now. Call {@link #closeOKAction()} once done, or
+     * {@link #setErrorText(LocalizeValue)} to keep the dialog open.
+     */
+    @RequiredUIAccess
+    protected abstract void performMove(PsiDirectory targetDirectory);
 }

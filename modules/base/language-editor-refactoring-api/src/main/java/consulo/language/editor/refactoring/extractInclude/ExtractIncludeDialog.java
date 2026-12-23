@@ -13,128 +13,142 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package consulo.language.editor.refactoring.extractInclude;
 
-import consulo.application.HelpManager;
+import consulo.disposer.Disposable;
 import consulo.fileChooser.FileChooserDescriptorFactory;
+import consulo.fileChooser.FileChooserTextBoxBuilder;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.editor.refactoring.util.CommonRefactoringUtil;
 import consulo.language.editor.refactoring.util.DirectoryUtil;
 import consulo.language.psi.PsiDirectory;
-import consulo.language.psi.PsiManager;
 import consulo.language.psi.path.PsiFileSystemItemUtil;
+import consulo.language.psi.PsiManager;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
+import consulo.ui.Component;
+import consulo.ui.MessageBoxes;
+import consulo.ui.TextBox;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.DialogWrapper;
-import consulo.ui.ex.awt.Messages;
-import consulo.ui.ex.awt.TextFieldWithBrowseButton;
-import consulo.ui.ex.awt.VerticalFlowLayout;
-import consulo.ui.ex.awt.event.DocumentAdapter;
+import consulo.ui.ex.action.AnAction;
+import consulo.ui.ex.dialog.DialogDescriptor;
+import consulo.ui.ex.dialog.DialogService;
+import consulo.ui.ex.dialog.DialogValue;
+import consulo.ui.ex.dialog.action.DialogOkAction;
+import consulo.ui.util.FormBuilder;
 import consulo.undoRedo.CommandProcessor;
 import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.LocalFileSystem;
 import consulo.virtualFileSystem.fileType.FileType;
 import consulo.virtualFileSystem.fileType.FileTypeRegistry;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.event.DocumentEvent;
 import java.io.File;
+import java.util.concurrent.CompletableFuture;
 
 /**
- * @author ven
+ * Asks for the name and the directory of the file a fragment is extracted to. The directory is created on OK.
  */
-public class ExtractIncludeDialog extends DialogWrapper {
-    protected TextFieldWithBrowseButton myTargetDirectoryField;
-    private JTextField myNameField;
-    private final PsiDirectory myCurrentDirectory;
+public class ExtractIncludeDialog extends DialogDescriptor {
     private static final LocalizeValue REFACTORING_NAME = RefactoringLocalize.extractincludefileName();
-    protected final String myExtension;
-    protected JLabel myTargetDirLabel;
 
-    public PsiDirectory getTargetDirectory() {
+    private final PsiDirectory myCurrentDirectory;
+    protected final String myExtension;
+    private boolean myTargetDirectoryVisible = true;
+
+    private @Nullable TextBox myNameBox;
+    private @Nullable TextBox myTargetDirectoryBox;
+    private @Nullable PsiDirectory myTargetDirectory;
+
+    public ExtractIncludeDialog(PsiDirectory currentDirectory, String extension) {
+        super(REFACTORING_NAME);
+        myCurrentDirectory = currentDirectory;
+        myExtension = extension;
+    }
+
+    /**
+     * @return whether the user chose a file - read it with {@link #getTargetDirectory()} and {@link #getTargetFileName()}
+     */
+    @RequiredUIAccess
+    public CompletableFuture<Boolean> showAsync() {
+        Project project = myCurrentDirectory.getProject();
+        return project.getApplication()
+            .getInstance(DialogService.class)
+            .build(project, this)
+            .showAsync()
+            .handle((value, error) -> error == null && value != null);
+    }
+
+    public @Nullable PsiDirectory getTargetDirectory() {
         return myTargetDirectory;
     }
 
-    private PsiDirectory myTargetDirectory;
-
     public String getTargetFileName() {
-        String name = myNameField.getText().trim();
+        TextBox nameBox = myNameBox;
+        String name = nameBox == null ? "" : nameBox.getValueOrError().trim();
         return name.contains(".") ? name : name + "." + myExtension;
-    }
-
-    public ExtractIncludeDialog(PsiDirectory currentDirectory, String extension) {
-        super(true);
-        myCurrentDirectory = currentDirectory;
-        myExtension = extension;
-        setTitle(REFACTORING_NAME);
-        init();
     }
 
     @Override
     @RequiredUIAccess
-    public JComponent getPreferredFocusedComponent() {
-        return myNameField;
+    public Component createCenterComponent(Disposable uiDisposable) {
+        TextBox nameBox = TextBox.create();
+        nameBox.addValueListener(event -> updateOkButtonState());
+        myNameBox = nameBox;
+
+        FormBuilder form = FormBuilder.create();
+        form.addLabeled(getNameLabel(), nameBox);
+
+        if (myTargetDirectoryVisible) {
+            FileChooserTextBoxBuilder targetBuilder = FileChooserTextBoxBuilder.create(myCurrentDirectory.getProject());
+            targetBuilder.uiDisposable(uiDisposable);
+            targetBuilder.dialogTitle(RefactoringLocalize.selectTargetDirectory());
+            targetBuilder.dialogDescription(RefactoringLocalize.selectTargetDirectoryDescription());
+            targetBuilder.fileChooserDescriptor(FileChooserDescriptorFactory.createSingleFolderDescriptor());
+            TextBox targetDirectoryBox = targetBuilder.build().getComponent();
+            targetDirectoryBox.setValue(myCurrentDirectory.getVirtualFile().getPresentableUrl());
+            targetDirectoryBox.addValueListener(event -> updateOkButtonState());
+            myTargetDirectoryBox = targetDirectoryBox;
+            form.addLabeled(RefactoringLocalize.extractToDirectory(), targetDirectoryBox);
+        }
+        return form.build();
+    }
+
+    protected LocalizeValue getNameLabel() {
+        return RefactoringLocalize.nameForExtractedIncludeFile(myExtension);
     }
 
     @Override
-    protected JComponent createCenterPanel() {
-        JPanel panel = new JPanel(new VerticalFlowLayout());
-
-        JLabel nameLabel = new JLabel();
-        panel.add(nameLabel);
-
-        myNameField = new JTextField();
-        nameLabel.setLabelFor(myNameField);
-        myNameField.getDocument().addDocumentListener(new DocumentAdapter() {
-            @Override
-            protected void textChanged(DocumentEvent e) {
-                validateOKButton();
-            }
-        });
-        panel.add(myNameField);
-        nameLabel.setText(getNameLabel());
-
-        myTargetDirLabel = new JLabel();
-        panel.add(myTargetDirLabel);
-
-        myTargetDirectoryField = new TextFieldWithBrowseButton();
-        myTargetDirectoryField.setText(myCurrentDirectory.getVirtualFile().getPresentableUrl());
-        myTargetDirectoryField.addBrowseFolderListener(
-            RefactoringLocalize.selectTargetDirectory().get(),
-            RefactoringLocalize.selectTargetDirectoryDescription().get(),
-            null,
-            FileChooserDescriptorFactory.createSingleFolderDescriptor()
-        );
-
-        myTargetDirLabel.setText(RefactoringLocalize.extractToDirectory().get());
-        panel.add(myTargetDirectoryField);
-
-        myTargetDirectoryField.getTextField().getDocument().addDocumentListener(new DocumentAdapter() {
-            @Override
-            public void textChanged(DocumentEvent event) {
-                validateOKButton();
-            }
-        });
-
-        validateOKButton();
-
-        return panel;
+    @RequiredUIAccess
+    public @Nullable Component getPreferredFocusedComponent() {
+        return myNameBox;
     }
 
-    protected String getNameLabel() {
-        return RefactoringLocalize.nameForExtractedIncludeFile(myExtension).get();
+    @Override
+    public @Nullable String getHelpId() {
+        return getHelpTopic();
     }
 
-    private void validateOKButton() {
-        String fileName = myNameField.getText().trim();
-        setOKActionEnabled(
-            myTargetDirectoryField.getText().trim().length() > 0
-                && fileName.length() > 0 && fileName.indexOf(File.separatorChar) < 0
-                && !StringUtil.containsAnyChar(fileName, "*?><\":;|") && fileName.indexOf(".") != 0
-        );
+    protected String getHelpTopic() {
+        return ExtractIncludeFileBase.HELP_ID;
+    }
+
+    private String getDirectoryName() {
+        TextBox targetDirectoryBox = myTargetDirectoryBox;
+        String directory = targetDirectoryBox != null
+            ? targetDirectoryBox.getValueOrError()
+            : myCurrentDirectory.getVirtualFile().getPresentableUrl();
+        return directory.trim();
+    }
+
+    @Override
+    public boolean doUpdateOkButtonState() {
+        TextBox nameBox = myNameBox;
+        String fileName = nameBox == null ? "" : nameBox.getValueOrError().trim();
+        return !getDirectoryName().isEmpty()
+            && !fileName.isEmpty() && fileName.indexOf(File.separatorChar) < 0
+            && !StringUtil.containsAnyChar(fileName, "*?><\":;|") && fileName.indexOf('.') != 0;
     }
 
     private static boolean isFileExist(String directory, String fileName) {
@@ -143,24 +157,25 @@ public class ExtractIncludeDialog extends DialogWrapper {
 
     @Override
     @RequiredUIAccess
-    protected void doOKAction() {
-        Project project = myCurrentDirectory.getProject();
+    public boolean canHandle(AnAction action, @Nullable DialogValue value) {
+        if (!(action instanceof DialogOkAction)) {
+            return true;
+        }
 
-        String directoryName = myTargetDirectoryField.getText().replace(File.separatorChar, '/');
+        Project project = myCurrentDirectory.getProject();
+        String directoryName = getDirectoryName().replace(File.separatorChar, '/');
         String targetFileName = getTargetFileName();
 
         if (isFileExist(directoryName, targetFileName)) {
-            Messages.showErrorDialog(
-                project,
-                RefactoringLocalize.fileAlreadyExist(targetFileName).get(),
-                RefactoringLocalize.fileAlreadyExistTitle().get()
-            );
-            return;
+            MessageBoxes.okError(RefactoringLocalize.fileAlreadyExist(targetFileName))
+                .title(RefactoringLocalize.fileAlreadyExistTitle())
+                .showAsync(project);
+            return false;
         }
 
         FileType type = FileTypeRegistry.getInstance().getKnownFileTypeOrAssociate(targetFileName);
         if (type == null) {
-            return;
+            return false;
         }
 
         CommandProcessor.getInstance().newCommand()
@@ -178,30 +193,10 @@ public class ExtractIncludeDialog extends DialogWrapper {
                     CommonRefactoringUtil.showErrorMessage(REFACTORING_NAME, LocalizeValue.of(e), null, project);
                 }
             });
-        if (myTargetDirectory == null) {
-            return;
-        }
-        super.doOKAction();
-    }
-
-    @Override
-    @RequiredUIAccess
-    protected void doHelpAction() {
-        HelpManager.getInstance().invokeHelp(getHelpTopic());
-    }
-
-    protected String getHelpTopic() {
-        return ExtractIncludeFileBase.HELP_ID;
-    }
-
-    @Override
-    
-    protected Action[] createActions() {
-        return new Action[]{getOKAction(), getCancelAction(), getHelpAction()};
+        return myTargetDirectory != null;
     }
 
     protected void hideTargetDirectory() {
-        myTargetDirectoryField.setVisible(false);
-        myTargetDirLabel.setVisible(false);
+        myTargetDirectoryVisible = false;
     }
 }

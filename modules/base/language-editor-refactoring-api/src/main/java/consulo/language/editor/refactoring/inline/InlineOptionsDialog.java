@@ -15,115 +15,194 @@
  */
 package consulo.language.editor.refactoring.inline;
 
-import consulo.ui.RadioGroup;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.progress.ProgressManager;
-import consulo.language.editor.refactoring.ui.RefactoringDialog;
-import consulo.ui.util.RadioUpDownListener;
+import consulo.disposer.Disposable;
+import consulo.language.editor.refactoring.ui.RefactoringDialogDescriptor;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiNameIdentifierOwner;
+import consulo.language.psi.PsiReference;
 import consulo.language.psi.scope.GlobalSearchScope;
 import consulo.language.psi.search.PsiSearchHelper;
 import consulo.language.psi.search.ReferencesSearch;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
+import consulo.application.util.query.Query;
+import consulo.ui.Component;
 import consulo.ui.Label;
 import consulo.ui.RadioButton;
+import consulo.ui.RadioGroup;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.ui.layout.VerticalLayout;
+import consulo.ui.util.RadioUpDownListener;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
-public abstract class InlineOptionsDialog extends RefactoringDialog implements InlineOptions {
-    protected RadioGroup<Boolean> myInlineGroup;
-    protected RadioButton myRbInlineAll;
-    protected RadioButton myRbInlineThisOnly;
+/**
+ * Asks whether to inline every usage of an element, every usage keeping the declaration, or only the usage the
+ * refactoring was invoked on. Subclasses add their own options in {@link #createCenterUIComponent()} and run the
+ * refactoring from {@link #doAction()}.
+ */
+public abstract class InlineOptionsDialog extends RefactoringDialogDescriptor implements InlineOptions {
+    private enum Choice {
+        ALL,
+        KEEP_THE_DECLARATION,
+        THIS_ONLY
+    }
+
     protected boolean myInvokedOnReference;
     protected final PsiElement myElement;
-    private Label myNameLabel;
 
-    protected InlineOptionsDialog(Project project, boolean canBeParent, PsiElement element) {
-        super(project, canBeParent);
+    private @Nullable RadioGroup<Choice> myChoiceGroup;
+    private @Nullable RadioButton myRbInlineAll;
+    private @Nullable RadioButton myKeepTheDeclaration;
+    private @Nullable RadioButton myRbInlineThisOnly;
+
+    protected InlineOptionsDialog(Project project, PsiElement element, LocalizeValue title) {
+        super(project, title);
         myElement = element;
     }
 
     @Override
-    protected JComponent createNorthPanel() {
-        if (myNameLabel == null) {
-            myNameLabel = Label.create(getNameLabelText());
-        }
-        return (JComponent) TargetAWT.to(myNameLabel);
+    public boolean isInlineThisOnly() {
+        RadioGroup<Choice> group = myChoiceGroup;
+        return group != null && group.getValue() == Choice.THIS_ONLY;
     }
 
     @Override
-    public boolean isInlineThisOnly() {
-        return myRbInlineThisOnly.getValueOrError();
+    public boolean isKeepTheDeclaration() {
+        RadioGroup<Choice> group = myChoiceGroup;
+        return group != null && group.getValue() == Choice.KEEP_THE_DECLARATION;
+    }
+
+    /**
+     * Whether the user could choose between inlining all usages and this one only - only then is the choice worth
+     * remembering as the default for the next time.
+     */
+    protected boolean isInlineChoiceEnabled() {
+        RadioButton inlineAll = myRbInlineAll;
+        RadioButton inlineThisOnly = myRbInlineThisOnly;
+        return inlineAll != null && inlineThisOnly != null && inlineAll.isEnabled() && inlineThisOnly.isEnabled();
+    }
+
+    /**
+     * Calls the listener with {@link #isInlineThisOnly()} whenever the choice changes.
+     */
+    @RequiredUIAccess
+    protected void addInlineThisOnlyListener(Consumer<Boolean> listener) {
+        RadioGroup<Choice> group = myChoiceGroup;
+        if (group != null) {
+            group.addValueListener(choice -> listener.accept(choice == Choice.THIS_ONLY));
+        }
     }
 
     @Override
     @RequiredUIAccess
-    protected JComponent createCenterPanel() {
-        return (JComponent) TargetAWT.to(createCenterUIComponent());
+    protected final Component createContentComponent(Disposable uiDisposable) {
+        return createCenterUIComponent();
     }
 
     @RequiredUIAccess
     protected VerticalLayout createCenterUIComponent() {
         VerticalLayout layout = VerticalLayout.create();
+        LocalizeValue nameLabelText = getNameLabelText();
+        if (nameLabelText.isNotEmpty()) {
+            layout.add(Label.create(nameLabelText));
+        }
 
-        myInlineGroup = RadioGroup.create();
-        myRbInlineAll = myInlineGroup.newButton(getInlineAllText(), true);
-        myRbInlineThisOnly = myInlineGroup.newButton(getInlineThisText(), false);
-        myInlineGroup.setValue(true);
+        RadioGroup<Choice> group = RadioGroup.create();
+        myChoiceGroup = group;
+        boolean writable = allowInlineAll();
 
-        layout.add(myRbInlineAll);
-        layout.add(myRbInlineThisOnly);
-        RadioUpDownListener.registerListener(myRbInlineAll, myRbInlineThisOnly);
+        RadioButton inlineAll = group.newButton(getInlineAllText(), Choice.ALL);
+        myRbInlineAll = inlineAll;
+        layout.add(inlineAll);
 
-        myRbInlineThisOnly.setEnabled(myInvokedOnReference);
-        boolean writable = myElement.isWritable();
-        myRbInlineAll.setEnabled(writable);
+        LocalizeValue keepDeclarationText = getKeepTheDeclarationText();
+        RadioButton keepTheDeclaration = null;
+        if (keepDeclarationText.isNotEmpty() && writable) {
+            keepTheDeclaration = group.newButton(keepDeclarationText, Choice.KEEP_THE_DECLARATION);
+            myKeepTheDeclaration = keepTheDeclaration;
+            layout.add(keepTheDeclaration);
+        }
+
+        RadioButton inlineThisOnly = group.newButton(getInlineThisText(), Choice.THIS_ONLY);
+        myRbInlineThisOnly = inlineThisOnly;
+        layout.add(inlineThisOnly);
+
+        if (keepTheDeclaration != null) {
+            RadioUpDownListener.registerListener(inlineAll, keepTheDeclaration, inlineThisOnly);
+        }
+        else {
+            RadioUpDownListener.registerListener(inlineAll, inlineThisOnly);
+        }
+
+        inlineThisOnly.setEnabled(myInvokedOnReference);
+        inlineAll.setEnabled(writable);
+
+        Choice choice;
+        boolean keepByDefault = isKeepTheDeclarationByDefault() && keepTheDeclaration != null;
         if (myInvokedOnReference) {
             if (canInlineThisOnly()) {
-                myRbInlineAll.setValue(false);
-                myRbInlineAll.setEnabled(false);
-                myRbInlineThisOnly.setValue(true);
+                inlineAll.setEnabled(false);
+                if (keepTheDeclaration != null) {
+                    keepTheDeclaration.setEnabled(false);
+                }
+                choice = Choice.THIS_ONLY;
+            }
+            else if (writable) {
+                choice = isInlineThis() ? Choice.THIS_ONLY : keepByDefault ? Choice.KEEP_THE_DECLARATION : Choice.ALL;
             }
             else {
-                if (writable) {
-                    boolean inlineThis = isInlineThis();
-                    myRbInlineThisOnly.setValue(inlineThis);
-                    myRbInlineAll.setValue(!inlineThis);
-                }
-                else {
-                    myRbInlineAll.setValue(false);
-                    myRbInlineThisOnly.setValue(true);
-                }
+                choice = Choice.THIS_ONLY;
             }
         }
         else {
-            myRbInlineAll.setValue(true);
-            myRbInlineThisOnly.setValue(false);
+            choice = keepByDefault ? Choice.KEEP_THE_DECLARATION : Choice.ALL;
         }
-
-        getPreviewAction().setEnabled(myRbInlineAll.getValueOrError());
-        myRbInlineAll.addValueListener(event -> {
-            boolean enabled = myRbInlineAll.getValueOrError();
-            getPreviewAction().setEnabled(enabled);
-        });
+        group.setValue(choice);
+        group.addValueListener(value -> updateOkButtonState());
         return layout;
     }
 
-    
+    @Override
+    protected boolean isPreviewEnabled() {
+        return !isInlineThisOnly();
+    }
+
+    protected boolean allowInlineAll() {
+        return myElement.isWritable();
+    }
+
+    /**
+     * The element to inline, shown above the options - empty for none.
+     */
     protected abstract LocalizeValue getNameLabelText();
 
-    
-    protected abstract LocalizeValue getBorderTitle();
+    /**
+     * @deprecated not shown
+     */
+    @Deprecated
+    protected LocalizeValue getBorderTitle() {
+        return LocalizeValue.empty();
+    }
 
-    
     protected abstract LocalizeValue getInlineAllText();
 
-    
+    /**
+     * The option to inline all usages but keep the declaration - empty for none.
+     */
+    protected LocalizeValue getKeepTheDeclarationText() {
+        return LocalizeValue.empty();
+    }
+
+    protected boolean isKeepTheDeclarationByDefault() {
+        return false;
+    }
+
     protected abstract LocalizeValue getInlineThisText();
 
     protected abstract boolean isInlineThis();
@@ -132,21 +211,50 @@ public abstract class InlineOptionsDialog extends RefactoringDialog implements I
         return false;
     }
 
-    @RequiredUIAccess
     @Override
-    public JComponent getPreferredFocusedComponent() {
-        return (JComponent) TargetAWT.to(myRbInlineThisOnly.getValue() ? myRbInlineThisOnly : myRbInlineAll);
+    @RequiredUIAccess
+    public @Nullable Component getPreferredFocusedComponent() {
+        return isInlineThisOnly() ? myRbInlineThisOnly : myRbInlineAll;
+    }
+
+    protected boolean ignoreOccurrence(PsiReference reference) {
+        return false;
     }
 
     @RequiredReadAction
     protected static int initOccurrencesNumber(PsiNameIdentifierOwner nameIdentifierOwner) {
-        ProgressManager progressManager = ProgressManager.getInstance();
+        return getNumberOfOccurrences(nameIdentifierOwner, reference -> true);
+    }
+
+    /**
+     * The usages of the element in the project which {@link #ignoreOccurrence(PsiReference)} keeps, or -1 when
+     * there are too many to count.
+     */
+    @RequiredReadAction
+    protected int getNumberOfOccurrences(PsiNameIdentifierOwner nameIdentifierOwner) {
+        return getNumberOfOccurrences(nameIdentifierOwner, this::ignoreOccurrence);
+    }
+
+    @RequiredReadAction
+    protected static int getNumberOfOccurrences(
+        PsiNameIdentifierOwner nameIdentifierOwner,
+        Predicate<? super PsiReference> ignoreOccurrence
+    ) {
+        return getNumberOfOccurrences(nameIdentifierOwner, ignoreOccurrence, scope -> ReferencesSearch.search(nameIdentifierOwner, scope));
+    }
+
+    @RequiredReadAction
+    protected static int getNumberOfOccurrences(
+        PsiNameIdentifierOwner nameIdentifierOwner,
+        Predicate<? super PsiReference> ignoreOccurrence,
+        Function<? super GlobalSearchScope, ? extends Query<PsiReference>> searcher
+    ) {
         PsiSearchHelper searchHelper = PsiSearchHelper.getInstance(nameIdentifierOwner.getProject());
         GlobalSearchScope scope = GlobalSearchScope.projectScope(nameIdentifierOwner.getProject());
         String name = nameIdentifierOwner.getName();
-        boolean isCheapToSearch =
-            name != null && searchHelper.isCheapEnoughToSearch(name, scope, null, progressManager.getProgressIndicator()) != PsiSearchHelper.SearchCostResult.TOO_MANY_OCCURRENCES;
-        return isCheapToSearch ? ReferencesSearch.search(nameIdentifierOwner).findAll().size() : -1;
+        boolean isCheapToSearch = name != null
+            && searchHelper.isCheapEnoughToSearch(name, scope, null, ProgressManager.getInstance().getProgressIndicator())
+            != PsiSearchHelper.SearchCostResult.TOO_MANY_OCCURRENCES;
+        return isCheapToSearch ? (int) searcher.apply(scope).findAll().stream().filter(ignoreOccurrence).count() : -1;
     }
-
 }

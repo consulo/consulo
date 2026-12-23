@@ -121,10 +121,8 @@ public abstract class BaseRefactoringAction extends AnAction implements AnAction
         PsiElement[] elements = getPsiElementArray(dataContext);
 
         CompletableFuture<@Nullable RefactoringActionHandler> handlerFuture = getHandlerAsync(dataContext);
-        if (handlerFuture.isDone()) {
-            if (!handlerFuture.isCompletedExceptionally()) {
-                performWithHandler(project, editor, elements, dataContext, handlerFuture.join());
-            }
+        if (handlerFuture.isDone() && !handlerFuture.isCompletedExceptionally()) {
+            performWithHandler(project, editor, elements, dataContext, handlerFuture.join());
             return;
         }
 

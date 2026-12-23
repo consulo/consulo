@@ -22,6 +22,7 @@ import consulo.localize.LocalizeValue;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.ui.PseudoComponent;
 import consulo.ui.TextBox;
+import consulo.ui.TextBoxWithHistory;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.TextComponentAccessor;
 import consulo.ui.ex.action.*;
@@ -106,7 +107,8 @@ public final class FileChooserTextBoxBuilder {
             myDialogTitle = builder.myDialogTitle;
             myDialogDescription = builder.myDialogDescription;
 
-            myTextBox = TextBox.create();
+            List<String> history = builder.myHistory;
+            myTextBox = history == null ? TextBox.create() : TextBoxWithHistory.create().setHistory(history);
             if (!builder.myDisableCompletion) {
                 FileChooserFactory.getInstance().installFileCompletion(myTextBox, myFileChooserDescriptor, true, builder.myDisposable);
             }
@@ -201,6 +203,8 @@ public final class FileChooserTextBoxBuilder {
 
     private boolean myDisableCompletion;
 
+    private @Nullable List<String> myHistory;
+
     private @Nullable Disposable myDisposable = null;
 
     private FileChooserTextBoxBuilder(@Nullable ComponentManager project) {
@@ -251,6 +255,14 @@ public final class FileChooserTextBoxBuilder {
         for (AnAction action : actions) {
             myActions.addLast(action);
         }
+        return this;
+    }
+
+    /**
+     * Offers these earlier entered paths in a drop-down of the text box.
+     */
+    public FileChooserTextBoxBuilder history(List<String> history) {
+        myHistory = List.copyOf(history);
         return this;
     }
 

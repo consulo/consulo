@@ -17,36 +17,52 @@ package consulo.language.editor.refactoring.copy;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.ApplicationPropertiesComponent;
-import consulo.application.HelpManager;
-import consulo.fileChooser.FileChooserDescriptor;
+import consulo.disposer.Disposable;
 import consulo.fileChooser.FileChooserDescriptorFactory;
+import consulo.fileChooser.FileChooserTextBoxBuilder;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.editor.refactoring.util.DirectoryUtil;
-import consulo.language.psi.*;
+import consulo.language.psi.PsiBinaryFile;
+import consulo.language.psi.PsiDirectory;
+import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiFile;
+import consulo.language.psi.PsiManager;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
+import consulo.ui.CheckBox;
+import consulo.ui.Component;
+import consulo.ui.Label;
+import consulo.ui.MessageBoxes;
+import consulo.ui.TextAttribute;
+import consulo.ui.TextBox;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.RecentsManager;
 import consulo.ui.ex.action.ActionManager;
+import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.action.IdeActions;
-import consulo.ui.ex.awt.*;
-import consulo.ui.ex.awt.event.DocumentAdapter;
-import consulo.ui.ex.awt.internal.DialogWrapperPeer;
+import consulo.ui.ex.dialog.DialogDescriptor;
+import consulo.ui.ex.dialog.DialogService;
+import consulo.ui.ex.dialog.DialogValue;
+import consulo.ui.ex.dialog.action.DialogOkAction;
 import consulo.ui.ex.keymap.util.KeymapUtil;
+import consulo.ui.layout.VerticalLayout;
+import consulo.ui.util.FormBuilder;
 import consulo.undoRedo.CommandProcessor;
 import consulo.util.io.PathUtil;
 import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.VirtualFile;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
-import java.awt.*;
 import java.io.File;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
-public class CopyFilesOrDirectoriesDialog extends DialogWrapper {
+/**
+ * Asks for the new name of a single copied file or directory and for the directory to copy to - or only for the
+ * name, when cloning in place. The target directory is created on OK.
+ */
+public class CopyFilesOrDirectoriesDialog extends DialogDescriptor {
     public static final int MAX_PATH_LENGTH = 70;
 
     private static final String COPY_OPEN_IN_EDITOR = "Copy.OpenInEditor";
@@ -56,31 +72,39 @@ public class CopyFilesOrDirectoriesDialog extends DialogWrapper {
         return StringUtil.shortenPathWithEllipsis(file.getPresentableUrl(), MAX_PATH_LENGTH);
     }
 
-    public static JCheckBox createOpenInEditorCB() {
-        JCheckBox checkBox =
-            new JCheckBox("Open copy in editor", ApplicationPropertiesComponent.getInstance().getBoolean(COPY_OPEN_IN_EDITOR, true));
-        checkBox.setMnemonic('o');
-        return checkBox;
+    public static boolean isOpenInEditor() {
+        return ApplicationPropertiesComponent.getInstance().getBoolean(COPY_OPEN_IN_EDITOR, true);
     }
 
     public static void saveOpenInEditorState(boolean selected) {
         ApplicationPropertiesComponent.getInstance().setValue(COPY_OPEN_IN_EDITOR, String.valueOf(selected));
     }
 
-    private JLabel myInformationLabel;
-    private TextFieldWithHistoryWithBrowseButton myTargetDirectoryField;
-    private JCheckBox myOpenFilesInEditor = createOpenInEditorCB();
-    private JTextField myNewNameField;
     private final Project myProject;
     private final boolean myShowDirectoryField;
     private final boolean myShowNewNameField;
+    private final LocalizeValue myInformationText;
+    private final String myInitialNewName;
+    private final boolean myFileCopy;
+    private final boolean myAllBinary;
+    private final String myInitialTargetPath;
 
-    private PsiDirectory myTargetDirectory;
-    private boolean myFileCopy = false;
+    private @Nullable TextBox myNewNameBox;
+    private @Nullable TextBox myTargetDirectoryBox;
+    private @Nullable CheckBox myOpenFilesInEditor;
+
+    private @Nullable PsiDirectory myTargetDirectory;
+    private @Nullable String myNewName;
+    private boolean myOpenInEditor;
 
     @RequiredReadAction
-    public CopyFilesOrDirectoriesDialog(PsiElement[] elements, PsiDirectory defaultTargetDirectory, Project project, boolean doClone) {
-        super(project, true);
+    public CopyFilesOrDirectoriesDialog(
+        PsiElement[] elements,
+        @Nullable PsiDirectory defaultTargetDirectory,
+        Project project,
+        boolean doClone
+    ) {
+        super(doClone ? RefactoringLocalize.copyFilesCloneTitle() : RefactoringLocalize.copyFilesCopyTitle());
         myProject = project;
         myShowDirectoryField = !doClone;
         myShowNewNameField = elements.length == 1;
@@ -89,34 +113,29 @@ public class CopyFilesOrDirectoriesDialog extends DialogWrapper {
             throw new IllegalArgumentException("wrong number of elements to clone: " + elements.length);
         }
 
-        setTitle(doClone ? RefactoringLocalize.copyFilesCloneTitle() : RefactoringLocalize.copyFilesCopyTitle());
-        init();
-
+        boolean fileCopy = false;
+        String initialNewName = "";
         if (elements.length == 1) {
-            LocalizeValue text;
             if (elements[0] instanceof PsiFile file) {
                 String url = shortenPath(file.getVirtualFile());
-                text = doClone ? RefactoringLocalize.copyFilesCloneFile0(url) : RefactoringLocalize.copyFilesCopyFile0(url);
-                String fileName = file.getName();
-                myNewNameField.setText(fileName);
-                int dotIdx = fileName.lastIndexOf(".");
-                if (dotIdx > -1) {
-                    myNewNameField.select(0, dotIdx);
-                    myNewNameField.putClientProperty(DialogWrapperPeer.HAVE_INITIAL_SELECTION, true);
-                }
-                myFileCopy = true;
+                myInformationText = doClone ? RefactoringLocalize.copyFilesCloneFile0(url) : RefactoringLocalize.copyFilesCopyFile0(url);
+                initialNewName = file.getName();
+                fileCopy = true;
             }
             else {
-                PsiDirectory directory = (PsiDirectory)elements[0];
+                PsiDirectory directory = (PsiDirectory) elements[0];
                 String url = shortenPath(directory.getVirtualFile());
-                text = doClone ? RefactoringLocalize.copyFilesCloneDirectory0(url) : RefactoringLocalize.copyFilesCopyDirectory0(url);
-                myNewNameField.setText(directory.getName());
+                myInformationText = doClone
+                    ? RefactoringLocalize.copyFilesCloneDirectory0(url)
+                    : RefactoringLocalize.copyFilesCopyDirectory0(url);
+                initialNewName = directory.getName();
             }
-            myInformationLabel.setText(text.get());
         }
         else {
-            setMultipleElementCopyLabel(elements);
+            myInformationText = getMultipleElementCopyText(elements);
         }
+        myFileCopy = fileCopy;
+        myInitialNewName = initialNewName;
 
         boolean allBinary = true;
         for (PsiElement element : elements) {
@@ -125,17 +144,11 @@ public class CopyFilesOrDirectoriesDialog extends DialogWrapper {
                 break;
             }
         }
-        if (allBinary) {
-            myOpenFilesInEditor.setVisible(false);
-        }
-        if (myShowDirectoryField) {
-            String targetPath = defaultTargetDirectory == null ? "" : defaultTargetDirectory.getVirtualFile().getPresentableUrl();
-            myTargetDirectoryField.getChildComponent().setText(targetPath);
-        }
-        validateOKButton();
+        myAllBinary = allBinary;
+        myInitialTargetPath = defaultTargetDirectory == null ? "" : defaultTargetDirectory.getVirtualFile().getPresentableUrl();
     }
 
-    private void setMultipleElementCopyLabel(PsiElement[] elements) {
+    private static LocalizeValue getMultipleElementCopyText(PsiElement[] elements) {
         boolean allFiles = true;
         boolean allDirectories = true;
         for (PsiElement element : elements) {
@@ -147,175 +160,181 @@ public class CopyFilesOrDirectoriesDialog extends DialogWrapper {
             }
         }
         if (allFiles) {
-            myInformationLabel.setText(RefactoringLocalize.copyFilesCopySpecifiedFilesLabel().get());
+            return RefactoringLocalize.copyFilesCopySpecifiedFilesLabel();
         }
-        else if (allDirectories) {
-            myInformationLabel.setText(RefactoringLocalize.copyFilesCopySpecifiedDirectoriesLabel().get());
+        if (allDirectories) {
+            return RefactoringLocalize.copyFilesCopySpecifiedDirectoriesLabel();
         }
-        else {
-            myInformationLabel.setText(RefactoringLocalize.copyFilesCopySpecifiedMixedLabel().get());
-        }
+        return RefactoringLocalize.copyFilesCopySpecifiedMixedLabel();
     }
 
-    @Override
-    
-    protected Action[] createActions() {
-        return new Action[]{getOKAction(), getCancelAction(), getHelpAction()};
+    /**
+     * @return whether the user chose to copy - read the choice with {@link #getNewName()}, {@link #getTargetDirectory()}
+     * and {@link #openInEditor()}
+     */
+    @RequiredUIAccess
+    public CompletableFuture<Boolean> showAsync() {
+        return myProject.getApplication()
+            .getInstance(DialogService.class)
+            .build(myProject, this)
+            .showAsync()
+            .handle((value, error) -> error == null && value != null);
     }
 
     @Override
     @RequiredUIAccess
-    public JComponent getPreferredFocusedComponent() {
-        return myShowNewNameField ? myNewNameField : myTargetDirectoryField.getChildComponent();
-    }
+    public Component createCenterComponent(Disposable uiDisposable) {
+        VerticalLayout layout = VerticalLayout.create();
+        layout.add(Label.create(myInformationText));
 
-    @Override
-    protected JComponent createCenterPanel() {
-        return new JPanel(new BorderLayout());
-    }
-
-    @Override
-    protected JComponent createNorthPanel() {
-        myInformationLabel = JBLabelDecorator.createJBLabelDecorator().setBold(true);
-        FormBuilder formBuilder = FormBuilder.createFormBuilder().addComponent(myInformationLabel).addVerticalGap(
-            UIUtil.LARGE_VGAP - UIUtil.DEFAULT_VGAP);
-        DocumentListener documentListener = new DocumentAdapter() {
-            @Override
-            public void textChanged(DocumentEvent event) {
-                validateOKButton();
-            }
-        };
-
+        FormBuilder form = FormBuilder.create();
         if (myShowNewNameField) {
-            myNewNameField = new JTextField();
-            myNewNameField.getDocument().addDocumentListener(documentListener);
-            formBuilder.addLabeledComponent(RefactoringLocalize.copyFilesNewNameLabel().get(), myNewNameField);
+            TextBox newNameBox = TextBox.create(myInitialNewName);
+            int dotIdx = myInitialNewName.lastIndexOf('.');
+            if (myFileCopy && dotIdx > -1) {
+                newNameBox.select(0, dotIdx);
+            }
+            newNameBox.addValueListener(event -> updateOkButtonState());
+            myNewNameBox = newNameBox;
+            form.addLabeled(RefactoringLocalize.copyFilesNewNameLabel(), newNameBox);
         }
 
         if (myShowDirectoryField) {
-            myTargetDirectoryField = new TextFieldWithHistoryWithBrowseButton();
-            myTargetDirectoryField.setTextFieldPreferredWidth(MAX_PATH_LENGTH);
+            FileChooserTextBoxBuilder targetBuilder = FileChooserTextBoxBuilder.create(myProject);
+            targetBuilder.uiDisposable(uiDisposable);
+            targetBuilder.dialogTitle(RefactoringLocalize.selectTargetDirectory());
+            targetBuilder.dialogDescription(RefactoringLocalize.theFileWillBeCopiedToThisDirectory());
+            targetBuilder.fileChooserDescriptor(FileChooserDescriptorFactory.createSingleFolderDescriptor());
             List<String> recentEntries = RecentsManager.getInstance(myProject).getRecentEntries(RECENT_KEYS);
             if (recentEntries != null) {
-                myTargetDirectoryField.getChildComponent().setHistory(recentEntries);
+                targetBuilder.history(recentEntries);
             }
-            FileChooserDescriptor descriptor = FileChooserDescriptorFactory.createSingleFolderDescriptor();
-            myTargetDirectoryField.addBrowseFolderListener(
-                RefactoringLocalize.selectTargetDirectory().get(),
-                RefactoringLocalize.theFileWillBeCopiedToThisDirectory().get(),
-                myProject,
-                descriptor,
-                TextComponentAccessor.TEXT_FIELD_WITH_HISTORY_WHOLE_TEXT
-            );
-            myTargetDirectoryField.getChildComponent().addDocumentListener(new DocumentAdapter() {
-                @Override
-                protected void textChanged(DocumentEvent e) {
-                    validateOKButton();
-                }
-            });
-            formBuilder.addLabeledComponent(RefactoringLocalize.copyFilesToDirectoryLabel().get(), myTargetDirectoryField);
+            TextBox targetDirectoryBox = targetBuilder.build().getComponent();
+            targetDirectoryBox.setValue(myInitialTargetPath);
+            targetDirectoryBox.addValueListener(event -> updateOkButtonState());
+            myTargetDirectoryBox = targetDirectoryBox;
+            form.addLabeled(RefactoringLocalize.copyFilesToDirectoryLabel(), targetDirectoryBox);
+        }
+        layout.add(form.build());
 
+        if (myShowDirectoryField) {
             String shortcutText =
                 KeymapUtil.getFirstKeyboardShortcutText(ActionManager.getInstance().getAction(IdeActions.ACTION_CODE_COMPLETION));
-            formBuilder.addTooltip(RefactoringLocalize.pathCompletionShortcut(shortcutText).get());
+            Label tooltip = Label.create(RefactoringLocalize.pathCompletionShortcut(shortcutText));
+            tooltip.setForegroundColor(TextAttribute.GRAYED.getForegroundColor());
+            layout.add(tooltip);
         }
 
-        JPanel wrapper = new JPanel(new BorderLayout());
-        wrapper.add(myOpenFilesInEditor, BorderLayout.EAST);
-        formBuilder.addComponent(wrapper);
-        return formBuilder.getPanel();
+        if (!myAllBinary) {
+            CheckBox openFilesInEditor = CheckBox.create(LocalizeValue.localizeTODO("&Open copy in editor"), isOpenInEditor());
+            myOpenFilesInEditor = openFilesInEditor;
+            layout.add(openFilesInEditor);
+        }
+        return layout;
     }
 
-    public PsiDirectory getTargetDirectory() {
+    @Override
+    @RequiredUIAccess
+    public @Nullable Component getPreferredFocusedComponent() {
+        return myShowNewNameField ? myNewNameBox : myTargetDirectoryBox;
+    }
+
+    @Override
+    public @Nullable String getHelpId() {
+        return "refactoring.copyClass";
+    }
+
+    public @Nullable PsiDirectory getTargetDirectory() {
         return myTargetDirectory;
     }
 
-    public String getNewName() {
-        return myNewNameField != null ? myNewNameField.getText().trim() : null;
+    public @Nullable String getNewName() {
+        return myNewName;
     }
 
     public boolean openInEditor() {
-        return myOpenFilesInEditor.isSelected();
+        return myOpenInEditor;
+    }
+
+    private @Nullable String readNewName() {
+        TextBox newNameBox = myNewNameBox;
+        return newNameBox != null ? newNameBox.getValueOrError().trim() : null;
+    }
+
+    @Override
+    public boolean doUpdateOkButtonState() {
+        TextBox targetDirectoryBox = myTargetDirectoryBox;
+        if (myShowDirectoryField && (targetDirectoryBox == null || targetDirectoryBox.getValueOrError().isEmpty())) {
+            return false;
+        }
+        if (myShowNewNameField) {
+            String newName = readNewName();
+            return newName != null && !newName.isEmpty() && (!myFileCopy || PathUtil.isValidFileName(newName));
+        }
+        return true;
     }
 
     @Override
     @RequiredUIAccess
-    protected void doOKAction() {
+    public boolean canHandle(AnAction action, @Nullable DialogValue value) {
+        if (!(action instanceof DialogOkAction)) {
+            return true;
+        }
+
+        String newName = readNewName();
         if (myShowNewNameField) {
-            String newName = getNewName();
-
-            if (newName.length() == 0) {
-                Messages.showErrorDialog(myProject, RefactoringLocalize.noNewNameSpecified().get(), RefactoringLocalize.errorTitle().get());
-                return;
+            if (newName == null || newName.isEmpty()) {
+                showError(RefactoringLocalize.noNewNameSpecified());
+                return false;
             }
-
             if (myFileCopy && !PathUtil.isValidFileName(newName)) {
-                Messages.showErrorDialog(myNewNameField, "Name is not a valid file name");
-                return;
+                showError(LocalizeValue.localizeTODO("Name is not a valid file name"));
+                return false;
             }
         }
 
-        saveOpenInEditorState(myOpenFilesInEditor.isSelected());
-        if (myShowDirectoryField) {
-            String targetDirectoryName = myTargetDirectoryField.getChildComponent().getText();
+        CheckBox openFilesInEditor = myOpenFilesInEditor;
+        boolean openInEditor = openFilesInEditor == null ? isOpenInEditor() : openFilesInEditor.getValueOrError();
+        saveOpenInEditorState(openInEditor);
 
-            if (targetDirectoryName.length() == 0) {
-                Messages.showErrorDialog(
-                    myProject,
-                    RefactoringLocalize.noTargetDirectorySpecified().get(),
-                    RefactoringLocalize.errorTitle().get()
-                );
-                return;
+        if (myShowDirectoryField) {
+            TextBox targetDirectoryBox = myTargetDirectoryBox;
+            String targetDirectoryName = targetDirectoryBox == null ? "" : targetDirectoryBox.getValueOrError();
+            if (targetDirectoryName.isEmpty()) {
+                showError(RefactoringLocalize.noTargetDirectorySpecified());
+                return false;
             }
 
             RecentsManager.getInstance(myProject).registerRecentEntry(RECENT_KEYS, targetDirectoryName);
 
+            PsiDirectory[] targetDirectory = new PsiDirectory[1];
             CommandProcessor.getInstance().newCommand()
                 .project(myProject)
                 .name(RefactoringLocalize.createDirectory())
                 .inWriteAction()
                 .run(() -> {
                     try {
-                        myTargetDirectory =
+                        targetDirectory[0] =
                             DirectoryUtil.mkdirs(PsiManager.getInstance(myProject), targetDirectoryName.replace(File.separatorChar, '/'));
                     }
                     catch (IncorrectOperationException ignored) {
                     }
                 });
 
-            if (myTargetDirectory == null) {
-                Messages.showErrorDialog(
-                    myProject,
-                    RefactoringLocalize.cannotCreateDirectory().get(),
-                    RefactoringLocalize.errorTitle().get()
-                );
-                return;
+            if (targetDirectory[0] == null) {
+                showError(RefactoringLocalize.cannotCreateDirectory());
+                return false;
             }
+            myTargetDirectory = targetDirectory[0];
         }
 
-        super.doOKAction();
+        myNewName = newName;
+        myOpenInEditor = openInEditor;
+        return true;
     }
 
-    private void validateOKButton() {
-        if (myShowDirectoryField) {
-            if (myTargetDirectoryField.getChildComponent().getText().length() == 0) {
-                setOKActionEnabled(false);
-                return;
-            }
-        }
-        if (myShowNewNameField) {
-            String newName = getNewName();
-            if (newName.length() == 0 || myFileCopy && !PathUtil.isValidFileName(newName)) {
-                setOKActionEnabled(false);
-                return;
-            }
-        }
-        setOKActionEnabled(true);
-    }
-
-    @Override
     @RequiredUIAccess
-    protected void doHelpAction() {
-        HelpManager.getInstance().invokeHelp("refactoring.copyClass");
+    private void showError(LocalizeValue message) {
+        MessageBoxes.okError(message).title(RefactoringLocalize.errorTitle()).showAsync(myProject);
     }
 }
