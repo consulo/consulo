@@ -106,7 +106,7 @@ public abstract class PostfixTemplateWithExpressionSelector extends PostfixTempl
             expressions,
             e -> prepareAndExpandForChooseExpression(e, editor),
             mySelector.getRenderer(),
-            CodeInsightLocalize.dialogTitleExpressions().get(),
+            CodeInsightLocalize.dialogTitleExpressions(),
             0,
             ScopeHighlighter.NATURAL_RANGER
         );

@@ -91,7 +91,7 @@ public abstract class EditablePostfixTemplate extends PostfixTemplate {
             editor, expressions,
             e -> prepareAndExpandForChooseExpression(e, editor),
             getElementRenderer(),
-            CodeInsightLocalize.dialogTitleExpressions().get(),
+            CodeInsightLocalize.dialogTitleExpressions(),
             0,
             ScopeHighlighter.NATURAL_RANGER
         );

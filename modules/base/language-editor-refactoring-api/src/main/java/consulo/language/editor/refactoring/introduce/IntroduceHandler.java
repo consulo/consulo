@@ -3,7 +3,6 @@ package consulo.language.editor.refactoring.introduce;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
-import consulo.codeEditor.EditorPopupHelper;
 import consulo.codeEditor.SelectionModel;
 import consulo.dataContext.DataContext;
 import consulo.document.util.Segment;
@@ -14,13 +13,12 @@ import consulo.language.editor.refactoring.introduce.inplace.OccurrencesChooser;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.editor.refactoring.util.CommonRefactoringUtil;
 import consulo.language.editor.ui.PopupNavigationUtil;
-import consulo.language.editor.ui.PsiElementListCellRenderer;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
-import consulo.language.psi.PsiUtilCore;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
+import consulo.ui.TextItemPresentation;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.popup.JBPopup;
 import consulo.usage.UsageInfo;
@@ -28,6 +26,7 @@ import consulo.util.lang.Pair;
 import org.jspecify.annotations.Nullable;
 
 import java.util.*;
+import java.util.function.BiConsumer;
 
 /**
  * Base class for Introduce variable/field/etc refactorings. It provides skeleton for choosing the target and consequent invoking of the
@@ -73,7 +72,7 @@ public abstract class IntroduceHandler<Target extends IntroduceTarget, Scope ext
                     editor,
                     list,
                     target -> invokeOnTarget(target, file, editor, project),
-                    RefactoringLocalize.introduceTargetChooserExpressionsTitle().get(),
+                    RefactoringLocalize.introduceTargetChooserExpressionsTitle(),
                     targetInfo.getSecond()
                 );
             }
@@ -120,7 +119,6 @@ public abstract class IntroduceHandler<Target extends IntroduceTarget, Scope ext
     }
 
     @RequiredUIAccess
-    @SuppressWarnings("unchecked")
     private void invokeScopeStep(
         Target target,
         PsiFile file,
@@ -139,18 +137,13 @@ public abstract class IntroduceHandler<Target extends IntroduceTarget, Scope ext
             invokeFindUsageStep(target, scopes.get(0), file, editor, project);
         }
         else {
-            Scope[] scopeArray = (Scope[]) PsiUtilCore.toPsiElementArray(scopes);
-            JBPopup popup = PopupNavigationUtil.getPsiElementPopup(
-                scopeArray,
-                getScopeRenderer(),
-                getChooseScopeTitle(),
-                scope -> {
-                    invokeFindUsageStep(target, scope, file, editor, project);
-                    return false;
-                }
-            );
-
-            EditorPopupHelper.getInstance().showPopupInBestPositionFor(editor, popup);
+            JBPopup popup = IntroduceScopeChooserPopup.create(editor, scopes)
+                .title(getChooseScopeTitle())
+                .renderer(getScopeRenderer())
+                .show((scope, checked) -> invokeFindUsageStep(target, scope, file, editor, project));
+            if (!popup.isDisposed()) {
+                PopupNavigationUtil.hidePopupIfDumbModeStarts(popup, project);
+            }
         }
     }
 
@@ -297,13 +290,13 @@ public abstract class IntroduceHandler<Target extends IntroduceTarget, Scope ext
      * If {@link IntroduceHandler#collectTargetScopes}() returns several possible scopes, the Choose Scope Popup will be shown.
      * It will have this title.
      */
-    protected abstract String getChooseScopeTitle();
+    protected abstract LocalizeValue getChooseScopeTitle();
 
     /**
      * If {@link IntroduceHandler#collectTargetScopes}() returns several possible scopes, the Choose Scope Popup will be shown.
-     * It will use the provided renderer to paint scopes
+     * It will use the provided renderer to fill the presentation of each scope.
      */
-    protected abstract PsiElementListCellRenderer<Scope> getScopeRenderer();
+    protected abstract BiConsumer<Scope, TextItemPresentation> getScopeRenderer();
 
     /**
      * @return in-place introducer for the refactoring
