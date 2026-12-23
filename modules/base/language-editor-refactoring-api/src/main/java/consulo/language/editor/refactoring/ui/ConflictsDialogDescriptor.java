@@ -37,10 +37,12 @@ import consulo.ui.ex.dialog.DialogValue;
 import consulo.ui.ex.dialog.action.DialogCancelAction;
 import consulo.ui.ex.dialog.action.DialogOkAction;
 import consulo.ui.layout.DockLayout;
+import consulo.undoRedo.CommandProcessor;
 import consulo.util.collection.MultiMap;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -98,6 +100,17 @@ public class ConflictsDialogDescriptor extends DialogDescriptor {
     }
 
     /**
+     * For conflicts which are not tied to elements; there is nothing to show in the usage view.
+     */
+    public ConflictsDialogDescriptor(Project project, Collection<LocalizeValue> conflictDescriptions) {
+        this(project, RefactoringLocalize.problemsDetectedTitle(), MultiMap.empty(), conflictDescriptions, null, true, false);
+    }
+
+    public ConflictsDialogDescriptor(Project project, LocalizeValue... conflictDescriptions) {
+        this(project, Arrays.asList(conflictDescriptions));
+    }
+
+    /**
      * For conflicts which are not tied to elements; {@link #showInView()} decides what "show in view" shows.
      */
     protected ConflictsDialogDescriptor(Project project, LocalizeValue title, Collection<LocalizeValue> conflictDescriptions) {
@@ -120,6 +133,37 @@ public class ConflictsDialogDescriptor extends DialogDescriptor {
         myDoRefactoringRunnable = doRefactoringRunnable;
         myCanContinue = canContinue;
         myCanShowConflictsInView = canShowConflictsInView;
+    }
+
+    /**
+     * Runs {@code action} right away when there are no conflicts. Otherwise asks first and runs it, in a command named
+     * {@code commandName}, once the user continues - from the dialog or from the usage view.
+     *
+     * @return whether {@code action} ran
+     */
+    @RequiredUIAccess
+    public static CompletableFuture<Boolean> confirmAndRun(
+        Project project,
+        MultiMap<PsiElement, LocalizeValue> conflicts,
+        LocalizeValue commandName,
+        Runnable action
+    ) {
+        if (conflicts.isEmpty()) {
+            action.run();
+            return CompletableFuture.completedFuture(Boolean.TRUE);
+        }
+
+        ConflictsDialogDescriptor descriptor = new ConflictsDialogDescriptor(project, conflicts, action);
+        descriptor.setCommandName(commandName);
+        return descriptor.showAsync().thenApply(ok -> {
+            if (ok) {
+                CommandProcessor.getInstance().newCommand()
+                    .project(project)
+                    .name(commandName)
+                    .run(action);
+            }
+            return ok;
+        });
     }
 
     public void setCommandName(LocalizeValue commandName) {
