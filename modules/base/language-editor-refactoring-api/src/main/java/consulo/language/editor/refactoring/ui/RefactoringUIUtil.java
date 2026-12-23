@@ -15,7 +15,6 @@
  */
 package consulo.language.editor.refactoring.ui;
 
-import consulo.application.Application;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.editor.refactoring.util.RefactoringDescriptionLocation;
 import consulo.language.findUsage.DescriptiveNameUtil;
@@ -24,8 +23,7 @@ import consulo.language.psi.PsiElement;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
-import consulo.ui.ex.awt.Messages;
-import consulo.ui.ex.awt.UIUtil;
+import consulo.ui.MessageBoxes;
 import consulo.usage.UsageViewUtil;
 
 /**
@@ -49,9 +47,8 @@ public class RefactoringUIUtil {
             message = message.substring(index + "java.io.IOException".length());
         }
 
-        String s = message;
-        Application.get()
-            .invokeLater(() -> Messages.showMessageDialog(project, s, RefactoringLocalize.errorTitle().get(), UIUtil.getErrorIcon()));
+        LocalizeValue text = LocalizeValue.ofNullable(message);
+        project.getUIAccess().give(() -> MessageBoxes.okError(text).title(RefactoringLocalize.errorTitle()).showAsync(project));
     }
 
     public static String calculatePsiElementDescriptionList(PsiElement[] elements) {

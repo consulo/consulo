@@ -35,8 +35,8 @@ import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.font.Font;
 
-import java.awt.*;
 import java.util.Collections;
 
 @ExtensionImpl

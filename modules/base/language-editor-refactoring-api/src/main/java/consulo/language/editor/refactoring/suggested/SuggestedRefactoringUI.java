@@ -5,10 +5,8 @@ import consulo.language.editor.refactoring.suggested.SuggestedRefactoringExecuti
 import consulo.language.editor.refactoring.suggested.SuggestedRefactoringSupport.Signature;
 import consulo.language.psi.PsiCodeFragment;
 import consulo.localize.LocalizeValue;
-import consulo.ui.ex.awt.ValidationInfo;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
 import java.util.List;
 import java.util.Objects;
 
@@ -128,11 +126,13 @@ public abstract class SuggestedRefactoringUI {
     public abstract List<NewParameterData> extractNewParameterData(SuggestedChangeSignatureData data);
 
     /**
-     * Validates value for {@code data} typed in {@code component}.
+     * Validates the value typed for {@code data}.
      * This method should be very fast since it is called on any change for any parameter even if the updated parameter is not {@code data}.
+     *
+     * @return the error message, or {@link LocalizeValue#empty()} if the value is valid
      */
-    public @Nullable ValidationInfo validateValue(NewParameterData data, @Nullable JComponent component) {
-        return null;
+    public LocalizeValue validateValue(NewParameterData data) {
+        return LocalizeValue.empty();
     }
 
     /**
