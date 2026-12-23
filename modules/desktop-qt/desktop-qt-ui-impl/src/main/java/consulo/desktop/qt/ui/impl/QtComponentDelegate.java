@@ -30,11 +30,13 @@ import consulo.ui.color.RGBColor;
 import consulo.ui.cursor.Cursor;
 import consulo.ui.cursor.StandardCursors;
 import consulo.ui.event.AttachEvent;
+import consulo.ui.event.BlurEvent;
 import consulo.ui.event.ClickEvent;
 import consulo.ui.event.ComponentEvent;
 import consulo.ui.event.ComponentEventListener;
 import consulo.ui.event.ContextMenuEvent;
 import consulo.ui.event.DetachEvent;
+import consulo.ui.event.FocusEvent;
 import consulo.ui.event.KeyPressedEvent;
 import consulo.ui.event.KeyReleasedEvent;
 import consulo.ui.event.MousePressedEvent;
@@ -54,6 +56,7 @@ import io.qt.core.QTimer;
 import io.qt.core.Qt;
 import io.qt.gui.QColor;
 import io.qt.gui.QCursor;
+import io.qt.gui.QFocusEvent;
 import io.qt.gui.QIcon;
 import io.qt.gui.QKeyEvent;
 import io.qt.gui.QMouseEvent;
@@ -117,6 +120,7 @@ public abstract class QtComponentDelegate<T extends QWidget> implements Componen
     private boolean myClickDispatchInstalled;
     private boolean myContextMenuDispatchInstalled;
     private boolean myMousePressDispatchInstalled;
+    private boolean myFocusDispatchInstalled;
     private boolean myDropTargetInstalled;
 
     private @Nullable DropHandler myDropHandler;
@@ -668,7 +672,49 @@ public abstract class QtComponentDelegate<T extends QWidget> implements Componen
             installMousePressDispatch();
         }
 
+        if (eventClass == FocusEvent.class || eventClass == BlurEvent.class) {
+            installFocusDispatch();
+        }
+
         return myDataObject.addListener(eventClass, listener);
+    }
+
+    /**
+     * Starts reporting the focus coming to the component and leaving it, which the awt delegate does for every
+     * component which can hold it by hanging its focus adapters off it.
+     * <p>
+     * A widget which opens a popup of its own - a combo box showing its list - is sent a focus out for it and a
+     * focus in when the popup goes, both carrying the popup reason. The component did not lose the focus to
+     * anything the user turned to, so neither is reported.
+     */
+    private void installFocusDispatch() {
+        if (myFocusDispatchInstalled) {
+            return;
+        }
+
+        myFocusDispatchInstalled = true;
+
+        whenBound(widget -> widget.installEventFilter(new QObject(widget) {
+            @Override
+            public boolean eventFilter(QObject watched, QEvent event) {
+                QEvent.Type type = event.type();
+                if ((type == QEvent.Type.FocusIn || type == QEvent.Type.FocusOut)
+                    && event instanceof QFocusEvent focusEvent
+                    && focusEvent.reason() != Qt.FocusReason.PopupFocusReason) {
+                    if (type == QEvent.Type.FocusIn) {
+                        ComponentEventListener<HasFocus, FocusEvent> dispatcher = getListenerDispatcher(FocusEvent.class);
+                        dispatcher.onEvent(new FocusEvent(QtComponentDelegate.this));
+                    }
+                    else {
+                        ComponentEventListener<HasFocus, BlurEvent> dispatcher = getListenerDispatcher(BlurEvent.class);
+                        dispatcher.onEvent(new BlurEvent(QtComponentDelegate.this));
+                    }
+                }
+
+                // never swallowed here - the widget still does whatever the focus normally does to it
+                return false;
+            }
+        }));
     }
 
     /**

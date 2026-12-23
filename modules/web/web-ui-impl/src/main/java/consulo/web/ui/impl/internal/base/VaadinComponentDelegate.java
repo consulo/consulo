@@ -72,6 +72,12 @@ public abstract class VaadinComponentDelegate<T extends com.vaadin.flow.componen
         + " || ['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)))))"
         + "(event.composedPath()[0])";
 
+    /**
+     * The focus moving between two parts of a component - from the box of a drop-down to an item of its list - is
+     * not the component gaining or losing it, and only a move across its edge is reported.
+     */
+    private static final String FOCUS_CROSSES_COMPONENT = "!element.contains(event.relatedTarget)";
+
     private T myVaadinComponent;
 
     private Cursor myCursor;
@@ -119,6 +125,8 @@ public abstract class VaadinComponentDelegate<T extends com.vaadin.flow.componen
     private boolean myContextMenuInstalled;
     private boolean myMousePressInstalled;
     private boolean myKeyReleasedInstalled;
+    private boolean myFocusInstalled;
+    private boolean myBlurInstalled;
 
     public VaadinComponentDelegate() {
         String[] impls = NameUtilCore.splitNameIntoWords(getClass().getSimpleName().replace("Impl", ""));
@@ -303,6 +311,28 @@ public abstract class VaadinComponentDelegate<T extends com.vaadin.flow.componen
                 "keyup",
                 details -> getListenerDispatcher(KeyReleasedEvent.class).onEvent(new KeyReleasedEvent(this, details))
             ));
+        }
+
+        if (eventClass == FocusEvent.class && !myFocusInstalled && this instanceof HasFocus hasFocus) {
+            myFocusInstalled = true;
+
+            toVaadinComponent().getElement()
+                .addEventListener("focusin", event -> {
+                    ComponentEventListener<HasFocus, FocusEvent> dispatcher = getListenerDispatcher(FocusEvent.class);
+                    dispatcher.onEvent(new FocusEvent(hasFocus));
+                })
+                .setFilter(FOCUS_CROSSES_COMPONENT);
+        }
+
+        if (eventClass == BlurEvent.class && !myBlurInstalled && this instanceof HasFocus hasFocus) {
+            myBlurInstalled = true;
+
+            toVaadinComponent().getElement()
+                .addEventListener("focusout", event -> {
+                    ComponentEventListener<HasFocus, BlurEvent> dispatcher = getListenerDispatcher(BlurEvent.class);
+                    dispatcher.onEvent(new BlurEvent(hasFocus));
+                })
+                .setFilter(FOCUS_CROSSES_COMPONENT);
         }
 
         return dataObject().addListener(eventClass, listener);

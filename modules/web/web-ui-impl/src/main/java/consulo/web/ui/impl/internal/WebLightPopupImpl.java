@@ -19,13 +19,16 @@ import com.vaadin.flow.component.ComponentUtil;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.dependency.StyleSheet;
 import com.vaadin.flow.component.html.Div;
+import com.vaadin.flow.component.page.PendingJavaScriptResult;
 import com.vaadin.flow.component.popover.Popover;
 import com.vaadin.flow.component.popover.PopoverPosition;
 import com.vaadin.flow.component.popover.PopoverVariant;
 import com.vaadin.flow.dom.Element;
 import consulo.disposer.Disposer;
 import consulo.logging.Logger;
+import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.ui.Component;
+import consulo.ui.ImageBox;
 import consulo.ui.LightPopup;
 import consulo.ui.Popup;
 import consulo.ui.PopupOptions;
@@ -62,6 +65,9 @@ public class WebLightPopupImpl extends VaadinComponentDelegate<WebLightPopupImpl
 
     private static final String RESIZABLE_CLASS = "consulo-resizable-popup";
     private static final String DRAG_STRIP_CLASS = "consulo-popup-drag-strip";
+    private static final String CLOSE_ROW_CLASS = "consulo-popup-close-row";
+    private static final String CLOSE_BUTTON_CLASS = "consulo-popup-close";
+    private static final String CLOSABLE_CLASS = "consulo-closable-popup";
     private static final String MIN_WIDTH_PROPERTY = "--consulo-popup-min-width";
     private static final String ARROW_ANCHOR_CLASS = "consulo-popup-arrow-anchor";
     private static final String BACKGROUND_PROPERTY = "--vaadin-popover-background";
@@ -83,9 +89,17 @@ public class WebLightPopupImpl extends VaadinComponentDelegate<WebLightPopupImpl
      */
     private @Nullable Div myAnchor;
 
+    private @Nullable Component myPointTarget;
+
     private final Div myTitle = new Div();
 
     private @Nullable Div myDragStrip;
+
+    /**
+     * A row of no height holding the close control of a popup which asked for one - the content leaves a strip free
+     * at its end, and the control hangs out of the row into that strip.
+     */
+    private @Nullable Div myCloseRow;
 
     private @Nullable Component myContent;
 
@@ -188,6 +202,22 @@ public class WebLightPopupImpl extends VaadinComponentDelegate<WebLightPopupImpl
             );
         }
 
+        if (options.hasCloseButton()) {
+            Div closeButton = new Div(TargetVaadin.to(ImageBox.create(PlatformIconGroup.ideNotificationClose())));
+            closeButton.addClassName(CLOSE_BUTTON_CLASS);
+            // a press would move the browser focus onto the popup and, once it is closed, off the page's editor; the click
+            // still arrives
+            closeButton.getElement().addEventListener("mousedown", event -> {
+            }).preventDefault();
+            closeButton.addClickListener(event -> close());
+
+            Div closeRow = new Div(closeButton);
+            closeRow.addClassName(CLOSE_ROW_CLASS);
+            myCloseRow = closeRow;
+            // the content leaves a strip free at its end, which is where the control stands
+            popover.getElement().getClassList().add(CLOSABLE_CLASS);
+        }
+
         popover.addOpenedChangeListener(event -> {
             if (!event.isOpened()) {
                 closed();
@@ -262,6 +292,10 @@ public class WebLightPopupImpl extends VaadinComponentDelegate<WebLightPopupImpl
         WebPopupFocus.markContent(contentComponent.getElement());
 
         popover.removeAll();
+        Div closeRow = myCloseRow;
+        if (closeRow != null) {
+            popover.add(closeRow);
+        }
         Div dragStrip = myDragStrip;
         if (dragStrip != null) {
             popover.add(dragStrip);
@@ -276,6 +310,8 @@ public class WebLightPopupImpl extends VaadinComponentDelegate<WebLightPopupImpl
     @RequiredUIAccess
     public void showBy(Component target) {
         checkNotDisposed();
+
+        myPointTarget = null;
 
         Element ownerContent = contentElementOf(target);
         if (target instanceof Popup owner && ownerContent != null) {
@@ -438,13 +474,44 @@ public class WebLightPopupImpl extends VaadinComponentDelegate<WebLightPopupImpl
         // the placement below needs
         attachToUI();
 
+        myPointTarget = target;
+
         Div anchorToShow = anchor;
         // only the browser knows where the target ended up, and the popover has to be opened against an anchor
         // which is already in place - opening first would measure it at the top left of the page
-        // vaadin-overlay only re-measures its position target from scroll, resize and its own observeMove, and none
-        // of those see a target moved by a style change - PositionMixin leaves the overlay at the last place it
-        // computed, so an open popup has to be told to measure again
-        TargetVaadin.to(target).getElement().executeJs(
+        placeAnchor(target, anchorToShow, x, y).then(Boolean.class, positioned -> {
+            if (myDisposed || !open) {
+                return;
+            }
+
+            popover.setTarget(anchorToShow);
+            popover.setOpened(true);
+            registerOpen();
+        }, error -> LOG.error("Failed to position popup: " + error));
+    }
+
+    @Override
+    @RequiredUIAccess
+    public void moveTo(int x, int y, int anchorHeight) {
+        Component target = myPointTarget;
+        Div anchor = myAnchor;
+        if (myDisposed || target == null || anchor == null) {
+            return;
+        }
+
+        anchor.getStyle().set("height", Math.max(anchorHeight, 1) + "px");
+
+        placeAnchor(target, anchor, x, y).then(Boolean.class, positioned -> {
+        }, error -> LOG.error("Failed to move popup: " + error));
+    }
+
+    /**
+     * vaadin-overlay only re-measures its position target from scroll, resize and its own observeMove, and none of
+     * those see a target moved by a style change - PositionMixin leaves the overlay at the last place it computed, so
+     * an open popup has to be told to measure again
+     */
+    private PendingJavaScriptResult placeAnchor(Component target, Div anchor, int x, int y) {
+        return TargetVaadin.to(target).getElement().executeJs(
             """
             const rect = this.getBoundingClientRect();
             $0.style.left = (rect.left + $1) + 'px';
@@ -455,16 +522,8 @@ public class WebLightPopupImpl extends VaadinComponentDelegate<WebLightPopupImpl
             }
             return true;
             """,
-            anchorToShow.getElement(), x, y, popover.getElement()
-        ).then(Boolean.class, positioned -> {
-            if (myDisposed || !open) {
-                return;
-            }
-
-            popover.setTarget(anchorToShow);
-            popover.setOpened(true);
-            registerOpen();
-        }, error -> LOG.error("Failed to position popup: " + error));
+            anchor.getElement(), x, y, getVaadinComponent().getElement()
+        );
     }
 
     private static @Nullable Element contentElementOf(Component popup) {
@@ -570,8 +629,21 @@ public class WebLightPopupImpl extends VaadinComponentDelegate<WebLightPopupImpl
      */
     @RequiredUIAccess
     private void closed() {
+        if (leavePage()) {
+            Disposer.dispose(this);
+        }
+    }
+
+    /**
+     * Takes the popup off the page and tells whoever listens for the close, once - a popup which never opened is
+     * closed the same way.
+     *
+     * @return {@code false} when the popup was closed already
+     */
+    @RequiredUIAccess
+    private boolean leavePage() {
         if (myDisposed) {
-            return;
+            return false;
         }
 
         myDisposed = true;
@@ -589,6 +661,7 @@ public class WebLightPopupImpl extends VaadinComponentDelegate<WebLightPopupImpl
             myAnchor.getElement().removeFromParent();
             myAnchor = null;
         }
+        myPointTarget = null;
 
         getVaadinComponent().getElement().removeFromParent();
 
@@ -600,7 +673,7 @@ public class WebLightPopupImpl extends VaadinComponentDelegate<WebLightPopupImpl
 
         getListenerDispatcher(PopupCloseEvent.class).onEvent(new PopupCloseEvent(this));
 
-        Disposer.dispose(this);
+        return true;
     }
 
     @Override
@@ -610,5 +683,26 @@ public class WebLightPopupImpl extends VaadinComponentDelegate<WebLightPopupImpl
 
     @Override
     public void dispose() {
+        if (myDisposed) {
+            return;
+        }
+
+        // disposed by what it was registered under rather than closed, which need not happen inside a request of the
+        // ui the popup is on - and nothing of a page may be touched from outside of one
+        UI ui = getVaadinComponent().getUI().orElse(null);
+        if (ui == null || ui == UI.getCurrent()) {
+            closeDisposed();
+        }
+        else {
+            getUIAccess(ui).give(this::closeDisposed);
+        }
+    }
+
+    @RequiredUIAccess
+    private void closeDisposed() {
+        // the popup is marked closed before the popover is, so the popover closing is not taken for a close of its own
+        if (leavePage()) {
+            getVaadinComponent().setOpened(false);
+        }
     }
 }

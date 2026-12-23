@@ -17,6 +17,7 @@ package consulo.desktop.qt.ui.impl;
 
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
+import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.ui.Component;
 import consulo.ui.Popup;
 import consulo.ui.PopupOptions;
@@ -57,6 +58,7 @@ import io.qt.widgets.QApplication;
 import io.qt.widgets.QFrame;
 import io.qt.widgets.QLabel;
 import io.qt.widgets.QSizeGrip;
+import io.qt.widgets.QToolButton;
 import io.qt.widgets.QVBoxLayout;
 import io.qt.widgets.QWidget;
 import org.jspecify.annotations.Nullable;
@@ -95,6 +97,11 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
     private static final int ourArrowHeight = 8;
     private static final int ourArrowInset = 20;
 
+    private static final int ourCloseButtonSize = 16;
+    private static final int ourCloseButtonLeftGap = 2;
+    private static final int ourCloseButtonRightGap = 8;
+    private static final int ourCloseButtonTopGap = 6;
+
     private static final String ourSkipShadowProperty = "_KDE_NET_WM_SKIP_SHADOW";
 
     private class DragStrip extends QWidget {
@@ -118,6 +125,7 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
         protected void mouseMoveEvent(QMouseEvent event) {
             QPoint pressOffset = myPressOffset;
             if (pressOffset != null) {
+                myAnchorPoint = null;
                 myComponent.move(event.globalPosition().toPoint().minus(pressOffset));
                 event.accept();
             }
@@ -155,6 +163,7 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
             updateShape();
 
             placeSizeGrip();
+            placeCloseButton();
         }
 
         @Override
@@ -290,9 +299,24 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
             myLayout.setContentsMargins(
                 shadow.left() + 1 + (side == DesktopQtPopupSide.LEFT ? ourArrowHeight : 0),
                 shadow.top() + 1 + (side == DesktopQtPopupSide.TOP ? ourArrowHeight : 0),
-                shadow.right() + 1 + (side == DesktopQtPopupSide.RIGHT ? ourArrowHeight : 0),
+                shadow.right() + 1 + closeStripWidth() + (side == DesktopQtPopupSide.RIGHT ? ourArrowHeight : 0),
                 shadow.bottom() + 1 + (side == DesktopQtPopupSide.BOTTOM ? ourArrowHeight : 0)
             );
+
+            // the body moves inside the window when the arrow changes sides, and the window need not change size for it
+            placeCloseButton();
+        }
+
+        /**
+         * The body of the popup inside its window - what is left once the shadow and the arrow are taken off.
+         */
+        private QRect bodyRect() {
+            QMargins shadow = shadowInsets();
+            int left = shadow.left() + (mySide == DesktopQtPopupSide.LEFT ? ourArrowHeight : 0);
+            int top = shadow.top() + (mySide == DesktopQtPopupSide.TOP ? ourArrowHeight : 0);
+            int right = shadow.right() + (mySide == DesktopQtPopupSide.RIGHT ? ourArrowHeight : 0);
+            int bottom = shadow.bottom() + (mySide == DesktopQtPopupSide.BOTTOM ? ourArrowHeight : 0);
+            return new QRect(left, top, width() - left - right, height() - top - bottom);
         }
 
         void pointArrowAt(int position) {
@@ -316,10 +340,11 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
 
         private QPainterPath outline(double inset) {
             QMargins shadow = shadowInsets();
-            int left = shadow.left() + (mySide == DesktopQtPopupSide.LEFT ? ourArrowHeight : 0);
-            int top = shadow.top() + (mySide == DesktopQtPopupSide.TOP ? ourArrowHeight : 0);
-            int right = shadow.right() + (mySide == DesktopQtPopupSide.RIGHT ? ourArrowHeight : 0);
-            int bottom = shadow.bottom() + (mySide == DesktopQtPopupSide.BOTTOM ? ourArrowHeight : 0);
+            QRect bodyRect = bodyRect();
+            int left = bodyRect.x();
+            int top = bodyRect.y();
+            int right = width() - left - bodyRect.width();
+            int bottom = height() - top - bodyRect.height();
 
             QPainterPath body = new QPainterPath();
             body.addRoundedRect(
@@ -427,7 +452,11 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
     private final TargetWatcher myTargetWatcher = new TargetWatcher();
     private @Nullable QWidget myPointedWidget;
 
+    private @Nullable QWidget myAnchorWidget;
+    private @Nullable QRect myAnchorPoint;
+
     private @Nullable QSizeGrip mySizeGrip;
+    private @Nullable QToolButton myCloseButton;
 
     private @Nullable QLabel myTitleLabel;
     private @Nullable DragStrip myDragStrip;
@@ -436,6 +465,7 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
     private QMetaObject.@Nullable Connection myFocusConnection;
 
     private boolean myDisposed;
+    private boolean myCloseFired;
 
     public DesktopQtPopupImpl(PopupOptions options) {
         myOptions = options;
@@ -488,6 +518,21 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
             sizeGrip.resize(sizeGrip.sizeHint());
             mySizeGrip = sizeGrip;
             placeSizeGrip();
+        }
+
+        if (options.hasCloseButton()) {
+            // not in the layout: the control stands in a strip the layout leaves free beside the content
+            QToolButton closeButton = new QToolButton(myComponent);
+            closeButton.setAutoRaise(true);
+            closeButton.setFocusPolicy(Qt.FocusPolicy.NoFocus);
+            closeButton.setIcon(toHostQIcon(PlatformIconGroup.ideNotificationClose()));
+            closeButton.setIconSize(new QSize(ourCloseButtonSize, ourCloseButtonSize));
+            closeButton.setFixedSize(ourCloseButtonSize, ourCloseButtonSize);
+            closeButton.setStyleSheet("QToolButton { border: none; padding: 0px; background: transparent; }");
+            closeButton.clicked.connect(() -> close());
+            myCloseButton = closeButton;
+            myLayout.setContentsMargins(1, 1, 1 + closeStripWidth(), 1);
+            placeCloseButton();
         }
 
         TargetQt.register(myComponent, this);
@@ -613,6 +658,26 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
     }
 
     /**
+     * The width of the strip the close control stands in, at the end of the body; nothing when there is no such control.
+     */
+    private int closeStripWidth() {
+        return myCloseButton == null ? 0 : ourCloseButtonLeftGap + ourCloseButtonSize + ourCloseButtonRightGap;
+    }
+
+    private void placeCloseButton() {
+        QToolButton closeButton = myCloseButton;
+        if (closeButton == null || closeButton.isDisposed()) {
+            return;
+        }
+
+        QRect body = myPopup.bodyRect();
+        int x = body.x() + body.width() - closeButton.width() - ourCloseButtonRightGap;
+        int y = Math.min(body.y() + ourCloseButtonTopGap, body.y() + body.height() - closeButton.height() - 1);
+        closeButton.move(Math.max(x, body.x() + 1), Math.max(y, body.y() + 1));
+        closeButton.raise();
+    }
+
+    /**
      * Opens the popup at a point inside {@code target} rather than against the component as a whole - the popup
      * hangs under whatever the point belongs to, so a caret line is not covered by it.
      */
@@ -625,13 +690,34 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
 
         setOwner(widget);
 
-        QPoint point = widget.mapToGlobal(new QPoint(x, y));
+        unwatchTarget();
+        QRect anchorPoint = new QRect(x, y, 0, Math.max(0, anchorHeight));
+        myAnchorPoint = anchorPoint;
+
+        showAtGlobal(placeAtPoint(widget, anchorPoint));
+    }
+
+    @RequiredUIAccess
+    protected void moveToPoint(int x, int y, int anchorHeight) {
+        QWidget widget = myAnchorWidget;
+        if (!isVisible() || myAnchorPoint == null || widget == null || widget.isDisposed()) {
+            return;
+        }
+
+        QRect anchorPoint = new QRect(x, y, 0, Math.max(0, anchorHeight));
+        myAnchorPoint = anchorPoint;
+
+        myComponent.move(placeAtPoint(widget, anchorPoint));
+    }
+
+    private QPoint placeAtPoint(QWidget widget, QRect anchor) {
+        QPoint point = widget.mapToGlobal(new QPoint(anchor.x(), anchor.y()));
+        int anchorHeight = anchor.height();
         boolean arrow = myOptions.hasArrow();
 
         PopupPosition requested = myOptions.getPosition();
         if (arrow && (requested == PopupPosition.END || requested == PopupPosition.START)) {
-            showPointingAtRect(widget, new QRect(point.x(), point.y(), 0, Math.max(0, anchorHeight)));
-            return;
+            return placePointingAtRect(new QRect(point.x(), point.y(), 0, anchorHeight));
         }
 
         QMargins shadow = shadowInsets();
@@ -643,13 +729,12 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
 
             QPoint above = new QPoint(left, point.y() - myComponent.height() + shadow.bottom());
             if (fitsAbove(widget, above)) {
-                showPointingAt(above, point.x());
-                return;
+                return placePointingAt(above, point.x());
             }
         }
 
         myPopup.setArrow(arrow, true);
-        showPointingAt(new QPoint(left, point.y() + anchorHeight - shadow.top()), point.x());
+        return placePointingAt(new QPoint(left, point.y() + anchorHeight - shadow.top()), point.x());
     }
 
     @RequiredUIAccess
@@ -673,7 +758,8 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
     @RequiredUIAccess
     protected void showPointingAtWidget(QWidget widget) {
         QPoint origin = widget.mapToGlobal(new QPoint(0, 0));
-        showPointingAtRect(widget, new QRect(origin.x(), origin.y(), widget.width(), widget.height()));
+        setOwner(widget);
+        showAtGlobal(placePointingAtRect(new QRect(origin.x(), origin.y(), widget.width(), widget.height())));
 
         unwatchTarget();
         myPointedWidget = widget;
@@ -711,10 +797,7 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
         myComponent.move(placed);
     }
 
-    @RequiredUIAccess
-    private void showPointingAtRect(QWidget owner, QRect target) {
-        setOwner(owner);
-
+    private QPoint placePointingAtRect(QRect target) {
         QRect available = availableGeometry(target.topLeft());
 
         PopupPosition position = myOptions.getPosition();
@@ -742,7 +825,7 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
             ? target.x() + target.width() / 2 - placed.x()
             : target.y() + target.height() / 2 - placed.y());
 
-        showAtGlobal(placed);
+        return placed;
     }
 
     private QPoint placeBeside(PopupPosition position, QRect target) {
@@ -784,8 +867,7 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
         return screen == null ? null : screen.availableGeometry();
     }
 
-    @RequiredUIAccess
-    private void showPointingAt(QPoint position, int pointX) {
+    private QPoint placePointingAt(QPoint position, int pointX) {
         fitToContent();
 
         QPoint placed = clampToScreen(position);
@@ -793,7 +875,7 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
             myPopup.pointArrowAt(pointX - placed.x());
         }
 
-        showAtGlobal(placed);
+        return placed;
     }
 
     private void fitToContent() {
@@ -822,6 +904,9 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
      */
     @RequiredUIAccess
     protected void setOwner(@Nullable QWidget owner) {
+        myAnchorWidget = owner;
+        myAnchorPoint = null;
+
         QWidget window = owner == null ? QApplication.activeWindow() : owner.window();
 
         if (window == null || window == myComponent || myComponent.parentWidget() == window) {
@@ -1004,7 +1089,16 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
 
         fitToContent();
 
-        if (myComponent.isVisible()) {
+        if (!myComponent.isVisible()) {
+            return;
+        }
+
+        QWidget anchorWidget = myAnchorWidget;
+        QRect anchorPoint = myAnchorPoint;
+        if (anchorPoint != null && anchorWidget != null && !anchorWidget.isDisposed()) {
+            myComponent.move(placeAtPoint(anchorWidget, anchorPoint));
+        }
+        else {
             myComponent.move(clampToScreen(myComponent.pos()));
         }
     }
@@ -1015,7 +1109,23 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
             return;
         }
 
-        myComponent.close();
+        QWidget component = myComponent;
+        if (component == null || component.isDisposed()) {
+            closed();
+            return;
+        }
+
+        component.close();
+
+        // a close is not always answered with a close event - a window which is not on screen, one which never
+        // opened or went down with the window it hangs under, may be closed without a word - and whoever waits
+        // for the close would wait for good
+        if (!myDisposed) {
+            if (!component.isDisposed()) {
+                component.hide();
+            }
+            closed();
+        }
     }
 
     /**
@@ -1035,12 +1145,22 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
 
         uninstallFocusWatcher();
 
-        getListenerDispatcher(PopupCloseEvent.class).onEvent(new PopupCloseEvent((Popup) this, DesktopQtCurrentInput.current(myComponent)));
+        fireClosed();
 
         // the widget is still handling its own close event here, and the watcher may be inside the very filter
         // call which closed the popup - deleting either now would pull the object out from under the running
         // event dispatch
         QTimer.singleShot(0, () -> Disposer.dispose(this));
+    }
+
+    private void fireClosed() {
+        if (myCloseFired) {
+            return;
+        }
+
+        myCloseFired = true;
+
+        getListenerDispatcher(PopupCloseEvent.class).onEvent(new PopupCloseEvent((Popup) this, DesktopQtCurrentInput.current(myComponent)));
     }
 
     @Override
@@ -1055,6 +1175,14 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
         QApplication.instance().removeEventFilter(myDismissWatcher);
 
         unwatchTarget();
+
+        uninstallFocusWatcher();
+
+        // disposed by what it was registered under rather than closed - whoever listens for the close is still told
+        fireClosed();
+
+        myAnchorWidget = null;
+        myAnchorPoint = null;
 
         disposeQt();
 

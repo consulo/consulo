@@ -27,6 +27,15 @@ import consulo.ui.internal.UIInternal;
  * A {@link PopupStyle} given to it wins over {@link #setBackgroundColor} for the fill - only one of
  * {@link PopupStyle#INFO}, {@link PopupStyle#SUCCESS}, {@link PopupStyle#WARNING} and {@link PopupStyle#ERROR} is kept,
  * the last one given.
+ * <p/>
+ * A click on the popup belongs to the popup - it never reaches what lies under it.
+ * <p/>
+ * A frontend may take a moment to open the popup, so {@link #isVisible()} can answer {@code false} right after
+ * {@link #showAt} returns. A popup closed in that moment does not open at all.
+ * <p/>
+ * {@link #close()} ends the popup: its close listeners are called once, whether it was up, still opening or never
+ * managed to open, and the popup is disposed, taking with it whatever was registered under it. Disposing the popup
+ * closes it the same way. A closed popup is not shown again - what wants it back creates a new one.
  *
  * @author VISTALL
  * @since 2026-08-02
@@ -42,4 +51,20 @@ public non-sealed interface LightPopup extends Popup, HasComponentStyle<PopupSty
     @RequiredUIAccess
     void showBy(Component target);
 
+    /**
+     * Moves a popup opened with {@link #showAt} to another point of the same target, for a popup which follows
+     * something that moves - a place in the text of an editor which is scrolled or typed in. The popup is not opened
+     * again: the focus stays where it is, and what it shows is left as it is. A popup which is still opening goes up
+     * at the new point.
+     * <p/>
+     * A popup which was closed ignores it. What it does to a popup opened against a whole component with
+     * {@link #showBy} is the frontend's choice.
+     *
+     * @param x            pixels from the left of the target
+     * @param y            pixels from the top of the target
+     * @param anchorHeight height of whatever the point belongs to, as for {@link #showAt}
+     */
+    @RequiredUIAccess
+    default void moveTo(int x, int y, int anchorHeight) {
+    }
 }

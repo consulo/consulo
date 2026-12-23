@@ -661,6 +661,17 @@ public class UnifiedListPopupImpl extends UnifiedPopupImpl implements ListPopup 
         show();
     }
 
+    @Override
+    @RequiredUIAccess
+    public void showAtPoint(Component target, int x, int y, int anchorHeight, PopupPosition position) {
+        myAnchor = target;
+        myAnchorDetails = null;
+        myAnchorPosition = position;
+        myAnchorPoint = new Point2D(x, y);
+        myAnchorHeight = anchorHeight;
+        show();
+    }
+
     @RequiredUIAccess
     private void show() {
         UIAccess uiAccess = UIAccess.current();

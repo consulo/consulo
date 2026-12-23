@@ -98,12 +98,22 @@ public class UnifiedComponentPopupImpl extends UnifiedPopupImpl {
         if (options.isMovable()) {
             builder.movable();
         }
+        if (options.hasCloseButton()) {
+            builder.closeButton();
+        }
         return builder.build();
     }
 
     @Override
     @RequiredUIAccess
     public void showAtPoint(Component target, int x, int y, int anchorHeight) {
+        show(target, new Point2D(x, y), anchorHeight);
+    }
+
+    @Override
+    @RequiredUIAccess
+    public void showAtPoint(Component target, int x, int y, int anchorHeight, PopupPosition position) {
+        myOptions = withPosition(myOptions, position);
         show(target, new Point2D(x, y), anchorHeight);
     }
 

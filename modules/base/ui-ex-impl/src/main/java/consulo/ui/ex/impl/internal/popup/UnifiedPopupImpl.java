@@ -26,6 +26,7 @@ import consulo.ui.MenuItem;
 import consulo.ui.Point2D;
 import consulo.ui.RelativePoint2D;
 import consulo.ui.PopupOwner;
+import consulo.ui.PopupPosition;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.event.ComponentEvent;
 import consulo.ui.ex.RelativePoint;
@@ -308,10 +309,22 @@ public abstract class UnifiedPopupImpl implements JBPopup, AnchoredPopup {
         }
     }
 
+    /**
+     * A popup which has nothing to put at a point hangs off the target as a whole.
+     */
     @Override
     @RequiredUIAccess
     public void showAtPoint(consulo.ui.Component target, int x, int y, int anchorHeight) {
         showBy(target, null);
+    }
+
+    /**
+     * A popup which has nothing to put at a point still goes to the asked side of the target.
+     */
+    @Override
+    @RequiredUIAccess
+    public void showAtPoint(consulo.ui.Component target, int x, int y, int anchorHeight, PopupPosition position) {
+        showBy(target, null, position);
     }
 
     @Override

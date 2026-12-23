@@ -51,4 +51,22 @@ public class HeadlessComboBox<E> extends HeadlessComboBoxBase<E, E> implements C
     public @Nullable Component getSuffixComponent() {
         return mySuffixComponent;
     }
+
+    @Override
+    public boolean hasFocus() {
+        return false;
+    }
+
+    @Override
+    public void focus() {
+    }
+
+    @Override
+    public void setFocusable(boolean focusable) {
+    }
+
+    @Override
+    public boolean isFocusable() {
+        return false;
+    }
 }

@@ -16,6 +16,8 @@
 package consulo.desktop.awt.ui.impl.popup;
 
 import consulo.desktop.awt.ui.impl.base.SwingComponentDelegate;
+import consulo.disposer.Disposer;
+import consulo.logging.Logger;
 import consulo.ui.Component;
 import consulo.ui.LightPopup;
 import consulo.ui.PopupOptions;
@@ -51,6 +53,8 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 
 public class DesktopAWTLightPopupImpl extends SwingComponentDelegate<DesktopAWTPopupPanel> implements LightPopup {
+    private static final Logger LOG = Logger.getInstance(DesktopAWTLightPopupImpl.class);
+
     private final PopupOptions myOptions;
 
     private @Nullable ColorValue myBackground;
@@ -61,6 +65,7 @@ public class DesktopAWTLightPopupImpl extends SwingComponentDelegate<DesktopAWTP
     private @Nullable Rectangle myPoint;
     private @Nullable JLayeredPane myLayeredPane;
     private boolean myOpen;
+    private boolean myClosed;
 
     private final AWTEventListener myDismissListener = this::dispatched;
 
@@ -167,6 +172,10 @@ public class DesktopAWTLightPopupImpl extends SwingComponentDelegate<DesktopAWTP
         return myStyle.isGlassy();
     }
 
+    boolean hasCloseButton() {
+        return myOptions.hasCloseButton();
+    }
+
     Color fillColor() {
         ColorValue background = myStyle.background(myBackground);
         return TargetAWT.to(background != null ? background : ComponentColors.LAYOUT);
@@ -197,8 +206,22 @@ public class DesktopAWTLightPopupImpl extends SwingComponentDelegate<DesktopAWTP
         open(TargetAWT.to(target), new Rectangle(x, y, 0, Math.max(anchorHeight, 0)));
     }
 
+    @Override
+    @RequiredUIAccess
+    public void moveTo(int x, int y, int anchorHeight) {
+        if (!myOpen || myPoint == null) {
+            return;
+        }
+        myPoint = new Rectangle(x, y, 0, Math.max(anchorHeight, 0));
+        relayout();
+    }
+
     @RequiredUIAccess
     private void open(java.awt.@Nullable Component target, @Nullable Rectangle point) {
+        if (myClosed) {
+            LOG.error("LightPopup already closed");
+            return;
+        }
         if (target == null || !target.isShowing()) {
             return;
         }
@@ -424,11 +447,28 @@ public class DesktopAWTLightPopupImpl extends SwingComponentDelegate<DesktopAWTP
     @Override
     @RequiredUIAccess
     public void close() {
-        if (!myOpen) {
-            return;
+        if (closed()) {
+            Disposer.dispose(this);
         }
-        detach();
+    }
+
+    /**
+     * Runs for a close and for a disposal alike, and for a popup which never opened as well - whoever listens for
+     * the close hears of it once, whichever of them came first.
+     *
+     * @return {@code false} when the popup was closed already
+     */
+    private boolean closed() {
+        if (myClosed) {
+            return false;
+        }
+        myClosed = true;
+
+        if (myOpen) {
+            detach();
+        }
         getListenerDispatcher(PopupCloseEvent.class).onEvent(new PopupCloseEvent(this));
+        return true;
     }
 
     @Override
@@ -438,8 +478,16 @@ public class DesktopAWTLightPopupImpl extends SwingComponentDelegate<DesktopAWTP
 
     @Override
     public void dispose() {
-        if (myOpen) {
-            close();
+        if (myClosed) {
+            return;
+        }
+
+        // disposed by what it was registered under rather than closed, which need not happen on the ui thread
+        if (SwingUtilities.isEventDispatchThread()) {
+            closed();
+        }
+        else {
+            SwingUtilities.invokeLater(this::closed);
         }
     }
 }

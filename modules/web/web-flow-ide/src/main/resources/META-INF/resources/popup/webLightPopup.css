@@ -95,6 +95,36 @@ vaadin-popover.consulo-transparent-popup.consulo-hovered-popup::part(overlay)
   touch-action: none;
 }
 
+/* the close control of a popup which asked for one. the content leaves a strip free at its end for it, so the
+   control never covers what the popup shows. the row it stands in has no height - a row, since nothing the popup is
+   given is known to be positioned and the control could not be placed against a corner otherwise - and the control
+   hangs out of it into the strip */
+vaadin-popover.consulo-closable-popup::part(content)
+{
+  padding-right: 26px;
+}
+
+.consulo-popup-close-row
+{
+  position: relative;
+  z-index: 1;
+  flex: none;
+  height: 0;
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+.consulo-popup-close
+{
+  margin: 4px -20px 0 0;
+  width: 16px;
+  height: 16px;
+  line-height: 0;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
 /* a glassy popup lets a blurred view of what is behind it through its fill - the arrow is a box of its own outside
    of the overlay, so it is frosted the same way */
 vaadin-popover.consulo-glassy-popup::part(overlay),

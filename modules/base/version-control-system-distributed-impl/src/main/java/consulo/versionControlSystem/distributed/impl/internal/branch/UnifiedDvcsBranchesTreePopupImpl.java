@@ -24,6 +24,7 @@ import consulo.ui.HeavyPopup;
 import consulo.ui.ImageBox;
 import consulo.ui.Length;
 import consulo.ui.LightPopup;
+import consulo.ui.Point2D;
 import consulo.ui.Popup;
 import consulo.ui.PopupOptions;
 import consulo.ui.PopupPosition;
@@ -353,23 +354,35 @@ public class UnifiedDvcsBranchesTreePopupImpl<T extends Repository> extends Unif
     @Override
     @RequiredUIAccess
     public void showCenteredInCurrentWindow(ComponentManager project) {
-        show(null, null);
+        show(null, null, null, 0);
     }
 
     @Override
     @RequiredUIAccess
     public void showBy(Component component, @Nullable InputDetails inputDetails) {
-        show(component, null);
+        show(component, null, null, 0);
     }
 
     @Override
     @RequiredUIAccess
     public void showBy(Component component, @Nullable InputDetails inputDetails, PopupPosition position) {
-        show(component, position);
+        show(component, position, null, 0);
+    }
+
+    @Override
+    @RequiredUIAccess
+    public void showAtPoint(Component target, int x, int y, int anchorHeight) {
+        show(target, null, new Point2D(x, y), anchorHeight);
+    }
+
+    @Override
+    @RequiredUIAccess
+    public void showAtPoint(Component target, int x, int y, int anchorHeight, PopupPosition position) {
+        show(target, position, new Point2D(x, y), anchorHeight);
     }
 
     @RequiredUIAccess
-    private void show(@Nullable Component anchor, @Nullable PopupPosition position) {
+    private void show(@Nullable Component anchor, @Nullable PopupPosition position, @Nullable Point2D anchorPoint, int anchorHeight) {
         if (isDisposed() || myPopup != null) {
             return;
         }
@@ -387,7 +400,10 @@ public class UnifiedDvcsBranchesTreePopupImpl<T extends Repository> extends Unif
 
         fireBeforeShown();
 
-        if (anchor != null && popup instanceof LightPopup light) {
+        if (anchor != null && anchorPoint != null) {
+            popup.showAt(anchor, anchorPoint.x(), anchorPoint.y(), anchorHeight);
+        }
+        else if (anchor != null && popup instanceof LightPopup light) {
             light.showBy(anchor);
         }
         else if (popup instanceof HeavyPopup heavy) {

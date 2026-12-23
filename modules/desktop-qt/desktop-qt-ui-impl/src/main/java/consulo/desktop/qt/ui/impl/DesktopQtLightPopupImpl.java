@@ -84,6 +84,12 @@ public class DesktopQtLightPopupImpl extends DesktopQtPopupImpl implements Light
         showAtComponent(target, x, y, anchorHeight);
     }
 
+    @Override
+    @RequiredUIAccess
+    public void moveTo(int x, int y, int anchorHeight) {
+        moveToPoint(x, y, anchorHeight);
+    }
+
     /**
      * Where a submenu meets the popup which raised it. The shared code anchors a nested step to that popup rather
      * than to the row it was chosen on - how many widgets a list makes for its rows is the frontend's business - so

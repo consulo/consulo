@@ -17,14 +17,20 @@ package consulo.desktop.awt.ui.impl.popup;
 
 import consulo.desktop.awt.ui.impl.DesktopGlassyBackdrop;
 import consulo.desktop.awt.ui.impl.facade.FromSwingComponentWrapper;
+import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.ui.Component;
 import consulo.ui.ex.awt.JBUIScale;
+import consulo.ui.ex.awtUnsafe.TargetAWT;
 import org.jspecify.annotations.Nullable;
 
+import javax.swing.Icon;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.border.EmptyBorder;
+import java.awt.AWTEvent;
 import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -35,16 +41,73 @@ import java.awt.Insets;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.Shape;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.geom.Area;
 import java.awt.geom.Path2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 
 class DesktopAWTPopupPanel extends JPanel implements FromSwingComponentWrapper {
+    /**
+     * The close control of a popup which asked for one. It has a strip of its own beside the content, so it never
+     * covers what the popup shows.
+     */
+    private final class CloseButton extends JComponent {
+        private boolean myHovered;
+
+        private CloseButton() {
+            setOpaque(false);
+            setFocusable(false);
+            addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseEntered(MouseEvent e) {
+                    setHovered(true);
+                }
+
+                @Override
+                public void mouseExited(MouseEvent e) {
+                    setHovered(false);
+                }
+
+                @Override
+                public void mouseReleased(MouseEvent e) {
+                    if (SwingUtilities.isLeftMouseButton(e) && contains(e.getPoint())) {
+                        myPopup.close();
+                    }
+                }
+            });
+        }
+
+        private void setHovered(boolean hovered) {
+            if (myHovered != hovered) {
+                myHovered = hovered;
+                repaint();
+            }
+        }
+
+        private Icon icon() {
+            return TargetAWT.to(myHovered ? PlatformIconGroup.ideNotificationClosehover() : PlatformIconGroup.ideNotificationClose());
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            Icon icon = icon();
+            return new Dimension(icon.getIconWidth(), icon.getIconHeight());
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Icon icon = icon();
+            icon.paintIcon(this, g, (getWidth() - icon.getIconWidth()) / 2, (getHeight() - icon.getIconHeight()) / 2);
+        }
+    }
+
     private final DesktopAWTLightPopupImpl myPopup;
 
     private java.awt.@Nullable Component myContent;
     private @Nullable JLabel myTitle;
+    private final @Nullable CloseButton myCloseButton;
     private int myMinimumWidth;
 
     private DesktopAWTPopupSide mySide = DesktopAWTPopupSide.NONE;
@@ -59,11 +122,46 @@ class DesktopAWTPopupPanel extends JPanel implements FromSwingComponentWrapper {
         super(null);
         myPopup = popup;
         setOpaque(false);
+        enableEvents(AWTEvent.MOUSE_EVENT_MASK);
+
+        if (popup.hasCloseButton()) {
+            CloseButton closeButton = new CloseButton();
+            myCloseButton = closeButton;
+            add(closeButton);
+        }
+        else {
+            myCloseButton = null;
+        }
+    }
+
+    private static int closeButtonRightGap() {
+        return JBUIScale.scale(8);
+    }
+
+    private static int closeButtonTopGap() {
+        return JBUIScale.scale(6);
+    }
+
+    private static int closeButtonLeftGap() {
+        return JBUIScale.scale(2);
+    }
+
+    /**
+     * The width of the strip the close control stands in, at the end of the body; nothing when there is no such control.
+     */
+    private int closeStripWidth() {
+        CloseButton closeButton = myCloseButton;
+        return closeButton == null ? 0 : closeButtonLeftGap() + closeButton.getPreferredSize().width + closeButtonRightGap();
     }
 
     @Override
     public Component toUIComponent() {
         return myPopup;
+    }
+
+    @Override
+    public boolean contains(int x, int y) {
+        return super.contains(x, y) && outline(0).contains(x, y);
     }
 
     static int arrowLength() {
@@ -142,7 +240,11 @@ class DesktopAWTPopupPanel extends JPanel implements FromSwingComponentWrapper {
             width = Math.max(width, content.width);
             height += heightAt(myContent, width, content.height);
         }
-        return new Dimension(width + 2, height + 2);
+        CloseButton closeButton = myCloseButton;
+        if (closeButton != null) {
+            height = Math.max(height, closeButtonTopGap() * 2 + closeButton.getPreferredSize().height);
+        }
+        return new Dimension(width + closeStripWidth() + 2, height + 2);
     }
 
     private static int heightAt(java.awt.Component content, int width, int preferredHeight) {
@@ -190,7 +292,7 @@ class DesktopAWTPopupPanel extends JPanel implements FromSwingComponentWrapper {
         Rectangle body = body();
         int x = body.x + 1;
         int y = body.y + 1;
-        int width = body.width - 2;
+        int width = Math.max(body.width - 2 - closeStripWidth(), 0);
         if (myTitle != null) {
             int titleHeight = myTitle.getPreferredSize().height;
             myTitle.setBounds(x, y, width, titleHeight);
@@ -198,6 +300,16 @@ class DesktopAWTPopupPanel extends JPanel implements FromSwingComponentWrapper {
         }
         if (myContent != null) {
             myContent.setBounds(x, y, width, Math.max(body.y + body.height - 1 - y, 0));
+        }
+        CloseButton closeButton = myCloseButton;
+        if (closeButton != null) {
+            Dimension size = closeButton.getPreferredSize();
+            closeButton.setBounds(
+                Math.max(body.x + body.width - size.width - closeButtonRightGap(), body.x + 1),
+                Math.min(body.y + closeButtonTopGap(), Math.max(body.y + body.height - size.height - 1, body.y + 1)),
+                size.width,
+                size.height
+            );
         }
     }
 

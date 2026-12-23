@@ -27,6 +27,7 @@ public final class PopupOptions extends ComponentOptions {
         private boolean myResizable = false;
         private boolean myArrow = false;
         private boolean myMovable = false;
+        private boolean myCloseButton = false;
         private PopupPosition myPosition = PopupPosition.BOTTOM;
 
         private Builder() {
@@ -77,8 +78,27 @@ public final class PopupOptions extends ComponentOptions {
             return this;
         }
 
+        /**
+         * Gives a {@link LightPopup} a close control, for a popup which stays up while the user works elsewhere and so
+         * has nothing else to be dismissed with. The control stands in a strip of its own at the end of the popup,
+         * beside the content and never over it, and a click on it does what {@link Popup#close()} does.
+         */
+        public Builder closeButton() {
+            myCloseButton = true;
+            return this;
+        }
+
         public PopupOptions build() {
-            return new PopupOptions(myCancelOnClickOutside, myCancelOnEscape, myRequestFocus, myResizable, myArrow, myMovable, myPosition);
+            return new PopupOptions(
+                myCancelOnClickOutside,
+                myCancelOnEscape,
+                myRequestFocus,
+                myResizable,
+                myArrow,
+                myMovable,
+                myCloseButton,
+                myPosition
+            );
         }
     }
 
@@ -92,6 +112,7 @@ public final class PopupOptions extends ComponentOptions {
     private final boolean myResizable;
     private final boolean myArrow;
     private final boolean myMovable;
+    private final boolean myCloseButton;
     private final PopupPosition myPosition;
 
     private PopupOptions(
@@ -101,6 +122,7 @@ public final class PopupOptions extends ComponentOptions {
         boolean resizable,
         boolean arrow,
         boolean movable,
+        boolean closeButton,
         PopupPosition position
     ) {
         super(true);
@@ -111,6 +133,7 @@ public final class PopupOptions extends ComponentOptions {
         myResizable = resizable;
         myArrow = arrow;
         myMovable = movable;
+        myCloseButton = closeButton;
         myPosition = position;
     }
 
@@ -140,5 +163,9 @@ public final class PopupOptions extends ComponentOptions {
 
     public boolean hasArrow() {
         return myArrow;
+    }
+
+    public boolean hasCloseButton() {
+        return myCloseButton;
     }
 }
