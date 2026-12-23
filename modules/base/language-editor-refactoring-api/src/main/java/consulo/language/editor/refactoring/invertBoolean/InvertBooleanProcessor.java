@@ -54,6 +54,7 @@ public final class InvertBooleanProcessor extends BaseRefactoringProcessor {
     private final String myNewName;
     private final @Nullable RenameProcessor myRenameProcessor;
     private final Map<UsageInfo, SmartPsiElementPointer<PsiElement>> myToInvert = new HashMap<>();
+    private final MultiMap<PsiElement, LocalizeValue> myRenameConflicts = new MultiMap<>();
     private final SmartPointerManager mySmartPointerManager;
 
     @RequiredReadAction
@@ -93,21 +94,31 @@ public final class InvertBooleanProcessor extends BaseRefactoringProcessor {
     }
 
     @Override
-    @RequiredUIAccess
-    protected CompletableFuture<Boolean> preprocessUsagesAsync(SimpleReference<UsageInfo[]> refUsages) {
-        MultiMap<PsiElement, LocalizeValue> conflicts = new MultiMap<>();
-        UsageInfo[] usageInfos = refUsages.get();
-        myDelegate.findConflicts(usageInfos, conflicts);
+    @RequiredReadAction
+    protected void collectConflicts(SimpleReference<UsageInfo[]> refUsages, MultiMap<PsiElement, LocalizeValue> conflicts) {
+        myRenameConflicts.clear();
+        myDelegate.findConflicts(refUsages.get(), conflicts);
+        // the rename is asked about only when the inversion itself has no conflicts
+        if (conflicts.isEmpty() && myRenameProcessor != null) {
+            myRenameProcessor.collectConflicts(refUsages, myRenameConflicts);
+        }
+    }
 
+    @Override
+    @RequiredUIAccess
+    protected CompletableFuture<Boolean> preprocessUsagesAsync(
+        SimpleReference<UsageInfo[]> refUsages,
+        MultiMap<PsiElement, LocalizeValue> conflicts
+    ) {
         if (!conflicts.isEmpty()) {
-            return showConflictsAsync(conflicts, usageInfos);
+            return showConflictsAsync(conflicts, refUsages.get());
         }
 
         if (myRenameProcessor == null) {
             prepareSuccessful();
             return CompletableFuture.completedFuture(Boolean.TRUE);
         }
-        return myRenameProcessor.preprocessUsagesAsync(refUsages).thenApply(proceed -> {
+        return myRenameProcessor.preprocessUsagesAsync(refUsages, myRenameConflicts).thenApply(proceed -> {
             if (proceed) {
                 prepareSuccessful();
             }
@@ -118,6 +129,7 @@ public final class InvertBooleanProcessor extends BaseRefactoringProcessor {
     @Override
     @RequiredReadAction
     protected UsageInfo[] findUsages() {
+        myToInvert.clear();
         Set<PsiElement> elementsToInvert = new LinkedHashSet<>();
         myDelegate.collectRefElements(myElement, myRenameProcessor, myNewName, elementsToInvert);
         List<SmartPsiElementPointer<PsiElement>> toInvert = new ArrayList<>();
@@ -175,7 +187,7 @@ public final class InvertBooleanProcessor extends BaseRefactoringProcessor {
                     RenameUtil.doRename(element, myRenameProcessor.getNewName(element), extractUsagesForElement(element, usages), myProject, null);
                 }
                 catch (IncorrectOperationException e) {
-                    RenameUtil.showErrorMessage(e, element, myProject);
+                    runAfterRefactoring(() -> RenameUtil.showErrorMessage(e, element, myProject));
                     return;
                 }
             }

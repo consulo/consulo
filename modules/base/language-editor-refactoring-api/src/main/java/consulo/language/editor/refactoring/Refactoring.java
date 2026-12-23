@@ -15,9 +15,10 @@
  */
 package consulo.language.editor.refactoring;
 
-import consulo.util.lang.ref.Ref;
-import consulo.usage.UsageInfo;
 import consulo.annotation.access.RequiredReadAction;
+import consulo.usage.UsageInfo;
+
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Represents refactoring in IDE
@@ -69,15 +70,6 @@ public interface Refactoring {
   UsageInfo[] findUsages();
 
   /**
-   * Analyses usages (presumably obtained from {@link #findUsages()} for possible conflicts
-   * and (if refactoring is interactive) presents user with appropriate conflicts dialog.
-   * @see #setInteractive(java.lang.Runnable)
-   * @param usages
-   * @return
-   */
-  boolean preprocessUsages(Ref<UsageInfo[]> usages);
-
-  /**
    * Checks whether usages need to be shown
    * @see #setPreviewUsages(boolean)
    * @see #isPreviewUsages()
@@ -94,12 +86,19 @@ public interface Refactoring {
    * Runs the whole refactoring. The logic of this method is as follows:
    * <p/>
    * <ol>
-   * <li> execute {@link #findUsages()} (with progress dialog and all)
-   * <li> execute {@link #preprocessUsages(Ref)}
+   * <li> execute {@link #findUsages()} and look for conflicts (with progress dialog and all)
+   * <li> ask the user about the conflicts
    * <li> if refactoring was not cancelled, check whether we {@link #shouldPreviewUsages(UsageInfo[])} , and show the preview
    * <li> execute {@link #doRefactoring(UsageInfo[])} if appropiate (if either the preview
    * was not shown, or 'Do Refactor' button have been pressed)
    * </ol>
    */
   void run();
+
+  /**
+   * Same as {@link #run()}.
+   *
+   * @return completes on the UI thread once the refactoring is over: {@code true} when it changed the code
+   */
+  CompletableFuture<Boolean> runAsync();
 }

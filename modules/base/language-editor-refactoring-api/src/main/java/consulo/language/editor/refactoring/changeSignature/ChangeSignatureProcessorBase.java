@@ -72,6 +72,15 @@ public abstract class ChangeSignatureProcessorBase extends BaseRefactoringProces
     }
 
     /**
+     * The conflicts every {@link ChangeSignatureUsageProcessor} finds.
+     */
+    @Override
+    @RequiredReadAction
+    protected void collectConflicts(SimpleReference<UsageInfo[]> refUsages, MultiMap<PsiElement, LocalizeValue> conflicts) {
+        collectConflictsFromExtensions(refUsages, conflicts, myChangeInfo);
+    }
+
+    /**
      * The usages of all {@link ChangeSignatureUsageProcessor}s for {@code changeInfo}.
      */
     public static UsageInfo[] findUsages(ChangeInfo changeInfo) {

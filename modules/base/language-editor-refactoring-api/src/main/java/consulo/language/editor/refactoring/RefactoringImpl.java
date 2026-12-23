@@ -16,8 +16,10 @@
 package consulo.language.editor.refactoring;
 
 import consulo.annotation.access.RequiredReadAction;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.usage.UsageInfo;
-import consulo.util.lang.ref.Ref;
+
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author dsl
@@ -56,16 +58,12 @@ public abstract class RefactoringImpl<T extends BaseRefactoringProcessor> implem
   }
 
   @Override
-  public boolean preprocessUsages(Ref<UsageInfo[]> usages) {
-    return myProcessor.preprocessUsages(usages);
-  }
-
-  @Override
   public boolean shouldPreviewUsages(UsageInfo[] usages) {
     return myProcessor.isPreviewUsages(usages);
   }
 
   @Override
+  @RequiredUIAccess
   public void doRefactoring(UsageInfo[] usages) {
     myProcessor.execute(usages);
   }
@@ -73,6 +71,12 @@ public abstract class RefactoringImpl<T extends BaseRefactoringProcessor> implem
   @Override
   public void run() {
     myProcessor.run();
+  }
+
+  @Override
+  @RequiredUIAccess
+  public CompletableFuture<Boolean> runAsync() {
+    return myProcessor.runAsync();
   }
 
 }

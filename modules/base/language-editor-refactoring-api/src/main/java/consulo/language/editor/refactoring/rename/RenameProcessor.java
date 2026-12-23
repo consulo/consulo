@@ -39,7 +39,6 @@ import consulo.project.ui.wm.IdeFrame;
 import consulo.project.ui.wm.StatusBar;
 import consulo.project.ui.wm.WindowManager;
 import consulo.ui.Component;
-import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.event.ComponentEventListener;
 import consulo.ui.event.HyperlinkEvent;
@@ -114,22 +113,14 @@ public class RenameProcessor extends BaseRefactoringProcessor {
 
     @Override
     @RequiredUIAccess
-    public void doRun() {
+    protected CompletableFuture<Boolean> doRunAsync() {
         if (!myPrimaryElement.isValid()) {
-            return;
+            return CompletableFuture.completedFuture(Boolean.FALSE);
         }
-        CompletableFuture<?> prepared = prepareRenamingAsync(myPrimaryElement, myNewName, myAllRenames);
-        if (prepared.isDone()) {
-            joinRethrowing(prepared);
-            super.doRun();
-            return;
-        }
-
-        prepared.whenCompleteAsync((result, error) -> {
-            if (error == null && myPrimaryElement.isValid()) {
-                super.doRun();
-            }
-        }, UIAccess.current());
+        return continueOnUI(
+            prepareRenamingAsync(myPrimaryElement, myNewName, myAllRenames),
+            prepared -> myPrimaryElement.isValid() ? super.doRunAsync() : CompletableFuture.completedFuture(Boolean.FALSE)
+        );
     }
 
     public void prepareRenaming(
@@ -191,21 +182,20 @@ public class RenameProcessor extends BaseRefactoringProcessor {
     }
 
     @Override
-    @RequiredUIAccess
-    public boolean preprocessUsages(SimpleReference<UsageInfo[]> refUsages) {
-        CompletableFuture<Boolean> result = preprocessUsagesAsync(refUsages);
-        return result.isDone() && Boolean.TRUE.equals(joinRethrowing(result));
+    @RequiredReadAction
+    public void collectConflicts(SimpleReference<UsageInfo[]> refUsages, MultiMap<PsiElement, LocalizeValue> conflicts) {
+        RenameUtil.addConflictDescriptions(refUsages.get(), conflicts);
+        RenamePsiElementProcessor.forElement(myPrimaryElement)
+            .findExistingNameConflicts(myPrimaryElement, myNewName, conflicts, myAllRenames);
     }
 
     @Override
     @RequiredUIAccess
-    public CompletableFuture<Boolean> preprocessUsagesAsync(SimpleReference<UsageInfo[]> refUsages) {
+    public CompletableFuture<Boolean> preprocessUsagesAsync(
+        SimpleReference<UsageInfo[]> refUsages,
+        MultiMap<PsiElement, LocalizeValue> conflicts
+    ) {
         UsageInfo[] usagesIn = refUsages.get();
-        MultiMap<PsiElement, LocalizeValue> conflicts = new MultiMap<>();
-
-        RenameUtil.addConflictDescriptions(usagesIn, conflicts);
-        RenamePsiElementProcessor.forElement(myPrimaryElement)
-            .findExistingNameConflicts(myPrimaryElement, myNewName, conflicts, myAllRenames);
 
         CompletableFuture<Boolean> conflictsResolved = CompletableFuture.completedFuture(Boolean.TRUE);
         if (!conflicts.isEmpty()) {
@@ -214,9 +204,6 @@ public class RenameProcessor extends BaseRefactoringProcessor {
             myProject.getMessageBus().syncPublisher(RefactoringEventListener.class)
                 .conflictsDetected("refactoring.rename", conflictData);
 
-            if (myProject.getApplication().isUnitTestMode()) {
-                throw new ConflictsInTestsException(conflicts.values());
-            }
             ConflictsDialogDescriptor conflictsDialog = prepareConflictsDialog(conflicts, refUsages.get());
             conflictsResolved = conflictsDialog.showAsync().thenApply(proceed -> {
                 if (!proceed && conflictsDialog.isShowConflicts()) {
@@ -545,7 +532,7 @@ public class RenameProcessor extends BaseRefactoringProcessor {
             }
             catch (IncorrectOperationException e) {
                 LOG.warn("Rename failed", e);
-                RenameUtil.showErrorMessage(e, element, myProject);
+                runAfterRefactoring(() -> RenameUtil.showErrorMessage(e, element, myProject));
                 return;
             }
             if (postRenameCallback != null) {
@@ -567,7 +554,7 @@ public class RenameProcessor extends BaseRefactoringProcessor {
         if (!mySkippedUsages.isEmpty()) {
             Application application = myProject.getApplication();
             if (!application.isUnitTestMode() && !application.isHeadlessEnvironment()) {
-                application.invokeLater(
+                runAfterRefactoring(
                     () -> {
                         IdeFrame ideFrame = WindowManager.getInstance().getIdeFrame(myProject);
                         if (ideFrame != null) {
@@ -591,8 +578,7 @@ public class RenameProcessor extends BaseRefactoringProcessor {
                                 listener
                             );
                         }
-                    },
-                    Application.get().getNoneModalityState()
+                    }
                 );
             }
         }

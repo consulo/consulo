@@ -1,10 +1,10 @@
 // Copyright 2000-2019 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.language.editor.refactoring;
 
-import consulo.annotation.DeprecationInfo;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
 import consulo.application.ReadAction;
+import consulo.application.concurrent.coroutine.ReadLock;
 import consulo.application.internal.ApplicationEx;
 import consulo.application.progress.ProgressManager;
 import consulo.codeEditor.Editor;
@@ -15,7 +15,6 @@ import consulo.language.Language;
 import consulo.language.editor.refactoring.event.RefactoringEventData;
 import consulo.language.editor.refactoring.event.RefactoringEventListener;
 import consulo.language.editor.refactoring.event.RefactoringListenerManager;
-import consulo.language.editor.refactoring.internal.RefactoringInternalHelper;
 import consulo.language.editor.refactoring.internal.RefactoringListenerManagerEx;
 import consulo.language.editor.refactoring.internal.RefactoringPreview;
 import consulo.language.editor.refactoring.internal.RefactoringPreviewHandler;
@@ -45,12 +44,13 @@ import consulo.usage.internal.UsageViewEx;
 import consulo.usage.rule.PsiElementUsage;
 import consulo.util.collection.MultiMap;
 import consulo.util.collection.Sets;
+import consulo.util.concurrent.coroutine.Continuation;
 import consulo.util.concurrent.coroutine.Coroutine;
 import consulo.util.concurrent.coroutine.CoroutineScope;
+import consulo.util.concurrent.coroutine.step.CompletableFutureStep;
+import consulo.util.lang.ControlFlowException;
 import consulo.util.lang.StringUtil;
-import consulo.util.lang.function.ThrowingRunnable;
 import consulo.util.lang.ref.SimpleReference;
-import org.jetbrains.annotations.TestOnly;
 import org.jspecify.annotations.Nullable;
 
 import javax.swing.*;
@@ -59,13 +59,14 @@ import java.util.*;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import java.util.function.Consumer;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 public abstract class BaseRefactoringProcessor implements Runnable {
     private static final Logger LOG = Logger.getInstance(BaseRefactoringProcessor.class);
-    private static boolean PREVIEW_IN_TESTS = true;
 
     protected final Project myProject;
     protected final SearchScope myRefactoringScope;
@@ -73,8 +74,10 @@ public abstract class BaseRefactoringProcessor implements Runnable {
     private RefactoringTransaction myTransaction;
     private boolean myIsPreviewUsages;
     protected Runnable myPrepareSuccessfulSwingThreadCallback;
-    private boolean myConflictsAccepted;
     private UsageView myUsageView = null;
+    private @Nullable UIAccess myUIAccess;
+    private final Queue<Runnable> myAfterRefactoring = new ConcurrentLinkedQueue<>();
+    private volatile @Nullable Throwable myLoggedFailure;
 
     protected BaseRefactoringProcessor(Project project) {
         this(project, null);
@@ -110,31 +113,91 @@ public abstract class BaseRefactoringProcessor implements Runnable {
     }
 
     /**
-     * Is called inside atomic action.
+     * Collects what can go wrong, in the background read action right after {@link #findUsages()} and under the same
+     * progress. Shows nothing: the user is asked afterwards, in {@link #preprocessUsagesAsync}. The read action can be
+     * run again, so this changes nothing but {@code refUsages} and {@code conflicts}.
      *
-     * @param refUsages usages to be filtered
-     * @return true if preprocessed successfully
+     * @param refUsages the usages {@link #findUsages()} found - may be replaced, e.g. by a filtered array
+     * @param conflicts where to put the conflicts, keyed by the element they are about
      */
-    @RequiredUIAccess
-    protected boolean preprocessUsages(SimpleReference<UsageInfo[]> refUsages) {
-        prepareSuccessful();
-        return true;
+    @RequiredReadAction
+    protected void collectConflicts(SimpleReference<UsageInfo[]> refUsages, MultiMap<PsiElement, LocalizeValue> conflicts) {
     }
 
     /**
-     * Asynchronous form of {@link #preprocessUsages(SimpleReference)}, for a processor which asks the user in dialogs
-     * that do not block. Completes with whether the refactoring is to go on.
+     * Asks the user, on the UI thread, before the refactoring is done: by default about the
+     * {@link #collectConflicts collected conflicts}. A processor with more questions chains them - and reads PSI between
+     * them with {@link #computeInReadAction}, never here. Calls {@link #prepareSuccessful()} once everything is answered.
      *
-     * @param refUsages usages to be filtered
+     * @param refUsages the usages to refactor - may be replaced
+     * @param conflicts what {@link #collectConflicts} found
+     * @return completes with whether the refactoring is to go on
      */
     @RequiredUIAccess
-    protected CompletableFuture<Boolean> preprocessUsagesAsync(SimpleReference<UsageInfo[]> refUsages) {
-        return CompletableFuture.completedFuture(preprocessUsages(refUsages));
+    protected CompletableFuture<Boolean> preprocessUsagesAsync(
+        SimpleReference<UsageInfo[]> refUsages,
+        MultiMap<PsiElement, LocalizeValue> conflicts
+    ) {
+        return showConflictsAsync(conflicts, refUsages.get());
     }
 
     /**
-     * Is called inside atomic action.
+     * Runs {@code computation} in a background read action under a progress, for a question which needs PSI read first,
+     * and goes on with its result on the UI thread.
+     *
+     * @return completes on the UI thread with the result, or with {@code null} when the user cancelled or the computation
+     * failed (the failure is logged)
      */
+    @RequiredUIAccess
+    protected final <T> CompletableFuture<@Nullable T> computeInReadAction(
+        LocalizeValue progressTitle,
+        @RequiredReadAction Supplier<T> computation
+    ) {
+        SimpleReference<T> result = new SimpleReference<>();
+        return CommonRefactoringUtil.runWithProgress(myProject, progressTitle, () -> result.set(ReadAction.compute(computation::get)))
+            .thenApply(completed -> Boolean.TRUE.equals(completed) ? result.get() : null);
+    }
+
+    /**
+     * Goes on with {@code next} on the UI thread once {@code future} completes: at once when it is already done, so a
+     * refactoring whose steps answer at once runs in one go.
+     */
+    @RequiredUIAccess
+    protected final <T, R> CompletableFuture<R> continueOnUI(
+        CompletableFuture<T> future,
+        @RequiredUIAccess Function<? super T, ? extends CompletionStage<R>> next
+    ) {
+        if (future.isDone()) {
+            return future.thenCompose(next);
+        }
+        return future.thenComposeAsync(next, getUIAccess());
+    }
+
+    /**
+     * Runs {@code task} on the UI thread once the refactoring is done and its command is finished - for what does not
+     * belong into the write: messages, opening editors, moving the caret, callbacks of the caller. Can be called from
+     * {@link #performRefactoring} and {@link #performPsiSpoilingRefactoring()}.
+     */
+    protected final void runAfterRefactoring(@RequiredUIAccess Runnable task) {
+        myAfterRefactoring.add(task);
+    }
+
+    /**
+     * @return the UI the refactoring was started from, {@link #runAsync()} takes it
+     */
+    protected final UIAccess getUIAccess() {
+        UIAccess uiAccess = myUIAccess;
+        if (uiAccess == null) {
+            throw new IllegalStateException("The refactoring is not started: " + this);
+        }
+        return uiAccess;
+    }
+
+    /**
+     * Whether the usages are shown to the user before the refactoring is done. Called in a background read action, after
+     * {@link #preprocessUsagesAsync}.
+     */
+    @RequiredReadAction
     protected boolean isPreviewUsages(UsageInfo[] usages) {
         return myIsPreviewUsages;
     }
@@ -178,42 +241,100 @@ public abstract class BaseRefactoringProcessor implements Runnable {
 
     protected abstract LocalizeValue getCommandName();
 
+    /**
+     * The refactoring after {@link #runAsync()} took the UI, as one coroutine: commits the documents, finds the usages and
+     * {@link #collectConflicts collects the conflicts} in a background read action under a progress, asks the user, decides in
+     * a background read action whether to show the preview, then shows it or refactors. Overridden for a step before the
+     * search, such as a question.
+     *
+     * @return see {@link #runAsync()}
+     */
     @RequiredUIAccess
-    protected void doRun() {
-        if (!commitAllDocuments()) {
-            return;
-        }
-        SimpleReference<UsageInfo[]> refUsages = new SimpleReference<>();
-        SimpleReference<Language> refErrorLanguage = new SimpleReference<>();
-        SimpleReference<Boolean> refProcessCanceled = new SimpleReference<>();
-        SimpleReference<Boolean> anyException = new SimpleReference<>();
+    protected CompletableFuture<Boolean> doRunAsync() {
+        UsageSearch search = new UsageSearch();
+        return launch(
+            Coroutine
+                .first(UIAction.<@Nullable Object, Boolean>await(ignored -> callHook(() -> findUsagesAsync(search))))
+                .then(UIAction.<Boolean, Boolean>await((found, continuation) -> {
+                    if (!found || !checkSearch(search)) {
+                        return finish(continuation);
+                    }
+                    return callHook(() -> preprocessUsagesAsync(search.myUsages, search.myConflicts));
+                }))
+                .then(ReadLock.<Boolean, Boolean>apply((proceed, continuation) -> {
+                    if (!proceed) {
+                        finish(continuation);
+                        return Boolean.FALSE;
+                    }
+                    return needsPreview(search.usages());
+                }))
+                .then(UIAction.<Boolean, Boolean>await((preview, continuation) -> {
+                    UsageInfo[] usages = search.usages();
+                    if (preview || !ensureElementsWritable(usages, createUsageViewDescriptor(usages))) {
+                        return callHook(() -> {
+                            previewRefactoring(usages);
+                            return finish(continuation);
+                        });
+                    }
+                    return CompletableFuture.completedFuture(Boolean.TRUE);
+                }))
+                // what is still read-only after the user was asked to make it writable is shown in the preview
+                .then(ReadLock.<Boolean, Boolean>apply(writable -> UsageViewUtil.hasReadOnlyUsages(search.usages())))
+                .then(UIAction.<Boolean, Boolean>await(readOnly -> callHook(() -> {
+                    UsageInfo[] usages = search.usages();
+                    if (readOnly) {
+                        previewRefactoring(usages);
+                        return CompletableFuture.completedFuture(Boolean.FALSE);
+                    }
+                    return execute(usages);
+                })))
+        );
+    }
 
+    /**
+     * What the usage search of {@link #doRunAsync()} found, and how it ended.
+     */
+    private static final class UsageSearch {
+        private final SimpleReference<UsageInfo[]> myUsages = new SimpleReference<>();
+        private final MultiMap<PsiElement, LocalizeValue> myConflicts = new MultiMap<>();
+        private @Nullable Language myUnknownReferenceLanguage;
+        private boolean myCancelled;
+        private boolean myFailed;
+
+        private UsageInfo[] usages() {
+            UsageInfo[] usages = myUsages.get();
+            assert usages != null;
+            return usages;
+        }
+    }
+
+    @RequiredUIAccess
+    private CompletableFuture<Boolean> findUsagesAsync(UsageSearch search) {
+        if (!commitAllDocuments()) {
+            return CompletableFuture.completedFuture(Boolean.FALSE);
+        }
         DumbService.getInstance(myProject).completeJustSubmittedTasks();
 
-        Runnable findUsagesRunnable = () -> {
+        return CommonRefactoringUtil.runWithProgress(myProject, RefactoringLocalize.progressText(), () -> {
             try {
-                refUsages.set(ReadAction.compute(this::findUsages));
+                ReadAction.run(() -> {
+                    // a search restarted by a write starts from scratch
+                    search.myConflicts.clear();
+                    search.myUsages.set(findUsages());
+                    collectConflicts(search.myUsages, search.myConflicts);
+                });
             }
             catch (UnknownReferenceTypeException e) {
-                refErrorLanguage.set(e.getElementLanguage());
+                search.myUnknownReferenceLanguage = e.getElementLanguage();
             }
             catch (ProcessCanceledException e) {
-                refProcessCanceled.set(Boolean.TRUE);
+                search.myCancelled = true;
             }
             catch (Throwable e) {
-                anyException.set(Boolean.TRUE);
+                search.myFailed = true;
                 LOG.error(e);
             }
-        };
-
-        whenDone(
-            CommonRefactoringUtil.runWithProgress(myProject, RefactoringLocalize.progressText(), findUsagesRunnable),
-            completed -> {
-                if (Boolean.TRUE.equals(completed)) {
-                    afterFindUsages(refUsages, refErrorLanguage, refProcessCanceled, anyException);
-                }
-            }
-        );
+        });
     }
 
     @RequiredUIAccess
@@ -226,71 +347,81 @@ public abstract class BaseRefactoringProcessor implements Runnable {
         return documentManager.commitAllDocumentsUnderProgress();
     }
 
+    /**
+     * @return whether the refactoring can go on with what the search found, tells the user why not
+     */
     @RequiredUIAccess
-    private void afterFindUsages(
-        SimpleReference<UsageInfo[]> refUsages,
-        SimpleReference<Language> refErrorLanguage,
-        SimpleReference<Boolean> refProcessCanceled,
-        SimpleReference<Boolean> anyException
-    ) {
-        if (!refErrorLanguage.isNull()) {
-            MessageBoxes.okError(RefactoringLocalize.unsupportedRefsFound(refErrorLanguage.get().getDisplayName()))
+    private boolean checkSearch(UsageSearch search) {
+        Language unknownReferenceLanguage = search.myUnknownReferenceLanguage;
+        if (unknownReferenceLanguage != null) {
+            MessageBoxes.okError(RefactoringLocalize.unsupportedRefsFound(unknownReferenceLanguage.getDisplayName()))
                 .title(RefactoringLocalize.errorTitle())
                 .showAsync(myProject);
-            return;
+            return false;
         }
         if (DumbService.isDumb(myProject)) {
             DumbService.getInstance(myProject).showDumbModeNotification("Refactoring is not available until indices are ready");
-            return;
+            return false;
         }
-        if (!refProcessCanceled.isNull()) {
+        if (search.myCancelled) {
             MessageBoxes.okError(
                     LocalizeValue.localizeTODO("Index corruption detected. Please retry the refactoring - indexes will be rebuilt automatically")
                 )
                 .title(RefactoringLocalize.errorTitle())
                 .showAsync(myProject);
-            return;
+            return false;
         }
-
-        if (!anyException.isNull()) {
-            //do not proceed if find usages fails
-            return;
+        // do not proceed if find usages fails
+        if (search.myFailed) {
+            return false;
         }
-        assert !refUsages.isNull() : "Null usages from processor " + this;
-
-        whenDone(preprocessUsagesAsync(refUsages), proceed -> {
-            if (Boolean.TRUE.equals(proceed)) {
-                runPreprocessed(refUsages);
-            }
-        });
+        assert !search.myUsages.isNull() : "Null usages from processor " + this;
+        return true;
     }
 
-    @RequiredUIAccess
-    private static <T> void whenDone(CompletableFuture<T> future, @RequiredUIAccess Consumer<@Nullable T> action) {
-        if (future.isDone()) {
-            if (!future.isCancelled()) {
-                action.accept(joinRethrowing(future));
-            }
-            return;
+    @RequiredReadAction
+    private boolean needsPreview(UsageInfo[] usages) {
+        for (UsageInfo usage : usages) {
+            LOG.assertTrue(usage != null, getClass());
         }
+        return isPreviewUsages(usages) || !computeUnloadedModulesFromUseScope(createUsageViewDescriptor(usages)).isEmpty();
+    }
 
-        future.whenCompleteAsync((value, error) -> {
+    /**
+     * Runs the coroutine of the refactoring on the UI it was started from. A failure of a step is logged by the coroutine,
+     * {@link #runAsync()} does not log it again.
+     *
+     * @return completes on the UI thread - the coroutine itself ends on one of its own threads
+     */
+    private CompletableFuture<Boolean> launch(Coroutine<?, Boolean> coroutine) {
+        UIAccess uiAccess = getUIAccess();
+        CoroutineScope scope = CoroutineScope.of(myProject.coroutineContext());
+        scope.putCopyableUserData(UIAccess.KEY, uiAccess);
+        CompletableFuture<Boolean> future = coroutine.runAsync(scope, null).toFuture();
+        return future.whenCompleteAsync((value, error) -> {
             if (error != null) {
-                Throwable cause = unwrap(error);
-                if (!(cause instanceof CancellationException) && !(cause instanceof ProcessCanceledException)) {
-                    LOG.error(cause);
-                }
-                return;
+                myLoggedFailure = unwrap(error);
             }
-            try {
-                action.accept(value);
-            }
-            catch (ProcessCanceledException ignored) {
-            }
-            catch (Throwable e) {
-                LOG.error(e);
-            }
-        }, UIAccess.current());
+        }, uiAccess);
+    }
+
+    /**
+     * Calls a hook of a subclass inside a {@link UIAction} step: what it throws fails the step instead of escaping into the
+     * UI queue, where it would be logged a second time.
+     */
+    private static <T> CompletableFuture<T> callHook(Supplier<CompletableFuture<T>> hook) {
+        try {
+            return hook.get();
+        }
+        catch (Throwable e) {
+            return CompletableFuture.failedFuture(e);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static CompletableFuture<Boolean> finish(Continuation<?> continuation) {
+        ((Continuation<Boolean>) continuation).finishEarly(Boolean.FALSE);
+        return CompletableFuture.completedFuture(Boolean.FALSE);
     }
 
     protected static <T> @Nullable T joinRethrowing(CompletableFuture<T> future) {
@@ -321,46 +452,7 @@ public abstract class BaseRefactoringProcessor implements Runnable {
     }
 
     @RequiredUIAccess
-    private void runPreprocessed(SimpleReference<UsageInfo[]> refUsages) {
-        UsageInfo[] usages = refUsages.get();
-        assert usages != null;
-        UsageViewDescriptor descriptor = createUsageViewDescriptor(usages);
-        boolean isPreview = isPreviewUsages(usages) || !computeUnloadedModulesFromUseScope(descriptor).isEmpty();
-        if (!isPreview) {
-            isPreview = !ensureElementsWritable(usages, descriptor) || UsageViewUtil.hasReadOnlyUsages(usages);
-        }
-        if (isPreview) {
-            for (UsageInfo usage : usages) {
-                LOG.assertTrue(usage != null, getClass());
-            }
-            previewRefactoring(usages);
-        }
-        else {
-            execute(usages);
-        }
-    }
-
-    @TestOnly
-    public static <T extends Throwable> void runWithDisabledPreview(ThrowingRunnable<T> runnable) throws T {
-        PREVIEW_IN_TESTS = false;
-        try {
-            runnable.runWithException();
-        }
-        finally {
-            PREVIEW_IN_TESTS = true;
-        }
-    }
-
-    @RequiredUIAccess
     protected void previewRefactoring(UsageInfo[] usages) {
-        if (myProject.getApplication().isUnitTestMode()) {
-            if (!PREVIEW_IN_TESTS) {
-                throw new RuntimeException("Unexpected preview in tests: " + StringUtil.join(usages, UsageInfo::toString, ", "));
-            }
-            ensureElementsWritable(usages, createUsageViewDescriptor(usages));
-            execute(usages);
-            return;
-        }
         UsageViewDescriptor viewDescriptor = createUsageViewDescriptor(usages);
         RefactoringPreview preview = new RefactoringPreview() {
             @Override
@@ -380,10 +472,11 @@ public abstract class BaseRefactoringProcessor implements Runnable {
 
             @Override
             @RequiredUIAccess
-            public void refactor(UsageInfo[] infos) {
-                if (ensureElementsWritable(infos, viewDescriptor)) {
-                    execute(infos);
+            public CompletableFuture<Boolean> refactor(UsageInfo[] infos) {
+                if (!ensureElementsWritable(infos, viewDescriptor)) {
+                    return CompletableFuture.completedFuture(Boolean.FALSE);
                 }
+                return execute(infos);
             }
 
             @Override
@@ -455,11 +548,20 @@ public abstract class BaseRefactoringProcessor implements Runnable {
 
     /**
      * Runs the refactoring command. Everything the user decides is decided by now, so while a background write action runs the
-     * command waits for it in the input queue of the ui instead of blocking the ui thread.
+     * command waits for it in the input queue of the ui instead of blocking the ui thread. What the refactoring left for
+     * {@link #runAfterRefactoring} runs after the command.
+     *
+     * @return completes on the UI thread once the command and what runs after it ran: {@code true} when the refactoring was
+     * done, {@code false} when the project was closed meanwhile or the command failed (the failure is logged)
      */
     @RequiredUIAccess
-    protected void execute(UsageInfo[] usages) {
+    protected CompletableFuture<Boolean> execute(UsageInfo[] usages) {
+        if (myUIAccess == null) {
+            // started without runAsync, e.g. from the refactoring API
+            myUIAccess = UIAccess.current();
+        }
         boolean globalUndoAction = isGlobalUndoAction();
+        boolean[] done = new boolean[1];
         Runnable command = () -> {
             if (myProject.isDisposed()) {
                 return;
@@ -470,13 +572,51 @@ public abstract class BaseRefactoringProcessor implements Runnable {
                 .undoConfirmationPolicy(getUndoConfirmationPolicy())
                 .inGlobalUndoActionIf(globalUndoAction)
                 .run(() -> doRefactoring(new LinkedHashSet<>(Arrays.asList(usages))));
+            done[0] = true;
         };
-        ApplicationEx application = (ApplicationEx) Application.get();
-        if (application.isInsideInput()) {
+        ApplicationEx application = (ApplicationEx) myProject.getApplication();
+        // runInput logs a failure of the command itself
+        CompletableFuture<?> ran = application.isInsideInput() ? runInsideInput(command) : application.runInput(getUIAccess(), command);
+        return launch(
+            Coroutine
+                .first(CompletableFutureStep.<@Nullable Object, @Nullable Throwable>await(ignored -> ran.handle((result, error) -> error)))
+                .then(UIAction.<@Nullable Throwable, Boolean>apply(error -> {
+                    runAfterRefactoringTasks();
+                    return error == null && done[0];
+                }))
+        );
+    }
+
+    @RequiredUIAccess
+    private static CompletableFuture<?> runInsideInput(Runnable command) {
+        try {
             command.run();
+            return CompletableFuture.completedFuture(null);
         }
-        else {
-            application.runInput(UIAccess.current(), command);
+        catch (Throwable e) {
+            if (!ControlFlowException.isControlFlow(e)) {
+                LOG.error(e);
+            }
+            return CompletableFuture.failedFuture(e);
+        }
+    }
+
+    @RequiredUIAccess
+    private void runAfterRefactoringTasks() {
+        Runnable task;
+        while ((task = myAfterRefactoring.poll()) != null) {
+            if (myProject.isDisposed()) {
+                myAfterRefactoring.clear();
+                return;
+            }
+            try {
+                task.run();
+            }
+            catch (ProcessCanceledException ignored) {
+            }
+            catch (Throwable e) {
+                LOG.error(e);
+            }
         }
     }
 
@@ -548,46 +688,14 @@ public abstract class BaseRefactoringProcessor implements Runnable {
     }
 
     /**
-     * Processes conflicts (possibly shows UI). In case we're running in unit test mode this method will
-     * throw {@link BaseRefactoringProcessor.ConflictsInTestsException} that can be handled inside a test.
-     * Thrown exception would contain conflicts' messages.
+     * Asks whether to go on despite the conflicts, if there are any.
      *
-     * @param project   project
-     * @param conflicts map with conflict messages and locations
-     * @return true if refactoring could proceed or false if refactoring should be cancelled
-     */
-    @Deprecated
-    @DeprecationInfo("Use processConflictsAsync")
-    @RequiredUIAccess
-    public static boolean processConflicts(Project project, MultiMap<PsiElement, LocalizeValue> conflicts) {
-        if (conflicts.isEmpty()) {
-            return true;
-        }
-
-        if (project.getApplication().isUnitTestMode()) {
-            if (BaseRefactoringProcessor.ConflictsInTestsException.isTestIgnore()) {
-                return true;
-            }
-            throw new BaseRefactoringProcessor.ConflictsInTestsException(conflicts.values());
-        }
-
-        return Boolean.TRUE.equals(new ConflictsDialogDescriptor(project, conflicts).showAsync().getNow(Boolean.FALSE));
-    }
-
-    /**
-     * Asynchronous form of {@link #processConflicts(Project, MultiMap)}.
+     * @return completes with whether the refactoring is to go on
      */
     @RequiredUIAccess
     public static CompletableFuture<Boolean> processConflictsAsync(Project project, MultiMap<PsiElement, LocalizeValue> conflicts) {
         if (conflicts.isEmpty()) {
             return CompletableFuture.completedFuture(Boolean.TRUE);
-        }
-
-        if (project.getApplication().isUnitTestMode()) {
-            if (BaseRefactoringProcessor.ConflictsInTestsException.isTestIgnore()) {
-                return CompletableFuture.completedFuture(Boolean.TRUE);
-            }
-            throw new BaseRefactoringProcessor.ConflictsInTestsException(conflicts.values());
         }
 
         return new ConflictsDialogDescriptor(project, conflicts).showAsync();
@@ -656,7 +764,7 @@ public abstract class BaseRefactoringProcessor implements Runnable {
             @Override
             @RequiredUIAccess
             public void actionPerformed(ActionEvent e) {
-                doRun();
+                run();
             }
         });
     }
@@ -721,24 +829,10 @@ public abstract class BaseRefactoringProcessor implements Runnable {
                 );
             }
 
-            Runnable performRefactoringRunnable = () -> {
-                try {
-                    if (refactoringId != null) {
-                        UndoableAction action1 = new UndoRefactoringAction(myProject, refactoringId);
-                        ProjectUndoManager.getInstance(myProject).undoableActionPerformed(action1);
-                    }
-
-                    performRefactoring(writableUsageInfos);
-                }
-                finally {
-                    if (refactoringId != null) {
-                        myProject.getMessageBus()
-                            .syncPublisher(RefactoringEventListener.class)
-                            .refactoringDone(refactoringId, getAfterData(writableUsageInfos));
-                    }
-                }
-            };
-            app.runWriteAction(performRefactoringRunnable);
+            if (refactoringId != null) {
+                ProjectUndoManager.getInstance(myProject).undoableActionPerformed(new UndoRefactoringAction(myProject, refactoringId));
+            }
+            app.runWriteAction(() -> performRefactoring(writableUsageInfos));
 
             DumbService.getInstance(myProject).completeJustSubmittedTasks();
 
@@ -750,7 +844,14 @@ public abstract class BaseRefactoringProcessor implements Runnable {
             app.runWriteAction(this::performPsiSpoilingRefactoring);
         }
         finally {
+            // after the helpers and the non-code step, as the listeners see the whole change
+            if (refactoringId != null) {
+                myProject.getMessageBus()
+                    .syncPublisher(RefactoringEventListener.class)
+                    .refactoringDone(refactoringId, getAfterData(writableUsageInfos));
+            }
             action.finish();
+            myUsageView = null;
         }
     }
 
@@ -768,154 +869,135 @@ public abstract class BaseRefactoringProcessor implements Runnable {
     protected void performPsiSpoilingRefactoring() {
     }
 
+    /**
+     * Tells the caller, mostly a dialog, that everything is answered and the refactoring goes on.
+     */
     @RequiredUIAccess
     protected void prepareSuccessful() {
-        if (myPrepareSuccessfulSwingThreadCallback != null) {
-            myProject.getApplication().invokeAndWait(myPrepareSuccessfulSwingThreadCallback);
+        Runnable callback = myPrepareSuccessfulSwingThreadCallback;
+        if (callback != null) {
+            callback.run();
         }
     }
 
+    /**
+     * Starts the refactoring and does not wait for it, see {@link #runAsync()}.
+     */
     @Override
     @RequiredUIAccess
     public final void run() {
-        @RequiredUIAccess
-        Runnable runnable = this::doRun;
-        if (shouldDisableAccessChecks()) {
-            runnable = () -> RefactoringInternalHelper.getInstance().disableWriteChecksDuring(this::doRun);
-        }
-        Application application = myProject.getApplication();
-        if (application.isUnitTestMode()) {
-            UIAccess.assertIsUIThread();
-            runnable.run();
-            return;
-        }
-        if (application.isWriteAccessAllowed()) {
+        runAsync();
+    }
+
+    /**
+     * Starts the refactoring from the UI thread: the usages are searched in the background, the user is asked, and the
+     * refactoring is done in a command. A failure is logged, the future completes with it too.
+     *
+     * @return completes on the UI thread once the refactoring is over: {@code true} when it changed the code, {@code false}
+     * when it did not - cancelled, declined, refused, or shown in the preview, where the user may still do it later
+     */
+    @RequiredUIAccess
+    public final CompletableFuture<Boolean> runAsync() {
+        UIAccess.assertIsUIThread();
+        myUIAccess = UIAccess.current();
+        myAfterRefactoring.clear();
+        myLoggedFailure = null;
+
+        CompletableFuture<Boolean> result;
+        if (myProject.getApplication().isWriteAccessAllowed()) {
             LOG.error(
                 "Refactorings should not be started inside write action\n" +
                     " because they start progress inside and any read action from the progress task would cause the deadlock",
                 new Exception()
             );
-            DumbService.getInstance(myProject).smartInvokeLater(runnable);
+            CompletableFuture<Boolean> later = new CompletableFuture<>();
+            DumbService.getInstance(myProject).smartInvokeLater(() -> {
+                CompletableFuture<Boolean> started;
+                try {
+                    started = doRunAsync();
+                }
+                catch (Throwable e) {
+                    started = CompletableFuture.failedFuture(e);
+                }
+                started.whenComplete((value, error) -> {
+                    if (error != null) {
+                        later.completeExceptionally(error);
+                    }
+                    else {
+                        later.complete(value);
+                    }
+                });
+            });
+            result = later;
         }
         else {
-            runnable.run();
-        }
-    }
-
-    protected boolean shouldDisableAccessChecks() {
-        return false;
-    }
-
-    public static class ConflictsInTestsException extends RuntimeException {
-        private final Collection<? extends LocalizeValue> messages;
-
-        private static boolean myTestIgnore;
-
-        public ConflictsInTestsException(Collection<? extends LocalizeValue> messages) {
-            this.messages = messages;
-        }
-
-        public static boolean isTestIgnore() {
-            return myTestIgnore;
-        }
-
-        @TestOnly
-        public static <T extends Throwable> void withIgnoredConflicts(ThrowingRunnable<T> r) throws T {
             try {
-                myTestIgnore = true;
-                r.runWithException();
+                result = doRunAsync();
             }
-            finally {
-                myTestIgnore = false;
+            catch (Throwable e) {
+                result = CompletableFuture.failedFuture(e);
             }
         }
 
-        public Collection<LocalizeValue> getMessages() {
-            List<LocalizeValue> result = new ArrayList<>(messages);
-            for (int i = 0; i < messages.size(); i++) {
-                result.set(i, result.get(i).map(text -> text.replaceAll("<[^>]+>", "")));
+        return result.whenComplete((value, error) -> {
+            if (error != null) {
+                Throwable cause = unwrap(error);
+                if (cause != myLoggedFailure && !ControlFlowException.isControlFlow(cause)) {
+                    LOG.error(cause);
+                }
             }
-            return result;
-        }
-
-        @Override
-        public String getMessage() {
-            List<LocalizeValue> result = new ArrayList<>(messages);
-            Collections.sort(result);
-            return LocalizeValue.join("\n", result.toArray(LocalizeValue[]::new)).get();
-        }
+        });
     }
 
     /**
-     * @deprecated use {@link #showConflicts(MultiMap, UsageInfo[])}
-     */
-    @Deprecated
-    @RequiredUIAccess
-    protected boolean showConflicts(MultiMap<PsiElement, LocalizeValue> conflicts) {
-        return showConflicts(conflicts, null);
-    }
-
-    /**
-     * Where the conflicts dialog does not block, its answer comes too late for the caller: the refactoring is dropped,
-     * and run again with the conflicts accepted once the user chooses to continue.
-     */
-    @RequiredUIAccess
-    protected boolean showConflicts(MultiMap<PsiElement, LocalizeValue> conflicts, @Nullable UsageInfo[] usages) {
-        if (myConflictsAccepted && !conflicts.isEmpty()) {
-            prepareSuccessful();
-            return true;
-        }
-
-        CompletableFuture<Boolean> result = showConflictsAsync(conflicts, usages);
-        if (result.isDone()) {
-            return Boolean.TRUE.equals(joinRethrowing(result));
-        }
-
-        result.whenCompleteAsync((proceed, error) -> {
-            if (error == null && Boolean.TRUE.equals(proceed)) {
-                myConflictsAccepted = true;
-                run();
-            }
-        }, UIAccess.current());
-        return false;
-    }
-
-    /**
-     * Asynchronous form of {@link #showConflicts(MultiMap, UsageInfo[])}, for {@link #preprocessUsagesAsync(SimpleReference)}.
+     * Shows the conflicts, if there are any, when the refactoring was started from a dialog (see
+     * {@link #setPrepareSuccessfulSwingThreadCallback}); then calls {@link #prepareSuccessful()} when it goes on.
      *
-     * @return whether the refactoring is to go on
+     * @return completes with whether the refactoring is to go on
      */
     @RequiredUIAccess
     protected CompletableFuture<Boolean> showConflictsAsync(MultiMap<PsiElement, LocalizeValue> conflicts, @Nullable UsageInfo[] usages) {
-        if (!conflicts.isEmpty() && myProject.getApplication().isUnitTestMode()) {
-            if (!ConflictsInTestsException.isTestIgnore()) {
-                throw new ConflictsInTestsException(conflicts.values());
+        return askAboutConflictsAsync(conflicts, usages).thenApply(proceed -> {
+            if (proceed) {
+                prepareSuccessful();
             }
+            return proceed;
+        });
+    }
+
+    /**
+     * Shows the conflicts dialog when there are conflicts, like {@link #showConflictsAsync}, but leaves
+     * {@link #prepareSuccessful()} to the caller when the refactoring goes on - for a processor with more questions after
+     * the conflicts.
+     *
+     * @return completes on the UI thread with whether the refactoring is to go on
+     */
+    @RequiredUIAccess
+    protected final CompletableFuture<Boolean> askAboutConflictsAsync(
+        MultiMap<PsiElement, LocalizeValue> conflicts,
+        @Nullable UsageInfo[] usages
+    ) {
+        if (conflicts.isEmpty()) {
+            return CompletableFuture.completedFuture(Boolean.TRUE);
+        }
+        if (myPrepareSuccessfulSwingThreadCallback == null) {
             return CompletableFuture.completedFuture(Boolean.TRUE);
         }
 
-        if (myPrepareSuccessfulSwingThreadCallback != null && !conflicts.isEmpty()) {
-            String refactoringId = getRefactoringId();
-            if (refactoringId != null) {
-                RefactoringEventData conflictUsages = new RefactoringEventData();
-                conflictUsages.putUserData(RefactoringEventData.CONFLICTS_KEY, conflicts.values());
-                myProject.getMessageBus().syncPublisher(RefactoringEventListener.class).conflictsDetected(refactoringId, conflictUsages);
-            }
-            ConflictsDialogDescriptor conflictsDialog = prepareConflictsDialog(conflicts, usages);
-            return conflictsDialog.showAsync().thenApply(proceed -> {
-                if (!proceed) {
-                    if (conflictsDialog.isShowConflicts()) {
-                        prepareSuccessful();
-                    }
-                    return Boolean.FALSE;
-                }
-                prepareSuccessful();
-                return Boolean.TRUE;
-            });
+        String refactoringId = getRefactoringId();
+        if (refactoringId != null) {
+            RefactoringEventData conflictUsages = new RefactoringEventData();
+            conflictUsages.putUserData(RefactoringEventData.CONFLICTS_KEY, conflicts.values());
+            myProject.getMessageBus().syncPublisher(RefactoringEventListener.class).conflictsDetected(refactoringId, conflictUsages);
         }
-
-        prepareSuccessful();
-        return CompletableFuture.completedFuture(Boolean.TRUE);
+        ConflictsDialogDescriptor conflictsDialog = prepareConflictsDialog(conflicts, usages);
+        return conflictsDialog.showAsync().thenApply(proceed -> {
+            if (!proceed && conflictsDialog.isShowConflicts()) {
+                // the dialog of the refactoring is closed to show the conflicts
+                prepareSuccessful();
+            }
+            return proceed;
+        });
     }
 
     protected ConflictsDialogDescriptor prepareConflictsDialog(MultiMap<PsiElement, LocalizeValue> conflicts, @Nullable UsageInfo[] usages) {

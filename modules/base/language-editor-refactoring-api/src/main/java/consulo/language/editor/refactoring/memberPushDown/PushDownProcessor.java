@@ -17,12 +17,10 @@ package consulo.language.editor.refactoring.memberPushDown;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
-import consulo.application.ReadAction;
 import consulo.language.editor.refactoring.BaseRefactoringProcessor;
 import consulo.language.editor.refactoring.classMember.MemberInfoBase;
 import consulo.language.editor.refactoring.event.RefactoringEventData;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
-import consulo.language.editor.refactoring.util.CommonRefactoringUtil;
 import consulo.language.editor.ui.util.DocCommentPolicy;
 import consulo.language.psi.PsiElement;
 import consulo.language.util.IncorrectOperationException;
@@ -106,28 +104,49 @@ public class PushDownProcessor<MemberInfo extends MemberInfoBase<Member>, Member
     }
 
     @Override
-    @RequiredUIAccess
-    protected CompletableFuture<Boolean> preprocessUsagesAsync(SimpleReference<UsageInfo[]> refUsages) {
-        MultiMap<PsiElement, LocalizeValue> conflicts = new MultiMap<>();
+    @RequiredReadAction
+    protected void collectConflicts(SimpleReference<UsageInfo[]> refUsages, MultiMap<PsiElement, LocalizeValue> conflicts) {
+        mySubClassData = null;
         myDelegate.checkSourceClassConflicts(myPushDownData, conflicts);
+        UsageInfo[] usages = refUsages.get();
+        if (usages.length > 0) {
+            checkTargetClassConflicts(usages, conflicts);
+        }
+    }
+
+    @Override
+    @RequiredUIAccess
+    protected CompletableFuture<Boolean> preprocessUsagesAsync(
+        SimpleReference<UsageInfo[]> refUsages,
+        MultiMap<PsiElement, LocalizeValue> conflicts
+    ) {
         UsageInfo[] usagesIn = refUsages.get();
+        if (usagesIn.length > 0) {
+            return showConflictsAsync(conflicts, usagesIn);
+        }
 
-        CompletableFuture<@Nullable NewSubClassData> subClassData = usagesIn.length == 0
-            ? myDelegate.preprocessNoInheritorsFoundAsync(myPushDownData.getSourceClass(), getCommandName())
-            : CompletableFuture.completedFuture(null);
-
-        return subClassData.thenCompose(data -> {
-            mySubClassData = data;
-            if (data == NewSubClassData.ABORT_REFACTORING) {
-                return CompletableFuture.completedFuture(Boolean.FALSE);
+        // no inheritor: the user may want a new subclass, whose conflicts are only known after the answer
+        return continueOnUI(
+            myDelegate.preprocessNoInheritorsFoundAsync(myPushDownData.getSourceClass(), getCommandName()),
+            data -> {
+                mySubClassData = data;
+                if (data == NewSubClassData.ABORT_REFACTORING) {
+                    return CompletableFuture.completedFuture(Boolean.FALSE);
+                }
+                if (data == null) {
+                    return showConflictsAsync(conflicts, usagesIn);
+                }
+                return continueOnUI(
+                    computeInReadAction(RefactoringLocalize.detectingPossibleConflicts(), () -> {
+                        MultiMap<PsiElement, LocalizeValue> all = new MultiMap<>();
+                        all.putAllValues(conflicts);
+                        checkTargetClassConflicts(usagesIn, all);
+                        return all;
+                    }),
+                    all -> all == null ? CompletableFuture.completedFuture(Boolean.FALSE) : showConflictsAsync(all, usagesIn)
+                );
             }
-
-            Runnable checkTargets = () -> ReadAction.run(() -> checkTargetClassConflicts(usagesIn, conflicts));
-            return CommonRefactoringUtil.runWithProgress(myProject, RefactoringLocalize.detectingPossibleConflicts(), checkTargets)
-                .thenCompose(completed -> completed
-                    ? showConflictsAsync(conflicts, usagesIn)
-                    : CompletableFuture.completedFuture(Boolean.FALSE));
-        });
+        );
     }
 
     @RequiredReadAction

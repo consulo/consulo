@@ -26,6 +26,8 @@ import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.dataholder.Key;
 import jakarta.inject.Inject;
 
+import java.util.concurrent.CompletableFuture;
+
 /**
  * A client has no usage view: the refactoring runs at once, and what it changes reaches the client as edits the user
  * confirms there, or rejects, in which case the server takes the text of the client back.
@@ -48,19 +50,24 @@ public class LspRefactoringPreviewHandler implements RefactoringPreviewHandler {
     }
 
     /**
-     * The refactoring runs as input, so the command it runs is not queued behind it: it runs while the confirmation is set.
+     * The refactoring runs as input, so the command it runs is not queued behind it. The confirmation stays set until the
+     * refactoring is over, what it changes is sent to the client with it.
      */
     @RequiredUIAccess
     @Override
     public void preview(RefactoringPreview preview) {
+        UIAccess uiAccess = UIAccess.current();
         Runnable refactor = () -> {
             myApplication.putUserData(CONFIRMATION, preview.getCommandName());
+            CompletableFuture<Boolean> refactored;
             try {
-                preview.refactor(preview.getUsages());
+                refactored = preview.refactor(preview.getUsages());
             }
-            finally {
+            catch (Throwable e) {
                 myApplication.putUserData(CONFIRMATION, null);
+                throw e;
             }
+            refactored.whenCompleteAsync((done, error) -> myApplication.putUserData(CONFIRMATION, null), uiAccess);
         };
 
         ApplicationEx application = (ApplicationEx) myApplication;
@@ -68,7 +75,7 @@ public class LspRefactoringPreviewHandler implements RefactoringPreviewHandler {
             refactor.run();
         }
         else {
-            application.runInput(UIAccess.current(), refactor);
+            application.runInput(uiAccess, refactor);
         }
     }
 }

@@ -20,6 +20,8 @@ import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.usage.UsageInfo;
 
+import java.util.concurrent.CompletableFuture;
+
 /**
  * A refactoring waiting for the user to look at what it changes.
  *
@@ -41,9 +43,11 @@ public interface RefactoringPreview {
 
     /**
      * Runs the refactoring over the usages the user kept.
+     *
+     * @return completes on the UI thread once the refactoring is done: {@code true} when it changed the code
      */
     @RequiredUIAccess
-    void refactor(UsageInfo[] usages);
+    CompletableFuture<Boolean> refactor(UsageInfo[] usages);
 
     /**
      * Shows the usages in the usage view, with a button which runs the refactoring over those not excluded there.

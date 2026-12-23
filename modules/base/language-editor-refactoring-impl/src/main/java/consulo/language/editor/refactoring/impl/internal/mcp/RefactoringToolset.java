@@ -81,32 +81,36 @@ public class RefactoringToolset implements McpToolset {
         int column = context.getInt("column");
         String newName = context.getString("newName");
 
-        return McpToolActions.uiAction(project, () -> {
+        return McpToolActions.uiActionAsync(project, () -> {
             PsiDocumentManager.getInstance(project).commitAllDocuments();
             if (DumbService.isDumb(project)) {
-                return McpToolCallResult.error("The IDE is building its indexes, retry when indexing has finished.");
+                return CompletableFuture.completedFuture(
+                    McpToolCallResult.error("The IDE is building its indexes, retry when indexing has finished.")
+                );
             }
 
             PsiNamedElement target = findTarget(project, path, line, column);
             if (target == null) {
-                return McpToolCallResult.error("No renamable symbol at " + path + ":" + line + ":" + column
-                    + ". Point at the symbol's name or at a reference to it.");
+                return CompletableFuture.completedFuture(McpToolCallResult.error("No renamable symbol at " + path + ":" + line + ":" + column
+                    + ". Point at the symbol's name or at a reference to it."));
             }
             String error = checkRenamable(project, target, newName);
             if (error != null) {
-                return McpToolCallResult.error(error);
+                return CompletableFuture.completedFuture(McpToolCallResult.error(error));
             }
 
             String oldName = target.getName();
             SmartPsiElementPointer<PsiNamedElement> pointer = SmartPointerManager.createPointer(target);
-            new RenameProcessor(project, target, newName, false, false).run();
-
-            PsiNamedElement renamed = pointer.getElement();
-            if (renamed == null || !newName.equals(renamed.getName())) {
-                return McpToolCallResult.error("The rename of '" + oldName + "' did not complete: it was cancelled, blocked by conflicts "
-                    + "or read-only files, or the IDE started indexing.");
-            }
-            return McpToolCallResult.text("Renamed '" + oldName + "' to '" + newName + "'.");
+            return new RenameProcessor(project, target, newName, false, false).runAsync()
+                .handle((done, failure) -> failure == null && Boolean.TRUE.equals(done))
+                .thenCompose(renamedAll -> McpToolActions.readAction(project, () -> {
+                    PsiNamedElement renamed = renamedAll ? pointer.getElement() : null;
+                    if (renamed == null || !newName.equals(renamed.getName())) {
+                        return McpToolCallResult.error("The rename of '" + oldName + "' did not complete: it was cancelled, blocked by "
+                            + "conflicts or read-only files, or the IDE started indexing.");
+                    }
+                    return McpToolCallResult.text("Renamed '" + oldName + "' to '" + newName + "'.");
+                }));
         });
     }
 

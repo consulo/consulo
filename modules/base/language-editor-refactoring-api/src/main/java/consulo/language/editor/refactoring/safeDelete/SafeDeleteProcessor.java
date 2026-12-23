@@ -17,7 +17,6 @@ package consulo.language.editor.refactoring.safeDelete;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
-import consulo.application.Application;
 import consulo.application.ReadAction;
 import consulo.component.ProcessCanceledException;
 import consulo.component.extension.ExtensionPoint;
@@ -47,6 +46,7 @@ import consulo.ui.UIAction;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.usage.*;
 import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.MultiMap;
 import consulo.util.concurrent.coroutine.Coroutine;
 import consulo.util.concurrent.coroutine.CoroutineScope;
 import consulo.util.concurrent.coroutine.step.Iteration;
@@ -206,29 +206,34 @@ public class SafeDeleteProcessor extends BaseRefactoringProcessor {
     }
 
     @Override
-    @RequiredUIAccess
-    protected CompletableFuture<Boolean> preprocessUsagesAsync(SimpleReference<UsageInfo[]> refUsages) {
-        UsageInfo[] usages = refUsages.get();
-        List<LocalizeValue> conflicts = new ArrayList<>();
-
-        Application app = myProject.getApplication();
-        ExtensionPoint<SafeDeleteProcessorDelegate> safeDeleteDelegates = app.getExtensionPoint(SafeDeleteProcessorDelegate.class);
+    @RequiredReadAction
+    protected void collectConflicts(SimpleReference<UsageInfo[]> refUsages, MultiMap<PsiElement, LocalizeValue> conflicts) {
+        ExtensionPoint<SafeDeleteProcessorDelegate> safeDeleteDelegates =
+            myProject.getApplication().getExtensionPoint(SafeDeleteProcessorDelegate.class);
         for (PsiElement element : myElements) {
             Collection<LocalizeValue> foundConflicts = safeDeleteDelegates.computeSafeIfAny(
                 delegate -> delegate.handlesElement(element) ? delegate.findConflicts(element, myElements) : null
             );
             if (foundConflicts != null) {
-                conflicts.addAll(foundConflicts);
+                conflicts.putValues(element, foundConflicts);
             }
         }
 
-        Map<PsiElement, UsageHolder> elementsToUsageHolders = sortUsages(usages);
-        Collection<UsageHolder> usageHolders = elementsToUsageHolders.values();
-        for (UsageHolder usageHolder : usageHolders) {
-            if (usageHolder.hasUnsafeUsagesInCode()) {
-                conflicts.add(usageHolder.getDescription());
+        for (Map.Entry<PsiElement, UsageHolder> entry : sortUsages(refUsages.get()).entrySet()) {
+            if (entry.getValue().hasUnsafeUsagesInCode()) {
+                conflicts.putValue(entry.getKey(), entry.getValue().getDescription());
             }
         }
+    }
+
+    @Override
+    @RequiredUIAccess
+    protected CompletableFuture<Boolean> preprocessUsagesAsync(
+        SimpleReference<UsageInfo[]> refUsages,
+        MultiMap<PsiElement, LocalizeValue> conflictsByElement
+    ) {
+        UsageInfo[] usages = refUsages.get();
+        List<LocalizeValue> conflicts = new ArrayList<>(conflictsByElement.values());
 
         if (conflicts.isEmpty()) {
             return preprocessByDelegatesAsync(refUsages);
@@ -239,13 +244,6 @@ public class SafeDeleteProcessor extends BaseRefactoringProcessor {
         myProject.getMessageBus()
             .syncPublisher(RefactoringEventListener.class)
             .conflictsDetected("refactoring.safeDelete", conflictData);
-        if (app.isUnitTestMode()) {
-            if (!ConflictsInTestsException.isTestIgnore()) {
-                throw new ConflictsInTestsException(conflicts);
-            }
-            return preprocessByDelegatesAsync(refUsages);
-        }
-
         UnsafeUsagesDialogDescriptor dialog = new UnsafeUsagesDialogDescriptor(myProject, conflicts, () -> ReadAction.run(() -> showUsages(usages)));
         return dialog.showAsync().thenCompose(deleteAnyway -> {
             if (!deleteAnyway) {
@@ -271,7 +269,7 @@ public class SafeDeleteProcessor extends BaseRefactoringProcessor {
                     try {
                         return delegate.preprocessUsagesAsync(myProject, usages).thenAccept(preprocessedUsages::set);
                     }
-                    catch (ProcessCanceledException | ConflictsInTestsException e) {
+                    catch (ProcessCanceledException e) {
                         throw e;
                     }
                     catch (Throwable e) {

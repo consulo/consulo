@@ -17,7 +17,6 @@ package consulo.language.editor.refactoring.introduceParameterObject;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
-import consulo.application.ReadAction;
 import consulo.language.editor.highlight.ReadWriteAccessDetector;
 import consulo.language.editor.refactoring.changeSignature.ChangeInfo;
 import consulo.language.editor.refactoring.changeSignature.ChangeSignatureProcessorBase;
@@ -25,7 +24,6 @@ import consulo.language.editor.refactoring.changeSignature.OverriderMethodUsageI
 import consulo.language.editor.refactoring.changeSignature.ParameterInfo;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.editor.refactoring.ui.RefactoringUIUtil;
-import consulo.language.editor.refactoring.util.CommonRefactoringUtil;
 import consulo.language.editor.refactoring.util.FixableUsageInfo;
 import consulo.language.editor.refactoring.util.FixableUsagesRefactoringProcessor;
 import consulo.language.psi.PsiElement;
@@ -33,7 +31,6 @@ import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiNamedElement;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
-import consulo.ui.annotation.RequiredUIAccess;
 import consulo.usage.UsageInfo;
 import consulo.usage.UsageViewDescriptor;
 import consulo.util.collection.MultiMap;
@@ -44,7 +41,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 
 public final class IntroduceParameterObjectProcessor<M extends PsiNamedElement, P extends ParameterInfo, C extends IntroduceParameterObjectClassDescriptor<M, P>>
     extends FixableUsagesRefactoringProcessor {
@@ -125,10 +121,9 @@ public final class IntroduceParameterObjectProcessor<M extends PsiNamedElement, 
     }
 
     @Override
-    @RequiredUIAccess
-    protected CompletableFuture<Boolean> preprocessUsagesAsync(SimpleReference<UsageInfo[]> refUsages) {
+    @RequiredReadAction
+    protected void collectConflicts(SimpleReference<UsageInfo[]> refUsages, MultiMap<PsiElement, LocalizeValue> conflicts) {
         UsageInfo[] usageInfos = refUsages.get();
-        MultiMap<PsiElement, LocalizeValue> conflicts = new MultiMap<>();
         myDelegate.collectConflicts(conflicts, usageInfos, myMethod, myClassDescriptor);
 
         List<UsageInfo> changeSignatureUsages = new ArrayList<>();
@@ -160,13 +155,7 @@ public final class IntroduceParameterObjectProcessor<M extends PsiNamedElement, 
         }
 
         SimpleReference<UsageInfo[]> changeSignatureRefUsages = SimpleReference.create(changeSignatureUsages.toArray(UsageInfo.EMPTY_ARRAY));
-        Runnable collectConflicts = () -> ReadAction.run(
-            () -> ChangeSignatureProcessorBase.collectConflictsFromExtensions(changeSignatureRefUsages, conflicts, myChangeInfo)
-        );
-        return CommonRefactoringUtil.runWithProgress(myProject, RefactoringLocalize.detectingPossibleConflicts(), collectConflicts)
-            .thenCompose(completed -> completed
-                ? showConflictsAsync(conflicts, usageInfos)
-                : CompletableFuture.completedFuture(Boolean.FALSE));
+        ChangeSignatureProcessorBase.collectConflictsFromExtensions(changeSignatureRefUsages, conflicts, myChangeInfo);
     }
 
     @Override

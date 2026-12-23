@@ -24,11 +24,9 @@ import consulo.document.util.TextRange;
 import consulo.fileEditor.FileEditorManager;
 import consulo.language.editor.TargetElementUtil;
 import consulo.language.editor.inject.EditorWindow;
-import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.editor.refactoring.rename.AutomaticRenamerFactory;
 import consulo.language.editor.refactoring.rename.RenameProcessor;
 import consulo.language.editor.refactoring.rename.RenamePsiElementProcessor;
-import consulo.language.findUsage.DescriptiveNameUtil;
 import consulo.language.inject.InjectedLanguageManager;
 import consulo.language.psi.*;
 import consulo.language.psi.scope.LocalSearchScope;
@@ -36,17 +34,17 @@ import consulo.language.psi.search.ReferencesSearch;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.localize.LocalizeValue;
 import consulo.project.content.scope.ProjectScopes;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.undoRedo.CommandProcessor;
 import consulo.undoRedo.FinishMarkAction;
 import consulo.undoRedo.StartMarkAction;
-import consulo.usage.UsageViewUtil;
 import consulo.util.lang.Comparing;
 import consulo.util.lang.Pair;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author anna
@@ -208,41 +206,35 @@ public class MemberInplaceRenamer extends VariableInplaceRenamer {
     @Override
     @RequiredUIAccess
     protected void performRefactoringRename(String newName, StartMarkAction markAction) {
+        CompletableFuture<?> renamed = CompletableFuture.completedFuture(null);
         try {
             PsiNamedElement variable = getVariable();
-            if (variable != null && !newName.equals(myOldName)) {
-                if (isIdentifier(newName, variable.getLanguage())) {
-                    PsiElement substituted = getSubstituted();
-                    if (substituted == null) {
-                        return;
-                    }
-
-                    CommandProcessor.getInstance().newCommand()
-                        .project(myProject)
-                        .name(RefactoringLocalize.renaming01To2(
-                            UsageViewUtil.getType(variable),
-                            DescriptiveNameUtil.getDescriptiveName(variable),
-                            newName
-                        ))
-                        .run(() -> {
-                            performRenameInner(substituted, newName);
-                            PsiDocumentManager.getInstance(myProject).commitAllDocuments();
-                        });
+            if (variable != null && !newName.equals(myOldName) && isIdentifier(newName, variable.getLanguage())) {
+                PsiElement substituted = getSubstituted();
+                if (substituted != null) {
+                    // the rename runs its own command once its questions are answered
+                    renamed = performRenameInner(substituted, newName);
                 }
             }
         }
         finally {
-            try {
-                ((RealEditor)EditorWindow.getTopLevelEditor(myEditor)).stopDumbLater();
-            }
-            finally {
-                FinishMarkAction.finish(myProject, myEditor.getDocument(), markAction);
-            }
+            renamed.whenCompleteAsync((result, error) -> {
+                try {
+                    restoreCaretOffsetAfterRename();
+                    ((RealEditor) EditorWindow.getTopLevelEditor(myEditor)).stopDumbLater();
+                }
+                finally {
+                    FinishMarkAction.finish(myProject, myEditor.getDocument(), markAction);
+                }
+            }, UIAccess.current());
         }
     }
 
+    /**
+     * @return completes on the UI thread once the rename is over
+     */
     @RequiredUIAccess
-    protected void performRenameInner(PsiElement element, String newName) {
+    protected CompletableFuture<Boolean> performRenameInner(PsiElement element, String newName) {
         RenamePsiElementProcessor elementProcessor = RenamePsiElementProcessor.forElement(element);
         RenameProcessor renameProcessor = new RenameProcessor(
             myProject,
@@ -250,24 +242,13 @@ public class MemberInplaceRenamer extends VariableInplaceRenamer {
             newName,
             elementProcessor.isToSearchInComments(element),
             elementProcessor.isToSearchForTextOccurrences(element)
-        ) {
-            @Override
-            @RequiredUIAccess
-            public void doRun() {
-                try {
-                    super.doRun();
-                }
-                finally {
-                    restoreCaretOffsetAfterRename();
-                }
-            }
-        };
+        );
         for (AutomaticRenamerFactory factory : AutomaticRenamerFactory.EP_NAME.getExtensionList()) {
             if (factory.getOptionName().isNotEmpty() && factory.isApplicable(element)) {
                 renameProcessor.addRenamerFactory(factory);
             }
         }
-        renameProcessor.run();
+        return renameProcessor.runAsync();
     }
 
     protected void restoreCaretOffsetAfterRename() {

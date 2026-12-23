@@ -40,8 +40,7 @@ import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.DumbService;
 import consulo.project.Project;
-import consulo.ui.ex.awt.Messages;
-import consulo.ui.ex.awt.UIUtil;
+import consulo.ui.MessageBoxes;
 import consulo.usage.NonCodeUsageInfo;
 import consulo.usage.UsageInfo;
 import consulo.usage.UsageViewDescriptor;
@@ -106,6 +105,7 @@ public class MoveFilesOrDirectoriesProcessor extends BaseRefactoringProcessor {
     @Override
     @RequiredReadAction
     protected UsageInfo[] findUsages() {
+        myFoundUsages.clear();
         ArrayList<UsageInfo> result = new ArrayList<>();
         for (int i = 0; i < myElementsToMove.length; i++) {
             PsiElement element = myElementsToMove[i];
@@ -210,26 +210,23 @@ public class MoveFilesOrDirectoriesProcessor extends BaseRefactoringProcessor {
             retargetUsages(usages, oldToNewMap);
 
             if (MoveFilesOrDirectoriesDialog.isOpenInEditor()) {
-                EditorHelper.openFilesInEditor(movedFiles.toArray(new PsiFile[movedFiles.size()]));
+                PsiFile[] filesToOpen = movedFiles.toArray(new PsiFile[movedFiles.size()]);
+                runAfterRefactoring(() -> EditorHelper.openFilesInEditor(filesToOpen));
             }
 
-            // Perform CVS "add", "remove" commands on moved files.
-
-            if (myMoveCallback != null) {
-                myMoveCallback.refactoringCompleted();
+            MoveCallback moveCallback = myMoveCallback;
+            if (moveCallback != null) {
+                runAfterRefactoring(moveCallback::refactoringCompleted);
             }
         }
         catch (IncorrectOperationException e) {
             Throwable cause = e.getCause();
             if (cause instanceof IOException) {
                 LOG.info(e);
-                myProject.getApplication().invokeLater(
-                    () -> Messages.showMessageDialog(
-                        myProject,
-                        cause.getMessage(),
-                        RefactoringLocalize.errorTitle().get(),
-                        UIUtil.getErrorIcon()
-                    )
+                runAfterRefactoring(
+                    () -> MessageBoxes.okError(LocalizeValue.ofNullable(cause.getMessage()))
+                        .title(RefactoringLocalize.errorTitle())
+                        .showAsync(myProject)
                 );
             }
             else {
