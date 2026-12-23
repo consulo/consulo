@@ -15,11 +15,15 @@
  */
 package consulo.language.editor.refactoring.extractMethod;
 
-/**
- * @author oleg
- */
-public interface ExtractMethodSettings {
-  String getMethodName();
+import org.jspecify.annotations.Nullable;
 
-  AbstractVariableData[] getAbstractVariableData();
+/**
+ * @param <T> the visibility type, {@link Object} when the language has none
+ */
+public interface ExtractMethodSettings<T> {
+    String getMethodName();
+
+    AbstractVariableData[] getAbstractVariableData();
+
+    @Nullable T getVisibility();
 }

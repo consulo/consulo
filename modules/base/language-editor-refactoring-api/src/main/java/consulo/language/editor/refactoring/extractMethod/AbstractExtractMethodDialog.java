@@ -15,89 +15,103 @@
  */
 package consulo.language.editor.refactoring.extractMethod;
 
+import consulo.application.ApplicationPropertiesComponent;
+import consulo.disposer.Disposable;
 import consulo.language.editor.codeFragment.CodeFragment;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
-import consulo.language.editor.refactoring.ui.MethodSignatureComponent;
-import consulo.language.editor.refactoring.ui.SimpleParameterTablePanel;
+import consulo.language.editor.refactoring.ui.UnifiedAbstractParameterTablePanel;
+import consulo.language.editor.ui.EditorBox;
+import consulo.language.editor.ui.EditorBoxBuilderFactory;
+import consulo.localize.LocalizeValue;
 import consulo.project.Project;
+import consulo.ui.ComboBox;
+import consulo.ui.Component;
+import consulo.ui.Label;
+import consulo.ui.MessageBoxes;
+import consulo.ui.Size2D;
+import consulo.ui.Table;
+import consulo.ui.TextBox;
+import consulo.ui.WidthAndHeight;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.DialogWrapper;
-import consulo.ui.ex.awt.Messages;
-import consulo.ui.ex.awt.UIUtil;
-import consulo.ui.ex.awt.event.DocumentAdapter;
+import consulo.ui.ex.action.AnAction;
+import consulo.ui.ex.dialog.Dialog;
+import consulo.ui.ex.dialog.DialogDescriptor;
+import consulo.ui.ex.dialog.DialogService;
+import consulo.ui.ex.dialog.DialogValue;
+import consulo.ui.ex.dialog.action.DialogOkAction;
+import consulo.ui.layout.DockLayout;
+import consulo.ui.layout.LabeledLayout;
+import consulo.ui.layout.LabeledLayoutStyle;
+import consulo.ui.layout.VerticalLayout;
 import consulo.virtualFileSystem.fileType.FileType;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.event.DocumentEvent;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 
-public class AbstractExtractMethodDialog extends DialogWrapper implements ExtractMethodSettings {
-    private JPanel myContentPane;
-    private SimpleParameterTablePanel myParametersPanel;
-    private JTextField myMethodNameTextField;
-    private MethodSignatureComponent mySignaturePreviewTextArea;
-    private JTextArea myOutputVariablesTextArea;
-    private final Project myProject;
+/**
+ * Asks for the name, visibility and parameters of an extracted method. Subclasses add parameter columns
+ * ({@link #addParameterColumns}) and richer variable data ({@link #innerCreateVariableDataByNames}).
+ *
+ * @param <T> the visibility type, {@link Object} when the language has none
+ */
+public class AbstractExtractMethodDialog<T> extends DialogDescriptor implements ExtractMethodSettings<T> {
+    protected final Project myProject;
+    protected final CodeFragment myFragment;
+    protected final ExtractMethodValidator myValidator;
+    protected final ExtractMethodDecorator<T> myDecorator;
+
+    protected AbstractVariableData[] myVariableData;
+    private final Map<String, AbstractVariableData> myVariablesMap;
+
     private final String myDefaultName;
-    private final ExtractMethodValidator myValidator;
-    private final ExtractMethodDecorator myDecorator;
-
-    private AbstractVariableData[] myVariableData;
-    private Map<String, AbstractVariableData> myVariablesMap;
-
-    private final List<String> myArguments;
-    private final ArrayList<String> myOutputVariables;
+    private final T[] myVisibilityVariants;
+    private final List<String> myOutputVariables;
     private final FileType myFileType;
 
-    public AbstractExtractMethodDialog(Project project,
-                                       String defaultName,
-                                       CodeFragment fragment,
-                                       ExtractMethodValidator validator,
-                                       ExtractMethodDecorator decorator,
-                                       FileType type) {
-        super(project, true);
+    private @Nullable TextBox myMethodNameBox;
+    private @Nullable ComboBox<T> myVisibilityComboBox;
+    protected @Nullable EditorBox mySignatureBox;
+    private @Nullable Label myOutputVariablesLabel;
+    private @Nullable UnifiedAbstractParameterTablePanel<AbstractVariableData> myParametersPanel;
+
+    private @Nullable Dialog myDialog;
+    private boolean myNameConfirmed;
+
+    public AbstractExtractMethodDialog(
+        Project project,
+        String defaultName,
+        CodeFragment fragment,
+        T[] visibilityVariants,
+        ExtractMethodValidator validator,
+        ExtractMethodDecorator<T> decorator,
+        FileType type
+    ) {
+        super(RefactoringLocalize.extractMethodTitle());
         myProject = project;
         myDefaultName = defaultName;
+        myFragment = fragment;
+        myVisibilityVariants = visibilityVariants;
         myValidator = validator;
         myDecorator = decorator;
         myFileType = type;
-        myArguments = new ArrayList<>(fragment.getInputVariables());
-        Collections.sort(myArguments);
+
+        List<String> arguments = new ArrayList<>(fragment.getInputVariables());
+        Collections.sort(arguments);
         myOutputVariables = new ArrayList<>(fragment.getOutputVariables());
         Collections.sort(myOutputVariables);
-        setModal(true);
-        setTitle(RefactoringLocalize.extractMethodTitle());
-        init();
-    }
 
-    @Override
-    protected void init() {
-        super.init();
-        // Set default name and select it
-        myMethodNameTextField.setText(myDefaultName);
-        myMethodNameTextField.setSelectionStart(0);
-        myMethodNameTextField.setSelectionStart(myDefaultName.length());
-        myMethodNameTextField.getDocument().addDocumentListener(new DocumentAdapter() {
-            @Override
-            protected void textChanged(DocumentEvent e) {
-                updateOutputVariables();
-                updateSignature();
-                updateOkStatus();
-            }
-        });
-
-        myVariableData = createVariableDataByNames(myArguments);
+        myVariableData = innerCreateVariableDataByNames(arguments);
         myVariablesMap = createVariableMap(myVariableData);
-        myParametersPanel.init(myVariableData);
-
-        updateOutputVariables();
-        updateSignature();
-        updateOkStatus();
     }
 
-    @Override
-    public JComponent getPreferredFocusedComponent() {
-        return myMethodNameTextField;
+    protected AbstractVariableData[] innerCreateVariableDataByNames(List<String> args) {
+        return createVariableDataByNames(args);
     }
 
     public static AbstractVariableData[] createVariableDataByNames(List<String> args) {
@@ -121,96 +135,235 @@ public class AbstractExtractMethodDialog extends DialogWrapper implements Extrac
         return map;
     }
 
-    
-    @Override
-    protected Action[] createActions() {
-        return new Action[]{getOKAction(), getCancelAction(), getHelpAction()};
-    }
-
-    @Override
+    /**
+     * @return whether the user chose to extract
+     */
     @RequiredUIAccess
-    protected void doOKAction() {
-        String error = myValidator.check(getMethodName());
-        if (error != null) {
-            if (myProject.getApplication().isUnitTestMode()) {
-                Messages.showInfoMessage(error, RefactoringLocalize.errorTitle().get());
-                return;
-            }
-            if (Messages.showOkCancelDialog(
-                error + ". " + RefactoringLocalize.doYouWishToContinue(),
-                RefactoringLocalize.warningTitle().get(),
-                UIUtil.getWarningIcon()
-            ) != Messages.OK) {
-                return;
-            }
-        }
-        super.doOKAction();
+    public CompletableFuture<Boolean> showAsync() {
+        Dialog dialog = myProject.getApplication().getInstance(DialogService.class).build(myProject, this);
+        myDialog = dialog;
+        return dialog.showAsync().handle((value, error) -> error == null && value != null);
     }
 
     @Override
-    protected String getHelpId() {
+    public @Nullable String getHelpId() {
         return "refactoring.extractMethod";
     }
 
     @Override
-    protected JComponent createCenterPanel() {
-        return myContentPane;
+    public @Nullable WidthAndHeight getInitialSize() {
+        return WidthAndHeight.ofPixel(560, 520);
     }
 
-    private void createUIComponents() {
-        myParametersPanel = new SimpleParameterTablePanel(myValidator::isValidName) {
+    @Override
+    @RequiredUIAccess
+    public Component createCenterComponent(Disposable uiDisposable) {
+        TextBox nameBox = TextBox.create(myDefaultName);
+        nameBox.addValueListener(event -> {
+            myNameConfirmed = false;
+            updateOutputVariables();
+            updateSignature();
+            updateOkButtonState();
+        });
+        myMethodNameBox = nameBox;
+
+        DockLayout nameRow = DockLayout.create();
+        if (myVisibilityVariants.length > 0) {
+            ComboBox<T> visibilityComboBox = ComboBox.create(myVisibilityVariants);
+            visibilityComboBox.setTextRenderer(visibility -> LocalizeValue.of(String.valueOf(visibility)));
+            visibilityComboBox.setValue(getRememberedVisibility());
+            visibilityComboBox.setVisible(myVisibilityVariants.length > 1);
+            visibilityComboBox.addValueListener(event -> {
+                rememberCurrentVisibility();
+                updateSignature();
+            });
+            myVisibilityComboBox = visibilityComboBox;
+            nameRow.left(visibilityComboBox);
+        }
+        nameRow.center(nameBox);
+
+        VerticalLayout top = VerticalLayout.create();
+        Label nameLabel = Label.create(RefactoringLocalize.refactoringExtractMethodDialogMethodName());
+        nameLabel.setTarget(nameBox);
+        top.add(nameLabel);
+        top.add(nameRow);
+
+        LabeledLayout parameters = LabeledLayout.create(RefactoringLocalize.refactoringExtractMethodDialogParameters(), createParametersComponent());
+        parameters.addStyle(LabeledLayoutStyle.NO_INDENT);
+
+        EditorBox signatureBox = myProject.getApplication()
+            .getInstance(EditorBoxBuilderFactory.class)
+            .create(myProject)
+            .viewer()
+            .multiline()
+            .fileType(myFileType)
+            .build();
+        signatureBox.setId("extractMethodSignaturePreview");
+        signatureBox.setSize(new Size2D(-1, 80));
+        mySignatureBox = signatureBox;
+        LabeledLayout signature = LabeledLayout.create(RefactoringLocalize.refactoringExtractMethodDialogSignaturePreview(), signatureBox);
+        signature.addStyle(LabeledLayoutStyle.NO_INDENT);
+
+        Label outputVariablesLabel = Label.create(LocalizeValue.empty());
+        myOutputVariablesLabel = outputVariablesLabel;
+        LabeledLayout outputVariables =
+            LabeledLayout.create(RefactoringLocalize.refactoringExtractMethodDialogOutputVariables(), outputVariablesLabel);
+        outputVariables.addStyle(LabeledLayoutStyle.NO_INDENT);
+
+        VerticalLayout bottom = VerticalLayout.create();
+        bottom.add(signature);
+        bottom.add(outputVariables);
+
+        DockLayout root = DockLayout.create();
+        root.top(top);
+        root.center(parameters);
+        root.bottom(bottom);
+
+        updateOutputVariables();
+        updateSignature();
+        return root;
+    }
+
+    @RequiredUIAccess
+    private Component createParametersComponent() {
+        UnifiedAbstractParameterTablePanel<AbstractVariableData> panel = new UnifiedAbstractParameterTablePanel<>(myVariableData) {
             @Override
-            protected void doCancelAction() {
-                AbstractExtractMethodDialog.this.doCancelAction();
+            @RequiredUIAccess
+            protected void addColumns(Table<AbstractVariableData> table) {
+                addParameterColumns(table);
+            }
+
+            @Override
+            protected boolean isValidName(String name) {
+                return myValidator.isValidName(name);
             }
 
             @Override
             @RequiredUIAccess
-            protected void doEnterAction() {
-                doOKAction();
-            }
-
-            @Override
             protected void updateSignature() {
+                myVariableData = getVariableData();
                 updateOutputVariables();
                 AbstractExtractMethodDialog.this.updateSignature();
             }
         };
-        mySignaturePreviewTextArea = new MethodSignatureComponent("", myProject, myFileType);
+        myParametersPanel = panel;
+        return panel.createComponent();
     }
 
+    /**
+     * Adds the columns of the parameters table. The default is the "pass" check box and the name.
+     */
+    @RequiredUIAccess
+    protected void addParameterColumns(Table<AbstractVariableData> table) {
+        UnifiedAbstractParameterTablePanel<AbstractVariableData> panel = myParametersPanel;
+        if (panel != null) {
+            panel.addPassParameterColumn(table);
+            panel.addNameColumn(table);
+        }
+    }
+
+    /**
+     * Redraws the row of {@code data} and the previews after one of its cells was edited.
+     */
+    @RequiredUIAccess
+    protected final void parametersChanged(AbstractVariableData data) {
+        UnifiedAbstractParameterTablePanel<AbstractVariableData> panel = myParametersPanel;
+        if (panel != null) {
+            panel.variableChanged(data);
+        }
+    }
+
+    @RequiredUIAccess
     private void updateOutputVariables() {
+        Label label = myOutputVariablesLabel;
+        if (label == null) {
+            return;
+        }
         StringBuilder builder = new StringBuilder();
-        boolean first = true;
         for (String variable : myOutputVariables) {
-            if (myVariablesMap != null) {
-                AbstractVariableData data = myVariablesMap.get(variable);
-                String outputName = data != null ? data.getName() : variable;
-                if (first) {
-                    first = false;
+            AbstractVariableData data = myVariablesMap.get(variable);
+            if (!builder.isEmpty()) {
+                builder.append(", ");
+            }
+            builder.append(data != null ? data.getName() : variable);
+        }
+        label.setText(builder.isEmpty() ? RefactoringLocalize.refactoringExtractMethodDialogEmpty() : LocalizeValue.of(builder.toString()));
+    }
+
+    @RequiredUIAccess
+    protected void updateSignature() {
+        EditorBox signatureBox = mySignatureBox;
+        if (signatureBox != null) {
+            signatureBox.setValue(myDecorator.createMethodSignature(this));
+        }
+    }
+
+    @Override
+    public boolean doUpdateOkButtonState() {
+        return myValidator.isValidName(getMethodName());
+    }
+
+    @Override
+    @RequiredUIAccess
+    public boolean canHandle(AnAction action, @Nullable DialogValue value) {
+        if (!(action instanceof DialogOkAction) || myNameConfirmed) {
+            return true;
+        }
+
+        String error = myValidator.check(getMethodName());
+        if (error == null) {
+            return true;
+        }
+
+        MessageBoxes.okCancel()
+            .asWarning()
+            .title(RefactoringLocalize.warningTitle())
+            .text(LocalizeValue.of(error + ". " + RefactoringLocalize.doYouWishToContinue().get()))
+            .showAsync(myProject)
+            .whenComplete((ok, throwable) -> {
+                Dialog dialog = myDialog;
+                if (Boolean.TRUE.equals(ok) && dialog != null) {
+                    myNameConfirmed = true;
+                    dialog.doOkAction(getOkValue());
                 }
-                else {
-                    builder.append(", ");
-                }
-                builder.append(outputName);
+            });
+        return false;
+    }
+
+    @Override
+    @RequiredUIAccess
+    public @Nullable Component getPreferredFocusedComponent() {
+        TextBox nameBox = myMethodNameBox;
+        if (nameBox != null) {
+            nameBox.selectAll();
+        }
+        return nameBox;
+    }
+
+    private String getPersistenceId() {
+        return "visibility.combobox." + getClass().getName();
+    }
+
+    private void rememberCurrentVisibility() {
+        T visibility = getVisibility();
+        ApplicationPropertiesComponent.getInstance().setValue(getPersistenceId(), visibility == null ? null : visibility.toString());
+    }
+
+    private T getRememberedVisibility() {
+        String stringValue = ApplicationPropertiesComponent.getInstance().getValue(getPersistenceId());
+        for (T variant : myVisibilityVariants) {
+            if (Objects.equals(variant.toString(), stringValue)) {
+                return variant;
             }
         }
-        myOutputVariablesTextArea.setText(
-            builder.length() > 0 ? builder.toString() : RefactoringLocalize.refactoringExtractMethodDialogEmpty().get()
-        );
-    }
-
-    private void updateSignature() {
-        mySignaturePreviewTextArea.setSignature(myDecorator.createMethodSignature(getMethodName(), myVariableData));
-    }
-
-    private void updateOkStatus() {
-        setOKActionEnabled(myValidator.isValidName(getMethodName()));
+        return myVisibilityVariants[0];
     }
 
     @Override
     public String getMethodName() {
-        return myMethodNameTextField.getText().trim();
+        TextBox nameBox = myMethodNameBox;
+        String name = nameBox == null ? myDefaultName : nameBox.getValue();
+        return name == null ? "" : name.trim();
     }
 
     @Override
@@ -218,4 +371,9 @@ public class AbstractExtractMethodDialog extends DialogWrapper implements Extrac
         return myVariableData;
     }
 
+    @Override
+    public @Nullable T getVisibility() {
+        ComboBox<T> comboBox = myVisibilityComboBox;
+        return comboBox == null ? null : comboBox.getValue();
+    }
 }

@@ -1238,6 +1238,8 @@ refactoring.extract.method.dialog.empty:
     text: Empty
 refactoring.extract.method.dialog.method.name:
     text: 'Method name:'
+refactoring.extract.method.dialog.name.column:
+    text: Name
 refactoring.extract.method.dialog.output.variables:
     text: Output variables
 refactoring.extract.method.dialog.parameters:

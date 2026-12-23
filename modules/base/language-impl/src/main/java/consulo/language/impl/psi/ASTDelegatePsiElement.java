@@ -361,9 +361,9 @@ public abstract class ASTDelegatePsiElement extends PsiElementBase implements Ps
             CheckUtil.checkWritable(this);
             delegatePsiElement.deleteChildInternal(getNode());
         }
-        else if (parent instanceof CompositePsiElement compositePsiElement) {
+        else if (parent instanceof CompositeElement compositeElement) {
             CheckUtil.checkWritable(this);
-            compositePsiElement.deleteChildInternal(getNode());
+            compositeElement.deleteChildInternal(getNode());
         }
         else if (parent instanceof PsiFile) {
             CheckUtil.checkWritable(this);

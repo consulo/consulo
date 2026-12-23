@@ -18,6 +18,6 @@ package consulo.language.editor.refactoring.extractMethod;
 /**
  * @author oleg
  */
-public interface ExtractMethodDecorator {
-  String createMethodSignature(String methodName, AbstractVariableData[] variableDatas);
+public interface ExtractMethodDecorator<T> {
+    String createMethodSignature(ExtractMethodSettings<T> settings);
 }
