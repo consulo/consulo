@@ -192,8 +192,17 @@
                 caretHeight: 0,
                 textY: 0,
                 textX: 0,
+                scrollX: 0,
+                scrollY: 0,
                 rectOnly: false
             };
+
+            // the scroll these were measured at. the view scrolls to a caret which left it before it tells anyone
+            // it scrolled, so the server cannot stamp a report with the scroll it knows of - it would take the
+            // report for one measured before that scroll and correct it for the scroll a second time
+            const measuredArea = textView.getClientArea();
+            detail.scrollX = Math.round(measuredArea.x);
+            detail.scrollY = Math.round(measuredArea.y);
 
             // the rulers rather than the text: the text is scrolled sideways and carries the inlays, so where it
             // starts on screen is neither the gutter nor the same on two lines
@@ -233,8 +242,11 @@
             return detail;
         };
 
+        // the scroll is a part of it: the same place on screen at another scroll is another place in the text, and
+        // the server corrects what it was told by how far the view scrolled since
         const caretRectKey = detail =>
-            detail.caretX + ',' + detail.caretY + ',' + detail.caretHeight + ',' + detail.textX + ',' + detail.textY;
+            detail.caretX + ',' + detail.caretY + ',' + detail.caretHeight + ',' + detail.textX + ',' + detail.textY
+                + ',' + detail.scrollX + ',' + detail.scrollY;
 
         const fireCaret = detail => {
             element.$arquillCaretRect = caretRectKey(detail);
@@ -1161,6 +1173,19 @@
             };
         };
 
+        const markClickDetail = (id, domEvent, icon) => {
+            const detail = gutterClickDetail(id, domEvent);
+            const hostRect = element.getBoundingClientRect();
+            const iconRect = icon.getBoundingClientRect();
+            detail.iconX = Math.round(iconRect.left + iconRect.width / 2 - hostRect.left);
+            detail.iconY = Math.round(iconRect.top + iconRect.height / 2 - hostRect.top);
+            // the scroll the icon was measured at, see caretDetail
+            const measuredArea = textView.getClientArea();
+            detail.scrollX = Math.round(measuredArea.x);
+            detail.scrollY = Math.round(measuredArea.y);
+            return detail;
+        };
+
         // the icon takes the whole width of the line number column and is painted on the gutter background, which
         // is how it hides the number underneath - the awt gutter simply leaves that number undrawn
         const renderLineNumberMarks = marks => {
@@ -1217,7 +1242,7 @@
                     // that is already there, and its own action is what a click on it means
                     domEvent.stopPropagation();
                     hideTooltip();
-                    element.dispatchEvent(new CustomEvent('arquill-gutter-click', { detail: gutterClickDetail(mark.id, domEvent) }));
+                    element.dispatchEvent(new CustomEvent('arquill-gutter-click', { detail: markClickDetail(mark.id, domEvent, icon) }));
                 });
 
                 lineNumberGutter.appendChild(icon);
@@ -1369,7 +1394,7 @@
                 ) + 'px';
                 icon.addEventListener('click', domEvent => {
                     hideTooltip();
-                    element.dispatchEvent(new CustomEvent('arquill-gutter-click', { detail: gutterClickDetail(mark.id, domEvent) }));
+                    element.dispatchEvent(new CustomEvent('arquill-gutter-click', { detail: markClickDetail(mark.id, domEvent, icon) }));
                 });
                 gutter.appendChild(icon);
             }
@@ -1641,13 +1666,9 @@
                 domEvent.stopImmediatePropagation();
                 hideTooltip();
 
-                const hostRect = element.getBoundingClientRect();
-                const iconRect = mark.getBoundingClientRect();
-                const detail = gutterClickDetail(mark.$arquillMarkId, domEvent);
-                detail.iconX = Math.round(iconRect.left + iconRect.width / 2 - hostRect.left);
-                detail.iconY = Math.round(iconRect.top + iconRect.height / 2 - hostRect.top);
-
-                element.dispatchEvent(new CustomEvent('arquill-gutter-right-click', { detail: detail }));
+                element.dispatchEvent(new CustomEvent('arquill-gutter-right-click', {
+                    detail: markClickDetail(mark.$arquillMarkId, domEvent, mark)
+                }));
                 return;
             }
 

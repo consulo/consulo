@@ -54,6 +54,8 @@ public interface EditorGutterComponentEx extends EditorGutter {
 
     /**
      * The centre of the renderer's icon, relative to the component the gutter is drawn in, or {@code null} while the icon is not shown.
+     * A gutter laid out by something other than the platform may only know where the icon last clicked is, and answers
+     * {@code null} for the others.
      */
     default @Nullable RelativePoint2D getIconCenter(GutterIconRenderer renderer) {
         return null;

@@ -19,6 +19,7 @@ import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.application.Application;
 import consulo.ui.RelativePoint2D;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.popup.JBPopup;
 import consulo.util.dataholder.Key;
 
@@ -56,4 +57,13 @@ public interface EditorPopupHelper {
   boolean isBestPopupLocationVisible(Editor editor);
 
   void showPopupInBestPositionFor(Editor editor, JBPopup popup);
+
+  /**
+   * Shows the popup over the line {@link #showPopupInBestPositionFor} would put it under, so it does not cover what
+   * follows that line.
+   *
+   * @param editor the editor over which the popup is shown.
+   */
+  @RequiredUIAccess
+  void showPopupAboveBestPositionFor(Editor editor, JBPopup popup);
 }

@@ -235,6 +235,11 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
      */
     private volatile @Nullable CaretPixelLocation myCaretLocation;
     private volatile @Nullable VisualPosition myCaretLocationPosition;
+    /**
+     * How far the text was scrolled when the browser measured {@link #myCaretLocation} - told by the browser with the
+     * location, since the scroll this side knows of when the location arrives is not always the one it was measured at.
+     */
+    private volatile @Nullable Point2D myCaretLocationScroll;
     private final List<Runnable> myCaretLocationListeners = new CopyOnWriteArrayList<>();
     private final List<EditorSelectionGestureListener> mySelectionGestureListeners = new CopyOnWriteArrayList<>();
 
@@ -252,8 +257,9 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
      */
     private final java.util.List<GutterMark> myGutterMarks = new ArrayList<>();
 
-    private @Nullable GutterIconRenderer myLastRightClickedMark;
-    private @Nullable Point2D myLastRightClickedIconCenter;
+    private @Nullable GutterIconRenderer myLastClickedMark;
+    private @Nullable Point2D myLastClickedIconCenter;
+    private @Nullable Point2D myLastClickedIconScroll;
 
     /**
      * which lines already show a mark in place of their number, so the hovered offer is not drawn over one
@@ -455,6 +461,7 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
             myCaretLocation =
                 new CaretPixelLocation(event.getCaretX(), event.getCaretY(), event.getCaretHeight(), event.getTextX());
             myCaretLocationPosition = offsetToVisualPosition(Math.max(0, Math.min(event.getOffset(), myDocument.getTextLength())));
+            myCaretLocationScroll = new Point2D(event.getScrollX(), event.getScrollY());
 
             for (Runnable listener : myCaretLocationListeners) {
                 listener.run();
@@ -468,8 +475,17 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
         });
 
         vaadin.addViewportListener(event -> {
-            ((WebScrollingModelImpl) myScrollingModel)
-                .setVisibleAreaFromClient(new Rectangle(event.getX(), event.getY(), event.getWidth(), event.getHeight()));
+            Rectangle visibleArea = new Rectangle(event.getX(), event.getY(), event.getWidth(), event.getHeight());
+            Rectangle oldArea = myScrollingModel.getVisibleArea();
+
+            ((WebScrollingModelImpl) myScrollingModel).setVisibleAreaFromClient(visibleArea);
+
+            // the caret location is answered relative to the scroll, so it changed with it
+            if (myCaretLocation != null && isVisibleAreaKnown(oldArea) && (oldArea.x != visibleArea.x || oldArea.y != visibleArea.y)) {
+                for (Runnable listener : myCaretLocationListeners) {
+                    listener.run();
+                }
+            }
 
             if (Application.get().runReadAction(this::isVisibleAreaNearStyleWindowEdge)) {
                 scheduleStyleWindowUpdate();
@@ -494,9 +510,13 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
 
         vaadin.addInlayClickListener(event -> performInlayClick(event.getId(), event.isControlDown(), event.getDetails()));
 
-        vaadin.addGutterClickListener(event -> performGutterClick(event.getId(), event.getDetails()));
+        vaadin.addGutterClickListener(
+            event -> performGutterClick(event.getId(), event.getDetails(), event.getIconCenter(), event.getScroll())
+        );
 
-        vaadin.addGutterRightClickListener(event -> performGutterRightClick(event.getId(), event.getDetails(), event.getIconCenter()));
+        vaadin.addGutterRightClickListener(
+            event -> performGutterRightClick(event.getId(), event.getDetails(), event.getIconCenter(), event.getScroll())
+        );
 
         vaadin.addGutterBandClickListener(event -> performGutterBandClick(event.getId(), event.getDetails()));
 
@@ -835,7 +855,8 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
      */
     @Override
     public @Nullable CaretPixelLocation getCaretPixelLocation() {
-        return myCaretLocation;
+        CaretPixelLocation location = myCaretLocation;
+        return location == null ? null : scrolledSinceReport(location);
     }
 
     @Override
@@ -849,7 +870,26 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
         VisualPosition position = offsetToVisualPosition(Math.max(0, Math.min(offset, myDocument.getTextLength())));
         int x = reference.x() + (position.column - referencePosition.column) * myCharWidth;
         int y = reference.y() + visualLineToY(position.line) - visualLineToY(referencePosition.line);
-        return new CaretPixelLocation(x, y, reference.height(), reference.textX());
+        return scrolledSinceReport(new CaretPixelLocation(x, y, reference.height(), reference.textX()));
+    }
+
+    /**
+     * The location as it is now, for one the browser measured at {@link #myCaretLocationScroll} - the text has moved
+     * on screen by however far it was scrolled since.
+     */
+    private CaretPixelLocation scrolledSinceReport(CaretPixelLocation location) {
+        Point2D reportedScroll = myCaretLocationScroll;
+        Rectangle visibleArea = myScrollingModel.getVisibleArea();
+        if (reportedScroll == null || !isVisibleAreaKnown(visibleArea)) {
+            return location;
+        }
+
+        int dx = visibleArea.x - reportedScroll.x();
+        int dy = visibleArea.y - reportedScroll.y();
+        if (dx == 0 && dy == 0) {
+            return location;
+        }
+        return new CaretPixelLocation(location.x() - dx, location.y() - dy, location.height(), location.textX());
     }
 
     @Override
@@ -1008,11 +1048,17 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
 
     /**
      * Runs the left click action of a gutter marker, the same one the awt gutter fires from its mouse released
-     * handler.
+     * handler. The centre of the icon is kept so the popup the action opens can point at it.
+     *
+     * @param iconScroll how far the text was scrolled when the browser measured {@code iconCenter}
      */
     @RequiredUIAccess
-    private void performGutterClick(int id, InputDetails details) {
+    private void performGutterClick(int id, InputDetails details, Point2D iconCenter, Point2D iconScroll) {
         if (id >= 0 && id < myGutterMarks.size() && myGutterMarks.get(id) instanceof GutterIconRenderer renderer) {
+            myLastClickedMark = renderer;
+            myLastClickedIconCenter = iconCenter;
+            myLastClickedIconScroll = iconScroll;
+
             performGutterAction(renderer.getClickAction(), details);
         }
     }
@@ -1020,21 +1066,30 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
     /**
      * Runs the right click action of a gutter marker, which the awt gutter prefers over the marker's menu. The
      * centre of the icon is kept so the popup the action opens can point at it.
+     *
+     * @param iconScroll how far the text was scrolled when the browser measured {@code iconCenter}
      */
     @RequiredUIAccess
-    private void performGutterRightClick(int id, InputDetails details, Point2D iconCenter) {
+    private void performGutterRightClick(int id, InputDetails details, Point2D iconCenter, Point2D iconScroll) {
         if (id >= 0 && id < myGutterMarks.size() && myGutterMarks.get(id) instanceof GutterIconRenderer renderer) {
-            myLastRightClickedMark = renderer;
-            myLastRightClickedIconCenter = iconCenter;
+            myLastClickedMark = renderer;
+            myLastClickedIconCenter = iconCenter;
+            myLastClickedIconScroll = iconScroll;
 
             performGutterAction(renderer.getRightButtonClickAction(), details);
         }
     }
 
     public @Nullable RelativePoint2D getGutterIconCenter(GutterIconRenderer renderer) {
-        Point2D center = myLastRightClickedIconCenter;
-        if (center == null || !renderer.equals(myLastRightClickedMark)) {
+        Point2D center = myLastClickedIconCenter;
+        if (center == null || !renderer.equals(myLastClickedMark)) {
             return null;
+        }
+
+        Point2D clickedScroll = myLastClickedIconScroll;
+        Rectangle visibleArea = myScrollingModel.getVisibleArea();
+        if (clickedScroll != null && isVisibleAreaKnown(visibleArea)) {
+            center = new Point2D(center.x(), center.y() - (visibleArea.y - clickedScroll.y()));
         }
         return RelativePoint2D.of(getContentUIComponent(), center);
     }

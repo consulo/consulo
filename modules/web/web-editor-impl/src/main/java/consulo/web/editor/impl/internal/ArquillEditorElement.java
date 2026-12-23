@@ -97,6 +97,8 @@ public class ArquillEditorElement extends Component implements HasSize {
         private final int myCaretY;
         private final int myCaretHeight;
         private final int myTextX;
+        private final int myScrollX;
+        private final int myScrollY;
         private final boolean myRectOnly;
 
         public ArquillCaretEvent(
@@ -109,10 +111,14 @@ public class ArquillEditorElement extends Component implements HasSize {
             @EventData("event.detail.caretY") int caretY,
             @EventData("event.detail.caretHeight") int caretHeight,
             @EventData("event.detail.textX") int textX,
+            @EventData("event.detail.scrollX") int scrollX,
+            @EventData("event.detail.scrollY") int scrollY,
             @EventData("event.detail.rectOnly") boolean rectOnly
         ) {
             super(source, fromClient);
             myRectOnly = rectOnly;
+            myScrollX = scrollX;
+            myScrollY = scrollY;
             myOffset = offset;
             mySelectionStart = selectionStart;
             mySelectionEnd = selectionEnd;
@@ -163,6 +169,22 @@ public class ArquillEditorElement extends Component implements HasSize {
 
         public int getTextX() {
             return myTextX;
+        }
+
+        /**
+         * How far the text was scrolled sideways when the browser measured the caret. The view scrolls to a caret
+         * which left it before it reports the scroll, so the scroll the server knows of when this event arrives is
+         * not always the one the place on screen belongs to.
+         */
+        public int getScrollX() {
+            return myScrollX;
+        }
+
+        /**
+         * How far the text was scrolled down when the browser measured the caret, see {@link #getScrollX()}.
+         */
+        public int getScrollY() {
+            return myScrollY;
         }
 
         /**
@@ -407,6 +429,8 @@ public class ArquillEditorElement extends Component implements HasSize {
     public static class ArquillGutterClickEvent extends ComponentEvent<ArquillEditorElement> {
         private final int myId;
         private final InputDetails myDetails;
+        private final Point2D myIconCenter;
+        private final Point2D myScroll;
 
         public ArquillGutterClickEvent(
             ArquillEditorElement source,
@@ -420,11 +444,17 @@ public class ArquillEditorElement extends Component implements HasSize {
             @EventData("event.detail.alt") boolean alt,
             @EventData("event.detail.ctrl") boolean ctrl,
             @EventData("event.detail.shift") boolean shift,
-            @EventData("event.detail.meta") boolean meta
+            @EventData("event.detail.meta") boolean meta,
+            @EventData("event.detail.iconX") int iconX,
+            @EventData("event.detail.iconY") int iconY,
+            @EventData("event.detail.scrollX") int scrollX,
+            @EventData("event.detail.scrollY") int scrollY
         ) {
             super(source, fromClient);
             myId = id;
             myDetails = WebInputDetails.mouse(x, y, screenX, screenY, button, alt, ctrl, shift, meta);
+            myIconCenter = new Point2D(iconX, iconY);
+            myScroll = new Point2D(scrollX, scrollY);
         }
 
         public int getId() {
@@ -433,6 +463,17 @@ public class ArquillEditorElement extends Component implements HasSize {
 
         public InputDetails getDetails() {
             return myDetails;
+        }
+
+        public Point2D getIconCenter() {
+            return myIconCenter;
+        }
+
+        /**
+         * How far the text was scrolled when the browser measured {@link #getIconCenter()}.
+         */
+        public Point2D getScroll() {
+            return myScroll;
         }
     }
 
@@ -503,6 +544,7 @@ public class ArquillEditorElement extends Component implements HasSize {
         private final int myId;
         private final InputDetails myDetails;
         private final Point2D myIconCenter;
+        private final Point2D myScroll;
 
         public ArquillGutterRightClickEvent(
             ArquillEditorElement source,
@@ -518,12 +560,15 @@ public class ArquillEditorElement extends Component implements HasSize {
             @EventData("event.detail.shift") boolean shift,
             @EventData("event.detail.meta") boolean meta,
             @EventData("event.detail.iconX") int iconX,
-            @EventData("event.detail.iconY") int iconY
+            @EventData("event.detail.iconY") int iconY,
+            @EventData("event.detail.scrollX") int scrollX,
+            @EventData("event.detail.scrollY") int scrollY
         ) {
             super(source, fromClient);
             myId = id;
             myDetails = WebInputDetails.mouse(x, y, screenX, screenY, button, alt, ctrl, shift, meta);
             myIconCenter = new Point2D(iconX, iconY);
+            myScroll = new Point2D(scrollX, scrollY);
         }
 
         public int getId() {
@@ -536,6 +581,13 @@ public class ArquillEditorElement extends Component implements HasSize {
 
         public Point2D getIconCenter() {
             return myIconCenter;
+        }
+
+        /**
+         * How far the text was scrolled when the browser measured {@link #getIconCenter()}.
+         */
+        public Point2D getScroll() {
+            return myScroll;
         }
     }
 
