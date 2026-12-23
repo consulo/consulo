@@ -2,9 +2,11 @@
 package consulo.language.editor.refactoring.suggested;
 
 import consulo.language.psi.PsiElement;
+import consulo.ui.annotation.RequiredUIAccess;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * A service performing actual changes in the code when user executes suggested refactoring.
@@ -24,8 +26,12 @@ public abstract class SuggestedRefactoringExecution {
     /**
      * Performs Change Signature refactoring. This method is invoked with the declaration reverted to its original state
      * before user changes (the old signature). The list of imports is also reverted to the original state.
+     *
+     * @return completes once the refactoring is over, whatever its outcome - the declaration gets the user's signature back
+     * only then; a refactoring that failed reports the failure itself
      */
-    public abstract void performChangeSignature(
+    @RequiredUIAccess
+    public abstract CompletableFuture<?> performChangeSignature(
         SuggestedChangeSignatureData data,
         List<NewParameterValue> newParameterValues,
         @Nullable Object preparedData
@@ -40,7 +46,8 @@ public abstract class SuggestedRefactoringExecution {
         }
 
         @Override
-        public void performChangeSignature(
+        @RequiredUIAccess
+        public CompletableFuture<?> performChangeSignature(
             SuggestedChangeSignatureData data,
             List<NewParameterValue> newParameterValues,
             @Nullable Object preparedData

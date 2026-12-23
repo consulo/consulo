@@ -1,4 +1,19 @@
 // Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
+/*
+ * Copyright 2013-2026 consulo.io
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package consulo.ide.impl.idea.refactoring.suggested;
 
 import consulo.annotation.access.RequiredReadAction;
@@ -8,12 +23,18 @@ import consulo.application.progress.EmptyProgressIndicator;
 import consulo.application.progress.ProgressManager;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.EditorColors;
+import consulo.codeEditor.EditorPopupTracker;
 import consulo.codeEditor.RealEditor;
+import consulo.codeEditor.internal.CaretPixelLocationProvider;
+import consulo.codeEditor.internal.CaretPixelLocationProvider.CaretPixelLocation;
 import consulo.codeEditor.markup.HighlighterLayer;
 import consulo.codeEditor.markup.HighlighterTargetArea;
 import consulo.codeEditor.markup.RangeHighlighter;
+import consulo.codeEditor.util.EditorUtil;
 import consulo.colorScheme.TextAttributes;
+import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
+import consulo.document.Document;
 import consulo.document.util.TextRange;
 import consulo.fileEditor.FileEditorManager;
 import consulo.language.editor.FileModificationService;
@@ -34,35 +55,44 @@ import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
+import consulo.logging.Logger;
 import consulo.navigation.OpenFileDescriptor;
 import consulo.navigation.OpenFileDescriptorFactory;
 import consulo.project.Project;
+import consulo.ui.Component;
+import consulo.ui.LightPopup;
+import consulo.ui.MessageBoxBuilder;
+import consulo.ui.MessageButtonRole;
+import consulo.ui.Point2D;
+import consulo.ui.PopupOptions;
+import consulo.ui.PopupPosition;
+import consulo.ui.RelativePoint2D;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.RelativePoint;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.AnActionWithSyncUpdate;
 import consulo.ui.ex.action.CustomShortcutSet;
 import consulo.ui.ex.action.DumbAwareAction;
-import consulo.ui.ex.awt.Messages;
-import consulo.ui.ex.popup.Balloon;
-import consulo.ui.ex.popup.BalloonBuilder;
-import consulo.ui.ex.popup.JBPopupFactory;
-import consulo.ui.ex.popup.event.JBPopupListener;
-import consulo.ui.ex.popup.event.LightweightWindowEvent;
+import consulo.ui.font.Font;
 import consulo.undoRedo.CommandProcessor;
+import consulo.undoRedo.FinishMarkAction;
 import consulo.undoRedo.ProjectUndoManager;
+import consulo.undoRedo.StartMarkAction;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.awt.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 public final class PerformSuggestedRefactoring {
+    private static final Logger LOG = Logger.getInstance(PerformSuggestedRefactoring.class);
+
     private PerformSuggestedRefactoring() {
     }
 
@@ -70,8 +100,7 @@ public final class PerformSuggestedRefactoring {
     public static void performSuggestedRefactoring(
         Project project,
         Editor originalEditor,
-        @Nullable JComponent popupAnchorComponent,
-        @Nullable Point popupAnchorPoint,
+        @Nullable RelativePoint2D popupAnchor,
         boolean showReviewBalloon,
         String actionPlace
     ) {
@@ -82,7 +111,7 @@ public final class PerformSuggestedRefactoring {
             return;
         }
         state = state.getRefactoringSupport().getAvailability().refineSignaturesWithResolve(state);
-        performSuggestedRefactoring(state, originalEditor, project, actionPlace, showReviewBalloon, popupAnchorComponent, popupAnchorPoint);
+        performSuggestedRefactoring(state, originalEditor, project, actionPlace, showReviewBalloon, popupAnchor);
     }
 
     /**
@@ -95,8 +124,7 @@ public final class PerformSuggestedRefactoring {
         Project project,
         String actionPlace,
         boolean showReviewBalloon,
-        @Nullable JComponent popupAnchorComponent,
-        @Nullable Point popupAnchorPoint
+        @Nullable RelativePoint2D popupAnchor
     ) {
         if (state.getErrorLevel() != ErrorLevel.NO_ERRORS || state.getOldSignature().equals(state.getNewSignature())) {
             return;
@@ -109,9 +137,7 @@ public final class PerformSuggestedRefactoring {
         }
         PsiFile file = declaration.getContainingFile();
         if (originalEditor.getDocument() == file.getViewProvider().getDocument()) {
-            performSuggestedRefactoring(
-                state, originalEditor, project, actionPlace, showReviewBalloon, popupAnchorComponent, popupAnchorPoint, refactoringSupport
-            );
+            performSuggestedRefactoring(state, originalEditor, project, actionPlace, showReviewBalloon, popupAnchor, refactoringSupport);
             return;
         }
 
@@ -125,7 +151,7 @@ public final class PerformSuggestedRefactoring {
             CommandProcessor.getInstance().newCommand()
                 .project(project)
                 .run(() -> performSuggestedRefactoring(
-                    state, editor, project, actionPlace, showReviewBalloon, popupAnchorComponent, popupAnchorPoint, refactoringSupport
+                    state, editor, project, actionPlace, showReviewBalloon, popupAnchor, refactoringSupport
                 ));
         }, uiAccess);
     }
@@ -137,14 +163,14 @@ public final class PerformSuggestedRefactoring {
         Project project,
         String actionPlace,
         boolean showReviewBalloon,
-        @Nullable JComponent popupAnchorComponent,
-        @Nullable Point popupAnchorPoint,
+        @Nullable RelativePoint2D popupAnchor,
         SuggestedRefactoringSupport refactoringSupport
     ) {
         SuggestedRefactoringData refactoringData = refactoringSupport.getAvailability().detectAvailableRefactoring(state);
         if (refactoringData instanceof SuggestedRenameData renameData) {
             Runnable doRefactor = () -> doRefactor(
                 renameData, state, editor, actionPlace,
+                RefactoringLocalize.suggestedRefactoringRenameCommandName(),
                 () -> performRename(refactoringSupport, renameData, project, editor)
             );
 
@@ -158,7 +184,7 @@ public final class PerformSuggestedRefactoring {
             TextRange rangeToHighlight = Objects.requireNonNull(state.getRefactoringSupport().nameRange(state.getAnchor()));
 
             BalloonCallbacks<Object> callbacks = createAndShowBalloon(
-                popup, project, editor, popupAnchorComponent, popupAnchorPoint, rangeToHighlight,
+                popup.getComponent(), project, editor, popupAnchor, rangeToHighlight,
                 RefactoringLocalize.suggestedRefactoringRenameCommandName(),
                 data -> doRefactor.run(),
                 popup::onRefactor,
@@ -177,14 +203,18 @@ public final class PerformSuggestedRefactoring {
                 newParameterValues.add(new NewParameterInfo(
                     data,
                     data.getPresentableName(),
-                    data.getOfferToUseAnyVariable() ? NewParameterValue.ANY_VARIABLE : new NewParameterValue.Expression(data.getValueFragment())
+                    data.getOfferToUseAnyVariable()
+                        ? NewParameterValue.ANY_VARIABLE
+                        : new NewParameterValue.Expression(data.getValueFragment())
                 ));
             }
+            LocalizeValue commandName =
+                RefactoringLocalize.suggestedRefactoringChangeSignatureCommandName(changeSignatureData.getNameOfStuffToUpdate());
             CommandProcessor.getInstance().newCommand()
                 .project(project)
-                .name(RefactoringLocalize.suggestedRefactoringChangeSignatureCommandName(changeSignatureData.getNameOfStuffToUpdate()))
+                .name(commandName)
                 .run(() -> doRefactor(
-                    changeSignatureData, state, editor, actionPlace,
+                    changeSignatureData, state, editor, actionPlace, commandName,
                     () -> {
                         SuggestedRefactoringSupport.Signature sig = changeSignatureData.getNewSignature();
                         List<SuggestedRefactoringSupport.Parameter> parameters = new ArrayList<>();
@@ -205,7 +235,9 @@ public final class PerformSuggestedRefactoring {
                         for (NewParameterInfo info : newParameterValues) {
                             values.add(info.value());
                         }
-                        performChangeSignature(refactoringSupport, changeSignatureData.withNewSignature(newSig), values, project, editor);
+                        return performChangeSignature(
+                            refactoringSupport, changeSignatureData.withNewSignature(newSig), values, commandName, project, editor
+                        );
                     }
                 ));
         }
@@ -214,33 +246,108 @@ public final class PerformSuggestedRefactoring {
     record NewParameterInfo(NewParameterData newParameterData, String name, NewParameterValue value) {
     }
 
+    /**
+     * Starts the refactoring, which goes on in commands of its own once its usages are found and its questions are answered;
+     * the marks make one undo step of them all.
+     */
     @RequiredUIAccess
     private static void doRefactor(
         SuggestedRefactoringData refactoringData,
         SuggestedRefactoringState state,
         Editor editor,
         String actionPlace,
-        Runnable doRefactor
+        LocalizeValue commandName,
+        Supplier<CompletableFuture<?>> doRefactor
     ) {
         Project project = state.getAnchor().getProject();
-        ProjectUndoManager.getInstance(project).undoableActionPerformed(SuggestedRefactoringUndoableAction.create(editor.getDocument(), state));
+        Document document = editor.getDocument();
+        // made before the mark is set: nothing which may fail stands between the mark and what takes it down again
+        SuggestedRefactoringUndoableAction undoableAction = SuggestedRefactoringUndoableAction.create(document, state);
+        StartMarkAction markAction = startMark(document, project, commandName);
+        Runnable finish = () -> {
+            try {
+                if (editor instanceof RealEditor realEditor && !editor.isDisposed()) {
+                    realEditor.stopDumbLater();
+                }
+                if (!project.isDisposed()) {
+                    // no refactoring availability anymore even if no usages updated
+                    SuggestedRefactoringProvider.getInstance(project).reset();
+                }
+            }
+            finally {
+                finishMark(project, document, markAction, commandName);
+            }
+        };
 
-        performWithDumbEditor(editor, doRefactor);
-
-        // no refactoring availability anymore even if no usages updated
-        SuggestedRefactoringProvider.getInstance(project).reset();
+        CompletableFuture<?> refactored;
+        try {
+            ProjectUndoManager.getInstance(project).undoableActionPerformed(undoableAction);
+            if (editor instanceof RealEditor realEditor) {
+                realEditor.startDumb();
+            }
+            refactored = doRefactor.get();
+        }
+        catch (Throwable e) {
+            finish.run();
+            throw e;
+        }
+        if (refactored.isDone()) {
+            // nothing to wait for: the marks stay inside the command which is running
+            refactored.whenComplete((result, error) -> finishRefactor(error, finish));
+        }
+        else {
+            refactored.whenCompleteAsync((result, error) -> finishRefactor(error, finish), UIAccess.current());
+        }
     }
 
-    private record BalloonCallbacks<TData>(Consumer<TData> onOk) {
+    private static void finishRefactor(@Nullable Throwable error, Runnable finish) {
+        try {
+            if (error != null) {
+                LOG.error(error);
+            }
+        }
+        finally {
+            finish.run();
+        }
+    }
+
+    /**
+     * Sets the mark which ends the undo step. Its command is the last one of the step, and the step is named after it.
+     */
+    @RequiredUIAccess
+    private static void finishMark(Project project, Document document, @Nullable StartMarkAction markAction, LocalizeValue commandName) {
+        if (markAction == null) {
+            return;
+        }
+        if (project.isDisposed()) {
+            FinishMarkAction.finish(project, document, markAction);
+            return;
+        }
+        CommandProcessor.getInstance().newCommand()
+            .project(project)
+            .name(commandName)
+            .run(() -> FinishMarkAction.finish(project, document, markAction));
+    }
+
+    private static @Nullable StartMarkAction startMark(Document document, Project project, LocalizeValue commandName) {
+        try {
+            return StartMarkAction.start(document, project, commandName.get());
+        }
+        catch (StartMarkAction.AlreadyStartedException e) {
+            // an in-place refactoring holds the mark of the project: this one is undone command by command
+            return null;
+        }
+    }
+
+    private record BalloonCallbacks<TData>(Consumer<TData> onOk, Runnable onNext) {
     }
 
     @RequiredUIAccess
     private static <TData> BalloonCallbacks<TData> createAndShowBalloon(
-        JComponent content,
+        Component content,
         Project project,
         Editor editor,
-        @Nullable JComponent popupAnchorComponent,
-        @Nullable Point popupAnchorPoint,
+        @Nullable RelativePoint2D popupAnchor,
         TextRange rangeToHighlight,
         LocalizeValue commandName,
         Consumer<TData> doRefactoring,
@@ -249,26 +356,26 @@ public final class PerformSuggestedRefactoring {
         BooleanSupplier isEscapeEnabled,
         Consumer<Boolean> onClosed
     ) {
-        BalloonBuilder builder = JBPopupFactory.getInstance()
-            .createDialogBalloonBuilder(content, null)
-            .setRequestFocus(true)
-            .setHideOnClickOutside(true)
-            .setCloseButtonEnabled(false)
-            .setAnimationCycle(0)
-            .setBlockClicksThroughBalloon(true)
-            .setContentInsets(new Insets(0, 0, 0, 0));
+        LightPopup balloon = LightPopup.create(
+            PopupOptions.builder()
+                .position(PopupPosition.BOTTOM)
+                .arrow()
+                .disableCancelOnEscape()
+                .build()
+        );
+        balloon.setContent(content);
 
-        Color borderColor = UIManager.getColor("InplaceRefactoringPopup.borderColor");
-        if (borderColor != null) {
-            builder.setBorderColor(borderColor);
-        }
+        Disposable balloonDisposable = Disposable.newDisposable();
+        AtomicBoolean isOk = new AtomicBoolean();
 
-        Balloon balloon = builder.createBalloon();
-
-        positionAndShowBalloon(balloon, popupAnchorComponent, popupAnchorPoint, editor, rangeToHighlight);
+        EditorPopupTracker tracker = positionAndShowBalloon(balloon, popupAnchor, editor, rangeToHighlight);
 
         Consumer<TData> hideBalloonAndRefactor = data -> {
-            balloon.hide(true);
+            if (Disposer.isDisposed(balloonDisposable)) {
+                return;
+            }
+            isOk.set(true);
+            balloon.close();
 
             CommandProcessor.getInstance().newCommand()
                 .project(project)
@@ -277,10 +384,10 @@ public final class PerformSuggestedRefactoring {
         };
 
         new BalloonAction(onEnter, isEnterEnabled)
-            .registerCustomShortcutSet(CustomShortcutSet.fromString("ENTER"), content, balloon);
+            .registerCustomShortcutSet(CustomShortcutSet.fromString("ENTER"), balloon, balloonDisposable);
 
-        new BalloonAction(() -> balloon.hide(false), isEscapeEnabled)
-            .registerCustomShortcutSet(CustomShortcutSet.fromString("ESCAPE"), content, balloon);
+        new BalloonAction(balloon::close, isEscapeEnabled)
+            .registerCustomShortcutSet(CustomShortcutSet.fromString("ESCAPE"), balloon, balloonDisposable);
 
         TextAttributes attributes = new TextAttributes(
             null,
@@ -299,19 +406,27 @@ public final class PerformSuggestedRefactoring {
 
         LaterInvocator.enterModal(balloon);
 
-        Disposer.register(balloon, () -> {
+        Disposer.register(balloonDisposable, () -> {
             LaterInvocator.leaveModal(balloon);
             editor.getMarkupModel().removeHighlighter(highlighter);
         });
+        // the editor may go away without the popup being closed by its frontend; closing a closed popup does nothing
+        Disposer.register(balloonDisposable, balloon::close);
 
-        balloon.addListener(new JBPopupListener() {
-            @Override
-            public void onClosed(LightweightWindowEvent event) {
-                onClosed.accept(event.isOk());
-            }
+        balloon.addCloseListener(event -> {
+            onClosed.accept(isOk.get());
+            Disposer.dispose(balloonDisposable);
         });
 
-        return new BalloonCallbacks<>(hideBalloonAndRefactor);
+        if (Disposer.isDisposed(tracker)) {
+            Disposer.dispose(balloonDisposable);
+        }
+        else {
+            Disposer.register(balloonDisposable, tracker);
+            EditorUtil.disposeWithEditor(editor, balloonDisposable);
+        }
+
+        return new BalloonCallbacks<>(hideBalloonAndRefactor, tracker::revalidate);
     }
 
     private static class BalloonAction extends DumbAwareAction implements AnActionWithSyncUpdate {
@@ -335,57 +450,50 @@ public final class PerformSuggestedRefactoring {
         }
     }
 
-    private static void positionAndShowBalloon(
-        Balloon balloon,
-        @Nullable JComponent popupAnchorComponent,
-        @Nullable Point popupAnchorPoint,
+    @RequiredUIAccess
+    private static EditorPopupTracker positionAndShowBalloon(
+        LightPopup balloon,
+        @Nullable RelativePoint2D popupAnchor,
         Editor editor,
         TextRange signatureRange
     ) {
-        if (popupAnchorComponent != null && popupAnchorPoint != null) {
-            balloon.show(new RelativePoint(popupAnchorComponent, popupAnchorPoint), Balloon.Position.below);
+        if (popupAnchor != null && popupAnchor.getUIComponent() != null) {
+            return EditorPopupTracker.show(editor, balloon, 0, () -> popupAnchor);
         }
         else {
-            RelativePoint top = new RelativePoint(editor.getContentComponent(), editor.offsetToXY(signatureRange.getStartOffset()));
-            Point bottomPoint = editor.offsetToXY(signatureRange.getEndOffset());
-            bottomPoint.y += editor.getLineHeight();
-            RelativePoint bottom = new RelativePoint(editor.getContentComponent(), bottomPoint);
-            Point caretXY = editor.offsetToXY(editor.getCaretModel().getOffset());
+            CaretPixelLocation top = offsetPixelLocation(editor, signatureRange.getStartOffset());
+            CaretPixelLocation bottom = offsetPixelLocation(editor, signatureRange.getEndOffset());
+            int signatureHeight = top != null && bottom != null
+                ? Math.max(bottom.y() + bottom.height() - top.y(), editor.getLineHeight())
+                : editor.getLineHeight();
 
-            Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
-            if (top.getScreenPoint().y > screenSize.height - bottom.getScreenPoint().y) {
-                balloon.show(
-                    new RelativePoint(editor.getContentComponent(), new Point(caretXY.x, top.getOriginalPoint().y)),
-                    Balloon.Position.above
-                );
-            }
-            else {
-                balloon.show(
-                    new RelativePoint(editor.getContentComponent(), new Point(caretXY.x, bottom.getOriginalPoint().y)),
-                    Balloon.Position.below
-                );
-            }
+            return EditorPopupTracker.show(editor, balloon, signatureHeight, () -> signatureTopAtCaret(editor, signatureRange));
         }
     }
 
-    private static void performWithDumbEditor(Editor editor, Runnable action) {
-        if (editor instanceof RealEditor realEditor) {
-            realEditor.startDumb();
+    private static RelativePoint2D signatureTopAtCaret(Editor editor, TextRange signatureRange) {
+        CaretPixelLocation top = offsetPixelLocation(editor, signatureRange.getStartOffset());
+        CaretPixelLocation caret = offsetPixelLocation(editor, editor.getCaretModel().getOffset());
+        Point2D point = top != null && caret != null ? new Point2D(caret.x(), top.y()) : new Point2D(0, 0);
+        return RelativePoint2D.of(editor.getContentUIComponent(), point);
+    }
+
+    private static @Nullable CaretPixelLocation offsetPixelLocation(Editor editor, int offset) {
+        if (!(editor instanceof CaretPixelLocationProvider provider)) {
+            return null;
         }
-        try {
-            action.run();
-        }
-        finally {
-            if (editor instanceof RealEditor realEditor) {
-                realEditor.stopDumbLater();
-            }
-        }
+        return provider.getOffsetPixelLocation(Math.min(offset, editor.getDocument().getTextLength()));
     }
 
     @RequiredUIAccess
-    private static void performRename(SuggestedRefactoringSupport refactoringSupport, SuggestedRenameData data, Project project, Editor editor) {
+    private static CompletableFuture<Boolean> performRename(
+        SuggestedRefactoringSupport refactoringSupport,
+        SuggestedRenameData data,
+        Project project,
+        Editor editor
+    ) {
         if (!FileModificationService.getInstance().preparePsiElementForWrite(data.getDeclaration())) {
-            return;
+            return CompletableFuture.completedFuture(Boolean.FALSE);
         }
 
         int relativeCaretOffset = editor.getCaretModel().getOffset() - anchorOffset(refactoringSupport, data.getDeclaration());
@@ -397,40 +505,66 @@ public final class PerformSuggestedRefactoring {
 
         boolean textOccurrencesEnabled = TextOccurrencesUtil.isSearchTextOccurencesEnabled(data.getDeclaration());
 
-        RenameRefactoring refactoring = RefactoringFactory.getInstance(project).createRename(data.getDeclaration(), newName, true, textOccurrencesEnabled);
+        RenameRefactoring refactoring =
+            RefactoringFactory.getInstance(project).createRename(data.getDeclaration(), newName, true, textOccurrencesEnabled);
         refactoring.respectAllAutomaticRenames();
         boolean hasNonCodeUsages = ProgressManager.getInstance().runProcess(
             () -> Application.get().runReadAction(refactoring::hasNonCodeUsages),
             new EmptyProgressIndicator()
         );
         if (hasNonCodeUsages && !Application.get().isHeadlessEnvironment()) {
-            String question = RefactoringLocalize.suggestedRefactoringRenameTextOccurrences(data.getOldName(), newName).get();
-            int result = Messages.showOkCancelDialog(
-                project,
-                question,
-                RefactoringLocalize.suggestedRefactoringRenameTextOccurrencesTitle().get(),
-                RefactoringLocalize.suggestedRefactoringRenameWithPreviewButtonText().get(),
-                RefactoringLocalize.suggestedRefactoringIgnoreButtonText().get(),
-                Messages.getQuestionIcon()
-            );
-            if (result != Messages.OK) {
-                refactoring.setSearchInComments(false);
-                refactoring.setSearchInNonJavaFiles(false);
-            }
+            UIAccess uiAccess = UIAccess.current();
+            return MessageBoxBuilder.<Boolean>create()
+                .asQuestion()
+                .title(RefactoringLocalize.suggestedRefactoringRenameTextOccurrencesTitle())
+                .text(RefactoringLocalize.suggestedRefactoringRenameTextOccurrences(data.getOldName(), newName))
+                .button(MessageButtonRole.OK, RefactoringLocalize.suggestedRefactoringRenameWithPreviewButtonText(), Boolean.TRUE)
+                .asDefaultButton()
+                .button(MessageButtonRole.CANCEL, RefactoringLocalize.suggestedRefactoringIgnoreButtonText(), Boolean.FALSE)
+                .asExitButton()
+                .showAsync(project)
+                .handleAsync((renameTextOccurrences, error) -> {
+                    if (error != null) {
+                        LOG.error(error);
+                    }
+                    if (project.isDisposed() || !data.getDeclaration().isValid()) {
+                        return CompletableFuture.completedFuture(Boolean.FALSE);
+                    }
+                    if (!Boolean.TRUE.equals(renameTextOccurrences)) {
+                        refactoring.setSearchInComments(false);
+                        refactoring.setSearchInNonJavaFiles(false);
+                    }
+                    return runRename(refactoringSupport, data, refactoring, editor, relativeCaretOffset);
+                }, uiAccess)
+                .thenCompose(Function.identity());
         }
 
-        refactoring.run();
-
-        if (data.getDeclaration().isValid()) {
-            editor.getCaretModel().moveToOffset(relativeCaretOffset + anchorOffset(refactoringSupport, data.getDeclaration()));
-        }
+        return runRename(refactoringSupport, data, refactoring, editor, relativeCaretOffset);
     }
 
     @RequiredUIAccess
-    private static void performChangeSignature(
+    private static CompletableFuture<Boolean> runRename(
+        SuggestedRefactoringSupport refactoringSupport,
+        SuggestedRenameData data,
+        RenameRefactoring refactoring,
+        Editor editor,
+        int relativeCaretOffset
+    ) {
+        // a rename that failed has reported the failure itself
+        return refactoring.runAsync().handleAsync((renamed, error) -> {
+            if (!editor.isDisposed() && data.getDeclaration().isValid()) {
+                editor.getCaretModel().moveToOffset(relativeCaretOffset + anchorOffset(refactoringSupport, data.getDeclaration()));
+            }
+            return Boolean.TRUE.equals(renamed);
+        }, UIAccess.current());
+    }
+
+    @RequiredUIAccess
+    private static CompletableFuture<?> performChangeSignature(
         SuggestedRefactoringSupport refactoringSupport,
         SuggestedChangeSignatureData data,
         List<NewParameterValue> newParameterValues,
+        LocalizeValue commandName,
         Project project,
         Editor editor
     ) {
@@ -439,21 +573,38 @@ public final class PerformSuggestedRefactoring {
         int relativeCaretOffset = editor.getCaretModel().getOffset() - anchorOffset(refactoringSupport, data.getDeclaration());
 
         Runnable restoreNewSignature = Application.get().runWriteAction(() -> data.restoreInitialState(refactoringSupport));
+        Document document = editor.getDocument();
 
-        refactoringSupport.getExecution().performChangeSignature(data, newParameterValues, preparedData);
-
-        Application.get().runWriteAction(() -> {
-            PsiDocumentManager.getInstance(project).doPostponedOperationsAndUnblockDocument(editor.getDocument());
-            restoreNewSignature.run();
-            int offset;
-            if (!data.getAnchor().equals(data.getDeclaration())) {
-                offset = anchorOffset(refactoringSupport, data.getDeclaration());
-            }
-            else {
-                offset = relativeCaretOffset + anchorOffset(refactoringSupport, data.getDeclaration());
-            }
-            editor.getCaretModel().moveToOffset(offset);
-        });
+        // the refactoring works on the old signature: the user's one is put back once it is over, also when it changed nothing
+        // or its editor is gone
+        return refactoringSupport.getExecution().performChangeSignature(data, newParameterValues, preparedData)
+            .handleAsync((result, error) -> {
+                if (project.isDisposed()) {
+                    return null;
+                }
+                CommandProcessor.getInstance().newCommand()
+                    .project(project)
+                    .name(commandName)
+                    .inWriteAction()
+                    .run(() -> {
+                        PsiDocumentManager psiDocumentManager = PsiDocumentManager.getInstance(project);
+                        psiDocumentManager.doPostponedOperationsAndUnblockDocument(document);
+                        psiDocumentManager.commitDocument(document);
+                        restoreNewSignature.run();
+                        if (editor.isDisposed()) {
+                            return;
+                        }
+                        int offset;
+                        if (!data.getAnchor().equals(data.getDeclaration())) {
+                            offset = anchorOffset(refactoringSupport, data.getDeclaration());
+                        }
+                        else {
+                            offset = relativeCaretOffset + anchorOffset(refactoringSupport, data.getDeclaration());
+                        }
+                        editor.getCaretModel().moveToOffset(offset);
+                    });
+                return null;
+            }, UIAccess.current());
     }
 
     @RequiredReadAction

@@ -77,6 +77,11 @@ public class FinishMarkAction extends BasicUndoableAction {
         if (startAction == null) {
             return;
         }
+        if (project.isDisposed()) {
+            // no command can run for it any more, and the mark must not outlive it
+            StartMarkAction.markFinished(project);
+            return;
+        }
         CommandProcessor.getInstance().newCommand()
             .project(project)
             .name(ProjectLocalize.commandFinish())

@@ -158,7 +158,13 @@ public class SuggestedRefactoringIntentionContributor implements IntentionMenuCo
         @Override
         @RequiredUIAccess
         public void invoke(Project project, Editor editor, PsiFile psiFile) {
-            PerformSuggestedRefactoring.performSuggestedRefactoring(project, editor, null, null, myShowReviewBalloon, ActionPlaces.INTENTION_MENU);
+            PerformSuggestedRefactoring.performSuggestedRefactoring(
+                project,
+                editor,
+                null,
+                myShowReviewBalloon,
+                ActionPlaces.INTENTION_MENU
+            );
         }
     }
 }
