@@ -26,10 +26,12 @@ import consulo.language.psi.PsiDirectory;
 import consulo.module.content.ProjectFileIndex;
 import consulo.module.content.ProjectRootManager;
 import consulo.project.Project;
-
+import consulo.ui.annotation.RequiredUIAccess;
 import org.jspecify.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 public class DirectoryChooserUtil {
   private DirectoryChooserUtil() {
@@ -71,6 +73,29 @@ public class DirectoryChooserUtil {
     return chooser.isOK() ? chooser.getSelectedDirectory() : null;
   }
 
+  /**
+   * Asks the user for the destination directory among the target directories.
+   *
+   * @param relativePathsToCreate the relative path still to be created under a target directory, if any
+   * @return the chosen directory, or {@code null} when the user cancelled
+   */
+  @RequiredUIAccess
+  public static CompletableFuture<@Nullable PsiDirectory> chooseDirectoryAsync(
+    PsiDirectory[] targetDirectories,
+    @Nullable PsiDirectory initialDirectory,
+    Project project,
+    Map<PsiDirectory, String> relativePathsToCreate
+  ) {
+    return Application.get().getInstance(DirectoryChooserFactory.class).chooseAsync(
+      project,
+      RefactoringLocalize.chooseDestinationDirectory(),
+      targetDirectories,
+      initialDirectory,
+      relativePathsToCreate
+    );
+  }
+
+  @RequiredUIAccess
   public static @Nullable PsiDirectory chooseDirectory(PsiDirectory[] targetDirectories, @Nullable PsiDirectory initialDirectory, Project project, Map<PsiDirectory, String> relativePathsToCreate) {
     DirectoryChooserDialog chooser = Application.get().getInstance(DirectoryChooserFactory.class).create(project);
     chooser.setTitle(RefactoringLocalize.chooseDestinationDirectory().get());

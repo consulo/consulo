@@ -36,8 +36,8 @@ import consulo.module.content.layer.ModifiableRootModel;
 import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
 import consulo.project.ui.wm.ToolWindowManager;
+import consulo.ui.MessageBoxes;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.Messages;
 import consulo.undoRedo.CommandProcessor;
 import consulo.util.collection.ArrayUtil;
 import consulo.virtualFileSystem.VirtualFile;
@@ -49,7 +49,10 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 
 @ExtensionImpl(id = "copyFilesOrDirectories")
 public class CopyFilesOrDirectoriesHandler extends CopyHandlerDelegateBase {
@@ -84,20 +87,22 @@ public class CopyFilesOrDirectoriesHandler extends CopyHandlerDelegateBase {
     @Override
     @RequiredUIAccess
     public void doCopy(PsiElement[] elements, PsiDirectory defaultTargetDirectory) {
-        if (defaultTargetDirectory == null) {
-            defaultTargetDirectory = getCommonParentDirectory(elements);
+        PsiDirectory targetDirectory = defaultTargetDirectory != null ? defaultTargetDirectory : getCommonParentDirectory(elements);
+        Project project = targetDirectory != null ? targetDirectory.getProject() : elements[0].getProject();
+        if (targetDirectory == null) {
+            copyAsFiles(elements, tryNotNullizeDirectory(project, null), project);
+            return;
         }
-        Project project = defaultTargetDirectory != null ? defaultTargetDirectory.getProject() : elements[0].getProject();
-        if (defaultTargetDirectory != null) {
-            defaultTargetDirectory = resolveDirectory(defaultTargetDirectory);
-            if (defaultTargetDirectory == null) {
+
+        resolveDirectoryAsync(targetDirectory).whenComplete((resolved, error) -> {
+            if (error != null) {
+                LOG.error(error);
                 return;
             }
-        }
-
-        defaultTargetDirectory = tryNotNullizeDirectory(project, defaultTargetDirectory);
-
-        copyAsFiles(elements, defaultTargetDirectory, project);
+            if (resolved != null) {
+                copyAsFiles(elements, tryNotNullizeDirectory(project, resolved), project);
+            }
+        });
     }
 
     @RequiredReadAction
@@ -171,10 +176,13 @@ public class CopyFilesOrDirectoriesHandler extends CopyHandlerDelegateBase {
                 return;
             }
 
+            // the commands after an answered question join this one, so the copy stays one undo step
+            Object commandGroup = new Object();
             CommandProcessor.getInstance().newCommand()
                 .project(project)
                 .name(RefactoringLocalize.copyHandlerCopyFilesDirectories())
-                .run(() -> copyImpl(files, newName, targetDirectory, false, openInEditor));
+                .groupId(commandGroup)
+                .run(() -> copyImpl(files, newName, targetDirectory, false, openInEditor, commandGroup));
         }
     }
 
@@ -204,7 +212,7 @@ public class CopyFilesOrDirectoriesHandler extends CopyHandlerDelegateBase {
         CopyFilesOrDirectoriesDialog dialog = new CopyFilesOrDirectoriesDialog(elements, null, element.getProject(), true);
         dialog.showAsync().whenComplete((copy, error) -> {
             if (Boolean.TRUE.equals(copy)) {
-                copyImpl(new VirtualFile[]{file}, dialog.getNewName(), cloneDirectory, true, true);
+                copyImpl(new VirtualFile[]{file}, dialog.getNewName(), cloneDirectory, true, true, new Object());
             }
         });
     }
@@ -251,7 +259,8 @@ public class CopyFilesOrDirectoriesHandler extends CopyHandlerDelegateBase {
         @Nullable String newName,
         PsiDirectory targetDirectory,
         boolean doClone,
-        boolean openInEditor
+        boolean openInEditor,
+        Object commandGroup
     ) {
         if (doClone && files.length != 1) {
             throw new IllegalArgumentException("invalid number of elements to clone:" + files.length);
@@ -269,36 +278,82 @@ public class CopyFilesOrDirectoriesHandler extends CopyHandlerDelegateBase {
         LocalizeValue title = doClone
             ? RefactoringLocalize.copyHandlerCloneFilesDirectories()
             : RefactoringLocalize.copyHandlerCopyFilesDirectories();
-        try {
-            PsiFile firstFile = null;
-            int[] choice = files.length > 1 || files[0].isDirectory() ? new int[]{-1} : null;
-            PsiManager manager = PsiManager.getInstance(project);
-            for (VirtualFile file : files) {
-                PsiElement psiElement = file.isDirectory() ? manager.findDirectory(file) : manager.findFile(file);
-                if (psiElement == null) {
-                    LOG.info("invalid file: " + file.getExtension());
-                    continue;
+        int[] choice = files.length > 1 || files[0].isDirectory() ? new int[]{-1} : null;
+        PsiManager manager = PsiManager.getInstance(project);
+        copyFilesAsync(manager, Arrays.asList(files).iterator(), newName, targetDirectory, choice, title.get(), null, commandGroup)
+            .whenComplete((firstFile, error) -> {
+                if (error != null) {
+                    Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+                    if (cause instanceof IncorrectOperationException || cause instanceof IOException) {
+                        MessageBoxes.okError(LocalizeValue.ofNullable(cause.getMessage()))
+                            .title(RefactoringLocalize.errorTitle())
+                            .showAsync(project);
+                    }
+                    else {
+                        LOG.error(cause);
+                    }
+                    return;
                 }
-                PsiFile f = copyToDirectory((PsiFileSystemItem) psiElement, newName, targetDirectory, choice, title.get());
-                if (firstFile == null) {
-                    firstFile = f;
-                }
-            }
 
-            if (firstFile != null && openInEditor) {
-                CopyHandler.updateSelectionInActiveProjectView(firstFile, project, doClone);
-                if (!(firstFile instanceof PsiBinaryFile)) {
-                    EditorHelper.openInEditorAsync(firstFile).whenCompleteAsync((editor, error) -> {
-                        if (error == null && editor != null && !editor.isDisposed() && !project.isDisposed()) {
-                            ToolWindowManager.getInstance(project).activateEditorComponent();
-                        }
-                    }, project.getUIAccess());
+                if (firstFile != null && openInEditor) {
+                    CopyHandler.updateSelectionInActiveProjectView(firstFile, project, doClone);
+                    if (!(firstFile instanceof PsiBinaryFile)) {
+                        EditorHelper.openInEditorAsync(firstFile).whenCompleteAsync((editor, openError) -> {
+                            if (openError == null && editor != null && !editor.isDisposed() && !project.isDisposed()) {
+                                ToolWindowManager.getInstance(project).activateEditorComponent();
+                            }
+                        }, project.getUIAccess());
+                    }
                 }
+            });
+    }
+
+    /**
+     * Copies the files one after another, asking about each one whose name is already taken in the target directory.
+     *
+     * @param newName can be not null only if there is only one file
+     * @return the first copied PsiFile, recursively; null if no PsiFiles copied
+     */
+    @RequiredUIAccess
+    private static CompletableFuture<@Nullable PsiFile> copyFilesAsync(
+        PsiManager manager,
+        Iterator<VirtualFile> files,
+        @Nullable String newName,
+        PsiDirectory targetDirectory,
+        int @Nullable [] choice,
+        @Nullable String title,
+        @Nullable PsiFile firstFile,
+        @Nullable Object commandGroup
+    ) {
+        PsiFile first = firstFile;
+        while (files.hasNext()) {
+            VirtualFile file = files.next();
+            PsiFileSystemItem psiElement = file.isDirectory() ? manager.findDirectory(file) : manager.findFile(file);
+            if (psiElement == null) {
+                LOG.info("invalid file: " + file.getExtension());
+                continue;
+            }
+            CompletableFuture<@Nullable PsiFile> copied =
+                copyToDirectoryAsync(psiElement, newName, targetDirectory, choice, title, commandGroup);
+            if (!copied.isDone() || copied.isCompletedExceptionally()) {
+                PsiFile copiedBefore = first;
+                return copied.thenCompose(f -> copyFilesAsync(
+                    manager,
+                    files,
+                    newName,
+                    targetDirectory,
+                    choice,
+                    title,
+                    copiedBefore != null ? copiedBefore : f,
+                    commandGroup
+                ));
+            }
+            PsiFile f = copied.join();
+            if (first == null) {
+                first = f;
             }
         }
-        catch (IncorrectOperationException | IOException ex) {
-            Messages.showErrorDialog(project, ex.getMessage(), RefactoringLocalize.errorTitle().get());
-        }
+        return CompletableFuture.completedFuture(first);
     }
 
     /**
@@ -307,98 +362,129 @@ public class CopyFilesOrDirectoriesHandler extends CopyHandlerDelegateBase {
      * @return first copied PsiFile (recursively); null if no PsiFiles copied
      */
     @RequiredUIAccess
-    public static @Nullable PsiFile copyToDirectory(
+    public static CompletableFuture<@Nullable PsiFile> copyToDirectoryAsync(
         PsiFileSystemItem elementToCopy,
         @Nullable String newName,
         PsiDirectory targetDirectory
-    ) throws IncorrectOperationException, IOException {
-        return copyToDirectory(elementToCopy, newName, targetDirectory, null, null);
+    ) {
+        return copyToDirectoryAsync(elementToCopy, newName, targetDirectory, null, null);
     }
 
     /**
+     * Copies a file or a directory, asking about each file whose name is already taken in the target directory. The
+     * future fails with an {@link IncorrectOperationException} when a file cannot be copied.
+     *
      * @param elementToCopy PsiFile or PsiDirectory
      * @param newName       can be not null only if elements.length == 1
-     * @param choice        a horrible way to pass/keep user preference
+     * @param choice        the answer for all the files to come, kept between the calls; {@code null} when there is one file
      * @return first copied PsiFile (recursively); null if no PsiFiles copied
      */
     @RequiredUIAccess
-    public static @Nullable PsiFile copyToDirectory(
+    public static CompletableFuture<@Nullable PsiFile> copyToDirectoryAsync(
         PsiFileSystemItem elementToCopy,
         @Nullable String newName,
         PsiDirectory targetDirectory,
-        @Nullable int[] choice,
+        int @Nullable [] choice,
         @Nullable String title
-    ) throws IncorrectOperationException, IOException {
+    ) {
+        return copyToDirectoryAsync(elementToCopy, newName, targetDirectory, choice, title, null);
+    }
+
+    @RequiredUIAccess
+    private static CompletableFuture<@Nullable PsiFile> copyToDirectoryAsync(
+        PsiFileSystemItem elementToCopy,
+        @Nullable String newName,
+        PsiDirectory targetDirectory,
+        int @Nullable [] choice,
+        @Nullable String title,
+        @Nullable Object commandGroup
+    ) {
         if (elementToCopy instanceof PsiFile file) {
             String name = newName == null ? file.getName() : newName;
-            if (CommonRefactoringUtil.checkFileExist(targetDirectory, choice, file, name, RefactoringLocalize.commandNameCopy())) {
-                return null;
-            }
-            return CommandProcessor.getInstance().<PsiFile>newCommand()
-                .project(targetDirectory.getProject())
-                .name(LocalizeValue.ofNullable(title))
-                .inWriteAction()
-                .compute(() -> {
-                    PsiFile returnFile = targetDirectory.copyFileFrom(name, file);
-
-                    Module module = NewFileModuleResolver.resolveModule(
-                        targetDirectory.getProject(),
-                        targetDirectory.getVirtualFile(),
-                        file.getFileType()
-                    );
-                    if (module != null) {
-                        ModuleRootManager manager = ModuleRootManager.getInstance(module);
-                        ModifiableRootModel modifiableModel = manager.getModifiableModel();
-                        modifiableModel.addContentEntry(returnFile.getVirtualFile());
-                        modifiableModel.commit();
-                    }
-                    return returnFile;
-                });
+            return CommonRefactoringUtil.checkFileExistAsync(
+                    targetDirectory,
+                    choice,
+                    file,
+                    name,
+                    RefactoringLocalize.commandNameCopy(),
+                    commandGroup
+                )
+                .thenApply(skip -> skip ? null : copyFile(file, name, targetDirectory, title, commandGroup));
         }
         else if (elementToCopy instanceof PsiDirectory directory) {
             if (directory.equals(targetDirectory)) {
-                return null;
+                return CompletableFuture.completedFuture(null);
             }
-            if (newName == null) {
-                newName = directory.getName();
-            }
-            PsiDirectory existing = targetDirectory.findSubdirectory(newName);
+            String name = newName == null ? directory.getName() : newName;
             PsiDirectory subdirectory;
-            if (existing == null) {
-                String finalNewName = newName;
-                subdirectory = CommandProcessor.getInstance().<PsiDirectory>newCommand()
-                    .project(targetDirectory.getProject())
-                    .name(LocalizeValue.ofNullable(title))
-                    .inWriteAction()
-                    .compute(() -> targetDirectory.createSubdirectory(finalNewName));
+            try {
+                PsiDirectory existing = targetDirectory.findSubdirectory(name);
+                if (existing == null) {
+                    subdirectory = CommandProcessor.getInstance().<PsiDirectory>newCommand()
+                        .groupId(commandGroup != null ? commandGroup : new Object())
+                        .project(targetDirectory.getProject())
+                        .name(LocalizeValue.ofNullable(title))
+                        .inWriteAction()
+                        .compute(() -> targetDirectory.createSubdirectory(name));
+                }
+                else {
+                    subdirectory = existing;
+                }
+                EncodingRegistry.doActionAndRestoreEncoding(directory.getVirtualFile(), subdirectory::getVirtualFile);
             }
-            else {
-                subdirectory = existing;
+            catch (IncorrectOperationException e) {
+                return CompletableFuture.failedFuture(e);
             }
-            EncodingRegistry.doActionAndRestoreEncoding(directory.getVirtualFile(), subdirectory::getVirtualFile);
 
-            PsiFile firstFile = null;
-            Project project = directory.getProject();
-            PsiManager manager = PsiManager.getInstance(project);
-            for (VirtualFile file : directory.getVirtualFile().getRequiredChildren()) {
-                PsiFileSystemItem item = file.isDirectory() ? manager.findDirectory(file) : manager.findFile(file);
-                if (item == null) {
-                    LOG.info("Invalidated item: " + file.getExtension());
-                    continue;
-                }
-                PsiFile f = copyToDirectory(item, item.getName(), subdirectory, choice, title);
-                if (firstFile == null) {
-                    firstFile = f;
-                }
-            }
-            return firstFile;
+            PsiManager manager = PsiManager.getInstance(directory.getProject());
+            Iterator<VirtualFile> children = directory.getVirtualFile().getRequiredChildren().iterator();
+            // each child keeps its own name
+            return copyFilesAsync(manager, children, null, subdirectory, choice, title, null, commandGroup);
         }
         else {
             throw new IllegalArgumentException("unexpected elementToCopy: " + elementToCopy);
         }
     }
 
-    public static @Nullable PsiDirectory resolveDirectory(PsiDirectory defaultTargetDirectory) {
+    @RequiredUIAccess
+    private static PsiFile copyFile(
+        PsiFile file,
+        String name,
+        PsiDirectory targetDirectory,
+        @Nullable String title,
+        @Nullable Object commandGroup
+    ) {
+        return CommandProcessor.getInstance().<PsiFile>newCommand()
+            .groupId(commandGroup != null ? commandGroup : new Object())
+            .project(targetDirectory.getProject())
+            .name(LocalizeValue.ofNullable(title))
+            .inWriteAction()
+            .compute(() -> {
+                PsiFile returnFile = targetDirectory.copyFileFrom(name, file);
+
+                Module module = NewFileModuleResolver.resolveModule(
+                    targetDirectory.getProject(),
+                    targetDirectory.getVirtualFile(),
+                    file.getFileType()
+                );
+                if (module != null) {
+                    ModuleRootManager manager = ModuleRootManager.getInstance(module);
+                    ModifiableRootModel modifiableModel = manager.getModifiableModel();
+                    modifiableModel.addContentEntry(returnFile.getVirtualFile());
+                    modifiableModel.commit();
+                }
+                return returnFile;
+            });
+    }
+
+    /**
+     * The directory to copy into: the user picks one when the target is a package spanning several directories and the
+     * paste asked for the chooser.
+     *
+     * @return the directory, or {@code null} when the user cancelled the choice
+     */
+    @RequiredUIAccess
+    public static CompletableFuture<@Nullable PsiDirectory> resolveDirectoryAsync(PsiDirectory defaultTargetDirectory) {
         Project project = defaultTargetDirectory.getProject();
         Boolean showDirsChooser =
             defaultTargetDirectory.getCopyableUserData(RefactoringInternalHelper.COPY_PASTE_DELEGATE_SHOW_CHOOSER_KEY);
@@ -406,10 +492,10 @@ public class CopyFilesOrDirectoriesHandler extends CopyHandlerDelegateBase {
             PsiDirectoryContainer directoryContainer =
                 PsiPackageHelper.getInstance(project).getDirectoryContainer(defaultTargetDirectory);
             if (directoryContainer == null) {
-                return defaultTargetDirectory;
+                return CompletableFuture.completedFuture(defaultTargetDirectory);
             }
-            return MoveFilesOrDirectoriesUtil.resolveToDirectory(project, directoryContainer);
+            return MoveFilesOrDirectoriesUtil.resolveToDirectoryAsync(project, directoryContainer);
         }
-        return defaultTargetDirectory;
+        return CompletableFuture.completedFuture(defaultTargetDirectory);
     }
 }

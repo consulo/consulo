@@ -21,12 +21,15 @@ import consulo.application.Application;
 import consulo.language.psi.PsiDirectory;
 import consulo.language.psi.PsiElement;
 import consulo.project.Project;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.usage.UsageTarget;
 import consulo.util.dataholder.Key;
 import consulo.virtualFileSystem.VirtualFile;
 
 import org.jspecify.annotations.Nullable;
+
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author VISTALL
@@ -51,5 +54,17 @@ public interface RefactoringInternalHelper {
   
   UsageTarget createPsiElement2UsageTargetAdapter(PsiElement element);
 
-  @Nullable PsiDirectory chooseDirectory(PsiDirectory[] targetDirectories, @Nullable PsiDirectory initialDirectory, Project project, Map<PsiDirectory, String> relativePathsToCreate);
+  /**
+   * Asks the user for the destination directory among the target directories.
+   *
+   * @param relativePathsToCreate the relative path still to be created under a target directory, if any
+   * @return the chosen directory, or {@code null} when the user cancelled
+   */
+  @RequiredUIAccess
+  CompletableFuture<@Nullable PsiDirectory> chooseDirectoryAsync(
+    PsiDirectory[] targetDirectories,
+    @Nullable PsiDirectory initialDirectory,
+    Project project,
+    Map<PsiDirectory, String> relativePathsToCreate
+  );
 }

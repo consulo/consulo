@@ -25,6 +25,7 @@ import jakarta.inject.Singleton;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author VISTALL
@@ -39,15 +40,15 @@ public class HeadlessRefactoringInternalHelper implements RefactoringInternalHel
     }
 
     @Override
-    public @Nullable PsiDirectory chooseDirectory(
+    public CompletableFuture<@Nullable PsiDirectory> chooseDirectoryAsync(
         PsiDirectory[] targetDirectories,
         @Nullable PsiDirectory initialDirectory,
         Project project,
         Map<PsiDirectory, String> relativePathsToCreate
     ) {
         if (initialDirectory != null) {
-            return initialDirectory;
+            return CompletableFuture.completedFuture(initialDirectory);
         }
-        return targetDirectories.length == 1 ? targetDirectories[0] : null;
+        return CompletableFuture.completedFuture(targetDirectories.length == 1 ? targetDirectories[0] : null);
     }
 }

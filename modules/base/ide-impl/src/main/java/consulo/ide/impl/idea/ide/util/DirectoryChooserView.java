@@ -16,6 +16,7 @@
 
 package consulo.ide.impl.idea.ide.util;
 
+import consulo.ide.util.DirectoryChooserItem;
 import org.jspecify.annotations.Nullable;
 import javax.swing.*;
 
@@ -27,13 +28,13 @@ public interface DirectoryChooserView {
 
   void onSelectionChange(Runnable runnable);
 
-  DirectoryChooser.ItemWrapper getItemByIndex(int i);
+  DirectoryChooserItem getItemByIndex(int i);
 
   void clearSelection();
 
   void selectItemByIndex(int selectionIndex);
 
-  void addItem(DirectoryChooser.ItemWrapper itemWrapper);
+  void addItem(DirectoryChooserItem itemWrapper);
 
   void listFilled();
 
@@ -41,5 +42,5 @@ public interface DirectoryChooserView {
 
   int getItemsSize();
 
-  DirectoryChooser.@Nullable ItemWrapper getSelectedItem();
+  @Nullable DirectoryChooserItem getSelectedItem();
 }

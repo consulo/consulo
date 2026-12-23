@@ -39,10 +39,9 @@ import consulo.ui.MessageBoxes;
 import consulo.ui.MessageButtonRole;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.Messages;
-import consulo.ui.ex.awt.UIUtil;
 import consulo.ui.util.TraverseUtil;
 import consulo.undoRedo.CommandProcessor;
+import consulo.undoRedo.builder.RunnableCommandBuilder;
 import consulo.usage.UsageInfo;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.concurrent.coroutine.Coroutine;
@@ -426,44 +425,9 @@ public class CommonRefactoringUtil {
         }
     }
 
-    @Deprecated
-    @DeprecationInfo("Use checkFileExistAsync")
-    @RequiredUIAccess
-    public static boolean checkFileExist(
-        @Nullable PsiDirectory targetDirectory,
-        int[] choice,
-        PsiFile file,
-        String name,
-        LocalizeValue title
-    ) {
-        if (targetDirectory == null) {
-            return false;
-        }
-        PsiFile existing = targetDirectory.findFile(name);
-        if (existing != null && !existing.equals(file)) {
-            int selection;
-            if (choice == null || choice[0] == -1) {
-                LocalizeValue message = RefactoringLocalize.dialogMessageFileAlreadyExistsInDirectory(
-                    name,
-                    targetDirectory.getVirtualFile().getPresentableUrl()
-                );
-                String[] options = choice == null
-                    ? new String[]{RefactoringLocalize.copyOverwriteButton().get(), RefactoringLocalize.copySkipButton().get()}
-                    : new String[]{RefactoringLocalize.copyOverwriteButton().get(), RefactoringLocalize.copySkipButton().get(), RefactoringLocalize.copyOverwriteForAllButton().get(), RefactoringLocalize.copySkipForAllButton().get()};
-                selection = Messages.showDialog(message.get(), title.get(), options, 0, UIUtil.getQuestionIcon());
-            }
-            else {
-                selection = choice[0];
-            }
-
-            return applyFileExistSelection(selection, choice, file, existing, targetDirectory, title);
-        }
-
-        return false;
-    }
-
     /**
-     * Asynchronous form of {@link #checkFileExist(PsiDirectory, int[], PsiFile, String, LocalizeValue)}.
+     * Asks whether a file of the same name already in the target directory is to be overwritten. With a {@code choice}
+     * array the user can also answer for all the files to come, which is then kept in {@code choice[0]}.
      *
      * @return whether the file is to be skipped
      */
@@ -475,6 +439,24 @@ public class CommonRefactoringUtil {
         String name,
         LocalizeValue title
     ) {
+        return checkFileExistAsync(targetDirectory, choice, file, name, title, null);
+    }
+
+    /**
+     * Like {@link #checkFileExistAsync(PsiDirectory, int[], PsiFile, String, LocalizeValue)}; the overwrite deletes the existing
+     * file in a command of {@code commandGroup}, so that it is undone together with the copy it belongs to.
+     *
+     * @return whether the file is to be skipped
+     */
+    @RequiredUIAccess
+    public static CompletableFuture<Boolean> checkFileExistAsync(
+        @Nullable PsiDirectory targetDirectory,
+        int @Nullable [] choice,
+        PsiFile file,
+        String name,
+        LocalizeValue title,
+        @Nullable Object commandGroup
+    ) {
         if (targetDirectory == null) {
             return CompletableFuture.completedFuture(Boolean.FALSE);
         }
@@ -483,7 +465,9 @@ public class CommonRefactoringUtil {
             return CompletableFuture.completedFuture(Boolean.FALSE);
         }
         if (choice != null && choice[0] != -1) {
-            return CompletableFuture.completedFuture(applyFileExistSelection(choice[0], choice, file, existing, targetDirectory, title));
+            return CompletableFuture.completedFuture(
+                applyFileExistSelection(choice[0], choice, file, existing, targetDirectory, title, commandGroup)
+            );
         }
 
         MessageBoxBuilder<Integer> builder = MessageBoxBuilder.<Integer>create()
@@ -500,7 +484,15 @@ public class CommonRefactoringUtil {
         builder.exitValue(-1);
 
         return builder.showAsync(targetDirectory.getProject())
-            .thenApply(selection -> applyFileExistSelection(selection == null ? -1 : selection, choice, file, existing, targetDirectory, title));
+            .thenApply(selection -> applyFileExistSelection(
+                selection == null ? -1 : selection,
+                choice,
+                file,
+                existing,
+                targetDirectory,
+                title,
+                commandGroup
+            ));
     }
 
     @RequiredUIAccess
@@ -510,7 +502,8 @@ public class CommonRefactoringUtil {
         PsiFile file,
         PsiFile existing,
         PsiDirectory targetDirectory,
-        LocalizeValue title
+        LocalizeValue title,
+        @Nullable Object commandGroup
     ) {
         int selection = selected;
         if (choice != null && selection > 1) {
@@ -519,8 +512,11 @@ public class CommonRefactoringUtil {
         }
 
         if (selection == 0 && file != existing) {
-            CommandProcessor.getInstance().newCommand()
-                .project(targetDirectory.getProject())
+            RunnableCommandBuilder<?, ?> command = CommandProcessor.getInstance().newCommand();
+            if (commandGroup != null) {
+                command = command.groupId(commandGroup);
+            }
+            command.project(targetDirectory.getProject())
                 .name(title)
                 .inWriteAction()
                 .run(existing::delete);

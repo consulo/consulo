@@ -15,7 +15,6 @@
  */
 package consulo.ide.impl.idea.ide.util;
 
-import consulo.annotation.DeprecationInfo;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.ApplicationPropertiesComponent;
 import consulo.application.impl.internal.IdeaModalityState;
@@ -23,19 +22,14 @@ import consulo.disposer.Disposer;
 import consulo.ide.impl.idea.ide.util.gotoByName.ChooseByNamePanel;
 import consulo.ide.impl.idea.ide.util.gotoByName.ChooseByNamePopupComponent;
 import consulo.ide.impl.idea.ide.util.gotoByName.GotoClassModel2;
-import consulo.ide.impl.idea.openapi.project.ProjectUtil;
 import consulo.ide.internal.DirectoryChooserDialog;
-import consulo.language.content.ContentFoldersSupportUtil;
+import consulo.ide.util.DirectoryChooserItem;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.psi.PsiDirectory;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiManager;
-import consulo.language.util.ModuleUtilCore;
-import consulo.module.content.ProjectFileIndex;
 import consulo.module.content.ProjectRootManager;
-import consulo.module.content.layer.ContentFolder;
-import consulo.platform.Platform;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.Project;
 import consulo.project.ProjectPropertiesComponent;
@@ -44,32 +38,26 @@ import consulo.ui.ex.action.*;
 import consulo.ui.ex.awt.DialogWrapper;
 import consulo.ui.ex.awt.ScrollPaneFactory;
 import consulo.ui.ex.awt.TabbedPaneWrapper;
-import consulo.ui.image.Image;
 import consulo.util.collection.ArrayUtil;
-import consulo.util.io.FileUtil;
-import consulo.util.lang.Comparing;
-import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.LocalFileSystem;
 import consulo.virtualFileSystem.VirtualFile;
-import consulo.virtualFileSystem.util.VirtualFileUtil;
 import org.jspecify.annotations.Nullable;
 
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
-import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 public class DirectoryChooser extends DialogWrapper implements DirectoryChooserDialog {
-    private static final String FILTER_NON_EXISTING = "filter_non_existing";
-    private static final String DEFAULT_SELECTION = "last_directory_selection";
+    static final String FILTER_NON_EXISTING = "filter_non_existing";
+    static final String DEFAULT_SELECTION = "last_directory_selection";
     private final DirectoryChooserView myView;
     private boolean myFilterExisting;
     private PsiDirectory myDefaultSelection;
-    private List<ItemWrapper> myItems = new ArrayList<>();
+    private List<DirectoryChooserItem> myItems = new ArrayList<>();
     private PsiElement mySelection;
     private final TabbedPaneWrapper myTabbedPaneWrapper;
     private final ChooseByNamePanel myChooseByNamePanel;
@@ -120,7 +108,7 @@ public class DirectoryChooser extends DialogWrapper implements DirectoryChooserD
         if (myTabbedPaneWrapper.getSelectedIndex() == 1) {
             setSelection(myChooseByNamePanel.getChosenElement());
         }
-        ItemWrapper item = myView.getSelectedItem();
+        DirectoryChooserItem item = myView.getSelectedItem();
         if (item != null) {
             PsiDirectory directory = item.getDirectory();
             if (directory != null) {
@@ -206,214 +194,11 @@ public class DirectoryChooser extends DialogWrapper implements DirectoryChooserD
     }
 
     private void buildFragments() {
-        List<String[]> pathes = new ArrayList<>();
+        List<DirectoryChooserItem> items = new ArrayList<>(myView.getItemsSize());
         for (int i = 0; i < myView.getItemsSize(); i++) {
-            ItemWrapper item = myView.getItemByIndex(i);
-            pathes.add(ArrayUtil.toStringArray(FileUtil.splitPath(item.getPresentableUrl())));
+            items.add(myView.getItemByIndex(i));
         }
-        FragmentBuilder headBuilder = new FragmentBuilder(pathes) {
-            @Override
-            protected void append(String fragment, StringBuffer buffer) {
-                buffer.append(mySeparator);
-                buffer.append(fragment);
-            }
-
-            @Override
-            protected int getFragmentIndex(String[] path, int index) {
-                return path.length > index ? index : -1;
-            }
-        };
-        String commonHead = headBuilder.execute();
-        final int headLimit = headBuilder.getIndex();
-        FragmentBuilder tailBuilder = new FragmentBuilder(pathes) {
-            @Override
-            protected void append(String fragment, StringBuffer buffer) {
-                buffer.insert(0, fragment + mySeparator);
-            }
-
-            @Override
-            protected int getFragmentIndex(String[] path, int index) {
-                int result = path.length - 1 - index;
-                return result > headLimit ? result : -1;
-            }
-        };
-        String commonTail = tailBuilder.execute();
-        int tailLimit = tailBuilder.getIndex();
-        for (int i = 0; i < myView.getItemsSize(); i++) {
-            ItemWrapper item = myView.getItemByIndex(i);
-            String special = concat(pathes.get(i), headLimit, tailLimit);
-            item.setFragments(createFragments(commonHead, special, commonTail));
-        }
-    }
-
-    private static @Nullable String concat(String[] strings, int headLimit, int tailLimit) {
-        if (strings.length <= headLimit + tailLimit) {
-            return null;
-        }
-        StringBuilder builder = new StringBuilder();
-        String separator = "";
-        for (int i = headLimit; i < strings.length - tailLimit; i++) {
-            builder.append(separator);
-            builder.append(strings[i]);
-            separator = File.separator;
-        }
-        return builder.toString();
-    }
-
-    private static PathFragment[] createFragments(String head, String special, String tail) {
-        ArrayList<PathFragment> list = new ArrayList<>(3);
-        if (head != null) {
-            if (special != null || tail != null) {
-                list.add(new PathFragment(head + File.separatorChar, true));
-            }
-            else {
-                return new PathFragment[]{new PathFragment(head, true)};
-            }
-        }
-        if (special != null) {
-            if (tail != null) {
-                list.add(new PathFragment(special + File.separatorChar, false));
-            }
-            else {
-                list.add(new PathFragment(special, false));
-            }
-        }
-        if (tail != null) {
-            list.add(new PathFragment(tail, true));
-        }
-        return list.toArray(new PathFragment[list.size()]);
-    }
-
-    private static abstract class FragmentBuilder {
-        private final List<String[]> myPaths;
-        private final StringBuffer myBuffer = new StringBuffer();
-        private int myIndex;
-        protected String mySeparator = "";
-
-        public FragmentBuilder(List<String[]> pathes) {
-            myPaths = pathes;
-            myIndex = 0;
-        }
-
-        public int getIndex() {
-            return myIndex;
-        }
-
-        public @Nullable String execute() {
-            while (true) {
-                String commonHead = getCommonFragment(myIndex);
-                if (commonHead == null) {
-                    break;
-                }
-                append(commonHead, myBuffer);
-                mySeparator = File.separator;
-                myIndex++;
-            }
-            return myIndex > 0 ? myBuffer.toString() : null;
-        }
-
-        protected abstract void append(String fragment, StringBuffer buffer);
-
-        private @Nullable String getCommonFragment(int count) {
-            String commonFragment = null;
-            for (String[] path : myPaths) {
-                int index = getFragmentIndex(path, count);
-                if (index == -1) {
-                    return null;
-                }
-                if (commonFragment == null) {
-                    commonFragment = path[index];
-                    continue;
-                }
-                if (!Comparing.strEqual(commonFragment, path[index], Platform.current().fs().isCaseSensitive())) {
-                    return null;
-                }
-            }
-            return commonFragment;
-        }
-
-        protected abstract int getFragmentIndex(String[] path, int index);
-    }
-
-    public static class ItemWrapper {
-        final PsiDirectory myDirectory;
-        private PathFragment[] myFragments;
-        private final String myPostfix;
-
-        private String myRelativeToProjectPath = null;
-
-        public ItemWrapper(PsiDirectory directory, String postfix) {
-            myDirectory = directory;
-            myPostfix = postfix != null && postfix.length() > 0 ? postfix : null;
-        }
-
-        public PathFragment[] getFragments() {
-            return myFragments;
-        }
-
-        public void setFragments(PathFragment[] fragments) {
-            myFragments = fragments;
-        }
-
-        @Deprecated
-        @DeprecationInfo(value = "Use #getIcon()")
-        
-        @RequiredUIAccess
-        public Image getIcon(ProjectFileIndex fileIndex) {
-            return getIcon();
-        }
-
-        
-        @RequiredUIAccess
-        public Image getIcon() {
-            if (myDirectory != null) {
-                VirtualFile virtualFile = myDirectory.getVirtualFile();
-                List<ContentFolder> contentFolders = ModuleUtilCore.getContentFolders(myDirectory.getProject());
-                for (ContentFolder contentFolder : contentFolders) {
-                    VirtualFile file = contentFolder.getFile();
-                    if (file == null) {
-                        continue;
-                    }
-                    if (VirtualFileUtil.isAncestor(file, virtualFile, false)) {
-                        return ContentFoldersSupportUtil.getContentFolderIcon(contentFolder.getType(), contentFolder.getProperties());
-                    }
-                }
-            }
-            return PlatformIconGroup.nodesFolder();
-        }
-
-        public String getPresentableUrl() {
-            String directoryUrl;
-            if (myDirectory != null) {
-                directoryUrl = myDirectory.getVirtualFile().getPresentableUrl();
-                VirtualFile baseDir = myDirectory.getProject().getBaseDir();
-                if (baseDir != null) {
-                    String projectHomeUrl = baseDir.getPresentableUrl();
-                    if (directoryUrl.startsWith(projectHomeUrl)) {
-                        directoryUrl = "..." + directoryUrl.substring(projectHomeUrl.length());
-                    }
-                }
-            }
-            else {
-                directoryUrl = "";
-            }
-            return myPostfix != null ? directoryUrl + myPostfix : directoryUrl;
-        }
-
-        public PsiDirectory getDirectory() {
-            return myDirectory;
-        }
-
-        public String getRelativeToProjectPath() {
-            if (myRelativeToProjectPath == null) {
-                PsiDirectory directory = getDirectory();
-                VirtualFile virtualFile = directory != null ? directory.getVirtualFile() : null;
-                myRelativeToProjectPath = virtualFile != null
-                    ? ProjectUtil.calcRelativeToProjectPath(virtualFile, directory.getProject(), true, false, true)
-                    : getPresentableUrl();
-            }
-            return myRelativeToProjectPath;
-        }
+        DirectoryChooserItem.buildFragmentsOf(items);
     }
 
     @Override
@@ -493,14 +278,13 @@ public class DirectoryChooser extends DialogWrapper implements DirectoryChooserD
             else {
                 postfixForDirectory = postfixes.get(directory);
             }
-            ItemWrapper itemWrapper = new ItemWrapper(directory, postfixForDirectory);
+            DirectoryChooserItem itemWrapper = new DirectoryChooserItem(directory, postfixForDirectory);
             myItems.add(itemWrapper);
             if (myFilterExisting) {
                 if (selectionIndex == i) {
                     selectionIndex = -1;
                 }
-                if (postfixForDirectory != null && directory.getVirtualFile()
-                    .findFileByRelativePath(StringUtil.trimStart(postfixForDirectory, File.separator)) == null) {
+                if (!itemWrapper.isExisting()) {
                     if (isParent(directory, defaultSelection)) {
                         myDefaultSelection = directory;
                     }
@@ -532,7 +316,7 @@ public class DirectoryChooser extends DialogWrapper implements DirectoryChooserD
     }
 
     @RequiredReadAction
-    private static @Nullable PsiDirectory getDefaultSelection(PsiDirectory[] directories, Project project) {
+    static @Nullable PsiDirectory getDefaultSelection(PsiDirectory[] directories, Project project) {
         String defaultSelectionPath = project.getInstance(ProjectPropertiesComponent.class).getValue(DEFAULT_SELECTION);
         if (defaultSelectionPath != null) {
             VirtualFile directoryByDefault = LocalFileSystem.getInstance().findFileByPath(defaultSelectionPath);
@@ -544,7 +328,7 @@ public class DirectoryChooser extends DialogWrapper implements DirectoryChooserD
         return null;
     }
 
-    private static boolean isParent(PsiDirectory directory, PsiDirectory parentCandidate) {
+    static boolean isParent(@Nullable PsiDirectory directory, @Nullable PsiDirectory parentCandidate) {
         while (directory != null) {
             if (directory.equals(parentCandidate)) {
                 return true;
@@ -566,29 +350,11 @@ public class DirectoryChooser extends DialogWrapper implements DirectoryChooserD
                 return file.getContainingDirectory();
             }
         }
-        ItemWrapper wrapper = myView.getSelectedItem();
+        DirectoryChooserItem wrapper = myView.getSelectedItem();
         if (wrapper == null) {
             return null;
         }
-        return wrapper.myDirectory;
-    }
-
-    public static class PathFragment {
-        private final String myText;
-        private final boolean myCommon;
-
-        public PathFragment(String text, boolean isCommon) {
-            myText = text;
-            myCommon = isCommon;
-        }
-
-        public String getText() {
-            return myText;
-        }
-
-        public boolean isCommon() {
-            return myCommon;
-        }
+        return wrapper.getDirectory();
     }
 
     private class FilterExistentAction extends ToggleAction {
@@ -609,7 +375,7 @@ public class DirectoryChooser extends DialogWrapper implements DirectoryChooserD
         @RequiredUIAccess
         public void setSelected(AnActionEvent e, boolean state) {
             myFilterExisting = state;
-            ItemWrapper selectedItem = myView.getSelectedItem();
+            DirectoryChooserItem selectedItem = myView.getSelectedItem();
             PsiDirectory directory = selectedItem != null ? selectedItem.getDirectory() : null;
             if (directory == null && myDefaultSelection != null) {
                 directory = myDefaultSelection;
@@ -617,12 +383,9 @@ public class DirectoryChooser extends DialogWrapper implements DirectoryChooserD
             myView.clearItems();
             int idx = 0;
             int selectionId = -1;
-            for (ItemWrapper item : myItems) {
+            for (DirectoryChooserItem item : myItems) {
                 if (myFilterExisting) {
-                    if (item.myPostfix != null &&
-                        item.getDirectory()
-                            .getVirtualFile()
-                            .findFileByRelativePath(StringUtil.trimStart(item.myPostfix, File.separator)) == null) {
+                    if (!item.isExisting()) {
                         continue;
                     }
                 }

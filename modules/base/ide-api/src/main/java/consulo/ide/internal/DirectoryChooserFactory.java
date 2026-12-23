@@ -17,7 +17,14 @@ package consulo.ide.internal;
 
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
+import consulo.language.psi.PsiDirectory;
+import consulo.localize.LocalizeValue;
 import consulo.project.Project;
+import consulo.ui.annotation.RequiredUIAccess;
+import org.jspecify.annotations.Nullable;
+
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author VISTALL
@@ -25,6 +32,20 @@ import consulo.project.Project;
  */
 @ServiceAPI(ComponentScope.APPLICATION)
 public interface DirectoryChooserFactory {
-  
   DirectoryChooserDialog create(Project project);
+
+  /**
+   * Asks the user for one of the directories.
+   *
+   * @param postfixes the relative path still to be created under a directory, if any
+   * @return the chosen directory, or {@code null} when the user cancelled
+   */
+  @RequiredUIAccess
+  CompletableFuture<@Nullable PsiDirectory> chooseAsync(
+    Project project,
+    LocalizeValue title,
+    PsiDirectory[] directories,
+    @Nullable PsiDirectory defaultSelection,
+    Map<PsiDirectory, String> postfixes
+  );
 }

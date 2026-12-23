@@ -23,12 +23,15 @@ import consulo.language.editor.refactoring.internal.RefactoringInternalHelper;
 import consulo.language.psi.PsiDirectory;
 import consulo.language.psi.PsiElement;
 import consulo.project.Project;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.usage.UsageTarget;
 import consulo.virtualFileSystem.VirtualFile;
 import jakarta.inject.Singleton;
 
 import org.jspecify.annotations.Nullable;
+
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author VISTALL
@@ -54,7 +57,13 @@ public class RefactoringInternalHelperImpl implements RefactoringInternalHelper 
   }
 
   @Override
-  public @Nullable PsiDirectory chooseDirectory(PsiDirectory[] targetDirectories, @Nullable PsiDirectory initialDirectory, Project project, Map<PsiDirectory, String> relativePathsToCreate) {
-    return DirectoryChooserUtil.chooseDirectory(targetDirectories, initialDirectory, project, relativePathsToCreate);
+  @RequiredUIAccess
+  public CompletableFuture<@Nullable PsiDirectory> chooseDirectoryAsync(
+    PsiDirectory[] targetDirectories,
+    @Nullable PsiDirectory initialDirectory,
+    Project project,
+    Map<PsiDirectory, String> relativePathsToCreate
+  ) {
+    return DirectoryChooserUtil.chooseDirectoryAsync(targetDirectories, initialDirectory, project, relativePathsToCreate);
   }
 }

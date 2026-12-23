@@ -17,9 +17,17 @@ package consulo.ide.impl.internal;
 
 import consulo.annotation.component.ServiceImpl;
 import consulo.ide.impl.idea.ide.util.DirectoryChooser;
+import consulo.ide.impl.idea.ide.util.UnifiedDirectoryChooser;
 import consulo.ide.internal.DirectoryChooserDialog;
 import consulo.ide.internal.DirectoryChooserFactory;
+import consulo.language.psi.PsiDirectory;
+import consulo.localize.LocalizeValue;
 import consulo.project.Project;
+import consulo.ui.annotation.RequiredUIAccess;
+import org.jspecify.annotations.Nullable;
+
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author VISTALL
@@ -27,9 +35,20 @@ import consulo.project.Project;
  */
 @ServiceImpl
 public class DirectoryChooserFactoryImpl implements DirectoryChooserFactory {
-  
   @Override
   public DirectoryChooserDialog create(Project project) {
     return new DirectoryChooser(project);
+  }
+
+  @Override
+  @RequiredUIAccess
+  public CompletableFuture<@Nullable PsiDirectory> chooseAsync(
+    Project project,
+    LocalizeValue title,
+    PsiDirectory[] directories,
+    @Nullable PsiDirectory defaultSelection,
+    Map<PsiDirectory, String> postfixes
+  ) {
+    return UnifiedDirectoryChooser.chooseAsync(project, title, directories, defaultSelection, postfixes);
   }
 }
