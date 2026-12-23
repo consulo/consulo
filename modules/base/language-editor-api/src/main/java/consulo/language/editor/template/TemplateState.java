@@ -31,6 +31,8 @@ public interface TemplateState extends Disposable {
 
   int getCurrentVariableNumber();
 
+  boolean isLastVariable();
+
   @Nullable TextResult getVariableValue(String name);
 
   void nextTab();
@@ -54,6 +56,12 @@ public interface TemplateState extends Disposable {
   Editor getEditor();
 
   boolean isFinished();
+
+  /**
+   * Shows the variable being edited as selected or as not: it is not while something beside it, such as the options
+   * of an in-place refactoring, has the attention.
+   */
+  void focusCurrentHighlighter(boolean toSelect);
 
   void addTemplateStateListener(TemplateEditingListener listener);
 }

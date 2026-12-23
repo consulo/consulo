@@ -18,8 +18,10 @@ import consulo.ui.annotation.RequiredUIAccess;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Selects the part of a running template which is no variable of it: shows the options of an in-place refactoring. It
- * is one of the lookup actions, as the lookup of the name is open while the name is typed.
+ * Selects the part of a running template which is no variable of it, the one
+ * {@linkplain VirtualTemplateElement#installOnTemplate installed on the template}. The buttons of
+ * {@link consulo.language.editor.refactoring.rename.inplace.TemplateInlayUtil} bind the shortcut of this action
+ * themselves. It is one of the lookup actions, as the lookup of the name is open while the name is typed.
  */
 @ActionImpl(
     id = VirtualTemplateElement.SELECT_ACTION_ID,
@@ -40,7 +42,9 @@ public class SelectVirtualTemplateElementAction extends EditorAction {
         @Override
         protected boolean isEnabledForCaret(Editor editor, Caret caret, DataContext dataContext) {
             TemplateState templateState = templateState(editor);
-            return templateState != null && VirtualTemplateElement.findInTemplate(templateState) != null;
+            return templateState != null
+                && templateState.isLastVariable()
+                && VirtualTemplateElement.findInTemplate(templateState) != null;
         }
 
         private static @Nullable TemplateState templateState(Editor editor) {

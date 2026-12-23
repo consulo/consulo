@@ -337,6 +337,8 @@ command.name.move:
     text: Move
 command.name.rename:
     text: Rename
+comments.and.strings:
+    text: '&Comments and strings'
 comments.elements.header:
     text: Occurrences found in comments, strings and non-code files {0}
 constructor.being.refactored.is.used.in.initializer.of.0:
@@ -682,6 +684,18 @@ initialize.in.border.title:
     text: Initialize in
 initializer.for.variable.cannot.be.a.constant.initializer:
     text: Initializer for variable {0} cannot be a constant initializer.
+inlay.rename.also.rename.options.title:
+    text: 'Also rename in:'
+inlay.rename.link.label.more.options:
+    text: More options…
+inlay.rename.tooltip.comments.strings:
+    text: "\n– In comments and string literals"
+inlay.rename.tooltip.header:
+    text: 'Choose where to rename occurrences in addition to usages:'
+inlay.rename.tooltip.non.code:
+    text: "\n– In files that don’t contain source code"
+inlay.rename.tooltip.tab.advertisement:
+    text: "\n\nUse {0} to navigate to these options"
 inline.class.elements.header:
     text: Class to inline
 inline.command:
@@ -770,10 +784,10 @@ inner.class.name:
     text: '&Inner class name:'
 inner.classes.cannot.have.static.members:
     text: Inner classes cannot have static members.
+inplace.change.signature.preview.label:
+    text: 'Performed signature modifications:'
 inplace.options.tooltip.shortcut:
     text: Use {0} to navigate to options
-inplace.options.tooltip:
-    text: Show options
 inplace.refactoring.abandon.started:
     text: Abandon Started
 inplace.refactoring.cancel.current:
@@ -1596,6 +1610,10 @@ target.0.is.not.accessible.from.1:
     text: Target {0} is not accessible from {1}.
 target.destination.folder:
     text: 'Target &destination directory:'
+text.occurrences:
+    text: '&Text occurrences'
+text.signature.change.was.detected.highlight.tooltip:
+    text: Signature change was detected
 the.caret.should.be.positioned.at.the.class.method.or.field.to.be.refactored:
     text: The caret should be positioned at the class, method or field to be refactored.
 the.caret.should.be.positioned.inside.a.class.to.pull.members.from:

@@ -1196,6 +1196,11 @@ public class TemplateStateImpl implements TemplateState {
         Disposer.dispose(this);
     }
 
+    @Override
+    public boolean isLastVariable() {
+        return myTemplate == null || getNextVariableNumber(getCurrentVariableNumber()) < 0;
+    }
+
     private int getNextVariableNumber(int currentVariableNumber) {
         for (int i = currentVariableNumber + 1; i < myTemplate.getVariableCount(); i++) {
             if (checkIfTabStop(i)) {
@@ -1376,7 +1381,8 @@ public class TemplateStateImpl implements TemplateState {
         return segmentHighlighter;
     }
 
-    private void focusCurrentHighlighter(boolean toSelect) {
+    @Override
+    public void focusCurrentHighlighter(boolean toSelect) {
         if (isFinished()) {
             return;
         }

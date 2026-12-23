@@ -29,7 +29,11 @@ import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.editor.refactoring.rename.*;
 import consulo.language.editor.refactoring.util.CommonRefactoringUtil;
 import consulo.language.editor.refactoring.util.TextOccurrencesUtil;
+import consulo.language.editor.template.TemplateManager;
+import consulo.language.editor.template.TemplateState;
+import consulo.language.inject.InjectedLanguageManager;
 import consulo.language.psi.*;
+import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
 import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
@@ -168,11 +172,55 @@ public class VariableInplaceRenamer extends InplaceRefactoring {
     @Override
     protected void restoreSelection() {
         if (mySelectedRange != null) {
-            myEditor.getSelectionModel().setSelection(mySelectedRange.getStartOffset(), mySelectedRange.getEndOffset());
+            restoreSelection(myEditor, mySelectedRange);
         }
         else if (!shouldSelectAll()) {
             myEditor.getSelectionModel().removeSelection();
         }
+    }
+
+    /**
+     * @param selectedRange range which is relative to the {@code editor}
+     */
+    public static void restoreSelection(Editor editor, TextRange selectedRange) {
+        if (handleSelectionIntersection(editor, selectedRange)) {
+            return;
+        }
+        editor.getSelectionModel().setSelection(selectedRange.getStartOffset(), selectedRange.getEndOffset());
+    }
+
+    private static boolean handleSelectionIntersection(Editor editor, TextRange selectedRange) {
+        if (editor instanceof EditorWindow editorWindow) {
+            Editor hostEditor = editorWindow.getDelegate();
+            PsiFile injected = editorWindow.getInjectedFile();
+            Project project = hostEditor.getProject();
+            if (project == null) {
+                return false;
+            }
+            TextRange hostSelectedRange = InjectedLanguageManager.getInstance(project).injectedToHost(injected, selectedRange);
+            return doHandleSelectionIntersection(hostEditor, hostSelectedRange);
+        }
+        else {
+            return doHandleSelectionIntersection(editor, selectedRange);
+        }
+    }
+
+    private static boolean doHandleSelectionIntersection(Editor editor, TextRange selectedRange) {
+        Project project = editor.getProject();
+        TemplateState state = project == null ? null : TemplateManager.getInstance(project).getTemplateState(editor);
+        if (state == null) {
+            return false;
+        }
+        for (int i = 0; i < state.getSegmentsCount(); i++) {
+            TextRange segmentRange = state.getSegmentRange(i);
+            TextRange intersection = segmentRange.intersection(selectedRange);
+            if (intersection == null) {
+                continue;
+            }
+            editor.getSelectionModel().setSelection(intersection.getStartOffset(), intersection.getEndOffset());
+            return true;
+        }
+        return false;
     }
 
     @Override

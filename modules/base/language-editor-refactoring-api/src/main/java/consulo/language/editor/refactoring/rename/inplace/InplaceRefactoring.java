@@ -13,6 +13,21 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+/*
+ * Copyright 2013-2026 consulo.io
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package consulo.language.editor.refactoring.rename.inplace;
 
 import consulo.navigation.NavigationRunner;
@@ -21,6 +36,7 @@ import consulo.application.localize.ApplicationLocalize;
 import consulo.application.util.function.CommonProcessors;
 import consulo.application.util.query.Query;
 import consulo.codeEditor.*;
+import consulo.codeEditor.util.EditorUtil;
 import consulo.codeEditor.markup.RangeHighlighter;
 import consulo.colorScheme.EditorColorsManager;
 import consulo.colorScheme.TextAttributesKey;
@@ -46,6 +62,8 @@ import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.editor.refactoring.util.CommonRefactoringUtil;
 import consulo.language.editor.template.*;
 import consulo.language.editor.template.event.TemplateEditingAdapter;
+import consulo.language.editor.ui.EditorBox;
+import consulo.language.editor.ui.EditorBoxBuilderFactory;
 import consulo.language.file.FileViewProvider;
 import consulo.language.file.inject.VirtualFileWindow;
 import consulo.language.inject.InjectedLanguageManager;
@@ -61,23 +79,20 @@ import consulo.module.content.ProjectRootManager;
 import consulo.navigation.OpenFileDescriptorFactory;
 import consulo.project.Project;
 import consulo.project.content.scope.ProjectScopes;
+import consulo.ui.Component;
+import consulo.ui.LightPopup;
 import consulo.ui.MessageBoxBuilder;
 import consulo.ui.MessageButtonRole;
+import consulo.ui.Point2D;
+import consulo.ui.PopupOptions;
+import consulo.ui.PopupPosition;
+import consulo.ui.RelativePoint2D;
+import consulo.ui.Space;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.color.ColorValue;
-import consulo.ui.ex.PositionTracker;
-import consulo.ui.ex.RelativePoint;
 import consulo.ui.ex.action.Shortcut;
-import consulo.ui.ex.awt.DialogWrapper;
-import consulo.ui.ex.awt.DottedBorder;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
-import consulo.ui.ex.keymap.Keymap;
-import consulo.ui.ex.keymap.KeymapManager;
 import consulo.ui.ex.keymap.util.KeymapUtil;
-import consulo.ui.ex.popup.Balloon;
-import consulo.ui.ex.popup.BalloonBuilder;
-import consulo.ui.ex.popup.JBPopupFactory;
 import consulo.undoRedo.CommandProcessor;
 import consulo.undoRedo.FinishMarkAction;
 import consulo.undoRedo.StartMarkAction;
@@ -91,9 +106,6 @@ import consulo.virtualFileSystem.fileType.FileType;
 import org.jspecify.annotations.Nullable;
 import org.jetbrains.annotations.TestOnly;
 
-import javax.swing.*;
-import javax.swing.border.LineBorder;
-import java.awt.*;
 import java.util.List;
 import java.util.*;
 
@@ -108,6 +120,10 @@ public abstract class InplaceRefactoring {
     protected static final Stack<InplaceRefactoring> ourRenamersStack = new Stack<>();
     public static final Key<InplaceRefactoring> INPLACE_RENAMER = Key.create("EditorInplaceRenamer");
     public static final Key<Boolean> INTRODUCE_RESTART = Key.create("INTRODUCE_RESTART");
+
+    private static final int YES_EXIT_CODE = 0;
+    private static final int NO_EXIT_CODE = 1;
+    private static final int CANCEL_EXIT_CODE = -1;
 
     protected PsiNamedElement myElementToRename;
     protected final Editor myEditor;
@@ -126,9 +142,11 @@ public abstract class InplaceRefactoring {
 
     protected RangeMarker myCaretRangeMarker;
 
-    protected Balloon myBalloon;
+    protected @Nullable LightPopup myBalloon;
+    protected @Nullable EditorPopupTracker myBalloonTracker;
+    private @Nullable Disposable myHideBalloon;
     protected String myTitle;
-    protected RelativePoint myTarget;
+    protected @Nullable RelativePoint2D myTarget;
 
     @RequiredReadAction
     public InplaceRefactoring(Editor editor, PsiNamedElement elementToRename, Project project) {
@@ -173,17 +191,22 @@ public abstract class InplaceRefactoring {
                 .asError()
                 .title(RefactoringLocalize.cannotPerformRefactoring())
                 .text(message)
-                .button(MessageButtonRole.YES, RefactoringLocalize.inplaceRefactoringContinueStarted(), DialogWrapper.OK_EXIT_CODE)
+                .button(MessageButtonRole.YES, RefactoringLocalize.inplaceRefactoringContinueStarted(), YES_EXIT_CODE)
                 .asDefaultButton()
-                .button(MessageButtonRole.NO, RefactoringLocalize.inplaceRefactoringAbandonStarted(), DialogWrapper.CANCEL_EXIT_CODE)
-                .button(MessageButtonRole.CLOSE, -1)
+                .button(MessageButtonRole.NO, RefactoringLocalize.inplaceRefactoringAbandonStarted(), NO_EXIT_CODE)
+                .button(MessageButtonRole.CLOSE, CANCEL_EXIT_CODE)
                 .asExitButton()
                 .showAsync(project)
                 .thenAcceptAsync(exitCode -> {
                     if (exitCode != null) {
-                        navigateToStarted(oldDocument, project, exitCode);
+                        navigateToStarted(oldDocument, project, exitCode, startMarkAction.getCommandName());
                     }
-                }, UIAccess.current());
+                }, UIAccess.current())
+                .whenComplete((result, error) -> {
+                    if (error != null) {
+                        LOG.error(error);
+                    }
+                });
         }
         else {
             CommonRefactoringUtil.showErrorHint(project, editor, message, RefactoringLocalize.cannotPerformRefactoring(), null);
@@ -276,7 +299,8 @@ public abstract class InplaceRefactoring {
         return null;
     }
 
-    protected abstract void collectAdditionalElementsToRename(List<Pair<PsiElement, TextRange>> stringUsages);
+    protected void collectAdditionalElementsToRename(List<Pair<PsiElement, TextRange>> stringUsages) {
+    }
 
     protected abstract boolean shouldSelectAll();
 
@@ -369,17 +393,21 @@ public abstract class InplaceRefactoring {
                     .asError()
                     .title(LocalizeValue.ofNullable(getCommandName()))
                     .text(LocalizeValue.ofNullable(e.getMessage()))
-                    .button(MessageButtonRole.YES, RefactoringLocalize.inplaceRefactoringNavigateToStarted(), DialogWrapper.OK_EXIT_CODE)
+                    .button(MessageButtonRole.YES, RefactoringLocalize.inplaceRefactoringNavigateToStarted(), YES_EXIT_CODE)
                     .asDefaultButton()
-                    .button(MessageButtonRole.NO, RefactoringLocalize.inplaceRefactoringAbandonStarted(), DialogWrapper.CANCEL_EXIT_CODE)
-                    .button(MessageButtonRole.CANCEL, RefactoringLocalize.inplaceRefactoringCancelCurrent(), -1)
+                    .button(MessageButtonRole.NO, RefactoringLocalize.inplaceRefactoringAbandonStarted(), NO_EXIT_CODE)
+                    .button(MessageButtonRole.CANCEL, RefactoringLocalize.inplaceRefactoringCancelCurrent(), CANCEL_EXIT_CODE)
                     .asExitButton()
                     .showAsync(myProject)
-                    .thenAcceptAsync(exitCode -> {
-                        if (exitCode != null && exitCode >= 0) {
-                            navigateToAlreadyStarted(oldDocument, exitCode);
+                    .thenAcceptAsync(
+                        exitCode -> navigateToAlreadyStarted(oldDocument, exitCode != null ? exitCode : CANCEL_EXIT_CODE),
+                        UIAccess.current()
+                    )
+                    .whenComplete((result, error) -> {
+                        if (error != null) {
+                            LOG.error(error);
                         }
-                    }, UIAccess.current());
+                    });
                 return true;
             }
             else {
@@ -401,6 +429,10 @@ public abstract class InplaceRefactoring {
             return false;
         }
 
+        if (myBalloon == null) {
+            showBalloon();
+        }
+
         beforeTemplateStart();
 
         CommandProcessor.getInstance().newCommand()
@@ -411,9 +443,6 @@ public abstract class InplaceRefactoring {
 
         afterTemplateStart();
 
-        if (myBalloon == null) {
-            showBalloon();
-        }
         return true;
     }
 
@@ -516,14 +545,39 @@ public abstract class InplaceRefactoring {
         return myCaretRangeMarker.isValid() ? myCaretRangeMarker.getEndOffset() : offset;
     }
 
-    protected void navigateToAlreadyStarted(Document oldDocument, int exitCode) {
-        navigateToStarted(oldDocument, myProject, exitCode);
+    @RequiredUIAccess
+    public void stopIntroduce(Editor editor) {
+        stopIntroduce(editor, myProject, getCommandName());
     }
 
-    private static void navigateToStarted(Document oldDocument, Project project, int exitCode) {
+    @RequiredUIAccess
+    public static void stopIntroduce(Editor editor, Project project, String commandName) {
+        TemplateState templateState = TemplateManager.getInstance(project).getTemplateState(editor);
+        if (templateState != null) {
+            CommandProcessor.getInstance().newCommand()
+                .project(project)
+                .name(LocalizeValue.ofNullable(commandName))
+                .groupId(commandName)
+                .run(() -> templateState.gotoEnd(true));
+        }
+    }
+
+    @RequiredUIAccess
+    protected void navigateToAlreadyStarted(Document oldDocument, int exitCode) {
+        finish(true);
+        if (exitCode != CANCEL_EXIT_CODE) {
+            navigateToStarted(oldDocument, myProject, exitCode, getCommandName());
+        }
+    }
+
+    @RequiredUIAccess
+    private static void navigateToStarted(Document oldDocument, Project project, int exitCode, String commandName) {
         PsiFile file = PsiDocumentManager.getInstance(project).getPsiFile(oldDocument);
         if (file != null) {
             VirtualFile virtualFile = file.getVirtualFile();
+            if (virtualFile instanceof VirtualFileWindow virtualFileWindow) {
+                virtualFile = virtualFileWindow.getDelegate();
+            }
             if (virtualFile != null) {
                 FileEditor[] editors = FileEditorManager.getInstance(project).getEditors(virtualFile);
                 for (FileEditor editor : editors) {
@@ -531,15 +585,22 @@ public abstract class InplaceRefactoring {
                         Editor textEditor = tEditor.getEditor();
                         TemplateState templateState = TemplateManager.getInstance(project).getTemplateState(textEditor);
                         if (templateState != null) {
-                            if (exitCode == DialogWrapper.OK_EXIT_CODE) {
+                            if (exitCode == YES_EXIT_CODE) {
                                 TextRange range = templateState.getVariableRange(PRIMARY_VARIABLE_NAME);
                                 if (range != null) {
-                                    NavigationRunner.navigate(project, OpenFileDescriptorFactory.getInstance(project).builder(virtualFile).offset(range.getStartOffset()).build(), true);
+                                    NavigationRunner.navigate(
+                                        project,
+                                        OpenFileDescriptorFactory.getInstance(project)
+                                            .newBuilder(virtualFile)
+                                            .offset(range.getStartOffset())
+                                            .build(),
+                                        true
+                                    );
                                     return;
                                 }
                             }
                             else if (exitCode > 0) {
-                                templateState.gotoEnd();
+                                stopIntroduce(textEditor, project, commandName);
                                 return;
                             }
                         }
@@ -554,32 +615,26 @@ public abstract class InplaceRefactoring {
         return myElementToRename instanceof PsiNameIdentifierOwner nameIdentifierOwner ? nameIdentifierOwner.getNameIdentifier() : null;
     }
 
-    public static EditorEx createPreviewComponent(Project project, FileType languageFileType) {
+    @RequiredUIAccess
+    public static EditorBox createPreviewComponent(Project project, FileType languageFileType) {
         Document document = EditorFactory.getInstance().createDocument("");
         UndoUtil.disableUndoFor(document);
-        EditorEx previewEditor = (EditorEx) EditorFactory.getInstance().createEditor(document, project, languageFileType, true);
-        previewEditor.setOneLineMode(true);
-        EditorSettings settings = previewEditor.getSettings();
-        settings.setAdditionalLinesCount(0);
-        settings.setAdditionalColumnsCount(1);
-        settings.setRightMarginShown(false);
-        settings.setFoldingOutlineShown(false);
-        settings.setLineNumbersShown(false);
-        settings.setLineMarkerAreaShown(false);
-        settings.setIndentGuidesShown(false);
-        settings.setVirtualSpace(false);
-        previewEditor.setHorizontalScrollbarVisible(false);
-        previewEditor.setVerticalScrollbarVisible(false);
-        previewEditor.setCaretEnabled(false);
-        settings.setLineCursorWidth(1);
+        return project.getApplication()
+            .getInstance(EditorBoxBuilderFactory.class)
+            .create(project)
+            .document(document)
+            .fileType(languageFileType)
+            .viewer()
+            .editorFont()
+            .customize(InplaceRefactoring::customizePreviewEditor)
+            .build();
+    }
 
+    private static void customizePreviewEditor(EditorEx previewEditor) {
         ColorValue bg = previewEditor.getColorsScheme().getColor(EditorColors.CARET_ROW_COLOR);
-        previewEditor.setBackgroundColor(bg);
-        if (previewEditor.isScrollPaneAvailable()) {
-            previewEditor.getScrollPane().setBorder(BorderFactory.createCompoundBorder(new DottedBorder(Color.gray), new LineBorder(TargetAWT.to(bg), 2)));
+        if (bg != null) {
+            previewEditor.setBackgroundColor(bg);
         }
-
-        return previewEditor;
     }
 
     @RequiredUIAccess
@@ -662,11 +717,10 @@ public abstract class InplaceRefactoring {
         }
     }
 
-    protected void showDialogAdvertisement(String actionId) {
-        Keymap keymap = KeymapManager.getInstance().getActiveKeymap();
-        Shortcut[] shortcuts = keymap.getShortcuts(actionId);
-        if (shortcuts.length > 0) {
-            setAdvertisementText("Press " + KeymapUtil.getShortcutText(shortcuts[0]) + " to show dialog with more options");
+    protected void showDialogAdvertisement(@Nullable String actionId) {
+        Shortcut shortcut = KeymapUtil.getPrimaryShortcut(actionId);
+        if (shortcut != null) {
+            setAdvertisementText("Press " + KeymapUtil.getShortcutText(shortcut) + " to show dialog with more options");
         }
     }
 
@@ -693,6 +747,8 @@ public abstract class InplaceRefactoring {
             if (variable != null) {
                 return variable.getName();
             }
+            LOG.error("Initial name should be provided");
+            return "";
         }
         return myInitialName;
     }
@@ -709,12 +765,13 @@ public abstract class InplaceRefactoring {
                 Editor topLevelEditor = EditorWindow.getTopLevelEditor(myEditor);
                 myProject.getApplication().runWriteAction(() -> {
                     TemplateState state = TemplateManager.getInstance(myProject).getTemplateState(topLevelEditor);
-                    assert state != null;
-                    int segmentsCount = state.getSegmentsCount();
-                    Document document = topLevelEditor.getDocument();
-                    for (int i = 0; i < segmentsCount; i++) {
-                        TextRange segmentRange = state.getSegmentRange(i);
-                        document.replaceString(segmentRange.getStartOffset(), segmentRange.getEndOffset(), myOldName);
+                    if (state != null) {
+                        int segmentsCount = state.getSegmentsCount();
+                        Document document = topLevelEditor.getDocument();
+                        for (int i = 0; i < segmentsCount; i++) {
+                            TextRange segmentRange = state.getSegmentRange(i);
+                            document.replaceString(segmentRange.getStartOffset(), segmentRange.getEndOffset(), myOldName);
+                        }
                     }
                 });
                 if (!myProject.isDisposed() && myProject.isOpen()) {
@@ -743,10 +800,13 @@ public abstract class InplaceRefactoring {
             }
 
             myHighlighters = null;
+        }
+        if (myEditor.getUserData(INPLACE_RENAMER) == this) {
             myEditor.putUserData(INPLACE_RENAMER, null);
         }
         if (myBalloon != null && !isRestart()) {
-            myBalloon.hide();
+            myBalloon.close();
+            balloonClosed();
         }
     }
 
@@ -776,6 +836,12 @@ public abstract class InplaceRefactoring {
     }
 
     protected abstract boolean performRefactoring();
+
+    /**
+     * if brokenOff but not canceled
+     */
+    protected void performCleanup() {
+    }
 
     @RequiredReadAction
     private void addVariable(PsiReference reference, PsiElement selectedElement, TemplateBuilder builder, int offset) {
@@ -934,58 +1000,79 @@ public abstract class InplaceRefactoring {
     protected void releaseResources() {
     }
 
-    protected @Nullable JComponent getComponent() {
+    protected @Nullable Component getComponent() {
         return null;
     }
 
+    @RequiredUIAccess
     protected void showBalloon() {
-        JComponent component = getComponent();
+        Component component = getComponent();
         if (component == null) {
             return;
         }
-        if (myProject.getApplication().isHeadlessEnvironment()) {
+        PopupOptions.Builder balloonBuilder = PopupOptions.builder()
+            .position(PopupPosition.TOP)
+            .arrow()
+            .closeButton()
+            .disableCancelOnClickOutside()
+            .disableCancelOnEscape()
+            .disableRequestFocus();
+        adjustBalloon(balloonBuilder);
+
+        LightPopup balloon = LightPopup.create(balloonBuilder.build());
+        component.paddingBuilder().verticalSet(Space.SMALL).horizontalSet(Space.MEDIUM).apply();
+        balloon.setContent(component);
+        myBalloon = balloon;
+        Editor topLevelEditor = EditorWindow.getTopLevelEditor(myEditor);
+        Disposable hideBalloon = balloon::close;
+        myHideBalloon = hideBalloon;
+        balloon.addCloseListener(event -> balloonClosed());
+        EditorUtil.disposeWithEditor(myEditor, hideBalloon);
+        topLevelEditor.getScrollingModel().scrollToCaret(ScrollType.MAKE_VISIBLE);
+        showBalloonInEditor();
+    }
+
+    private void balloonClosed() {
+        Disposable hideBalloon = myHideBalloon;
+        if (hideBalloon == null) {
             return;
         }
-        BalloonBuilder balloonBuilder =
-            JBPopupFactory.getInstance().createDialogBalloonBuilder(component, null).setSmallVariant(true);
-        myBalloon = balloonBuilder.createBalloon();
-        final Editor topLevelEditor = EditorWindow.getTopLevelEditor(myEditor);
-        Disposer.register(myProject, myBalloon);
-        Disposer.register(
-            myBalloon,
-            () -> {
-                releaseIfNotRestart();
-                topLevelEditor.putUserData(EditorPopupHelper.ANCHOR_POPUP_POSITION, null);
+        myHideBalloon = null;
+        Disposer.dispose(hideBalloon);
+        releaseIfNotRestart();
+        EditorWindow.getTopLevelEditor(myEditor).putUserData(EditorPopupHelper.ANCHOR_POPUP_POSITION, null);
+        EditorPopupTracker balloonTracker = myBalloonTracker;
+        if (balloonTracker != null) {
+            Disposer.dispose(balloonTracker);
+        }
+    }
+
+    @RequiredUIAccess
+    protected void showBalloonInEditor() {
+        LightPopup balloon = myBalloon;
+        if (balloon == null) {
+            return;
+        }
+        Editor topLevelEditor = EditorWindow.getTopLevelEditor(myEditor);
+        EditorPopupHelper popupHelper = EditorPopupHelper.getInstance();
+        myBalloonTracker = EditorPopupTracker.show(topLevelEditor, balloon, topLevelEditor.getLineHeight(), () -> {
+            if (myTarget != null && !popupHelper.isBestPopupLocationVisible(topLevelEditor)) {
+                return myTarget;
             }
-        );
-        topLevelEditor.getScrollingModel().scrollToCaret(ScrollType.MAKE_VISIBLE);
-        JBPopupFactory popupFactory = JBPopupFactory.getInstance();
-        myBalloon.show(
-            new PositionTracker<>(topLevelEditor.getContentComponent()) {
-                @Override
-                public RelativePoint recalculateLocation(Balloon object) {
-                    EditorPopupHelper editorPopupHelper = EditorPopupHelper.getInstance();
-                    if (myTarget != null && !editorPopupHelper.isBestPopupLocationVisible(topLevelEditor)) {
-                        return myTarget;
-                    }
-                    if (myCaretRangeMarker != null && myCaretRangeMarker.isValid()) {
-                        topLevelEditor.putUserData(
-                            EditorPopupHelper.ANCHOR_POPUP_POSITION,
-                            topLevelEditor.offsetToVisualPosition(myCaretRangeMarker.getStartOffset())
-                        );
-                    }
-                    RelativePoint target = RelativePoint.from(editorPopupHelper.guessBestPopupLocation(topLevelEditor));
-                    Point screenPoint = target.getScreenPoint();
-                    int y = screenPoint.y;
-                    if (target.getPoint().getY() > topLevelEditor.getLineHeight() + myBalloon.getPreferredSize().getHeight()) {
-                        y -= topLevelEditor.getLineHeight();
-                    }
-                    myTarget = new RelativePoint(new Point(screenPoint.x, y));
-                    return myTarget;
-                }
-            },
-            Balloon.Position.above
-        );
+            if (myCaretRangeMarker != null && myCaretRangeMarker.isValid()) {
+                topLevelEditor.putUserData(
+                    EditorPopupHelper.ANCHOR_POPUP_POSITION,
+                    topLevelEditor.offsetToVisualPosition(myCaretRangeMarker.getStartOffset())
+                );
+            }
+            Point2D target = popupHelper.guessBestPopupLocation(topLevelEditor).getUIPoint();
+            int y = target.y() - topLevelEditor.getLineHeight();
+            myTarget = RelativePoint2D.of(topLevelEditor.getContentUIComponent(), new Point2D(target.x(), y));
+            return myTarget;
+        });
+    }
+
+    protected void adjustBalloon(PopupOptions.Builder builder) {
     }
 
     protected void releaseIfNotRestart() {
@@ -1002,7 +1089,7 @@ public abstract class InplaceRefactoring {
         public void beforeTemplateFinished(TemplateState templateState, Template template) {
             try {
                 TextResult value = templateState.getVariableValue(PRIMARY_VARIABLE_NAME);
-                myInsertedName = value != null ? value.toString() : null;
+                myInsertedName = value != null ? value.toString().trim() : null;
 
                 TextRange range = templateState.getCurrentVariableRange();
                 int currentOffset = myEditor.getCaretModel().getOffset();
@@ -1030,6 +1117,9 @@ public abstract class InplaceRefactoring {
                 super.templateFinished(template, brokenOff);
                 if (!brokenOff) {
                     bind = performRefactoring();
+                }
+                else {
+                    performCleanup();
                 }
                 moveOffsetAfter(!brokenOff);
             }

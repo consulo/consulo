@@ -9,8 +9,10 @@ import consulo.util.dataholder.Key;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A part of a running template which is no variable of it - the options gear after the name an in-place refactoring
- * lets the user type: the {@code SelectVirtualTemplateElement} action selects it.
+ * A part of a running template which is no variable of it, as a button after the name an in-place refactoring lets the
+ * user type. The shortcut of the {@code SelectVirtualTemplateElement} action selects it: a button of
+ * {@link TemplateInlayUtil} binds that shortcut itself for as long as it is shown, and the action selects the element
+ * {@linkplain #installOnTemplate installed on the template}.
  */
 public interface VirtualTemplateElement {
     String SELECT_ACTION_ID = "SelectVirtualTemplateElement";

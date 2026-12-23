@@ -122,13 +122,23 @@ public class TextOccurrencesUtil {
         boolean ignoreReferences,
         BiPredicate<PsiElement, TextRange> processor
     ) {
-        PsiSearchHelper helper = PsiSearchHelper.getInstance(element.getProject());
         SearchScope scope = PsiSearchScopeUtil.getUseScope(element);
         scope = GlobalSearchScope.projectScope(element.getProject()).intersectWith(scope);
+        return processUsagesInStringsAndComments(element, scope, stringToSearch, ignoreReferences, processor);
+    }
+
+    public static boolean processUsagesInStringsAndComments(
+        PsiElement element,
+        SearchScope searchScope,
+        String stringToSearch,
+        boolean ignoreReferences,
+        BiPredicate<PsiElement, TextRange> processor
+    ) {
+        PsiSearchHelper helper = PsiSearchHelper.getInstance(element.getProject());
         @RequiredReadAction
         Predicate<PsiElement> commentOrLiteralProcessor = literal -> processTextIn(literal, stringToSearch, ignoreReferences, processor);
-        return processStringLiteralsContainingIdentifier(stringToSearch, scope, helper, commentOrLiteralProcessor) &&
-            helper.processCommentsContainingIdentifier(stringToSearch, scope, commentOrLiteralProcessor);
+        return processStringLiteralsContainingIdentifier(stringToSearch, searchScope, helper, commentOrLiteralProcessor) &&
+            helper.processCommentsContainingIdentifier(stringToSearch, searchScope, commentOrLiteralProcessor);
     }
 
     public static void addUsagesInStringsAndComments(

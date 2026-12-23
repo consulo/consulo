@@ -1,5 +1,6 @@
+// Copyright 2000-2024 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 /*
- * Copyright 2000-2017 JetBrains s.r.o.
+ * Copyright 2013-2026 consulo.io
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,40 +16,64 @@
  */
 package consulo.language.editor.refactoring.changeSignature.inplace;
 
-import consulo.navigation.NavigationRunner;
-import consulo.codeEditor.*;
+import consulo.annotation.access.RequiredReadAction;
+import consulo.application.ui.UISettings;
+import consulo.codeEditor.CodeInsightColors;
+import consulo.codeEditor.DocumentMarkupModel;
+import consulo.codeEditor.Editor;
+import consulo.codeEditor.EditorColors;
+import consulo.codeEditor.EditorPopupTracker;
+import consulo.codeEditor.InjectedEditor;
+import consulo.codeEditor.ScrollType;
+import consulo.codeEditor.internal.CaretPixelLocationProvider;
+import consulo.codeEditor.internal.CaretPixelLocationProvider.CaretPixelLocation;
 import consulo.codeEditor.markup.HighlighterLayer;
 import consulo.codeEditor.markup.HighlighterTargetArea;
+import consulo.codeEditor.markup.MarkupModel;
 import consulo.codeEditor.markup.RangeHighlighter;
-import consulo.colorScheme.EditorColorsManager;
-import consulo.colorScheme.TextAttributes;
 import consulo.disposer.Disposer;
 import consulo.document.Document;
+import consulo.document.DocumentWindow;
+import consulo.document.FileDocumentManager;
 import consulo.document.RangeMarker;
 import consulo.document.event.DocumentEvent;
 import consulo.document.event.DocumentListener;
 import consulo.document.util.TextRange;
+import consulo.fileEditor.FileEditor;
+import consulo.fileEditor.FileEditorManager;
+import consulo.fileEditor.TextEditor;
 import consulo.language.editor.highlight.HighlightManager;
 import consulo.language.editor.refactoring.changeSignature.ChangeInfo;
 import consulo.language.editor.refactoring.changeSignature.ChangeSignatureHandler;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.editor.refactoring.rename.inplace.InplaceRefactoring;
+import consulo.language.editor.template.TemplateManager;
+import consulo.language.editor.template.TemplateState;
+import consulo.language.editor.ui.EditorBox;
 import consulo.language.findUsage.DescriptiveNameUtil;
-import consulo.language.psi.*;
+import consulo.language.psi.PsiDocumentManager;
+import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiFile;
+import consulo.language.psi.PsiWhiteSpace;
 import consulo.language.psi.util.PsiTreeUtil;
+import consulo.localize.LocalizeValue;
+import consulo.logging.Logger;
+import consulo.navigation.NavigationRunner;
 import consulo.navigation.OpenFileDescriptorFactory;
-import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
+import consulo.ui.CheckBox;
+import consulo.ui.Label;
+import consulo.ui.LightPopup;
+import consulo.ui.MessageBoxBuilder;
+import consulo.ui.MessageButtonRole;
+import consulo.ui.Point2D;
+import consulo.ui.PopupOptions;
+import consulo.ui.PopupPosition;
+import consulo.ui.RelativePoint2D;
+import consulo.ui.Space;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.PositionTracker;
-import consulo.ui.ex.RelativePoint;
-import consulo.ui.ex.awt.JBLabel;
-import consulo.ui.ex.awt.Messages;
-import consulo.ui.ex.awt.NonFocusableCheckBox;
-import consulo.ui.ex.awt.UIUtil;
-import consulo.ui.ex.popup.Balloon;
-import consulo.ui.ex.popup.BalloonBuilder;
-import consulo.ui.ex.popup.JBPopupFactory;
+import consulo.ui.layout.DockLayout;
 import consulo.undoRedo.CommandProcessor;
 import consulo.undoRedo.FinishMarkAction;
 import consulo.undoRedo.StartMarkAction;
@@ -56,12 +81,12 @@ import consulo.util.dataholder.Key;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.awt.*;
 import java.util.ArrayList;
+import java.util.List;
 
-public class InplaceChangeSignature implements DocumentListener {
-    public static final Key<InplaceChangeSignature> INPLACE_CHANGE_SIGNATURE = Key.create("EditorInplaceChangeSignature");
+public final class InplaceChangeSignature implements DocumentListener {
+    private static final Logger LOG = Logger.getInstance(InplaceChangeSignature.class);
+    private static final Key<InplaceChangeSignature> INPLACE_CHANGE_SIGNATURE = Key.create("EditorInplaceChangeSignature");
     private ChangeInfo myCurrentInfo;
     private ChangeInfo myStableChange;
     private String myInitialSignature;
@@ -71,11 +96,13 @@ public class InplaceChangeSignature implements DocumentListener {
 
     private final Project myProject;
     private final PsiDocumentManager myDocumentManager;
-    private final ArrayList<RangeHighlighter> myHighlighters = new ArrayList<>();
+    private final List<RangeHighlighter> myHighlighters = new ArrayList<>();
     private StartMarkAction myMarkAction;
-    private Balloon myBalloon;
+    private LightPopup myPopup;
+    private @Nullable EditorPopupTracker myPopupTracker;
+    private @Nullable RangeMarker myMethodOffset;
     private boolean myDelegate;
-    private EditorEx myPreview;
+    private EditorBox myPreview;
 
     @RequiredUIAccess
     public InplaceChangeSignature(Project project, Editor editor, PsiElement element) {
@@ -85,20 +112,26 @@ public class InplaceChangeSignature implements DocumentListener {
             myMarkAction = StartMarkAction.start(editor.getDocument(), project, ChangeSignatureHandler.REFACTORING_NAME.get());
         }
         catch (StartMarkAction.AlreadyStartedException e) {
-            int exitCode = Messages.showYesNoDialog(
-                myProject,
-                e.getMessage(),
-                ChangeSignatureHandler.REFACTORING_NAME.get(),
-                "Navigate to Started",
-                CommonLocalize.buttonCancel().get(),
-                UIUtil.getErrorIcon()
-            );
-            if (exitCode == Messages.CANCEL) {
-                return;
-            }
-            PsiElement method = myStableChange.getMethod();
-            VirtualFile virtualFile = PsiUtilCore.getVirtualFile(method);
-            NavigationRunner.navigate(project, OpenFileDescriptorFactory.getInstance(project).newBuilder(virtualFile).offset(method.getTextOffset()).build(), true);
+            Document oldDocument = e.getDocument();
+            MessageBoxBuilder.<Boolean>create()
+                .asError()
+                .title(ChangeSignatureHandler.REFACTORING_NAME)
+                .text(LocalizeValue.ofNullable(e.getMessage()))
+                .button(MessageButtonRole.YES, RefactoringLocalize.inplaceRefactoringNavigateToStarted(), Boolean.TRUE)
+                .asDefaultButton()
+                .button(MessageButtonRole.NO, RefactoringLocalize.inplaceRefactoringCancelCurrent(), Boolean.FALSE)
+                .asExitButton()
+                .showAsync(myProject)
+                .thenAcceptAsync(navigate -> {
+                    if (Boolean.TRUE.equals(navigate)) {
+                        navigateToAlreadyStarted(oldDocument, project);
+                    }
+                }, UIAccess.current())
+                .whenComplete((result, error) -> {
+                    if (error != null) {
+                        LOG.error(error);
+                    }
+                });
             return;
         }
 
@@ -125,7 +158,39 @@ public class InplaceChangeSignature implements DocumentListener {
         myEditor.getDocument().addDocumentListener(this);
         myEditor.putUserData(INPLACE_CHANGE_SIGNATURE, this);
         myPreview = InplaceRefactoring.createPreviewComponent(project, myDetector.getFileType());
-        showBalloon();
+        showPopup();
+    }
+
+    @RequiredUIAccess
+    private static void navigateToAlreadyStarted(Document oldDocument, Project project) {
+        Document hostDocument = oldDocument instanceof DocumentWindow documentWindow ? documentWindow.getDelegate() : oldDocument;
+        VirtualFile virtualFile = FileDocumentManager.getInstance().getFile(hostDocument);
+        if (virtualFile == null) {
+            LOG.warn("Unable to navigate to the started refactoring, no file for " + oldDocument);
+            return;
+        }
+        OpenFileDescriptorFactory.Builder descriptor = OpenFileDescriptorFactory.getInstance(project).newBuilder(virtualFile);
+        for (FileEditor editor : FileEditorManager.getInstance(project).getEditors(virtualFile)) {
+            if (editor instanceof TextEditor textEditor) {
+                int offset = getStartedOffset(textEditor.getEditor(), project);
+                if (offset >= 0) {
+                    descriptor.offset(offset);
+                    break;
+                }
+            }
+        }
+        NavigationRunner.navigate(project, descriptor.build(), true);
+    }
+
+    private static int getStartedOffset(Editor editor, Project project) {
+        InplaceChangeSignature changeSignature = getCurrentRefactoring(editor);
+        RangeMarker methodOffset = changeSignature != null ? changeSignature.myMethodOffset : null;
+        if (methodOffset != null && methodOffset.isValid()) {
+            return methodOffset.getStartOffset();
+        }
+        TemplateState templateState = TemplateManager.getInstance(project).getTemplateState(editor);
+        TextRange range = templateState != null ? templateState.getCurrentVariableRange() : null;
+        return range != null ? range.getStartOffset() : -1;
     }
 
     public static @Nullable InplaceChangeSignature getCurrentRefactoring(Editor editor) {
@@ -144,7 +209,6 @@ public class InplaceChangeSignature implements DocumentListener {
         return myInitialSignature;
     }
 
-    
     public ChangeInfo getStableChange() {
         return myStableChange;
     }
@@ -177,7 +241,7 @@ public class InplaceChangeSignature implements DocumentListener {
 
             if (element instanceof PsiWhiteSpace) {
                 PsiElement method = myStableChange.getMethod();
-                if (PsiTreeUtil.skipSiblingsForward(element, PsiWhiteSpace.class) == method) {
+                if (PsiTreeUtil.skipWhitespacesForward(element) == method) {
                     return;
                 }
             }
@@ -201,79 +265,118 @@ public class InplaceChangeSignature implements DocumentListener {
         if (changeInfo == null && myCurrentInfo != null) {
             myStableChange = myCurrentInfo;
         }
+        updateMethodOffset();
         if (changeInfo != null) {
             updateMethodSignature(changeInfo);
         }
         myCurrentInfo = changeInfo;
     }
 
+    @RequiredReadAction
+    private void updateMethodOffset() {
+        PsiElement method = myStableChange.getMethod();
+        Document document = myEditor.getDocument();
+        RangeMarker methodOffset = myMethodOffset;
+        if (!method.isValid() || methodOffset != null && !myDocumentManager.isCommitted(document)) {
+            return;
+        }
+        int offset = Math.min(method.getTextOffset(), document.getTextLength());
+        if (methodOffset != null) {
+            if (methodOffset.isValid() && methodOffset.getStartOffset() == offset) {
+                return;
+            }
+            methodOffset.dispose();
+        }
+        myMethodOffset = document.createRangeMarker(offset, offset);
+    }
+
     @RequiredUIAccess
     private void updateMethodSignature(ChangeInfo changeInfo) {
-        ArrayList<TextRange> deleteRanges = new ArrayList<>();
-        ArrayList<TextRange> newRanges = new ArrayList<>();
+        List<TextRange> deleteRanges = new ArrayList<>();
+        List<TextRange> newRanges = new ArrayList<>();
         String methodSignature = myDetector.getMethodSignaturePreview(changeInfo, deleteRanges, newRanges);
 
-        myPreview.getMarkupModel().removeAllHighlighters();
+        Document previewDocument = myPreview.getDocument();
+        MarkupModel markupModel = DocumentMarkupModel.forDocument(previewDocument, myProject, true);
+        markupModel.removeAllHighlighters();
         CommandProcessor.getInstance().newCommand()
             .inWriteAction()
-            .run(() -> myPreview.getDocument().replaceString(0, myPreview.getDocument().getTextLength(), methodSignature));
-        TextAttributes deprecatedAttributes =
-            EditorColorsManager.getInstance().getGlobalScheme().getAttributes(CodeInsightColors.DEPRECATED_ATTRIBUTES);
+            .run(() -> previewDocument.replaceString(0, previewDocument.getTextLength(), methodSignature));
         for (TextRange range : deleteRanges) {
-            myPreview.getMarkupModel().addRangeHighlighter(
+            markupModel.addRangeHighlighter(
+                CodeInsightColors.DEPRECATED_ATTRIBUTES,
                 range.getStartOffset(),
                 range.getEndOffset(),
                 HighlighterLayer.ADDITIONAL_SYNTAX,
-                deprecatedAttributes,
                 HighlighterTargetArea.EXACT_RANGE
             );
         }
-        TextAttributes todoAttributes =
-            EditorColorsManager.getInstance().getGlobalScheme().getAttributes(CodeInsightColors.TODO_DEFAULT_ATTRIBUTES);
         for (TextRange range : newRanges) {
-            myPreview.getMarkupModel().addRangeHighlighter(
+            markupModel.addRangeHighlighter(
+                CodeInsightColors.TODO_DEFAULT_ATTRIBUTES,
                 range.getStartOffset(),
                 range.getEndOffset(),
                 HighlighterLayer.ADDITIONAL_SYNTAX,
-                todoAttributes, HighlighterTargetArea.EXACT_RANGE
+                HighlighterTargetArea.EXACT_RANGE
             );
+        }
+        myPreview.setVisibleLength(methodSignature.length() + 1);
+        if (myPopupTracker != null) {
+            myPopupTracker.revalidate();
         }
     }
 
     @RequiredUIAccess
-    protected void showBalloon() {
-        NonFocusableCheckBox checkBox = new NonFocusableCheckBox(RefactoringLocalize.delegationPanelDelegateViaOverloadingMethod().get());
-        checkBox.addActionListener(e -> {
-            myDelegate = checkBox.isSelected();
+    private void showPopup() {
+        CheckBox checkBox = CheckBox.create(RefactoringLocalize.delegationPanelDelegateViaOverloadingMethod());
+        if (!UISettings.getShadowInstance().DISABLE_MNEMONICS_IN_CONTROLS) { // Or that won't be keyboard accessible at all
+            checkBox.setFocusable(false);
+        }
+        checkBox.addValueListener(e -> {
+            myDelegate = checkBox.getValue();
             updateCurrentInfo();
         });
-        JPanel content = new JPanel(new BorderLayout());
-        content.add(new JBLabel("Performed signature modifications:"), BorderLayout.NORTH);
-        content.add(myPreview.getComponent(), BorderLayout.CENTER);
+        DockLayout content = DockLayout.create();
+        content.top(Label.create(RefactoringLocalize.inplaceChangeSignaturePreviewLabel()));
+        content.center(myPreview);
         updateMethodSignature(myStableChange);
-        content.add(checkBox, BorderLayout.SOUTH);
-        BalloonBuilder balloonBuilder = JBPopupFactory.getInstance().createDialogBalloonBuilder(content, null).setSmallVariant(true);
-        myBalloon = balloonBuilder.createBalloon();
+        content.bottom(checkBox);
+        content.paddingBuilder().verticalSet(Space.SMALL).horizontalSet(Space.MEDIUM).apply();
+        myPopup = LightPopup.create(
+            PopupOptions.builder()
+                .position(PopupPosition.TOP)
+                .arrow()
+                .closeButton()
+                .disableCancelOnClickOutside()
+                .disableCancelOnEscape()
+                .disableRequestFocus()
+                .build()
+        );
+        myPopup.setContent(content);
         myEditor.getScrollingModel().scrollToCaret(ScrollType.MAKE_VISIBLE);
-        myBalloon.show(
-            new PositionTracker<>(myEditor.getContentComponent()) {
-                @Override
-                public RelativePoint recalculateLocation(Balloon object) {
-                    int offset = myStableChange.getMethod().getTextOffset();
-                    VisualPosition visualPosition = myEditor.offsetToVisualPosition(offset);
-                    Point point = myEditor.visualPositionToXY(new VisualPosition(visualPosition.line, visualPosition.column));
-                    return new RelativePoint(myEditor.getContentComponent(), point);
-                }
-            },
-            Balloon.Position.above
-        );
-        Disposer.register(
-            myBalloon,
-            () -> {
-                EditorFactory.getInstance().releaseEditor(myPreview);
-                myPreview = null;
+        updateMethodOffset();
+        myPopupTracker = EditorPopupTracker.show(myEditor, myPopup, myEditor.getLineHeight(), this::recalculateLocation);
+    }
+
+    private @Nullable RelativePoint2D recalculateLocation() {
+        RangeMarker methodOffset = myMethodOffset;
+        if (methodOffset == null || !methodOffset.isValid()) {
+            return null;
+        }
+        int offset = methodOffset.getStartOffset();
+        Editor editor = myEditor;
+        if (editor instanceof InjectedEditor injectedEditor) {
+            if (injectedEditor.getDocument() instanceof DocumentWindow documentWindow) {
+                offset = documentWindow.injectedToHost(offset);
             }
-        );
+            editor = injectedEditor.getDelegate();
+        }
+        CaretPixelLocation location =
+            editor instanceof CaretPixelLocationProvider provider ? provider.getOffsetPixelLocation(offset) : null;
+        if (location == null) {
+            return null;
+        }
+        return RelativePoint2D.of(editor.getContentUIComponent(), new Point2D(location.x(), location.y()));
     }
 
     @RequiredUIAccess
@@ -284,7 +387,16 @@ public class InplaceChangeSignature implements DocumentListener {
             highlightManager.removeSegmentHighlighter(myEditor, highlighter);
         }
         myHighlighters.clear();
-        myBalloon.hide();
+        myPopup.close();
+        EditorPopupTracker popupTracker = myPopupTracker;
+        if (popupTracker != null) {
+            Disposer.dispose(popupTracker);
+        }
+        RangeMarker methodOffset = myMethodOffset;
+        if (methodOffset != null) {
+            methodOffset.dispose();
+            myMethodOffset = null;
+        }
         myDetector = null;
         FinishMarkAction.finish(myProject, myEditor.getDocument(), myMarkAction);
         myEditor.putUserData(INPLACE_CHANGE_SIGNATURE, null);

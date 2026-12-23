@@ -30,9 +30,9 @@ import consulo.language.editor.rawHighlight.HighlightInfoType;
 import consulo.language.editor.refactoring.changeSignature.ChangeInfo;
 import consulo.language.editor.refactoring.changeSignature.inplace.InplaceChangeSignature;
 import consulo.language.editor.refactoring.changeSignature.inplace.LanguageChangeSignatureDetector;
+import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
-import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.font.Font;
@@ -59,8 +59,6 @@ public class ChangeSignaturePassFactory implements TextEditorHighlightingPassFac
     }
 
     private static class ChangeSignaturePass extends TextEditorHighlightingPass {
-        private static final LocalizeValue SIGNATURE_SHOULD_BE_POSSIBLY_CHANGED =
-            LocalizeValue.localizeTODO("Signature change was detected");
         private final Project myProject;
         private final PsiFile myFile;
         private final Editor myEditor;
@@ -106,7 +104,7 @@ public class ChangeSignaturePassFactory implements TextEditorHighlightingPassFac
                 info = HighlightInfo.newHighlightInfo(HighlightInfoType.INFORMATION)
                     .range(range)
                     .textAttributes(attributes)
-                    .descriptionAndTooltip(SIGNATURE_SHOULD_BE_POSSIBLY_CHANGED)
+                    .descriptionAndTooltip(RefactoringLocalize.textSignatureChangeWasDetectedHighlightTooltip())
                     .registerFix(new ApplyChangeSignatureAction(currentRefactoring.getInitialName()))
                     .createUnconditionally();
             }

@@ -13,34 +13,60 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+/*
+ * Copyright 2013-2026 consulo.io
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package consulo.language.editor.refactoring.introduce.inplace;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
-import consulo.codeEditor.*;
+import consulo.codeEditor.EditorColors;
+import consulo.codeEditor.Editor;
+import consulo.codeEditor.ScrollType;
+import consulo.codeEditor.SelectionModel;
 import consulo.codeEditor.markup.RangeHighlighter;
-import consulo.colorScheme.EditorColorsManager;
-import consulo.colorScheme.TextAttributes;
 import consulo.colorScheme.TextAttributesKey;
 import consulo.document.Document;
 import consulo.document.RangeMarker;
-import consulo.document.event.DocumentAdapter;
 import consulo.document.event.DocumentEvent;
+import consulo.document.event.DocumentListener;
 import consulo.document.util.TextRange;
+import consulo.language.codeStyle.PostprocessReformattingAspect;
 import consulo.language.editor.highlight.HighlightManager;
+import consulo.language.editor.inject.EditorWindow;
 import consulo.language.editor.refactoring.action.RefactoringActionHandler;
+import consulo.language.editor.refactoring.event.RefactoringEventData;
+import consulo.language.editor.refactoring.event.RefactoringEventListener;
 import consulo.language.editor.refactoring.rename.inplace.InplaceRefactoring;
+import consulo.language.editor.refactoring.rename.inplace.VariableInplaceRenamer;
 import consulo.language.editor.template.TemplateManager;
 import consulo.language.editor.template.TemplateState;
 import consulo.language.editor.template.TextResult;
+import consulo.language.editor.ui.EditorBox;
+import consulo.language.inject.InjectedLanguageManager;
 import consulo.language.psi.*;
 import consulo.language.psi.search.ReferencesSearch;
 import consulo.language.psi.util.PsiTreeUtil;
+import consulo.language.util.ReadonlyStatusHandlerUtil;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
+import consulo.ui.Component;
+import consulo.ui.Space;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.PositionTracker;
-import consulo.ui.ex.awt.JBUI;
+import consulo.ui.layout.DockLayout;
+import consulo.ui.layout.VerticalLayout;
 import consulo.undoRedo.CommandProcessor;
 import consulo.undoRedo.StartMarkAction;
 import consulo.util.dataholder.Key;
@@ -48,10 +74,12 @@ import consulo.util.lang.Pair;
 import consulo.virtualFileSystem.fileType.FileType;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.awt.*;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.*;
+import java.util.Map;
+import java.util.SequencedSet;
 
 /**
  * @author anna
@@ -64,20 +92,20 @@ public abstract class AbstractInplaceIntroducer<V extends PsiNameIdentifierOwner
     protected final String myExprText;
     private final String myLocalName;
 
-    public static final Key<AbstractInplaceIntroducer> ACTIVE_INTRODUCE = Key.create("ACTIVE_INTRODUCE");
+    public static final Key<AbstractInplaceIntroducer<?, ?>> ACTIVE_INTRODUCE = Key.create("ACTIVE_INTRODUCE");
 
-    private EditorEx myPreview;
-    private final JComponent myPreviewComponent;
+    private @Nullable EditorBox myPreview;
+    private final Component myPreviewComponent;
 
-    private DocumentAdapter myDocumentAdapter;
-    protected final JPanel myWholePanel;
-    private boolean myFinished = false;
+    private @Nullable DocumentListener myDocumentAdapter;
+    protected final VerticalLayout myWholePanel;
+    protected boolean myFinished = false;
 
     @RequiredUIAccess
     public AbstractInplaceIntroducer(
         Project project,
         Editor editor,
-        E expr,
+        @Nullable E expr,
         @Nullable V localVariable,
         E[] occurrences,
         String title,
@@ -97,13 +125,20 @@ public abstract class AbstractInplaceIntroducer<V extends PsiNameIdentifierOwner
         myExprText = getExpressionText(expr);
         myLocalName = localVariable != null ? localVariable.getName() : null;
 
-        myPreview = createPreviewComponent(project, languageFileType);
-        myPreviewComponent = new JPanel(new BorderLayout());
-        myPreviewComponent.add(myPreview.getComponent(), BorderLayout.CENTER);
-        myPreviewComponent.setBorder(JBUI.Borders.empty(2, 2, 6, 2));
+        EditorBox preview = createPreviewComponent(project, languageFileType);
+        myPreview = preview;
+        DockLayout previewComponent = DockLayout.create();
+        previewComponent.center(preview);
+        previewComponent.paddingBuilder()
+            .topSet(Space.X_SMALL)
+            .leftSet(Space.X_SMALL)
+            .bottomSet(Space.MEDIUM)
+            .rightSet(Space.X_SMALL)
+            .apply();
+        myPreviewComponent = previewComponent;
 
-        myWholePanel = new JPanel(new GridBagLayout());
-        myWholePanel.setBorder(null);
+        // the rows bring their own room, as the preview does with its padding: a gap between them would add to it
+        myWholePanel = VerticalLayout.create(Space.NONE);
 
         showDialogAdvertisement(getActionName());
     }
@@ -115,20 +150,34 @@ public abstract class AbstractInplaceIntroducer<V extends PsiNameIdentifierOwner
 
     @RequiredUIAccess
     protected final void setPreviewText(String text) {
-        if (myPreview == null) {
+        EditorBox preview = myPreview;
+        if (preview == null) {
             return; //already disposed
         }
-        Application.get().runWriteAction(
-            () -> myPreview.getDocument().replaceString(0, myPreview.getDocument().getTextLength(), text)
-        );
+        Document document = preview.getDocument();
+        Application.get().runWriteAction(() -> document.replaceString(0, document.getTextLength(), text));
+        preview.setVisibleLength(text.length() + 1);
     }
 
-    protected final JComponent getPreviewComponent() {
+    protected final Component getPreviewComponent() {
         return myPreviewComponent;
     }
 
-    protected final Editor getPreviewEditor() {
-        return myPreview;
+    protected final @Nullable Editor getPreviewEditor() {
+        EditorBox preview = myPreview;
+        return preview != null ? preview.getEditor() : null;
+    }
+
+    /**
+     * The template runs in the top level editor, also when the refactoring was started in an injected fragment.
+     */
+    private @Nullable TemplateState getTemplateState() {
+        return TemplateManager.getInstance(myProject).getTemplateState(EditorWindow.getTopLevelEditor(myEditor));
+    }
+
+    protected final @Nullable Document getPreviewDocument() {
+        EditorBox preview = myPreview;
+        return preview != null ? preview.getDocument() : null;
     }
 
     @Override
@@ -142,7 +191,7 @@ public abstract class AbstractInplaceIntroducer<V extends PsiNameIdentifierOwner
      *
      * @return action ID
      */
-    protected abstract String getActionName();
+    protected abstract @Nullable String getActionName();
 
     /**
      * Creates an initial version of the declaration for the introduced element. Note that this method is not called in a write action
@@ -173,7 +222,7 @@ public abstract class AbstractInplaceIntroducer<V extends PsiNameIdentifierOwner
     public abstract void setReplaceAllOccurrences(boolean allOccurrences);
 
     @Override
-    protected abstract JComponent getComponent();
+    protected abstract @Nullable Component getComponent();
 
     protected abstract void saveSettings(V variable);
 
@@ -197,47 +246,52 @@ public abstract class AbstractInplaceIntroducer<V extends PsiNameIdentifierOwner
             .groupId(getCommandName())
             .compute(() -> {
                 String[] names = suggestNames(replaceAllOccurrences, getLocalVariable());
-                V variable = createFieldToStartTemplateOn(replaceAllOccurrences, names);
                 boolean started = false;
-                if (variable != null) {
-                    int caretOffset = getCaretOffset();
-                    myEditor.getCaretModel().moveToOffset(caretOffset);
-                    myEditor.getScrollingModel().scrollToCaret(ScrollType.MAKE_VISIBLE);
+                try {
+                    V variable = createFieldToStartTemplateOn(replaceAllOccurrences, names);
+                    if (variable != null) {
+                        int caretOffset = getCaretOffset();
+                        myEditor.getCaretModel().moveToOffset(caretOffset);
+                        myEditor.getScrollingModel().scrollToCaret(ScrollType.MAKE_VISIBLE);
 
-                    SequencedSet<String> nameSuggestions = new LinkedHashSet<>();
-                    nameSuggestions.add(variable.getName());
-                    nameSuggestions.addAll(Arrays.asList(names));
-                    initOccurrencesMarkers();
-                    setElementToRename(variable);
-                    updateTitle(getVariable());
-                    started = AbstractInplaceIntroducer.super.performInplaceRefactoring(nameSuggestions);
-                    if (started) {
-                        myDocumentAdapter = new DocumentAdapter() {
-                            @Override
-                            public void documentChanged(DocumentEvent e) {
-                                if (myPreview == null) {
-                                    return;
-                                }
-                                TemplateState templateState = TemplateManager.getInstance(myProject).getTemplateState(myEditor);
-                                if (templateState != null) {
-                                    TextResult value = templateState.getVariableValue(InplaceRefactoring.PRIMARY_VARIABLE_NAME);
-                                    if (value != null) {
-                                        updateTitle(getVariable(), value.getText());
+                        SequencedSet<String> nameSuggestions = new LinkedHashSet<>();
+                        nameSuggestions.add(variable.getName());
+                        nameSuggestions.addAll(Arrays.asList(names));
+                        initOccurrencesMarkers();
+                        setElementToRename(variable);
+                        updateTitle(getVariable());
+                        started = AbstractInplaceIntroducer.super.performInplaceRefactoring(nameSuggestions);
+                        TemplateState state = getTemplateState();
+                        if (started && state != null && !state.isFinished()) {
+                            myDocumentAdapter = new DocumentListener() {
+                                @Override
+                                public void documentChanged(DocumentEvent e) {
+                                    if (myPreview == null) {
+                                        return;
+                                    }
+                                    TemplateState templateState = getTemplateState();
+                                    if (templateState != null) {
+                                        TextResult value = templateState.getVariableValue(InplaceRefactoring.PRIMARY_VARIABLE_NAME);
+                                        if (value != null) {
+                                            updateTitle(getVariable(), value.getText());
+                                        }
                                     }
                                 }
+                            };
+                            myEditor.getDocument().addDocumentListener(myDocumentAdapter);
+                            updateTitle(getVariable());
+                            if (getTemplateState() != null) {
+                                myEditor.putUserData(ACTIVE_INTRODUCE, AbstractInplaceIntroducer.this);
                             }
-                        };
-                        myEditor.getDocument().addDocumentListener(myDocumentAdapter);
-                        updateTitle(getVariable());
-                        if (TemplateManager.getInstance(myProject).getTemplateState(myEditor) != null) {
-                            myEditor.putUserData(ACTIVE_INTRODUCE, AbstractInplaceIntroducer.this);
                         }
                     }
+                    return started;
                 }
-                if (!started) {
-                    finish(true);
+                finally {
+                    if (!started) {
+                        finish(true);
+                    }
                 }
-                return started;
             });
     }
 
@@ -288,13 +342,19 @@ public abstract class AbstractInplaceIntroducer<V extends PsiNameIdentifierOwner
         revalidate();
     }
 
+    @RequiredUIAccess
     protected void revalidate() {
-        myWholePanel.revalidate();
-        if (myTarget != null) {
-            myBalloon.revalidate(new PositionTracker.Static<>(myTarget));
+        if (myBalloonTracker != null) {
+            myBalloonTracker.revalidate();
         }
     }
 
+    private @Nullable RangeMarker mySelectedRange = null;
+    /**
+     * The selection inside the name, counted from the start of the name: what is left to go by when the restart rewrote the
+     * text around {@link #mySelectedRange}.
+     */
+    private @Nullable TextRange mySelectedInName = null;
     private boolean myShouldSelect = true;
 
     @Override
@@ -309,16 +369,32 @@ public abstract class AbstractInplaceIntroducer<V extends PsiNameIdentifierOwner
             .name(LocalizeValue.ofNullable(getCommandName()))
             .groupId(getCommandName())
             .run(() -> {
-                TemplateState templateState = TemplateManager.getInstance(myProject).getTemplateState(myEditor);
+                TemplateState templateState = getTemplateState();
                 if (templateState != null) {
                     myEditor.putUserData(INTRODUCE_RESTART, true);
                     try {
+                        SelectionModel selectionModel = myEditor.getSelectionModel();
+                        if (selectionModel.hasSelection()) {
+                            mySelectedRange = myEditor.getDocument()
+                                .createRangeMarker(selectionModel.getSelectionStart(), selectionModel.getSelectionEnd());
+                            mySelectedRange.setGreedyToRight(true);
+                            mySelectedRange.setGreedyToLeft(true);
+                        }
+                        else {
+                            mySelectedRange = null;
+                        }
                         TextRange range = templateState.getCurrentVariableRange();
-                        if (range != null && range.isEmpty()) {
-                            String[] names = suggestNames(isReplaceAllOccurrences(), getLocalVariable());
-                            Application.get().runWriteAction(
-                                () -> myEditor.getDocument().insertString(myEditor.getCaretModel().getOffset(), names[0])
-                            );
+                        mySelectedInName = selectedInName(selectionModel, range);
+                        if (range != null) {
+                            TextResult inputText = templateState.getVariableValue(PRIMARY_VARIABLE_NAME);
+                            String inputName = inputText != null ? inputText.getText() : null;
+                            V variable = getVariable();
+                            if (inputName == null || variable == null || !isIdentifier(inputName, variable.getLanguage())) {
+                                String[] names = suggestNames(isReplaceAllOccurrences(), getLocalVariable());
+                                Application.get().runWriteAction(
+                                    () -> myEditor.getDocument().replaceString(range.getStartOffset(), range.getEndOffset(), names[0])
+                                );
+                            }
                         }
                         templateState.gotoEnd(true);
                         try {
@@ -326,6 +402,11 @@ public abstract class AbstractInplaceIntroducer<V extends PsiNameIdentifierOwner
                             startInplaceIntroduceTemplate();
                         }
                         finally {
+                            if (mySelectedRange != null) {
+                                mySelectedRange.dispose();
+                                mySelectedRange = null;
+                            }
+                            mySelectedInName = null;
                             myShouldSelect = true;
                         }
                     }
@@ -340,8 +421,55 @@ public abstract class AbstractInplaceIntroducer<V extends PsiNameIdentifierOwner
     @Override
     protected void restoreSelection() {
         if (!shouldSelectAll()) {
-            myEditor.getSelectionModel().removeSelection();
+            RangeMarker selectedRange = mySelectedRange;
+            // the restart rewrites the text: a selection which did not come through it as a part of the template is dropped
+            if (selectedRange != null && selectedRange.isValid() && isInTemplate(selectedRange.getTextRange())) {
+                VariableInplaceRenamer.restoreSelection(myEditor, selectedRange.getTextRange());
+            }
+            else if (!restoreSelectionInName()) {
+                myEditor.getSelectionModel().removeSelection();
+            }
         }
+    }
+
+    private @Nullable TextRange selectedInName(SelectionModel selectionModel, @Nullable TextRange nameRange) {
+        if (nameRange == null || !selectionModel.hasSelection() || myEditor instanceof EditorWindow) {
+            return null;
+        }
+        TextRange selection = new TextRange(selectionModel.getSelectionStart(), selectionModel.getSelectionEnd());
+        return nameRange.contains(selection) ? selection.shiftLeft(nameRange.getStartOffset()) : null;
+    }
+
+    private boolean restoreSelectionInName() {
+        TextRange selectedInName = mySelectedInName;
+        TemplateState templateState = getTemplateState();
+        TextRange nameRange = templateState != null ? templateState.getCurrentVariableRange() : null;
+        if (selectedInName == null || nameRange == null) {
+            return false;
+        }
+        TextRange selection = selectedInName.shiftRight(nameRange.getStartOffset()).intersection(nameRange);
+        if (selection == null || selection.isEmpty()) {
+            return false;
+        }
+        myEditor.getCaretModel().moveToOffset(selection.getEndOffset());
+        myEditor.getSelectionModel().setSelection(selection.getStartOffset(), selection.getEndOffset());
+        return true;
+    }
+
+    private boolean isInTemplate(TextRange range) {
+        TemplateState templateState = getTemplateState();
+        if (templateState == null) {
+            return false;
+        }
+        TextRange hostRange = myEditor instanceof EditorWindow editorWindow
+            ? InjectedLanguageManager.getInstance(myProject).injectedToHost(editorWindow.getInjectedFile(), range)
+            : range;
+        for (int i = 0; i < templateState.getSegmentsCount(); i++) {
+            if (templateState.getSegmentRange(i).intersection(hostRange) != null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public String getInputName() {
@@ -352,10 +480,7 @@ public abstract class AbstractInplaceIntroducer<V extends PsiNameIdentifierOwner
     @RequiredUIAccess
     public void finish(boolean success) {
         myFinished = true;
-        TemplateState templateState = TemplateManager.getInstance(myProject).getTemplateState(myEditor);
-        if (templateState != null) {
-            myEditor.putUserData(ACTIVE_INTRODUCE, null);
-        }
+        myEditor.putUserData(ACTIVE_INTRODUCE, null);
         if (myDocumentAdapter != null) {
             myEditor.getDocument().removeDocumentListener(myDocumentAdapter);
         }
@@ -376,11 +501,6 @@ public abstract class AbstractInplaceIntroducer<V extends PsiNameIdentifierOwner
     @Override
     protected void releaseResources() {
         super.releaseResources();
-        if (myPreview == null) {
-            return;
-        }
-
-        EditorFactory.getInstance().releaseEditor(myPreview);
         myPreview = null;
     }
 
@@ -443,7 +563,7 @@ public abstract class AbstractInplaceIntroducer<V extends PsiNameIdentifierOwner
             int variableNameLength = name.length();
             if (isReplaceAllOccurrences()) {
                 for (RangeMarker marker : getOccurrenceMarkers()) {
-                    int startOffset = marker.getStartOffset();
+                    int startOffset = adjustHighlightsStartOffset(marker.getStartOffset());
                     highlightManager.addOccurrenceHighlight(
                         editor,
                         startOffset,
@@ -455,7 +575,7 @@ public abstract class AbstractInplaceIntroducer<V extends PsiNameIdentifierOwner
                 }
             }
             else if (getExpr() != null) {
-                int startOffset = getExprMarker().getStartOffset();
+                int startOffset = adjustHighlightsStartOffset(getExprMarker().getStartOffset());
                 highlightManager.addOccurrenceHighlight(
                     editor,
                     startOffset,
@@ -473,52 +593,65 @@ public abstract class AbstractInplaceIntroducer<V extends PsiNameIdentifierOwner
         }
     }
 
+    protected int adjustHighlightsStartOffset(int offset) {
+        return offset;
+    }
+
     @RequiredUIAccess
     protected void restoreState(V psiField) {
-        Application.get().runWriteAction(() -> {
-            PsiFile containingFile = psiField.getContainingFile();
-            RangeMarker exprMarker = getExprMarker();
-            if (exprMarker != null) {
-                myExpr = restoreExpression(containingFile, psiField, exprMarker, myExprText);
-                if (myExpr != null && myExpr.isPhysical()) {
-                    myExprMarker = createMarker(myExpr);
-                }
-            }
-            if (myLocalMarker != null) {
-                PsiElement refVariableElement = containingFile.findElementAt(myLocalMarker.getStartOffset());
-                if (refVariableElement != null) {
-                    PsiElement parent = refVariableElement.getParent();
-                    if (parent instanceof PsiNamedElement namedElement) {
-                        namedElement.setName(myLocalName);
-                    }
-                }
+        if (!ReadonlyStatusHandlerUtil.ensureDocumentWritable(myProject, EditorWindow.getTopLevelEditor(myEditor).getDocument())) {
+            return;
+        }
+        PostprocessReformattingAspect.getInstance(myProject).disablePostprocessFormattingInside(
+            () -> Application.get().runWriteAction(() -> doRestoreState(psiField))
+        );
+    }
 
-                V localVariable = getLocalVariable();
-                if (localVariable != null && localVariable.isPhysical()) {
-                    myLocalVariable = localVariable;
-                    PsiElement nameIdentifier = localVariable.getNameIdentifier();
-                    if (nameIdentifier != null) {
-                        myLocalMarker = createMarker(nameIdentifier);
-                    }
-                }
-            }
-            List<RangeMarker> occurrenceMarkers = getOccurrenceMarkers();
-            for (int i = 0, occurrenceMarkersSize = occurrenceMarkers.size(); i < occurrenceMarkersSize; i++) {
-                RangeMarker marker = occurrenceMarkers.get(i);
-                if (getExprMarker() != null && marker.getStartOffset() == getExprMarker().getStartOffset() && myExpr != null) {
-                    myOccurrences[i] = myExpr;
-                    continue;
-                }
-                E psiExpression =
-                    restoreExpression(containingFile, psiField, marker, getLocalVariable() != null ? myLocalName : myExprText);
-                if (psiExpression != null) {
-                    myOccurrences[i] = psiExpression;
+    @RequiredUIAccess
+    private void doRestoreState(V psiField) {
+        PsiFile containingFile = psiField.getContainingFile();
+        RangeMarker exprMarker = getExprMarker();
+        if (exprMarker != null) {
+            myExpr = restoreExpression(containingFile, psiField, exprMarker, myExprText);
+        }
+
+        if (myLocalMarker != null) {
+            PsiElement refVariableElement = containingFile.findElementAt(myLocalMarker.getStartOffset());
+            if (refVariableElement != null) {
+                PsiElement parent = refVariableElement.getParent();
+                if (parent instanceof PsiNamedElement namedElement) {
+                    namedElement.setName(myLocalName);
                 }
             }
 
-            myOccurrenceMarkers = null;
-            deleteTemplateField(psiField);
-        });
+            V localVariable = getLocalVariable();
+            if (localVariable != null && localVariable.isPhysical()) {
+                myLocalVariable = localVariable;
+                PsiElement nameIdentifier = localVariable.getNameIdentifier();
+                if (nameIdentifier != null) {
+                    myLocalMarker = createMarker(nameIdentifier);
+                }
+            }
+        }
+        List<RangeMarker> occurrenceMarkers = getOccurrenceMarkers();
+        for (int i = 0; i < occurrenceMarkers.size(); i++) {
+            RangeMarker marker = occurrenceMarkers.get(i);
+            if (getExprMarker() != null && marker.getStartOffset() == getExprMarker().getStartOffset() && myExpr != null) {
+                myOccurrences[i] = myExpr;
+                continue;
+            }
+            E psiExpression =
+                restoreExpression(containingFile, psiField, marker, getLocalVariable() != null ? myLocalName : myExprText);
+            if (psiExpression != null) {
+                myOccurrences[i] = psiExpression;
+            }
+        }
+
+        if (myExpr != null && myExpr.isPhysical()) {
+            myExprMarker = createMarker(myExpr);
+        }
+        myOccurrenceMarkers = null;
+        deleteTemplateField(psiField);
     }
 
     protected void deleteTemplateField(V psiField) {
@@ -530,9 +663,49 @@ public abstract class AbstractInplaceIntroducer<V extends PsiNameIdentifierOwner
     @Override
     @RequiredUIAccess
     protected boolean performRefactoring() {
+        if (!ensureValid()) {
+            return false;
+        }
+        CommandProcessor.getInstance().newCommand()
+            .project(myProject)
+            .name(LocalizeValue.ofNullable(getCommandName()))
+            .groupId(getCommandName())
+            .run(() -> {
+                String refactoringId = getRefactoringId();
+                if (refactoringId != null) {
+                    RefactoringEventData beforeData = new RefactoringEventData();
+                    V localVariable = getLocalVariable();
+                    if (localVariable != null) {
+                        beforeData.addElement(localVariable);
+                    }
+                    else {
+                        E beforeExpr = getBeforeExpr();
+                        if (beforeExpr != null) {
+                            beforeData.addElement(beforeExpr);
+                        }
+                    }
+                    myProject.getMessageBus().syncPublisher(RefactoringEventListener.class).refactoringStarted(refactoringId, beforeData);
+                }
+                performIntroduce();
+            });
+
+        V variable = getVariable();
+        if (variable != null) {
+            saveSettings(variable);
+        }
+        return false;
+    }
+
+    protected E getBeforeExpr() {
+        return getExpr();
+    }
+
+    @RequiredUIAccess
+    protected boolean ensureValid() {
         String newName = getInputName();
         if (getLocalVariable() == null && myExpr == null
-            || newName == null || getLocalVariable() != null && !getLocalVariable().isValid()
+            || newName == null
+            || getLocalVariable() != null && !getLocalVariable().isValid()
             || myExpr != null && !myExpr.isValid()) {
             super.moveOffsetAfter(false);
             return false;
@@ -549,17 +722,7 @@ public abstract class AbstractInplaceIntroducer<V extends PsiNameIdentifierOwner
         if (!isIdentifier(newName, myExpr != null ? myExpr.getLanguage() : getLocalVariable().getLanguage())) {
             return false;
         }
-        CommandProcessor.getInstance().newCommand()
-            .project(myProject)
-            .name(LocalizeValue.ofNullable(getCommandName()))
-            .groupId(getCommandName())
-            .run(this::performIntroduce);
-
-        V variable = getVariable();
-        if (variable != null) {
-            saveSettings(variable);
-        }
-        return false;
+        return true;
     }
 
     @Override
@@ -582,7 +745,17 @@ public abstract class AbstractInplaceIntroducer<V extends PsiNameIdentifierOwner
         }
         if (success) {
             performPostIntroduceTasks();
+            String refactoringId = getRefactoringId();
+            if (refactoringId != null) {
+                RefactoringEventData afterData = new RefactoringEventData();
+                afterData.addElement(getVariable());
+                myProject.getMessageBus().syncPublisher(RefactoringEventListener.class).refactoringDone(refactoringId, afterData);
+            }
         }
+    }
+
+    protected @Nullable String getRefactoringId() {
+        return null;
     }
 
     @Override
@@ -617,26 +790,8 @@ public abstract class AbstractInplaceIntroducer<V extends PsiNameIdentifierOwner
         return myLocalVariable;
     }
 
-    @RequiredUIAccess
-    public void stopIntroduce(Editor editor) {
-        TemplateState templateState = TemplateManager.getInstance(myProject).getTemplateState(editor);
-        if (templateState != null) {
-            CommandProcessor.getInstance().newCommand()
-                .project(myProject)
-                .name(LocalizeValue.ofNullable(getCommandName()))
-                .groupId(getCommandName())
-                .run(() -> templateState.gotoEnd(true));
-        }
-    }
-
     @Override
     @RequiredUIAccess
-    protected void navigateToAlreadyStarted(Document oldDocument, int exitCode) {
-        finish(true);
-        super.navigateToAlreadyStarted(oldDocument, exitCode);
-    }
-
-    @Override
     protected void showBalloon() {
         if (myFinished) {
             return;
@@ -656,7 +811,7 @@ public abstract class AbstractInplaceIntroducer<V extends PsiNameIdentifierOwner
         return isRestart();
     }
 
-    public static @Nullable AbstractInplaceIntroducer getActiveIntroducer(@Nullable Editor editor) {
+    public static @Nullable AbstractInplaceIntroducer<?, ?> getActiveIntroducer(@Nullable Editor editor) {
         if (editor == null) {
             return null;
         }

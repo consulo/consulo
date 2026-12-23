@@ -13,12 +13,28 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+/*
+ * Copyright 2013-2026 consulo.io
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package consulo.language.editor.refactoring.rename.inplace;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.RealEditor;
 import consulo.content.scope.SearchScope;
+import consulo.document.Document;
 import consulo.document.RangeMarker;
 import consulo.document.util.TextRange;
 import consulo.fileEditor.FileEditorManager;
@@ -27,8 +43,12 @@ import consulo.language.editor.inject.EditorWindow;
 import consulo.language.editor.refactoring.rename.AutomaticRenamerFactory;
 import consulo.language.editor.refactoring.rename.RenameProcessor;
 import consulo.language.editor.refactoring.rename.RenamePsiElementProcessor;
+import consulo.language.editor.refactoring.util.TextOccurrencesUtil;
+import consulo.language.editor.template.TemplateManager;
+import consulo.language.editor.template.TemplateState;
 import consulo.language.inject.InjectedLanguageManager;
 import consulo.language.psi.*;
+import consulo.language.psi.scope.GlobalSearchScope;
 import consulo.language.psi.scope.LocalSearchScope;
 import consulo.language.psi.search.ReferencesSearch;
 import consulo.language.psi.util.PsiTreeUtil;
@@ -40,6 +60,7 @@ import consulo.undoRedo.FinishMarkAction;
 import consulo.undoRedo.StartMarkAction;
 import consulo.util.lang.Comparing;
 import consulo.util.lang.Pair;
+import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
@@ -132,6 +153,11 @@ public class MemberInplaceRenamer extends VariableInplaceRenamer {
     }
 
     @Override
+    protected void showDialogAdvertisement(@Nullable String actionId) {
+        initPopupOptionsAdvertisement();
+    }
+
+    @Override
     @RequiredReadAction
     protected Collection<PsiReference> collectRefs(SearchScope referencesSearchScope) {
         ArrayList<PsiReference> references = new ArrayList<>(super.collectRefs(referencesSearchScope));
@@ -165,7 +191,7 @@ public class MemberInplaceRenamer extends VariableInplaceRenamer {
     @Override
     @RequiredReadAction
     protected boolean appendAdditionalElement(Collection<PsiReference> refs, Collection<Pair<PsiElement, TextRange>> stringUsages) {
-        boolean showChooser = super.appendAdditionalElement(refs, stringUsages);
+        boolean showChooser = true;
         PsiNamedElement variable = getVariable();
         if (variable != null) {
             PsiElement substituted = getSubstituted();
@@ -235,20 +261,17 @@ public class MemberInplaceRenamer extends VariableInplaceRenamer {
      */
     @RequiredUIAccess
     protected CompletableFuture<Boolean> performRenameInner(PsiElement element, String newName) {
-        RenamePsiElementProcessor elementProcessor = RenamePsiElementProcessor.forElement(element);
-        RenameProcessor renameProcessor = new RenameProcessor(
-            myProject,
-            element,
-            newName,
-            elementProcessor.isToSearchInComments(element),
-            elementProcessor.isToSearchForTextOccurrences(element)
-        );
+        RenameProcessor renameProcessor = createRenameProcessor(element, newName);
         for (AutomaticRenamerFactory factory : AutomaticRenamerFactory.EP_NAME.getExtensionList()) {
-            if (factory.getOptionName().isNotEmpty() && factory.isApplicable(element)) {
+            if (factory.getOptionName().isNotEmpty() && factory.isEnabled() && factory.isApplicable(element)) {
                 renameProcessor.addRenamerFactory(factory);
             }
         }
         return renameProcessor.runAsync();
+    }
+
+    protected RenameProcessor createRenameProcessor(PsiElement element, String newName) {
+        return new MyRenameProcessor(element, newName);
     }
 
     protected void restoreCaretOffsetAfterRename() {
@@ -261,7 +284,30 @@ public class MemberInplaceRenamer extends VariableInplaceRenamer {
     @Override
     @RequiredReadAction
     protected void collectAdditionalElementsToRename(List<Pair<PsiElement, TextRange>> stringUsages) {
-        //do not highlight non-code usages in file
+        if (!RenamePsiElementProcessor.forElement(myElementToRename).isToSearchInComments(myElementToRename)) {
+            return;
+        }
+        String stringToSearch = myElementToRename.getName();
+        PsiFile currentFile = PsiDocumentManager.getInstance(myProject).getPsiFile(myEditor.getDocument());
+        if (!StringUtil.isEmptyOrSpaces(stringToSearch) && currentFile != null) {
+            TextOccurrencesUtil.processUsagesInStringsAndComments(
+                myElementToRename,
+                GlobalSearchScope.fileScope(currentFile),
+                stringToSearch,
+                true,
+                (psiElement, textRange) -> {
+                    stringUsages.add(Pair.create(psiElement, textRange));
+                    return true;
+                }
+            );
+        }
+    }
+
+    @Override
+    @RequiredUIAccess
+    protected void navigateToAlreadyStarted(Document oldDocument, int exitCode) {
+        super.navigateToAlreadyStarted(oldDocument, exitCode);
+        ((RealEditor) EditorWindow.getTopLevelEditor(myEditor)).stopDumbLater();
     }
 
     @Override
@@ -302,5 +348,55 @@ public class MemberInplaceRenamer extends VariableInplaceRenamer {
             }
         }
         return getVariable();
+    }
+
+    @Override
+    @RequiredUIAccess
+    @RequiredReadAction
+    public void afterTemplateStart() {
+        super.afterTemplateStart();
+        TemplateState templateState = TemplateManager.getInstance(myProject).getTemplateState(EditorWindow.getTopLevelEditor(myEditor));
+        PsiNamedElement variable = getVariable();
+        if (templateState == null || variable == null) {
+            return;
+        }
+        TextRange variableRange = templateState.getCurrentVariableRange();
+        if (variableRange == null) {
+            return;
+        }
+
+        Runnable restartCallback = () -> {
+            TemplateState state = TemplateManager.getInstance(myProject).getTemplateState(EditorWindow.getTopLevelEditor(myEditor));
+            PsiNamedElement var = getVariable();
+            if (state == null || var == null) {
+                return;
+            }
+            String insertedName = var.getName();
+            Editor editor = state.getEditor();
+            state.gotoEnd(true);
+            createInplaceRenamerToRestart(var, editor, insertedName).performInplaceRefactoring(new LinkedHashSet<>());
+        };
+        TemplateInlayUtil.createRenameSettingsInlay(templateState, variableRange.getEndOffset(), variable, restartCallback);
+    }
+
+    protected class MyRenameProcessor extends RenameProcessor {
+        public MyRenameProcessor(PsiElement element, String newName) {
+            this(element, newName, RenamePsiElementProcessor.forElement(element));
+        }
+
+        public MyRenameProcessor(PsiElement element, String newName, RenamePsiElementProcessor elementProcessor) {
+            super(
+                MemberInplaceRenamer.this.myProject,
+                element,
+                newName,
+                elementProcessor.isToSearchInComments(element),
+                elementProcessor.isToSearchForTextOccurrences(element) && TextOccurrencesUtil.isSearchTextOccurencesEnabled(element)
+            );
+        }
+
+        @Override
+        protected @Nullable String getRefactoringId() {
+            return "refactoring.inplace.rename";
+        }
     }
 }
