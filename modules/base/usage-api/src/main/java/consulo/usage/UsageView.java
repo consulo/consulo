@@ -18,6 +18,7 @@ import javax.swing.*;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 /**
  * @author max
@@ -72,9 +73,17 @@ public interface UsageView extends Disposable {
     void addButtonToLowerPane(AnAction action);
 
     /**
-     * @param rerunAction this action is used to provide non-standard search restart. Disabled action makes toolbar button disabled too.
+     * @param rerunAction used to provide non-standard search restart, always enabled
      */
-    default void setRerunAction(Action rerunAction) {
+    default void setRerunAction(@RequiredUIAccess Runnable rerunAction) {
+        setRerunAction(rerunAction, () -> true);
+    }
+
+    /**
+     * @param rerunAction used to provide non-standard search restart
+     * @param enabled     while it returns false, the rerun is not available and the toolbar button is disabled
+     */
+    default void setRerunAction(@RequiredUIAccess Runnable rerunAction, BooleanSupplier enabled) {
     }
 
     void setAdditionalComponent(@Nullable JComponent component);

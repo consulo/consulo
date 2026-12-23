@@ -53,8 +53,6 @@ import consulo.util.lang.StringUtil;
 import consulo.util.lang.ref.SimpleReference;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.awt.event.ActionEvent;
 import java.util.*;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -760,13 +758,7 @@ public abstract class BaseRefactoringProcessor implements Runnable {
         LocalizeValue canNotMakeString = RefactoringLocalize.usageviewNeedRerun();
 
         addDoRefactoringAction(usageView, refactoringRunnable, canNotMakeString);
-        usageView.setRerunAction(new AbstractAction() {
-            @Override
-            @RequiredUIAccess
-            public void actionPerformed(ActionEvent e) {
-                run();
-            }
-        });
+        usageView.setRerunAction(this::run);
     }
 
     private void addDoRefactoringAction(

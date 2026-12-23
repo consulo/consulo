@@ -77,7 +77,6 @@ import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
 import javax.swing.*;
-import java.awt.event.ActionEvent;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
@@ -367,18 +366,10 @@ public class FindUtil {
         UsageViewPresentation usageViewPresentation = FindInProjectUtil.setupViewPresentation(false, findModel);
         UsageView view =
             UsageViewManager.getInstance(project).showUsages(usageTargets, usages.toArray(Usage.EMPTY_ARRAY), usageViewPresentation);
-        view.setRerunAction(new AbstractAction() {
-            @Override
-            @RequiredReadAction
-            public void actionPerformed(ActionEvent e) {
-                findAllAndShow(project, psiFile, findModel);
-            }
-
-            @Override
-            public boolean isEnabled() {
-                return !project.isDisposed() && psiFile.isValid();
-            }
-        });
+        view.setRerunAction(
+            () -> findAllAndShow(project, psiFile, findModel),
+            () -> !project.isDisposed() && psiFile.isValid()
+        );
     }
 
     @RequiredUIAccess

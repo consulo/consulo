@@ -88,6 +88,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -127,7 +128,8 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
     private volatile boolean myDisposed;
     private volatile boolean myChangesDetected;
     private volatile @Nullable ProgressIndicator myAssociatedProgress;
-    private @Nullable Action myRerunAction;
+    private @Nullable Runnable myRerunAction;
+    private @Nullable BooleanSupplier myRerunEnabled;
     private @Nullable Content myContent;
 
     private @Nullable Tree<Object> myTree;
@@ -524,9 +526,9 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
         myChangesDetected = false;
         refreshTree();
 
-        Action rerunAction = myRerunAction;
+        Runnable rerunAction = myRerunAction;
         if (rerunAction != null) {
-            rerunAction.actionPerformed(null);
+            rerunAction.run();
             return;
         }
         UsageViewPresentation rerunPresentation = myPresentation.copy();
@@ -542,7 +544,8 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
                     return false;
                 }
             }
-            if (myRerunAction != null && myRerunAction.isEnabled()) {
+            BooleanSupplier rerunEnabled = myRerunEnabled;
+            if (myRerunAction != null && rerunEnabled != null && rerunEnabled.getAsBoolean()) {
                 return true;
             }
             try {
@@ -555,8 +558,9 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
     }
 
     @Override
-    public void setRerunAction(Action rerunAction) {
+    public void setRerunAction(@RequiredUIAccess Runnable rerunAction, BooleanSupplier enabled) {
         myRerunAction = rerunAction;
+        myRerunEnabled = enabled;
     }
 
     @Override
@@ -732,6 +736,7 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
         myDisposed = true;
         cancelCurrentSearch();
         myRerunAction = null;
+        myRerunEnabled = null;
     }
 
     private List<Usage> usagesOf(boolean nonCode) {

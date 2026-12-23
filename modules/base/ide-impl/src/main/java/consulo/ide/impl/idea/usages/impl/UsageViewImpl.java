@@ -91,6 +91,7 @@ import java.awt.event.*;
 import java.util.List;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -175,7 +176,8 @@ public class UsageViewImpl implements UsageViewInternal {
     private boolean myExpandingCollapsing;
     private final UsageViewTreeCellRenderer myUsageViewTreeCellRenderer;
     private Usage myOriginUsage;
-    private @Nullable Action myRerunAction;
+    private @Nullable Runnable myRerunAction;
+    private @Nullable BooleanSupplier myRerunEnabled;
     private boolean myDisposeSmartPointersOnClose = true;
     private final ExecutorService updateRequests = AppExecutorUtil.createBoundedApplicationPoolExecutor(
         "Usage View Update Requests",
@@ -1151,7 +1153,7 @@ public class UsageViewImpl implements UsageViewInternal {
                 null
             );
         }
-        myRerunAction.actionPerformed(null);
+        myRerunAction.run();
         return this;
     }
 
@@ -1534,6 +1536,7 @@ public class UsageViewImpl implements UsageViewInternal {
             isDisposed = true;
             cancelCurrentSearch();
             myRerunAction = null;
+            myRerunEnabled = null;
             if (myTree != null) {
                 ToolTipManager.sharedInstance().unregisterComponent(myTree);
             }
@@ -1609,8 +1612,9 @@ public class UsageViewImpl implements UsageViewInternal {
     }
 
     @Override
-    public void setRerunAction(Action rerunAction) {
+    public void setRerunAction(@RequiredUIAccess Runnable rerunAction, BooleanSupplier enabled) {
         myRerunAction = rerunAction;
+        myRerunEnabled = enabled;
     }
 
     @Override
@@ -1669,7 +1673,8 @@ public class UsageViewImpl implements UsageViewInternal {
     @Override
     @RequiredReadAction
     public boolean canPerformReRun() {
-        if (myRerunAction != null && myRerunAction.isEnabled()) {
+        BooleanSupplier rerunEnabled = myRerunEnabled;
+        if (myRerunAction != null && rerunEnabled != null && rerunEnabled.getAsBoolean()) {
             return allTargetsAreValid();
         }
         try {

@@ -59,7 +59,6 @@ import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 
 import javax.swing.*;
-import java.awt.event.ActionEvent;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -244,13 +243,10 @@ public class ReplaceInProjectManager {
                 public void usageViewCreated(UsageView usageView) {
                     context[0] = new ReplaceContext(usageView, findModelCopy);
                     addReplaceActions(context[0]);
-                    usageView.setRerunAction(new AbstractAction() {
-                        @Override
-                        public void actionPerformed(ActionEvent e) {
-                            UsageViewPresentation rerunPresentation = presentation.copy();
-                            rerunPresentation.setOpenInNewTab(false);
-                            searchAndShowUsages(manager, usageSearcherFactory, findModelCopy, rerunPresentation, processPresentation);
-                        }
+                    usageView.setRerunAction(() -> {
+                        UsageViewPresentation rerunPresentation = presentation.copy();
+                        rerunPresentation.setOpenInNewTab(false);
+                        searchAndShowUsages(manager, usageSearcherFactory, findModelCopy, rerunPresentation, processPresentation);
                     });
                 }
 
