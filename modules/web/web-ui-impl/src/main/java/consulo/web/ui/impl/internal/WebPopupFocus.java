@@ -16,6 +16,7 @@
 package consulo.web.ui.impl.internal;
 
 import com.vaadin.flow.dom.Element;
+import consulo.web.ui.impl.internal.base.VaadinComponentDelegate;
 
 /**
  * @author VISTALL
@@ -77,12 +78,20 @@ final class WebPopupFocus {
                 }
 
                 const content = this.querySelector($0);
-                if (content && typeof content.focus === 'function') {
-                    content.focus();
+                if (!content) {
+                    return;
+                }
+
+                // a component of the content which asked for the focus before the popup opened gets it
+                const requested = content.querySelector('[' + $1 + ']');
+                const target = requested || content;
+                if (typeof target.focus === 'function') {
+                    target.focus();
                 }
             });
             """,
-            contentSelector
+            contentSelector,
+            VaadinComponentDelegate.FOCUS_REQUEST_ATTRIBUTE
         );
     }
 }

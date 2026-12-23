@@ -61,6 +61,11 @@ import java.util.Optional;
  */
 public abstract class VaadinComponentDelegate<T extends com.vaadin.flow.component.Component & FromVaadinComponentWrapper>
     implements consulo.ui.Component, consulo.ui.HasSize, DataObjectHolder, ToVaadinComponentWrapper {
+    /**
+     * Marks an element which asked for the focus when it could not take it - one in a popup not open yet.
+     */
+    public static final String FOCUS_REQUEST_ATTRIBUTE = "consulo-focus-request";
+
     private static final String KEY_LEFT_BY_DESCENDANT = "!event.defaultPrevented && (target => !target"
         + " || !(target.tagName === 'TEXTAREA' || target.isContentEditable || (target.tagName === 'INPUT'"
         + " && !event.ctrlKey && !event.altKey && !event.metaKey && (event.key.length === 1"
@@ -491,6 +496,21 @@ public abstract class VaadinComponentDelegate<T extends com.vaadin.flow.componen
         else {
             myVaadinComponent.getElement().callJsFunction("focus");
         }
+
+        // asked before the popup it sits in is open, the focus does not land - and the popup takes the focus itself when
+        // it opens, so the request is left on the element for the popup to hand its focus on to
+        myVaadinComponent.getElement().executeJs(
+            """
+            const attribute = $0;
+            if (this.matches(':focus-within')) {
+                this.removeAttribute(attribute);
+                return;
+            }
+            this.setAttribute(attribute, '');
+            this.addEventListener('focusin', () => this.removeAttribute(attribute), { once: true });
+            """,
+            FOCUS_REQUEST_ATTRIBUTE
+        );
     }
 
     public void setFocusable(boolean focusable) {

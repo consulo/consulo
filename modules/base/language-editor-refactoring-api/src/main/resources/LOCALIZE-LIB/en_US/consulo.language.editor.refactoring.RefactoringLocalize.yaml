@@ -1278,6 +1278,8 @@ refactoring.introduce.parameter.object.references.to.be.modified:
     text: References to be modified
 refactoring.introduce.parameter.object.title:
     text: Introduce Parameter Object
+refactoring.introduce.parameter.popup.title:
+    text: Choose Method to Add Parameter
 refactoring.introduce.placing.error:
     text: Cannot extract {0} variable
 refactoring.introduce.selection.error:

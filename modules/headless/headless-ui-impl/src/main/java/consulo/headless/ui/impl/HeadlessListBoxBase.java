@@ -55,6 +55,24 @@ public abstract class HeadlessListBoxBase<E, V> extends HeadlessValueComponentBa
     }
 
     @Override
+    public boolean hasFocus() {
+        return false;
+    }
+
+    @Override
+    public void focus() {
+    }
+
+    @Override
+    public void setFocusable(boolean focusable) {
+    }
+
+    @Override
+    public boolean isFocusable() {
+        return false;
+    }
+
+    @Override
     public void setRenderer(TextItemRenderer<E> renderer) {
         myTextRenderer = renderer;
     }

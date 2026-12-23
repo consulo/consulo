@@ -32,7 +32,7 @@ import java.util.function.Predicate;
  * @since 2026-10-02
  */
 public interface ListBoxBase<E>
-    extends HasSpeedSearch<E>, HasItemSize<E>, HasTransferHandler<E>, HasSize, HasPlaceholder, HasAccessibility {
+    extends HasFocus, HasSpeedSearch<E>, HasItemSize<E>, HasTransferHandler<E>, HasSize, HasPlaceholder, HasAccessibility {
 
     FlatDataModel<E> getDataModel();
 

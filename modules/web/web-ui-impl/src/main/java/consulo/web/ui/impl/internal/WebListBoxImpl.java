@@ -75,6 +75,44 @@ public class WebListBoxImpl<E> extends WebSingleListComponentBase<E, WebListBoxI
 
         mySpeedSearch =
             new WebSpeedSearch<>(toVaadinComponent().getElement(), false, this::searchableItems, this::getValue, this::selectFound);
+
+        installKeyboardSelection();
+    }
+
+    /**
+     * The arrow keys of the vaadin list move the focus only, the selection waiting for Enter - a list of the other
+     * frontends selects the row it moves to, so a row reached with the keyboard is selected here as well.
+     */
+    private void installKeyboardSelection() {
+        toVaadinComponent().getElement().executeJs(
+            """
+            const list = this;
+            let keyboard = false;
+
+            // the list moves the focus while it handles the key, so a focus arriving then came from the keyboard
+            list.addEventListener('keydown', () => {
+                keyboard = true;
+                setTimeout(() => keyboard = false);
+            }, true);
+
+            list.addEventListener('focusin', event => {
+                if (!keyboard) {
+                    return;
+                }
+
+                const item = event.target.closest && event.target.closest('vaadin-list-box > *');
+                if (!item || item.hasAttribute('disabled')) {
+                    return;
+                }
+
+                const index = Array.prototype.indexOf.call(list.children, item);
+                if (index >= 0 && index !== list.selected) {
+                    list.selected = index;
+                    list.dispatchEvent(new CustomEvent('selected-changed', { detail: { value: index } }));
+                }
+            });
+            """
+        );
     }
 
     @Override
