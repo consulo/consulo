@@ -27,12 +27,10 @@ import consulo.document.util.TextRange;
 import consulo.language.editor.action.SelectWordUtil;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.editor.refactoring.rename.inplace.VariableInplaceRenameHandler;
+import consulo.language.editor.refactoring.ui.NameSuggestionsBox;
 import consulo.language.editor.refactoring.ui.RefactoringDialogDescriptor;
 import consulo.language.editor.refactoring.util.TextOccurrencesUtil;
 import consulo.language.editor.ui.EditorBox;
-import consulo.language.editor.ui.EditorBoxBuilder;
-import consulo.language.editor.ui.EditorBoxBuilderFactory;
-import consulo.language.editor.ui.EditorComboBox;
 import consulo.language.findUsage.DescriptiveNameUtil;
 import consulo.language.localize.LanguageLocalize;
 import consulo.language.plain.PlainTextFileType;
@@ -263,22 +261,11 @@ public class RenameDialog extends RefactoringDialogDescriptor {
 
     @RequiredUIAccess
     private EditorBox createNameBox() {
-        EditorBoxBuilder builder = myProject.getApplication()
-            .getInstance(EditorBoxBuilderFactory.class)
-            .create(myProject)
-            .text(myNewName)
-            .fileType(PlainTextFileType.INSTANCE);
-
-        EditorBox nameBox;
-        if (mySuggestedNames.length > 1) {
-            EditorComboBox comboBox = builder.buildComboBox();
-            comboBox.setItems(List.of(mySuggestedNames));
-            nameBox = comboBox;
-        }
-        else {
-            nameBox = builder.build();
-        }
-
+        EditorBox nameBox = NameSuggestionsBox.create(
+            myProject,
+            mySuggestedNames.length == 0 ? new String[]{myNewName} : mySuggestedNames,
+            PlainTextFileType.INSTANCE
+        );
         nameBox.setId("newName");
         nameBox.addValueListener(event -> {
             String value = event.getValue();
