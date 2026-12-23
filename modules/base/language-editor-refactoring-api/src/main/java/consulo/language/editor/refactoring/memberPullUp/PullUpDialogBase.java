@@ -15,141 +15,143 @@
  */
 package consulo.language.editor.refactoring.memberPullUp;
 
+import consulo.disposer.Disposable;
 import consulo.language.editor.refactoring.classMember.AbstractMemberInfoStorage;
 import consulo.language.editor.refactoring.classMember.MemberInfoBase;
 import consulo.language.editor.refactoring.classMember.MemberInfoChange;
 import consulo.language.editor.refactoring.classMember.MemberInfoModel;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
-import consulo.language.editor.refactoring.ui.AbstractMemberSelectionTable;
-import consulo.language.editor.refactoring.ui.MemberSelectionPanelBase;
-import consulo.language.editor.refactoring.ui.RefactoringDialog;
+import consulo.language.editor.refactoring.ui.RefactoringDialogDescriptor;
+import consulo.language.editor.refactoring.ui.UnifiedAbstractMemberSelectionTable;
+import consulo.language.editor.refactoring.ui.UnifiedMemberSelectionPanelBase;
 import consulo.language.psi.PsiElement;
+import consulo.localize.LocalizeValue;
 import consulo.project.Project;
+import consulo.ui.ComboBox;
+import consulo.ui.Component;
 import consulo.ui.Label;
+import consulo.ui.WidthAndHeight;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.JBUI;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
+import consulo.ui.layout.DockLayout;
+import consulo.ui.layout.VerticalLayout;
 import consulo.usage.UsageViewUtil;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.awt.*;
-import java.awt.event.ItemEvent;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * @author Max Medvedev
+ * Chooses the super class to pull members up to, and the members to pull.
  */
 public abstract class PullUpDialogBase<Storage extends AbstractMemberInfoStorage<Member, Class, MemberInfo>,
-        MemberInfo extends MemberInfoBase<Member>,
-        Member extends PsiElement,
-        Class extends PsiElement> extends RefactoringDialog {
-  protected MemberSelectionPanelBase<Member, MemberInfo, AbstractMemberSelectionTable<Member, MemberInfo>> myMemberSelectionPanel;
-  protected MemberInfoModel<Member, MemberInfo> myMemberInfoModel;
-  protected final Class myClass;
-  protected final List<Class> mySuperClasses;
-  protected final Storage myMemberInfoStorage;
-  protected List<MemberInfo> myMemberInfos;
-  private JComboBox myClassCombo;
+    MemberInfo extends MemberInfoBase<Member>,
+    Member extends PsiElement,
+    Class extends PsiElement> extends RefactoringDialogDescriptor {
+    protected @Nullable UnifiedMemberSelectionPanelBase<Member, MemberInfo, UnifiedAbstractMemberSelectionTable<Member, MemberInfo>> myMemberSelectionPanel;
+    protected MemberInfoModel<Member, MemberInfo> myMemberInfoModel;
+    protected final Class myClass;
+    protected final List<Class> mySuperClasses;
+    protected final Storage myMemberInfoStorage;
+    protected List<MemberInfo> myMemberInfos;
+    private @Nullable Class mySuperClass;
 
-  public PullUpDialogBase(Project project, Class aClass, List<Class> superClasses, Storage memberInfoStorage, String title) {
-    super(project, true);
-    myClass = aClass;
-    mySuperClasses = superClasses;
-    myMemberInfoStorage = memberInfoStorage;
-    myMemberInfos = myMemberInfoStorage.getClassMemberInfos(aClass);
-
-    setTitle(title);
-  }
-
-  public @Nullable Class getSuperClass() {
-    if (myClassCombo != null) {
-      return (Class) myClassCombo.getSelectedItem();
+    public PullUpDialogBase(Project project, Class aClass, List<Class> superClasses, Storage memberInfoStorage, LocalizeValue title) {
+        super(project, title);
+        myClass = aClass;
+        mySuperClasses = superClasses;
+        myMemberInfoStorage = memberInfoStorage;
+        myMemberInfos = myMemberInfoStorage.getClassMemberInfos(aClass);
     }
-    else {
-      return null;
+
+    public @Nullable Class getSuperClass() {
+        return mySuperClass;
     }
-  }
 
-  public List<MemberInfo> getSelectedMemberInfos() {
-    ArrayList<MemberInfo> list = new ArrayList<MemberInfo>(myMemberInfos.size());
-    for (MemberInfo info : myMemberInfos) {
-      if (info.isChecked() && myMemberInfoModel.isMemberEnabled(info)) {
-        list.add(info);
-      }
+    public List<MemberInfo> getSelectedMemberInfos() {
+        List<MemberInfo> list = new ArrayList<>(myMemberInfos.size());
+        for (MemberInfo info : myMemberInfos) {
+            if (info.isChecked() && myMemberInfoModel.isMemberEnabled(info)) {
+                list.add(info);
+            }
+        }
+        return list;
     }
-    return list;
-  }
 
-  @Override
-  @RequiredUIAccess
-  protected JComponent createNorthPanel() {
-    JPanel panel = new JPanel();
-
-    panel.setLayout(new GridBagLayout());
-    GridBagConstraints gbConstraints = new GridBagConstraints();
-
-    gbConstraints.insets = JBUI.insets(4, 0, 4, 8);
-    gbConstraints.weighty = 1;
-    gbConstraints.weightx = 1;
-    gbConstraints.gridy = 0;
-    gbConstraints.gridwidth = GridBagConstraints.REMAINDER;
-    gbConstraints.fill = GridBagConstraints.BOTH;
-    gbConstraints.anchor = GridBagConstraints.WEST;
-    Label classComboLabel = Label.create();
-    panel.add(TargetAWT.to(classComboLabel), gbConstraints);
-
-    myClassCombo = new JComboBox(mySuperClasses.toArray());
-    initClassCombo(myClassCombo);
-    classComboLabel.setText(RefactoringLocalize.pullUpMembersTo(UsageViewUtil.getLongName(myClass)));
-    classComboLabel.setTarget(TargetAWT.wrap(myClassCombo));
-    Class preselection = getPreselection();
-    int indexToSelect = 0;
-    if (preselection != null) {
-      indexToSelect = mySuperClasses.indexOf(preselection);
+    @Override
+    public @Nullable WidthAndHeight getInitialSize() {
+        return WidthAndHeight.ofPixel(700, 500);
     }
-    myClassCombo.setSelectedIndex(indexToSelect);
-    myClassCombo.addItemListener(e -> {
-      if (e.getStateChange() == ItemEvent.SELECTED) {
+
+    @Override
+    @RequiredUIAccess
+    protected Component createContentComponent(Disposable uiDisposable) {
+        Class preselection = getPreselection();
+        mySuperClass = preselection != null && mySuperClasses.contains(preselection)
+            ? preselection
+            : mySuperClasses.isEmpty() ? null : mySuperClasses.get(0);
         updateMemberInfo();
-      }
-    });
-    updateMemberInfo();
-    gbConstraints.gridy++;
-    panel.add(myClassCombo, gbConstraints);
+        myMemberInfoModel = createMemberInfoModel();
+        myMemberInfoModel.memberInfoChanged(new MemberInfoChange<>(myMemberInfos));
 
-    return panel;
-  }
+        DockLayout panel = DockLayout.create();
 
-  protected abstract void initClassCombo(JComboBox classCombo);
+        VerticalLayout north = VerticalLayout.create();
+        north.add(Label.create(RefactoringLocalize.pullUpMembersTo(UsageViewUtil.getLongName(myClass))));
+        ComboBox<Class> classCombo = ComboBox.create(mySuperClasses);
+        initClassCombo(classCombo);
+        if (mySuperClass != null) {
+            classCombo.setValue(mySuperClass);
+        }
+        classCombo.addValueListener(event -> {
+            Class superClass = event.getValue();
+            if (superClass == null || superClass == mySuperClass) {
+                return;
+            }
+            mySuperClass = superClass;
+            updateMemberInfo();
+            superClassChanged();
+        });
+        north.add(classCombo);
+        panel.top(north);
 
-  protected abstract Class getPreselection();
+        UnifiedAbstractMemberSelectionTable<Member, MemberInfo> table = createMemberSelectionTable(myMemberInfos);
+        table.setMemberInfoModel(myMemberInfoModel);
+        table.addMemberInfoChangeListener(myMemberInfoModel);
+        myMemberSelectionPanel = new UnifiedMemberSelectionPanelBase<>(RefactoringLocalize.membersToBePulledUp(), table);
+        panel.center(myMemberSelectionPanel.getComponent());
 
-  protected void updateMemberInfo() {
-    Class targetClass = (Class) myClassCombo.getSelectedItem();
-    myMemberInfos = myMemberInfoStorage.getIntermediateMemberInfosList(targetClass);
-  }
+        addCustomElementsToCentralPanel(panel);
+        return panel;
+    }
 
-  @Override
-  protected JComponent createCenterPanel() {
-    JPanel panel = new JPanel(new BorderLayout());
-    myMemberSelectionPanel =
-      new MemberSelectionPanelBase<>(RefactoringLocalize.membersToBePulledUp().get(), createMemberSelectionTable(myMemberInfos));
-    myMemberInfoModel = createMemberInfoModel();
-    myMemberInfoModel.memberInfoChanged(new MemberInfoChange<>(myMemberInfos));
-    myMemberSelectionPanel.getTable().setMemberInfoModel(myMemberInfoModel);
-    myMemberSelectionPanel.getTable().addMemberInfoChangeListener(myMemberInfoModel);
-    panel.add(myMemberSelectionPanel, BorderLayout.CENTER);
+    /**
+     * Sets up the combo box of super classes - its renderer, mostly.
+     */
+    @RequiredUIAccess
+    protected abstract void initClassCombo(ComboBox<Class> classCombo);
 
-    addCustomElementsToCentralPanel(panel);
+    /**
+     * Called once the user chose another super class, after {@link #updateMemberInfo()}.
+     */
+    @RequiredUIAccess
+    protected void superClassChanged() {
+    }
 
-    return panel;
-  }
+    protected abstract @Nullable Class getPreselection();
 
-  protected void addCustomElementsToCentralPanel(JPanel panel) { }
+    protected void updateMemberInfo() {
+        Class superClass = mySuperClass;
+        if (superClass != null) {
+            myMemberInfos = myMemberInfoStorage.getIntermediateMemberInfosList(superClass);
+        }
+    }
 
-  protected abstract AbstractMemberSelectionTable<Member,MemberInfo> createMemberSelectionTable(List<MemberInfo> infos);
+    @RequiredUIAccess
+    protected void addCustomElementsToCentralPanel(DockLayout panel) {
+    }
 
-  protected abstract MemberInfoModel<Member, MemberInfo> createMemberInfoModel();
+    @RequiredUIAccess
+    protected abstract UnifiedAbstractMemberSelectionTable<Member, MemberInfo> createMemberSelectionTable(List<MemberInfo> infos);
+
+    protected abstract MemberInfoModel<Member, MemberInfo> createMemberInfoModel();
 }

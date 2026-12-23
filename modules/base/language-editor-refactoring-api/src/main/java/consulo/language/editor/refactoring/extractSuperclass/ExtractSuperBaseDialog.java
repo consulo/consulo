@@ -15,64 +15,78 @@
  */
 package consulo.language.editor.refactoring.extractSuperclass;
 
-import consulo.application.HelpManager;
-import consulo.language.editor.ui.util.DocCommentPanel;
+import consulo.disposer.Disposable;
 import consulo.language.editor.refactoring.BaseRefactoringProcessor;
 import consulo.language.editor.refactoring.classMember.MemberInfoBase;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
-import consulo.language.editor.refactoring.ui.RefactoringDialog;
+import consulo.language.editor.refactoring.ui.RefactoringDialogDescriptor;
 import consulo.language.editor.refactoring.util.CommonRefactoringUtil;
+import consulo.language.editor.ui.util.DocCommentPanel;
 import consulo.language.psi.PsiDirectory;
 import consulo.language.psi.PsiElement;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
+import consulo.ui.Component;
+import consulo.ui.Label;
+import consulo.ui.RadioButton;
+import consulo.ui.RadioGroup;
+import consulo.ui.TextBox;
+import consulo.ui.WidthAndHeight;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.RecentsManager;
-import consulo.ui.ex.awt.ComponentWithBrowseButton;
+import consulo.ui.layout.DockLayout;
+import consulo.ui.layout.HorizontalLayout;
+import consulo.ui.layout.VerticalLayout;
 import consulo.undoRedo.CommandProcessor;
 import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.awt.*;
-import java.awt.event.ItemListener;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 /**
- * @author dsl
+ * Extracts a super class or an interface from a class - or renames the class and gives the new super its name.
+ * Subclasses provide the package field and the members to extract.
  */
-public abstract class ExtractSuperBaseDialog<ClassType extends PsiElement, MemberInfoType extends MemberInfoBase> extends RefactoringDialog {
-    private LocalizeValue myRefactoringName;
+public abstract class ExtractSuperBaseDialog<ClassType extends PsiElement, MemberInfoType extends MemberInfoBase>
+    extends RefactoringDialogDescriptor {
+    private final LocalizeValue myRefactoringName;
     protected final ClassType mySourceClass;
     protected PsiDirectory myTargetDirectory;
     protected final List<MemberInfoType> myMemberInfos;
 
-    private JRadioButton myRbExtractSuperclass;
-    private JRadioButton myRbExtractSubclass;
+    private boolean myExtractSuperclass = true;
+    private @Nullable TextBox myExtractedSuperNameField;
+    private @Nullable Label myClassNameLabel;
+    protected @Nullable Label myPackageNameLabel;
+    protected @Nullable Component myPackageNameField;
+    protected @Nullable DocCommentPanel myDocCommentPanel;
 
-    private JTextField mySourceClassField;
-    private JLabel myClassNameLabel;
-    private JTextField myExtractedSuperNameField;
-    protected JLabel myPackageNameLabel;
-    protected ComponentWithBrowseButton myPackageNameField;
-    protected DocCommentPanel myDocCommentPanel;
-    private JPanel myDestinationRootPanel;
+    /**
+     * The field holding the package of the extracted super - see {@link #getTargetPackageName()}.
+     */
+    @RequiredUIAccess
+    protected abstract Component createPackageNameField(Disposable uiDisposable);
 
-    protected abstract ComponentWithBrowseButton createPackageNameField();
-
-    protected JPanel createDestinationRootPanel() {
+    @RequiredUIAccess
+    protected @Nullable Component createDestinationRootPanel() {
         return null;
     }
 
-    protected abstract JTextField createSourceClassField();
+    /**
+     * The members to extract, and whatever else goes below the names.
+     */
+    @RequiredUIAccess
+    protected abstract Component createMembersComponent();
 
-    
+    protected abstract String getSourceClassName();
+
     protected abstract LocalizeValue getDocCommentPanelName();
 
-    protected abstract String getExtractedSuperNameNotSpecifiedMessage();
+    protected abstract LocalizeValue getExtractedSuperNameNotSpecifiedMessage();
 
     protected abstract BaseRefactoringProcessor createProcessor();
 
@@ -81,15 +95,15 @@ public abstract class ExtractSuperBaseDialog<ClassType extends PsiElement, Membe
     protected abstract void setDocCommentPolicySetting(int policy);
 
     @Override
-    protected abstract String getHelpId();
+    public abstract @Nullable String getHelpId();
 
     protected abstract @Nullable String validateName(String name);
 
-    protected abstract String getTopLabelText();
+    protected abstract LocalizeValue getTopLabelText();
 
-    protected abstract String getClassNameLabelText();
+    protected abstract LocalizeValue getClassNameLabelText();
 
-    protected abstract String getPackageNameLabelText();
+    protected abstract LocalizeValue getPackageNameLabelText();
 
     protected abstract String getEntityName();
 
@@ -97,11 +111,8 @@ public abstract class ExtractSuperBaseDialog<ClassType extends PsiElement, Membe
 
     protected abstract String getDestinationPackageRecentKey();
 
-    public ExtractSuperBaseDialog(Project project,
-                                  ClassType sourceClass,
-                                  List<MemberInfoType> members,
-                                  LocalizeValue refactoringName) {
-        super(project, true);
+    public ExtractSuperBaseDialog(Project project, ClassType sourceClass, List<MemberInfoType> members, LocalizeValue refactoringName) {
+        super(project, refactoringName);
         myRefactoringName = refactoringName;
 
         mySourceClass = sourceClass;
@@ -110,103 +121,105 @@ public abstract class ExtractSuperBaseDialog<ClassType extends PsiElement, Membe
     }
 
     @Override
-    protected void init() {
-        setTitle(myRefactoringName);
-
-        myPackageNameField = createPackageNameField();
-        myDestinationRootPanel = createDestinationRootPanel();
-        mySourceClassField = createSourceClassField();
-        myExtractedSuperNameField = createExtractedSuperNameField();
-
-        myDocCommentPanel = new DocCommentPanel(getDocCommentPanelName());
-        myDocCommentPanel.setPolicy(getDocCommentPolicySetting());
-
-        super.init();
-        updateDialog();
-    }
-
-    protected JTextField createExtractedSuperNameField() {
-        return new JTextField();
-    }
-
-    protected JComponent createActionComponent() {
-        Box box = Box.createHorizontalBox();
-        String s = StringUtil.decapitalize(getEntityName());
-        myRbExtractSuperclass = new JRadioButton();
-        myRbExtractSuperclass.setText(RefactoringLocalize.extractsuperExtract(s).get());
-        myRbExtractSubclass = new JRadioButton();
-        myRbExtractSubclass.setText(RefactoringLocalize.extractsuperRenameOriginalClass(s).get());
-        box.add(myRbExtractSuperclass);
-        box.add(myRbExtractSubclass);
-        box.add(Box.createHorizontalGlue());
-        ButtonGroup buttonGroup = new ButtonGroup();
-        buttonGroup.add(myRbExtractSuperclass);
-        buttonGroup.add(myRbExtractSubclass);
-        customizeRadiobuttons(box, buttonGroup);
-        myRbExtractSuperclass.setSelected(true);
-
-        ItemListener listener = e -> updateDialog();
-        myRbExtractSuperclass.addItemListener(listener);
-        myRbExtractSubclass.addItemListener(listener);
-        return box;
-    }
-
-    protected void customizeRadiobuttons(Box box, ButtonGroup buttonGroup) {
-    }
-
-    @Override
-    protected JComponent createNorthPanel() {
-        Box box = Box.createVerticalBox();
-
-        JPanel _panel = new JPanel(new BorderLayout());
-        _panel.add(new JLabel(getTopLabelText()), BorderLayout.NORTH);
-        _panel.add(mySourceClassField, BorderLayout.CENTER);
-        box.add(_panel);
-
-        box.add(Box.createVerticalStrut(10));
-
-        box.add(createActionComponent());
-
-        box.add(Box.createVerticalStrut(10));
-
-        myClassNameLabel = new JLabel();
-
-        _panel = new JPanel(new BorderLayout());
-        _panel.add(myClassNameLabel, BorderLayout.NORTH);
-        _panel.add(myExtractedSuperNameField, BorderLayout.CENTER);
-        box.add(_panel);
-        box.add(Box.createVerticalStrut(5));
-
-        _panel = new JPanel(new BorderLayout());
-        myPackageNameLabel = new JLabel();
-
-        _panel.add(myPackageNameLabel, BorderLayout.NORTH);
-        _panel.add(myPackageNameField, BorderLayout.CENTER);
-        if (myDestinationRootPanel != null) {
-            _panel.add(myDestinationRootPanel, BorderLayout.SOUTH);
-        }
-        box.add(_panel);
-        box.add(Box.createVerticalStrut(10));
-
-        JPanel panel = new JPanel(new BorderLayout());
-        panel.add(box, BorderLayout.CENTER);
-        return panel;
+    public @Nullable WidthAndHeight getInitialSize() {
+        return WidthAndHeight.ofPixel(750, 650);
     }
 
     @Override
     @RequiredUIAccess
-    public JComponent getPreferredFocusedComponent() {
+    protected Component createContentComponent(Disposable uiDisposable) {
+        DocCommentPanel docCommentPanel = new DocCommentPanel(getDocCommentPanelName());
+        docCommentPanel.setPolicy(getDocCommentPolicySetting());
+        myDocCommentPanel = docCommentPanel;
+
+        VerticalLayout north = VerticalLayout.create();
+
+        north.add(Label.create(getTopLabelText()));
+        TextBox sourceClassField = TextBox.create(getSourceClassName());
+        sourceClassField.setEditable(false);
+        north.add(sourceClassField);
+
+        north.add(createActionComponent());
+
+        Label classNameLabel = Label.create();
+        myClassNameLabel = classNameLabel;
+        north.add(classNameLabel);
+        TextBox extractedSuperNameField = createExtractedSuperNameField();
+        myExtractedSuperNameField = extractedSuperNameField;
+        north.add(extractedSuperNameField);
+
+        Label packageNameLabel = Label.create();
+        myPackageNameLabel = packageNameLabel;
+        north.add(packageNameLabel);
+        Component packageNameField = createPackageNameField(uiDisposable);
+        myPackageNameField = packageNameField;
+        north.add(packageNameField);
+        Component destinationRootPanel = createDestinationRootPanel();
+        if (destinationRootPanel != null) {
+            north.add(destinationRootPanel);
+        }
+
+        DockLayout root = DockLayout.create();
+        root.top(north);
+        root.center(createMembersComponent());
+        updateDialog();
+        return root;
+    }
+
+    @RequiredUIAccess
+    protected TextBox createExtractedSuperNameField() {
+        return TextBox.create();
+    }
+
+    @RequiredUIAccess
+    protected Component createActionComponent() {
+        HorizontalLayout box = HorizontalLayout.create();
+        String s = StringUtil.decapitalize(getEntityName());
+        RadioGroup<Boolean> group = RadioGroup.create();
+        RadioButton extractSuperclass = group.newButton(RefactoringLocalize.extractsuperExtract(s), Boolean.TRUE);
+        RadioButton extractSubclass = group.newButton(RefactoringLocalize.extractsuperRenameOriginalClass(s), Boolean.FALSE);
+        box.add(extractSuperclass);
+        box.add(extractSubclass);
+        customizeRadiobuttons(box, group);
+        group.setValue(Boolean.TRUE);
+        group.addValueListener(value -> {
+            myExtractSuperclass = !Boolean.FALSE.equals(value);
+            updateDialog();
+        });
+        return box;
+    }
+
+    @RequiredUIAccess
+    protected void customizeRadiobuttons(HorizontalLayout box, RadioGroup<Boolean> group) {
+    }
+
+    @Override
+    @RequiredUIAccess
+    public @Nullable Component getPreferredFocusedComponent() {
         return myExtractedSuperNameField;
     }
 
+    @RequiredUIAccess
     protected void updateDialog() {
-        myClassNameLabel.setText(getClassNameLabelText());
-        myPackageNameLabel.setText(getPackageNameLabelText());
-        getPreviewAction().setEnabled(!isExtractSuperclass());
+        Label classNameLabel = myClassNameLabel;
+        if (classNameLabel != null) {
+            classNameLabel.setText(getClassNameLabelText());
+        }
+        Label packageNameLabel = myPackageNameLabel;
+        if (packageNameLabel != null) {
+            packageNameLabel.setText(getPackageNameLabelText());
+        }
+        updateOkButtonState();
+    }
+
+    @Override
+    protected boolean isPreviewEnabled() {
+        return !isExtractSuperclass();
     }
 
     public String getExtractedSuperName() {
-        return myExtractedSuperNameField.getText().trim();
+        TextBox field = myExtractedSuperNameField;
+        return field == null ? "" : field.getValueOrError().trim();
     }
 
     protected abstract String getTargetPackageName();
@@ -217,11 +230,12 @@ public abstract class ExtractSuperBaseDialog<ClassType extends PsiElement, Membe
 
     @RequiredUIAccess
     public int getDocCommentPolicy() {
-        return myDocCommentPanel.getPolicy();
+        DocCommentPanel panel = myDocCommentPanel;
+        return panel == null ? getDocCommentPolicySetting() : panel.getPolicy();
     }
 
     public boolean isExtractSuperclass() {
-        return myRbExtractSuperclass != null && myRbExtractSuperclass.isSelected();
+        return myExtractSuperclass;
     }
 
     @Override
@@ -232,16 +246,15 @@ public abstract class ExtractSuperBaseDialog<ClassType extends PsiElement, Membe
         String packageName = getTargetPackageName();
         RecentsManager.getInstance(myProject).registerRecentEntry(getDestinationPackageRecentKey(), packageName);
 
-        if ("".equals(extractedSuperName)) {
-            // TODO just disable OK button
-            errorString[0] = getExtractedSuperNameNotSpecifiedMessage();
-            myExtractedSuperNameField.requestFocusInWindow();
+        if (extractedSuperName.isEmpty()) {
+            errorString[0] = getExtractedSuperNameNotSpecifiedMessage().get();
+            focusExtractedSuperName();
         }
         else {
             String nameError = validateName(extractedSuperName);
             if (nameError != null) {
                 errorString[0] = nameError;
-                myExtractedSuperNameField.requestFocusInWindow();
+                focusExtractedSuperName();
             }
             else {
                 CommandProcessor.getInstance().newCommand()
@@ -253,41 +266,47 @@ public abstract class ExtractSuperBaseDialog<ClassType extends PsiElement, Membe
                         }
                         catch (IncorrectOperationException | OperationFailedException e) {
                             errorString[0] = e.getMessage();
-                            myPackageNameField.requestFocusInWindow();
                         }
                     });
             }
         }
         if (errorString[0] != null) {
-            if (errorString[0].length() > 0) {
-                CommonRefactoringUtil.showErrorMessage(myRefactoringName, LocalizeValue.ofNullable(errorString[0]), getHelpId(), myProject);
+            if (!errorString[0].isEmpty()) {
+                CommonRefactoringUtil.showErrorMessage(myRefactoringName, LocalizeValue.of(errorString[0]), getHelpId(), myProject);
             }
             return;
         }
 
-        if (!checkConflicts()) {
-            return;
-        }
-
-        executeRefactoring();
-        setDocCommentPolicySetting(getDocCommentPolicy());
-        closeOKAction();
+        checkConflicts().whenComplete((proceed, error) -> {
+            if (error == null && Boolean.TRUE.equals(proceed)) {
+                executeRefactoring();
+                setDocCommentPolicySetting(getDocCommentPolicy());
+                closeOKAction();
+            }
+        });
     }
 
+    @RequiredUIAccess
+    private void focusExtractedSuperName() {
+        TextBox field = myExtractedSuperNameField;
+        if (field != null) {
+            field.focus();
+        }
+    }
+
+    @RequiredUIAccess
     protected void executeRefactoring() {
         if (!isExtractSuperclass()) {
             invokeRefactoring(createProcessor());
         }
     }
 
-    @Override
+    /**
+     * @return whether to go on with the refactoring
+     */
     @RequiredUIAccess
-    protected void doHelpAction() {
-        HelpManager.getInstance().invokeHelp(getHelpId());
-    }
-
-    protected boolean checkConflicts() {
-        return true;
+    protected CompletableFuture<Boolean> checkConflicts() {
+        return CompletableFuture.completedFuture(Boolean.TRUE);
     }
 
     protected static class OperationFailedException extends Exception {
@@ -297,7 +316,7 @@ public abstract class ExtractSuperBaseDialog<ClassType extends PsiElement, Membe
     }
 
     public Collection<MemberInfoType> getSelectedMemberInfos() {
-        ArrayList<MemberInfoType> result = new ArrayList<>(myMemberInfos.size());
+        List<MemberInfoType> result = new ArrayList<>(myMemberInfos.size());
         for (MemberInfoType info : myMemberInfos) {
             if (info.isChecked()) {
                 result.add(info);

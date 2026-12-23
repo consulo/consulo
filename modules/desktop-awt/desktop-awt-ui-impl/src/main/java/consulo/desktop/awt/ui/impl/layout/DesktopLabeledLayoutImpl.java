@@ -23,6 +23,7 @@ import consulo.ui.layout.LabeledLayoutStyle;
 import consulo.ui.layout.LayoutConstraint;
 
 import javax.swing.*;
+import javax.swing.border.TitledBorder;
 import java.awt.*;
 
 /**
@@ -45,6 +46,29 @@ public class DesktopLabeledLayoutImpl extends DesktopLayoutBase<JPanel, LayoutCo
             super.updateUI();
 
             updateBorder();
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            return fitTitle(super.getPreferredSize());
+        }
+
+        @Override
+        public Dimension getMinimumSize() {
+            return fitTitle(super.getMinimumSize());
+        }
+
+        /**
+         * A panel lays out only its children - without this its title is cut when the content is narrower.
+         */
+        private Dimension fitTitle(Dimension size) {
+            if (getBorder() instanceof TitledBorder titledBorder) {
+                int titleWidth = titledBorder.getMinimumSize(this).width;
+                if (titleWidth > size.width) {
+                    return new Dimension(titleWidth, size.height);
+                }
+            }
+            return size;
         }
 
         public void updateBorder() {

@@ -128,6 +128,17 @@ public abstract class RefactoringDialogDescriptor extends DialogDescriptor {
         }
     }
 
+    /**
+     * Closes the dialog as cancelled - for a caller which shows the conflicts in the usage view instead.
+     */
+    @RequiredUIAccess
+    public final void closeCancelAction() {
+        Dialog dialog = myDialog;
+        if (dialog != null) {
+            dialog.doCancelAction();
+        }
+    }
+
     protected boolean areButtonsValid() {
         return true;
     }

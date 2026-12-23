@@ -193,47 +193,6 @@ public abstract class AbstractMemberSelectionTable<T extends PsiElement, M exten
 
   protected abstract Image getOverrideIcon(M memberInfo);
 
-  private static class DefaultMemberInfoModel<T extends PsiElement, M extends MemberInfoBase<T>> implements MemberInfoModel<T, M> {
-    @Override
-    public boolean isMemberEnabled(M member) {
-      return true;
-    }
-
-    @Override
-    public boolean isCheckedWhenDisabled(M member) {
-      return false;
-    }
-
-    @Override
-    public boolean isAbstractEnabled(M member) {
-      return true;
-    }
-
-    @Override
-    public boolean isAbstractWhenDisabled(M member) {
-      return false;
-    }
-
-    @Override
-    public int checkForProblems(M member) {
-      return OK;
-    }
-
-    @Override
-    public void memberInfoChanged(MemberInfoChange<T, M> event) {
-    }
-
-    @Override
-    public Boolean isFixedAbstract(M member) {
-      return null;
-    }
-
-    @Override
-    public String getTooltipText(M member) {
-      return null;
-    }
-  }
-
   protected static class MyTableModel<T extends PsiElement, M extends MemberInfoBase<T>> extends AbstractTableModel {
     private final AbstractMemberSelectionTable<T, M> myTable;
 
