@@ -16,6 +16,7 @@
 
 package consulo.language.editor.refactoring.changeSignature;
 
+import consulo.language.psi.PsiElement;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -25,6 +26,11 @@ import org.jspecify.annotations.Nullable;
  * @since 8.1
  */
 public interface ParameterInfo {
+  /**
+   * {@link #getOldIndex()} of a parameter added by the refactoring.
+   */
+  int NEW_PARAMETER = -1;
+
   /**
    * Returns the name of the parameter after the refactoring.
    *
@@ -73,4 +79,14 @@ public interface ParameterInfo {
    * @param b new value
    */
   void setUseAnySingleVariable(boolean b);
+
+  /**
+   * The value to pass at {@code callExpression} for an added parameter - e.g. a new parameter object built from the call's
+   * arguments. The default is none, the call site then gets {@link #getDefaultValue()}.
+   *
+   * @param substitutor the call's substitutor, in the language's own type
+   */
+  default @Nullable PsiElement getActualValue(PsiElement callExpression, @Nullable Object substitutor) {
+    return null;
+  }
 }

@@ -33,6 +33,7 @@ import consulo.ui.ex.action.DefaultActionGroup;
         @ActionRef(type = IntroduceConstantAction.class),
         @ActionRef(type = IntroduceFieldAction.class),
         @ActionRef(type = IntroduceParameterAction.class),
+        @ActionRef(type = IntroduceParameterObjectAction.class),
         @ActionRef(type = AnSeparator.class),
         @ActionRef(type = ExtractMethodAction.class),
         @ActionRef(type = AnSeparator.class),

@@ -16,6 +16,7 @@
 package consulo.language.editor.refactoring.changeSignature;
 
 import consulo.annotation.access.RequiredReadAction;
+import consulo.annotation.access.RequiredWriteAction;
 import consulo.language.editor.QualifiedNameProviderUtil;
 import consulo.language.editor.refactoring.BaseRefactoringProcessor;
 import consulo.language.editor.refactoring.RefactoringTransaction;
@@ -37,6 +38,8 @@ import consulo.undoRedo.UndoableAction;
 import consulo.usage.MoveRenameUsageInfo;
 import consulo.usage.UsageInfo;
 import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.MultiMap;
+import consulo.util.lang.ref.SimpleReference;
 import org.jspecify.annotations.Nullable;
 
 import java.util.*;
@@ -65,22 +68,47 @@ public abstract class ChangeSignatureProcessorBase extends BaseRefactoringProces
     @Override
     
     protected UsageInfo[] findUsages() {
+        return findUsages(myChangeInfo);
+    }
+
+    /**
+     * The usages of all {@link ChangeSignatureUsageProcessor}s for {@code changeInfo}.
+     */
+    public static UsageInfo[] findUsages(ChangeInfo changeInfo) {
         List<UsageInfo> infos = new ArrayList<>();
 
         for (ChangeSignatureUsageProcessor processor : ChangeSignatureUsageProcessor.EP_NAME.getExtensionList()) {
-            ContainerUtil.addAll(infos, processor.findUsages(myChangeInfo));
+            ContainerUtil.addAll(infos, processor.findUsages(changeInfo));
         }
         infos = filterUsages(infos);
         return infos.toArray(new UsageInfo[infos.size()]);
     }
 
-    protected List<UsageInfo> filterUsages(List<UsageInfo> infos) {
+    /**
+     * Adds the conflicts every {@link ChangeSignatureUsageProcessor} finds for {@code changeInfo}.
+     */
+    public static void collectConflictsFromExtensions(
+        SimpleReference<UsageInfo[]> refUsages,
+        MultiMap<PsiElement, LocalizeValue> conflictDescriptions,
+        ChangeInfo changeInfo
+    ) {
+        for (ChangeSignatureUsageProcessor usageProcessor : ChangeSignatureUsageProcessor.EP_NAME.getExtensionList()) {
+            MultiMap<PsiElement, LocalizeValue> conflicts = usageProcessor.findConflicts(changeInfo, refUsages);
+            for (PsiElement key : conflicts.keySet()) {
+                Collection<LocalizeValue> collection = new LinkedHashSet<>(conflictDescriptions.get(key));
+                collection.addAll(conflicts.get(key));
+                conflictDescriptions.put(key, collection);
+            }
+        }
+    }
+
+    protected static List<UsageInfo> filterUsages(List<UsageInfo> infos) {
         Map<PsiElement, MoveRenameUsageInfo> moveRenameInfos = new HashMap<>();
         Set<PsiElement> usedElements = new HashSet<>();
 
         List<UsageInfo> result = new ArrayList<>(infos.size() / 2);
         for (UsageInfo info : infos) {
-            LOG.assertTrue(info != null, getClass());
+            LOG.assertTrue(info != null);
             PsiElement element = info.getElement();
             if (info instanceof MoveRenameUsageInfo moveRenameUsageInfo) {
                 if (usedElements.contains(element)) {
@@ -152,47 +180,7 @@ public abstract class ChangeSignatureProcessorBase extends BaseRefactoringProces
             ProjectUndoManager.getInstance(myProject).undoableActionPerformed(action);
         }
         try {
-            List<ChangeSignatureUsageProcessor> processors = ChangeSignatureUsageProcessor.EP_NAME.getExtensionList();
-
-            ResolveSnapshotProvider resolveSnapshotProvider =
-                myChangeInfo.isParameterNamesChanged() ? ResolveSnapshotProvider.forLanguage(myChangeInfo.getMethod().getLanguage()) : null;
-            List<ResolveSnapshotProvider.ResolveSnapshot> snapshots = new ArrayList<>();
-            for (ChangeSignatureUsageProcessor processor : processors) {
-                if (resolveSnapshotProvider != null) {
-                    processor.registerConflictResolvers(snapshots, resolveSnapshotProvider, usages, myChangeInfo);
-                }
-            }
-
-            for (UsageInfo usage : usages) {
-                for (ChangeSignatureUsageProcessor processor : processors) {
-                    if (processor.processUsage(myChangeInfo, usage, true, usages)) {
-                        break;
-                    }
-                }
-            }
-
-            LOG.assertTrue(myChangeInfo.getMethod().isValid());
-            for (ChangeSignatureUsageProcessor processor : processors) {
-                if (processor.processPrimaryMethod(myChangeInfo)) {
-                    break;
-                }
-            }
-
-            for (UsageInfo usage : usages) {
-                for (ChangeSignatureUsageProcessor processor : processors) {
-                    if (processor.processUsage(myChangeInfo, usage, false, usages)) {
-                        break;
-                    }
-                }
-            }
-
-            if (!snapshots.isEmpty()) {
-                for (ParameterInfo parameterInfo : myChangeInfo.getNewParameters()) {
-                    for (ResolveSnapshotProvider.ResolveSnapshot snapshot : snapshots) {
-                        snapshot.apply(parameterInfo.getName());
-                    }
-                }
-            }
+            doChangeSignature(myChangeInfo, usages);
             PsiElement method = myChangeInfo.getMethod();
             LOG.assertTrue(method.isValid());
             if (elementListener != null && myChangeInfo.isNameChanged()) {
@@ -209,6 +197,54 @@ public abstract class ChangeSignatureProcessorBase extends BaseRefactoringProces
     @RequiredReadAction
     protected LocalizeValue getCommandName() {
         return RefactoringLocalize.changingSignatureOf0(DescriptiveNameUtil.getDescriptiveName(myChangeInfo.getMethod()));
+    }
+
+    /**
+     * Changes the method of {@code changeInfo} and its {@code usages} with all {@link ChangeSignatureUsageProcessor}s.
+     */
+    @RequiredWriteAction
+    public static void doChangeSignature(ChangeInfo changeInfo, UsageInfo[] usages) {
+        List<ChangeSignatureUsageProcessor> processors = ChangeSignatureUsageProcessor.EP_NAME.getExtensionList();
+
+        ResolveSnapshotProvider resolveSnapshotProvider =
+            changeInfo.isParameterNamesChanged() ? ResolveSnapshotProvider.forLanguage(changeInfo.getMethod().getLanguage()) : null;
+        List<ResolveSnapshotProvider.ResolveSnapshot> snapshots = new ArrayList<>();
+        for (ChangeSignatureUsageProcessor processor : processors) {
+            if (resolveSnapshotProvider != null) {
+                processor.registerConflictResolvers(snapshots, resolveSnapshotProvider, usages, changeInfo);
+            }
+        }
+
+        for (UsageInfo usage : usages) {
+            for (ChangeSignatureUsageProcessor processor : processors) {
+                if (processor.processUsage(changeInfo, usage, true, usages)) {
+                    break;
+                }
+            }
+        }
+
+        LOG.assertTrue(changeInfo.getMethod().isValid());
+        for (ChangeSignatureUsageProcessor processor : processors) {
+            if (processor.processPrimaryMethod(changeInfo)) {
+                break;
+            }
+        }
+
+        for (UsageInfo usage : usages) {
+            for (ChangeSignatureUsageProcessor processor : processors) {
+                if (processor.processUsage(changeInfo, usage, false, usages)) {
+                    break;
+                }
+            }
+        }
+
+        if (!snapshots.isEmpty()) {
+            for (ParameterInfo parameterInfo : changeInfo.getNewParameters()) {
+                for (ResolveSnapshotProvider.ResolveSnapshot snapshot : snapshots) {
+                    snapshot.apply(parameterInfo.getName());
+                }
+            }
+        }
     }
 
     public ChangeInfo getChangeInfo() {

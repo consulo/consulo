@@ -156,6 +156,10 @@ automatic.renamer.rename.to.column:
     text: Rename To
 boolean.method.result:
     text: boolean method result
+border.title.introduce.parameter.class:
+    text: Parameter Class
+border.title.introduce.parameters.to.extract:
+    text: Parameters to Extract
 caller.chooser.callee.method:
     text: Callee Method
 caller.chooser.caller.method:
@@ -267,6 +271,8 @@ changeSignature.wrong.type.for.parameter:
     text: 'Wrong type: ''''{0}'''' for parameter ''''{1}'''''
 changing.signature.of.0:
     text: Changing signature of {0}
+checkbox.introduce.parameter.object.keep.method.as.delegate:
+    text: Keep method as &delegate
 checkbox.safe.delete.with.usage.search:
     text: Sa&fe delete (with usage search)
 checkbox.search.in.comments.and.strings:
@@ -441,8 +447,12 @@ dialog.message.cannot.inline.reference.from.0:
     text: Cannot inline reference from {0}
 dialog.message.file.already.exists.in.directory:
     text: File ''{0}'' already exists in directory ''{1}''
+dialog.message.method.overridden.in.language.that.doesn.t.support.this.refactoring:
+    text: '{0} is overridden using {1}. This language doesn''''t support the Introduce Parameter Object refactoring'
 dialog.message.not.supported.source.target.pair.detected:
     text: Unsupported source/target pair detected
+dialog.message.nothing.found.to.extract:
+    text: Nothing found to extract
 dialog.message.refactoring.not.available.in.current.scope:
     text: '{0} is not available in the current scope'
 dialog.message.selected.element.used.from.non.project.files:
@@ -1258,6 +1268,16 @@ refactoring.introduce.name.error:
     text: Incorrect name
 refactoring.introduce.name.used.error:
     text: This name is already used
+refactoring.introduce.parameter.object.command.name:
+    text: Introduced parameter class {0} for {1}()
+refactoring.introduce.parameter.object.method.to.extract.parameters.from.label:
+    text: Method to extract parameters from
+refactoring.introduce.parameter.object.method.whose.parameters.are.to.wrapped:
+    text: Method whose parameters are to wrapped
+refactoring.introduce.parameter.object.references.to.be.modified:
+    text: References to be modified
+refactoring.introduce.parameter.object.title:
+    text: Introduce Parameter Object
 refactoring.introduce.placing.error:
     text: Cannot extract {0} variable
 refactoring.introduce.selection.error:
