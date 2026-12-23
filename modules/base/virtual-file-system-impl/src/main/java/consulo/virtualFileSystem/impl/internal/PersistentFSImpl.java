@@ -595,14 +595,26 @@ public final class PersistentFSImpl extends PersistentFS implements Disposable {
 
             return content;
         }
+        byte[] cached;
         try {
             assert length >= 0 : file;
-            return FileUtil.loadBytes(contentStream, (int) length);
+            cached = contentStream.readAllBytes();
         }
         catch (IOException e) {
             FSRecords.handleError(e);
+            return ArrayUtil.EMPTY_BYTE_ARRAY;
         }
-        return ArrayUtil.EMPTY_BYTE_ARRAY;
+        if (cached.length == length) {
+            return cached;
+        }
+
+        // the content was cached before a change of the file which missed the cache: padding or cutting it to the recorded
+        // length would hand out content which is not on disk - drop it and read the file again
+        LOG.warn("Cached content of " + file.getPath() + " has " + cached.length + " bytes, recorded length is " + length + " - reloading");
+        synchronized (myInputLock) {
+            setFlag(file, MUST_RELOAD_CONTENT, true);
+        }
+        return contentsToByteArray(file, cacheContent);
     }
 
     @Override
@@ -1466,7 +1478,9 @@ public final class PersistentFSImpl extends PersistentFS implements Disposable {
                     timestamp = attributes != null ? attributes.lastModified : DEFAULT_TIMESTAMP;
                 }
 
-                executeTouch(file, cce.isFromRefresh(), cce.getModificationStamp(), length, timestamp);
+                // a write through the VFS updates the cached content itself and never comes here; an applied event reports
+                // a change made past the cache (a refresh, or a store written via NIO), so the cached content is outdated
+                executeTouch(file, true, cce.getModificationStamp(), length, timestamp);
             }
             else if (event instanceof VFileCopyEvent ce) {
                 executeCreateChild(
