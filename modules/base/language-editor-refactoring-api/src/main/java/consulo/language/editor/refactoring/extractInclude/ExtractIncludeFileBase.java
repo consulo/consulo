@@ -17,19 +17,17 @@ package consulo.language.editor.refactoring.extractInclude;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
-import consulo.codeEditor.EditorColors;
-import consulo.codeEditor.LogicalPosition;
-import consulo.codeEditor.ScrollType;
 import consulo.dataContext.DataContext;
 import consulo.document.Document;
+import consulo.document.util.TextRange;
 import consulo.language.Language;
 import consulo.language.codeStyle.CodeStyleManager;
 import consulo.language.editor.PsiEquivalenceUtil;
-import consulo.language.editor.highlight.HighlightManager;
 import consulo.language.editor.refactoring.TitledHandler;
 import consulo.language.editor.refactoring.action.RefactoringActionHandler;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.editor.refactoring.util.CommonRefactoringUtil;
+import consulo.language.editor.refactoring.util.DuplicatesReplacer;
 import consulo.language.file.FileTypeManager;
 import consulo.language.file.LanguageFileType;
 import consulo.language.psi.*;
@@ -38,10 +36,9 @@ import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.Project;
+import consulo.ui.MessageBoxes;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.Messages;
-import consulo.ui.ex.awt.ReplacePromptDialog;
-import consulo.ui.ex.awt.UIUtil;
 import consulo.undoRedo.CommandProcessor;
 import consulo.util.lang.Pair;
 import consulo.virtualFileSystem.fileType.FileType;
@@ -49,6 +46,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author ven
@@ -103,66 +101,47 @@ public abstract class ExtractIncludeFileBase<T extends PsiElement> implements Re
     protected abstract boolean verifyChildRange(T first, T last);
 
     @RequiredUIAccess
-    private void replaceDuplicates(
+    private CompletableFuture<?> replaceDuplicates(
         String includePath,
         List<IncludeDuplicate<T>> duplicates,
         Editor editor,
         Project project
     ) {
         if (duplicates.isEmpty()) {
-            return;
+            return CompletableFuture.completedFuture(null);
         }
         LocalizeValue message =
             RefactoringLocalize.ideaHasFoundFragmentsThatCanBeReplacedWithIncludeDirective(project.getApplication().getName());
-        int exitCode = Messages.showYesNoDialog(project, message.get(), getRefactoringName().get(), UIUtil.getInformationIcon());
-        if (exitCode != Messages.YES) {
-            return;
-        }
-        CommandProcessor.getInstance().newCommand()
-            .project(project)
-            .name(RefactoringLocalize.removeDuplicatesCommand())
-            .run(() -> {
-                boolean replaceAll = false;
-                for (IncludeDuplicate<T> pair : duplicates) {
-                    if (!replaceAll) {
-                        highlightInEditor(project, pair, editor);
-
-                        ReplacePromptDialog promptDialog = new ReplacePromptDialog(false, RefactoringLocalize.replaceFragment(), project);
-                        promptDialog.show();
-                        ReplacePromptDialog.PromptResult promptResult = promptDialog.getPromptResult();
-                        if (promptResult == ReplacePromptDialog.PromptResult.SKIP) {
-                            continue;
-                        }
-                        if (promptResult == ReplacePromptDialog.PromptResult.CANCEL) {
-                            break;
-                        }
-
-                        if (promptResult == ReplacePromptDialog.PromptResult.OK) {
-                            doReplaceRange(includePath, pair.getStart(), pair.getEnd());
-                        }
-                        else if (promptResult == ReplacePromptDialog.PromptResult.ALL) {
-                            doReplaceRange(includePath, pair.getStart(), pair.getEnd());
-                            replaceAll = true;
-                        }
-                        else {
-                            LOG.error("Unknown return status");
-                        }
-                    }
-                    else {
-                        doReplaceRange(includePath, pair.getStart(), pair.getEnd());
-                    }
-                }
-            });
+        UIAccess uiAccess = UIAccess.current();
+        return MessageBoxes.yesNo()
+            .asInfo()
+            .title(getRefactoringName())
+            .text(message)
+            .showAsync(project)
+            .thenComposeAsync(replace -> {
+                CompletableFuture<?> replacing = Boolean.TRUE.equals(replace)
+                    ? DuplicatesReplacer.replaceAsync(
+                        project,
+                        editor,
+                        duplicates,
+                        RefactoringLocalize.replaceFragment(),
+                        RefactoringLocalize.removeDuplicatesCommand(),
+                        ExtractIncludeFileBase::getDuplicateRange,
+                        duplicate -> doReplaceRange(includePath, duplicate.getStart(), duplicate.getEnd())
+                    )
+                    : CompletableFuture.completedFuture(null);
+                return replacing;
+            }, uiAccess);
     }
 
     @RequiredReadAction
-    private static void highlightInEditor(Project project, IncludeDuplicate pair, Editor editor) {
-        HighlightManager highlightManager = HighlightManager.getInstance(project);
-        int startOffset = pair.getStart().getTextRange().getStartOffset();
-        int endOffset = pair.getEnd().getTextRange().getEndOffset();
-        highlightManager.addRangeHighlight(editor, startOffset, endOffset, EditorColors.SEARCH_RESULT_ATTRIBUTES, true, null);
-        LogicalPosition logicalPosition = editor.offsetToLogicalPosition(startOffset);
-        editor.getScrollingModel().scrollTo(logicalPosition, ScrollType.MAKE_VISIBLE);
+    private static @Nullable TextRange getDuplicateRange(IncludeDuplicate<?> duplicate) {
+        PsiElement start = duplicate.getStart();
+        PsiElement end = duplicate.getEnd();
+        if (start == null || end == null || !start.isValid() || !end.isValid()) {
+            return null;
+        }
+        return new TextRange(start.getTextRange().getStartOffset(), end.getTextRange().getEndOffset());
     }
 
     @Override
@@ -252,7 +231,13 @@ public abstract class ExtractIncludeFileBase<T extends PsiElement> implements Re
                         String includePath = processPrimaryFragment(first, second, targetDirectory, targetFileName, file);
                         editor.getCaretModel().moveToOffset(first.getTextRange().getStartOffset());
 
-                        project.getApplication().invokeLater(() -> replaceDuplicates(includePath, duplicates, editor, project));
+                        project.getApplication().invokeLater(
+                            () -> replaceDuplicates(includePath, duplicates, editor, project).whenComplete((result, replaceError) -> {
+                                if (replaceError != null) {
+                                    LOG.error(replaceError);
+                                }
+                            })
+                        );
                     }
                     catch (IncorrectOperationException e) {
                         CommonRefactoringUtil.showErrorMessage(

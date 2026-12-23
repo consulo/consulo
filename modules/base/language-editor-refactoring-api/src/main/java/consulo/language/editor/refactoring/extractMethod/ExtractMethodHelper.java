@@ -22,26 +22,24 @@ import consulo.application.progress.ProgressIndicator;
 import consulo.application.progress.ProgressManager;
 import consulo.application.progress.Task;
 import consulo.codeEditor.Editor;
-import consulo.codeEditor.EditorColors;
-import consulo.codeEditor.LogicalPosition;
-import consulo.codeEditor.ScrollType;
-import consulo.codeEditor.markup.RangeHighlighter;
 import consulo.component.ProcessCanceledException;
-import consulo.find.FindManager;
-import consulo.language.editor.highlight.HighlightManager;
+import consulo.document.util.TextRange;
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
+import consulo.language.editor.refactoring.util.DuplicatesReplacer;
 import consulo.language.psi.PsiElement;
 import consulo.localize.LocalizeValue;
+import consulo.logging.Logger;
 import consulo.project.Project;
+import consulo.ui.MessageBoxes;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.Messages;
-import consulo.ui.ex.awt.ReplacePromptDialog;
-import consulo.ui.ex.awt.UIUtil;
-import consulo.undoRedo.CommandProcessor;
 import consulo.util.lang.Pair;
 import consulo.util.lang.function.ThrowingSupplier;
+import org.jspecify.annotations.Nullable;
 
-import java.util.*;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -49,6 +47,8 @@ import java.util.function.Supplier;
  * @author Dennis.Ushakov
  */
 public class ExtractMethodHelper {
+    private static final Logger LOG = Logger.getInstance(ExtractMethodHelper.class);
+
     @RequiredUIAccess
     public static void processDuplicates(
         final PsiElement callElement,
@@ -60,7 +60,8 @@ public class ExtractMethodHelper {
     ) {
         finder.setReplacement(callElement);
         if (Application.get().isUnitTestMode()) {
-            replaceDuplicates(callElement, editor, replacer, finder.findDuplicates(scope, generatedMethod));
+            replaceDuplicates(callElement, editor, replacer, finder.findDuplicates(scope, generatedMethod))
+                .whenComplete(ExtractMethodHelper::logFailure);
             return;
         }
         final Project project = callElement.getProject();
@@ -73,9 +74,17 @@ public class ExtractMethodHelper {
                 List<SimpleMatch> duplicates = project.getApplication()
                     .runReadAction((Supplier<List<SimpleMatch>>) () -> finder.findDuplicates(scope, generatedMethod));
 
-                project.getApplication().invokeLater(() -> replaceDuplicates(callElement, editor, replacer, duplicates));
+                project.getApplication().invokeLater(
+                    () -> replaceDuplicates(callElement, editor, replacer, duplicates).whenComplete(ExtractMethodHelper::logFailure)
+                );
             }
         });
+    }
+
+    private static void logFailure(@Nullable Object result, @Nullable Throwable error) {
+        if (error != null) {
+            LOG.error(error);
+        }
     }
 
     /**
@@ -119,104 +128,67 @@ public class ExtractMethodHelper {
      * @param editor      instance of editor where refactoring is performed
      * @param replacer    strategy of substituting each duplicate occurence with the replacement fragment
      * @param duplicates  discovered duplicates of extracted code fragment
+     * @return completes when the user answered about every duplicate or stopped
      * @see #collectDuplicates(SimpleDuplicatesFinder, List, PsiElement)
      */
     @RequiredUIAccess
-    public static void replaceDuplicates(
+    public static CompletableFuture<?> replaceDuplicates(
         PsiElement callElement,
         Editor editor,
         Consumer<Pair<SimpleMatch, PsiElement>> replacer,
         List<SimpleMatch> duplicates
     ) {
-        if (!duplicates.isEmpty()) {
-            LocalizeValue message =
-                RefactoringLocalize.zeroHasDetected1CodeFragmentsInThisFileThatCanBeReplacedWithACallToExtractedMethod(
-                    Application.get().getName(),
-                    duplicates.size()
-                );
-            boolean isUnittest = Application.get().isUnitTestMode();
-            Project project = callElement.getProject();
-            int exitCode = !isUnittest
-                ? Messages.showYesNoDialog(
-                      project,
-                      message.get(),
-                      RefactoringLocalize.refactoringExtractMethodDialogTitle().get(),
-                      UIUtil.getInformationIcon()
-                  )
-                : Messages.YES;
-            if (exitCode == Messages.YES) {
-                boolean replaceAll = false;
-                Map<SimpleMatch, RangeHighlighter> highlighterMap = new HashMap<>();
-                for (SimpleMatch match : duplicates) {
-                    if (!match.getStartElement().isValid() || !match.getEndElement().isValid()) {
-                        continue;
-                    }
-                    Pair<SimpleMatch, PsiElement> replacement = Pair.create(match, callElement);
-                    if (!replaceAll) {
-                        highlightInEditor(project, match, editor, highlighterMap);
-
-                        int promptResult = FindManager.PromptResult.ALL;
-                        //noinspection ConstantConditions
-                        if (!isUnittest) {
-                            ReplacePromptDialog promptDialog = new ReplacePromptDialog(false, RefactoringLocalize.replaceFragment(), project);
-                            promptDialog.show();
-                            promptResult = promptDialog.getExitCode();
-                        }
-                        if (promptResult == FindManager.PromptResult.SKIP) {
-                            HighlightManager highlightManager = HighlightManager.getInstance(project);
-                            RangeHighlighter highlighter = highlighterMap.get(match);
-                            if (highlighter != null) {
-                                highlightManager.removeSegmentHighlighter(editor, highlighter);
-                            }
-                            continue;
-                        }
-                        if (promptResult == FindManager.PromptResult.CANCEL) {
-                            break;
-                        }
-
-                        if (promptResult == FindManager.PromptResult.OK) {
-                            replaceDuplicate(project, replacer, replacement);
-                        }
-                        else if (promptResult == FindManager.PromptResult.ALL) {
-                            replaceDuplicate(project, replacer, replacement);
-                            replaceAll = true;
-                        }
-                    }
-                    else {
-                        replaceDuplicate(project, replacer, replacement);
-                    }
-                }
-            }
+        if (duplicates.isEmpty()) {
+            return CompletableFuture.completedFuture(null);
         }
+        Project project = callElement.getProject();
+        if (project.getApplication().isUnitTestMode()) {
+            return replaceEachDuplicate(project, callElement, editor, replacer, duplicates);
+        }
+        LocalizeValue message = RefactoringLocalize.zeroHasDetected1CodeFragmentsInThisFileThatCanBeReplacedWithACallToExtractedMethod(
+            project.getApplication().getName(),
+            duplicates.size()
+        );
+        UIAccess uiAccess = UIAccess.current();
+        return MessageBoxes.yesNo()
+            .asInfo()
+            .title(RefactoringLocalize.refactoringExtractMethodDialogTitle())
+            .text(message)
+            .showAsync(project)
+            .thenComposeAsync(replace -> {
+                CompletableFuture<?> replacing = Boolean.TRUE.equals(replace)
+                    ? replaceEachDuplicate(project, callElement, editor, replacer, duplicates)
+                    : CompletableFuture.completedFuture(null);
+                return replacing;
+            }, uiAccess);
     }
 
     @RequiredUIAccess
-    private static void replaceDuplicate(
+    private static CompletableFuture<?> replaceEachDuplicate(
         Project project,
+        PsiElement callElement,
+        Editor editor,
         Consumer<Pair<SimpleMatch, PsiElement>> replacer,
-        Pair<SimpleMatch, PsiElement> replacement
+        List<SimpleMatch> duplicates
     ) {
-        CommandProcessor.getInstance().newCommand()
-            .project(project)
-            .name(RefactoringLocalize.extractMethodReplaceDuplicateCommandName())
-            .inWriteAction()
-            .run(() -> replacer.accept(replacement));
+        return DuplicatesReplacer.replaceAsync(
+            project,
+            editor,
+            duplicates,
+            RefactoringLocalize.replaceFragment(),
+            RefactoringLocalize.extractMethodReplaceDuplicateCommandName(),
+            ExtractMethodHelper::getDuplicateRange,
+            match -> replacer.accept(Pair.create(match, callElement))
+        );
     }
 
     @RequiredReadAction
-    private static void highlightInEditor(
-        Project project,
-        SimpleMatch match,
-        Editor editor,
-        Map<SimpleMatch, RangeHighlighter> highlighterMap
-    ) {
-        List<RangeHighlighter> highlighters = new ArrayList<>();
-        HighlightManager highlightManager = HighlightManager.getInstance(project);
-        int startOffset = match.getStartElement().getTextRange().getStartOffset();
-        int endOffset = match.getEndElement().getTextRange().getEndOffset();
-        highlightManager.addRangeHighlight(editor, startOffset, endOffset, EditorColors.SEARCH_RESULT_ATTRIBUTES, true, highlighters);
-        highlighterMap.put(match, highlighters.get(0));
-        LogicalPosition logicalPosition = editor.offsetToLogicalPosition(startOffset);
-        editor.getScrollingModel().scrollTo(logicalPosition, ScrollType.MAKE_VISIBLE);
+    private static @Nullable TextRange getDuplicateRange(SimpleMatch match) {
+        PsiElement startElement = match.getStartElement();
+        PsiElement endElement = match.getEndElement();
+        if (!startElement.isValid() || !endElement.isValid()) {
+            return null;
+        }
+        return new TextRange(startElement.getTextRange().getStartOffset(), endElement.getTextRange().getEndOffset());
     }
 }
