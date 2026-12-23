@@ -176,7 +176,7 @@ public class PostprocessReformattingAspectImpl implements PostprocessReformattin
     @RequiredUIAccess
     private void decrementPostponedCounter() {
         Application application = myProject.getApplication();
-        application.assertWriteAccessAllowed();
+        UIAccess.assertIsUIThread();
         if (--getContext().myPostponedCounter == 0) {
             if (application.isWriteAccessAllowed()) {
                 doPostponedFormatting();
