@@ -441,6 +441,8 @@ dialog.message.cannot.inline.reference.from.0:
     text: Cannot inline reference from {0}
 dialog.message.file.already.exists.in.directory:
     text: File ''{0}'' already exists in directory ''{1}''
+dialog.message.not.supported.source.target.pair.detected:
+    text: Unsupported source/target pair detected
 dialog.message.refactoring.not.available.in.current.scope:
     text: '{0} is not available in the current scope'
 dialog.message.selected.element.used.from.non.project.files:

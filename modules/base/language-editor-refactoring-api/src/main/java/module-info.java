@@ -28,6 +28,7 @@ module consulo.language.editor.refactoring.api {
     exports consulo.language.editor.refactoring.copy;
     exports consulo.language.editor.refactoring.event;
     exports consulo.language.editor.refactoring.inline;
+    exports consulo.language.editor.refactoring.invertBoolean;
     exports consulo.language.editor.refactoring.introduce;
     exports consulo.language.editor.refactoring.introduce.inplace;
     exports consulo.language.editor.refactoring.localize;
@@ -35,6 +36,7 @@ module consulo.language.editor.refactoring.api {
     exports consulo.language.editor.refactoring.move.fileOrDirectory;
     exports consulo.language.editor.refactoring.postfixTemplate;
     exports consulo.language.editor.refactoring.memberPullUp;
+    exports consulo.language.editor.refactoring.memberPushDown;
     exports consulo.language.editor.refactoring.rename;
     exports consulo.language.editor.refactoring.extractInclude;
     exports consulo.language.editor.refactoring.extractSuperclass;

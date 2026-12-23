@@ -44,6 +44,7 @@ import consulo.ui.ex.action.IdeActions;
         @ActionRef(type = AnSeparator.class),
         @ActionRef(type = IntroduceActionsGroup.class),
         @ActionRef(type = InlineAction.class),
+        @ActionRef(type = InvertBooleanAction.class),
         @ActionRef(type = AnSeparator.class),
         @ActionRef(type = PullUpAction.class),
         @ActionRef(type = PushDownAction.class)

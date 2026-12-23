@@ -974,6 +974,10 @@ action.InvalidateCaches.norestart.text:
     text: Invalidate Caches…
 action.InvalidateCaches.text:
     text: Invalidate Caches / Restart…
+action.InvertBoolean.description:
+    text: Makes the method return or variable contain the opposite value and corrects the references
+action.InvertBoolean.text:
+    text: Invert _Boolean...
 action.JumpToLastChange.description:
     text: Move through the most recent change points
 action.JumpToLastChange.text:
