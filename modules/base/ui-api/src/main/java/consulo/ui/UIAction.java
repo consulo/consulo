@@ -54,6 +54,14 @@ public class UIAction<I, O> extends CoroutineStep<I, O> {
         return new UIAction<>((i, c) -> function.apply(i));
     }
 
+    /**
+     * Like {@link #await(Function)}, with the {@link Continuation} - for a step which can end the coroutine with
+     * {@link Continuation#finishEarly}.
+     */
+    public static <I, O> CoroutineStep<I, O> await(@RequiredUIAccess BiFunction<I, Continuation<?>, CompletableFuture<O>> function) {
+        return new UIAction<>(function);
+    }
+
     private final BiFunction<I, Continuation<?>, CompletableFuture<O>> myFunction;
 
     private UIAction(BiFunction<I, Continuation<?>, CompletableFuture<O>> function) {
