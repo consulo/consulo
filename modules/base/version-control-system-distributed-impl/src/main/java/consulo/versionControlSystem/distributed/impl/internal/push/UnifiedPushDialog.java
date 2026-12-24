@@ -146,7 +146,7 @@ public class UnifiedPushDialog extends DialogDescriptor implements VcsPushUi {
 
         UnifiedPushDialog descriptor =
             new UnifiedPushDialog(project, title, allRepos, selectedRepositories, currentRepo, pushSource, pushTarget);
-        Dialog dialog = project.getApplication().getInstance(DialogService.class).build(descriptor);
+        Dialog dialog = project.getApplication().getInstance(DialogService.class).build(project, descriptor);
         descriptor.myDialog = dialog;
         return dialog.showAsync();
     }
