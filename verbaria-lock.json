@@ -3,7 +3,7 @@
   "project" : "consulo",
   "projectVersion" : "master",
   "sourceLocale" : "en-US",
-  "generatedAt" : "2026-12-24T09:13:28.547202597Z",
+  "generatedAt" : "2026-12-24T20:44:34.582045112Z",
   "documents" : {
     "consulo.accountManagement.AccountManagementLocalize" : {
       "source" : {
@@ -47,7 +47,7 @@
     },
     "consulo.codeEditor.CodeEditorLocalize" : {
       "source" : {
-        "sig" : "ab9dc9b22094310a89c9ce8f6da758a1"
+        "sig" : "6d81e784edc37c079da9834690eb53e6"
       }
     },
     "consulo.compiler.CompilerLocalize" : {
@@ -197,7 +197,7 @@
     },
     "consulo.language.editor.CodeInsightLocalize" : {
       "source" : {
-        "sig" : "0b9846db1be1f09b1cf436a2a626f496"
+        "sig" : "4e7308e8d523591074e97cc56605bee1"
       }
     },
     "consulo.language.editor.CommonQuickFixLocalize" : {
@@ -217,7 +217,7 @@
     },
     "consulo.language.editor.inspection.InspectionLocalize" : {
       "source" : {
-        "sig" : "114c5d98c6f9a54307c684b9d8a6690f"
+        "sig" : "4581de937a4e8c63d402a3b9749a7980"
       }
     },
     "consulo.language.editor.refactoring.RefactoringLocalize" : {
@@ -252,7 +252,7 @@
     },
     "consulo.language.inject.advanced.LanguageInjectAdvancedLocalize" : {
       "source" : {
-        "sig" : "0f027ac7b0e54624b78bc97d60b01d3e"
+        "sig" : "6aee6b0947441563475ad3e24c0aedc6"
       }
     },
     "consulo.language.spellchecker.editor.SpellCheckerLocalize" : {
