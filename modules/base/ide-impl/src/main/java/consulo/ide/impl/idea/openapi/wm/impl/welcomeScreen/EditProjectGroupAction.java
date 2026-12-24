@@ -16,18 +16,16 @@
 package consulo.ide.impl.idea.openapi.wm.impl.welcomeScreen;
 
 import consulo.annotation.component.ActionImpl;
+import consulo.ide.impl.idea.ide.PopupProjectGroupActionGroup;
 import consulo.project.Project;
 import consulo.project.ProjectGroup;
-import consulo.ide.impl.idea.ide.PopupProjectGroupActionGroup;
 import consulo.project.RecentProjectsManager;
 import consulo.project.ui.localize.ProjectUILocalize;
-import consulo.ui.ListBox;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.model.MutableFlatDataModel;
-import consulo.ui.ex.action.AnAction;
-import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.InputValidatorEx;
+import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.awt.Messages;
+import consulo.welcomeScreen.RecentProjectsList;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -44,10 +42,8 @@ public class EditProjectGroupAction extends RecentProjectsWelcomeScreenActionBas
     @Override
     @RequiredUIAccess
     public void actionPerformed(AnActionEvent e) {
+        RecentProjectsList list = getList(e);
         final ProjectGroup group = ((PopupProjectGroupActionGroup) getSelectedElements(e).get(0)).getGroup();
-        ListBox<AnAction> list = getList(e);
-        assert list != null;
-        MutableFlatDataModel<AnAction> model = getDataModel(e);
         String name = Messages.showInputDialog(
             (Project) null,
             ProjectUILocalize.labelRecentProjectsEnterGroupName().get(),
@@ -90,21 +86,15 @@ public class EditProjectGroupAction extends RecentProjectsWelcomeScreenActionBas
                 }
             }
         );
-        if (name != null && model != null) {
+        if (name != null && list != null) {
             group.setName(name);
-            rebuildRecentProjectDataModel(model);
-            for (int i = 0; i < model.getSize(); i++) {
-                if (model.get(i) instanceof PopupProjectGroupActionGroup popupGroup && popupGroup.getGroup().equals(group)) {
-                    list.setValueByIndex(i);
-                    break;
-                }
-            }
+            rebuildRecentProjectsList(e);
         }
     }
 
     @Override
     public void update(AnActionEvent e) {
-        List<AnAction> selected = getSelectedElements(e);
+        List<RecentProjectsList.Action> selected = getSelectedElements(e);
         boolean enabled = !selected.isEmpty()
             && selected.get(0) instanceof PopupProjectGroupActionGroup popupGroup
             && !popupGroup.getGroup().isTutorials();

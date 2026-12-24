@@ -17,16 +17,14 @@ package consulo.ide.impl.idea.openapi.wm.impl.welcomeScreen;
 
 import consulo.annotation.component.ActionImpl;
 import consulo.ide.impl.idea.ide.PopupProjectGroupActionGroup;
+import consulo.ide.impl.idea.ide.ReopenProjectAction;
 import consulo.localize.LocalizeValue;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.RecentProjectsManager;
-import consulo.ide.impl.idea.ide.ReopenProjectAction;
 import consulo.project.ui.localize.ProjectUILocalize;
-import consulo.ui.ListBox;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.action.AnActionEvent;
-
+import consulo.welcomeScreen.RecentProjectsList;
 
 /**
  * @author Konstantin Bulenkov
@@ -41,7 +39,7 @@ public class RemoveSelectedProjectsAction extends RecentProjectsWelcomeScreenAct
     @RequiredUIAccess
     public void actionPerformed(AnActionEvent e) {
         RecentProjectsManager mgr = RecentProjectsManager.getInstance();
-        for (AnAction action : getSelectedElements(e)) {
+        for (RecentProjectsList.Action action : getSelectedElements(e)) {
             if (action instanceof ReopenProjectAction reopenProjectAction) {
                 String path = reopenProjectAction.getProjectPath();
                 mgr.removePath(path);
@@ -54,13 +52,11 @@ public class RemoveSelectedProjectsAction extends RecentProjectsWelcomeScreenAct
             }
 
             rebuildRecentProjectsList(e);
-
-            ListBox<AnAction> list = getList(e);
-            if (list != null && list.getValue() == null && list.getDataModel().getSize() != 0) {
-                list.setValueByIndex(0);
+            RecentProjectsList list = getList(e);
+            if (list != null) {
+                list.selectFirstIfEmpty();
             }
         }
-
     }
 
     @Override

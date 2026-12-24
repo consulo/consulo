@@ -15,21 +15,21 @@
  */
 package consulo.ide.impl.idea.ide;
 
-import consulo.application.localize.ApplicationLocalize;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ServiceImpl;
 import consulo.application.Application;
 import consulo.application.internal.AppLifecycleListener;
+import consulo.application.localize.ApplicationLocalize;
+import consulo.application.platform.PlatformTarget;
+import consulo.application.platform.PlatformTargetManager;
 import consulo.component.messagebus.MessageBusConnection;
 import consulo.component.persist.PersistentStateComponent;
 import consulo.component.persist.RoamingType;
 import consulo.component.persist.State;
 import consulo.component.persist.Storage;
-import consulo.application.platform.PlatformTarget;
-import consulo.application.platform.PlatformTargetManager;
-import consulo.ide.localize.IdeLocalize;
 import consulo.ide.impl.idea.openapi.wm.impl.SystemDock;
 import consulo.ide.impl.idea.util.containers.ContainerUtil;
+import consulo.ide.localize.IdeLocalize;
 import consulo.module.Module;
 import consulo.module.ModuleManager;
 import consulo.module.content.ModuleRootManager;
@@ -39,16 +39,16 @@ import consulo.module.content.layer.event.ModuleRootListener;
 import consulo.module.extension.ModuleExtension;
 import consulo.platform.Platform;
 import consulo.project.Project;
-import consulo.project.ProjectType;
 import consulo.project.ProjectGroup;
 import consulo.project.ProjectManager;
 import consulo.project.ProjectOpenContext;
-import consulo.project.localize.ProjectLocalize;
+import consulo.project.ProjectType;
+import consulo.project.RecentProjectsManager;
 import consulo.project.event.ProjectManagerListener;
 import consulo.project.impl.internal.ProjectImplUtil;
 import consulo.project.impl.internal.store.ProjectStoreImpl;
 import consulo.project.internal.RecentProjectsChecker;
-import consulo.project.RecentProjectsManager;
+import consulo.project.localize.ProjectLocalize;
 import consulo.project.ui.impl.internal.action.SimpleProjectGroupActionGroup;
 import consulo.project.ui.wm.IdeFrame;
 import consulo.project.ui.wm.IdeFrameState;
@@ -64,10 +64,10 @@ import consulo.util.lang.Comparing;
 import consulo.util.lang.ExceptionUtil;
 import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.VirtualFile;
-import org.jspecify.annotations.Nullable;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import org.intellij.lang.annotations.MagicConstant;
+import org.jspecify.annotations.Nullable;
 
 import java.io.File;
 import java.nio.file.Path;
@@ -107,10 +107,12 @@ public class RecentProjectsManagerImpl implements RecentProjectsManager, Persist
 
         void validateRecentProjects() {
             //noinspection StatementWithEmptyBody
-            while (recentPaths.remove(null)) ;
+            while (recentPaths.remove(null)) {
+            }
             Collection<String> displayNames = names.values();
             //noinspection StatementWithEmptyBody
-            while (displayNames.remove("")) ;
+            while (displayNames.remove("")) {
+            }
 
             List<String> groupedProjects = groups.stream().flatMap(g -> g.getProjects().stream()).toList();
 
@@ -134,13 +136,14 @@ public class RecentProjectsManagerImpl implements RecentProjectsManager, Persist
                     names.remove(projectPath);
 
                     branches.remove(projectPath);
-                } else {
+                }
+                else {
                     break;
                 }
             }
         }
     }
-    
+
     private final Object myStateLock = new Object();
     private State myState = new State();
     private volatile boolean myAppClosing;
@@ -156,7 +159,6 @@ public class RecentProjectsManagerImpl implements RecentProjectsManager, Persist
     }
 
     @Override
-    
     public State getState() {
         synchronized (myStateLock) {
             myState.validateRecentProjects();
@@ -303,7 +305,6 @@ public class RecentProjectsManagerImpl implements RecentProjectsManager, Persist
         }
     }
 
-    
     protected String getProjectDisplayName(Project project) {
         return "";
     }
@@ -314,8 +315,9 @@ public class RecentProjectsManagerImpl implements RecentProjectsManager, Persist
         }
 
         if (!isDuplicatesCacheUpdating) {
-            isDuplicatesCacheUpdating = true; //assuming that this check happens only on EDT. So, no synchronised block or double-checked locking needed
-            Application.get().executeOnPooledThread((Runnable) () -> {
+            isDuplicatesCacheUpdating = true;
+            //assuming that this check happens only on EDT. So, no synchronised block or double-checked locking needed
+            Application.get().executeOnPooledThread(() -> {
                 Set<String> names = new HashSet<>();
                 HashSet<String> duplicates = new HashSet<>();
                 for (String path : List.copyOf(recentPaths)) {
@@ -330,9 +332,10 @@ public class RecentProjectsManagerImpl implements RecentProjectsManager, Persist
         return new HashSet<>();
     }
 
-    
     @Override
-    public AnAction[] getRecentProjectsActions(@MagicConstant(flags = {RECENT_ACTIONS_USE_GROUPS_WELCOME_MENU, RECENT_ACTIONS_USE_GROUPS_CONTEXT_MENU}) int flags) {
+    public AnAction[] getRecentProjectsActions(
+        @MagicConstant(flags = {RECENT_ACTIONS_USE_GROUPS_WELCOME_MENU, RECENT_ACTIONS_USE_GROUPS_CONTEXT_MENU}) int flags
+    ) {
         Set<String> paths;
         synchronized (myStateLock) {
             myState.validateRecentProjects();
@@ -413,10 +416,9 @@ public class RecentProjectsManagerImpl implements RecentProjectsManager, Persist
             actions.add(action);
         }
 
-        return consulo.util.collection.ContainerUtil.toArray(actions, AnAction.ARRAY_FACTORY);
+        return actions.toArray(AnAction.ARRAY_FACTORY);
     }
 
-    
     private AnAction createOpenAction(String path, Set<String> duplicates, Collection<String> openedPaths) {
         String projectName = getProjectName(path);
         String displayName;
@@ -462,7 +464,7 @@ public class RecentProjectsManagerImpl implements RecentProjectsManager, Persist
         }
     }
 
-    private void markPathRecent(String path, @Nullable Project project) {
+    private void markPathRecent(String path) {
         synchronized (myStateLock) {
             if (path.endsWith(File.separator)) {
                 path = path.substring(0, path.length() - File.separator.length());
@@ -522,7 +524,7 @@ public class RecentProjectsManagerImpl implements RecentProjectsManager, Persist
 
             String path = getProjectPath(project);
             if (path != null) {
-                markPathRecent(path, project);
+                markPathRecent(path);
             }
             // the open projects are state too: kept current as they change, not only when the application exits, so a
             // save at any point - and a restart after a killed process - reopens what was open
@@ -570,7 +572,7 @@ public class RecentProjectsManagerImpl implements RecentProjectsManager, Persist
             if (openProjects.length > 0) {
                 String path = getProjectPath(openProjects[openProjects.length - 1]);
                 if (path != null) {
-                    markPathRecent(path, null);
+                    markPathRecent(path);
                 }
             }
             updateLastProjectPath();
@@ -578,7 +580,6 @@ public class RecentProjectsManagerImpl implements RecentProjectsManager, Persist
         }
     }
 
-    
     public String getProjectName(String path) {
         RecentProjectLocation location = RecentProjectLocation.parse(path);
         if (location.isRemote()) {
@@ -594,11 +595,13 @@ public class RecentProjectsManagerImpl implements RecentProjectsManager, Persist
      * target is gone or cannot be connected, an error is shown and nothing is opened.
      */
     @RequiredUIAccess
-    public static void openRecentAsync(String path,
-                                       @Nullable Project projectToClose,
-                                       boolean forceOpenInNewFrame,
-                                       UIAccess uiAccess,
-                                       ProjectOpenContext context) {
+    public static void openRecentAsync(
+        String path,
+        @Nullable Project projectToClose,
+        boolean forceOpenInNewFrame,
+        UIAccess uiAccess,
+        ProjectOpenContext context
+    ) {
         RecentProjectLocation location = RecentProjectLocation.parse(path);
         String platformTargetId = location.platformTargetId();
         if (platformTargetId == null) {
@@ -616,18 +619,21 @@ public class RecentProjectsManagerImpl implements RecentProjectsManager, Persist
             return;
         }
 
-        target.connect().whenCompleteAsync((platform, error) -> {
-            if (error != null || platform == null) {
-                String cause = error == null ? "" : StringUtil.notNullize(ExceptionUtil.getRootCause(error).getMessage());
-                Messages.showErrorDialog(
-                    projectToClose,
-                    ProjectLocalize.errorPlatformTargetConnectFailed(target.getDisplayName(), cause).get(),
-                    IdeLocalize.titleOpenProject().get()
-                );
-                return;
-            }
-            ProjectImplUtil.openAsync(platform.fs().getPath(location.path()), projectToClose, forceOpenInNewFrame, uiAccess, context);
-        }, uiAccess);
+        target.connect().whenCompleteAsync(
+            (platform, error) -> {
+                if (error != null || platform == null) {
+                    String cause = error == null ? "" : StringUtil.notNullize(ExceptionUtil.getRootCause(error).getMessage());
+                    Messages.showErrorDialog(
+                        projectToClose,
+                        ProjectLocalize.errorPlatformTargetConnectFailed(target.getDisplayName(), cause).get(),
+                        IdeLocalize.titleOpenProject().get()
+                    );
+                    return;
+                }
+                ProjectImplUtil.openAsync(platform.fs().getPath(location.path()), projectToClose, forceOpenInNewFrame, uiAccess, context);
+            },
+            uiAccess
+        );
     }
 
     @Override
@@ -683,7 +689,6 @@ public class RecentProjectsManagerImpl implements RecentProjectsManager, Persist
         }
     }
 
-    
     @Override
     public List<ProjectGroup> getGroups() {
         return Collections.unmodifiableList(myState.groups);

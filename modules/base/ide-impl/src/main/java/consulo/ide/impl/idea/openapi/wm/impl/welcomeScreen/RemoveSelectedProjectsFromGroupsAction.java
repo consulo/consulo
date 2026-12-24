@@ -15,34 +15,32 @@
  */
 package consulo.ide.impl.idea.openapi.wm.impl.welcomeScreen;
 
+import consulo.ide.impl.idea.ide.ReopenProjectAction;
 import consulo.project.ProjectGroup;
 import consulo.project.RecentProjectsManager;
-import consulo.ide.impl.idea.ide.ReopenProjectAction;
-import consulo.ui.ex.action.AnAction;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnActionEvent;
-
-import java.util.List;
+import consulo.welcomeScreen.RecentProjectsList;
 
 /**
  * @author Konstantin Bulenkov
  */
 public class RemoveSelectedProjectsFromGroupsAction extends RecentProjectsWelcomeScreenActionBase {
-  public RemoveSelectedProjectsFromGroupsAction() {
-    getTemplatePresentation().setText("Remove from Groups");
-  }
-
-  @Override
-  public void actionPerformed(AnActionEvent e) {
-    List<AnAction> elements = getSelectedElements(e);
-    for (AnAction element : elements) {
-      if (element instanceof ReopenProjectAction) {
-        for (ProjectGroup group : RecentProjectsManager.getInstance().getGroups()) {
-          group.removeProject(((ReopenProjectAction)element).getProjectPath());
-        }
-      }
-
+    public RemoveSelectedProjectsFromGroupsAction() {
+        getTemplatePresentation().setText("Remove from Groups");
     }
 
-    rebuildRecentProjectsList(e);
-  }
+    @Override
+    @RequiredUIAccess
+    public void actionPerformed(AnActionEvent e) {
+        for (RecentProjectsList.Action element : getSelectedElements(e)) {
+            if (element instanceof ReopenProjectAction reopenProjectAction) {
+                for (ProjectGroup group : RecentProjectsManager.getInstance().getGroups()) {
+                    group.removeProject(reopenProjectAction.getProjectPath());
+                }
+            }
+        }
+
+        rebuildRecentProjectsList(e);
+    }
 }

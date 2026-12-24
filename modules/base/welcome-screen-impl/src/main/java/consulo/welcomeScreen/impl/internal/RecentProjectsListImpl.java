@@ -53,56 +53,63 @@ import consulo.ui.model.FlatDataModel;
 import consulo.ui.model.MutableFlatDataModel;
 import consulo.util.io.FileUtil;
 import consulo.util.lang.StringUtil;
+import consulo.welcomeScreen.RecentProjectsList;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * @author VISTALL
  * @since 2026-11-07
  */
-public class RecentProjectsList {
+public class RecentProjectsListImpl implements RecentProjectsList {
     private static final String WELCOME_SCREEN_RECENT_PROJECT_ACTION_GROUP = "WelcomeScreenRecentProjectActionGroup";
 
     private final RecentProjectsManager myRecentProjectsManager;
     private final DataManager myDataManager;
     private final ActionManager myActionManager;
 
-    private @Nullable ActionPopupMenu myRecentProjectMenu;
+    private @Nullable ActionPopupMenu myRecentProjectMenu = null;
+    private @Nullable ListBox<Action> myListBox = null;
+    private @Nullable MutableFlatDataModel<Action> myModel = null;
+    private @Nullable TextBox mySearch = null;
 
-    public RecentProjectsList(RecentProjectsManager recentProjectsManager, DataManager dataManager, ActionManager actionManager) {
+    public RecentProjectsListImpl(RecentProjectsManager recentProjectsManager, DataManager dataManager, ActionManager actionManager) {
         myRecentProjectsManager = recentProjectsManager;
         myDataManager = dataManager;
         myActionManager = actionManager;
     }
 
     @RequiredUIAccess
+    @SuppressWarnings("unchecked")
     public Component create(AnAction[] recentProjectsActions) {
-        List<AnAction> allActions = Arrays.asList(recentProjectsActions);
-        MutableFlatDataModel<AnAction> model = FlatDataModel.of(allActions);
+        List<Action> allActions = (List) Arrays.asList(recentProjectsActions);
+        MutableFlatDataModel<Action> model = myModel = FlatDataModel.of(allActions);
 
-        ListBox<AnAction> listSelect = ListBox.create(model);
-        listSelect.setRenderer(new RecentProjectItemRenderer(
+        ListBox<Action> listBox = myListBox = ListBox.create(model);
+        listBox.setRenderer(new RecentProjectItemRenderer(
             myRecentProjectsManager,
             RecentProjectsChecker.getInstance(),
             Application.get().getInstance(PlatformTargetManager.class),
-            (action, event) -> performAction(listSelect, action, event),
-            (action, event) -> showRecentProjectMenu(listSelect, action, event)
+            (action, event) -> performAction(listBox, action, event),
+            (action, event) -> showRecentProjectMenu(listBox, action, event)
         ));
         // the menu is built against the list, so what the actions of the menu work on is published by it
-        listSelect.putUserData(
+        listBox.putUserData(
             UiDataProvider.KEY,
-            sink -> sink.set(RecentProjectsWelcomeScreenActionBase.RECENT_PROJECTS_LIST, listSelect)
+            sink -> sink.set(RecentProjectsWelcomeScreenActionBase.RECENT_PROJECTS_LIST, this)
         );
 
-        listSelect.setSelectOnHover(true);
-        listSelect.setPlaceholder(ProjectLocalize.recentProjectsNoProjectOpenYet());
-        listSelect.setItemHeightGetter(action -> RecentProjectItemRenderer.ROW_HEIGHT);
-        listSelect.addStyle(ListBoxStyle.TRANSPARENT_BACKGROUND);
+        listBox.setSelectOnHover(true);
+        listBox.setPlaceholder(ProjectLocalize.recentProjectsNoProjectOpenYet());
+        listBox.setItemHeightGetter(action -> RecentProjectItemRenderer.ROW_HEIGHT);
+        listBox.addStyle(ListBoxStyle.TRANSPARENT_BACKGROUND);
 
         ScrollableLayout scroll = ScrollableLayout.create(
-            listSelect,
+            listBox,
             ScrollableLayoutOptions.builder()
                 .backgroundPaint(false)
                 .horizontalScrollPolicy(ScrollableLayoutOptions.ScrollPolicy.NEVER)
@@ -113,14 +120,14 @@ public class RecentProjectsList {
             return scroll;
         }
 
-        TextBox search = TextBox.create();
+        TextBox search = mySearch = TextBox.create();
         search.setPlaceholder(ProjectLocalize.recentProjectsSearchPlaceholder());
         search.addStyle(TextBoxStyle.HAS_CLEAR_BUTTON);
         Label searchIcon = Label.create();
         searchIcon.setImage(PlatformIconGroup.actionsSearch());
         search.setPrefixComponent(searchIcon);
-        search.addValueListener(event -> filter(listSelect, model, allActions, StringUtil.notNullize(event.getValue())));
-        search.addKeyPressedListener(event -> onSearchKeyPressed(search, listSelect, event));
+        search.addValueListener(_ -> refresh());
+        search.addKeyPressedListener(event -> onSearchKeyPressed(search, listBox, event));
 
         DockLayout searchPanel = DockLayout.create(Space.NONE);
         searchPanel.addStyle(LayoutStyle.TRANSPARENT_BACKGROUND);
@@ -134,45 +141,127 @@ public class RecentProjectsList {
         return layout;
     }
 
-    @RequiredUIAccess
-    private void filter(ListBox<AnAction> listBox, MutableFlatDataModel<AnAction> model, List<AnAction> allActions, String text) {
-        String query = text.trim();
+    @Override
+    public @Nullable Action getSelected() {
+        ListBox<Action> listBox = myListBox;
+        return listBox == null ? null : listBox.getValue();
+    }
 
-        listBox.setPlaceholder(query.isEmpty()
-            ? ProjectLocalize.recentProjectsNoProjectOpenYet()
-            : ProjectLocalize.recentProjectsNothingFound());
+    @Override
+    @RequiredUIAccess
+    public void select(@Nullable Action row) {
+        ListBox<Action> listBox = myListBox;
+        MutableFlatDataModel<Action> model = myModel;
+        if (listBox == null || model == null || row == null) {
+            return;
+        }
+
+        String key = row.getKey();
+        for (int i = 0; i < model.getSize(); i++) {
+            if (Objects.equals(key, model.get(i).getKey())) {
+                listBox.setValueByIndex(i);
+                return;
+            }
+        }
+    }
+
+    @Override
+    @RequiredUIAccess
+    public void selectFirstIfEmpty() {
+        ListBox<Action> listBox = myListBox;
+        MutableFlatDataModel<Action> model = myModel;
+        if (listBox == null || model == null || listBox.getValue() != null || model.getSize() == 0) {
+            return;
+        }
+        listBox.setValueByIndex(0);
+    }
+
+    @Override
+    public List<Action> getRows() {
+        MutableFlatDataModel<Action> model = myModel;
+        if (model == null) {
+            return List.of();
+        }
+        List<Action> rows = new ArrayList<>(model.getSize());
+        for (int i = 0; i < model.getSize(); i++) {
+            rows.add(model.get(i));
+        }
+        return rows;
+    }
+
+    /**
+     * Puts the current state of the recent projects back into the list and applies filter query
+     */
+    @Override
+    @RequiredUIAccess
+    public void refresh() {
+        ListBox<Action> listBox = myListBox;
+        MutableFlatDataModel<Action> model = myModel;
+        if (listBox == null || model == null) {
+            return;
+        }
+
+        Action selected = listBox.getValue();
+
+        String query = mySearch == null ? "" : StringUtil.notNullize(mySearch.getValue()).trim();
+
+        listBox.setPlaceholder(
+            query.isEmpty()
+                ? ProjectLocalize.recentProjectsNoProjectOpenYet()
+                : ProjectLocalize.recentProjectsNothingFound()
+        );
 
         model.removeAll();
-        for (AnAction action : allActions) {
+        for (Action action : recentActions()) {
             if (query.isEmpty() || StringUtil.containsIgnoreCase(searchTextOf(action), query)) {
                 model.add(action);
             }
         }
 
-        if (!query.isEmpty() && model.getSize() > 0) {
-            listBox.setValueByIndex(0);
+        select(selected);
+        if (!query.isEmpty()) {
+            // while searching, keep a match selected so Enter in the search box opens it
+            selectFirstIfEmpty();
         }
     }
 
-    private static String searchTextOf(AnAction action) {
+    @SuppressWarnings("unchecked")
+    private List<Action> recentActions() {
+        return (List) List.of(
+            myRecentProjectsManager.getRecentProjectsActions(RecentProjectsManager.RECENT_ACTIONS_USE_GROUPS_WELCOME_MENU)
+        );
+    }
+
+    private static String searchTextOf(Action action) {
+        return searchTextOf(action, new StringBuilder()).toString();
+    }
+
+    private static StringBuilder searchTextOf(Action action, StringBuilder sb) {
         if (action instanceof ReopenProjectAction item) {
             String home = Platform.current().user().homePath().toString();
             String path = item.getProjectPath();
             if (FileUtil.startsWith(path, home)) {
                 path = path.substring(home.length());
             }
-            return item.getProjectName() + " " + path;
+            return sb.append(item.getProjectName()).append(' ').append(path);
         }
 
         if (action instanceof PopupProjectGroupActionGroup actionGroup) {
-            return actionGroup.getGroup().getName();
+            sb.append(actionGroup.getGroup().getName());
+            // a collapsed group hides its projects from the top level, so the group row has to match them
+            for (AnAction child : actionGroup.getChildActionsOrStubs()) {
+                if (child instanceof ReopenProjectAction reopenProjectAction) {
+                    searchTextOf(reopenProjectAction, sb.append(' '));
+                }
+            }
+            return sb;
         }
 
-        return action.toString();
+        return sb.append(action);
     }
 
     @RequiredUIAccess
-    private void onSearchKeyPressed(TextBox search, ListBox<AnAction> listBox, KeyPressedEvent event) {
+    private void onSearchKeyPressed(TextBox search, ListBox<Action> listBox, KeyPressedEvent event) {
         KeyboardInputDetails details = event.getInputDetails();
         KeyCode keyCode = details.getKeyCode();
         if (keyCode == null || details.withCtrl() || details.withAlt() || details.withMeta() || details.withShift()) {
@@ -187,7 +276,7 @@ public class RecentProjectsList {
             listBox.moveSelection(1);
         }
         else if (key == KeyCode.ENTER.key()) {
-            AnAction action = listBox.getValue();
+            Action action = listBox.getValue();
             if (action != null) {
                 performAction(listBox, action, event);
             }
@@ -198,20 +287,20 @@ public class RecentProjectsList {
     }
 
     @RequiredUIAccess
-    private void performAction(ListBox<AnAction> listBox, AnAction action, ComponentEvent<Component> event) {
+    private void performAction(ListBox<Action> listBox, Action action, ComponentEvent<Component> event) {
         AnActionEvent e = AnActionEvent.createFromAnAction(
-            action,
+            (AnAction) action,
             null,
             ActionPlaces.WELCOME_SCREEN,
             myDataManager.getDataContext(listBox),
             event
         );
 
-        action.actionPerformed(e);
+        ((AnAction) action).actionPerformed(e);
     }
 
     @RequiredUIAccess
-    private void showRecentProjectMenu(ListBox<AnAction> listBox, AnAction action, ComponentEvent<Component> event) {
+    private void showRecentProjectMenu(ListBox<Action> listBox, Action action, ComponentEvent<Component> event) {
         if (!(myActionManager.getAction(WELCOME_SCREEN_RECENT_PROJECT_ACTION_GROUP) instanceof ActionGroup group)) {
             return;
         }
