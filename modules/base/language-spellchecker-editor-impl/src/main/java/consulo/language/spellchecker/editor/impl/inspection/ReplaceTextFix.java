@@ -32,6 +32,7 @@ import consulo.project.Project;
  * @since 2026-11-01
  */
 class ReplaceTextFix implements LocalQuickFix {
+    @SafeFieldForPreview
     private final TextRange myFileRange;
     private final String mySuggestion;
 
@@ -48,7 +49,7 @@ class ReplaceTextFix implements LocalQuickFix {
     @Override
     public void applyFix(Project project, ProblemDescriptor descriptor) {
         PsiFile file = descriptor.getPsiElement().getContainingFile();
-        Document document = file == null ? null : PsiDocumentManager.getInstance(project).getDocument(file);
+        Document document = file == null ? null : file.getViewProvider().getDocument();
         if (document == null || myFileRange.getEndOffset() > document.getTextLength()) {
             return;
         }

@@ -23,6 +23,7 @@ import consulo.fileEditor.FileEditor;
 import consulo.language.editor.annotation.HighlightSeverity;
 import consulo.language.editor.impl.internal.intention.IntentionListStep;
 import consulo.language.editor.impl.internal.intention.ShowIntentionActionsHandler;
+import consulo.language.editor.impl.internal.intention.preview.PreviewHandler;
 import consulo.language.editor.impl.internal.rawHighlight.SeverityRegistrarImpl;
 import consulo.language.editor.intention.EmptyIntentionAction;
 import consulo.language.editor.intention.IntentionAction;
@@ -180,7 +181,9 @@ public class FileLevelHighlightComponentBuilder {
         }
 
         ListPopup popup = JBPopupFactory.getInstance().createListPopup(step);
+        PreviewHandler<IntentionActionWithTextCaching> previewHandler = step.createPreviewHandler(popup);
         popup.showBy(component, inputDetails);
+        previewHandler.showInitially();
     }
 
     /**

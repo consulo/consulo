@@ -75,8 +75,8 @@ abstract class DesktopQtEditorBoxBase<W extends QWidget & DesktopQtEditorHost> e
     protected void initialize(W component) {
         super.initialize(component);
 
-        attachEditor(component);
         applyVisibleLength(component);
+        attachEditor(component);
 
         Component suffixComponent = mySuffixComponent;
         if (suffixComponent != null) {
@@ -114,14 +114,14 @@ abstract class DesktopQtEditorBoxBase<W extends QWidget & DesktopQtEditorHost> e
                 }
                 else {
                     // a box of several lines is as high as its text, as a viewer or while it is edited
-                    fitContentHeight(qtEditor, surface);
-                    surface.horizontalScrollBar().rangeChanged.connect((minimum, maximum) -> fitContentHeight(qtEditor, surface));
+                    fitContentHeight(frame, qtEditor, surface);
+                    surface.horizontalScrollBar().rangeChanged.connect((minimum, maximum) -> fitContentHeight(frame, qtEditor, surface));
 
                     Document document = editor.getDocument();
                     DocumentListener listener = new DocumentListener() {
                         @Override
                         public void documentChanged(DocumentEvent event) {
-                            fitContentHeight(qtEditor, surface);
+                            fitContentHeight(frame, qtEditor, surface);
                         }
                     };
                     document.addDocumentListener(listener);
@@ -134,17 +134,32 @@ abstract class DesktopQtEditorBoxBase<W extends QWidget & DesktopQtEditorHost> e
     /**
      * A box of several lines shows them all, with the horizontal scroll bar under them while they are wider than it.
      */
-    private static void fitContentHeight(DesktopQtEditorImpl editor, DesktopQtEditorWidget surface) {
+    private void fitContentHeight(W frame, DesktopQtEditorImpl editor, DesktopQtEditorWidget surface) {
         if (surface.isDisposed()) {
             return;
         }
         int lines = Math.max(1, editor.getDocument().getLineCount());
         int height = lines * editor.getLineHeight() + surface.frameWidth() * 2;
         QScrollBar bar = surface.horizontalScrollBar();
-        if (bar.maximum() > bar.minimum()) {
+        if (bar.maximum() > bar.minimum() && !fitsVisibleLength(frame, surface)) {
             height += bar.sizeHint().height();
         }
         surface.setMinimumHeight(height);
+    }
+
+    /**
+     * Whether the text gets no scroll bar in a box of the width set by {@link #setVisibleLength}: the box is never
+     * narrower than that, but it is until it is laid out, and what holds the box is sized before.
+     */
+    private boolean fitsVisibleLength(W frame, DesktopQtEditorWidget surface) {
+        if (myVisibleLength <= 0 || mySuffixComponent != null) {
+            return false;
+        }
+        QMargins margins = frame.contentsMargins();
+        int viewportWidth = surface.viewport().width();
+        int textWidth = surface.horizontalScrollBar().maximum() + viewportWidth;
+        int roomBesideText = margins.left() + margins.right() + surface.width() - viewportWidth;
+        return textWidth + roomBesideText <= frame.minimumWidth();
     }
 
     private void updateEditorBackground(W frame) {

@@ -16,6 +16,7 @@
 package consulo.language.editor.impl.internal.inspection.scheme;
 
 import consulo.application.Application;
+import consulo.application.SideEffectGuard;
 import consulo.colorScheme.TextAttributesKey;
 import consulo.component.persist.scheme.ExternalInfo;
 import consulo.component.persist.scheme.ExternalizableScheme;
@@ -351,6 +352,7 @@ public class InspectionProfileImpl extends ProfileEx implements ModifiableModel,
 
     @Override
     public void modifyProfile(Consumer<ModifiableModel> modelConsumer) {
+        SideEffectGuard.checkSideEffectAllowed(SideEffectGuard.EffectType.SETTINGS);
         ModifiableModel model = getModifiableModel();
         modelConsumer.accept(model);
         try {
@@ -775,6 +777,7 @@ public class InspectionProfileImpl extends ProfileEx implements ModifiableModel,
     //invoke when isChanged() == true
     @Override
     public void commit() throws IOException {
+        SideEffectGuard.checkSideEffectAllowed(SideEffectGuard.EffectType.SETTINGS);
         LOG.assertTrue(mySource != null);
         mySource.commit(this);
         getProfileManager().updateProfile(mySource);

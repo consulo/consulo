@@ -24,6 +24,7 @@ import consulo.fileEditor.FileEditorManager;
 import consulo.fileEditor.impl.internal.OpenFileDescriptorImpl;
 import consulo.language.editor.CodeInsightUtilCore;
 import consulo.language.editor.hint.HintManager;
+import consulo.language.editor.intention.preview.IntentionPreviewUtils;
 import consulo.language.editor.localize.CodeInsightLocalize;
 import consulo.language.editor.util.LanguageEditorUtil;
 import consulo.language.psi.PsiElement;
@@ -47,6 +48,7 @@ public class CodeInsightUtilBase extends CodeInsightUtilCore {
   @Override
   public boolean prepareFileForWrite(@Nullable PsiFile psiFile) {
     if (psiFile == null) return false;
+    if (IntentionPreviewUtils.isPreviewElement(psiFile)) return true;
     final VirtualFile file = psiFile.getVirtualFile();
     final Project project = psiFile.getProject();
 

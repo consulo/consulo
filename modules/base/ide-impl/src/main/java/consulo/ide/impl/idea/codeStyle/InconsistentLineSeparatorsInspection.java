@@ -15,8 +15,10 @@
  */
 package consulo.ide.impl.idea.codeStyle;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.localize.LocalizeValue;
 import consulo.util.lang.StringUtil;
 import consulo.language.editor.inspection.*;
@@ -117,6 +119,12 @@ public class InconsistentLineSeparatorsInspection extends LocalInspectionTool {
             if (virtualFile != null) {
                 AbstractConvertLineSeparatorsAction.changeLineSeparators(project, virtualFile, lineSeparator);
             }
+        }
+
+        @Override
+        @RequiredReadAction
+        public IntentionPreviewInfo generatePreview(Project project, ProblemDescriptor previewDescriptor) {
+            return IntentionPreviewInfo.EMPTY;
         }
     };
 }

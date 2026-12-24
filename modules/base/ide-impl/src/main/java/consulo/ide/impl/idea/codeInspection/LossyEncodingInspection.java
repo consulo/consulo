@@ -262,6 +262,11 @@ public class LossyEncodingInspection extends LocalInspectionTool {
         }
 
         @Override
+        public boolean startInWriteAction() {
+            return false;
+        }
+
+        @Override
         @RequiredReadAction
         public void applyFix(Project project, ProblemDescriptor descriptor) {
             PsiFile psiFile = descriptor.getPsiElement().getContainingFile();

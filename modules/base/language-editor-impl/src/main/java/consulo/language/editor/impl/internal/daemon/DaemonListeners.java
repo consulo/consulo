@@ -210,7 +210,8 @@ public final class DaemonListeners implements Disposable {
             @Override
             public void editorReleased(EditorFactoryEvent event) {
                 // mem leak after closing last editor otherwise
-                application.invokeLater(() -> intentionsUI.get().invalidate(), project.getDisposed());
+                Editor editor = event.getEditor();
+                application.invokeLater(() -> intentionsUI.get().invalidateForEditor(editor), project.getDisposed());
             }
         }, this);
 

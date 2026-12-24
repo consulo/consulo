@@ -16,6 +16,7 @@
 package consulo.it.internal;
 
 import consulo.annotation.component.ComponentProfiles;
+import consulo.application.SideEffectGuard;
 import consulo.application.internal.StartupProgress;
 import consulo.application.impl.internal.UnifiedApplication;
 import consulo.application.progress.ProgressManager;
@@ -68,6 +69,7 @@ public class HeadlessApplicationImpl extends UnifiedApplication {
 
     @Override
     public void invokeLater(Runnable runnable, BooleanSupplier expired) {
+        SideEffectGuard.checkSideEffectAllowed(SideEffectGuard.EffectType.INVOKE_LATER);
         HeadlessUIAccess.INSTANCE.giveAsync(() -> {
             if (!expired.getAsBoolean()) {
                 runnable.run();

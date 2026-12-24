@@ -88,6 +88,11 @@ abstract class WebEditorBoxBase<V extends com.vaadin.flow.component.Component & 
         com.vaadin.flow.component.Component editorComponent = ((ToVaadinComponentWrapper) editor.getContentUIComponent()).toVaadinComponent();
         if (editorComponent instanceof ArquillEditorElement arquillEditor) {
             arquillEditor.setOneLine(mySupport.isOneLine());
+            if (mySupport.isViewer()) {
+                // there is nothing to type into a viewer, so it does not take the keyboard from whatever has it as it
+                // appears - a box shown in a popup which was opened without the focus above all
+                arquillEditor.setNoFocus(true);
+            }
             if (!mySupport.isOneLine() && mySupport.isViewer()) {
                 arquillEditor.addMetricsListener(event -> fitContentHeight(editor.getDocument().getLineCount(), event.getLineHeight()));
             }

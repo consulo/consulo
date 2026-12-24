@@ -109,6 +109,15 @@ public class ImaginaryEditor extends UserDataHolderBase implements Editor {
         return new UnsupportedOperationException();
     }
 
+    /**
+     * Tells whether the current thread computes a preview with this editor. The document of such an editor is a detached copy of
+     * a file which nobody else sees, so an editor action changes it at once: it starts neither a write action nor a command,
+     * and does not ask whether the document may be written.
+     */
+    public boolean isCurrentPreviewEditor() {
+        return false;
+    }
+
     @Override
     public Document getDocument() {
         return myDocument;

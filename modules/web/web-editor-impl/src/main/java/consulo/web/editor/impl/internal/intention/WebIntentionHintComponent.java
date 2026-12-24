@@ -22,7 +22,9 @@ import consulo.codeEditor.internal.CaretPixelLocationProvider.CaretPixelLocation
 import consulo.codeEditor.internal.CaretPixelLocationProvider;
 import consulo.disposer.Disposable;
 import consulo.language.editor.impl.internal.intention.IntentionListStep;
+import consulo.language.editor.impl.internal.intention.preview.PreviewHandler;
 import consulo.language.editor.internal.intention.CachedIntentions;
+import consulo.language.editor.internal.intention.IntentionActionWithTextCaching;
 import consulo.language.editor.internal.intention.IntentionManagerSettings;
 import consulo.language.editor.refactoring.action.BaseRefactoringIntentionAction;
 import consulo.language.psi.PsiFile;
@@ -36,7 +38,6 @@ import consulo.ui.ex.internal.AnchoredPopup;
 import consulo.ui.ex.popup.JBPopup;
 import consulo.ui.ex.popup.JBPopupFactory;
 import consulo.ui.ex.popup.ListPopup;
-import consulo.ui.ex.popup.ListPopupStep;
 import consulo.ui.image.Image;
 import consulo.ui.layout.HorizontalLayout;
 import consulo.util.collection.ContainerUtil;
@@ -87,6 +88,15 @@ public class WebIntentionHintComponent implements Disposable {
         myFile = file;
         myEditor = editor;
         myCachedIntentions = cachedIntentions;
+    }
+
+    boolean isForEditor(Editor editor) {
+        return editor == myEditor;
+    }
+
+    boolean isPopupShown() {
+        JBPopup popup = myPopup;
+        return popup != null && !popup.isDisposed();
     }
 
     /**
@@ -183,10 +193,12 @@ public class WebIntentionHintComponent implements Disposable {
         // list appears reads as the click having dismissed it
         hidePopup();
 
-        ListPopupStep step = new IntentionListStep(null, myEditor, myFile, myCachedIntentions.getProject(), myCachedIntentions);
+        IntentionListStep step = new IntentionListStep(null, myEditor, myFile, myCachedIntentions.getProject(), myCachedIntentions);
 
         ListPopup popup = JBPopupFactory.getInstance().createListPopup(myCachedIntentions.getProject(), step);
         myPopup = popup;
+
+        PreviewHandler<IntentionActionWithTextCaching> previewHandler = step.createPreviewHandler(popup);
 
         // opened from the bulb, the list belongs under the bulb rather than at the caret - which is where the awt
         // hint puts it as well, from the corner of its panel
@@ -203,6 +215,8 @@ public class WebIntentionHintComponent implements Disposable {
         else {
             myEditor.showPopupInBestPositionFor(popup);
         }
+
+        previewHandler.showInitially();
     }
 
     @RequiredUIAccess

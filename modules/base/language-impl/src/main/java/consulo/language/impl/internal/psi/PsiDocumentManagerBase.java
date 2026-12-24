@@ -43,6 +43,7 @@ import consulo.language.impl.internal.psi.diff.DiffLog;
 import consulo.language.impl.internal.psi.pointer.SmartPointerManagerImpl;
 import consulo.language.impl.psi.PsiFileImpl;
 import consulo.language.inject.InjectedLanguageManager;
+import consulo.language.internal.FileViewProviderInternal;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
@@ -99,7 +100,7 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
     private boolean myPerformBackgroundCommit = true;
 
     private final ThreadLocal<Integer> myIsCommitInProgress = new ThreadLocal<>();
-    private static volatile boolean ourIsFullReparseInProgress;
+    private static final ThreadLocal<Boolean> ourIsFullReparseInProgress = new ThreadLocal<>();
     private final PsiToDocumentSynchronizer mySynchronizer;
 
     private final List<Listener> myListeners = Lists.newLockFreeCopyOnWriteList();
@@ -428,6 +429,20 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
         return viewProvider != null && viewProvider.isEventSystemEnabled() && !AbstractFileViewProvider.isFreeThreaded(viewProvider);
     }
 
+    /**
+     * @return true for the document of a non-physical copy, one made for another project as well: the managers of all the
+     * open projects hear of its changes, and only its own project has a view provider for it. False when the document
+     * has no view provider anymore, for example because its file was deleted
+     */
+    @RequiredReadAction
+    private boolean isCopyWithoutEventSystem(Document document) {
+        if (getCachedViewProvider(document) != null) {
+            return !isEventSystemEnabled(document);
+        }
+        VirtualFile virtualFile = getVirtualFile(document);
+        return virtualFile != null && Boolean.TRUE.equals(virtualFile.getUserData(FileViewProviderInternal.FREE_THREADED));
+    }
+
     @RequiredUIAccess
     public boolean finishCommit(
         final Document document,
@@ -629,7 +644,7 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
     }
 
     public static boolean isFullReparseInProgress() {
-        return ourIsFullReparseInProgress;
+        return ourIsFullReparseInProgress.get() == Boolean.TRUE;
     }
 
     @Override
@@ -767,23 +782,28 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
         }
     }
 
-    @RequiredUIAccess
     private void runAfterCommitActions(Document document) {
-        if (!Application.get().isDispatchThread()) {
+        Application application = Application.get();
+        if (!application.isDispatchThread() && !ReadAction.compute(() -> isCopyWithoutEventSystem(document))) {
             // have to run in EDT to guarantee data structure safe access and "execute in EDT" callbacks contract
-            Application.get().invokeLater(() -> {
+            application.invokeLater(() -> {
                 if (!myProject.isDisposed() && isCommitted(document)) {
                     runAfterCommitActions(document);
                 }
             });
             return;
         }
-        UIAccess.assertIsUIThread();
         List<Runnable> list = getAndClearActionsAfterCommit(document);
         if (list != null) {
             for (Runnable runnable : list) {
                 runnable.run();
             }
+        }
+
+        if (!application.isDispatchThread()) {
+            // a document without an event system was committed in a background thread: the actions which wait for all documents
+            // are run in EDT only, and such a document never holds them back
+            return;
         }
 
         if (!isCommitInProgress() && !hasEventSystemEnabledUncommittedDocuments() && !actionsWhenAllDocumentsAreCommitted.isEmpty()) {
@@ -1269,18 +1289,21 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
     }
 
     @RequiredUIAccess
-    @SuppressWarnings("AssignmentToStaticFieldFromInstanceMethod")
     public void reparseFileFromText(PsiFileImpl file) {
-        UIAccess.assertIsUIThread();
+        // a file without an event system - a non-physical copy - is reparsed by the thread which owns it, without a write action
+        boolean eventSystemEnabled = file.getViewProvider().isEventSystemEnabled();
+        if (eventSystemEnabled) {
+            UIAccess.assertIsUIThread();
+        }
         if (isCommitInProgress()) {
             throw new IllegalStateException("Re-entrant commit is not allowed");
         }
 
         FileElement node = file.calcTreeElement();
         CharSequence text = node.getChars();
-        ourIsFullReparseInProgress = true;
+        ourIsFullReparseInProgress.set(Boolean.TRUE);
         try {
-            WriteAction.run(() -> {
+            Runnable reparse = () -> {
                 ProgressIndicator indicator = ProgressIndicatorProvider.getGlobalProgressIndicator();
                 if (indicator == null) {
                     indicator = new EmptyProgressIndicator();
@@ -1288,10 +1311,16 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
                 DiffLog log = BlockSupportImpl.makeFullParse(file, node, text, indicator, text).log;
                 log.doActualPsiChange(file);
                 file.getViewProvider().contentsSynchronized();
-            });
+            };
+            if (eventSystemEnabled) {
+                WriteAction.run(reparse::run);
+            }
+            else {
+                reparse.run();
+            }
         }
         finally {
-            ourIsFullReparseInProgress = false;
+            ourIsFullReparseInProgress.remove();
         }
     }
 

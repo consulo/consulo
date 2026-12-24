@@ -22,6 +22,7 @@ import consulo.codeEditor.Editor;
 import consulo.codeEditor.LogicalPosition;
 import consulo.codeEditor.action.EditorAction;
 import consulo.codeEditor.action.EditorWriteActionHandler;
+import consulo.codeEditor.imaginary.ImaginaryEditor;
 import consulo.codeEditor.internal.CodeEditorInternalHelper;
 import consulo.codeEditor.localize.CodeEditorLocalize;
 import consulo.codeEditor.util.EditorModificationUtil;
@@ -45,7 +46,9 @@ public class EnterAction extends EditorAction {
         @Override
         @RequiredWriteAction
         public void executeWriteAction(Editor editor, @Nullable Caret caret, DataContext dataContext) {
-            CommandProcessor.getInstance().setCurrentCommandName(CodeEditorLocalize.typingCommandName());
+            if (!(editor instanceof ImaginaryEditor imaginaryEditor && imaginaryEditor.isCurrentPreviewEditor())) {
+                CommandProcessor.getInstance().setCurrentCommandName(CodeEditorLocalize.typingCommandName());
+            }
             insertNewLineAtCaret(editor);
         }
 

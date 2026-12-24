@@ -16,10 +16,15 @@
 package consulo.language.editor.inspection;
 
 import consulo.annotation.access.RequiredReadAction;
+import consulo.component.ProcessCanceledException;
 import consulo.document.util.TextRange;
 import consulo.colorScheme.TextAttributesKey;
 import consulo.language.editor.annotation.ProblemGroup;
+import consulo.language.editor.intention.preview.IntentionPreviewUtils;
 import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiFile;
+import consulo.language.psi.util.PsiTreeUtil;
+import consulo.localize.LocalizeValue;
 
 import org.jspecify.annotations.Nullable;
 
@@ -70,4 +75,58 @@ public interface ProblemDescriptor extends CommonProblemDescriptor {
   void setProblemGroup(@Nullable ProblemGroup problemGroup);
 
   boolean showTooltip();
+
+  /**
+   * Returns the equivalent ProblemDescriptor that could be applied to the
+   * non-physical copy of the file used to preview the modification.
+   *
+   * @param target target non-physical file
+   * @return the problem descriptor that could be applied to the non-physical copy of the file.
+   */
+  @RequiredReadAction
+  default ProblemDescriptor getDescriptorForPreview(PsiFile target) {
+    PsiElement start;
+    PsiElement end;
+    PsiElement psi;
+    try {
+      start = PsiTreeUtil.findSameElementInCopy(getStartElement(), target);
+      end = PsiTreeUtil.findSameElementInCopy(getEndElement(), target);
+      psi = PsiTreeUtil.findSameElementInCopy(getPsiElement(), target);
+    }
+    catch (ProcessCanceledException e) {
+      throw e;
+    }
+    catch (RuntimeException e) {
+      PsiFile previewOriginal = IntentionPreviewUtils.getOriginalFile(target);
+      PsiElement startElement = getStartElement();
+      PsiFile descriptorFile = startElement == null ? null : startElement.getContainingFile();
+      throw new RuntimeException("Failed to obtain element copy for preview; descriptor: " + getDescriptionTemplate() +
+                                 "; descriptor file: " + classOf(descriptorFile) +
+                                 "; preview original: " + classOf(previewOriginal) +
+                                 "; target is the preview copy of the descriptor file: " +
+                                 (descriptorFile != null && descriptorFile == previewOriginal), e);
+    }
+    ProblemDescriptor pd = this;
+    return new ProblemDescriptor() {
+      //@formatter:off
+      @Override public @Nullable PsiElement getPsiElement() { return psi;}
+      @Override public @Nullable PsiElement getStartElement() { return start;}
+      @Override public @Nullable PsiElement getEndElement() { return end;}
+      @Override public @Nullable TextRange getTextRangeInElement() { return pd.getTextRangeInElement();}
+      @Override public int getLineNumber() { return pd.getLineNumber();}
+      @Override public ProblemHighlightType getHighlightType() { return pd.getHighlightType();}
+      @Override public boolean isAfterEndOfLine() { return pd.isAfterEndOfLine();}
+      @Override public void setTextAttributes(TextAttributesKey key) {}
+      @Override public @Nullable ProblemGroup getProblemGroup() { return pd.getProblemGroup(); }
+      @Override public void setProblemGroup(@Nullable ProblemGroup problemGroup) {}
+      @Override public boolean showTooltip() { return pd.showTooltip();}
+      @Override public LocalizeValue getDescriptionTemplate() { return pd.getDescriptionTemplate();}
+      @Override public QuickFix[] getFixes() { return QuickFix.EMPTY_ARRAY;}
+      //@formatter:on
+    };
+  }
+
+  private static @Nullable Class<?> classOf(@Nullable PsiFile file) {
+    return file == null ? null : file.getClass();
+  }
 }

@@ -2,6 +2,7 @@
 package consulo.application.content.impl.internal.library;
 
 import consulo.application.ApplicationManager;
+import consulo.application.SideEffectGuard;
 import consulo.component.ComponentManager;
 import consulo.component.persist.ComponentSerializationUtil;
 import consulo.content.OrderRootType;
@@ -166,6 +167,7 @@ public class LibraryImpl implements LibraryEx.ModifiableModelEx, LibraryEx, Root
   /* you have to commit modifiable model or dispose it by yourself! */
   @Override
   public ModifiableModelEx getModifiableModel() {
+    SideEffectGuard.checkSideEffectAllowed(SideEffectGuard.EffectType.PROJECT_MODEL);
     checkDisposed();
     return new LibraryImpl(this, this, myLibraryOwner);
   }

@@ -22,6 +22,7 @@ import consulo.fileEditor.FileEditorManager;
 import consulo.fileEditor.TextEditor;
 import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.ProblemDescriptor;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.internal.intention.ActionClassHolder;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
@@ -104,6 +105,12 @@ public class IntentionWrapper implements LocalQuickFix, IntentionAction, ActionC
   @Override
   public IntentionAction getDelegate() {
     return myAction;
+  }
+
+  @Override
+  @RequiredReadAction
+  public IntentionPreviewInfo generatePreview(Project project, Editor editor, PsiFile psiFile) {
+    return myAction.generatePreview(project, editor, psiFile);
   }
 }
 

@@ -29,13 +29,11 @@ import consulo.document.Document;
 import consulo.language.editor.inspection.LocalQuickFixOnPsiElement;
 import consulo.language.ignore.localize.LanguageIgnoreLocalize;
 import consulo.language.ignore.psi.IgnoreEntry;
-import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.Project;
-import consulo.ui.annotation.RequiredUIAccess;
 
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -75,14 +73,13 @@ public class IgnoreRelativeEntryFix extends LocalQuickFixOnPsiElement {
      * @param endElement   the {@link PsiElement} which is ignored in invoked action
      */
     @Override
-    @RequiredUIAccess
     @RequiredReadAction
     public void invoke(Project project, PsiFile psiFile, PsiElement startElement, PsiElement endElement) {
         if (!(startElement instanceof IgnoreEntry)) {
             return;
         }
 
-        Document document = PsiDocumentManager.getInstance(project).getDocument(psiFile);
+        Document document = psiFile.getViewProvider().getDocument();
         if (document == null) {
             return;
         }

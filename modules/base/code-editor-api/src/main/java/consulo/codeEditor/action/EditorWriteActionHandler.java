@@ -19,6 +19,7 @@ import consulo.annotation.access.RequiredWriteAction;
 import consulo.application.Application;
 import consulo.codeEditor.Caret;
 import consulo.codeEditor.Editor;
+import consulo.codeEditor.imaginary.ImaginaryEditor;
 import consulo.dataContext.DataContext;
 import consulo.document.Document;
 import consulo.document.DocumentRunnable;
@@ -46,16 +47,19 @@ public abstract class EditorWriteActionHandler extends EditorActionHandler {
   @Override
   @RequiredUIAccess
   public void doExecute(Editor editor, @Nullable Caret caret, DataContext dataContext) {
-    if (editor.isViewer()) {
-      return;
+    boolean preview = editor instanceof ImaginaryEditor imaginaryEditor && imaginaryEditor.isCurrentPreviewEditor();
+    if (!preview) {
+      if (editor.isViewer()) {
+        return;
+      }
+
+      Project project = dataContext.getData(Project.KEY);
+      if (project != null && !FileDocumentManager.getInstance().requestWriting(editor.getDocument(), project)) {
+        return;
+      }
     }
 
-    Project project = dataContext.getData(Project.KEY);
-    if (project != null && !FileDocumentManager.getInstance().requestWriting(editor.getDocument(), project)) {
-      return;
-    }
-
-    Application.get().runWriteAction(new DocumentRunnable(editor.getDocument(), editor.getProject()) {
+    Runnable runnable = new DocumentRunnable(editor.getDocument(), editor.getProject()) {
       @Override
       public void run() {
         Document doc = editor.getDocument();
@@ -71,7 +75,13 @@ public abstract class EditorWriteActionHandler extends EditorActionHandler {
           doc.stopGuardedBlockChecking();
         }
       }
-    });
+    };
+    if (preview) {
+      runnable.run();
+    }
+    else {
+      Application.get().runWriteAction(runnable);
+    }
   }
 
   /**

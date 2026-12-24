@@ -46,6 +46,8 @@ import org.jspecify.annotations.Nullable;
 
 import javax.swing.JComponent;
 import javax.swing.JScrollBar;
+import javax.swing.JScrollPane;
+import javax.swing.ScrollPaneConstants;
 import java.awt.Dimension;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.Transferable;
@@ -102,8 +104,10 @@ class DesktopEditorBoxImpl extends SwingComponentDelegate<DesktopEditorBoxImpl.M
             if (myOptions.oneLine() || isPreferredSizeSet() || !(getEditor() instanceof EditorEx editor)) {
                 return size;
             }
-            JScrollBar bar = editor.getScrollPane().getHorizontalScrollBar();
-            if (!bar.isVisible()) {
+            JScrollPane scrollPane = editor.getScrollPane();
+            JScrollBar bar = scrollPane.getHorizontalScrollBar();
+            // a bar which is turned off counts as visible until the pane is laid out
+            if (!bar.isVisible() || scrollPane.getHorizontalScrollBarPolicy() == ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER) {
                 return size;
             }
             return new Dimension(size.width, size.height + bar.getPreferredSize().height);

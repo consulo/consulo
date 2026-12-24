@@ -21,7 +21,9 @@ import consulo.codeEditor.event.VisibleAreaEvent;
 import consulo.codeEditor.internal.CaretPixelLocationProvider;
 import consulo.codeEditor.internal.CaretPixelLocationProvider.CaretPixelLocation;
 import consulo.language.editor.impl.internal.intention.IntentionListStep;
+import consulo.language.editor.impl.internal.intention.preview.PreviewHandler;
 import consulo.language.editor.internal.intention.CachedIntentions;
+import consulo.language.editor.internal.intention.IntentionActionWithTextCaching;
 import consulo.language.editor.internal.intention.IntentionManagerSettings;
 import consulo.language.editor.refactoring.action.BaseRefactoringIntentionAction;
 import consulo.desktop.qt.editor.impl.internal.DesktopQtEditorImpl;
@@ -33,7 +35,6 @@ import consulo.ui.ex.internal.AnchoredPopup;
 import consulo.ui.ex.popup.JBPopup;
 import consulo.ui.ex.popup.JBPopupFactory;
 import consulo.ui.ex.popup.ListPopup;
-import consulo.ui.ex.popup.ListPopupStep;
 import consulo.ui.image.Image;
 import consulo.util.collection.ContainerUtil;
 import org.jspecify.annotations.Nullable;
@@ -73,6 +74,15 @@ public class DesktopQtIntentionHintComponent implements Disposable {
         myFile = file;
         myEditor = editor;
         myCachedIntentions = cachedIntentions;
+    }
+
+    boolean isForEditor(Editor editor) {
+        return editor == myEditor;
+    }
+
+    boolean isPopupShown() {
+        JBPopup popup = myPopup;
+        return popup != null && !popup.isDisposed();
     }
 
     @RequiredUIAccess
@@ -155,10 +165,12 @@ public class DesktopQtIntentionHintComponent implements Disposable {
         hideHint();
         hidePopup();
 
-        ListPopupStep step = new IntentionListStep(null, myEditor, myFile, myCachedIntentions.getProject(), myCachedIntentions);
+        IntentionListStep step = new IntentionListStep(null, myEditor, myFile, myCachedIntentions.getProject(), myCachedIntentions);
 
         ListPopup popup = JBPopupFactory.getInstance().createListPopup(myCachedIntentions.getProject(), step);
         myPopup = popup;
+
+        PreviewHandler<IntentionActionWithTextCaching> previewHandler = step.createPreviewHandler(popup);
 
         // opened from the bulb, the list hangs under the line the bulb is on rather than at the caret, so it does
         // not cover what it was opened from
@@ -173,6 +185,8 @@ public class DesktopQtIntentionHintComponent implements Disposable {
         else {
             myEditor.showPopupInBestPositionFor(popup);
         }
+
+        previewHandler.showInitially();
     }
 
     @RequiredUIAccess

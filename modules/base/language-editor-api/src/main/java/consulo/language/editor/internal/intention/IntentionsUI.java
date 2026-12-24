@@ -39,20 +39,20 @@ public abstract class IntentionsUI {
 
   }
 
-  /**
-   * Hides the hint when it belongs to {@code editor}.
-   */
-  @RequiredUIAccess
-  public void hideHintOf(Editor editor) {
-    CachedIntentions cachedIntentions = myCachedIntentions.get();
-    if (cachedIntentions != null && cachedIntentions.getEditor() == editor) {
-      hide();
-    }
-  }
-
   public void invalidate() {
     myCachedIntentions.set(null);
     hide();
+  }
+
+  /**
+   * Forgets the intentions of {@code editor} and hides the hint when it belongs to that editor.
+   */
+  @RequiredUIAccess
+  public void invalidateForEditor(Editor editor) {
+    myCachedIntentions.updateAndGet(
+      cachedIntentions -> cachedIntentions != null && editor == cachedIntentions.getEditor() ? null : cachedIntentions
+    );
+    hideForEditor(editor);
   }
 
   public abstract void update(CachedIntentions cachedIntentions, boolean actionsChanged);
@@ -67,6 +67,14 @@ public abstract class IntentionsUI {
   }
 
   public abstract void hide();
+
+  /**
+   * Hides the hint, and the intentions opened from it, when it belongs to {@code editor}.
+   *
+   * @param editor the editor the hint might be shown in
+   */
+  @RequiredUIAccess
+  public abstract void hideForEditor(Editor editor);
 
   /**
    * The hint of the intentions - one button in the editor, which shows them when it is pressed. Only offers them;

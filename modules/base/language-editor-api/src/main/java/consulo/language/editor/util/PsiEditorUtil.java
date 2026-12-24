@@ -22,6 +22,7 @@ import consulo.document.Document;
 import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorManager;
 import consulo.fileEditor.TextEditor;
+import consulo.language.editor.intention.preview.IntentionPreviewUtils;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
@@ -56,6 +57,12 @@ public class PsiEditorUtil {
   @RequiredUIAccess
   public static @Nullable Editor findEditor(PsiElement element) {
     PsiFile psiFile = element.getContainingFile();
+    if (psiFile == null) {
+      return null;
+    }
+    if (IntentionPreviewUtils.isPreviewElement(psiFile)) {
+      return IntentionPreviewUtils.getPreviewEditor();
+    }
     VirtualFile virtualFile = PsiUtilCore.getVirtualFile(element);
     if (virtualFile == null) {
       return null;

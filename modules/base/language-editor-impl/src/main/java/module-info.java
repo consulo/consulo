@@ -22,6 +22,7 @@ module consulo.language.editor.impl {
     requires consulo.language.editor.ui.api;
     requires consulo.color.scheme.ui.api;
     requires consulo.code.editor.impl;
+    requires consulo.diff.api;
     requires consulo.ui.impl;
 
     requires consulo.language.impl;
@@ -73,6 +74,11 @@ module consulo.language.editor.impl {
         consulo.desktop.awt.ui.impl,
         consulo.desktop.qt.ide.impl,
         consulo.ide.impl,
+        consulo.web.editor.impl;
+    exports consulo.language.editor.impl.internal.intention.preview to
+        consulo.desktop.awt.ide.impl,
+        consulo.desktop.qt.ide.impl,
+        consulo.it,
         consulo.web.editor.impl;
     exports consulo.language.editor.impl.internal.parser to consulo.ide.impl;
     exports consulo.language.editor.impl.internal.intention.setting to consulo.ide.impl;

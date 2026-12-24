@@ -15,13 +15,17 @@
  */
 package consulo.language.editor.impl.intention;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
+import consulo.application.util.HtmlBuilder;
 import consulo.codeEditor.Editor;
 import consulo.document.Document;
 import consulo.document.FileDocumentManager;
 import consulo.fileEditor.FileEditorManager;
 import consulo.language.codeStyle.CodeStyleManager;
 import consulo.language.editor.inspection.LocalQuickFixAndIntentionActionOnPsiElement;
+import consulo.language.editor.inspection.ProblemDescriptor;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.localize.CodeInsightLocalize;
 import consulo.language.file.FileTypeManager;
 import consulo.language.impl.internal.psi.PsiManagerImpl;
@@ -121,6 +125,30 @@ public class CreateFileFix extends LocalQuickFixAndIntentionActionOnPsiElement {
     }
 
     return myIsAvailable;
+  }
+
+  @Override
+  @RequiredReadAction
+  public IntentionPreviewInfo generatePreview(Project project, Editor editor, PsiFile psiFile) {
+    return getDescription();
+  }
+
+  @Override
+  @RequiredReadAction
+  public IntentionPreviewInfo generatePreview(Project project, ProblemDescriptor previewDescriptor) {
+    return getDescription();
+  }
+
+  private IntentionPreviewInfo getDescription() {
+    if (!(getStartElement() instanceof PsiDirectory directory)) {
+      return IntentionPreviewInfo.EMPTY;
+    }
+    HtmlBuilder builder = new HtmlBuilder().append(getText());
+    if (myNewFileName.contains("/")) {
+      builder.br().append(CodeInsightLocalize.intentionDescriptionIncludingIntermediateDirectories());
+    }
+    builder.br().append(CodeInsightLocalize.intentionDescriptionInsideDirectory(directory.getVirtualFile().getPresentableUrl()));
+    return new IntentionPreviewInfo.Html(builder.toFragment());
   }
 
   private void invoke(Project project, PsiDirectory myDirectory) throws IncorrectOperationException {

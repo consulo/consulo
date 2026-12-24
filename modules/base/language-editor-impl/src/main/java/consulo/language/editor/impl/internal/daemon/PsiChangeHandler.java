@@ -92,6 +92,10 @@ final class PsiChangeHandler extends PsiTreeChangeAdapter implements Disposable,
                     if (documentManager.getCachedPsiFile(document) == null) {
                         return;
                     }
+                    if (!documentManager.isEventSystemEnabled(document)) {
+                        // a non-physical copy is never highlighted, and it can be committed outside of the UI thread
+                        return;
+                    }
                     if (document.getUserData(UPDATE_ON_COMMIT_ENGAGED) == null) {
                         document.putUserData(UPDATE_ON_COMMIT_ENGAGED, Boolean.TRUE);
                         PsiDocumentManagerBase.addRunOnCommit(

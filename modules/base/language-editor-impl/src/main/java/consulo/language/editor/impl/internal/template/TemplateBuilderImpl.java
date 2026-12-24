@@ -213,7 +213,9 @@ public class TemplateBuilderImpl implements TemplateBuilder {
         Template template = buildTemplate();
         template.setInline(true);
 
-        Application.get().assertWriteAccessAllowed();
+        if (myFile.isPhysical()) {
+            Application.get().assertWriteAccessAllowed();
+        }
 
         //this is kinda hacky way of doing things, but have not got a better idea
         for (RangeMarker element : myElements) {
@@ -350,9 +352,15 @@ public class TemplateBuilderImpl implements TemplateBuilder {
     @Override
     @RequiredWriteAction
     public void run(Editor editor, boolean inline) {
-        Template template = inline ? buildInlineTemplate() : buildTemplate();
-
-        editor.getDocument().replaceString(myContainerElement.getStartOffset(), myContainerElement.getEndOffset(), "");
+        Template template;
+        if (inline) {
+            // the text of the container stays in the document, only the elements to fill in are deleted from it
+            template = buildInlineTemplate();
+        }
+        else {
+            template = buildTemplate();
+            editor.getDocument().replaceString(myContainerElement.getStartOffset(), myContainerElement.getEndOffset(), "");
+        }
         editor.getCaretModel().moveToOffset(myContainerElement.getStartOffset());
 
         TemplateManager.getInstance(myFile.getProject()).startTemplate(editor, template);

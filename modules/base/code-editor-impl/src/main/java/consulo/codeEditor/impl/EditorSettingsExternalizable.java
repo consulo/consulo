@@ -46,6 +46,7 @@ public class EditorSettingsExternalizable implements PersistentStateComponent<Ed
     public static final UINumericRange TOOLTIPS_DELAY_RANGE = new UINumericRange(500, 1, 5000);
 
     public static final String PROP_ENABLE_RENDERED_DOC = "docCommentRenderingEnabled";
+    public static final String PROP_SHOW_INTENTION_PREVIEW = "showIntentionPreview";
 
     //Q: make it interface?
     public static final class OptionSet {
@@ -76,6 +77,7 @@ public class EditorSettingsExternalizable implements PersistentStateComponent<Ed
         public boolean IS_FOLDING_ENDINGS_SHOWN = false;
         public boolean IS_HIGHLIGHT_SELECTION_OCCURRENCES = true;
         public boolean SHOW_CODE_FLOATING_TOOLBAR = true;
+        public boolean SHOW_INTENTION_PREVIEW = true;
 
         public boolean SMART_HOME = true;
 
@@ -858,6 +860,20 @@ public class EditorSettingsExternalizable implements PersistentStateComponent<Ed
     @Override
     public void setShowCodeFloatingToolbar(boolean value) {
         myOptions.SHOW_CODE_FLOATING_TOOLBAR = value;
+    }
+
+    @Override
+    public boolean isShowIntentionPreview() {
+        return myOptions.SHOW_INTENTION_PREVIEW;
+    }
+
+    @Override
+    public void setShowIntentionPreview(boolean show) {
+        boolean oldValue = myOptions.SHOW_INTENTION_PREVIEW;
+        myOptions.SHOW_INTENTION_PREVIEW = show;
+        if (oldValue != show) {
+            myPropertyChangeSupport.firePropertyChange(PROP_SHOW_INTENTION_PREVIEW, oldValue, show);
+        }
     }
 
     @Override

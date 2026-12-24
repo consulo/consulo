@@ -18,6 +18,7 @@ package consulo.application.content.impl.internal.library;
 import consulo.annotation.DeprecationInfo;
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.application.Application;
+import consulo.application.SideEffectGuard;
 import consulo.component.persist.PersistentStateComponent;
 import consulo.content.base.BinariesOrderRootType;
 import consulo.content.library.Library;
@@ -46,6 +47,7 @@ public abstract class LibraryTableBase implements PersistentStateComponent<Eleme
 
   @Override
   public ModifiableModel getModifiableModel() {
+    SideEffectGuard.checkSideEffectAllowed(SideEffectGuard.EffectType.PROJECT_MODEL);
     return new LibraryModel(myModel);
   }
 

@@ -181,14 +181,14 @@ public class TemplateManagerImpl extends TemplateManager implements Disposable {
         @RequiredUIAccess
         Runnable r = () -> {
             if (selectionString != null) {
-                myProject.getApplication().runWriteAction(() -> EditorModificationUtil.deleteSelectedText(editor));
+                templateState.performWrite(() -> EditorModificationUtil.deleteSelectedText(editor));
             }
             else {
                 editor.getSelectionModel().removeSelection();
             }
             templateState.start((TemplateImpl) template, processor, predefinedVarValues);
         };
-        if (inSeparateCommand) {
+        if (inSeparateCommand && templateState.requiresWriteAction()) {
             CommandProcessor.getInstance().newCommand()
                 .project(myProject)
                 .name(CodeInsightLocalize.insertCodeTemplateCommand())

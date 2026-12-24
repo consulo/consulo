@@ -18,6 +18,7 @@ package consulo.language.editor.intention;
 import consulo.codeEditor.Editor;
 import consulo.component.util.Iconable;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
@@ -67,5 +68,10 @@ public final class EmptyIntentionAction extends AbstractEmptyIntentionAction imp
     @Override
     public Image getIcon(@IconFlags int flags) {
         return Image.empty(Image.DEFAULT_ICON_SIZE);
+    }
+
+    @Override
+    public IntentionPreviewInfo generatePreview(Project project, Editor editor, PsiFile psiFile) {
+        return new IntentionPreviewInfo.Html(InspectionLocalize.emptyInspectionActionDescription(myName).get());
     }
 }

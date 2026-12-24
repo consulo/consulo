@@ -16,6 +16,7 @@
 package consulo.lsp.ui.impl.internal;
 
 import consulo.annotation.component.ComponentProfiles;
+import consulo.application.SideEffectGuard;
 import consulo.application.impl.internal.UnifiedApplication;
 import consulo.application.internal.StartupProgress;
 import consulo.component.internal.ComponentBinding;
@@ -53,6 +54,7 @@ public class LspApplicationImpl extends UnifiedApplication {
 
     @Override
     public void invokeLater(Runnable runnable, BooleanSupplier expired) {
+        SideEffectGuard.checkSideEffectAllowed(SideEffectGuard.EffectType.INVOKE_LATER);
         LspUIAccess.INSTANCE.giveAsync(() -> {
             if (!expired.getAsBoolean()) {
                 runnable.run();

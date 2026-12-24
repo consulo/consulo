@@ -25,6 +25,7 @@ import consulo.codeEditor.ScrollType;
 import consulo.codeEditor.event.CaretAdapter;
 import consulo.codeEditor.event.CaretEvent;
 import consulo.codeEditor.event.CaretListener;
+import consulo.codeEditor.imaginary.ImaginaryEditor;
 import consulo.codeEditor.markup.HighlighterLayer;
 import consulo.codeEditor.markup.HighlighterTargetArea;
 import consulo.codeEditor.markup.RangeHighlighter;
@@ -51,7 +52,9 @@ import consulo.language.editor.completion.lookup.LookupManager;
 import consulo.language.editor.completion.lookup.event.LookupAdapter;
 import consulo.language.editor.completion.lookup.event.LookupEvent;
 import consulo.language.editor.completion.lookup.event.LookupListener;
+import consulo.language.editor.impl.internal.intention.preview.IntentionPreviewEditor;
 import consulo.language.editor.internal.LanguageEditorInternalHelper;
+import consulo.language.editor.intention.preview.IntentionPreviewUtils;
 import consulo.language.editor.template.*;
 import consulo.language.editor.template.event.TemplateEditingListener;
 import consulo.language.editor.template.event.TemplateManagerListener;
@@ -116,11 +119,14 @@ public class TemplateStateImpl implements TemplateState {
     private @Nullable BiPredicate<String, String> myProcessor;
     private boolean mySelectionCalculated = false;
     private boolean myStarted;
+    // nobody types into the editor of an intention preview: a template started there gets no lookup and no indent marker
+    private final boolean myNonInteractive;
 
     TemplateStateImpl(Project project, Editor editor) {
         myProject = project;
         myEditor = editor;
         myDocument = myEditor.getDocument();
+        myNonInteractive = editor instanceof IntentionPreviewEditor;
     }
 
     private void initListeners() {
@@ -183,14 +189,14 @@ public class TemplateStateImpl implements TemplateState {
         myCaretListener = new CaretAdapter() {
             @Override
             public void caretAdded(CaretEvent e) {
-                if (isMultiCaretMode()) {
+                if (!isInteractiveModeSupported()) {
                     finishTemplateEditing();
                 }
             }
 
             @Override
             public void caretRemoved(CaretEvent e) {
-                if (isMultiCaretMode()) {
+                if (!isInteractiveModeSupported()) {
                     finishTemplateEditing();
                 }
             }
@@ -220,8 +226,8 @@ public class TemplateStateImpl implements TemplateState {
         return false;
     }
 
-    private boolean isMultiCaretMode() {
-        return myEditor != null && myEditor.getCaretModel().getCaretCount() > 1;
+    private boolean isInteractiveModeSupported() {
+        return myEditor != null && myEditor.getCaretModel().getCaretCount() <= 1 && !(myEditor instanceof ImaginaryEditor);
     }
 
     @Override
@@ -374,26 +380,28 @@ public class TemplateStateImpl implements TemplateState {
 
         myProcessor = processor;
 
-        DocumentReference[] refs =
-            myDocument != null ? new DocumentReference[]{DocumentReferenceManager.getInstance().create(myDocument)} : null;
-        ProjectUndoManager.getInstance(myProject).undoableActionPerformed(new BasicUndoableAction(refs) {
-            @Override
-            public void undo() {
-                if (myDocument != null) {
-                    fireTemplateCancelled();
-                    LookupManager.getInstance(myProject).hideActiveLookup();
-                    int oldVar = myCurrentVariableNumber;
-                    setCurrentVariableNumber(-1);
-                    currentVariableChanged(oldVar);
+        if (requiresWriteAction()) {
+            DocumentReference[] refs =
+                myDocument != null ? new DocumentReference[]{DocumentReferenceManager.getInstance().create(myDocument)} : null;
+            ProjectUndoManager.getInstance(myProject).undoableActionPerformed(new BasicUndoableAction(refs) {
+                @Override
+                public void undo() {
+                    if (myDocument != null) {
+                        fireTemplateCancelled();
+                        LookupManager.getInstance(myProject).hideActiveLookup();
+                        int oldVar = myCurrentVariableNumber;
+                        setCurrentVariableNumber(-1);
+                        currentVariableChanged(oldVar);
+                    }
                 }
-            }
 
-            @Override
-            public void redo() {
-                //TODO:
-                // throw new UnexpectedUndoException("Not implemented");
-            }
-        });
+                @Override
+                public void redo() {
+                    //TODO:
+                    // throw new UnexpectedUndoException("Not implemented");
+                }
+            });
+        }
         myTemplateIndented = false;
         myCurrentVariableNumber = -1;
         mySegments = new TemplateSegments(myEditor);
@@ -435,7 +443,7 @@ public class TemplateStateImpl implements TemplateState {
 
     @RequiredUIAccess
     private void processAllExpressions(TemplateImpl template) {
-        Application.get().runWriteAction(() -> {
+        performWrite(() -> {
             if (!template.isInline()) {
                 myDocument.insertString(myTemplateRange.getStartOffset(), template.getTemplateText());
             }
@@ -458,17 +466,23 @@ public class TemplateStateImpl implements TemplateState {
             }
 
             if (nextVariableNumber == -1) {
-                fireTemplateStarted();
+                if (requiresWriteAction()) {
+                    fireTemplateStarted();
+                }
                 finishTemplateEditing();
             }
             else {
                 setCurrentVariableNumber(nextVariableNumber);
-                initTabStopHighlighters();
-                initListeners();
-                fireTemplateStarted();
+                if (isInteractiveModeSupported()) {
+                    initTabStopHighlighters();
+                    initListeners();
+                }
+                if (requiresWriteAction()) {
+                    fireTemplateStarted();
+                }
                 focusCurrentExpression();
                 currentVariableChanged(-1);
-                if (isMultiCaretMode()) {
+                if (!isInteractiveModeSupported()) {
                     finishTemplateEditing();
                 }
             }
@@ -506,7 +520,30 @@ public class TemplateStateImpl implements TemplateState {
             mySegments.setSegmentsGreedy(true);
             restoreEmptyVariables(indices);
         };
-        Application.get().runWriteAction(action);
+        performWrite(action);
+    }
+
+    /**
+     * Runs the action in a write action; a template in a non-physical file - a copy nobody else sees - changes it right away.
+     */
+    @RequiredUIAccess
+    public void performWrite(Runnable action) {
+        if (requiresWriteAction()) {
+            Application.get().runWriteAction(action);
+        }
+        else {
+            action.run();
+        }
+    }
+
+    @RequiredReadAction
+    public boolean requiresWriteAction() {
+        PsiFile file = isDisposed() ? null : getPsiFile();
+        return file == null || file.isPhysical();
+    }
+
+    private static boolean isPreviewEditor(@Nullable Editor editor) {
+        return IntentionPreviewUtils.getPreviewEditor() == editor;
     }
 
     public void setSegmentsGreedy(boolean greedy) {
@@ -522,7 +559,7 @@ public class TemplateStateImpl implements TemplateState {
 
     @RequiredUIAccess
     private void shortenReferences() {
-        Application.get().runWriteAction(() -> {
+        performWrite(() -> {
             PsiFile file = getPsiFile();
             if (file != null) {
                 IntList indices = initEmptyVariables();
@@ -633,6 +670,10 @@ public class TemplateStateImpl implements TemplateState {
             }
             PsiFile psiFile = getPsiFile();
             if (!lookupItems.isEmpty()) {
+                if (myNonInteractive) {
+                    // no lookup: nobody would choose from it
+                    return;
+                }
                 if (((TemplateManagerImpl)TemplateManager.getInstance(myProject)).shouldSkipInTests()) {
                     insertSingleItem(lookupItems);
                 }
@@ -763,65 +804,72 @@ public class TemplateStateImpl implements TemplateState {
 
         fixOverlappedSegments(myCurrentSegmentNumber);
 
-        CommandProcessor.getInstance().newCommand()
-            .project(myProject)
-            .inWriteAction()
-            .run(() -> {
-                if (isDisposed()) {
-                    return;
-                }
-                BitSet calcedSegments = new BitSet();
-                int maxAttempts = (myTemplate.getVariableCount() + 1) * 3;
+        @RequiredUIAccess
+        Runnable action = () -> {
+            if (isDisposed()) {
+                return;
+            }
+            BitSet calcedSegments = new BitSet();
+            int maxAttempts = (myTemplate.getVariableCount() + 1) * 3;
 
-                do {
-                    maxAttempts--;
-                    calcedSegments.clear();
-                    for (int i = myCurrentVariableNumber + 1; i < myTemplate.getVariableCount(); i++) {
-                        String variableName = myTemplate.getVariableNameAt(i);
-                        int segmentNumber = myTemplate.getVariableSegmentNumber(variableName);
-                        if (segmentNumber < 0) {
-                            continue;
-                        }
-                        Expression expression = myTemplate.getExpressionAt(i);
-                        Expression defaultValue = myTemplate.getDefaultValueAt(i);
-                        String oldValue = getVariableValueText(variableName);
-                        DumbService.getInstance(myProject)
-                            .withAlternativeResolveEnabled(() -> recalcSegment(segmentNumber, isQuick, expression, defaultValue));
-                        TextResult value = getVariableValue(variableName);
-                        assert value != null : "name=" + variableName + "\ntext=" + myTemplate.getTemplateText();
-                        String newValue = value.getText();
-                        if (!newValue.equals(oldValue)) {
-                            calcedSegments.set(segmentNumber);
-                        }
+            do {
+                maxAttempts--;
+                calcedSegments.clear();
+                for (int i = myCurrentVariableNumber + 1; i < myTemplate.getVariableCount(); i++) {
+                    String variableName = myTemplate.getVariableNameAt(i);
+                    int segmentNumber = myTemplate.getVariableSegmentNumber(variableName);
+                    if (segmentNumber < 0) {
+                        continue;
                     }
-
-                    List<TemplateDocumentChange> changes = new ArrayList<>();
-                    boolean selectionCalculated = false;
-                    for (int i = 0; i < myTemplate.getSegmentsCount(); i++) {
-                        if (!calcedSegments.get(i)) {
-                            String variableName = myTemplate.getSegmentName(i);
-                            if (variableName.equals(TemplateImpl.SELECTION)) {
-                                if (mySelectionCalculated) {
-                                    continue;
-                                }
-                                selectionCalculated = true;
-                            }
-                            if (TemplateImpl.END.equals(variableName)) {
-                                continue; // No need to update end since it can be placed over some other variable
-                            }
-                            String newValue = getVariableValueText(variableName);
-                            int start = mySegments.getSegmentStart(i);
-                            int end = mySegments.getSegmentEnd(i);
-                            changes.add(new TemplateDocumentChange(newValue, start, end, i));
-                        }
-                    }
-                    executeChanges(changes);
-                    if (selectionCalculated) {
-                        mySelectionCalculated = true;
+                    Expression expression = myTemplate.getExpressionAt(i);
+                    Expression defaultValue = myTemplate.getDefaultValueAt(i);
+                    String oldValue = getVariableValueText(variableName);
+                    DumbService.getInstance(myProject)
+                        .withAlternativeResolveEnabled(() -> recalcSegment(segmentNumber, isQuick, expression, defaultValue));
+                    TextResult value = getVariableValue(variableName);
+                    assert value != null : "name=" + variableName + "\ntext=" + myTemplate.getTemplateText();
+                    String newValue = value.getText();
+                    if (!newValue.equals(oldValue)) {
+                        calcedSegments.set(segmentNumber);
                     }
                 }
-                while (!calcedSegments.isEmpty() && maxAttempts >= 0);
-            });
+
+                List<TemplateDocumentChange> changes = new ArrayList<>();
+                boolean selectionCalculated = false;
+                for (int i = 0; i < myTemplate.getSegmentsCount(); i++) {
+                    if (!calcedSegments.get(i)) {
+                        String variableName = myTemplate.getSegmentName(i);
+                        if (variableName.equals(TemplateImpl.SELECTION)) {
+                            if (mySelectionCalculated) {
+                                continue;
+                            }
+                            selectionCalculated = true;
+                        }
+                        if (TemplateImpl.END.equals(variableName)) {
+                            continue; // No need to update end since it can be placed over some other variable
+                        }
+                        String newValue = getVariableValueText(variableName);
+                        int start = mySegments.getSegmentStart(i);
+                        int end = mySegments.getSegmentEnd(i);
+                        changes.add(new TemplateDocumentChange(newValue, start, end, i));
+                    }
+                }
+                executeChanges(changes);
+                if (selectionCalculated) {
+                    mySelectionCalculated = true;
+                }
+            }
+            while (!calcedSegments.isEmpty() && maxAttempts >= 0);
+        };
+        if (requiresWriteAction()) {
+            CommandProcessor.getInstance().newCommand()
+                .project(myProject)
+                .inWriteAction()
+                .run(action::run);
+        }
+        else {
+            action.run();
+        }
     }
 
     private static class TemplateDocumentChange {
@@ -1094,14 +1142,12 @@ public class TemplateStateImpl implements TemplateState {
                 int templateStartOffset = getTemplateStartOffset();
                 int offset = templateStartOffset > 0 ? getTemplateStartOffset() - 1 : getTemplateStartOffset();
 
-                PsiDocumentManager.getInstance(project).commitAllDocuments();
-
-                Editor editor = getEditor();
-                if (editor == null) {
+                PsiFile file = getPsiFile();
+                if (file == null) {
                     return null;
                 }
-                PsiFile file = PsiDocumentManager.getInstance(project).getPsiFile(editor.getDocument());
-                return file == null ? null : file.findElementAt(offset);
+                PsiDocumentManager.getInstance(project).commitDocument(file.getFileDocument());
+                return file.findElementAt(offset);
             }
         };
     }
@@ -1137,14 +1183,16 @@ public class TemplateStateImpl implements TemplateState {
         if (isDisposed()) {
             return;
         }
-        LookupManager.getInstance(myProject).hideActiveLookup();
+        if (!isPreviewEditor(myEditor)) {
+            LookupManager.getInstance(myProject).hideActiveLookup();
+        }
         setFinalEditorState(false);
         cleanupTemplateState(false);
     }
 
     private void setFinalEditorState(boolean brokenOff) {
         myEditor.getSelectionModel().removeSelection();
-        if (brokenOff && !((TemplateManagerImpl)TemplateManager.getInstance(myProject)).shouldSkipInTests()) {
+        if (brokenOff && (myNonInteractive || !((TemplateManagerImpl)TemplateManager.getInstance(myProject)).shouldSkipInTests())) {
             return;
         }
 
@@ -1162,7 +1210,7 @@ public class TemplateStateImpl implements TemplateState {
             }
         }
 
-        if (isMultiCaretMode() && getCurrentVariableNumber() > -1) {
+        if (!isInteractiveModeSupported() && getCurrentVariableNumber() > -1) {
             offset = -1; //do not move caret in multi-caret mode if at least one tab had been made already
         }
 
@@ -1428,7 +1476,8 @@ public class TemplateStateImpl implements TemplateState {
                     int endVarOffset = -1;
                     if (endSegmentNumber >= 0) {
                         endVarOffset = mySegments.getSegmentStart(endSegmentNumber);
-                        TextRange range = TemplateCodeStyleHelper.insertNewLineIndentMarker(file, myDocument, endVarOffset);
+                        TextRange range =
+                            myNonInteractive ? null : TemplateCodeStyleHelper.insertNewLineIndentMarker(file, myDocument, endVarOffset);
                         if (range != null) {
                             dummyAdjustLineMarkerRange = myDocument.createRangeMarker(range);
                         }
@@ -1442,7 +1491,8 @@ public class TemplateStateImpl implements TemplateState {
                     if (dummyAdjustLineMarkerRange == null && endVarOffset >= 0) {
                         // There is a possible case that indent marker element was not inserted (e.g. because there is no blank line
                         // at the target offset). However, we want to reformat white space adjacent to the current template( if any).
-                        PsiElement whiteSpaceElement = TemplateCodeStyleHelper.findWhiteSpaceNode(file, endVarOffset);
+                        PsiElement whiteSpaceElement =
+                            myNonInteractive ? null : TemplateCodeStyleHelper.findWhiteSpaceNode(file, endVarOffset);
                         if (whiteSpaceElement != null) {
                             TextRange whiteSpaceRange = whiteSpaceElement.getTextRange();
                             if (whiteSpaceElement.getContainingFile() != null) {

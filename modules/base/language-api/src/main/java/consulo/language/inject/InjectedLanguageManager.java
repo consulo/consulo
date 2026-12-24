@@ -29,6 +29,7 @@ import consulo.language.psi.PsiLanguageInjectionHost;
 import consulo.project.Project;
 import consulo.util.dataholder.Key;
 import consulo.util.lang.Pair;
+import org.jetbrains.annotations.Contract;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -54,6 +55,17 @@ public interface InjectedLanguageManager {
     @Nullable String getUnescapedLeafText(PsiElement element, boolean strict);
 
     String getUnescapedText(PsiElement injectedNode);
+
+    /**
+     * @param injectedFile   injected file
+     * @param injectedOffset offset inside the injected file (e.g., caret position from the editor)
+     * @return the corresponding unescaped offset which matches the result of {@link #getUnescapedText(PsiElement)}
+     */
+    @Contract(pure = true)
+    int mapInjectedOffsetToUnescaped(PsiFile injectedFile, int injectedOffset);
+
+    @Contract(pure = true)
+    int mapUnescapedOffsetToInjected(PsiFile injectedFile, int offset);
 
     List<TextRange> intersectWithAllEditableFragments(PsiFile injectedPsi, TextRange rangeToEdit);
 

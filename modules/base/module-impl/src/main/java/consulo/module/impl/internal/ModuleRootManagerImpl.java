@@ -20,6 +20,7 @@ import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.annotation.component.ServiceImpl;
 import consulo.application.ApplicationManager;
+import consulo.application.SideEffectGuard;
 import consulo.application.progress.ProgressIndicator;
 import consulo.content.ContentFolderTypeProvider;
 import consulo.content.base.BinariesOrderRootType;
@@ -120,6 +121,7 @@ public class ModuleRootManagerImpl implements ModuleRootManagerInternal, Disposa
   
   @RequiredReadAction
   public ModifiableRootModel getModifiableModel(final RootConfigurationAccessor accessor) {
+    SideEffectGuard.checkSideEffectAllowed(SideEffectGuard.EffectType.PROJECT_MODEL);
     ApplicationManager.getApplication().assertReadAccessAllowed();
     RootModelImpl model = new RootModelImpl(myRootModel, this, accessor) {
       @Override

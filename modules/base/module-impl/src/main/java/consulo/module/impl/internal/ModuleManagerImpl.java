@@ -18,6 +18,7 @@ package consulo.module.impl.internal;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
 import consulo.application.AccessRule;
+import consulo.application.SideEffectGuard;
 import consulo.application.WriteAction;
 import consulo.application.progress.ProgressIndicator;
 import consulo.application.progress.ProgressIndicatorProvider;
@@ -434,6 +435,7 @@ public abstract class ModuleManagerImpl extends ModuleManagerInternal implements
     @Override
     @RequiredReadAction
     public ModifiableModuleModel getModifiableModel() {
+        SideEffectGuard.checkSideEffectAllowed(SideEffectGuard.EffectType.PROJECT_MODEL);
         myProject.getApplication().assertReadAccessAllowed();
         return new ModuleModelImpl(myModuleModel);
     }

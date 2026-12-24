@@ -15,12 +15,16 @@
  */
 package consulo.language.editor.intention;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
+import consulo.component.ProcessCanceledException;
 import consulo.language.editor.DaemonCodeAnalyzer;
 import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.PriorityAction;
 import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.QuickFix;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
+import consulo.language.editor.intention.preview.IntentionPreviewUtils;
 import consulo.language.editor.util.LanguageUndoUtil;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
@@ -28,6 +32,7 @@ import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.Project;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author max
@@ -63,8 +68,9 @@ public class QuickFixWrapper implements IntentionAction, SyntheticIntentionActio
   public boolean isAvailable(Project project, Editor editor, PsiFile file) {
     PsiElement psiElement = myDescriptor.getPsiElement();
     if (psiElement == null || !psiElement.isValid()) return false;
-    LocalQuickFix fix = getFix();
-    return !(fix instanceof IntentionAction) || ((IntentionAction)fix).isAvailable(project, editor, file);
+    PsiFile containingFile = psiElement.getContainingFile();
+    return containingFile == file || containingFile == null ||
+           containingFile.getViewProvider().getVirtualFile().equals(file.getViewProvider().getVirtualFile());
   }
 
   @Override
@@ -87,13 +93,69 @@ public class QuickFixWrapper implements IntentionAction, SyntheticIntentionActio
     return getFix().startInWriteAction();
   }
 
+  @Override
+  public @Nullable PsiElement getElementToMakeWritable(PsiFile file) {
+    return getFix().getElementToMakeWritable(file);
+  }
+
   public LocalQuickFix getFix() {
     return (LocalQuickFix)myDescriptor.getFixes()[myFixNumber];
+  }
+
+  @RequiredReadAction
+  public @Nullable PsiFile getFile() {
+    PsiElement element = myDescriptor.getPsiElement();
+    return element != null ? element.getContainingFile() : null;
   }
 
   @Override
   public String toString() {
     return getText().get();
+  }
+
+  @Override
+  @RequiredReadAction
+  public IntentionPreviewInfo generatePreview(Project project, Editor editor, PsiFile file) {
+    LocalQuickFix fix = getFix();
+    PsiFile psiFile = getFile();
+    PsiFile originalFile = IntentionPreviewUtils.getOriginalFile(file);
+    PsiFile target = file;
+    if (originalFile != psiFile) {
+      target = findPreviewRoot(file, originalFile, psiFile);
+      if (target == null) {
+        // the descriptor belongs to a file which has no copy: such a descriptor is good only for a fix which describes its change
+        // without applying it, the default implementation answers with no preview
+        return fix.generatePreview(project, myDescriptor);
+      }
+    }
+    ProblemDescriptor descriptorForPreview;
+    try {
+      descriptorForPreview = myDescriptor.getDescriptorForPreview(target);
+    }
+    catch (ProcessCanceledException pce) {
+      throw pce;
+    }
+    catch (Exception e) {
+      throw new RuntimeException("Cannot create preview descriptor for quickfix " + fix.getName().get() + " (" + fix.getClass() + ")",
+                                 e);
+    }
+    return fix.generatePreview(project, descriptorForPreview);
+  }
+
+  /**
+   * @return the root of the preview copy which corresponds to the file of the descriptor, when that file is another root
+   * of the file the copy was made of (a file with several languages); null if the copy has no such root
+   */
+  @RequiredReadAction
+  private static @Nullable PsiFile findPreviewRoot(PsiFile previewFile, @Nullable PsiFile originalFile, @Nullable PsiFile descriptorFile) {
+    if (originalFile == null || descriptorFile == null || originalFile.getViewProvider() != descriptorFile.getViewProvider()) {
+      return null;
+    }
+    PsiFile root = previewFile.getViewProvider().getPsi(descriptorFile.getLanguage());
+    if (root != null) {
+      IntentionPreviewUtils.markAsPreviewCopy(root, descriptorFile);
+    }
+    return root;
   }
 
   @Override

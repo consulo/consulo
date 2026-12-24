@@ -102,3 +102,13 @@ vaadin-input-container.consulo-editor-box-inplace::after {
 vaadin-input-container.consulo-editor-box-inplace.consulo-editor-box-multiline {
     min-height: 3.5em;
 }
+
+/* a viewer is as tall as its lines, however few - the room an empty box keeps for typing is not for it */
+vaadin-input-container.consulo-editor-box-inplace.consulo-editor-box-multiline.consulo-editor-box-viewer {
+    min-height: 0;
+}
+
+/* the numbers are the only ruler of such a viewer, and nothing else keeps them off the text */
+vaadin-input-container.consulo-editor-box-viewer .textviewLeftRuler .ruler.lines {
+    padding-inline-end: 8px;
+}

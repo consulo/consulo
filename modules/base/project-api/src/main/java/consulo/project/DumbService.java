@@ -342,6 +342,14 @@ public abstract class DumbService {
     }
 
     /**
+     * @return true if {@code thing} can be used in current dumb context, i.e., either the {@code thing} is
+     * {@link #isDumbAware(Object) dumb aware} or the current context is smart; false otherwise
+     */
+    public boolean isUsableInCurrentContext(Object thing) {
+        return !isDumb() || isDumbAware(thing);
+    }
+
+    /**
      * Enables or disables alternative resolve strategies for the current thread.<p/>
      * <p>
      * Normally reference resolution uses indexes, and hence is not available in dumb mode. In some cases, alternative ways

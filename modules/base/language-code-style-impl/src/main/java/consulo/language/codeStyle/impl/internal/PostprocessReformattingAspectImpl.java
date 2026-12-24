@@ -23,6 +23,7 @@ import consulo.language.codeStyle.impl.internal.service.ExternalFormatProcessorA
 import consulo.language.codeStyle.impl.internal.service.FormattingServiceUtil;
 import consulo.language.codeStyle.internal.CoreCodeStyleUtil;
 import consulo.language.codeStyle.service.FormattingService;
+import consulo.language.editor.intention.preview.IntentionPreviewUtils;
 import consulo.language.file.FileViewProvider;
 import consulo.language.impl.ast.CompositeElement;
 import consulo.language.impl.ast.FileElement;
@@ -143,7 +144,6 @@ public class PostprocessReformattingAspectImpl implements PostprocessReformattin
     }
 
     @Override
-    @RequiredUIAccess
     public void postponeFormattingInside(Runnable runnable) {
         postponeFormattingInside(() -> {
             runnable.run();
@@ -152,9 +152,7 @@ public class PostprocessReformattingAspectImpl implements PostprocessReformattin
     }
 
     @Override
-    @RequiredUIAccess
     public <T> T postponeFormattingInside(Supplier<T> computable) {
-        UIAccess.assertIsUIThread();
         try {
             incrementPostponedCounter();
             return computable.get();
@@ -172,18 +170,21 @@ public class PostprocessReformattingAspectImpl implements PostprocessReformattin
         getContext().myPostponedCounter++;
     }
 
-    @RequiredUIAccess
     private void decrementPostponedCounter() {
         Application application = myProject.getApplication();
-        UIAccess.assertIsUIThread();
         if (--getContext().myPostponedCounter == 0) {
-            if (application.isWriteAccessAllowed()) {
+            if (application.isWriteAccessAllowed() || noWriteIsNecessary()) {
                 doPostponedFormatting();
             }
             else {
+                UIAccess.assertIsUIThread();
                 application.runWriteAction((Runnable)this::doPostponedFormatting);
             }
         }
+    }
+
+    private boolean noWriteIsNecessary() {
+        return ContainerUtil.all(getContext().myUpdatedProviders.keySet(), vp -> !vp.isEventSystemEnabled());
     }
 
     private static void atomic(Runnable r) {
@@ -210,7 +211,7 @@ public class PostprocessReformattingAspectImpl implements PostprocessReformattin
                 PsiFile containingFile = InjectedLanguageManager.getInstance(psiElement.getProject()).getTopLevelFile(psiElement);
                 FileViewProvider viewProvider = containingFile.getViewProvider();
 
-                if (!viewProvider.isEventSystemEnabled()) {
+                if (!viewProvider.isEventSystemEnabled() && !IntentionPreviewUtils.isPreviewElement(containingFile)) {
                     return;
                 }
                 getContext().myUpdatedProviders.putValue(viewProvider, (FileElement)containingFile.getNode());

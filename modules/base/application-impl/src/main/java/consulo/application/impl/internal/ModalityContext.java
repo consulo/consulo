@@ -1,6 +1,7 @@
 // Copyright 2000-2021 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.application.impl.internal;
 
+import consulo.application.SideEffectGuard;
 import consulo.application.util.Semaphore;
 import consulo.logging.Logger;
 import consulo.project.Project;
@@ -90,6 +91,7 @@ public final class ModalityContext {
         BooleanSupplier expired,
         @Nullable ActionCallback callback
     ) {
+        SideEffectGuard.checkSideEffectAllowed(SideEffectGuard.EffectType.INVOKE_LATER);
         if (expired.getAsBoolean()) {
             if (callback != null) {
                 callback.setRejected();

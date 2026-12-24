@@ -416,7 +416,7 @@ public interface IntentionPreviewInfo {
      * @return a preview that visualizes the file rename
      */
     static IntentionPreviewInfo rename(PsiFile file, String newName) {
-        return rename(Objects.requireNonNull(file.getVirtualFile()), newName);
+        return rename(file.getViewProvider().getVirtualFile(), newName);
     }
 
     /**

@@ -15,9 +15,11 @@
  */
 package consulo.language.editor.inspection;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.language.editor.intention.HighPriorityAction;
 import consulo.language.editor.intention.LowPriorityAction;
 import consulo.codeEditor.Editor;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.language.psi.PsiElement;
@@ -44,6 +46,23 @@ public abstract class PriorityActionWrapper extends LocalQuickFixAndIntentionAct
   @Override
   public boolean startInWriteAction() {
     return fix.startInWriteAction();
+  }
+
+  @Override
+  public @Nullable PsiElement getElementToMakeWritable(PsiFile currentFile) {
+    return fix.getElementToMakeWritable(currentFile);
+  }
+
+  @Override
+  @RequiredReadAction
+  public IntentionPreviewInfo generatePreview(Project project, Editor editor, PsiFile psiFile) {
+    return fix.generatePreview(project, editor, psiFile);
+  }
+
+  @Override
+  @RequiredReadAction
+  public IntentionPreviewInfo generatePreview(Project project, ProblemDescriptor previewDescriptor) {
+    return fix.generatePreview(project, previewDescriptor);
   }
 
   

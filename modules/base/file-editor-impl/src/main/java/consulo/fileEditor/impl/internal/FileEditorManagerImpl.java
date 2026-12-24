@@ -58,6 +58,7 @@ import consulo.fileEditor.internal.FileEditorDockManager;
 import consulo.fileEditor.internal.FileEditorManagerEx;
 import consulo.fileEditor.localize.FileEditorLocalize;
 import consulo.fileEditor.text.TextEditorProvider;
+import consulo.language.editor.intention.preview.IntentionPreviewUtils;
 import consulo.language.file.inject.VirtualFileWindow;
 import consulo.logging.Logger;
 import consulo.module.content.layer.event.ModuleRootEvent;
@@ -1320,6 +1321,11 @@ public abstract class FileEditorManagerImpl extends FileEditorManagerEx implemen
     @Override
     @RequiredUIAccess
     public Editor getSelectedTextEditor(boolean requiredUIThread) {
+        Editor previewEditor = IntentionPreviewUtils.getPreviewEditor();
+        if (previewEditor != null) {
+            return previewEditor;
+        }
+
         if (requiredUIThread) {
             assertDispatchThread();
         }

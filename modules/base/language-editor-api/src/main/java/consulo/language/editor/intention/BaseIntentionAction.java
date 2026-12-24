@@ -16,10 +16,14 @@
 
 package consulo.language.editor.intention;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiUtilCore;
 import consulo.language.scratch.ScratchFileService;
 import consulo.localize.LocalizeValue;
+import consulo.virtualFileSystem.NonPhysicalFileSystem;
+import consulo.virtualFileSystem.VirtualFile;
 
 /**
  * @author Mike
@@ -48,9 +52,14 @@ public abstract class BaseIntentionAction implements IntentionAction {
   }
 
   /**
-   * @return true, if element belongs to project content root or is located in scratch files
+   * @return true, if element belongs to project content root or is located in scratch files or in non physical file
    */
+  @RequiredReadAction
   public static boolean canModify(PsiElement element) {
-    return element.getManager().isInProject(element) || ScratchFileService.isInScratchRoot(PsiUtilCore.getVirtualFile(element));
+    VirtualFile virtualFile = PsiUtilCore.getVirtualFile(element);
+    PsiFile containingFile = element.getContainingFile();
+    return element.getManager().isInProject(element)
+      || ScratchFileService.isInScratchRoot(virtualFile)
+      || (containingFile != null && containingFile.getViewProvider().getVirtualFile().getFileSystem() instanceof NonPhysicalFileSystem);
   }
 }

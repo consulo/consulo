@@ -18,6 +18,7 @@ package consulo.language.editor.inspection;
 import consulo.component.util.Iconable;
 import consulo.language.Language;
 import consulo.language.editor.FileModificationService;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.util.LanguageUndoUtil;
 import consulo.language.psi.PsiComment;
 import consulo.language.psi.PsiElement;
@@ -163,5 +164,11 @@ public abstract class AbstractBatchSuppressByNoInspectionCommentFix implements C
       return null;
     }
     return Collections.singletonList(prev);
+  }
+
+  @Override
+  public IntentionPreviewInfo generatePreview(Project project, ProblemDescriptor previewDescriptor) {
+    // Suppression actions have no preview
+    return IntentionPreviewInfo.EMPTY;
   }
 }

@@ -18,6 +18,7 @@ package consulo.language.editor.inspection.scheme;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.application.Application;
+import consulo.application.SideEffectGuard;
 import consulo.component.persist.StoragePathMacros;
 import consulo.content.scope.NamedScope;
 import consulo.disposer.Disposable;
@@ -73,6 +74,7 @@ public abstract class InspectionProfileManager extends ApplicationProfileManager
 
   @Override
   public void fireProfileChanged(Profile profile) {
+    SideEffectGuard.checkSideEffectAllowed(SideEffectGuard.EffectType.SETTINGS);
     if (profile instanceof ProfileEx) {
       ((ProfileEx)profile).profileChanged();
     }
@@ -83,6 +85,7 @@ public abstract class InspectionProfileManager extends ApplicationProfileManager
 
   @Override
   public void fireProfileChanged(Profile oldProfile, Profile profile, NamedScope scope) {
+    SideEffectGuard.checkSideEffectAllowed(SideEffectGuard.EffectType.SETTINGS);
     for (ProfileChangeAdapter adapter : myProfileChangeAdapters) {
       adapter.profileActivated(oldProfile, profile);
     }

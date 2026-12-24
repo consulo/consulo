@@ -1,7 +1,11 @@
 intention.edit.injection.settings.action.text:
     text: Edit injection settings
+intention.inject.language.action.preview:
+    text: Treat "<code>{0}</code>" as code of the chosen language or text of the reference.
 intention.inject.language.action.text:
     text: Inject language or reference
+intention.uninject.language.action.preview:
+    text: Removes the language injection if it is configurable.
 intention.uninject.language.action.text:
     text: Uninject language or reference
 suggest.insert.annotation:

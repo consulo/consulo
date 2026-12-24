@@ -9,6 +9,7 @@ import consulo.dataContext.DataContext;
 import consulo.language.editor.inspection.PriorityAction;
 import consulo.language.editor.intention.IntentionAction;
 import consulo.language.editor.intention.SyntheticIntentionAction;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.psi.PsiFile;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
@@ -99,5 +100,10 @@ public class GutterIntentionAction implements Comparable<IntentionAction>, Icona
     @Override
     public @Nullable ShortcutSet getShortcut() {
         return myAction.getShortcutSet();
+    }
+
+    @Override
+    public IntentionPreviewInfo generatePreview(Project project, Editor editor, PsiFile psiFile) {
+        return IntentionPreviewInfo.EMPTY;
     }
 }

@@ -16,6 +16,7 @@ import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.ide.impl.idea.codeInsight.hint.HintManagerImpl;
 import consulo.language.editor.impl.internal.intention.IntentionListStep;
+import consulo.language.editor.impl.internal.intention.preview.PreviewHandler;
 import consulo.ide.impl.idea.codeInsight.hint.PriorityQuestionAction;
 import consulo.ide.impl.idea.codeInsight.hint.ScrollAwareHint;
 import consulo.ide.impl.idea.openapi.actionSystem.impl.SimpleDataContext;
@@ -151,6 +152,7 @@ public class IntentionHintComponent implements Disposable, ScrollAwareHint, Inte
     private volatile boolean myPopupShown;
     private boolean myDisposed;
     private volatile ListPopup myPopup;
+    private @Nullable PreviewHandler<IntentionActionWithTextCaching> myPreviewHandler;
     private final PsiFile myFile;
     private final JPanel myPanel = new JPanel() {
         @Override
@@ -473,6 +475,11 @@ public class IntentionHintComponent implements Disposable, ScrollAwareHint, Inte
             myEditor.showPopupInBestPositionFor(myPopup);
         }
 
+        PreviewHandler<IntentionActionWithTextCaching> previewHandler = myPreviewHandler;
+        if (previewHandler != null) {
+            previewHandler.showInitially();
+        }
+
         myPopupShown = true;
     }
 
@@ -484,6 +491,8 @@ public class IntentionHintComponent implements Disposable, ScrollAwareHint, Inte
             Disposer.dispose(myPopup);
         }
         myPopup = JBPopupFactory.getInstance().createListPopup(myProject, step);
+        // the preview belongs to the popup it was installed to, so a new popup gets a new one
+        myPreviewHandler = step instanceof IntentionListStep intentionListStep ? intentionListStep.createPreviewHandler(myPopup) : null;
         if (myPopup instanceof WizardPopup) {
             Shortcut[] shortcuts = KeymapUtil.getActiveKeymapShortcuts(IdeActions.ACTION_SHOW_INTENTION_ACTIONS).getShortcuts();
             for (Shortcut shortcut : shortcuts) {

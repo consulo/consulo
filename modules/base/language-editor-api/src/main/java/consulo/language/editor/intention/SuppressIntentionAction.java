@@ -18,6 +18,7 @@ package consulo.language.editor.intention;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.CaretModel;
 import consulo.codeEditor.Editor;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.component.util.Iconable;
@@ -110,5 +111,11 @@ public abstract class SuppressIntentionAction implements Iconable, SyntheticInte
     CaretModel caretModel = editor.getCaretModel();
     int position = caretModel.getOffset();
     return file.findElementAt(position);
+  }
+
+  @Override
+  public IntentionPreviewInfo generatePreview(Project project, Editor editor, PsiFile psiFile) {
+    // No preview is necessary for suppress action
+    return IntentionPreviewInfo.EMPTY;
   }
 }

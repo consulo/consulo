@@ -15,6 +15,7 @@
  */
 package consulo.language.editor.intention;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ExtensionAPI;
 import consulo.application.Application;
@@ -22,10 +23,13 @@ import consulo.application.dumb.DumbAware;
 import consulo.codeEditor.Editor;
 import consulo.component.util.Iconable;
 import consulo.language.editor.inspection.FileModifier;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
+import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
+import consulo.util.lang.ObjectUtil;
 
 /**
  * Interface for intention actions. Intention actions are invoked by pressing
@@ -88,5 +92,45 @@ public interface IntentionAction extends FileModifier {
   @Override
   default boolean startInWriteAction() {
     return false;
+  }
+
+  /**
+   * Generates the intention preview for this action.
+   * This method is called outside a write action in a background thread,
+   * even if {@link #startInWriteAction()} returns true.
+   * It must not modify any physical PSI or spawn any actions in other threads within this method.
+   * <p>
+   * There are several possibilities to make the preview:
+   * <ul>
+   *   <li>Apply changes to the supplied {@code file}, then return {@link IntentionPreviewInfo#DIFF}. The supplied file is
+   *   a non-physical copy of the original file.</li>
+   *   <li>Return an {@link IntentionPreviewInfo.Html} object to display custom HTML</li>
+   *   <li>Return {@link IntentionPreviewInfo#EMPTY} to generate no preview at all</li>
+   * </ul>
+   * <p>
+   * The default implementation calls {@link #getFileModifierForPreview(PsiFile)}
+   * and {@link #invoke(Project, Editor, PsiFile)} on the result.
+   * This may fail if the original intention action is not prepared for preview.
+   * In this case, overriding {@code getFileModifierForPreview} or {@code generatePreview} is desired.
+   *
+   * @param project the current project
+   * @param editor  the editor where a file copy is opened.
+   *                Could be a simplified headless Editor implementation that lacks some features.
+   * @param psiFile a non-physical file to apply, which is a copy of the file that contains the element returned from
+   *                {@link #getElementToMakeWritable(PsiFile)}, or a copy of the current file if that method returns null
+   * @return an object that describes the action preview to display
+   */
+  @RequiredReadAction
+  default IntentionPreviewInfo generatePreview(Project project, Editor editor, PsiFile psiFile) {
+    IntentionAction copy = ObjectUtil.tryCast(getFileModifierForPreview(psiFile), IntentionAction.class);
+    if (copy == null) {
+      return IntentionPreviewInfo.FALLBACK_DIFF;
+    }
+    PsiElement writable = copy.getElementToMakeWritable(psiFile);
+    if (writable == null || writable.getContainingFile() != psiFile) {
+      return IntentionPreviewInfo.FALLBACK_DIFF;
+    }
+    copy.invoke(project, editor, psiFile);
+    return IntentionPreviewInfo.DIFF;
   }
 }

@@ -29,6 +29,7 @@ import consulo.language.editor.hint.HintManager;
 import consulo.language.editor.inject.EditorWindow;
 import consulo.language.editor.intention.IntentionAction;
 import consulo.language.editor.intention.IntentionMetaData;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.inject.Injectable;
 import consulo.language.inject.InjectedLanguageManager;
 import consulo.language.inject.ReferenceInjector;
@@ -53,6 +54,7 @@ import consulo.ui.ex.popup.PopupStep;
 import consulo.ui.image.Image;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.lang.Pair;
+import consulo.util.lang.StringUtil;
 import consulo.util.lang.xml.XmlStringUtil;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
@@ -239,5 +241,18 @@ public class InjectLanguageAction implements IntentionAction {
     @Override
     public boolean startInWriteAction() {
         return false;
+    }
+
+    @Override
+    @RequiredReadAction
+    public IntentionPreviewInfo generatePreview(Project project, Editor editor, PsiFile psiFile) {
+        PsiLanguageInjectionHost host = findInjectionHost(editor, psiFile);
+        if (host == null) {
+            return IntentionPreviewInfo.EMPTY;
+        }
+        String text = StringUtil.shortenTextWithEllipsis(ElementManipulators.getValueText(host), 40, 10);
+        return new IntentionPreviewInfo.Html(
+            LanguageInjectAdvancedLocalize.intentionInjectLanguageActionPreview(XmlStringUtil.escapeText(text)).get()
+        );
     }
 }

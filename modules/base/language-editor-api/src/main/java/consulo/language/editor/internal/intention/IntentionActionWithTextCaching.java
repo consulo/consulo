@@ -2,12 +2,14 @@
 
 package consulo.language.editor.internal.intention;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.application.dumb.PossiblyDumbAware;
 import consulo.codeEditor.Editor;
 import consulo.language.editor.inspection.FileModifier;
 import consulo.language.editor.intention.CustomizableIntentionAction;
 import consulo.language.editor.intention.IntentionAction;
 import consulo.language.editor.intention.IntentionActionDelegate;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.util.IncorrectOperationException;
@@ -214,6 +216,12 @@ public class IntentionActionWithTextCaching implements Comparable<IntentionActio
         @Override
         public IntentionAction getDelegate() {
             return myAction;
+        }
+
+        @Override
+        @RequiredReadAction
+        public IntentionPreviewInfo generatePreview(Project project, Editor editor, PsiFile psiFile) {
+            return myAction.generatePreview(project, editor, psiFile);
         }
 
         @Override

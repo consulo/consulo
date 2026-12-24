@@ -168,6 +168,10 @@ public class EditorAppearanceConfigurable extends SimpleConfigurableByProperties
         propertyBuilder.add(showCodeFloatingToolbar, editorSettings::isShowCodeFloatingToolbar, editorSettings::setShowCodeFloatingToolbar);
         root.add(showCodeFloatingToolbar);
 
+        CheckBox showIntentionPreview = CheckBox.create(CodeEditorLocalize.checkboxShowIntentionPreview());
+        propertyBuilder.add(showIntentionPreview, editorSettings::isShowIntentionPreview, editorSettings::setShowIntentionPreview);
+        root.add(showIntentionPreview);
+
         List<AdditionalEditorAppearanceSettingProvider> providers = new ArrayList<>(myApplication.getExtensionList(AdditionalEditorAppearanceSettingProvider.class));
         providers.sort(APPEARANCE_SETTING_PROVIDER_LABEL_NAME_COMPARATOR);
 

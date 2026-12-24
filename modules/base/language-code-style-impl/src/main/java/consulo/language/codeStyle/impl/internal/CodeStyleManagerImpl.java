@@ -159,8 +159,14 @@ public class CodeStyleManagerImpl extends CodeStyleManager implements Formatting
         if (ranges.isEmpty()) {
             return;
         }
-        file.getApplication().assertWriteAccessAllowed();
-        PsiDocumentManager.getInstance(getProject()).commitAllDocuments();
+        if (file.getViewProvider().isEventSystemEnabled()) {
+            file.getApplication().assertWriteAccessAllowed();
+            PsiDocumentManager.getInstance(getProject()).commitAllDocuments();
+        }
+        else {
+            // a non-physical copy is changed by the thread which owns it, outside of a write action
+            ensureDocumentCommitted(file);
+        }
 
         CheckUtil.checkWritable(file);
         if (!SourceTreeToPsiMap.hasTreeElement(file)) {
@@ -189,6 +195,14 @@ public class CodeStyleManagerImpl extends CodeStyleManager implements Formatting
 
         if (caretKeeper != null) {
             caretKeeper.restoreCaretPosition();
+        }
+    }
+
+    private void ensureDocumentCommitted(PsiFile file) {
+        // the document manager answers no document for a file without an event system
+        Document document = file.getViewProvider().getDocument();
+        if (document != null) {
+            PsiDocumentManager.getInstance(getProject()).commitDocument(document);
         }
     }
 

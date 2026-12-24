@@ -148,10 +148,14 @@ edit.dependency.rules.text:
     text: Edit dependency rule "{0} "
 edit.inspection.options:
     text: Edit ''{0}'' Options
+edit.inspection.options.preview:
+    text: Opens a dialog to configure inspection options for ''{0}''.
 edit.options.of.reporter.inspection.family:
     text: Edit options of reporter inspection
 edit.options.of.reporter.inspection.text:
     text: Edit inspection profile setting
+empty.inspection.action.description:
+    text: Inspection ''{0}'' has no quick-fixes for this problem. Click to edit inspection options, suppress the warning, or disable the inspection completely.
 error.analysis.is.in.progress:
     text: Error analysis is in progress
 errors.single.profile.title:

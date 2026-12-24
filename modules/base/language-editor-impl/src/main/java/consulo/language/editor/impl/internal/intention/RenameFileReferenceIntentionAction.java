@@ -15,19 +15,25 @@
  */
 package consulo.language.editor.impl.internal.intention;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
-import consulo.language.editor.FileModificationService;
+import consulo.language.editor.inspection.FileModifier;
 import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.intention.preview.IntentionPreviewUtils;
 import consulo.language.editor.localize.CodeInsightLocalize;
+import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.path.FileReference;
+import consulo.language.psi.util.PsiTreeUtil;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
-import consulo.ui.annotation.RequiredUIAccess;
-import consulo.undoRedo.CommandProcessor;
+import org.jspecify.annotations.Nullable;
+
+import java.util.Arrays;
+import java.util.List;
 
 /**
  * @author peter
@@ -54,14 +60,26 @@ public class RenameFileReferenceIntentionAction implements IntentionAction, Loca
     }
 
     @Override
-    @RequiredUIAccess
     public void applyFix(Project project, ProblemDescriptor descriptor) {
         if (isAvailable(project, null, null)) {
-            CommandProcessor.getInstance().newCommand()
-                .project(project)
-                .inWriteAction()
-                .run(() -> invoke(project, null, descriptor.getPsiElement().getContainingFile()));
+            invoke(project, null, descriptor.getPsiElement().getContainingFile());
         }
+    }
+
+    @Override
+    @RequiredReadAction
+    public @Nullable FileModifier getFileModifierForPreview(PsiFile target) {
+        PsiElement element = myFileReference.getElement();
+        if (element.getContainingFile() != IntentionPreviewUtils.getOriginalFile(target)) {
+            // the reference is in another file than the one copied for the preview
+            return null;
+        }
+        PsiElement copy = PsiTreeUtil.findSameElementInCopy(element, target);
+        List<FileReference> references = Arrays.stream(copy.getReferences())
+            .filter(FileReference.class::isInstance)
+            .map(FileReference.class::cast)
+            .toList();
+        return references.size() == 1 ? new RenameFileReferenceIntentionAction(myExistingElementName, references.getFirst()) : null;
     }
 
     @Override
@@ -71,9 +89,6 @@ public class RenameFileReferenceIntentionAction implements IntentionAction, Loca
 
     @Override
     public void invoke(Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
-        if (!FileModificationService.getInstance().prepareFileForWrite(file)) {
-            return;
-        }
         myFileReference.handleElementRename(myExistingElementName);
     }
 

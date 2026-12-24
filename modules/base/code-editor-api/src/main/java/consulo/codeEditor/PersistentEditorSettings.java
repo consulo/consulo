@@ -296,6 +296,13 @@ public interface PersistentEditorSettings {
 
     void setShowCodeFloatingToolbar(boolean value);
 
+    /**
+     * Whether the list of intention actions shows, beside itself, what the selected action would change.
+     */
+    boolean isShowIntentionPreview();
+
+    void setShowIntentionPreview(boolean show);
+
     boolean isStickyLineShown();
 
     void setStickyLinesShown(boolean value);

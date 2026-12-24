@@ -21,6 +21,7 @@ import consulo.annotation.component.ServiceImpl;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.EditorFactory;
 import consulo.codeEditor.ScrollType;
+import consulo.codeEditor.imaginary.ImaginaryEditor;
 import consulo.codeEditor.markup.*;
 import consulo.colorScheme.TextAttributesKey;
 import consulo.dataContext.DataContext;
@@ -181,7 +182,7 @@ public class HighlightManagerImpl extends HighlightManager {
                                         TextAttributesKey attributesKey,
                                         boolean hideByTextChange,
                                         @Nullable Collection<RangeHighlighter> outHighlighters) {
-        if (occurrences.length == 0) {
+        if (occurrences.length == 0 || editor instanceof ImaginaryEditor) {
             return;
         }
         int flags = HIDE_BY_ESCAPE;
@@ -233,7 +234,7 @@ public class HighlightManagerImpl extends HighlightManager {
                                         TextAttributesKey attributesKey,
                                         boolean hideByTextChange,
                                         @Nullable Collection<RangeHighlighter> outHighlighters) {
-        if (elements.length == 0) {
+        if (elements.length == 0 || editor instanceof ImaginaryEditor) {
             return;
         }
         int flags = HIDE_BY_ESCAPE;
@@ -259,6 +260,9 @@ public class HighlightManagerImpl extends HighlightManager {
                                        TextAttributesKey attributesKey,
                                        @HideFlags int flags,
                                        @Nullable Collection<RangeHighlighter> outHighlighters) {
+        if (editor instanceof ImaginaryEditor) {
+            return;
+        }
         RangeHighlighter highlighter = addSegmentHighlighter(editor, start, end, attributesKey, flags);
         if (outHighlighters != null) {
             outHighlighters.add(highlighter);
@@ -273,6 +277,9 @@ public class HighlightManagerImpl extends HighlightManager {
                                   boolean hideByTextChange,
                                   boolean hideByAnyKey,
                                   @Nullable Collection<RangeHighlighter> highlighters) {
+        if (editor instanceof ImaginaryEditor) {
+            return;
+        }
         int flags = HIDE_BY_ESCAPE;
         if (hideByTextChange) {
             flags |= HIDE_BY_TEXT_CHANGE;

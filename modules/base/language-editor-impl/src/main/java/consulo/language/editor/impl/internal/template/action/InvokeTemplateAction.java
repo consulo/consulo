@@ -4,6 +4,7 @@ package consulo.language.editor.impl.internal.template.action;
 import consulo.codeEditor.Editor;
 import consulo.document.Document;
 import consulo.document.FileDocumentManager;
+import consulo.language.editor.intention.preview.IntentionPreviewUtils;
 import consulo.language.editor.localize.CodeInsightLocalize;
 import consulo.language.editor.template.Template;
 import consulo.language.editor.template.TemplateManager;
@@ -83,6 +84,7 @@ public class InvokeTemplateAction extends AnAction {
         Document document = myEditor.getDocument();
         VirtualFile file = FileDocumentManager.getInstance().getFile(document);
         if (file != null
+            && !IntentionPreviewUtils.isIntentionPreviewActive()
             && ReadonlyStatusHandler.getInstance(myProject).ensureFilesWritable(List.of(file)).hasReadonlyFiles()) {
             return;
         }

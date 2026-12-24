@@ -15,6 +15,9 @@
  */
 package consulo.language.spellchecker.editor.impl.quickfix;
 
+import consulo.annotation.access.RequiredReadAction;
+import consulo.language.editor.inspection.ProblemDescriptor;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.spellchecker.editor.SpellCheckerManager;
 import consulo.component.util.Iconable;
 import consulo.language.editor.inspection.LocalQuickFix;
@@ -40,6 +43,12 @@ public abstract class ShowSuggestions implements LocalQuickFix, Iconable {
             processed = true;
         }
         return suggestions;
+    }
+
+    @Override
+    @RequiredReadAction
+    public IntentionPreviewInfo generatePreview(Project project, ProblemDescriptor previewDescriptor) {
+        return IntentionPreviewInfo.EMPTY;
     }
 
     @Override

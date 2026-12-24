@@ -215,6 +215,62 @@ public class InjectedLanguageManagerImpl implements InjectedLanguageManagerInter
         return text.toString();
     }
 
+    @Override
+    public int mapInjectedOffsetToUnescaped(PsiFile injectedFile, int injectedOffset) {
+        if (injectedOffset < 0) {
+            return injectedOffset;
+        }
+        class Visitor extends PsiRecursiveElementWalkingVisitor {
+            private int myUnescapedOffset;
+            private int myEscapedOffset;
+
+            @Override
+            public void visitElement(PsiElement element) {
+                String leafText = InjectedLanguageUtil.getUnescapedLeafText(element, false);
+                if (leafText != null) {
+                    myUnescapedOffset += leafText.length();
+                    myEscapedOffset += element.getTextLength();
+                    if (myEscapedOffset >= injectedOffset) {
+                        myUnescapedOffset -= myEscapedOffset - injectedOffset;
+                        stopWalking();
+                    }
+                }
+                super.visitElement(element);
+            }
+        }
+        Visitor visitor = new Visitor();
+        injectedFile.accept(visitor);
+        return visitor.myUnescapedOffset;
+    }
+
+    @Override
+    public int mapUnescapedOffsetToInjected(PsiFile injectedFile, int offset) {
+        if (offset < 0) {
+            return offset;
+        }
+        class Visitor extends PsiRecursiveElementWalkingVisitor {
+            private int myUnescapedOffset;
+            private int myEscapedOffset;
+
+            @Override
+            public void visitElement(PsiElement element) {
+                String leafText = InjectedLanguageUtil.getUnescapedLeafText(element, false);
+                if (leafText != null) {
+                    myUnescapedOffset += leafText.length();
+                    myEscapedOffset += element.getTextLength();
+                    if (myUnescapedOffset >= offset) {
+                        myEscapedOffset -= myUnescapedOffset - offset;
+                        stopWalking();
+                    }
+                }
+                super.visitElement(element);
+            }
+        }
+        Visitor visitor = new Visitor();
+        injectedFile.accept(visitor);
+        return visitor.myEscapedOffset;
+    }
+
     /**
      * intersection may spread over several injected fragments
      *

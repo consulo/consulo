@@ -32,7 +32,7 @@ public abstract class BaseElementAtCaretIntentionAction extends BaseIntentionAct
 
   @Override
   public final boolean isAvailable(Project project, Editor editor, PsiFile file) {
-    if (!file.getManager().isInProject(file)) return false;
+    if (!canModify(file)) return false;
 
     useElementToTheLeft = false;
     PsiElement elementToTheRight = getElementToTheRight(editor, file);

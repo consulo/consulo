@@ -25,6 +25,8 @@ import consulo.application.util.registry.Registry;
 import consulo.codeEditor.Editor;
 import consulo.externalService.statistic.FeatureUsageTracker;
 import consulo.language.editor.FileModificationService;
+import consulo.language.editor.impl.internal.intention.preview.IntentionPreviewEditor;
+import consulo.language.editor.impl.internal.intention.preview.IntentionPreviewUnsupportedOperationException;
 import consulo.language.editor.inject.EditorWindow;
 import consulo.language.editor.inject.InjectedEditorManager;
 import consulo.language.editor.inspection.SuppressIntentionActionFromFix;
@@ -92,6 +94,10 @@ public final class IntentionActionInvoker {
         catch (IndexNotReadyException e) {
             return false;
         }
+        catch (IntentionPreviewUnsupportedOperationException e) {
+            // check action availability can be invoked on a mock editor and may produce exceptions
+            return false;
+        }
         return true;
     }
 
@@ -101,26 +107,35 @@ public final class IntentionActionInvoker {
         @Nullable PsiFile injectedFile,
         BiPredicate<? super PsiFile, ? super Editor> predicate
     ) {
-        Editor editorToApply = null;
-        PsiFile fileToApply = null;
+        try {
+            Editor editorToApply = null;
+            PsiFile fileToApply = null;
 
-        Editor injectedEditor = null;
-        if (injectedFile != null) {
-            injectedEditor = InjectedEditorManager.getInstance(hostFile.getProject()).getInjectedEditorForInjectedFile(hostEditor, injectedFile);
-            if (predicate.test(injectedFile, injectedEditor)) {
-                editorToApply = injectedEditor;
-                fileToApply = injectedFile;
+            Editor injectedEditor = null;
+            if (injectedFile != null && !(hostEditor instanceof IntentionPreviewEditor)) {
+                injectedEditor =
+                    InjectedEditorManager.getInstance(hostFile.getProject()).getInjectedEditorForInjectedFile(hostEditor, injectedFile);
+                if (predicate.test(injectedFile, injectedEditor)) {
+                    editorToApply = injectedEditor;
+                    fileToApply = injectedFile;
+                }
             }
-        }
 
-        if (editorToApply == null && hostEditor != injectedEditor && predicate.test(hostFile, hostEditor)) {
-            editorToApply = hostEditor;
-            fileToApply = hostFile;
+            if (editorToApply == null && hostEditor != injectedEditor && predicate.test(hostFile, hostEditor)) {
+                editorToApply = hostEditor;
+                fileToApply = hostFile;
+            }
+            if (editorToApply == null) {
+                return null;
+            }
+            return Pair.create(fileToApply, editorToApply);
         }
-        if (editorToApply == null) {
+        catch (IntentionPreviewUnsupportedOperationException e) {
+            if (Application.get().isUnitTestMode()) {
+                throw e;
+            }
             return null;
         }
-        return Pair.create(fileToApply, editorToApply);
     }
 
     public static @Nullable Pair<PsiFile, Editor> chooseFileForAction(

@@ -45,6 +45,7 @@ import java.util.List;
 import consulo.language.editor.impl.internal.intention.EnableDisableIntentionAction;
 import consulo.language.editor.impl.internal.intention.IntentionActionOptionProvider;
 import consulo.language.editor.impl.internal.intention.ShowIntentionActionsHandler;
+import consulo.language.editor.impl.internal.intention.preview.IntentionPreviewUnsupportedOperationException;
 
 public class ShowIntentionsPass extends TextEditorHighlightingPass {
     private static final Logger LOG = Logger.getInstance(ShowIntentionsPass.class);
@@ -319,6 +320,9 @@ public class ShowIntentionsPass extends TextEditorHighlightingPass {
                 ProgressManager.checkCanceled();
                 try {
                     extension.collectActions(hostEditor, hostFile, intentions, passIdToShowIntentionsFor, offset);
+                }
+                catch (IntentionPreviewUnsupportedOperationException e) {
+                    //can collect action on a mock memory editor and produce exceptions - ignore
                 }
                 catch (IndexNotReadyException ignored) {
                 }

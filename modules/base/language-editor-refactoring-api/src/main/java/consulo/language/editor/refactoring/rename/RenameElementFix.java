@@ -15,14 +15,17 @@
  */
 package consulo.language.editor.refactoring.rename;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
 import consulo.language.editor.FileModificationService;
 import consulo.language.editor.inspection.LocalQuickFixAndIntentionActionOnPsiElement;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.localize.CodeInsightLocalize;
 import consulo.language.editor.refactoring.NamesValidator;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiNamedElement;
+import consulo.language.psi.util.PsiTreeUtil;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.Project;
@@ -71,6 +74,17 @@ public class RenameElementFix extends LocalQuickFixAndIntentionActionOnPsiElemen
       RenameProcessor processor = new RenameProcessor(project, startElement, myNewName, false, false);
       processor.run();
     }
+  }
+
+  @Override
+  @RequiredReadAction
+  public IntentionPreviewInfo generatePreview(Project project, Editor editor, PsiFile psiFile) {
+    PsiElement element = PsiTreeUtil.findSameElementInCopy(getStartElement(), psiFile);
+    if (!(element instanceof PsiNamedElement named)) {
+      return IntentionPreviewInfo.EMPTY;
+    }
+    named.setName(myNewName);
+    return IntentionPreviewInfo.DIFF;
   }
 
   @Override

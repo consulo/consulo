@@ -1,6 +1,7 @@
 // Copyright 2000-2019 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.language.editor.impl.internal.intention;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.application.Application;
 import consulo.ui.UIAccess;
@@ -9,9 +10,12 @@ import consulo.application.ApplicationManager;
 import consulo.codeEditor.Editor;
 import consulo.component.util.Iconable;
 import consulo.language.editor.hint.HintManager;
+import consulo.language.editor.impl.internal.intention.preview.IntentionPreviewComputable;
+import consulo.language.editor.impl.internal.intention.preview.PreviewHandler;
 import consulo.language.editor.intention.AbstractEmptyIntentionAction;
 import consulo.language.editor.intention.IntentionAction;
 import consulo.language.editor.intention.IntentionActionDelegate;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.internal.intention.CachedIntentions;
 import consulo.language.editor.internal.intention.IntentionPopupOwner;
 import consulo.language.editor.internal.intention.IntentionActionDescriptor;
@@ -157,6 +161,35 @@ public class IntentionListStep implements ListPopupStep<IntentionActionWithTextC
                 return title.get();
             }
         };
+    }
+
+    /**
+     * Computes what the action would do. Called from a background thread, inside a read action.
+     */
+    @RequiredReadAction
+    public IntentionPreviewInfo calculateIntentionPreview(IntentionAction action, int fixOffset) {
+        Editor editor = myEditor;
+        if (!DumbService.getInstance(myProject).isUsableInCurrentContext(action)) {
+            return IntentionPreviewInfo.EMPTY;
+        }
+        if (editor == null) {
+            return IntentionPreviewInfo.EMPTY;
+        }
+        return new IntentionPreviewComputable(myProject, action, myFile, editor, fixOffset).call();
+    }
+
+    /**
+     * Installs the preview of the selected action to the popup which was created with this step. To be called before
+     * the popup is shown, and {@link PreviewHandler#showInitially()} of the result right after it was asked to show.
+     */
+    @RequiredUIAccess
+    public PreviewHandler<IntentionActionWithTextCaching> createPreviewHandler(ListPopup popup) {
+        return new PreviewHandler<>(myProject, popup, IntentionActionWithTextCaching.class, this::getPreviewInfo);
+    }
+
+    @RequiredReadAction
+    private IntentionPreviewInfo getPreviewInfo(IntentionActionWithTextCaching action) {
+        return calculateIntentionPreview(action.getAction(), IntentionPreviewComputable.OFFSET_FROM_EDITOR);
     }
 
     private static Image getIcon(IntentionAction optionIntention) {

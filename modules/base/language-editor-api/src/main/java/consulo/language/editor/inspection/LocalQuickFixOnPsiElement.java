@@ -15,6 +15,7 @@
  */
 package consulo.language.editor.inspection;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.Project;
@@ -22,12 +23,22 @@ import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.SmartPointerManager;
 import consulo.language.psi.SmartPsiElementPointer;
+import consulo.language.psi.util.PsiTreeUtil;
 import consulo.ui.annotation.RequiredUIAccess;
+import org.jspecify.annotations.Nullable;
 
-public abstract class LocalQuickFixOnPsiElement implements LocalQuickFix {
+/**
+ * While it implements Cloneable, this is just a technical thing to implement
+ * {@link #getFileModifierForPreview(PsiFile)} default implementation.
+ * Calling {@link #clone()} is useless and will result in {@link CloneNotSupportedException}.
+ */
+public abstract class LocalQuickFixOnPsiElement implements LocalQuickFix, Cloneable {
   protected static final Logger LOG = Logger.getInstance(LocalQuickFixOnPsiElement.class);
-  protected final SmartPsiElementPointer<PsiElement> myStartElement;
-  protected final SmartPsiElementPointer<PsiElement> myEndElement;
+  // assigned in the constructor, and once more in the copy made by getFileModifierForPreview
+  @SafeFieldForPreview // not actually safe but will be properly patched in getFileModifierForPreview
+  protected SmartPsiElementPointer<PsiElement> myStartElement;
+  @SafeFieldForPreview // not actually safe but will be properly patched in getFileModifierForPreview
+  protected SmartPsiElementPointer<PsiElement> myEndElement;
 
   protected LocalQuickFixOnPsiElement(PsiElement element) {
     this(element, element);
@@ -109,4 +120,66 @@ public abstract class LocalQuickFixOnPsiElement implements LocalQuickFix {
                               PsiElement startElement,
                               PsiElement endElement);
 
+  /**
+   * {@inheritDoc}
+   * <p>
+   * This implementation clones current intention replacing {@link #myStartElement} and
+   * {@link #myEndElement} field values with the pointers to the corresponding elements
+   * in the target file. It returns null if subclass has potentially unsafe fields not
+   * marked with {@link SafeFieldForPreview @SafeFieldForPreview}.
+   */
+  @Override
+  @RequiredReadAction
+  public @Nullable FileModifier getFileModifierForPreview(PsiFile target) {
+    // Check field safety in subclass
+    if (LocalQuickFix.super.getFileModifierForPreview(target) != this) {
+      return null;
+    }
+    PsiElement startElement = getStartElement();
+    PsiElement endElement = getEndElement();
+    if (startElement == null && myStartElement != null ||
+        endElement == null && myEndElement != null) {
+      return null;
+    }
+    if (startElement != null && startElement.getContainingFile() != target.getOriginalFile()) {
+      return null;
+    }
+    startElement = PsiTreeUtil.findSameElementInCopy(startElement, target);
+    endElement = PsiTreeUtil.findSameElementInCopy(endElement, target);
+    LocalQuickFixOnPsiElement clone;
+    try {
+      clone = (LocalQuickFixOnPsiElement)super.clone();
+    }
+    catch (CloneNotSupportedException e) {
+      throw new InternalError(e); // should not happen as we implement Cloneable
+    }
+    if (startElement != null) {
+      clone.myStartElement = SmartPointerManager.createPointer(startElement);
+    }
+    if (endElement != null) {
+      clone.myEndElement = SmartPointerManager.createPointer(endElement);
+    }
+    return clone;
+  }
+
+  @Override
+  public @Nullable PsiElement getElementToMakeWritable(PsiFile currentFile) {
+    if (!startInWriteAction()) {
+      return null;
+    }
+    if (myStartElement != null) {
+      return myStartElement.getContainingFile();
+    }
+    return currentFile;
+  }
+
+  /**
+   * @throws CloneNotSupportedException always
+   * @deprecated do not call this method, it's non-functional
+   */
+  @Deprecated
+  @Override
+  protected Object clone() throws CloneNotSupportedException {
+    throw new CloneNotSupportedException();
+  }
 }

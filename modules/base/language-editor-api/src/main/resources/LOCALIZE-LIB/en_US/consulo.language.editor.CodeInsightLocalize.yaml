@@ -527,6 +527,10 @@ intention.create.test.dialog.super.class:
     text: 'Superclass:'
 intention.create.test.dialog.testing.library:
     text: 'Testing library:'
+intention.description.including.intermediate.directories:
+    text: including intermediate directories
+intention.description.inside.directory:
+    text: inside directory {0}
 intention.edit.interceptor.binding.family:
     text: Interceptor Bindings
 intention.edit.interceptor.binding.text:
@@ -595,6 +599,12 @@ intention.name.split.comma.values:
     text: Put comma-separated elements on multiple lines
 intention.override.method.text:
     text: Override method ''{0}''
+intention.preview.adv.toggle.text:
+    text: Press {0} to toggle preview
+intention.preview.loading.preview:
+    text: Loading…
+intention.preview.no.available.text:
+    text: Some actions have no preview
 intention.remove.literal.underscores:
     text: Remove underscores from literal
 intention.replace.cast.with.var.family:

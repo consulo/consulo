@@ -49,6 +49,12 @@ public class DesktopQtIntentionsUIImpl extends IntentionsUI {
             return;
         }
 
+        DesktopQtIntentionHintComponent hint = myLastHint;
+        if (hint != null && hint.isPopupShown()) {
+            // the user is choosing from the list: a highlighting pass which ends meanwhile does not take it away
+            return;
+        }
+
         hide();
 
         if (editor.getSettings().isShowIntentionBulb()
@@ -67,6 +73,15 @@ public class DesktopQtIntentionsUIImpl extends IntentionsUI {
 
         if (hint != null) {
             hint.dispose();
+        }
+    }
+
+    @Override
+    @RequiredUIAccess
+    public void hideForEditor(Editor editor) {
+        DesktopQtIntentionHintComponent hint = myLastHint;
+        if (hint != null && hint.isForEditor(editor)) {
+            hide();
         }
     }
 

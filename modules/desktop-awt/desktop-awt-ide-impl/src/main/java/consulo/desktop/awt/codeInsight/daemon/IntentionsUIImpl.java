@@ -79,4 +79,19 @@ public class IntentionsUIImpl extends IntentionsUI {
       myLastIntentionHint = null;
     }
   }
+
+  @Override
+  @RequiredUIAccess
+  public void hideForEditor(Editor editor) {
+    IntentionHintComponent hint = myLastIntentionHint;
+    if (hint == null || !hint.isForEditor(editor)) {
+      return;
+    }
+    // drop the reference even when the hint cannot be hidden (already disposed or never shown),
+    // otherwise it would retain the released editor
+    myLastIntentionHint = null;
+    if (!hint.isDisposed()) {
+      hint.hide();
+    }
+  }
 }

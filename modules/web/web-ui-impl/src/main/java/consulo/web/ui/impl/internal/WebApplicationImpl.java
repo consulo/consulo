@@ -1,5 +1,6 @@
 package consulo.web.ui.impl.internal;
 
+import consulo.application.SideEffectGuard;
 import consulo.application.impl.internal.UnifiedApplication;
 import consulo.application.internal.StartupProgress;
 import consulo.component.internal.ComponentBinding;
@@ -99,21 +100,27 @@ public class WebApplicationImpl extends UnifiedApplication {
    */
   @Override
   public void invokeLater(Runnable runnable) {
-    getLastUIAccess().give(runnable);
+    giveLater(runnable);
   }
 
   @Override
   public void invokeLater(Runnable runnable, BooleanSupplier expired) {
-    getLastUIAccess().give(runnable);
+    giveLater(runnable);
   }
 
   @Override
   public void invokeLater(Runnable runnable, consulo.ui.ModalityState state) {
-    getLastUIAccess().give(runnable);
+    giveLater(runnable);
   }
 
   @Override
   public void invokeLater(Runnable runnable, consulo.ui.ModalityState state, BooleanSupplier expired) {
+    giveLater(runnable);
+  }
+
+  private void giveLater(Runnable runnable) {
+    // the guard is bound to the calling thread, so it is asked before the runnable leaves it
+    SideEffectGuard.checkSideEffectAllowed(SideEffectGuard.EffectType.INVOKE_LATER);
     getLastUIAccess().give(runnable);
   }
 

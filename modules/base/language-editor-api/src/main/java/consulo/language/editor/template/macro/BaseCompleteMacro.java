@@ -25,6 +25,7 @@ import consulo.language.editor.completion.lookup.LookupElement;
 import consulo.language.editor.completion.lookup.LookupManager;
 import consulo.language.editor.completion.lookup.event.LookupAdapter;
 import consulo.language.editor.completion.lookup.event.LookupEvent;
+import consulo.language.editor.intention.preview.IntentionPreviewUtils;
 import consulo.language.editor.template.*;
 import consulo.language.editor.util.PsiUtilBase;
 import consulo.language.psi.PsiFile;
@@ -64,6 +65,9 @@ public abstract class BaseCompleteMacro extends Macro {
         Editor editor = context.getEditor();
 
         PsiFile psiFile = PsiUtilBase.getPsiFileInEditor(editor, project);
+        if (IntentionPreviewUtils.getPreviewEditor() == editor) {
+            return;
+        }
         Runnable runnable = () -> {
             if (project.isDisposed() || editor.isDisposed() || psiFile == null || !psiFile.isValid()) {
                 return;

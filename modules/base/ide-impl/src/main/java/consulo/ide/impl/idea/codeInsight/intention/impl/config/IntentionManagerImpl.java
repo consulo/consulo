@@ -37,6 +37,8 @@ import consulo.language.editor.inspection.scheme.LocalInspectionToolWrapper;
 import consulo.language.editor.intention.IntentionAction;
 import consulo.language.editor.intention.IntentionManager;
 import consulo.language.editor.intention.QuickFixWrapper;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
+import consulo.language.editor.intention.preview.IntentionPreviewUtils;
 import consulo.language.editor.internal.intention.IntentionManagerSettings;
 import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.psi.PsiElement;
@@ -54,6 +56,7 @@ import jakarta.inject.Singleton;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * @author dsl
@@ -122,6 +125,31 @@ public class IntentionManagerImpl extends IntentionManager implements Disposable
             
             public LocalizeValue getName() {
                 return action.getText();
+            }
+
+            @Override
+            public boolean startInWriteAction() {
+                return action.startInWriteAction();
+            }
+
+            @Override
+            public @Nullable PsiElement getElementToMakeWritable(PsiFile currentFile) {
+                return action.getElementToMakeWritable(currentFile);
+            }
+
+            @Override
+            @RequiredReadAction
+            public IntentionPreviewInfo generatePreview(Project project, ProblemDescriptor previewDescriptor) {
+                PsiElement element = previewDescriptor.getPsiElement();
+                if (element == null || !IntentionPreviewUtils.isPreviewElement(element)) {
+                    // the action must never be applied to the original file
+                    return IntentionPreviewInfo.EMPTY;
+                }
+                return action.generatePreview(
+                    project,
+                    Objects.requireNonNull(IntentionPreviewUtils.getPreviewEditor()),
+                    element.getContainingFile()
+                );
             }
 
             @Override

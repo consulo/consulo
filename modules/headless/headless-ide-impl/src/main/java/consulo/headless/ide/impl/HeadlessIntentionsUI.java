@@ -22,6 +22,7 @@ import consulo.language.editor.internal.intention.CachedIntentions;
 import consulo.language.editor.internal.intention.IntentionsUI;
 import consulo.language.psi.PsiFile;
 import consulo.project.Project;
+import consulo.ui.annotation.RequiredUIAccess;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 
@@ -43,6 +44,11 @@ public class HeadlessIntentionsUI extends IntentionsUI {
 
     @Override
     public void hide() {
+    }
+
+    @Override
+    @RequiredUIAccess
+    public void hideForEditor(Editor editor) {
     }
 
     @Override

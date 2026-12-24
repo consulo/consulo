@@ -42,6 +42,6 @@ public class CodeFloatingToolbarIntentionHintHider implements CodeFloatingToolba
     @Override
     @RequiredUIAccess
     public void toolbarShown(Editor editor) {
-        IntentionsUI.getInstance(myProject).hideHintOf(editor);
+        IntentionsUI.getInstance(myProject).hideForEditor(editor);
     }
 }

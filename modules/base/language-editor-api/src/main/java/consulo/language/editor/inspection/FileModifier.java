@@ -18,6 +18,7 @@ package consulo.language.editor.inspection;
 import consulo.language.editor.intention.IntentionAction;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
+import consulo.localize.LocalizeValue;
 import consulo.util.lang.reflect.ReflectionUtil;
 import org.jspecify.annotations.Nullable;
 
@@ -55,43 +56,76 @@ public interface FileModifier extends WriteActionAware {
    * Returns the equivalent file modifier that could be applied to the
    * non-physical copy of the file used to preview the modification.
    * May return itself if the action doesn't depend on the file.
+   * <p>
+   * @implNote Default implementation checks all the fields of this FileModifier
+   * reflectively. If all the fields are safe then this FileModifier is returned.
+   * Otherwise, null is returned, as writing to the original file is possible.
+   * Fields are considered safe if they are annotated with {@link SafeFieldForPreview}
+   * or have safe type. Safe types are primitives, enums, strings, primitive wrappers,
+   * {@link LocalizeValue} and its subclasses, types annotated with {@link SafeTypeForPreview},
+   * or arrays of any of these types.
    *
    * @param target target non-physical file
    * @return the action that could be applied to the non-physical copy of the file.
    * Returns null if operation is not supported.
    */
   default @Nullable FileModifier getFileModifierForPreview(PsiFile target) {
-    if (!startInWriteAction()) return null;
+    if (!startInWriteAction()) {
+      return null;
+    }
 
-    Field targetField = ReflectionUtil.processFields(((Object)this).getClass(), field -> {
-      if (Modifier.isStatic(field.getModifiers())) return false;
+    Field unsafeField = ReflectionUtil.processFields(((Object)this).getClass(), field -> {
+      if (Modifier.isStatic(field.getModifiers())) {
+        return false;
+      }
+      if (field.getAnnotation(SafeFieldForPreview.class) != null) {
+        return false;
+      }
       Class<?> type = field.getType();
-      if (field.getAnnotation(SafeFieldForPreview.class) != null) return false;
-      while (type.isArray()) type = type.getComponentType();
-      if (type.isPrimitive() || type.isEnum() || type.equals(String.class) || type.equals(Class.class) || type.equals(Integer.class) || type.equals(Boolean.class) ||
+      while (type.isArray()) {
+        type = type.getComponentType();
+      }
+      if (type.getAnnotation(SafeTypeForPreview.class) != null) {
+        return false;
+      }
+      if (type.isPrimitive() || type.isEnum() || type.equals(String.class) ||
+          type.equals(Class.class) || type.equals(Integer.class) || type.equals(Boolean.class) ||
+          type.equals(Long.class) || type.equals(Double.class) || type.equals(Float.class) ||
+          type.equals(Short.class) || type.equals(Byte.class) || type.equals(Character.class) ||
+          // The text of an action is kept as a localize value, which holds no file-related state
+          LocalizeValue.class.isAssignableFrom(type) ||
           // Back-link to the parent inspection looks safe, as inspection should not depend on the file
-          (field.isSynthetic() && field.getName().equals("this$0") && LocalInspectionTool.class.isAssignableFrom(type))) {
+          (field.isSynthetic() && field.getName().equals("this$0") &&
+           LocalInspectionTool.class.isAssignableFrom(type))) {
         return false;
       }
       return true;
     });
 
-    if (targetField != null) {
+    if (unsafeField != null) {
       return null;
     }
-    
+
     // No PSI-specific state: it's safe to apply this action to a file copy
     return this;
   }
 
   /**
-   * Use this annotation to mark fields in implementers that are known to contain no file-related state.
-   * It's mainly useful for the fields in abstract classes: marking unknown abstract class field as
-   * safe for preview will enable default {@link #getFileModifierForPreview(PsiFile)} behavior for all
-   * subclasses (unless subclass declares its own suspicious field).
+   * Use this annotation to mark fields in implementors that are known to contain no writable
+   * file-related state. Default {@link #getFileModifierForPreview(PsiFile)} implementation
+   * can be used when all the fields are safe.
    */
   @Retention(RetentionPolicy.RUNTIME)
   @Target(ElementType.FIELD)
   @interface SafeFieldForPreview {
+  }
+
+  /**
+   * Use this annotation to mark classes whose instances never contain any file-related state.
+   * Any field whose type is marked with this annotation is considered to be safe.
+   */
+  @Retention(RetentionPolicy.RUNTIME)
+  @Target(ElementType.TYPE)
+  @interface SafeTypeForPreview {
   }
 }

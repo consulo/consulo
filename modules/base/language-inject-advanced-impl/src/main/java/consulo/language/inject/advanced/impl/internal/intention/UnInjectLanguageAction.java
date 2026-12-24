@@ -15,8 +15,10 @@
  */
 package consulo.language.inject.advanced.impl.internal.intention;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.Application;
+import consulo.application.util.HtmlChunk;
 import consulo.codeEditor.Editor;
 import consulo.document.util.TextRange;
 import consulo.fileEditor.util.FileContentUtil;
@@ -24,6 +26,7 @@ import consulo.language.Language;
 import consulo.language.editor.intention.IntentionAction;
 import consulo.language.editor.intention.IntentionMetaData;
 import consulo.language.editor.intention.LowPriorityAction;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.inject.InjectedLanguageManager;
 import consulo.language.inject.advanced.Configuration;
 import consulo.language.inject.advanced.LanguageInjectionSupport;
@@ -126,5 +129,11 @@ public class UnInjectLanguageAction implements IntentionAction, LowPriorityActio
     @Override
     public boolean startInWriteAction() {
         return false;
+    }
+
+    @Override
+    @RequiredReadAction
+    public IntentionPreviewInfo generatePreview(Project project, Editor editor, PsiFile psiFile) {
+        return new IntentionPreviewInfo.Html(HtmlChunk.text(LanguageInjectAdvancedLocalize.intentionUninjectLanguageActionPreview()));
     }
 }

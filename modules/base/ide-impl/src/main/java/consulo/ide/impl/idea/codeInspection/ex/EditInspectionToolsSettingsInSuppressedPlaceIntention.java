@@ -17,6 +17,7 @@
 package consulo.ide.impl.idea.codeInspection.ex;
 
 import consulo.annotation.access.RequiredReadAction;
+import consulo.application.util.HtmlChunk;
 import consulo.codeEditor.Editor;
 import consulo.document.util.TextRange;
 import consulo.language.editor.impl.internal.inspection.InspectionProjectProfileManager;
@@ -26,6 +27,7 @@ import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
 import consulo.language.editor.intention.IntentionAction;
 import consulo.language.editor.intention.IntentionMetaData;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.util.IncorrectOperationException;
@@ -115,5 +117,13 @@ public class EditInspectionToolsSettingsInSuppressedPlaceIntention implements In
     @Override
     public boolean startInWriteAction() {
         return false;
+    }
+
+    @Override
+    @RequiredReadAction
+    public IntentionPreviewInfo generatePreview(Project project, Editor editor, PsiFile psiFile) {
+        return myDisplayName == null
+            ? IntentionPreviewInfo.EMPTY
+            : new IntentionPreviewInfo.Html(HtmlChunk.text(InspectionLocalize.editInspectionOptionsPreview(myDisplayName)));
     }
 }

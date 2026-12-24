@@ -15,12 +15,17 @@
  */
 package consulo.ide.impl.idea.codeInsight.intention.impl;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.language.editor.intention.HighPriorityAction;
 import consulo.language.editor.intention.LowPriorityAction;
 import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.ProblemDescriptor;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
+import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Danila Ponomarenko
@@ -41,6 +46,22 @@ public abstract class PriorityLocalQuickFixWrapper implements LocalQuickFix {
   @Override
   public void applyFix(Project project, ProblemDescriptor descriptor) {
     fix.applyFix(project, descriptor);
+  }
+
+  @Override
+  public boolean startInWriteAction() {
+    return fix.startInWriteAction();
+  }
+
+  @Override
+  public @Nullable PsiElement getElementToMakeWritable(PsiFile currentFile) {
+    return fix.getElementToMakeWritable(currentFile);
+  }
+
+  @Override
+  @RequiredReadAction
+  public IntentionPreviewInfo generatePreview(Project project, ProblemDescriptor previewDescriptor) {
+    return fix.generatePreview(project, previewDescriptor);
   }
 
   private static class HighPriorityLocalQuickFixWrapper extends PriorityLocalQuickFixWrapper implements HighPriorityAction {

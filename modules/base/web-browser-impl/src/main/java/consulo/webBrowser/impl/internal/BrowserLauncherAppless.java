@@ -18,6 +18,7 @@ package consulo.webBrowser.impl.internal;
 import com.uber.nullaway.annotations.Contract;
 import consulo.application.Application;
 import consulo.application.CommonBundle;
+import consulo.application.SideEffectGuard;
 import consulo.application.progress.ProgressIndicator;
 import consulo.application.progress.Task;
 import consulo.application.util.Patches;
@@ -376,6 +377,8 @@ public class BrowserLauncherAppless extends BrowserLauncher {
     @Override
     @RequiredUIAccess
     public void browse(String url, @Nullable WebBrowser browser, @Nullable Project project) {
+        SideEffectGuard.checkSideEffectAllowed(SideEffectGuard.EffectType.EXEC);
+
         if (Platform.current().isInBrowser()) {
             openOrBrowse(url, true);
             return;

@@ -17,10 +17,13 @@ package consulo.language.editor.inspection;
 
 import consulo.codeEditor.Editor;
 import consulo.language.editor.intention.SyntheticIntentionAction;
+import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
+import consulo.util.lang.ObjectUtil;
+import org.jspecify.annotations.Nullable;
 
 public class LocalQuickFixOnPsiElementAsIntentionAdapter implements SyntheticIntentionAction {
   private final LocalQuickFixOnPsiElement myFix;
@@ -47,7 +50,18 @@ public class LocalQuickFixOnPsiElementAsIntentionAdapter implements SyntheticInt
 
   @Override
   public boolean startInWriteAction() {
-    return true;
+    return myFix.startInWriteAction();
+  }
+
+  @Override
+  public @Nullable PsiElement getElementToMakeWritable(PsiFile currentFile) {
+    return myFix.getElementToMakeWritable(currentFile);
+  }
+
+  @Override
+  public @Nullable FileModifier getFileModifierForPreview(PsiFile target) {
+    LocalQuickFixOnPsiElement newFix = ObjectUtil.tryCast(myFix.getFileModifierForPreview(target), LocalQuickFixOnPsiElement.class);
+    return newFix == null ? null : newFix == myFix ? this : new LocalQuickFixOnPsiElementAsIntentionAdapter(newFix);
   }
 }
 

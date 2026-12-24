@@ -84,7 +84,6 @@ public class ReadonlyStatusHandlerImpl implements ReadonlyStatusHandlerInternal,
         if (files.length == 0) {
             return new OperationStatusImpl(VirtualFile.EMPTY_ARRAY);
         }
-        UIAccess.assertIsUIThread();
 
         Set<VirtualFile> realFiles = new HashSet<>(files.length);
         for (VirtualFile file : files) {
@@ -95,6 +94,12 @@ public class ReadonlyStatusHandlerImpl implements ReadonlyStatusHandlerInternal,
                 realFiles.add(file);
             }
         }
+        if (realFiles.isEmpty()) {
+            // nothing to ask for: a non-physical copy of a file has no virtual file, and it can be changed by any thread
+            return new OperationStatusImpl(VirtualFile.EMPTY_ARRAY);
+        }
+        UIAccess.assertIsUIThread();
+
         files = VirtualFileUtil.toVirtualFileArray(realFiles);
 
         for (WritingAccessProvider accessProvider : myAccessProviders) {

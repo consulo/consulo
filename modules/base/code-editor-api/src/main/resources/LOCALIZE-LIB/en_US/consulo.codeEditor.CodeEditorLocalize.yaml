@@ -286,6 +286,8 @@ checkbox.show.editor.preview.popup:
     text: Show editor preview tooltip
 checkbox.show.code.floating.toolbar:
     text: Show floating toolbar for selected code
+checkbox.show.intention.preview:
+    text: Show preview for intention actions when available
 close.editor.annotations.action.name:
     text: Close Annotations
 customize.highlighting.level.menu.item:

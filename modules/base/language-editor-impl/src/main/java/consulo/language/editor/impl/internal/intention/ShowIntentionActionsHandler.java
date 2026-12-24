@@ -29,7 +29,9 @@ import consulo.language.editor.intention.IntentionAction;
 import consulo.language.editor.intention.IntentionActionDelegate;
 import consulo.language.editor.intention.PsiElementBaseIntentionAction;
 import consulo.language.editor.impl.internal.intention.IntentionActionInvoker;
+import consulo.language.editor.impl.internal.intention.preview.PreviewHandler;
 import consulo.language.editor.internal.intention.CachedIntentions;
+import consulo.language.editor.internal.intention.IntentionActionWithTextCaching;
 import consulo.language.editor.internal.intention.IntentionsInfo;
 import consulo.language.editor.internal.intention.IntentionsUI;
 import consulo.language.editor.template.TemplateManager;
@@ -193,9 +195,11 @@ public class ShowIntentionActionsHandler implements CodeInsightActionHandler {
 
             AnAction showIntentions = ActionManager.getInstance().getAction(IdeActions.ACTION_SHOW_INTENTION_ACTIONS);
             if (Boolean.TRUE.equals(shown) && showIntentions != null) {
-                ListPopup popup = JBPopupFactory.getInstance()
-                    .createListPopup(project, new IntentionListStep(null, editor, file, project, cachedIntentions));
+                IntentionListStep step = new IntentionListStep(null, editor, file, project, cachedIntentions);
+                ListPopup popup = JBPopupFactory.getInstance().createListPopup(project, step);
+                PreviewHandler<IntentionActionWithTextCaching> previewHandler = step.createPreviewHandler(popup);
                 if (toolbar.showPopupUnderneath(showIntentions, popup)) {
+                    previewHandler.showInitially();
                     return;
                 }
                 popup.cancel();

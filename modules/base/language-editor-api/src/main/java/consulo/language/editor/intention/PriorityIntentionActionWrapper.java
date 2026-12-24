@@ -16,11 +16,15 @@
 package consulo.language.editor.intention;
 
 import consulo.annotation.UsedInPlugin;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
+import consulo.language.psi.PsiElement;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.language.psi.PsiFile;
 import consulo.language.util.IncorrectOperationException;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Danila Ponomarenko
@@ -56,8 +60,19 @@ public abstract class PriorityIntentionActionWrapper implements IntentionAction,
   }
 
   @Override
+  public @Nullable PsiElement getElementToMakeWritable(PsiFile file) {
+    return action.getElementToMakeWritable(file);
+  }
+
+  @Override
   public boolean startInWriteAction() {
     return action.startInWriteAction();
+  }
+
+  @Override
+  @RequiredReadAction
+  public IntentionPreviewInfo generatePreview(Project project, Editor editor, PsiFile psiFile) {
+    return action.generatePreview(project, editor, psiFile);
   }
 
   private static class HighPriorityIntentionActionWrapper extends PriorityIntentionActionWrapper implements HighPriorityAction {

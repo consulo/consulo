@@ -41,6 +41,11 @@ public class AcceptWordAsCorrect implements SpellCheckerQuickFix {
     }
 
     @Override
+    public boolean startInWriteAction() {
+        return false;
+    }
+
+    @Override
     @RequiredReadAction
     public void applyFix(Project project, ProblemDescriptor descriptor) {
         SpellCheckerManager spellCheckerManager = SpellCheckerManager.getInstance(project);
