@@ -37,6 +37,7 @@ import consulo.undoRedo.ProjectUndoManager;
 import consulo.undoRedo.UndoableAction;
 import consulo.usage.MoveRenameUsageInfo;
 import consulo.usage.UsageInfo;
+import consulo.usage.UsageViewDescriptor;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.MultiMap;
 import consulo.util.lang.ref.SimpleReference;
@@ -63,6 +64,14 @@ public abstract class ChangeSignatureProcessorBase extends BaseRefactoringProces
         super(project, prepareSuccessfulCallback);
         myChangeInfo = changeInfo;
         myManager = PsiManager.getInstance(project);
+    }
+
+    /**
+     * The usage preview texts for the changed method; a subclass that shows other texts overrides it.
+     */
+    @Override
+    protected UsageViewDescriptor createUsageViewDescriptor(UsageInfo[] usages) {
+        return new ChangeSignatureViewDescriptor(myChangeInfo.getMethod());
     }
 
     @Override
