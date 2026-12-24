@@ -37,21 +37,16 @@ import consulo.localize.LocalizeValue;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.Project;
 import consulo.ui.*;
-import consulo.ui.event.TableSelectEvent;
-import consulo.ui.event.details.MouseInputDetails;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.AnActionWithSyncUpdate;
 import consulo.ui.ex.action.DumbAwareAction;
-import consulo.ui.ex.toolbar.*;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.LabeledLayout;
 import consulo.ui.layout.LabeledLayoutStyle;
 import consulo.ui.layout.TabbedLayout;
 import consulo.ui.layout.TableLayout;
 import consulo.ui.layout.VerticalLayout;
-import consulo.ui.model.FlatDataModel;
-import consulo.ui.model.MutableFlatDataModel;
 import consulo.util.concurrent.coroutine.Coroutine;
 import consulo.util.concurrent.coroutine.step.CompletableFutureStep;
 import consulo.util.lang.Pair;
@@ -67,7 +62,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * The Change Signature dialog. The parameters are rows of a table; the selected one shows its
+ * The Change Signature dialog. The parameters are the rows of a {@link RowEditorTable}; the selected one shows its
  * {@link ParameterRowEditor} under its row.
  * <p/>
  * {@link #calculateSignature()} runs under a read action off the UI thread, so it may use only the state the
@@ -94,7 +89,7 @@ public abstract class ChangeSignatureDialogBase<
     private final boolean myAllowDelegation;
     private final int myOriginalParameterCount;
 
-    private volatile List<Item> myItems = List.of();
+    private final RowEditorTable<Item> myParameterTable = new ParameterTable();
     private volatile String myMethodName;
     private volatile @Nullable Visibility myVisibility;
     private volatile boolean myGenerateDelegate;
@@ -107,11 +102,6 @@ public abstract class ChangeSignatureDialogBase<
 
     private @Nullable DelegationPanel myDelegationPanel;
     private @Nullable EditorBox mySignatureBox;
-    private @Nullable Table<Item> myTable;
-    private @Nullable MutableFlatDataModel<Item> myModel;
-    private @Nullable Item myEditedItem;
-    private @Nullable Item myOpenedByMouse;
-    private @Nullable ParameterRowEditor myRowEditor;
     private @Nullable MethodNodeBase<Method> myPropagationRoot;
     private @Nullable Disposable myUIDisposable;
     private @Nullable ScheduledFuture<?> myScheduledUpdate;
@@ -167,22 +157,18 @@ public abstract class ChangeSignatureDialogBase<
         for (ParamInfo info : parameterInfos) {
             items.add(createItem(info));
         }
-        myItems = List.copyOf(items);
-
-        MutableFlatDataModel<Item> model = myModel;
-        if (model != null) {
-            closeRowEditor();
-            model.replaceAll(items);
+        myParameterTable.setItems(items);
+        if (myParameterTable.getTable() != null) {
             updateSignature();
         }
     }
 
     public List<Item> getItems() {
-        return myItems;
+        return myParameterTable.getItems();
     }
 
     public List<ParamInfo> getParameters() {
-        List<Item> items = myItems;
+        List<Item> items = getItems();
         List<ParamInfo> result = new ArrayList<>(items.size());
         for (Item item : items) {
             result.add(item.parameter);
@@ -203,11 +189,11 @@ public abstract class ChangeSignatureDialogBase<
     }
 
     protected @Nullable Table<Item> getTable() {
-        return myTable;
+        return myParameterTable.getTable();
     }
 
     protected @Nullable Item getEditedItem() {
-        return myEditedItem;
+        return myParameterTable.getEditedItem();
     }
 
     @Override
@@ -366,7 +352,7 @@ public abstract class ChangeSignatureDialogBase<
             @RequiredUIAccess
             protected void stateModified() {
                 myGenerateDelegate = isGenerateDelegate();
-                refreshRows();
+                myParameterTable.refreshRows();
                 updateSignature();
             }
         };
@@ -376,37 +362,10 @@ public abstract class ChangeSignatureDialogBase<
 
     @RequiredUIAccess
     protected Component createParametersComponent() {
-        MutableFlatDataModel<Item> model = FlatDataModel.of(myItems);
-        myModel = model;
-
-        Table<Item> table = Table.create(model);
-        table.setId("changeSignatureParameters");
-        table.setShowHeader(false);
-        table.addColumn(LocalizeValue.empty(), item -> item).setRenderer((presentation, renderItem) -> {
-            Item item = renderItem.getValue();
-            if (item != null) {
-                presentation.append(getRowPresentation(item));
-            }
-        });
-        table.setDetailsRenderer(this::createRowEditorComponent);
-        table.addSelectListener(this::onRowSelected);
-        table.addRowClickListener(event -> onRowClicked(event.getValue()));
-        myTable = table;
-
-        customizeParametersTable(table);
-
-        ToolbarDecoratorBuilder<Item> builder = myProject.getApplication()
-            .getInstance(ToolbarDecoratorBuilderFactory.class)
-            .create(table)
-            .addOrReplaceAction(new ParameterAddAction())
-            .addOrReplaceAction(new ParameterRemoveAction())
-            .addOrReplaceAction(new ParameterUpAction())
-            .addOrReplaceAction(new ParameterDownAction())
-            .disableAction(EditAction.class);
         if (isPropagateParametersSupported()) {
-            builder.addExtraAction(new PropagateParametersAction());
+            return myParameterTable.createComponent(new PropagateParametersAction());
         }
-        return builder.build();
+        return myParameterTable.createComponent();
     }
 
     protected void customizeParametersTable(Table<Item> table) {
@@ -438,130 +397,11 @@ public abstract class ChangeSignatureDialogBase<
         return false;
     }
 
-    @RequiredUIAccess
-    private Component createRowEditorComponent(Item item) {
-        ParameterRowEditor editor = createRowEditor(item);
-        editor.addChangeListener(() -> {
-            editor.commit();
-            updateSignature();
-        });
-        myRowEditor = editor;
-        myEditedItem = item;
-        return editor.getComponent();
-    }
-
-    @RequiredUIAccess
-    private void onRowSelected(TableSelectEvent<Item> event) {
-        Item item = event.getValue();
-        boolean opened = item != null && myEditedItem != item;
-        showRowEditor(item);
-        // the click of this selection comes next - it must not hide what it has just opened
-        myOpenedByMouse = opened && event.getInputDetails() instanceof MouseInputDetails ? item : null;
-    }
-
-    /**
-     * A click on a row opens its editor, a click on the row of the open editor hides it.
-     */
-    @RequiredUIAccess
-    private void onRowClicked(@Nullable Item item) {
-        Item openedByMouse = myOpenedByMouse;
-        myOpenedByMouse = null;
-        if (item == null || item == openedByMouse) {
-            return;
-        }
-
-        if (myEditedItem == item) {
-            closeRowEditor();
-        }
-        else {
-            showRowEditor(item);
-        }
-    }
-
-    @RequiredUIAccess
-    private void showRowEditor(@Nullable Item item) {
-        Table<Item> table = myTable;
-        if (table == null || myEditedItem == item) {
-            return;
-        }
-
-        closeRowEditor();
-        if (item != null) {
-            myEditedItem = item;
-            table.setDetailsVisible(item, true);
-        }
-    }
-
-    @RequiredUIAccess
-    private void closeRowEditor() {
-        Item item = myEditedItem;
-        ParameterRowEditor editor = myRowEditor;
-        myEditedItem = null;
-        myRowEditor = null;
-        if (editor != null) {
-            editor.commit();
-        }
-
-        Table<Item> table = myTable;
-        MutableFlatDataModel<Item> model = myModel;
-        if (item != null && table != null) {
-            table.setDetailsVisible(item, false);
-            if (model != null && model.indexOf(item) >= 0) {
-                model.update(item);
-            }
-        }
-    }
-
-    @RequiredUIAccess
-    private void focusRowEditor(Item item) {
-        ParameterRowEditor editor = myRowEditor;
-        if (editor != null && myEditedItem == item) {
-            HasFocus component = editor.getPreferredFocusedComponent();
-            if (component != null) {
-                component.focus();
-            }
-        }
-    }
-
-    @RequiredUIAccess
-    private void refreshRows() {
-        MutableFlatDataModel<Item> model = myModel;
-        if (model == null) {
-            return;
-        }
-        for (Item item : myItems) {
-            if (item != myEditedItem) {
-                model.update(item);
-            }
-        }
-    }
-
-    @RequiredUIAccess
-    private void moveItem(Item item, int delta) {
-        MutableFlatDataModel<Item> model = myModel;
-        Table<Item> table = myTable;
-        List<Item> items = new ArrayList<>(myItems);
-        int index = items.indexOf(item);
-        int newIndex = index + delta;
-        if (model == null || table == null || index < 0 || newIndex < 0 || newIndex >= items.size()) {
-            return;
-        }
-
-        closeRowEditor();
-        items.remove(index);
-        items.add(newIndex, item);
-        myItems = List.copyOf(items);
-        model.replaceAll(items);
-        table.select(item);
-        showRowEditor(item);
-        updateSignature();
-    }
-
     @Override
     @RequiredUIAccess
     public @Nullable Component getPreferredFocusedComponent() {
-        Table<Item> table = myTable;
-        if (table != null && !myItems.isEmpty()) {
+        Table<Item> table = getTable();
+        if (table != null && !getItems().isEmpty()) {
             return table;
         }
         return myNameBox;
@@ -610,10 +450,7 @@ public abstract class ChangeSignatureDialogBase<
             return;
         }
 
-        ParameterRowEditor editor = myRowEditor;
-        if (editor != null) {
-            editor.commit();
-        }
+        myParameterTable.commitRowEditor();
 
         int request = ++mySignatureRequest;
         CompletableFuture<Object> committed = new CompletableFuture<>();
@@ -651,7 +488,7 @@ public abstract class ChangeSignatureDialogBase<
     @Override
     @RequiredUIAccess
     protected void doAction() {
-        closeRowEditor();
+        myParameterTable.closeRowEditor();
 
         LocalizeValue message = validateAndCommitData();
         if (message != null) {
@@ -666,7 +503,7 @@ public abstract class ChangeSignatureDialogBase<
             UIAccess uiAccess = UIAccess.current();
             MessageBoxes.okWarning(RefactoringLocalize.changesignatureParametersWontPropagate())
                 .title(ChangeSignatureHandler.REFACTORING_NAME)
-                .showAsync(Objects.requireNonNullElse(myTable, Objects.requireNonNull(myNameBox)))
+                .showAsync(Objects.requireNonNullElse(getTable(), Objects.requireNonNull(myNameBox)))
                 .whenComplete((value, error) -> uiAccess.give(() -> invokeRefactoring(createRefactoringProcessor())));
             return;
         }
@@ -674,71 +511,39 @@ public abstract class ChangeSignatureDialogBase<
         invokeRefactoring(createRefactoringProcessor());
     }
 
-    private final class ParameterAddAction extends AddAction<Item> {
+    private final class ParameterTable extends RowEditorTable<Item> {
+        private ParameterTable() {
+            super(ChangeSignatureDialogBase.this.myProject, "changeSignatureParameters");
+        }
+
         @Override
         @RequiredUIAccess
-        protected void doAdd(AnActionEvent e) {
-            MutableFlatDataModel<Item> model = myModel;
-            Table<Item> table = myTable;
-            if (model == null || table == null) {
-                return;
-            }
+        protected Item createItem() {
+            return ChangeSignatureDialogBase.this.createItem(null);
+        }
 
-            closeRowEditor();
-            Item item = createItem(null);
-            List<Item> items = new ArrayList<>(myItems);
-            items.add(item);
-            myItems = List.copyOf(items);
-            model.add(item);
-            table.select(item);
-            showRowEditor(item);
-            focusRowEditor(item);
+        @Override
+        @RequiredUIAccess
+        protected ParameterRowEditor createRowEditor(Item item) {
+            return ChangeSignatureDialogBase.this.createRowEditor(item);
+        }
+
+        @Override
+        @RequiredUIAccess
+        protected LocalizeValue getRowPresentation(Item item) {
+            return ChangeSignatureDialogBase.this.getRowPresentation(item);
+        }
+
+        @Override
+        @RequiredUIAccess
+        protected void changed() {
             updateSignature();
         }
-    }
 
-    private final class ParameterRemoveAction extends RemoveAction<Item> {
         @Override
         @RequiredUIAccess
-        protected void doRemove(Item value, AnActionEvent e) {
-            MutableFlatDataModel<Item> model = myModel;
-            Table<Item> table = myTable;
-            if (model == null || table == null) {
-                return;
-            }
-
-            List<Item> items = new ArrayList<>(myItems);
-            int index = items.indexOf(value);
-            if (index < 0) {
-                return;
-            }
-
-            closeRowEditor();
-            items.remove(index);
-            myItems = List.copyOf(items);
-            model.remove(value);
-            if (!items.isEmpty()) {
-                Item next = items.get(Math.min(index, items.size() - 1));
-                table.select(next);
-                showRowEditor(next);
-            }
-            updateSignature();
-        }
-    }
-
-    private final class ParameterUpAction extends UpMoveAction<Item> {
-        @Override
-        @RequiredUIAccess
-        protected void doUp(Item value, AnActionEvent e) {
-            moveItem(value, -1);
-        }
-    }
-
-    private final class ParameterDownAction extends DownMoveAction<Item> {
-        @Override
-        @RequiredUIAccess
-        protected void doDown(Item value, AnActionEvent e) {
-            moveItem(value, 1);
+        protected void customizeTable(Table<Item> table) {
+            customizeParametersTable(table);
         }
     }
 
