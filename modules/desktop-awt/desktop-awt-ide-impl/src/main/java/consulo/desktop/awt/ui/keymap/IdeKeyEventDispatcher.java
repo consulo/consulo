@@ -576,12 +576,12 @@ public final class IdeKeyEventDispatcher implements Disposable {
         @Override
         public AnActionEvent createEvent(
             InputEvent inputEvent,
+            Component component,
             DataContext context,
             String place,
             Presentation presentation,
             ActionManager manager
         ) {
-            Component component = inputEvent.getComponent();
             return new AnActionEvent(
                 inputEvent,
                 context,
@@ -648,8 +648,14 @@ public final class IdeKeyEventDispatcher implements Disposable {
             Presentation presentation = myPresentationFactory.getPresentation(action);
 
             // Mouse modifiers are 0 because they have no any sense when action is invoked via keyboard
-            AnActionEvent actionEvent =
-                processor.createEvent(e, myContext.getDataContext(), ActionPlaces.MAIN_MENU, presentation, ActionManager.getInstance());
+            AnActionEvent actionEvent = processor.createEvent(
+                e,
+                e.getComponent(),
+                myContext.getDataContext(),
+                ActionPlaces.MAIN_MENU,
+                presentation,
+                ActionManager.getInstance()
+            );
 
             try (AccessToken ignored = ProhibitAWTEvents.start("update")) {
                 ActionImplUtil.performDumbAwareUpdate(action, actionEvent);
@@ -713,7 +719,7 @@ public final class IdeKeyEventDispatcher implements Disposable {
                 continue;
             }
             Presentation presentation = presentationFactory.getPresentation(action);
-            AnActionEvent actionEvent = processor.createEvent(e, context, place, presentation, ActionManager.getInstance());
+            AnActionEvent actionEvent = processor.createEvent(e, e.getComponent(), context, place, presentation, ActionManager.getInstance());
             try (AccessToken ignored = ProhibitAWTEvents.start("update")) {
                 atUI.updateAtUI(actionEvent);
             }
@@ -790,7 +796,7 @@ public final class IdeKeyEventDispatcher implements Disposable {
         try {
             action = actions.get(index);
             presentation = presentationFactory.getPresentation(action);
-            actionEvent = processor.createEvent(e, context, place, presentation, ActionManager.getInstance());
+            actionEvent = processor.createEvent(e, releaseTarget, context, place, presentation, ActionManager.getInstance());
             uiAccess = UIAccess.current();
         }
         catch (Throwable t) {

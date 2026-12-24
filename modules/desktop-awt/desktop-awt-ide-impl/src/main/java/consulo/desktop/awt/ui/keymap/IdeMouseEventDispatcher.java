@@ -305,7 +305,14 @@ public final class IdeMouseEventDispatcher {
     private static ActionProcessor newMouseActionProcessor(@AWTConstants.InputEventMask int modifiers) {
         return new ActionProcessor() {
             @Override
-            public AnActionEvent createEvent(InputEvent inputEvent, DataContext context, String place, Presentation presentation, ActionManager manager) {
+            public AnActionEvent createEvent(
+                InputEvent inputEvent,
+                Component component,
+                DataContext context,
+                String place,
+                Presentation presentation,
+                ActionManager manager
+            ) {
                 return new AnActionEvent(inputEvent, context, place, presentation, manager, modifiers);
             }
 

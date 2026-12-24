@@ -127,7 +127,8 @@ public class DesktopAWTInputDetails {
             }
             else if (event instanceof KeyEvent keyEvent) {
                 Point2D pos = new Point2D(awtComponent.getX(), awtComponent.getY());
-                Point locationOnScreen = awtComponent.getLocationOnScreen();
+                // an action chosen in the background may be reported after the component is gone from the screen
+                Point locationOnScreen = awtComponent.isShowing() ? awtComponent.getLocationOnScreen() : new Point(0, 0);
                 Point2D posOnScreen = new Point2D(locationOnScreen.x, locationOnScreen.y);
                 return new KeyboardInputDetails(pos, posOnScreen, enumModifiers, KeyCode.of(keyEvent.getKeyCode()));
             }

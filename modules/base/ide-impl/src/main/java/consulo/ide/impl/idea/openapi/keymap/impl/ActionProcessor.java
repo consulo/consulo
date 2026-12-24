@@ -21,11 +21,20 @@ import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.Presentation;
 
+import java.awt.*;
 import java.awt.event.InputEvent;
 
 public interface ActionProcessor {
-  
-  AnActionEvent createEvent(InputEvent inputEvent, DataContext context, String place, Presentation presentation, ActionManager manager);
+  /**
+   * @param component the component the input was sent to. AWT retargets a dispatched key event to the current focus owner, which may be
+   *                  missing - once the event is dispatched, its own component must not be used
+   */
+  AnActionEvent createEvent(InputEvent inputEvent,
+                            Component component,
+                            DataContext context,
+                            String place,
+                            Presentation presentation,
+                            ActionManager manager);
 
   void onUpdatePassed(InputEvent inputEvent, AnAction action, AnActionEvent actionEvent);
 

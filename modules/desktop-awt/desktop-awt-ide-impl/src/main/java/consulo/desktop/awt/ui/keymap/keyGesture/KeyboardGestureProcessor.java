@@ -27,6 +27,7 @@ import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.util.lang.SystemProperties;
 
 import javax.swing.*;
+import java.awt.Component;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.InputEvent;
@@ -115,7 +116,7 @@ public class KeyboardGestureProcessor {
 
   private class MyActionProcessor implements ActionProcessor {
     
-    public AnActionEvent createEvent(InputEvent inputEvent, DataContext context, String place, Presentation presentation,
+    public AnActionEvent createEvent(InputEvent inputEvent, Component component, DataContext context, String place, Presentation presentation,
                                      ActionManager manager) {
       myContext.actionPresentation = presentation;
       myContext.actionPlace = place;
