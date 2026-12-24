@@ -63,6 +63,8 @@ import io.qt.widgets.QVBoxLayout;
 import io.qt.widgets.QWidget;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
+
 /**
  * A frameless surface which floats over the frame.
  * <p/>
@@ -103,6 +105,9 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
     private static final int ourCloseButtonTopGap = 6;
 
     private static final String ourSkipShadowProperty = "_KDE_NET_WM_SKIP_SHADOW";
+
+    /** what is left between a popup and the popup it was opened beside */
+    private static final int ourBesideGap = 5;
 
     private class DragStrip extends QWidget {
         private @Nullable QPoint myPressOffset;
@@ -432,6 +437,9 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
                     QWidget target = keyboardTarget();
                     if (target != null) {
                         QApplication.sendEvent(target, keyEvent);
+                        // qt offers a key nothing accepted to the parents of the widget next, and each of them would
+                        // carry it over once more
+                        keyEvent.accept();
                         return true;
                     }
                 }
@@ -451,6 +459,12 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
     private final DismissWatcher myDismissWatcher = new DismissWatcher();
     private final TargetWatcher myTargetWatcher = new TargetWatcher();
     private @Nullable QWidget myPointedWidget;
+    /** the watched widget is a popup this one stands beside, rather than something its arrow points at */
+    private boolean myBeside;
+
+    private int myMinimumWidth;
+    /** the widest the popup gets beside another one when the room there is less than its content asks for, otherwise 0 */
+    private int myWidthLimit;
 
     private @Nullable QWidget myAnchorWidget;
     private @Nullable QRect myAnchorPoint;
@@ -597,7 +611,22 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
 
     @RequiredUIAccess
     public void setMinimumWidth(int width) {
-        myComponent.setMinimumWidth(Math.max(width, 0));
+        myMinimumWidth = Math.max(width, 0);
+        applyMinimumWidth();
+    }
+
+    private void applyMinimumWidth() {
+        // the layout holds the window at least as wide as its content, unless the window has a minimum of its own
+        myComponent.setMinimumWidth(myWidthLimit > 0 ? Math.clamp(myMinimumWidth, 1, myWidthLimit) : myMinimumWidth);
+    }
+
+    private void setWidthLimit(int widthLimit) {
+        if (myWidthLimit == widthLimit) {
+            return;
+        }
+
+        myWidthLimit = widthLimit;
+        applyMinimumWidth();
     }
 
     @RequiredUIAccess
@@ -755,6 +784,69 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
         showAtGlobal(right);
     }
 
+    /**
+     * Opens the popup beside the window of another popup, their tops aligned, or - when it is already up - puts it
+     * back there. It is hung under that window, which is what keeps a click in it from dismissing the other popup:
+     * its dismiss watcher walks the parents of whatever was pressed, and finds itself among them.
+     */
+    @RequiredUIAccess
+    protected void showBesidePopup(QWidget ownerWidget) {
+        checkNotDisposed();
+
+        if (ownerWidget.isDisposed() || !ownerWidget.isVisible()) {
+            return;
+        }
+
+        if (myComponent.isVisible()) {
+            if (myPointedWidget != ownerWidget || !myBeside) {
+                unwatchTarget();
+                watchBeside(ownerWidget);
+            }
+
+            myComponent.move(clampToScreen(fitBeside(ownerWidget)));
+            return;
+        }
+
+        unwatchTarget();
+        setOwner(ownerWidget);
+        showAtGlobal(fitBeside(ownerWidget));
+
+        watchBeside(ownerWidget);
+    }
+
+    private void watchBeside(QWidget ownerWidget) {
+        myPointedWidget = ownerWidget;
+        myBeside = true;
+        ownerWidget.installEventFilter(myTargetWatcher);
+    }
+
+    /**
+     * Gives the popup its size and answers the point it stands at: the end side of the widget, or its start side when
+     * the popup does not fit the screen at the end. A popup which fits neither is cut to the room of the wider side -
+     * kept as wide as its content it would be moved back into the screen, over the widget it stands beside.
+     */
+    private QPoint fitBeside(QWidget widget) {
+        QPoint origin = widget.mapToGlobal(new QPoint(0, 0));
+        int endX = origin.x() + widget.width() + ourBesideGap;
+        QRect available = availableGeometry(origin);
+        if (available == null) {
+            setWidthLimit(0);
+            fitToContent();
+            return new QPoint(endX, origin.y());
+        }
+
+        int endRoom = available.x() + available.width() - endX;
+        int startRoom = origin.x() - ourBesideGap - available.x();
+        int width = Math.max(contentSize().width(), myMinimumWidth);
+        boolean atEnd = width <= endRoom || width > startRoom && endRoom >= startRoom;
+
+        int room = atEnd ? endRoom : startRoom;
+        setWidthLimit(width > room ? Math.max(room, 1) : 0);
+        fitToContent();
+
+        return new QPoint(atEnd ? endX : origin.x() - ourBesideGap - myComponent.width(), origin.y());
+    }
+
     @RequiredUIAccess
     protected void showPointingAtWidget(QWidget widget) {
         QPoint origin = widget.mapToGlobal(new QPoint(0, 0));
@@ -772,8 +864,13 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
             QEvent.Type type = event.type();
             QWidget widget = myPointedWidget;
             if (widget != null && watched == widget && (type == QEvent.Type.Resize || type == QEvent.Type.Move) && isVisible()) {
-                QPoint origin = widget.mapToGlobal(new QPoint(0, 0));
-                repointAt(new QRect(origin.x(), origin.y(), widget.width(), widget.height()));
+                if (myBeside) {
+                    myComponent.move(clampToScreen(fitBeside(widget)));
+                }
+                else {
+                    QPoint origin = widget.mapToGlobal(new QPoint(0, 0));
+                    repointAt(new QRect(origin.x(), origin.y(), widget.width(), widget.height()));
+                }
             }
             return false;
         }
@@ -782,6 +879,10 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
     private void unwatchTarget() {
         QWidget widget = myPointedWidget;
         myPointedWidget = null;
+        myBeside = false;
+        if (!myDisposed) {
+            setWidthLimit(0);
+        }
         if (widget != null && !widget.isDisposed() && !myTargetWatcher.isDisposed()) {
             widget.removeEventFilter(myTargetWatcher);
         }
@@ -878,8 +979,16 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
         return placed;
     }
 
+    private QSize contentSize() {
+        return myComponent.sizeHint().expandedTo(myComponent.minimumSizeHint());
+    }
+
     private void fitToContent() {
-        myComponent.resize(myComponent.sizeHint().expandedTo(myComponent.minimumSizeHint()));
+        QSize size = contentSize();
+        if (myWidthLimit > 0) {
+            size.setWidth(Math.min(size.width(), myWidthLimit));
+        }
+        myComponent.resize(size);
     }
 
     /**
@@ -993,11 +1102,9 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
             myComponent.activateWindow();
 
             // the keyboard belongs to whatever the popup was built around - a list answers the arrows and the
-            // return key itself, and the frame around it has nothing to do with either
-            QtComponentDelegate<?> content = myContent;
-            QWidget contentWidget = content == null ? null : content.toQtComponent();
-
-            (contentWidget == null ? myComponent : contentWidget).setFocus();
+            // return key itself, and neither the frame around it nor a layout it was put into has to do with them
+            QWidget target = keyboardTarget();
+            (target == null ? myComponent : target).setFocus();
         }
 
         QApplication.instance().installEventFilter(myDismissWatcher);
@@ -1095,7 +1202,12 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
 
         QWidget anchorWidget = myAnchorWidget;
         QRect anchorPoint = myAnchorPoint;
-        if (anchorPoint != null && anchorWidget != null && !anchorWidget.isDisposed()) {
+        QWidget besideWidget = myBeside ? myPointedWidget : null;
+        if (besideWidget != null && !besideWidget.isDisposed() && besideWidget.isVisible()) {
+            // a popup which stands at the start side of another one is held by its far edge, so a new size moves it
+            myComponent.move(clampToScreen(fitBeside(besideWidget)));
+        }
+        else if (anchorPoint != null && anchorWidget != null && !anchorWidget.isDisposed()) {
             myComponent.move(placeAtPoint(anchorWidget, anchorPoint));
         }
         else {
@@ -1163,6 +1275,23 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
         getListenerDispatcher(PopupCloseEvent.class).onEvent(new PopupCloseEvent((Popup) this, DesktopQtCurrentInput.current(myComponent)));
     }
 
+    /**
+     * A popup opened against this one hangs under its window, and qt deletes a window together with the window it
+     * hangs under - a popup which outlives this one, however briefly, would be left holding a widget which is gone.
+     */
+    private void releaseChildPopups() {
+        QWidget component = myComponent;
+        if (component == null || component.isDisposed()) {
+            return;
+        }
+
+        for (QObject child : new ArrayList<>(component.children())) {
+            if (child instanceof QtPopup popup && !popup.isDisposed()) {
+                popup.setParent((QWidget) null);
+            }
+        }
+    }
+
     @Override
     public boolean isVisible() {
         return !myDisposed && myComponent != null && myComponent.isVisible();
@@ -1183,6 +1312,8 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
 
         myAnchorWidget = null;
         myAnchorPoint = null;
+
+        releaseChildPopups();
 
         disposeQt();
 

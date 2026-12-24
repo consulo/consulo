@@ -16,8 +16,13 @@
 package consulo.desktop.qt.ui.impl;
 
 import consulo.desktop.qt.ui.impl.image.DesktopQtImage;
+import consulo.disposer.Disposable;
 import consulo.localize.LocalizeValue;
+import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.event.ComponentEvent;
+import consulo.ui.event.ComponentEventListener;
+import consulo.ui.event.KeyReleasedEvent;
 import consulo.ui.ex.internal.InlineButton;
 import consulo.ui.ex.internal.InlineButtonsList;
 import consulo.ui.model.FlatDataModel;
@@ -262,9 +267,30 @@ class DesktopQtPopupListBoxImpl<E> extends DesktopQtListBoxImpl<E> implements In
     private @Nullable ButtonHit myHovered;
     private @Nullable ButtonHit myPressed;
     private int myActiveButton = -1;
+    private boolean myKeysListened;
 
     DesktopQtPopupListBoxImpl(FlatDataModel<E> model) {
         super(model);
+    }
+
+    @Override
+    public <C extends Component, E1 extends ComponentEvent<C>> Disposable addListener(
+        Class<? extends E1> eventClass,
+        ComponentEventListener<C, E1> listener
+    ) {
+        if (eventClass == KeyReleasedEvent.class) {
+            myKeysListened = true;
+        }
+
+        return super.addListener(eventClass, listener);
+    }
+
+    /**
+     * Whether the popup hands its keys to listeners of its own. Every list popup hears the presses, to move along its
+     * steps, but only one which has such listeners asks for the releases.
+     */
+    boolean isKeysListened() {
+        return myKeysListened;
     }
 
     @Override

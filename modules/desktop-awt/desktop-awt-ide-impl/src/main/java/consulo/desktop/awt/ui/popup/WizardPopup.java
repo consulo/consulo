@@ -197,6 +197,17 @@ public abstract class WizardPopup extends AbstractPopup implements ActionListene
         if (myOwnerWindow != null && myOwnerListener != null) {
             myOwnerWindow.removeComponentListener(myOwnerListener);
         }
+
+        if (myParent != null) {
+            myParent.childDisposed();
+        }
+    }
+
+    /**
+     * A step opened from this one is gone, whichever way it was closed. The rest of the popup may be on its way out
+     * as well.
+     */
+    protected void childDisposed() {
     }
 
     public void disposeChildren() {

@@ -62,6 +62,25 @@ public interface ListPopup extends JBPopup {
     @DeprecationInfo("Use addSelectionListener")
     void addListSelectionListener(ListSelectionListener listSelectionListener);
 
+    /**
+     * Tells {@code selectionListener} of the row the popup offers, each time it becomes another one - by the
+     * keyboard, by the pointer moving over the rows, or by the list being filtered. The value is the one the step
+     * holds for that row, and {@code null} when no row is selected.
+     * <p/>
+     * A popup may have a substep open beside the step it was created with. The row reported is always a row of the
+     * step which is showing it: moving inside a substep reports the values of the substep, not the row of the owning
+     * step the substep was opened from. A substep which opens is reported with the row it starts with -
+     * {@code null} when it starts with none - since the popup offers the rows of another step from then on. When a
+     * substep is closed and the popup stays, the selected value of the step which owned it is reported again, since
+     * that is what the popup offers from then on.
+     * <p/>
+     * The selection the popup itself starts with is not something to wait for: the default row of the popup as it is
+     * shown is as a rule selected without a report. What needs that row asks {@link #getSelectedValue()} once the
+     * popup is up, or the step for its {@link ListPopupStep#getDefaultOptionIndex()}.
+     * <p/>
+     * A listener added while a substep is open need not be told of the rows of that substep. Nothing is reported
+     * once the popup is closed.
+     */
     void addSelectionListener(Consumer<Object> selectionListener);
 
     @RequiredUIAccess
@@ -89,6 +108,14 @@ public interface ListPopup extends JBPopup {
     default void addKeyListener(ListPopupKeyListener listener) {
     }
 
+    /**
+     * The value of the selected row of the innermost step the popup has open - of the substep while one is open,
+     * of the step the popup was created with otherwise. {@code null} when that step has no row selected.
+     * <p/>
+     * It says what the popup offers only while the popup is shown. Before that and after it was closed the answer may
+     * be a row as well as {@code null}, so it does not tell whether the popup is up - {@link #isVisible()} and
+     * {@link #isDisposed()} do.
+     */
     default @Nullable Object getSelectedValue() {
         return null;
     }

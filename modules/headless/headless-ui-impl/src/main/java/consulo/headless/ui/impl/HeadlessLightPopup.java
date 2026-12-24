@@ -17,6 +17,7 @@ package consulo.headless.ui.impl;
 
 import consulo.ui.Component;
 import consulo.ui.LightPopup;
+import consulo.ui.Popup;
 import consulo.ui.PopupOptions;
 import consulo.ui.PopupStyle;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -37,5 +38,14 @@ public class HeadlessLightPopup extends HeadlessPopupBase implements LightPopup 
     @RequiredUIAccess
     public void showBy(Component target) {
         show(target);
+    }
+
+    @Override
+    @RequiredUIAccess
+    public void showBeside(Popup owner) {
+        // there is nowhere to place it again, and a popup which is up was shown already
+        if (!isVisible()) {
+            show(owner);
+        }
     }
 }

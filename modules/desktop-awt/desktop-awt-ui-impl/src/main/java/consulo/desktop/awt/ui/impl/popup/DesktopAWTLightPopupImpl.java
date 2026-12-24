@@ -20,12 +20,14 @@ import consulo.disposer.Disposer;
 import consulo.logging.Logger;
 import consulo.ui.Component;
 import consulo.ui.LightPopup;
+import consulo.ui.Popup;
 import consulo.ui.PopupOptions;
 import consulo.ui.PopupPosition;
 import consulo.ui.PopupStyle;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.color.ColorValue;
 import consulo.ui.event.PopupCloseEvent;
+import consulo.ui.ex.awt.JBUIScale;
 import consulo.ui.ex.awt.util.ColorUtil;
 import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.ui.impl.PopupStyleState;
@@ -55,6 +57,9 @@ import java.awt.event.MouseEvent;
 public class DesktopAWTLightPopupImpl extends SwingComponentDelegate<DesktopAWTPopupPanel> implements LightPopup {
     private static final Logger LOG = Logger.getInstance(DesktopAWTLightPopupImpl.class);
 
+    /** what is left between a popup and the popup it was opened beside */
+    private static final int BESIDE_GAP = 5;
+
     private final PopupOptions myOptions;
 
     private @Nullable ColorValue myBackground;
@@ -63,6 +68,8 @@ public class DesktopAWTLightPopupImpl extends SwingComponentDelegate<DesktopAWTP
 
     private java.awt.@Nullable Component myTarget;
     private @Nullable Rectangle myPoint;
+    /** the target is a popup this one stands beside, at whichever side has the room, rather than what it hangs off */
+    private boolean myBeside;
     private @Nullable JLayeredPane myLayeredPane;
     private boolean myOpen;
     private boolean myClosed;
@@ -197,13 +204,30 @@ public class DesktopAWTLightPopupImpl extends SwingComponentDelegate<DesktopAWTP
     @Override
     @RequiredUIAccess
     public void showBy(Component target) {
-        open(TargetAWT.to(target), null);
+        open(TargetAWT.to(target), null, false);
+    }
+
+    /**
+     * The popup is put in the layered pane the owner is in, on the same layer - and a press on something of that
+     * layer is not a press outside for the popups in it, which is what keeps a click here from dismissing the owner.
+     * The owner is the target, so the popup follows it as it moves or changes its size, and closes with it.
+     */
+    @Override
+    @RequiredUIAccess
+    public void showBeside(Popup owner) {
+        java.awt.Component target = TargetAWT.to(owner);
+        if (myOpen && myBeside && myTarget == target) {
+            relayout();
+            return;
+        }
+
+        open(target, null, true);
     }
 
     @Override
     @RequiredUIAccess
     public void showAt(Component target, int x, int y, int anchorHeight) {
-        open(TargetAWT.to(target), new Rectangle(x, y, 0, Math.max(anchorHeight, 0)));
+        open(TargetAWT.to(target), new Rectangle(x, y, 0, Math.max(anchorHeight, 0)), false);
     }
 
     @Override
@@ -217,7 +241,7 @@ public class DesktopAWTLightPopupImpl extends SwingComponentDelegate<DesktopAWTP
     }
 
     @RequiredUIAccess
-    private void open(java.awt.@Nullable Component target, @Nullable Rectangle point) {
+    private void open(java.awt.@Nullable Component target, @Nullable Rectangle point, boolean beside) {
         if (myClosed) {
             LOG.error("LightPopup already closed");
             return;
@@ -235,6 +259,7 @@ public class DesktopAWTLightPopupImpl extends SwingComponentDelegate<DesktopAWTP
 
         myTarget = target;
         myPoint = point;
+        myBeside = beside;
         JLayeredPane layeredPane = rootPane.getLayeredPane();
         myLayeredPane = layeredPane;
 
@@ -265,13 +290,16 @@ public class DesktopAWTLightPopupImpl extends SwingComponentDelegate<DesktopAWTP
         Rectangle point = myPoint;
         Rectangle anchor = SwingUtilities.convertRectangle(
             target,
-            point != null ? point : new Rectangle(0, 0, target.getWidth(), target.getHeight()),
+            point != null ? point : myBeside ? bodyOf(target) : new Rectangle(0, 0, target.getWidth(), target.getHeight()),
             layeredPane
         );
         Rectangle area = new Rectangle(0, 0, layeredPane.getWidth(), layeredPane.getHeight());
-        boolean arrow = myOptions.hasArrow();
+        boolean arrow = !myBeside && myOptions.hasArrow();
 
-        PopupPosition position = myOptions.getPosition();
+        PopupPosition position = myBeside ? PopupPosition.END : myOptions.getPosition();
+        if (myBeside) {
+            anchor.grow(JBUIScale.scale(BESIDE_GAP), 0);
+        }
         DesktopAWTPopupSide side = sideFor(position, arrow);
         Rectangle bounds = place(position, side, anchor, panel.sizeFor(side), point != null);
         if (!fits(bounds, area)) {
@@ -293,6 +321,17 @@ public class DesktopAWTLightPopupImpl extends SwingComponentDelegate<DesktopAWTP
         panel.revalidate();
         panel.repaint();
         layeredPane.repaint();
+    }
+
+    /**
+     * What of a popup another popup stands beside - a popup is a panel wider than what it draws, the room around its
+     * body being where the shadow goes.
+     */
+    private static Rectangle bodyOf(java.awt.Component target) {
+        if (target instanceof DesktopAWTPopupPanel popupPanel) {
+            return popupPanel.body();
+        }
+        return new Rectangle(0, 0, target.getWidth(), target.getHeight());
     }
 
     private static DesktopAWTPopupSide sideFor(PopupPosition position, boolean arrow) {

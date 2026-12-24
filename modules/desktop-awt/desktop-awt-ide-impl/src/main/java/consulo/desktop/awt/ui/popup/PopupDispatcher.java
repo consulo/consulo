@@ -85,6 +85,11 @@ public class PopupDispatcher implements AWTEventListener, KeyEventDispatcher, Id
         return false;
       }
 
+      // a popup shown beside a step is a companion of it, and a press there is not a press outside of the steps
+      if (AbstractPopup.isInPopupBeside(mouseEvent.getComponent(), eachParent.getContent())) {
+        return false;
+      }
+
       eachParent = eachParent.getParent();
       if (eachParent == null) {
         getActiveRoot().cancel();

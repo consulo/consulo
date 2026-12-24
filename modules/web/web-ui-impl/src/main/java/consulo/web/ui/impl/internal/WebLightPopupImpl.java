@@ -75,6 +75,9 @@ public class WebLightPopupImpl extends VaadinComponentDelegate<WebLightPopupImpl
     private static final String GLASSY_CLASS = "consulo-glassy-popup";
     private static final String GLASSY_BLUR_PROPERTY = "--consulo-popup-glassy-blur";
 
+    /** what is left between a popup and the popup it was opened beside */
+    private static final int BESIDE_GAP = 5;
+
     @StyleSheet("/popup/webLightPopup.css")
     public class Vaadin extends Popover implements FromVaadinComponentWrapper {
         @Override
@@ -338,6 +341,202 @@ public class WebLightPopupImpl extends VaadinComponentDelegate<WebLightPopupImpl
         popover.setTarget(TargetVaadin.to(target));
         popover.setOpened(true);
         registerOpen();
+    }
+
+    /**
+     * The anchor is laid over the box of the owner, a gap wider at both sides, and the popover hangs off the end of
+     * it with the tops aligned - turning to the start when the end has no room stays the popover's own. The box is
+     * only measurable once the owner is open, and an owner raised a moment ago still is not, so that is waited for.
+     * <p/>
+     * The page keeps the overlays it has open in a stack and lets only the last of them answer a click outside or
+     * escape. This popup is opened after its owner, so while it is up the owner is never the last: a click in this
+     * popup cannot dismiss the owner, and neither can anything else. What this popup is offered and does not take
+     * itself - a click outside every popup, escape - is therefore handed on to the owner, which answers it as if it
+     * were the last.
+     * <p/>
+     * A press moves the focus of the browser into this popup even when its options do not ask for it - the popover can
+     * hold the focus, and an editor in it takes it. The keys belong to the owner then, so the focus goes back to what
+     * had it there once the press is over, which leaves a selection made with the mouse alone.
+     */
+    @Override
+    @RequiredUIAccess
+    public void showBeside(Popup owner) {
+        checkNotDisposed();
+
+        myPointTarget = null;
+        myOwner = owner;
+
+        Div anchor = anchor();
+
+        showArrow(false);
+
+        Vaadin popover = getVaadinComponent();
+        popover.setPosition(PopoverPosition.END_TOP);
+
+        attachToUI();
+
+        TargetVaadin.to(owner).getElement().executeJs(
+            """
+            const owner = this;
+            const anchor = $0;
+            const popover = $1;
+            const gap = $2;
+            const requestFocus = $3;
+
+            const overlayOf = host => host._overlayElement || (host.shadowRoot && host.shadowRoot.querySelector('#overlay'));
+            const boxOf = host => {
+                const overlay = overlayOf(host);
+                return overlay && overlay.$ ? overlay.$.overlay : null;
+            };
+
+            const place = () => {
+                const box = boxOf(owner);
+                const rect = box ? box.getBoundingClientRect() : null;
+                if (!owner.opened || !rect || rect.width === 0 || rect.height === 0) {
+                    return false;
+                }
+
+                anchor.style.left = (rect.left - gap) + 'px';
+                anchor.style.top = rect.top + 'px';
+                anchor.style.width = (rect.width + 2 * gap) + 'px';
+                anchor.style.height = rect.height + 'px';
+
+                const overlay = overlayOf(popover);
+                if (overlay && overlay._updatePosition) {
+                    overlay._updatePosition();
+                }
+                return true;
+            };
+
+            const handOn = (type, declined) => event => {
+                const state = popover.$consuloBeside;
+                const source = event.detail && event.detail.sourceEvent;
+                if (!state || !source || !declined() || !state.owner.opened) {
+                    return;
+                }
+
+                const ownerOverlay = overlayOf(state.owner);
+                if (!ownerOverlay) {
+                    return;
+                }
+
+                // a click in another popup is that popup's business, the way it is without this one
+                if (type === 'vaadin-overlay-outside-click' && source.composedPath().some(
+                    node => node.getAttribute && node.getAttribute('part') === 'overlay')) {
+                    return;
+                }
+
+                const handed = new CustomEvent(type, {cancelable: true, detail: {sourceEvent: source}});
+                ownerOverlay.dispatchEvent(handed);
+                if (ownerOverlay.opened && !handed.defaultPrevented) {
+                    ownerOverlay.close(source);
+                }
+            };
+
+            const returnFocus = () => {
+                let pressed = false;
+
+                const giveBack = () => setTimeout(() => {
+                    const state = popover.$consuloBeside;
+                    if (!state || pressed || !state.owner.opened || !popover.contains(document.activeElement)) {
+                        return;
+                    }
+
+                    const keyboard = state.keyboard;
+                    const target = keyboard && state.owner.contains(keyboard) ? keyboard : state.owner;
+                    target.focus({preventScroll: true});
+                });
+
+                const released = () => {
+                    window.removeEventListener('pointerup', released, true);
+                    window.removeEventListener('pointercancel', released, true);
+                    pressed = false;
+                    giveBack();
+                };
+
+                popover.addEventListener('pointerdown', () => {
+                    pressed = true;
+                    window.addEventListener('pointerup', released, true);
+                    window.addEventListener('pointercancel', released, true);
+                }, true);
+
+                popover.addEventListener('focusin', event => {
+                    const state = popover.$consuloBeside;
+                    if (state && event.relatedTarget && state.owner.contains(event.relatedTarget)) {
+                        state.keyboard = event.relatedTarget;
+                    }
+                    giveBack();
+                });
+            };
+
+            const watch = () => {
+                const previous = popover.$consuloBeside;
+                if (previous) {
+                    previous.observer.disconnect();
+                }
+
+                // the owner grows and shrinks with what it lists, and this popup is held by its edge
+                const observer = new ResizeObserver(() => place());
+                observer.observe(boxOf(owner));
+                popover.$consuloBeside = {owner: owner, observer: observer, keyboard: previous ? previous.keyboard : null};
+
+                if (popover.$consuloBesideInstalled) {
+                    return;
+                }
+                popover.$consuloBesideInstalled = true;
+
+                popover.addEventListener('opened-changed', event => {
+                    const state = popover.$consuloBeside;
+                    if (state && !event.detail.value) {
+                        state.observer.disconnect();
+                        popover.$consuloBeside = null;
+                    }
+                });
+
+                if (!requestFocus) {
+                    returnFocus();
+                }
+
+                (popover.updateComplete || Promise.resolve()).then(() => {
+                    const overlay = overlayOf(popover);
+                    if (!overlay) {
+                        return;
+                    }
+                    overlay.addEventListener('vaadin-overlay-outside-click',
+                        handOn('vaadin-overlay-outside-click', () => popover.noCloseOnOutsideClick));
+                    overlay.addEventListener('vaadin-overlay-escape-press',
+                        handOn('vaadin-overlay-escape-press', () => popover.noCloseOnEsc));
+                });
+            };
+
+            return new Promise(resolve => {
+                let attempts = 100;
+                const attempt = () => {
+                    if (place()) {
+                        watch();
+                        resolve(true);
+                    }
+                    else if (--attempts > 0) {
+                        setTimeout(attempt, 20);
+                    }
+                    else {
+                        resolve(false);
+                    }
+                };
+                attempt();
+            });
+            """,
+            anchor.getElement(), popover.getElement(), BESIDE_GAP, myOptions.isRequestFocus()
+        ).then(Boolean.class, placed -> {
+            // a popup which is already up was only moved - opening it again would build the overlay anew
+            if (myDisposed || !Boolean.TRUE.equals(placed) || popover.isOpened()) {
+                return;
+            }
+
+            popover.setTarget(anchor);
+            popover.setOpened(true);
+            registerOpen();
+        }, error -> LOG.error("Failed to position popup: " + error));
     }
 
     /**

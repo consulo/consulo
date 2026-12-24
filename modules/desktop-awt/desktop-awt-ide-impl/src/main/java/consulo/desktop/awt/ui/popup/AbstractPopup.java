@@ -24,6 +24,7 @@ import consulo.ui.ex.awt.popup.AWTPopup;
 import consulo.desktop.awt.ui.impl.glassPane.IdeGlassPaneImpl;
 import consulo.ide.impl.idea.ui.WindowMoveListener;
 import consulo.ide.impl.idea.ui.WindowResizeListener;
+import consulo.ide.impl.idea.ui.popup.PopupPositionManager;
 import consulo.language.editor.ui.awt.HintUtil;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
@@ -87,7 +88,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -171,6 +171,10 @@ public class AbstractPopup implements AWTPopup, ScreenAreaConsumer {
 
     protected boolean myOk;
     private final List<Runnable> myResizeListeners = new ArrayList<>();
+
+    /** the content of the popup this one was shown beside, watched for as long as this popup lives */
+    private @Nullable JComponent myBesideContent;
+    private @Nullable HierarchyBoundsListener myBesideListener;
 
     private static final WeakList<JBPopup> all = new WeakList<>();
 
@@ -439,7 +443,7 @@ public class AbstractPopup implements AWTPopup, ScreenAreaConsumer {
     @Override
     public void setAdText(String s, int alignment) {
         if (myAdComponent == null) {
-            myAdComponent = HintUtil.createAdComponent(s, null, alignment);
+            myAdComponent = HintUtil.createAdComponent(s, JBCurrentTheme.Advertiser.border(), alignment);
             JPanel wrapper = new JPanel(new BorderLayout());
             wrapper.setOpaque(false);
             wrapper.add(myAdComponent, BorderLayout.CENTER);
@@ -941,6 +945,161 @@ public class AbstractPopup implements AWTPopup, ScreenAreaConsumer {
             case TOP -> show(new RelativePoint(owner, new Point(0, -getContent().getPreferredSize().height)));
             case BOTTOM -> showUnderneathOf(owner);
             default -> showBy(component, inputDetails);
+        }
+    }
+
+    @Override
+    @RequiredUIAccess
+    public void showBeside(JBPopup popup) {
+        if (isDisposed() || popup.isDisposed()) {
+            return;
+        }
+
+        JComponent besideContent = popup.getContent();
+        if (!besideContent.isShowing()) {
+            if (popup.canShow()) {
+                // the other popup is on its way up, and until its window is there nothing can be placed against it
+                popup.addListener(new JBPopupListener() {
+                    @Override
+                    public void beforeShown(LightweightWindowEvent event) {
+                        popup.removeListener(this);
+                        //noinspection SSBasedInspection
+                        SwingUtilities.invokeLater(() -> showBeside(popup));
+                    }
+                });
+            }
+            return;
+        }
+
+        watchBeside(besideContent);
+        placeBeside(besideContent);
+    }
+
+    /**
+     * Places the popup by the size its content asks for now, not by the one it was cut to when it was placed before.
+     */
+    @RequiredUIAccess
+    private void placeBeside(JComponent besideContent) {
+        if (!isDisposed()) {
+            // a size set before the popup is shown is what it is shown with
+            Dimension forcedSize = myState == State.INIT ? myForcedSize : null;
+            Dimension size = forcedSize != null ? new Dimension(forcedSize) : myContent.computePreferredSize();
+            placeBeside(besideContent, size, forcedSize == null);
+        }
+    }
+
+    /**
+     * Shows the popup beside the content of the other one, or moves it there when it is shown already. The size is
+     * applied together with the place: which side is taken depends on it, and it is cut to the room at that side.
+     *
+     * @param fitHeight whether the height is the one the content asks for, and so has to hold the horizontal scroll bar
+     *                  the content gets when it is shown narrower than it asks to be
+     */
+    @RequiredUIAccess
+    private void placeBeside(JComponent besideContent, Dimension size, boolean fitHeight) {
+        if (isDisposed() || isBusy() || !besideContent.isShowing() || myState != State.INIT && myState != State.SHOWN) {
+            return;
+        }
+
+        BesideAdjuster adjuster = new BesideAdjuster(besideContent);
+        Rectangle bounds = adjuster.place(size);
+        if (fitHeight && bounds.width < myContent.computePreferredSize().width) {
+            size = new Dimension(size.width, size.height + getHorizontalScrollBarHeight());
+            bounds = adjuster.place(size);
+        }
+
+        if (myState == State.INIT) {
+            if (!bounds.getSize().equals(size)) {
+                // the ad text is a part of the size already
+                setSize(bounds.getSize(), false);
+            }
+            Point besideLocation = besideContent.getLocationOnScreen();
+            show(new RelativePoint(besideContent, new Point(bounds.x - besideLocation.x, bounds.y - besideLocation.y)));
+            return;
+        }
+
+        Window window = getContentWindow(myContent);
+        if (window != null && !window.getBounds().equals(bounds)) {
+            window.setBounds(bounds);
+            updateMaskAndAlpha(window);
+        }
+    }
+
+    private static class BesideAdjuster extends PopupPositionManager.PositionAdjuster {
+        private BesideAdjuster(JComponent besideContent) {
+            super(besideContent);
+        }
+
+        /**
+         * At the right, at the left when only that is wide enough, and at the wider of the two when neither is. What
+         * does not fit is cut.
+         */
+        private Rectangle place(Dimension size) {
+            Rectangle right = crop(myScreenRect, positionRight(myScreenRect.getSize()));
+            Rectangle left = crop(myScreenRect, positionLeft(myScreenRect.getSize()));
+
+            if (size.width <= right.width || size.width > left.width && right.width >= left.width) {
+                return crop(right, new Rectangle(right.x, right.y, size.width, size.height));
+            }
+            return crop(left, new Rectangle(left.x + left.width - size.width, left.y, size.width, size.height));
+        }
+    }
+
+    /**
+     * Whether the component is in the window of a popup which was shown beside {@code besideContent}, or in a window
+     * opened from that one. Such a popup is a companion of the popup the content belongs to, so a press on it is not
+     * a press outside of that popup. The component of a press which was not dispatched yet is the window itself, so
+     * it is the windows which are compared.
+     */
+    static boolean isInPopupBeside(@Nullable Component component, JComponent besideContent) {
+        Window window = component == null ? null : UIUtil.getWindow(component);
+        if (window == null) {
+            return false;
+        }
+
+        for (JBPopup each : all.toStrongList()) {
+            if (each instanceof AbstractPopup popup && popup.myBesideContent == besideContent) {
+                Window popupWindow = popup.getPopupWindow();
+                if (popupWindow != null && SwingUtilities.isDescendingFrom(window, popupWindow)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private void watchBeside(JComponent besideContent) {
+        if (myBesideContent == besideContent) {
+            return;
+        }
+
+        unwatchBeside();
+
+        HierarchyBoundsListener listener = new HierarchyBoundsAdapter() {
+            @Override
+            @RequiredUIAccess
+            public void ancestorMoved(HierarchyEvent e) {
+                placeBeside(besideContent);
+            }
+
+            @Override
+            @RequiredUIAccess
+            public void ancestorResized(HierarchyEvent e) {
+                placeBeside(besideContent);
+            }
+        };
+        besideContent.addHierarchyBoundsListener(listener);
+        myBesideContent = besideContent;
+        myBesideListener = listener;
+    }
+
+    private void unwatchBeside() {
+        JComponent besideContent = myBesideContent;
+        HierarchyBoundsListener listener = myBesideListener;
+        myBesideContent = null;
+        myBesideListener = null;
+        if (besideContent != null && listener != null) {
+            besideContent.removeHierarchyBoundsListener(listener);
         }
     }
 
@@ -1584,7 +1743,14 @@ public class AbstractPopup implements AWTPopup, ScreenAreaConsumer {
     }
 
     @Override
+    @RequiredUIAccess
     public void pack(boolean width, boolean height) {
+        JComponent besideContent = myBesideContent;
+        if (besideContent != null && besideContent.isShowing()) {
+            packBeside(besideContent, width, height);
+            return;
+        }
+
         Dimension size = calculateSizeForPack(width, height);
         if (size == null) {
             return;
@@ -1594,6 +1760,31 @@ public class AbstractPopup implements AWTPopup, ScreenAreaConsumer {
         if (window != null) {
             window.setSize(size);
         }
+    }
+
+    /**
+     * The room of a popup which stands beside another one is that at the sides of the other popup, whichever the new
+     * size fits, not what is left of the screen past the place the popup is at.
+     */
+    @RequiredUIAccess
+    private void packBeside(JComponent besideContent, boolean width, boolean height) {
+        if (!isVisible() || !width && !height) {
+            return;
+        }
+
+        Window window = getContentWindow(myContent);
+        if (window == null) {
+            return;
+        }
+
+        Dimension size = myContent.computePreferredSize();
+        if (!width) {
+            size.width = window.getWidth();
+        }
+        if (!height) {
+            size.height = window.getHeight();
+        }
+        placeBeside(besideContent, size, height);
     }
 
     protected @Nullable Dimension calculateSizeForPack(boolean width, boolean height) {
@@ -1618,10 +1809,8 @@ public class AbstractPopup implements AWTPopup, ScreenAreaConsumer {
 
         if (height) {
             if (size.width < prefSize.width) {
-                if (!Platform.current().os().isMac() || Registry.is("mac.scroll.horizontal.gap")) {
-                    // we shrank horizontally - need to increase height to fit the horizontal scrollbar
-                    forHorizontalScrollBar(bar -> prefSize.height += bar.getPreferredSize().height);
-                }
+                // we shrank horizontally - need to increase height to fit the horizontal scrollbar
+                prefSize.height += getHorizontalScrollBarHeight();
             }
             size.height = prefSize.height;
             if (screen != null) {
@@ -1643,11 +1832,15 @@ public class AbstractPopup implements AWTPopup, ScreenAreaConsumer {
         return pane.getHorizontalScrollBar();
     }
 
-    private void forHorizontalScrollBar(Consumer<? super JScrollBar> consumer) {
-        JScrollBar bar = findHorizontalScrollBar();
-        if (bar != null) {
-            consumer.accept(bar);
+    /**
+     * The height a horizontal scroll bar takes from the content, zero when the content does not get one.
+     */
+    private int getHorizontalScrollBarHeight() {
+        if (Platform.current().os().isMac() && !Registry.is("mac.scroll.horizontal.gap")) {
+            return 0;
         }
+        JScrollBar bar = findHorizontalScrollBar();
+        return bar == null ? 0 : bar.getPreferredSize().height;
     }
 
     @Override
@@ -1685,6 +1878,8 @@ public class AbstractPopup implements AWTPopup, ScreenAreaConsumer {
         Disposer.dispose(this, false);
 
         UIAccess.assertIsUIThread();
+
+        unwatchBeside();
 
         if (myPopup != null) {
             cancel(myDisposeEvent);
@@ -1933,7 +2128,7 @@ public class AbstractPopup implements AWTPopup, ScreenAreaConsumer {
         }
     }
 
-    private int getAdComponentHeight() {
+    protected final int getAdComponentHeight() {
         return myAdComponent != null ? myAdComponent.getPreferredSize().height + JBUIScale.scale(1) : 0;
     }
 
@@ -2142,7 +2337,8 @@ public class AbstractPopup implements AWTPopup, ScreenAreaConsumer {
                 Dimension size = myContent.getSize();
                 if (size.height < c.getPreferredSize().height * 2) {
                     size.height += c.getPreferredSize().height;
-                    setSize(size);
+                    // the size of the content, so the ad text is counted already
+                    setSize(size, false);
                 }
             }
 

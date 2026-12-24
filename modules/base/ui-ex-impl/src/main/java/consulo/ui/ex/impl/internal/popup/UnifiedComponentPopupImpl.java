@@ -44,6 +44,8 @@ public class UnifiedComponentPopupImpl extends UnifiedPopupImpl {
 
     private @Nullable String myTitle;
     private @Nullable Popup myPopup;
+    /** the surface of the popup this one was shown beside */
+    private @Nullable Popup myBesideSurface;
 
     public UnifiedComponentPopupImpl(
         Component content,
@@ -124,14 +126,7 @@ public class UnifiedComponentPopupImpl extends UnifiedPopupImpl {
         }
 
         // a popup which was given something to hang off is a light popup - only one with no target at all is placed
-        Popup popup = anchor != null ? LightPopup.create(myOptions) : HeavyPopup.create(myOptions);
-        popup.setTitle(myTitle);
-        popup.setContent(myContent);
-        popup.addCloseListener(event -> cancel(null));
-
-        myPopup = popup;
-
-        fireBeforeShown();
+        Popup popup = createSurface(anchor != null);
 
         if (anchor != null && anchorPoint != null) {
             popup.showAt(anchor, anchorPoint.x(), anchorPoint.y(), anchorHeight);
@@ -146,6 +141,59 @@ public class UnifiedComponentPopupImpl extends UnifiedPopupImpl {
         if (myPreferableFocusComponent instanceof HasFocus hasFocus) {
             hasFocus.focus();
         }
+
+        fireSurfaceShown();
+    }
+
+    @RequiredUIAccess
+    private Popup createSurface(boolean anchored) {
+        Popup popup = anchored ? LightPopup.create(myOptions) : HeavyPopup.create(myOptions);
+        popup.setTitle(myTitle);
+        popup.setContent(myContent);
+        popup.addCloseListener(event -> cancel(null));
+
+        myPopup = popup;
+
+        fireBeforeShown();
+
+        return popup;
+    }
+
+    @Override
+    public @Nullable Popup getSurface() {
+        return myPopup;
+    }
+
+    @Override
+    @RequiredUIAccess
+    protected void showBesideSurface(Popup surface) {
+        if (isDisposed()) {
+            return;
+        }
+
+        Popup popup = myPopup;
+        if (popup != null) {
+            // shown already, so it is only put back - by whichever way it was shown, a popup which was placed
+            // rather than hung off something has nothing to be moved by
+            if (popup instanceof LightPopup light) {
+                myBesideSurface = surface;
+                light.showBeside(surface);
+            }
+            return;
+        }
+
+        myBesideSurface = surface;
+
+        if (createSurface(true) instanceof LightPopup light) {
+            light.showBeside(surface);
+        }
+
+        // a companion of another popup leaves the keyboard where it is, unless it was built to take it
+        if (myOptions.isRequestFocus() && myPreferableFocusComponent instanceof HasFocus hasFocus) {
+            hasFocus.focus();
+        }
+
+        fireSurfaceShown();
     }
 
     @Override
@@ -157,8 +205,11 @@ public class UnifiedComponentPopupImpl extends UnifiedPopupImpl {
 
         Popup popup = myPopup;
         myPopup = null;
+        myBesideSurface = null;
 
-        if (popup != null && popup.isVisible()) {
+        // closed whether or not it is up yet: a frontend may take a moment to open a popup, and one which is not
+        // closed in that moment opens after the popup it belongs to is gone
+        if (popup != null) {
             popup.close();
         }
 
@@ -171,6 +222,12 @@ public class UnifiedComponentPopupImpl extends UnifiedPopupImpl {
         Popup popup = myPopup;
         if (popup != null && popup.isVisible()) {
             popup.pack();
+
+            // a popup which stands at the start side of another one is held by its far edge, so a new size moves it
+            Popup besideSurface = myBesideSurface;
+            if (besideSurface != null && besideSurface.isVisible() && popup instanceof LightPopup light) {
+                light.showBeside(besideSurface);
+            }
         }
     }
 

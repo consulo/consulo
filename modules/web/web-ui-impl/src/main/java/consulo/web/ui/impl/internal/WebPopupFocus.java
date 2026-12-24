@@ -88,6 +88,12 @@ final class WebPopupFocus {
                 if (typeof target.focus === 'function') {
                     target.focus();
                 }
+
+                // a layout does not take the focus - the list it holds does, the rows of a popup with a hint under them
+                const list = document.activeElement === this ? content.querySelector('vaadin-list-box') : null;
+                if (list) {
+                    list.focus();
+                }
             });
             """,
             contentSelector,

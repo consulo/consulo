@@ -191,6 +191,10 @@ public final class DesktopQtCustomShortcutFilter {
             }
         }
 
+        if (isListenedPopupList(widget)) {
+            return false;
+        }
+
         boolean commandModifier = keyStroke.hasModifier(ModifiedInputDetails.Modifier.CTRL)
             || keyStroke.hasModifier(ModifiedInputDetails.Modifier.ALT)
             || keyStroke.hasModifier(ModifiedInputDetails.Modifier.META);
@@ -207,6 +211,25 @@ public final class DesktopQtCustomShortcutFilter {
         }
 
         return commandModifier && !isTextEditingKey(event);
+    }
+
+    /**
+     * Whether the key goes to the list of a popup which has listeners of its keys. A listener may take a stroke the
+     * keymap has an action for, and which strokes it takes is only known once it was offered one - so the stroke is
+     * left to the list, and no action of the keymap is run for it. The keymap keeps working in every other popup.
+     */
+    private static boolean isListenedPopupList(QWidget widget) {
+        boolean list = false;
+        for (QWidget current = widget; current != null && !current.isDisposed(); current = current.parentWidget()) {
+            Component component = TargetQt.from(current);
+            if (component instanceof DesktopQtPopupListBoxImpl<?> popupList) {
+                list = popupList.isKeysListened();
+            }
+            else if (component instanceof DesktopQtPopupImpl) {
+                return list;
+            }
+        }
+        return false;
     }
 
     private static boolean isTextInput(QWidget widget) {

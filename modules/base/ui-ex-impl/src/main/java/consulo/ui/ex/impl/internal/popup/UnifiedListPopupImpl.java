@@ -128,11 +128,15 @@ public class UnifiedListPopupImpl extends UnifiedPopupImpl implements ListPopup 
     private @Nullable PopupPosition myAnchorPosition;
     private @Nullable Point2D myAnchorPoint;
     private int myAnchorHeight;
+    /** the surface of the popup the first step is shown beside, in place of an anchor */
+    private @Nullable Popup myBesideSurface;
 
     private boolean myAutoHandleBeforeShow;
     // closing a level from here fires its close listener as well, and that listener is the one which unwinds the
     // stack - without this it would unwind the stack it is already unwinding
     private boolean myUnwinding;
+    // what listens to the selection was last told of a row of a substep which is closed
+    private boolean mySelectionReportDue;
 
     public UnifiedListPopupImpl(@Nullable ComponentManager project, ListPopupStep step) {
         this(project, CompletableFuture.completedFuture(step));
@@ -201,7 +205,7 @@ public class UnifiedListPopupImpl extends UnifiedPopupImpl implements ListPopup 
 
         // a step which has something to hang off is a light popup, whether that is the step which owns it or
         // whatever raised the popup - only a popup with no target at all is placed
-        Popup popup = nested || myAnchor != null ? LightPopup.create(built) : HeavyPopup.create(built);
+        Popup popup = nested || myAnchor != null || myBesideSurface != null ? LightPopup.create(built) : HeavyPopup.create(built);
 
         popup.setTitle(level.myStep.getTitle());
         String adText = myAdText;
@@ -255,7 +259,10 @@ public class UnifiedListPopupImpl extends UnifiedPopupImpl implements ListPopup 
         list.addValueListener(event -> {
             setActiveButton(level, -1);
 
-            fireSelectionChanged(event.getValue());
+            // the pointer may cross the rows of a step whose substep is open, and those are not what the popup offers
+            if (myLevels.peek() == level) {
+                fireSelectionChanged(event.getValue());
+            }
         });
 
         // the choice is the click, not the move onto the row: a step preselects its default, and choosing from a
@@ -488,6 +495,8 @@ public class UnifiedListPopupImpl extends UnifiedPopupImpl implements ListPopup 
     }
 
     private void fireSelectionChanged(@Nullable Object value) {
+        mySelectionReportDue = false;
+
         for (Consumer<Object> listener : new ArrayList<>(mySelectionListeners)) {
             // a listener previews the choice, and a preview which fails is no reason to refuse the choice itself
             try {
@@ -604,6 +613,9 @@ public class UnifiedListPopupImpl extends UnifiedPopupImpl implements ListPopup 
             // makes for its rows is the frontend's business, so a row is not something to hold on to
             light.showBy(parent.myPopup);
         }
+        else if (myBesideSurface != null && popup instanceof LightPopup light) {
+            light.showBeside(myBesideSurface);
+        }
         else if (myAnchor != null && myAnchorPoint != null) {
             popup.showAt(myAnchor, myAnchorPoint.x(), myAnchorPoint.y(), myAnchorHeight);
         }
@@ -620,6 +632,12 @@ public class UnifiedListPopupImpl extends UnifiedPopupImpl implements ListPopup 
         }
         else if (popup instanceof HeavyPopup heavy) {
             heavy.showInCenterOf(null);
+        }
+
+        if (parent != null) {
+            // the rows of the substep are what the popup offers from now on, and the row it starts with was
+            // selected before the list had anything listening to it
+            fireSelectionChanged(level.myList.getValue());
         }
     }
 
@@ -672,6 +690,33 @@ public class UnifiedListPopupImpl extends UnifiedPopupImpl implements ListPopup 
         show();
     }
 
+    @Override
+    public @Nullable Popup getSurface() {
+        Level root = myLevels.peekLast();
+        return root == null ? null : root.myPopup;
+    }
+
+    @Override
+    @RequiredUIAccess
+    protected void showBesideSurface(Popup surface) {
+        Level root = myLevels.peekLast();
+        if (root != null) {
+            // shown already, so the first step is only put back; the steps above it hang off it as they did
+            if (myBesideSurface != null && root.myPopup instanceof LightPopup light) {
+                myBesideSurface = surface;
+                light.showBeside(surface);
+            }
+            return;
+        }
+
+        myAnchor = null;
+        myAnchorDetails = null;
+        myAnchorPosition = null;
+        myAnchorPoint = null;
+        myBesideSurface = surface;
+        show();
+    }
+
     @RequiredUIAccess
     private void show() {
         UIAccess uiAccess = UIAccess.current();
@@ -696,6 +741,8 @@ public class UnifiedListPopupImpl extends UnifiedPopupImpl implements ListPopup 
                 fireBeforeShown();
 
                 pushLevel(step);
+
+                fireSurfaceShown();
             }
             catch (Throwable e) {
                 LOG.error("Failed to show popup", e);
@@ -731,6 +778,10 @@ public class UnifiedListPopupImpl extends UnifiedPopupImpl implements ListPopup 
         return true;
     }
 
+    /**
+     * Closes the steps above {@code level} to make room for another substep of it, which reports the row it starts
+     * with once it is there - so nothing is reported here.
+     */
     @RequiredUIAccess
     private boolean closeAbove(@Nullable Level level) {
         if (level == null) {
@@ -758,6 +809,7 @@ public class UnifiedListPopupImpl extends UnifiedPopupImpl implements ListPopup 
         finally {
             myUnwinding = false;
         }
+
         return true;
     }
 
@@ -793,8 +845,19 @@ public class UnifiedListPopupImpl extends UnifiedPopupImpl implements ListPopup 
             myUnwinding = false;
         }
 
-        if (myLevels.isEmpty()) {
+        Level top = myLevels.peek();
+        if (top == null) {
             finish();
+        }
+        else {
+            // the step which is left offers its rows again. Whether it is left is known only once whatever closed the
+            // substep is over: it may close the rest of the popup next, or open another substep
+            mySelectionReportDue = true;
+            UIAccess.current().give(() -> {
+                if (mySelectionReportDue && !isDisposed() && myLevels.peek() == top) {
+                    fireSelectionChanged(top.myList.getValue());
+                }
+            });
         }
     }
 

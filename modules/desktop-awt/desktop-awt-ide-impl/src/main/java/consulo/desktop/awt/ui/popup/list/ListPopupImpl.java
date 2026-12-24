@@ -97,6 +97,22 @@ public class ListPopupImpl extends WizardPopup implements AWTListPopup, NextStep
 
     private final List<ListPopupKeyListener> myKeyListeners = new ArrayList<>();
 
+    private final List<Consumer<Object>> mySelectionListeners = new ArrayList<>();
+    /**
+     * Tells the selection listeners of the row of this list. A popup of a substep is given the listeners rather
+     * than this notifier, and has a notifier of its own - so what is reported for a substep is the row of the substep.
+     */
+    private final ListSelectionListener mySelectionNotifier = e -> selectionChanged();
+    /**
+     * The rows are being changed, and what the selection goes through until that is over is not reported.
+     */
+    private boolean mySelectionReportHeld;
+    /**
+     * The row of this list is not what the selection listeners were last told of - they were told of a row of a
+     * substep, or this list moved to another row under an open one. It is reported once the substep is closed.
+     */
+    private boolean mySelectionReportDue;
+
     /**
      * @deprecated use {@link #ListPopupImpl(Project, ListPopupStep)} + {@link #setMaxRowCount(int)}
      */
@@ -136,7 +152,10 @@ public class ListPopupImpl extends WizardPopup implements AWTListPopup, NextStep
 
         if (aParent instanceof ListPopupImpl parentPopup) {
             myKeyListeners.addAll(parentPopup.myKeyListeners);
+            mySelectionListeners.addAll(parentPopup.mySelectionListeners);
         }
+
+        myList.addListSelectionListener(mySelectionNotifier);
     }
 
     @Override
@@ -146,7 +165,73 @@ public class ListPopupImpl extends WizardPopup implements AWTListPopup, NextStep
 
     @Override
     public @Nullable Object getSelectedValue() {
+        ListPopupImpl substep = getOpenSubstep();
+        if (substep != null) {
+            return substep.getSelectedValue();
+        }
         return myList == null ? null : myList.getSelectedValue();
+    }
+
+    private @Nullable ListPopupImpl getOpenSubstep() {
+        return myChild instanceof ListPopupImpl child && !child.isDisposed() && child.isVisible() ? child : null;
+    }
+
+    private void selectionChanged() {
+        if (!mySelectionReportHeld) {
+            fireSelectionChanged();
+        }
+    }
+
+    /**
+     * Runs a change of the rows, and reports the row which is selected after it when that is not the one selected
+     * before. A row which takes the place of the selected one comes without a selection event, and a change may
+     * select one row after another, so neither the events nor the rows in between tell what the popup offers.
+     */
+    private void changeRows(Runnable change) {
+        if (mySelectionReportHeld) {
+            change.run();
+            return;
+        }
+
+        Object before = myList.getSelectedValue();
+        mySelectionReportHeld = true;
+        try {
+            change.run();
+        }
+        finally {
+            mySelectionReportHeld = false;
+        }
+
+        if (isVisible() && !Objects.equals(before, myList.getSelectedValue())) {
+            fireSelectionChanged();
+        }
+    }
+
+    /**
+     * Reports the row of this list, unless a substep is open - then the popup offers the rows of the substep, and it
+     * is the substep which reports.
+     */
+    private void fireSelectionChanged() {
+        if (getOpenSubstep() != null) {
+            mySelectionReportDue = true;
+            return;
+        }
+
+        mySelectionReportDue = false;
+        if (getParent() instanceof ListPopupImpl parentPopup) {
+            parentPopup.mySelectionReportDue = true;
+        }
+
+        Object value = myList.getSelectedValue();
+        for (Consumer<Object> listener : new ArrayList<>(mySelectionListeners)) {
+            // a listener previews the choice, and a preview which fails is no reason to break the list
+            try {
+                listener.accept(value);
+            }
+            catch (Throwable e) {
+                LOG.error("Popup selection listener failed", e);
+            }
+        }
     }
 
     @Override
@@ -221,8 +306,11 @@ public class ListPopupImpl extends WizardPopup implements AWTListPopup, NextStep
 
     @Override
     public void goBack() {
-        myList.clearSelection();
-        super.goBack();
+        // the popup either closes, and then nothing is reported, or only drops its filter
+        changeRows(() -> {
+            myList.clearSelection();
+            super.goBack();
+        });
     }
 
     @Override
@@ -230,6 +318,12 @@ public class ListPopupImpl extends WizardPopup implements AWTListPopup, NextStep
         tryToAutoSelect(false);
         if (myMinimumWidth > 0) {
             updatePopupSize();
+        }
+
+        // the rows of a substep are what the popup offers from now on, and the row a substep starts with is
+        // selected before anything listens to it
+        if (getParent() != null && !isDisposed()) {
+            fireSelectionChanged();
         }
     }
 
@@ -355,7 +449,7 @@ public class ListPopupImpl extends WizardPopup implements AWTListPopup, NextStep
         FlatDataModel<Object> stepModel = step.getModel();
         if (stepModel != null) {
             Disposer.register(this, stepModel.addListener(event -> {
-                myListModel.syncModel();
+                changeRows(myListModel::syncModel);
                 myList.setVisibleRowCount(Math.min(myMaxRowCount, myListModel.getSize()));
                 if (isVisible()) {
                     updatePopupSize();
@@ -592,7 +686,8 @@ public class ListPopupImpl extends WizardPopup implements AWTListPopup, NextStep
 
             content.setPreferredSize(size);
             content.setSize(size);
-            setSize(size);
+            // the content is measured with the ad text, and the popup adds the ad text to the size it is given
+            setSize(new Dimension(size.width, size.height - getAdComponentHeight()));
         });
     }
 
@@ -621,6 +716,24 @@ public class ListPopupImpl extends WizardPopup implements AWTListPopup, NextStep
     public void disposeChildren() {
         setIndexForShowingChild(-1);
         super.disposeChildren();
+    }
+
+    /**
+     * The rows of this list are what the popup offers again. Whether it does is known only once whatever closed the
+     * substep is over: it may close this popup next, or open another substep.
+     */
+    @Override
+    protected void childDisposed() {
+        if (!mySelectionReportDue) {
+            return;
+        }
+
+        //noinspection SSBasedInspection
+        SwingUtilities.invokeLater(() -> {
+            if (mySelectionReportDue && isVisible()) {
+                fireSelectionChanged();
+            }
+        });
     }
 
     @Override
@@ -779,7 +892,9 @@ public class ListPopupImpl extends WizardPopup implements AWTListPopup, NextStep
             myChild = createPopup(this, nextStep, parentValue);
             if (myChild instanceof ListPopupImpl) {
                 for (ListSelectionListener listener : myList.getListSelectionListeners()) {
-                    ((ListPopupImpl) myChild).addListSelectionListener(listener);
+                    if (listener != mySelectionNotifier) {
+                        ((ListPopupImpl) myChild).addListSelectionListener(listener);
+                    }
                 }
             }
             JComponent container = getContent();
@@ -804,7 +919,7 @@ public class ListPopupImpl extends WizardPopup implements AWTListPopup, NextStep
 
     @Override
     public void addSelectionListener(Consumer<Object> selectionListener) {
-        myList.addListSelectionListener(e -> selectionListener.accept(myList.getSelectedValue()));
+        mySelectionListeners.add(selectionListener);
     }
 
     private enum ExtendMode {
@@ -957,7 +1072,9 @@ public class ListPopupImpl extends WizardPopup implements AWTListPopup, NextStep
         }
         if (myChild instanceof ListPopup child) {
             for (ListSelectionListener listener : myList.getListSelectionListeners()) {
-                child.addListSelectionListener(listener);
+                if (listener != mySelectionNotifier) {
+                    child.addListSelectionListener(listener);
+                }
             }
             child.setShowSubmenuOnHover(myShowSubmenuOnHover);
             child.setExecuteExpandedItemOnClick(myExecuteExpandedItemOnClick);
@@ -1160,12 +1277,14 @@ public class ListPopupImpl extends WizardPopup implements AWTListPopup, NextStep
 
     @Override
     protected void onSpeedSearchPatternChanged() {
-        myListModel.refilter();
-        if (myListModel.getSize() > 0) {
-            if (!(shouldUseStatistics() && autoSelectUsingStatistics())) {
-                selectBestMatch();
+        changeRows(() -> {
+            myListModel.refilter();
+            if (myListModel.getSize() > 0) {
+                if (!(shouldUseStatistics() && autoSelectUsingStatistics())) {
+                    selectBestMatch();
+                }
             }
-        }
+        });
     }
 
     private void selectBestMatch() {

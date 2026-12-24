@@ -17,6 +17,7 @@ package consulo.desktop.qt.ui.impl;
 
 import consulo.ui.Component;
 import consulo.ui.LightPopup;
+import consulo.ui.Popup;
 import consulo.ui.PopupOptions;
 import consulo.ui.PopupPosition;
 import consulo.ui.PopupStyle;
@@ -76,6 +77,17 @@ public class DesktopQtLightPopupImpl extends DesktopQtPopupImpl implements Light
         setOwner(widget);
 
         showAtGlobal(widget.mapToGlobal(new QPoint(0, widget.height())));
+    }
+
+    @Override
+    @RequiredUIAccess
+    public void showBeside(Popup owner) {
+        QWidget widget = toQtWidget(owner);
+        if (widget == null) {
+            return;
+        }
+
+        showBesidePopup(widget);
     }
 
     @Override

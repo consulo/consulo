@@ -52,6 +52,22 @@ public non-sealed interface LightPopup extends Popup, HasComponentStyle<PopupSty
     void showBy(Component target);
 
     /**
+     * Opens the popup beside another popup, their tops aligned - at the end side of {@code owner}, at its start side
+     * when the end has no room. What {@link PopupOptions#getPosition()} says is not asked. The popup is a companion
+     * of {@code owner}, not a step of it: a click in it is not a click outside of {@code owner}, so it does not
+     * dismiss {@code owner}, and it takes the focus only when its options ask for it.
+     * <p/>
+     * Called for a popup which is already up, it places the popup again without opening it anew - for a popup whose
+     * size changed, or whose {@code owner} changed its size or moved.
+     * <p/>
+     * {@code owner} is expected to be shown. One which is still opening is waited for where the frontend can tell,
+     * one which was closed leaves the popup as it is. Whether the popup goes down together with {@code owner} is the
+     * frontend's choice, so whoever shows it closes it from the close listener of {@code owner}.
+     */
+    @RequiredUIAccess
+    void showBeside(Popup owner);
+
+    /**
      * Moves a popup opened with {@link #showAt} to another point of the same target, for a popup which follows
      * something that moves - a place in the text of an editor which is scrolled or typed in. The popup is not opened
      * again: the focus stays where it is, and what it shows is left as it is. A popup which is still opening goes up

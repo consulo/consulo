@@ -123,6 +123,22 @@ public interface JBPopup extends Disposable, LightweightWindow {
     }
 
     /**
+     * Shows the popup beside another popup, their tops aligned - at the end side of {@code popup}, at its start side
+     * when the end has no room. This popup is a companion of {@code popup} rather than a step of it: a click in it
+     * does not close {@code popup}, and showing it moves the focus only when this popup was built to request it.
+     * <p/>
+     * Called for a popup which is already shown, it places the popup again - after its content changed size, or
+     * {@code popup} moved or changed size. A popup shown this way is put back beside {@code popup} by
+     * {@link #pack(boolean, boolean)} as well.
+     * <p/>
+     * When {@code popup} is still on its way up, this popup follows once it is shown; when it was closed, nothing
+     * happens. Both popups have to come from the same {@link JBPopupFactory}. Closing {@code popup} does not have to
+     * close this one - whoever shows it closes it from {@link JBPopupListener#onClosed} of {@code popup}.
+     */
+    @RequiredUIAccess
+    void showBeside(JBPopup popup);
+
+    /**
      * Whether the user may resize the popup. Set it before the popup is shown.
      */
     @RequiredUIAccess

@@ -24,6 +24,7 @@ import consulo.logging.Logger;
 import consulo.ui.LightPopup;
 import consulo.ui.MenuItem;
 import consulo.ui.Point2D;
+import consulo.ui.Popup;
 import consulo.ui.RelativePoint2D;
 import consulo.ui.PopupOwner;
 import consulo.ui.PopupPosition;
@@ -62,9 +63,15 @@ public abstract class UnifiedPopupImpl implements JBPopup, AnchoredPopup {
 
     private final List<JBPopupListener> myListeners = new ArrayList<>();
 
+    /** the popups which were asked to stand beside this one before it had a surface */
+    private final List<UnifiedPopupImpl> myAwaitingPopups = new ArrayList<>();
+
     private boolean myDisposed;
     private boolean myOk;
     private @Nullable Runnable myFinalRunnable;
+
+    /** the popup this one will be shown beside once that one is shown */
+    private @Nullable UnifiedPopupImpl myAwaitedBeside;
 
     protected final boolean isOk() {
         return myOk;
@@ -92,6 +99,78 @@ public abstract class UnifiedPopupImpl implements JBPopup, AnchoredPopup {
     }
 
     /**
+     * The surface the popup is shown on - of a popup made of several, the one which was opened first and the others
+     * hang off. This is what another popup is placed beside. There is none until the popup is shown, and a popup
+     * which does not tell cannot have anything placed beside it.
+     */
+    public @Nullable Popup getSurface() {
+        return null;
+    }
+
+    /**
+     * Shows the popups which wait for {@link #getSurface()}, now that there is one. Called by a subclass once its
+     * surface was asked to open.
+     */
+    @RequiredUIAccess
+    protected final void fireSurfaceShown() {
+        if (myAwaitingPopups.isEmpty()) {
+            return;
+        }
+
+        List<UnifiedPopupImpl> popups = new ArrayList<>(myAwaitingPopups);
+        myAwaitingPopups.clear();
+
+        for (UnifiedPopupImpl popup : popups) {
+            if (popup.myAwaitedBeside != this) {
+                continue;
+            }
+
+            try {
+                popup.showBeside(this);
+            }
+            catch (Throwable e) {
+                LOG.error("Failed to show a popup beside another one", e);
+            }
+        }
+    }
+
+    @Override
+    @RequiredUIAccess
+    public void showBeside(JBPopup popup) {
+        if (isDisposed() || popup.isDisposed()) {
+            return;
+        }
+
+        if (!(popup instanceof UnifiedPopupImpl other)) {
+            LOG.error("A popup of another factory cannot be stood beside: " + popup.getClass().getName());
+            return;
+        }
+
+        Popup surface = other.getSurface();
+        if (surface != null) {
+            myAwaitedBeside = null;
+            showBesideSurface(surface);
+            return;
+        }
+
+        // the other popup is on its way up - a step which is still being built, say - and there is nothing to
+        // stand beside until its surface is there
+        if (myAwaitedBeside != other) {
+            myAwaitedBeside = other;
+            other.myAwaitingPopups.add(this);
+        }
+    }
+
+    /**
+     * Opens the popup beside the surface of another popup, or - when it is up already - places it there again. A
+     * popup which has no way to stand beside another one hangs off its end like off any component.
+     */
+    @RequiredUIAccess
+    protected void showBesideSurface(Popup surface) {
+        showBy(surface, null, PopupPosition.END);
+    }
+
+    /**
      * Ends the popup once, whichever way it was closed.
      */
     @RequiredUIAccess
@@ -101,6 +180,8 @@ public abstract class UnifiedPopupImpl implements JBPopup, AnchoredPopup {
         }
 
         myDisposed = true;
+        myAwaitedBeside = null;
+        myAwaitingPopups.clear();
 
         LightweightWindowEvent event = new LightweightWindowEvent(this, myOk);
 
