@@ -16,18 +16,16 @@
 package consulo.ide.impl.idea.ide;
 
 import consulo.application.Application;
-import consulo.application.util.UserHomeFileUtil;
 import consulo.application.platform.PlatformTarget;
 import consulo.application.platform.PlatformTargetManager;
-import consulo.platform.Platform;
-import consulo.ui.ex.awt.internal.IdeEventQueueProxy;
+import consulo.application.util.UserHomeFileUtil;
 import consulo.localize.LocalizeValue;
 import consulo.module.content.layer.ModuleExtensionProvider;
+import consulo.platform.Platform;
 import consulo.project.Project;
+import consulo.project.ProjectManager;
 import consulo.project.ProjectOpenContext;
 import consulo.project.ProjectType;
-import consulo.project.impl.internal.ProjectImplUtil;
-import consulo.project.ProjectManager;
 import consulo.project.RecentProjectsManager;
 import consulo.project.localize.ProjectLocalize;
 import consulo.project.ui.internal.WindowManagerEx;
@@ -43,9 +41,11 @@ import consulo.ui.ex.action.LegacyDumbAwareAction;
 import consulo.ui.ex.action.Presentation;
 import consulo.ui.ex.awt.Messages;
 import consulo.ui.ex.awt.UIUtil;
+import consulo.ui.ex.awt.internal.IdeEventQueueProxy;
 import consulo.ui.image.Image;
 import consulo.util.io.FileUtil;
 import consulo.util.lang.BitUtil;
+import consulo.welcomeScreen.RecentProjectsList;
 import org.jspecify.annotations.Nullable;
 
 import java.awt.event.InputEvent;
@@ -55,7 +55,7 @@ import java.util.List;
 /**
  * @author yole
  */
-public class ReopenProjectAction extends LegacyDumbAwareAction {
+public class ReopenProjectAction extends LegacyDumbAwareAction implements RecentProjectsList.Action {
     private final String myProjectPath;
     private final String myProjectName;
     private List<String> myExtensions;
@@ -186,7 +186,6 @@ public class ReopenProjectAction extends LegacyDumbAwareAction {
         return myIsRemoved;
     }
 
-    
     public Image getExtensionIcon() {
         List<String> extensions = getExtensions();
         Image moduleMainIcon = Image.empty(Image.DEFAULT_ICON_SIZE);
@@ -202,7 +201,6 @@ public class ReopenProjectAction extends LegacyDumbAwareAction {
         return moduleMainIcon;
     }
 
-    
     public List<String> getExtensions() {
         return myExtensions;
     }
@@ -235,5 +233,10 @@ public class ReopenProjectAction extends LegacyDumbAwareAction {
 
     public String getProjectName() {
         return myProjectName;
+    }
+
+    @Override
+    public String getKey() {
+        return getProjectPath();
     }
 }

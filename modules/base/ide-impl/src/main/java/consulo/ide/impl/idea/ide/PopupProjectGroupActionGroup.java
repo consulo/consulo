@@ -15,44 +15,34 @@
  */
 package consulo.ide.impl.idea.ide;
 
+import consulo.application.dumb.DumbAware;
+import consulo.ide.impl.idea.openapi.wm.impl.welcomeScreen.RecentProjectsWelcomeScreenActionBase;
+import consulo.localize.LocalizeValue;
 import consulo.project.ProjectGroup;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.DefaultActionGroup;
-import consulo.application.dumb.DumbAware;
-import consulo.ide.impl.idea.openapi.wm.impl.welcomeScreen.RecentProjectsWelcomeScreenActionBase;
-import consulo.ui.ListBox;
-import consulo.ui.annotation.RequiredUIAccess;
+import consulo.welcomeScreen.RecentProjectsList;
 
 import java.util.List;
 
 /**
  * @author Konstantin Bulenkov
  */
-public class PopupProjectGroupActionGroup extends DefaultActionGroup implements DumbAware {
+public class PopupProjectGroupActionGroup extends DefaultActionGroup implements DumbAware, RecentProjectsList.Action {
     private final ProjectGroup myGroup;
 
     public PopupProjectGroupActionGroup(ProjectGroup group, List<AnAction> children) {
-        super(group.getName(), children);
+        super(LocalizeValue.of(group.getName()), children);
         myGroup = group;
     }
 
     @Override
     @RequiredUIAccess
     public void actionPerformed(AnActionEvent e) {
-        new RecentProjectsWelcomeScreenActionBase() {
-            @RequiredUIAccess
-            @Override
-            public void actionPerformed(AnActionEvent e) {
-                myGroup.setExpanded(!myGroup.isExpanded());
-                ListBox<AnAction> list = getList(e);
-                if (list != null) {
-                    int index = list.getDataModel().indexOf(list.getValue());
-                    rebuildRecentProjectsList(e);
-                    list.setValueByIndex(index);
-                }
-            }
-        }.actionPerformed(e);
+        myGroup.setExpanded(!myGroup.isExpanded());
+        RecentProjectsWelcomeScreenActionBase.rebuildRecentProjectsList(e);
     }
 
     @Override
@@ -62,5 +52,10 @@ public class PopupProjectGroupActionGroup extends DefaultActionGroup implements 
 
     public ProjectGroup getGroup() {
         return myGroup;
+    }
+
+    @Override
+    public String getKey() {
+        return "group: " + getGroup().getName();
     }
 }

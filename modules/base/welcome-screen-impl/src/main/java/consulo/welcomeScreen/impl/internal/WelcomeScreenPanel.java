@@ -18,21 +18,11 @@ package consulo.welcomeScreen.impl.internal;
 import consulo.dataContext.DataManager;
 import consulo.dataContext.UiDataProvider;
 import consulo.disposer.Disposable;
-import consulo.welcomeScreen.WelcomeScreenSlider;
 import consulo.localize.LocalizeValue;
 import consulo.project.RecentProjectsManager;
 import consulo.project.internal.ProjectOpenSetting;
 import consulo.project.localize.ProjectLocalize;
-import consulo.ui.Button;
-import consulo.ui.ButtonStyle;
-import consulo.ui.Component;
-import consulo.ui.HorizontalAlignment;
-import consulo.ui.Label;
-import consulo.ui.Space;
-import consulo.ui.StaticPosition;
-import consulo.ui.ToggleSwitch;
-import consulo.ui.UIAccess;
-import consulo.ui.VerticalAlignment;
+import consulo.ui.*;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.event.ComponentEvent;
 import consulo.ui.ex.TitlelessDecorator;
@@ -53,6 +43,7 @@ import consulo.ui.layout.SwipeLayout;
 import consulo.ui.layout.TableLayout;
 import consulo.ui.layout.TwoComponentSplitLayout;
 import consulo.ui.layout.VerticalLayout;
+import consulo.welcomeScreen.WelcomeScreenSlider;
 import consulo.welcomeScreen.impl.internal.icon.WelcomeScreenIconGroup;
 import org.jspecify.annotations.Nullable;
 
@@ -81,6 +72,7 @@ public class WelcomeScreenPanel implements WelcomeScreenSlider {
     private final ProjectOpenSetting myProjectOpenSetting;
 
     private @Nullable SwipeLayout myRoot;
+    private @Nullable RecentProjectsListImpl myRecentProjectsList;
 
     public WelcomeScreenPanel(
         Disposable parentDisposable,
@@ -119,8 +111,9 @@ public class WelcomeScreenPanel implements WelcomeScreenSlider {
             return layout;
         }
 
-        Component recentProjects = new RecentProjectsList(myRecentProjectsManager, myDataManager, myActionManager)
-            .create(myRecentProjectsActions);
+        RecentProjectsListImpl recentProjectsList = myRecentProjectsList =
+            new RecentProjectsListImpl(myRecentProjectsManager, myDataManager, myActionManager);
+        Component recentProjects = recentProjectsList.create(myRecentProjectsActions);
 
         TwoComponentSplitLayout layout = TwoComponentSplitLayout.create(SplitLayoutPosition.HORIZONTAL);
         layout.setBackgroundColor(WelcomeBackdrop.baseColor());
@@ -128,6 +121,18 @@ public class WelcomeScreenPanel implements WelcomeScreenSlider {
         layout.setSecondComponent(actions);
         layout.setProportion(RECENT_PROJECTS_PROPORTION);
         return layout;
+    }
+
+    /**
+     * Refreshes the recent projects with what they are now - the checker found a new branch or a missing path and the
+     * rows have to say so. Does nothing while the main layout is not built.
+     */
+    @RequiredUIAccess
+    public void refreshRecentProjects() {
+        RecentProjectsListImpl recentProjectsList = myRecentProjectsList;
+        if (recentProjectsList != null) {
+            recentProjectsList.refresh();
+        }
     }
 
     @RequiredUIAccess

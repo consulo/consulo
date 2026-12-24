@@ -15,44 +15,41 @@
  */
 package consulo.ide.impl.idea.openapi.wm.impl.welcomeScreen;
 
+import consulo.ide.impl.idea.ide.ReopenProjectAction;
 import consulo.project.ProjectGroup;
 import consulo.project.RecentProjectsManager;
-import consulo.ide.impl.idea.ide.ReopenProjectAction;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.action.AnActionEvent;
-
-import java.util.List;
+import consulo.welcomeScreen.RecentProjectsList;
 
 /**
  * @author Konstantin Bulenkov
  */
 public class MoveProjectToGroupAction extends RecentProjectsWelcomeScreenActionBase {
-  private final ProjectGroup myGroup;
+    private final ProjectGroup myGroup;
 
-  public MoveProjectToGroupAction(ProjectGroup group) {
-    myGroup = group;
-    getTemplatePresentation().setText(group.getName());
-  }
-
-  @Override
-  @RequiredUIAccess
-  public void actionPerformed(AnActionEvent e) {
-    List<AnAction> elements = getSelectedElements(e);
-    for (AnAction element : elements) {
-      if (element instanceof ReopenProjectAction) {
-        String path = ((ReopenProjectAction)element).getProjectPath();
-        for (ProjectGroup group : RecentProjectsManager.getInstance().getGroups()) {
-          group.removeProject(path);
-          myGroup.addProject(path);
-        }
-      }
+    public MoveProjectToGroupAction(ProjectGroup group) {
+        myGroup = group;
+        getTemplatePresentation().setText(group.getName());
     }
-    rebuildRecentProjectsList(e);
-  }
 
-  @Override
-  public void update(AnActionEvent e) {
-    e.getPresentation().setEnabled(!hasGroupSelected(e));
-  }
+    @Override
+    @RequiredUIAccess
+    public void actionPerformed(AnActionEvent e) {
+        for (RecentProjectsList.Action element : getSelectedElements(e)) {
+            if (element instanceof ReopenProjectAction reopenProjectAction) {
+                String path = reopenProjectAction.getProjectPath();
+                for (ProjectGroup group : RecentProjectsManager.getInstance().getGroups()) {
+                    group.removeProject(path);
+                    myGroup.addProject(path);
+                }
+            }
+        }
+        rebuildRecentProjectsList(e);
+    }
+
+    @Override
+    public void update(AnActionEvent e) {
+        e.getPresentation().setEnabled(!hasGroupSelected(e));
+    }
 }

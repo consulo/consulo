@@ -16,16 +16,16 @@
 package consulo.welcomeScreen.impl.internal;
 
 import consulo.application.localize.ApplicationLocalize;
-import consulo.application.util.UserHomeFileUtil;
 import consulo.application.platform.PlatformTarget;
 import consulo.application.platform.PlatformTargetManager;
+import consulo.application.util.UserHomeFileUtil;
 import consulo.ide.impl.idea.ide.PopupProjectGroupActionGroup;
 import consulo.ide.impl.idea.ide.ReopenProjectAction;
 import consulo.localize.LocalizeValue;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.ProjectGroup;
-import consulo.project.internal.RecentProjectsChecker;
 import consulo.project.RecentProjectsManager;
+import consulo.project.internal.RecentProjectsChecker;
 import consulo.project.localize.ProjectLocalize;
 import consulo.ui.Component;
 import consulo.ui.ComponentItemRenderer;
@@ -35,12 +35,12 @@ import consulo.ui.RenderItem;
 import consulo.ui.Space;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.event.ComponentEvent;
-import consulo.ui.ex.action.AnAction;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.HorizontalLayout;
 import consulo.ui.layout.VerticalLayout;
 import consulo.ui.style.ComponentColors;
 import consulo.ui.style.StandardColors;
+import consulo.welcomeScreen.RecentProjectsList;
 
 import java.util.Objects;
 import java.util.function.BiConsumer;
@@ -52,7 +52,7 @@ import java.util.function.BiConsumer;
  * @author VISTALL
  * @since 2026-08-23
  */
-public class RecentProjectItemRenderer implements ComponentItemRenderer<AnAction> {
+public class RecentProjectItemRenderer implements ComponentItemRenderer<RecentProjectsList.Action> {
     private static final Space GAP = Space.LARGE;
     private static final Space GROUP_INDENT = Space.XX_LARGE;
     private static final Space VERTICAL_GAP = Space.SMALL;
@@ -62,15 +62,15 @@ public class RecentProjectItemRenderer implements ComponentItemRenderer<AnAction
     private final RecentProjectsManager myRecentProjectsManager;
     private final RecentProjectsChecker myRecentProjectsChecker;
     private final PlatformTargetManager myPlatformTargetManager;
-    private final BiConsumer<AnAction, ComponentEvent<Component>> myActivateHandler;
-    private final BiConsumer<AnAction, ComponentEvent<Component>> myMenuHandler;
+    private final BiConsumer<RecentProjectsList.Action, ComponentEvent<Component>> myActivateHandler;
+    private final BiConsumer<RecentProjectsList.Action, ComponentEvent<Component>> myMenuHandler;
 
     public RecentProjectItemRenderer(
         RecentProjectsManager recentProjectsManager,
         RecentProjectsChecker recentProjectsChecker,
         PlatformTargetManager platformTargetManager,
-        @RequiredUIAccess BiConsumer<AnAction, ComponentEvent<Component>> activateHandler,
-        @RequiredUIAccess BiConsumer<AnAction, ComponentEvent<Component>> menuHandler
+        @RequiredUIAccess BiConsumer<RecentProjectsList.Action, ComponentEvent<Component>> activateHandler,
+        @RequiredUIAccess BiConsumer<RecentProjectsList.Action, ComponentEvent<Component>> menuHandler
     ) {
         myRecentProjectsManager = recentProjectsManager;
         myRecentProjectsChecker = recentProjectsChecker;
@@ -81,10 +81,10 @@ public class RecentProjectItemRenderer implements ComponentItemRenderer<AnAction
 
     @Override
     @RequiredUIAccess
-    public Component render(RenderItem<AnAction> item) {
+    public Component render(RenderItem<RecentProjectsList.Action> item) {
         item.allowMouseEvents();
 
-        AnAction value = Objects.requireNonNull(item.getValue());
+        RecentProjectsList.Action value = Objects.requireNonNull(item.getValue());
 
         DockLayout row = DockLayout.create();
         row.addClickListener(event -> myActivateHandler.accept(value, event));
@@ -118,7 +118,7 @@ public class RecentProjectItemRenderer implements ComponentItemRenderer<AnAction
     }
 
     @RequiredUIAccess
-    private Component createMenuHandle(AnAction value) {
+    private Component createMenuHandle(RecentProjectsList.Action value) {
         Label menu = Label.create();
         menu.setImage(PlatformIconGroup.actionsMorevertical());
         menu.setToolTipText(ProjectLocalize.recentProjectRemoveFromListTooltip());

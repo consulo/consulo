@@ -17,15 +17,12 @@ package consulo.ide.impl.idea.openapi.wm.impl.welcomeScreen;
 
 import consulo.ide.impl.idea.ide.PopupProjectGroupActionGroup;
 import consulo.localize.LocalizeValue;
-import consulo.project.RecentProjectsManager;
-import consulo.ui.ListBox;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.LegacyDumbAwareAction;
 import consulo.ui.image.Image;
-import consulo.ui.model.MutableFlatDataModel;
 import consulo.util.dataholder.Key;
+import consulo.welcomeScreen.RecentProjectsList;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -34,7 +31,7 @@ import java.util.List;
  * @author Konstantin Bulenkov
  */
 public abstract class RecentProjectsWelcomeScreenActionBase extends LegacyDumbAwareAction {
-    public static final Key<ListBox<AnAction>> RECENT_PROJECTS_LIST = Key.create("recent-projects-list");
+    public static final Key<RecentProjectsList> RECENT_PROJECTS_LIST = Key.create("recent-projects-list");
 
     protected RecentProjectsWelcomeScreenActionBase() {
     }
@@ -43,32 +40,23 @@ public abstract class RecentProjectsWelcomeScreenActionBase extends LegacyDumbAw
         super(text);
     }
 
-    protected RecentProjectsWelcomeScreenActionBase(
-        LocalizeValue text,
-        LocalizeValue description,
-        @Nullable Image icon
-    ) {
+    protected RecentProjectsWelcomeScreenActionBase(LocalizeValue text, LocalizeValue description, @Nullable Image icon) {
         super(text, description, icon);
     }
 
-    public static @Nullable MutableFlatDataModel<AnAction> getDataModel(AnActionEvent e) {
-        ListBox<AnAction> list = getList(e);
-        return list != null && list.getDataModel() instanceof MutableFlatDataModel<AnAction> model ? model : null;
-    }
-
-    public static List<AnAction> getSelectedElements(AnActionEvent e) {
-        ListBox<AnAction> list = getList(e);
-        AnAction value = list == null ? null : list.getValue();
-        return value == null ? List.of() : List.of(value);
-    }
-
-    public static @Nullable ListBox<AnAction> getList(AnActionEvent e) {
+    public static @Nullable RecentProjectsList getList(AnActionEvent e) {
         return e.getData(RECENT_PROJECTS_LIST);
     }
 
+    public static List<RecentProjectsList.Action> getSelectedElements(AnActionEvent e) {
+        RecentProjectsList list = getList(e);
+        RecentProjectsList.Action value = list == null ? null : list.getSelected();
+        return value == null ? List.of() : List.of(value);
+    }
+
     public static boolean hasGroupSelected(AnActionEvent e) {
-        for (AnAction action : getSelectedElements(e)) {
-            if (action instanceof PopupProjectGroupActionGroup) {
+        for (RecentProjectsList.Action row : getSelectedElements(e)) {
+            if (row instanceof PopupProjectGroupActionGroup) {
                 return true;
             }
         }
@@ -77,14 +65,9 @@ public abstract class RecentProjectsWelcomeScreenActionBase extends LegacyDumbAw
 
     @RequiredUIAccess
     public static void rebuildRecentProjectsList(AnActionEvent e) {
-        MutableFlatDataModel<AnAction> model = getDataModel(e);
-        if (model != null) {
-            rebuildRecentProjectDataModel(model);
+        RecentProjectsList list = getList(e);
+        if (list != null) {
+            list.refresh();
         }
-    }
-
-    @RequiredUIAccess
-    public static void rebuildRecentProjectDataModel(MutableFlatDataModel<AnAction> model) {
-        model.replaceAll(List.of(RecentProjectsManager.getInstance().getRecentProjectsActions(false, true)));
     }
 }

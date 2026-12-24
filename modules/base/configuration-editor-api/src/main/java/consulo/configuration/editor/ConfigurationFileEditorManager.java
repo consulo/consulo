@@ -29,12 +29,8 @@ import java.util.Map;
 @ServiceAPI(ComponentScope.APPLICATION)
 public interface ConfigurationFileEditorManager {
     @RequiredUIAccess
-    void open(Project project,
-              Class<? extends ConfigurationFileEditorProvider> providerClass,
-              Map<String, String> params);
+    void open(Project project, Class<? extends ConfigurationFileEditorProvider> providerClass, Map<String, String> params);
 
     @RequiredUIAccess
-    void open(Project project,
-              ConfigurationFileEditorProvider provider,
-              Map<String, String> params);
+    void open(Project project, ConfigurationFileEditorProvider provider, Map<String, String> params);
 }

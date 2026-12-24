@@ -24,6 +24,7 @@ import consulo.ui.ex.action.ActionPlaces;
 import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.Presentation;
+import consulo.welcomeScreen.RecentProjectsList;
 
 import java.awt.event.InputEvent;
 import java.util.List;
@@ -40,7 +41,6 @@ public class OpenSelectedProjectsAction extends RecentProjectsWelcomeScreenActio
     @Override
     @RequiredUIAccess
     public void actionPerformed(AnActionEvent e) {
-        List<AnAction> elements = getSelectedElements(e);
         e = new AnActionEvent(
             e.getInputEvent(),
             e.getDataContext(),
@@ -49,14 +49,14 @@ public class OpenSelectedProjectsAction extends RecentProjectsWelcomeScreenActio
             e.getActionManager(),
             InputEvent.SHIFT_MASK
         );
-        for (AnAction element : elements) {
+        for (RecentProjectsList.Action element : getSelectedElements(e)) {
             if (element instanceof PopupProjectGroupActionGroup popupGroup) {
                 for (AnAction action : popupGroup.getChildren(e)) {
                     action.actionPerformed(e);
                 }
             }
             else {
-                element.actionPerformed(e);
+                ((AnAction) element).actionPerformed(e);
             }
         }
     }
@@ -64,10 +64,10 @@ public class OpenSelectedProjectsAction extends RecentProjectsWelcomeScreenActio
     @Override
     public void update(AnActionEvent e) {
         Presentation presentation = e.getPresentation();
-        List<AnAction> selectedElements = getSelectedElements(e);
+        List<RecentProjectsList.Action> selectedElements = getSelectedElements(e);
         boolean hasProject = false;
         boolean hasGroup = false;
-        for (AnAction element : selectedElements) {
+        for (RecentProjectsList.Action element : selectedElements) {
             if (element instanceof ReopenProjectAction) {
                 hasProject = true;
             }

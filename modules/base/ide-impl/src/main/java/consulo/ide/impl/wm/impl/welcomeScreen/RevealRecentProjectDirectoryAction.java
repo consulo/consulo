@@ -22,9 +22,9 @@ import consulo.ide.impl.idea.openapi.wm.impl.welcomeScreen.RecentProjectsWelcome
 import consulo.platform.Platform;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.Presentation;
+import consulo.welcomeScreen.RecentProjectsList;
 
 import java.io.File;
 import java.util.List;
@@ -44,7 +44,7 @@ public class RevealRecentProjectDirectoryAction extends RecentProjectsWelcomeScr
         Presentation presentation = e.getPresentation();
         presentation.setText(RevealFileAction.getActionName(e.getPlace()));
 
-        List<AnAction> elements = getSelectedElements(e);
+        List<RecentProjectsList.Action> elements = getSelectedElements(e);
         boolean enable = elements.size() == 1 && elements.get(0) instanceof ReopenProjectAction;
         presentation.setEnabledAndVisible(enable);
     }
@@ -52,12 +52,12 @@ public class RevealRecentProjectDirectoryAction extends RecentProjectsWelcomeScr
     @Override
     @RequiredUIAccess
     public void actionPerformed(AnActionEvent e) {
-        List<AnAction> elements = getSelectedElements(e);
+        List<RecentProjectsList.Action> elements = getSelectedElements(e);
         if (elements.size() != 1) {
             return;
         }
 
-        AnAction action = elements.get(0);
+        RecentProjectsList.Action action = elements.get(0);
         if (action instanceof ReopenProjectAction reopenProjectAction) {
             String projectPath = reopenProjectAction.getProjectPath();
 

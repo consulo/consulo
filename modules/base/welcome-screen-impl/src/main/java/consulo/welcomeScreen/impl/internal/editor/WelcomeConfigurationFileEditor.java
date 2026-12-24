@@ -21,11 +21,12 @@ import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.fileEditor.FileEditorManager;
 import consulo.fileEditor.internal.VetoActionCloseHandler;
+import consulo.ide.impl.idea.ide.PopupProjectGroupActionGroup;
 import consulo.ide.impl.idea.ide.ReopenProjectAction;
 import consulo.project.Project;
-import consulo.project.internal.ProjectOpenSetting;
 import consulo.project.ProjectType;
 import consulo.project.RecentProjectsManager;
+import consulo.project.internal.ProjectOpenSetting;
 import consulo.project.internal.RecentProjectsChecker;
 import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -35,8 +36,8 @@ import consulo.virtualFileSystem.VirtualFile;
 import consulo.welcomeScreen.impl.internal.WelcomeScreenPanel;
 import org.jspecify.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 /**
  * @author VISTALL
@@ -49,10 +50,10 @@ public class WelcomeConfigurationFileEditor extends ConfigurationFileEditor impl
     private final ProjectOpenSetting myProjectOpenSetting;
 
     private final Disposable myUIDisposable = Disposable.newDisposable("welcome tab");
-    private final Runnable myCheckerCallback = () -> {
-    };
+    @RequiredUIAccess
+    private @Nullable Runnable myCheckerCallback = null;
 
-    private @Nullable Component myComponent;
+    private @Nullable Component myComponent = null;
 
     public WelcomeConfigurationFileEditor(
         Project project,
@@ -78,15 +79,19 @@ public class WelcomeConfigurationFileEditor extends ConfigurationFileEditor impl
             return component;
         }
 
-        AnAction[] recentProjectsActions = myRecentProjectsManager.getRecentProjectsActions(false);
+        AnAction[] recentProjectsActions =
+            myRecentProjectsManager.getRecentProjectsActions(RecentProjectsManager.RECENT_ACTIONS_USE_GROUPS_WELCOME_MENU);
 
-        List<String> pathsToCheck = new ArrayList<>();
+        // the projects of an expanded group come twice - inside the group and as top-level rows - hence the set
+        Set<String> pathsToCheck = new LinkedHashSet<>();
         for (AnAction action : recentProjectsActions) {
             if (action instanceof ReopenProjectAction reopenProjectAction) {
                 pathsToCheck.add(reopenProjectAction.getProjectPath());
             }
+            else if (action instanceof PopupProjectGroupActionGroup group) {
+                pathsToCheck.addAll(group.getGroup().getProjects());
+            }
         }
-        RecentProjectsChecker.getInstance().addCallback(myCheckerCallback, pathsToCheck);
 
         WelcomeScreenPanel panel = new WelcomeScreenPanel(
             myUIDisposable,
@@ -97,8 +102,19 @@ public class WelcomeConfigurationFileEditor extends ConfigurationFileEditor impl
             myProjectOpenSetting
         );
 
-        myComponent = component = panel.getComponent();
-        return component;
+        // build the list before registering; WelcomeScreenPanel.refreshRecentProjects() ignores callbacks until the list exists
+        myComponent = panel.getComponent();
+
+        // the checker reports that validity or branch changed somewhere on the list; refresh the list so the rows say
+        // it without waiting for the next click - the search query, if any, stays as it is
+        myCheckerCallback = () -> {
+            if (!Disposer.isDisposed(myUIDisposable)) {
+                panel.refreshRecentProjects();
+            }
+        };
+        RecentProjectsChecker.getInstance().addCallback(myCheckerCallback, pathsToCheck);
+
+        return myComponent;
     }
 
     @Override
@@ -108,7 +124,10 @@ public class WelcomeConfigurationFileEditor extends ConfigurationFileEditor impl
 
     @Override
     public void dispose() {
-        RecentProjectsChecker.getInstance().removeCallback(myCheckerCallback);
+        Runnable callback = myCheckerCallback;
+        if (callback != null) {
+            RecentProjectsChecker.getInstance().removeCallback(callback);
+        }
         Disposer.dispose(myUIDisposable);
     }
 }

@@ -6,6 +6,7 @@ import org.jspecify.annotations.NullMarked;
  */
 @NullMarked
 module consulo.welcome.screen.api {
+    requires transitive consulo.project.api;
     requires transitive consulo.ui.ex.api;
 
     exports consulo.welcomeScreen;

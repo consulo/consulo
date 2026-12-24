@@ -53,16 +53,14 @@ public class ConfigurationFileEditorManagerImpl implements ConfigurationFileEdit
         myVirtualFileManager = virtualFileManager;
     }
 
-    @RequiredUIAccess
     @Override
-    public void open(Project project,
-                     Class<? extends ConfigurationFileEditorProvider> providerClass,
-                     Map<String, String> params) {
+    @RequiredUIAccess
+    public void open(Project project, Class<? extends ConfigurationFileEditorProvider> providerClass, Map<String, String> params) {
         open(project, myApplication.getExtensionPoint(ConfigurationFileEditorProvider.class).findExtensionOrFail(providerClass), params);
     }
 
-    @RequiredUIAccess
     @Override
+    @RequiredUIAccess
     public void open(Project project, ConfigurationFileEditorProvider provider, Map<String, String> params) {
         VirtualFileSystem fileSystem = myVirtualFileManager.getFileSystem(ConfigurationEditorFileSystemImpl.PROTOCOL);
         if (!(fileSystem instanceof ConfigurationEditorFileSystemImpl fs)) {
@@ -77,7 +75,8 @@ public class ConfigurationFileEditorManagerImpl implements ConfigurationFileEdit
             for (Map.Entry<String, String> entry : params.entrySet()) {
                 if (!first) {
                     builder.append("&");
-                } else {
+                }
+                else {
                     first = false;
                 }
 
@@ -91,17 +90,20 @@ public class ConfigurationFileEditorManagerImpl implements ConfigurationFileEdit
 
         if (file instanceof ConfigurationEditorFileImpl configurationEditorFile) {
             UIAccess uiAccess = UIAccess.current();
-            FileEditorManager.getInstance(project).openFileAsync(configurationEditorFile, true).whenCompleteAsync((result, error) -> {
-                if (error != null || project.isDisposed()) {
-                    return;
-                }
-
-                for (FileEditor fileEditor : result.getEditors()) {
-                    if (fileEditor instanceof ConfigurationFileEditor configurationFileEditor) {
-                        configurationFileEditor.onUpdateRequestParams(configurationEditorFile.getRequestedParams());
+            FileEditorManager.getInstance(project).openFileAsync(configurationEditorFile, true).whenCompleteAsync(
+                (result, error) -> {
+                    if (error != null || project.isDisposed()) {
+                        return;
                     }
-                }
-            }, uiAccess);
+
+                    for (FileEditor fileEditor : result.getEditors()) {
+                        if (fileEditor instanceof ConfigurationFileEditor configurationFileEditor) {
+                            configurationFileEditor.onUpdateRequestParams(configurationEditorFile.getRequestedParams());
+                        }
+                    }
+                },
+                uiAccess
+            );
         }
     }
 }

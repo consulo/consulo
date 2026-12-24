@@ -91,6 +91,7 @@ open module consulo.ide.impl {
     requires consulo.execution.test.impl;
     requires consulo.diff.impl;
     requires consulo.configuration.editor.api;
+    requires consulo.welcome.screen.api;
 
     requires consulo.ui.impl;
 
