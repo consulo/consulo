@@ -455,6 +455,24 @@ public class PsiTreeUtil {
         return result;
     }
 
+    /**
+     * The siblings from {@code start} to {@code end}, both included.
+     *
+     * @throws IllegalArgumentException when {@code end} is not {@code start} or one of its next siblings
+     */
+    @RequiredReadAction
+    public static List<PsiElement> getElementsOfRange(PsiElement start, PsiElement end) {
+        List<PsiElement> result = new ArrayList<>();
+        for (PsiElement e = start; e != end; e = e.getNextSibling()) {
+            if (e == null) {
+                throw new IllegalArgumentException("Invalid range: " + start + ".." + end);
+            }
+            result.add(e);
+        }
+        result.add(end);
+        return result;
+    }
+
     @RequiredReadAction
     public static <T extends PsiElement> @Nullable T getStubChildOfType(@Nullable PsiElement element, Class<T> aClass) {
         if (element == null) {
