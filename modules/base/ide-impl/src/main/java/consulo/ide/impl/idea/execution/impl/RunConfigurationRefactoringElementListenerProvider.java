@@ -17,9 +17,6 @@ package consulo.ide.impl.idea.execution.impl;
 
 import consulo.annotation.component.ExtensionImpl;
 import consulo.execution.RunManager;
-import consulo.language.editor.refactoring.event.RefactoringListenerProvider;
-import consulo.execution.configuration.RunConfiguration;
-import consulo.logging.Logger;
 import consulo.language.psi.PsiElement;
 import consulo.language.editor.refactoring.event.RefactoringElementListener;
 import consulo.language.editor.refactoring.event.RefactoringElementListenerComposite;
@@ -30,31 +27,11 @@ import consulo.language.editor.refactoring.event.RefactoringElementListenerProvi
 */
 @ExtensionImpl
 public class RunConfigurationRefactoringElementListenerProvider implements RefactoringElementListenerProvider {
-  private static final Logger LOG = Logger.getInstance(RunConfigurationRefactoringElementListenerProvider.class);
-
   @Override
   public RefactoringElementListener getListener(PsiElement element) {
-    RefactoringElementListenerComposite composite = null;
-    RunConfiguration[] configurations = RunManager.getInstance(element.getProject()).getAllConfigurations();
-
-    for (RunConfiguration configuration : configurations) {
-      if (configuration instanceof RefactoringListenerProvider) { // todo: perhaps better way to handle listeners?
-        RefactoringElementListener listener;
-        try {
-          listener = ((RefactoringListenerProvider)configuration).getRefactoringElementListener(element);
-        }
-        catch (Exception e) {
-          LOG.error(e);
-          continue;
-        }
-        if (listener != null) {
-          if (composite == null) {
-            composite = new RefactoringElementListenerComposite();
-          }
-          composite.addListener(listener);
-        }
-      }
-    }
-    return composite;
+    return RefactoringElementListenerComposite.fromProviders(
+      RunManager.getInstance(element.getProject()).getAllConfigurationsList(),
+      element
+    );
   }
 }

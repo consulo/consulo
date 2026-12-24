@@ -17,11 +17,45 @@
 package consulo.language.editor.refactoring.event;
 
 import consulo.language.psi.PsiElement;
+import consulo.logging.Logger;
 import consulo.util.collection.Lists;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 
 public class RefactoringElementListenerComposite implements RefactoringElementListener, UndoRefactoringElementListener {
+  private static final Logger LOG = Logger.getInstance(RefactoringElementListenerComposite.class);
+
+  /**
+   * Asks every candidate that is a {@link RefactoringListenerProvider} for its listener of the element; the other candidates
+   * are passed over, and so is a provider that fails, after its error is logged.
+   *
+   * @param candidates objects that may provide a listener, the run configurations of a project for example
+   * @return the listeners of the providers as one listener, or null when none of them has a listener for the element
+   */
+  public static @Nullable RefactoringElementListener fromProviders(Iterable<?> candidates, PsiElement element) {
+    RefactoringElementListenerComposite composite = null;
+    for (Object candidate : candidates) {
+      if (candidate instanceof RefactoringListenerProvider provider) {
+        RefactoringElementListener listener;
+        try {
+          listener = provider.getRefactoringElementListener(element);
+        }
+        catch (Exception e) {
+          LOG.error(e);
+          continue;
+        }
+        if (listener != null) {
+          if (composite == null) {
+            composite = new RefactoringElementListenerComposite();
+          }
+          composite.addListener(listener);
+        }
+      }
+    }
+    return composite;
+  }
+
   private final List<RefactoringElementListener> myListeners = Lists.newLockFreeCopyOnWriteList();
 
   public void addListener(RefactoringElementListener listener){
