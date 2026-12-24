@@ -26,6 +26,8 @@ import consulo.ui.color.ColorValue;
 import consulo.ui.event.TableClickEvent;
 import consulo.ui.event.TableDoubleClickEvent;
 import consulo.ui.event.TableSelectEvent;
+import consulo.ui.event.details.InputDetails;
+import consulo.ui.event.details.ProgrammaticInputDetails;
 import consulo.ui.impl.table.TableColumnImpl;
 import consulo.ui.impl.table.TableColumnOwner;
 import consulo.ui.impl.table.TableDetails;
@@ -54,6 +56,7 @@ public class HeadlessTable<Item> extends HeadlessComponentBase implements Table<
     private int myVisibleRowCount;
     private @Nullable TransferHandler<Item> myTransferHandler;
     private final TableDetails<Item> myDetails = new TableDetails<>();
+    private boolean myHasDetails;
 
     public HeadlessTable(FlatDataModel<Item> model) {
         myModel = model;
@@ -130,6 +133,14 @@ public class HeadlessTable<Item> extends HeadlessComponentBase implements Table<
     @Override
     @RequiredUIAccess
     public void select(Item item) {
+        select(item, ProgrammaticInputDetails.INSTANCE);
+    }
+
+    /**
+     * @param inputDetails what selects the item, told to the listeners
+     */
+    @RequiredUIAccess
+    public void select(Item item, InputDetails inputDetails) {
         if (myModel.indexOf(item) < 0) {
             return;
         }
@@ -148,7 +159,7 @@ public class HeadlessTable<Item> extends HeadlessComponentBase implements Table<
             mySelected.add(item);
         }
 
-        fireSelectionChanged();
+        fireSelectionChanged(inputDetails);
     }
 
     @Override
@@ -198,13 +209,16 @@ public class HeadlessTable<Item> extends HeadlessComponentBase implements Table<
     @Override
     public void setDetailsRenderer(@Nullable Function<Item, Component> renderer) {
         myDetails.setRenderer(renderer);
+        myHasDetails = renderer != null;
     }
 
     @Override
     @RequiredUIAccess
     public void setDetailsVisible(Item item, boolean visible) {
         if (visible) {
-            myDetails.show(item);
+            if (myDetails.show(item) instanceof HeadlessComponentBase details) {
+                details.setParentComponent(this);
+            }
         }
         else {
             myDetails.hide(item);
@@ -214,6 +228,13 @@ public class HeadlessTable<Item> extends HeadlessComponentBase implements Table<
     @Override
     public boolean isDetailsVisible(Item item) {
         return myDetails.isShown(item);
+    }
+
+    /**
+     * @return whether the rows of the table may show details
+     */
+    public boolean hasDetails() {
+        return myHasDetails;
     }
 
     public @Nullable Component getDetails(Item item) {
@@ -259,7 +280,11 @@ public class HeadlessTable<Item> extends HeadlessComponentBase implements Table<
     }
 
     private void fireSelectionChanged() {
-        getListenerDispatcher(TableSelectEvent.class).onEvent(new TableSelectEvent(this, new ArrayList<>(mySelected)));
+        fireSelectionChanged(ProgrammaticInputDetails.INSTANCE);
+    }
+
+    private void fireSelectionChanged(InputDetails inputDetails) {
+        getListenerDispatcher(TableSelectEvent.class).onEvent(new TableSelectEvent(this, new ArrayList<>(mySelected), inputDetails));
     }
 
     @Override

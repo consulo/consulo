@@ -17,6 +17,7 @@ package consulo.lsp.ui.impl.internal;
 
 import consulo.headless.ui.impl.HeadlessButton;
 import consulo.headless.ui.impl.HeadlessCheckBox;
+import consulo.headless.ui.impl.HeadlessComboBox;
 import consulo.headless.ui.impl.HeadlessComponentBase;
 import consulo.headless.ui.impl.HeadlessDockLayout;
 import consulo.headless.ui.impl.HeadlessHorizontalLayout;
@@ -25,14 +26,18 @@ import consulo.headless.ui.impl.HeadlessHyperlink;
 import consulo.headless.ui.impl.HeadlessLabel;
 import consulo.headless.ui.impl.HeadlessLabeledLayout;
 import consulo.headless.ui.impl.HeadlessLayoutBase;
+import consulo.headless.ui.impl.HeadlessRadioButton;
 import consulo.headless.ui.impl.HeadlessScrollableLayout;
 import consulo.headless.ui.impl.HeadlessSeparator;
 import consulo.headless.ui.impl.HeadlessTabbedLayout;
 import consulo.headless.ui.impl.HeadlessTable;
 import consulo.headless.ui.impl.HeadlessTableLayout;
+import consulo.headless.ui.impl.HeadlessTextArea;
 import consulo.headless.ui.impl.HeadlessTextBox;
 import consulo.headless.ui.impl.HeadlessTextBoxWithExtensions;
 import consulo.headless.ui.impl.HeadlessTextItemPresentation;
+import consulo.headless.ui.impl.HeadlessTextView;
+import consulo.headless.ui.impl.HeadlessToast;
 import consulo.headless.ui.impl.HeadlessToggleButton;
 import consulo.headless.ui.impl.HeadlessTree;
 import consulo.headless.ui.impl.HeadlessTwoComponentSplitLayout;
@@ -47,6 +52,7 @@ import consulo.ui.Tab;
 import consulo.ui.TableItemEditor;
 import consulo.ui.TextAttribute;
 import consulo.ui.TextBoxWithExtensions;
+import consulo.ui.ToastStyle;
 import consulo.ui.TreeNode;
 import consulo.ui.ValueComponent;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -68,7 +74,9 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * A unified component tree shown by the client: the tree is told as plain nodes - a type, its properties, its children -
@@ -181,6 +189,19 @@ public final class LspUiWindow {
             node.put("value", nonNull(textBox.getValue()));
             node.put("editable", textBox.isEditable());
         }
+        else if (component instanceof HeadlessTextArea textArea) {
+            node = node("textarea", textArea);
+            node.put("value", textArea.getValue());
+            node.put("editable", textArea.isEditable());
+        }
+        else if (component instanceof HeadlessComboBox<?> comboBox) {
+            node = serializeComboBox((HeadlessComboBox<Object>) comboBox);
+        }
+        else if (component instanceof HeadlessRadioButton radioButton) {
+            node = node("radio", radioButton);
+            node.put("text", plain(radioButton.getLabelText()));
+            node.put("value", radioButton.getValue());
+        }
         else if (component instanceof HeadlessCheckBox checkBox) {
             node = node("checkbox", checkBox);
             node.put("text", plain(checkBox.getLabelText()));
@@ -206,6 +227,12 @@ public final class LspUiWindow {
             node = node("text", label);
             node.put("text", plain(label.getText()));
             node.put("icon", iconKey(label.getImage()));
+        }
+        else if (component instanceof HeadlessToast toast) {
+            node = node("message", toast);
+            ToastStyle style = toast.getStyle();
+            node.put("style", style == null ? "info" : style.name().toLowerCase(Locale.ROOT));
+            node.put(toast.isHtml() ? "html" : "text", toast.getText().get());
         }
         else if (component instanceof HeadlessSeparator separator) {
             node = node("separator", separator);
@@ -291,9 +318,10 @@ public final class LspUiWindow {
         }
         else if (component instanceof ValueComponent<?> value && value.getValue() instanceof String text) {
             // a text of any kind, such as a box with an editor of its own: the text is what the user edits
-            node = node("input", component);
+            HeadlessTextView view = component instanceof HeadlessTextView textView ? textView : null;
+            node = node(view != null && view.isMultiline() ? "textarea" : "input", component);
             node.put("value", text);
-            node.put("editable", true);
+            node.put("editable", view == null || !view.isViewer());
         }
         else {
             node = node("unsupported", component);
@@ -316,6 +344,25 @@ public final class LspUiWindow {
             }
         });
         return children;
+    }
+
+    @RequiredUIAccess
+    private Map<String, Object> serializeComboBox(HeadlessComboBox<Object> comboBox) {
+        Map<String, Object> node = node("select", comboBox);
+        Object value = comboBox.getValue();
+        int selected = -1;
+        int index = 0;
+        List<String> options = new ArrayList<>();
+        for (Object item : comboBox.getDataModel()) {
+            if (selected < 0 && Objects.equals(item, value)) {
+                selected = index;
+            }
+            options.add(comboBox.renderItem(item, index).getText());
+            index++;
+        }
+        node.put("options", options);
+        node.put("selected", selected);
+        return node;
     }
 
     @RequiredUIAccess
@@ -365,6 +412,10 @@ public final class LspUiWindow {
             node.put("headers", headers);
         }
 
+        if (table.hasDetails()) {
+            node.put("expandable", true);
+        }
+
         List<Object> selectedItems = table.getSelectedItems();
         List<Map<String, Object>> rows = new ArrayList<>();
         int index = 0;
@@ -378,6 +429,13 @@ public final class LspUiWindow {
                 cells.add(renderCell(column, item, selected, index));
             }
             row.put("cells", cells);
+            Component details = table.getDetails(item);
+            if (details != null) {
+                if (!myIds.containsKey(details)) {
+                    fireAttached(details);
+                }
+                row.put("details", serialize(details));
+            }
             rows.add(row);
             index++;
         }
@@ -541,8 +599,11 @@ public final class LspUiWindow {
                 }
             }
             case HeadlessTextBox textBox when "change".equals(event) -> textBox.setValue(value == null ? "" : value.toString(), true);
+            case HeadlessComboBox<?> comboBox when "change".equals(event) -> comboBox.setValueByIndex(toInt(value));
+            // below the combo box, whose value may be a text as well
             case ValueComponent<?> component when "change".equals(event) && component.getValue() instanceof String ->
                 ((ValueComponent<String>) component).setValue(value == null ? "" : value.toString(), true);
+            case HeadlessRadioButton radioButton when "change".equals(event) -> radioButton.setValue(Boolean.TRUE.equals(value), true);
             case HeadlessCheckBox checkBox when "change".equals(event) -> checkBox.setValue(Boolean.TRUE.equals(value), true);
             case Tab tab when "select".equals(event) -> tab.select();
             case HeadlessTable<?> table when "select".equals(event) -> selectRow((HeadlessTable<Object>) table, toInt(value));
@@ -575,7 +636,8 @@ public final class LspUiWindow {
     private static void selectRow(HeadlessTable<Object> table, int index) {
         Object item = itemAt(table, index);
         if (item != null) {
-            table.select(item);
+            table.select(item, mouse());
+            table.click(item);
         }
     }
 

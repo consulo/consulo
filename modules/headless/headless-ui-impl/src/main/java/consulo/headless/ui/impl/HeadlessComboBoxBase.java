@@ -15,6 +15,9 @@
  */
 package consulo.headless.ui.impl;
 
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.RenderItem;
+import consulo.localize.LocalizeValue;
 import consulo.ui.ComboBoxBase;
 import consulo.ui.ComboBoxStyle;
 import consulo.ui.ComponentItemRenderer;
@@ -32,6 +35,7 @@ import java.util.function.Function;
  */
 public abstract class HeadlessComboBoxBase<E, V> extends HeadlessValueComponentBase<V> implements ComboBoxBase<E> {
     private final FlatDataModel<E> myModel;
+    private @Nullable TextItemRenderer<E> myTextRenderer;
 
     protected HeadlessComboBoxBase(FlatDataModel<E> model) {
         myModel = model;
@@ -53,6 +57,23 @@ public abstract class HeadlessComboBoxBase<E, V> extends HeadlessValueComponentB
 
     @Override
     public void setRenderer(TextItemRenderer<E> renderer) {
+        myTextRenderer = renderer;
+    }
+
+    /**
+     * How an item is told as text; without a renderer it is its own text.
+     */
+    @RequiredUIAccess
+    public HeadlessTextItemPresentation renderItem(@Nullable E item, int index) {
+        HeadlessTextItemPresentation presentation = new HeadlessTextItemPresentation();
+        TextItemRenderer<E> renderer = myTextRenderer;
+        if (renderer != null) {
+            renderer.render(presentation, RenderItem.of(item, false, false, index));
+        }
+        else if (item != null) {
+            presentation.append(LocalizeValue.of(item.toString()));
+        }
+        return presentation;
     }
 
     @Override

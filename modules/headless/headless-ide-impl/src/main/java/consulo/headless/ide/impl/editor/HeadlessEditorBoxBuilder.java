@@ -47,6 +47,8 @@ public class HeadlessEditorBoxBuilder implements EditorBoxBuilder {
     private @Nullable FileType myFileType;
     private @Nullable Language myLanguage;
     private LocalizeValue myPlaceholder = LocalizeValue.empty();
+    private boolean myMultiline;
+    private boolean myViewer;
 
     public HeadlessEditorBoxBuilder(@Nullable Project project, EditorFactory editorFactory) {
         myProject = project;
@@ -99,11 +101,13 @@ public class HeadlessEditorBoxBuilder implements EditorBoxBuilder {
 
     @Override
     public EditorBoxBuilder multiline() {
+        myMultiline = true;
         return this;
     }
 
     @Override
     public EditorBoxBuilder viewer() {
+        myViewer = true;
         return this;
     }
 
@@ -127,7 +131,9 @@ public class HeadlessEditorBoxBuilder implements EditorBoxBuilder {
     @Override
     public EditorBox build() {
         Document document = myDocument != null ? myDocument : myEditorFactory.createDocument(myText);
-        return new HeadlessEditorBox(myProject, document, getFileType(), myPlaceholder);
+        HeadlessEditorBox editorBox = new HeadlessEditorBox(myProject, document, getFileType(), myPlaceholder);
+        editorBox.setMode(myMultiline, myViewer);
+        return editorBox;
     }
 
     @RequiredUIAccess

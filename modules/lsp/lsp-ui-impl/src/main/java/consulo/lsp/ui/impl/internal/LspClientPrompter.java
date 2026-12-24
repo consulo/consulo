@@ -30,9 +30,15 @@ import java.util.concurrent.CompletableFuture;
  */
 public interface LspClientPrompter {
     /**
+     * @param cancelAction the one of the actions which dismisses the question, or null when there is none
      * @return the chosen action, or null when the user dismissed the question
      */
-    CompletableFuture<@Nullable String> showMessageRequest(MessageSeverity severity, String message, List<String> actions);
+    CompletableFuture<@Nullable String> showMessageRequest(
+        MessageSeverity severity,
+        String message,
+        List<String> actions,
+        @Nullable String cancelAction
+    );
 
     /**
      * One row of a choice: a separator is a caption among the rows, it cannot be chosen.

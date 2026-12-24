@@ -24,6 +24,8 @@ import consulo.dataContext.DataContext;
 import consulo.language.Language;
 import consulo.language.editor.LangDataKeys;
 import consulo.language.editor.TargetElementUtil;
+import consulo.language.editor.refactoring.RefactoringSupportProvider;
+import consulo.language.editor.refactoring.changeSignature.ChangeSignatureHandler;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
@@ -67,16 +69,27 @@ public class LspRefactoringCodeActionProvider implements LspCodeActionProvider {
 
     private static final String PLACE = "LspCodeActions";
 
+    private static final String CHANGE_SIGNATURE = "ChangeSignature";
+
     // the actions offered, by their id, and the kinds of the protocol they go under: only those which need no Swing - a
-    // unified dialog the client shows in a window, an in-place name the client renames - Extract Method, Change Signature
-    // and the generation of code a Swing dialog, which have to be rewritten on the unified UI first
-    private static final Map<String, String> ACTIONS = Map.of(
-        "Inline", "refactor.inline",
-        "SafeDelete", "refactor.rewrite.safeDelete",
-        "RenameElement", "refactor.rewrite.rename",
-        "IntroduceVariable", "refactor.extract.variable",
-        "OptimizeImports", "source.organizeImports"
-    );
+    // unified dialog the client shows in a window, an in-place name the client renames
+    private static final Map<String, String> ACTIONS = new LinkedHashMap<>();
+
+    static {
+        // the client shows those of one kind in this order
+        ACTIONS.put("IntroduceVariable", "refactor.extract.variable");
+        ACTIONS.put("Inline", "refactor.inline");
+        ACTIONS.put("RenameElement", "refactor.rewrite.rename");
+        ACTIONS.put(CHANGE_SIGNATURE, "refactor.rewrite.changeSignature");
+        ACTIONS.put("SafeDelete", "refactor.rewrite.safeDelete");
+        ACTIONS.put("OptimizeImports", "source.organizeImports");
+    }
+
+    /**
+     * @param hasSignature whether the caret is at something whose signature can be changed
+     */
+    private record Target(DataContext dataContext, boolean hasSignature) {
+    }
 
     private final ActionManager myActionManager;
 
@@ -96,8 +109,11 @@ public class LspRefactoringCodeActionProvider implements LspCodeActionProvider {
         Project project = document.getProject();
         return LspActions.run(
             project,
-            Coroutine.first(ReadLock.<Object, @Nullable DataContext>apply(ignored -> dataContext(project, editor, document.getFile())))
-        ).thenCompose(dataContext -> dataContext == null ? CompletableFuture.completedFuture(List.of()) : available(dataContext));
+            Coroutine.first(ReadLock.<Object, @Nullable Target>apply(ignored -> {
+                DataContext dataContext = dataContext(project, editor, document.getFile());
+                return dataContext == null ? null : new Target(dataContext, hasSignature(dataContext, editor));
+            }))
+        ).thenCompose(target -> target == null ? CompletableFuture.completedFuture(List.of()) : available(target));
     }
 
     @Override
@@ -117,9 +133,12 @@ public class LspRefactoringCodeActionProvider implements LspCodeActionProvider {
     /**
      * Runs the update of every offered action and keeps those it leaves enabled and visible.
      */
-    private CompletableFuture<List<LspCodeAction>> available(DataContext dataContext) {
+    private CompletableFuture<List<LspCodeAction>> available(Target target) {
         Map<AnAction, String> candidates = new LinkedHashMap<>();
         for (Map.Entry<String, String> entry : ACTIONS.entrySet()) {
+            if (CHANGE_SIGNATURE.equals(entry.getKey()) && !target.hasSignature()) {
+                continue;
+            }
             AnAction action = myActionManager.getAction(entry.getKey());
             if (action != null) {
                 candidates.put(action, entry.getValue());
@@ -128,7 +147,7 @@ public class LspRefactoringCodeActionProvider implements LspCodeActionProvider {
 
         List<CompletableFuture<@Nullable LspCodeAction>> updates = new ArrayList<>();
         for (Map.Entry<AnAction, String> candidate : candidates.entrySet()) {
-            updates.add(update(candidate.getKey(), candidate.getValue(), dataContext));
+            updates.add(update(candidate.getKey(), candidate.getValue(), target.dataContext()));
         }
         return CompletableFuture.allOf(updates.toArray(CompletableFuture[]::new)).thenApply(ignored -> {
             List<LspCodeAction> result = new ArrayList<>();
@@ -161,6 +180,21 @@ public class LspRefactoringCodeActionProvider implements LspCodeActionProvider {
             }
             return new LspCodeAction(id, text, kind);
         });
+    }
+
+    /**
+     * The action itself is enabled anywhere in a file of a language with a handler and tells by a hint that there is
+     * nothing to change, which would offer it at every caret of the client.
+     */
+    @RequiredReadAction
+    private static boolean hasSignature(DataContext dataContext, Editor editor) {
+        PsiFile file = dataContext.getData(PsiFile.KEY);
+        if (file == null) {
+            return false;
+        }
+        Language language = PsiUtilCore.getLanguageAtOffset(file, editor.getCaretModel().getOffset());
+        ChangeSignatureHandler handler = RefactoringSupportProvider.forLanguage(language).getChangeSignatureHandler();
+        return handler != null && handler.findTargetMember(file, editor) != null;
     }
 
     /**

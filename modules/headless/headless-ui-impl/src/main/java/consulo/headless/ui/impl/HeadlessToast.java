@@ -40,6 +40,7 @@ public class HeadlessToast extends HeadlessComponentBase implements ToastInterna
     private final Map<String, Runnable> myActions = new LinkedHashMap<>();
     private @Nullable Component myToolbar;
     private boolean myShadow;
+    private boolean myHtml;
 
     @Override
     public void addStyle(ToastStyle style) {
@@ -65,7 +66,12 @@ public class HeadlessToast extends HeadlessComponentBase implements ToastInterna
     @Override
     public Toast setText(LocalizeValue text) {
         myText = text;
+        myHtml = false;
         return this;
+    }
+
+    public boolean isHtml() {
+        return myHtml;
     }
 
     public LocalizeValue getText() {
@@ -75,6 +81,7 @@ public class HeadlessToast extends HeadlessComponentBase implements ToastInterna
     @Override
     public Toast setHtmlText(LocalizeValue html) {
         myText = html;
+        myHtml = true;
         return this;
     }
 

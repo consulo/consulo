@@ -51,12 +51,21 @@ public final class LspClientPrompterImpl implements LspClientPrompter {
     }
 
     @Override
-    public CompletableFuture<@Nullable String> showMessageRequest(MessageSeverity severity, String message, List<String> actions) {
+    public CompletableFuture<@Nullable String> showMessageRequest(
+        MessageSeverity severity,
+        String message,
+        List<String> actions,
+        @Nullable String cancelAction
+    ) {
         ShowMessageRequestParams params = new ShowMessageRequestParams();
         params.type = type(severity);
         params.message = message;
         for (String action : actions) {
-            params.actions.add(new MessageActionItem(action));
+            MessageActionItem item = new MessageActionItem(action);
+            if (action.equals(cancelAction)) {
+                item.cancel = true;
+            }
+            params.actions.add(item);
         }
         return myClient.request("window/showMessageRequest", params).thenApply(LspClientPrompterImpl::chosenTitle);
     }

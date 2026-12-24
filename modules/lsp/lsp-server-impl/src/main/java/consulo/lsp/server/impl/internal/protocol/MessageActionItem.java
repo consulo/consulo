@@ -15,12 +15,16 @@
  */
 package consulo.lsp.server.impl.internal.protocol;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * @author VISTALL
  * @since 2026-12-02
  */
 public final class MessageActionItem {
     public String title = "";
+    // of Consulo: the action dismisses the question, so a client with a cancel button of its own shows one of them
+    public @Nullable Boolean cancel;
 
     public MessageActionItem() {
     }

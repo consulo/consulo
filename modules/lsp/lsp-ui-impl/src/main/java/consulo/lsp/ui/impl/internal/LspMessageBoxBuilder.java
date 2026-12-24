@@ -20,6 +20,7 @@ import consulo.ui.MessageBoxBuilder;
 import consulo.ui.MessageButtonRole;
 import consulo.ui.Window;
 import consulo.ui.impl.BaseMessageBoxBuilder;
+import consulo.ui.util.TextWithMnemonic;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -55,17 +56,22 @@ public class LspMessageBoxBuilder<V> extends BaseMessageBoxBuilder<V> {
         }
 
         List<String> actions = new ArrayList<>(myButtons.size());
+        String cancelAction = null;
         for (ButtonImpl<V> button : myButtons) {
-            actions.add(button.label().get());
+            String title = title(button);
+            actions.add(title);
+            if (cancelAction == null && button.myRole == MessageButtonRole.CANCEL) {
+                cancelAction = title;
+            }
         }
 
         String detail = myDetail.get();
         String message = detail.isEmpty() ? myText.get() : myText.get() + "\n\n" + detail;
 
-        return prompter.showMessageRequest(mySeverity, message, actions).thenCompose(action -> {
+        return prompter.showMessageRequest(mySeverity, message, actions, cancelAction).thenCompose(action -> {
             if (action != null) {
                 for (ButtonImpl<V> button : myButtons) {
-                    if (action.equals(button.label().get())) {
+                    if (action.equals(title(button))) {
                         V value = button.myValue.get();
                         storeRemembered(button, false, value);
                         return CompletableFuture.completedFuture(value);
@@ -74,6 +80,13 @@ public class LspMessageBoxBuilder<V> extends BaseMessageBoxBuilder<V> {
             }
             return closed();
         });
+    }
+
+    /**
+     * The text of the button without its mnemonic: the client has no mnemonics.
+     */
+    private static String title(ButtonImpl<?> button) {
+        return TextWithMnemonic.parse(button.label().get()).getText();
     }
 
     private CompletableFuture<V> closed() {

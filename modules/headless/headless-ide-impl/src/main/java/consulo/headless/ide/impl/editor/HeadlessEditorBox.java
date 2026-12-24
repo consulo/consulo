@@ -19,6 +19,7 @@ import consulo.language.editor.ui.EditorBoxStyle;
 import consulo.codeEditor.Editor;
 import consulo.document.Document;
 import consulo.headless.ui.impl.HeadlessComponentBase;
+import consulo.headless.ui.impl.HeadlessTextView;
 import consulo.language.editor.ui.EditorBox;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
@@ -32,18 +33,35 @@ import org.jspecify.annotations.Nullable;
 /**
  * @author VISTALL
  */
-public class HeadlessEditorBox extends HeadlessComponentBase implements EditorBox {
+public class HeadlessEditorBox extends HeadlessComponentBase implements EditorBox, HeadlessTextView {
     private final @Nullable Project myProject;
     private Document myDocument;
     private FileType myFileType;
     private LocalizeValue myPlaceholder;
     private @Nullable Component mySuffixComponent;
+    private boolean myMultiline;
+    private boolean myViewer;
 
     public HeadlessEditorBox(@Nullable Project project, Document document, FileType fileType, LocalizeValue placeholder) {
         myProject = project;
         myDocument = document;
         myFileType = fileType;
         myPlaceholder = placeholder;
+    }
+
+    void setMode(boolean multiline, boolean viewer) {
+        myMultiline = multiline;
+        myViewer = viewer;
+    }
+
+    @Override
+    public boolean isMultiline() {
+        return myMultiline;
+    }
+
+    @Override
+    public boolean isViewer() {
+        return myViewer;
     }
 
     public FileType getFileType() {

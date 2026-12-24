@@ -56,7 +56,7 @@ public class LspItemsInputBoxBuilder<V> extends BaseInputBoxBuilder<V, ComboBox<
         String text = myText.get();
         String message = title.isEmpty() ? text : text.isEmpty() ? title : title + "\n\n" + text;
 
-        return prompter.showMessageRequest(mySeverity, message, labels).thenCompose(chosen -> {
+        return prompter.showMessageRequest(mySeverity, message, labels, null).thenCompose(chosen -> {
             int index = chosen == null ? -1 : labels.indexOf(chosen);
             if (index < 0) {
                 return CompletableFuture.failedFuture(new DialogCancelledException());
