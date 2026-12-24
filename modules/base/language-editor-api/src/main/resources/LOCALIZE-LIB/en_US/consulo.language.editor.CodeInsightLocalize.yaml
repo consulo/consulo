@@ -356,6 +356,8 @@ highlight.thrown.exceptions.chooser.all.entry:
     text: All listed
 hint.text.imports.optimized:
     text: Imports optimized
+html.preview.navigate.line:
+    text: ', line #'
 i18n.quickfix.code.panel.resource.bundle.expression.label:
     text: 'Resource bundle &expression:'
 i18n.quickfix.code.panel.title:
@@ -539,6 +541,10 @@ intention.extract.if.condition.family:
     text: Extract If Condition
 intention.extract.if.condition.text:
     text: Extract if ({0})
+intention.family.name.join.values:
+    text: Put elements on one line
+intention.family.name.split.values:
+    text: Put elements on multiple lines
 intention.implement.abstract.class.default.text:
     text: Implement Abstract Class
 intention.implement.abstract.class.family:
@@ -583,6 +589,10 @@ intention.move.initializer.to.constructor:
     text: Move initializer to constructor
 intention.move.initializer.to.set.up:
     text: Move initializer to setUp method
+intention.name.join.comma.values:
+    text: Put comma-separated elements on one line
+intention.name.split.comma.values:
+    text: Put comma-separated elements on multiple lines
 intention.override.method.text:
     text: Override method ''{0}''
 intention.remove.literal.underscores:

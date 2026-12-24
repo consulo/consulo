@@ -23,6 +23,7 @@ module consulo.language.editor.api {
 
     exports consulo.language.editor;
     exports consulo.language.editor.action;
+    exports consulo.language.editor.action.list;
     exports consulo.language.editor.annotation;
     exports consulo.language.editor.bidi;
     exports consulo.language.editor.codeStyle;
@@ -53,6 +54,7 @@ module consulo.language.editor.api {
     exports consulo.language.editor.inspection.scheme;
     exports consulo.language.editor.inspection.scheme.event;
     exports consulo.language.editor.intention;
+    exports consulo.language.editor.intention.preview;
     exports consulo.language.editor.localize;
     exports consulo.language.editor.moveUpDown;
     exports consulo.language.editor.moveLeftRight;
