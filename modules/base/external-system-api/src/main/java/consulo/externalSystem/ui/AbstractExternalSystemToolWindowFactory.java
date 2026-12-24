@@ -15,6 +15,7 @@
  */
 package consulo.externalSystem.ui;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.application.dumb.DumbAware;
 import consulo.disposer.Disposable;
 import consulo.externalSystem.ExternalSystemManager;
@@ -84,6 +85,7 @@ public abstract class AbstractExternalSystemToolWindowFactory implements ToolWin
      * looked up by the system's id: the extensions of all the external systems share one class - or with a linked
      * project of it.
      */
+    @RequiredReadAction
     @Override
     public boolean validate(Project project) {
         ProjectSystemId importedBy = project.getUserData(ExternalSystemDataKeys.NEWLY_IMPORTED_SYSTEM_ID);

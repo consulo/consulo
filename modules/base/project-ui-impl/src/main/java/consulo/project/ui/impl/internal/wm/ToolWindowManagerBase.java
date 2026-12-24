@@ -15,10 +15,15 @@
  */
 package consulo.project.ui.impl.internal.wm;
 
+import consulo.annotation.access.RequiredReadAction;
+import consulo.application.ReadAction;
 import consulo.application.dumb.DumbAwareRunnable;
+import consulo.application.dumb.IndexNotReadyException;
 import consulo.application.plugin.DynamicPluginChange;
 import consulo.application.plugin.DynamicPluginListener;
+import consulo.application.progress.ProgressManager;
 import consulo.application.ui.wm.IdeFocusManager;
+import consulo.application.util.concurrent.AppExecutorUtil;
 import consulo.component.ProcessCanceledException;
 import consulo.component.messagebus.MessageBusConnection;
 import consulo.component.persist.PersistentStateComponentWithAsyncGet;
@@ -300,26 +305,73 @@ public abstract class ToolWindowManagerBase extends ToolWindowManagerEx implemen
     }
 
     
+    /**
+     * One factory after another: the stripe buttons without a saved order stay in the order the tool windows are registered in.
+     */
     public CompletableFuture<?> registerToolWindowsFromBeans(UIAccess uiAccess) {
-        List<CompletableFuture<?>> results = new ArrayList<>();
+        List<ToolWindowFactory> factories = new ArrayList<>();
+        myProject.getApplication().getExtensionPoint(ToolWindowFactory.class).forEach(factories::add);
 
-        myProject.getApplication().getExtensionPoint(ToolWindowFactory.class).forEach(factory -> {
-            results.add(uiAccess.giveAsync(() -> {
-                if (factory.validate(myProject)) {
-                    try {
-                        initToolWindow(factory);
-                    }
-                    catch (ProcessCanceledException e) {
-                        throw e;
-                    }
-                    catch (Throwable t) {
-                        LOG.error("failed to init toolwindow " + factory.getClass().getName(), t);
-                    }
-                }
-            }));
-        });
+        CompletableFuture<?> result = CompletableFuture.completedFuture(null);
+        for (ToolWindowFactory factory : factories) {
+            result = result
+                .thenCompose(ignored -> validateAsync(factory))
+                .thenAcceptAsync(valid -> registerToolWindowFromBean(factory, valid), uiAccess);
+        }
+        return result;
+    }
 
-        return CompletableFuture.allOf(results.toArray(CompletableFuture[]::new));
+    @RequiredUIAccess
+    private void registerToolWindowFromBean(ToolWindowFactory factory, ThreeState valid) {
+        if (valid != ThreeState.YES || myProject.isDisposed() || isToolWindowRegistered(factory.getId())) {
+            return;
+        }
+
+        try {
+            initToolWindow(factory);
+        }
+        catch (ProcessCanceledException e) {
+            throw e;
+        }
+        catch (Throwable t) {
+            LOG.error("failed to init toolwindow " + factory.getClass().getName(), t);
+        }
+    }
+
+    /**
+     * Never fails: {@link ThreeState#UNSURE} when the project is closed before the factory answers.
+     */
+    private CompletableFuture<ThreeState> validateAsync(ToolWindowFactory factory) {
+        CompletableFuture<ThreeState> result = new CompletableFuture<>();
+        ReadAction.nonBlocking(() -> validate(factory))
+            .expireWith(myProject)
+            .submit(AppExecutorUtil.getAppExecutorService())
+            .onSuccess(result::complete)
+            .onError(throwable -> result.complete(ThreeState.UNSURE));
+        return result;
+    }
+
+    /**
+     * @return {@link ThreeState#UNSURE} if the factory can't answer now, its tool window must be left as it is
+     */
+    @RequiredReadAction
+    private ThreeState validate(ToolWindowFactory factory) {
+        try {
+            return ThreeState.fromBoolean(factory.validate(myProject));
+        }
+        catch (ProcessCanceledException e) {
+            // interrupted by a write action - restarted after it, otherwise the factory itself gave up
+            ProgressManager.checkCanceled();
+            return ThreeState.UNSURE;
+        }
+        catch (IndexNotReadyException e) {
+            // asked again when the dumb mode ends
+            return ThreeState.UNSURE;
+        }
+        catch (Throwable t) {
+            LOG.error("failed to validate toolwindow " + factory.getClass().getName(), t);
+            return ThreeState.UNSURE;
+        }
     }
 
     public void connectModuleExtensionListener() {
@@ -327,20 +379,20 @@ public abstract class ToolWindowManagerBase extends ToolWindowManagerEx implemen
         connection.subscribe(ModuleRootListener.class, new ModuleRootListener() {
             @Override
             public void rootsChanged(ModuleRootEvent event) {
-                myProject.getUIAccess().give(() -> revalidateToolWindows());
+                revalidateToolWindows();
             }
         });
         connection.subscribe(DumbModeListener.class, new DumbModeListener() {
             @Override
             public void exitDumbMode() {
-                myProject.getUIAccess().give(() -> revalidateToolWindows());
+                revalidateToolWindows();
             }
         });
         connection.subscribe(DynamicPluginListener.class, new DynamicPluginListener() {
             @Override
             public void pluginsChanged(DynamicPluginChange change) {
                 if (!change.getLoading().isEmpty()) {
-                    myProject.getUIAccess().give(() -> revalidateToolWindows());
+                    revalidateToolWindows();
                 }
             }
 
@@ -360,19 +412,40 @@ public abstract class ToolWindowManagerBase extends ToolWindowManagerEx implemen
         });
     }
 
-    @RequiredUIAccess
+    @Override
     public void revalidateToolWindows() {
-        myProject.getApplication().getExtensionPoint(ToolWindowFactory.class).forEach(factory -> {
-            boolean value = factory.validate(myProject);
+        ReadAction.nonBlocking(this::validateAll)
+            .expireWith(myProject)
+            .coalesceBy(this)
+            .submit(AppExecutorUtil.getAppExecutorService())
+            .onSuccess(states -> myProject.getUIAccess().give(() -> applyValidation(states)));
+    }
 
-            if (value) {
-                if (isToolWindowRegistered(factory.getId())) {
-                    return;
+    @RequiredReadAction
+    private Map<String, ThreeState> validateAll() {
+        Map<String, ThreeState> states = new HashMap<>();
+        myProject.getApplication()
+            .getExtensionPoint(ToolWindowFactory.class)
+            .forEach(factory -> states.put(factory.getId(), validate(factory)));
+        return states;
+    }
+
+    @RequiredUIAccess
+    private void applyValidation(Map<String, ThreeState> states) {
+        if (myProject.isDisposed()) {
+            return;
+        }
+
+        myProject.getApplication().getExtensionPoint(ToolWindowFactory.class).forEach(factory -> {
+            switch (states.getOrDefault(factory.getId(), ThreeState.UNSURE)) {
+                case YES -> {
+                    if (!isToolWindowRegistered(factory.getId())) {
+                        initToolWindow(factory);
+                    }
                 }
-                initToolWindow(factory);
-            }
-            else {
-                unregisterToolWindow(factory.getId());
+                case NO -> unregisterToolWindow(factory.getId());
+                case UNSURE -> {
+                }
             }
         });
     }

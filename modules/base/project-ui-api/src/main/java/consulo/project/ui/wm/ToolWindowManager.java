@@ -160,6 +160,8 @@ public abstract class ToolWindowManager {
     }
 
     /**
+     * Asks the factories in a background thread, the tool windows are registered and unregistered later. Can be called from any thread.
+     *
      * @see ToolWindowFactory#validate(Project)
      */
     public abstract void revalidateToolWindows();

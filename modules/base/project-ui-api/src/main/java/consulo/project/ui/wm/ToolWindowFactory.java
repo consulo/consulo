@@ -15,6 +15,7 @@
  */
 package consulo.project.ui.wm;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ExtensionAPI;
 import consulo.application.dumb.DumbAware;
@@ -96,7 +97,10 @@ public interface ToolWindowFactory {
 
     /**
      * If return false - toolwindow will be unregistered
+     * <p>
+     * Called in a background thread under a read action, which is restarted when a write action interrupts it.
      */
+    @RequiredReadAction
     default boolean validate(Project project) {
         return true;
     }

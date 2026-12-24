@@ -1,5 +1,6 @@
 package consulo.endpoint.impl.internal.view;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.dumb.DumbAware;
 import consulo.endpoint.EndpointProvider;
@@ -57,6 +58,7 @@ public final class EndpointToolWindowFactory implements ToolWindowFactory, DumbA
         return true;
     }
 
+    @RequiredReadAction
     @Override
     public boolean validate(Project project) {
         return !EndpointProvider.getAvailableProviders(project).isEmpty();

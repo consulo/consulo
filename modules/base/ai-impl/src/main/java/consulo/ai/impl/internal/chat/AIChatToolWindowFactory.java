@@ -65,6 +65,7 @@ public class AIChatToolWindowFactory implements ToolWindowFactory, DumbAware {
         return hasChats() || hasTabs(project);
     }
 
+    @RequiredUIAccess
     @Override
     public void init(Project project, ToolWindow toolWindow) {
         UIAccess uiAccess = project.getUIAccess();
