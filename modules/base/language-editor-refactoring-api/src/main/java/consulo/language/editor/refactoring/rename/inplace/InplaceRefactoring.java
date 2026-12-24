@@ -552,7 +552,7 @@ public abstract class InplaceRefactoring {
 
     @RequiredUIAccess
     public static void stopIntroduce(Editor editor, Project project, String commandName) {
-        TemplateState templateState = TemplateManager.getInstance(project).getTemplateState(editor);
+        TemplateState templateState = TemplateManager.getInstance(project).getTemplateState(EditorWindow.getTopLevelEditor(editor));
         if (templateState != null) {
             CommandProcessor.getInstance().newCommand()
                 .project(project)

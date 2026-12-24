@@ -35,6 +35,7 @@ import consulo.colorScheme.TextAttributes;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.document.Document;
+import consulo.document.FileDocumentManager;
 import consulo.document.util.TextRange;
 import consulo.fileEditor.FileEditorManager;
 import consulo.language.editor.FileModificationService;
@@ -78,6 +79,7 @@ import consulo.undoRedo.CommandProcessor;
 import consulo.undoRedo.FinishMarkAction;
 import consulo.undoRedo.ProjectUndoManager;
 import consulo.undoRedo.StartMarkAction;
+import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -579,7 +581,8 @@ public final class PerformSuggestedRefactoring {
         // or its editor is gone
         return refactoringSupport.getExecution().performChangeSignature(data, newParameterValues, preparedData)
             .handleAsync((result, error) -> {
-                if (project.isDisposed()) {
+                VirtualFile file = FileDocumentManager.getInstance().getFile(document);
+                if (project.isDisposed() || file == null || !file.isValid()) {
                     return null;
                 }
                 CommandProcessor.getInstance().newCommand()
