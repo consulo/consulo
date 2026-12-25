@@ -101,66 +101,6 @@ import java.util.function.Supplier;
  * @since 2018-05-12
  */
 public abstract class BaseApplication extends PlatformComponentManagerImpl implements ApplicationEx, ApplicationWithIntentWriteLock, StorableComponent {
-    private class WriteAccessToken extends AccessToken {
-
-        private final Class<?> clazz;
-        private final boolean acquiredWriteIntent;
-
-        WriteAccessToken(Class<?> clazz) {
-            this.clazz = clazz;
-            this.acquiredWriteIntent = !myLock.isWriteThread();
-            if (acquiredWriteIntent) {
-                myLock.writeIntentLock();
-            }
-            startWrite(clazz);
-            markThreadNameInStackTrace();
-        }
-
-        @Override
-        public void finish() {
-            try {
-                endWrite(clazz);
-                if (acquiredWriteIntent) {
-                    myLock.writeIntentUnlock();
-                }
-            }
-            finally {
-                unmarkThreadNameInStackTrace();
-            }
-        }
-
-        private void markThreadNameInStackTrace() {
-            String id = id();
-
-            if (id != null) {
-                Thread thread = Thread.currentThread();
-                thread.setName(thread.getName() + id);
-            }
-        }
-
-        private void unmarkThreadNameInStackTrace() {
-            String id = id();
-
-            if (id != null) {
-                Thread thread = Thread.currentThread();
-                String name = thread.getName();
-                name = StringUtil.replace(name, id, "");
-                thread.setName(name);
-            }
-        }
-
-        private @Nullable String id() {
-            Class<?> aClass = getClass();
-            String name = aClass.getName();
-            name = name.substring(name.lastIndexOf('.') + 1);
-            name = name.substring(name.lastIndexOf('$') + 1);
-            if (!name.equals("AccessToken")) {
-                return " [" + name + "]";
-            }
-            return null;
-        }
-    }
-
     private static final Logger LOG = Logger.getInstance(BaseApplication.class);
 
     private static final int ourDumpThreadsOnLongWriteActionWaiting = Integer.getInteger("dump.threads.on.long.write.action.waiting", 0);
@@ -169,7 +109,6 @@ public abstract class BaseApplication extends PlatformComponentManagerImpl imple
 
     private static final long INPUT_DELAY_NOTICE_MILLIS = 500;
 
-    
     protected final SimpleReference<? extends StartupProgress> mySplashRef;
 
     protected final Disposable myLastDisposable = Disposable.newDisposable(); // will be disposed last
