@@ -27,7 +27,7 @@ import javax.swing.*;
  */
 public interface FocusableFrame {
   
-  Window getWindow();
+  @Nullable Window getWindow();
 
   /**
    * The ui the frame is drawn in. A frontend which holds more than one of them cannot be asked for it through the

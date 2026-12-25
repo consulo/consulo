@@ -112,8 +112,8 @@ public class WebIdeFrameImpl implements IdeFrameEx, Disposable {
     }
 
     @Override
-    public Window getWindow() {
-        return (Window) Objects.requireNonNull(myRootLayout).toUIComponent();
+    public @Nullable Window getWindow() {
+        return myRootLayout == null ? null : (Window) myRootLayout.toUIComponent();
     }
 
     @Override
