@@ -16,7 +16,6 @@
 package consulo.versionControlSystem.impl.internal.change.ui;
 
 import consulo.annotation.component.ServiceImpl;
-import consulo.application.AllIcons;
 import consulo.application.Application;
 import consulo.application.util.concurrent.AppExecutorUtil;
 import consulo.component.persist.PersistentStateComponent;
@@ -32,25 +31,16 @@ import consulo.localize.LocalizeValue;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.Project;
 import consulo.project.internal.ProjectEx;
+import consulo.project.ui.impl.internal.VirtualFileDeleteProvider;
 import consulo.ui.Component;
 import consulo.ui.Label;
 import consulo.ui.TextAttribute;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.event.details.KeyCode;
+import consulo.ui.ex.DeleteProvider;
 import consulo.ui.ex.TreeExpander;
-import consulo.ui.ex.action.ActionGroup;
-import consulo.ui.ex.action.ActionManager;
-import consulo.ui.ex.action.ActionPlaces;
-import consulo.ui.ex.action.ActionPopupMenu;
-import consulo.ui.ex.action.ActionToolbar;
-import consulo.ui.ex.action.ActionToolbarFactory;
-import consulo.ui.ex.action.AnActionEvent;
-import consulo.ui.ex.action.AnActionWithSyncUpdate;
-import consulo.ui.ex.action.CommonActionsManager;
-import consulo.ui.ex.action.DefaultActionGroup;
-import consulo.ui.ex.action.DumbAwareAction;
-import consulo.ui.ex.action.DumbAwareToggleAction;
+import consulo.ui.ex.action.*;
 import consulo.ui.ex.content.Content;
 import consulo.ui.ex.content.ContentFactory;
 import consulo.ui.ex.toolWindow.ToolWindow;
@@ -68,11 +58,11 @@ import consulo.versionControlSystem.change.ChangeListManager;
 import consulo.versionControlSystem.change.ChangesUtil;
 import consulo.versionControlSystem.change.ChangesViewManager;
 import consulo.versionControlSystem.change.ChangesViewModifier;
-import consulo.versionControlSystem.commit.EditedCommitPresentation;
 import consulo.versionControlSystem.change.InvokeAfterUpdateMode;
 import consulo.versionControlSystem.commit.CommitMode;
 import consulo.versionControlSystem.commit.CommitModeListener;
 import consulo.versionControlSystem.commit.CommitModeManager;
+import consulo.versionControlSystem.commit.EditedCommitPresentation;
 import consulo.versionControlSystem.commit.NonModalCommitMode;
 import consulo.versionControlSystem.impl.internal.change.ChangeListManagerImpl;
 import consulo.versionControlSystem.impl.internal.change.ChangesViewEditorDiffPreview;
@@ -148,15 +138,12 @@ public class UnifiedChangesViewManager implements ChangesViewManager, Persistent
         }
 
         @Override
-        public void changesMoved(Collection<Change> changes,
-                                 ChangeList fromList,
-                                 ChangeList toList) {
+        public void changesMoved(Collection<Change> changes, ChangeList fromList, ChangeList toList) {
             scheduleRefresh();
         }
 
         @Override
-        public void defaultListChanged(ChangeList oldDefaultList,
-                                       ChangeList newDefaultList) {
+        public void defaultListChanged(ChangeList oldDefaultList, ChangeList newDefaultList) {
             scheduleRefresh();
         }
 
@@ -175,7 +162,6 @@ public class UnifiedChangesViewManager implements ChangesViewManager, Persistent
 
     @RequiredUIAccess
     void projectOpened() {
-
         ChangeListManager changeListManager = ChangeListManager.getInstance(myProject);
         changeListManager.addChangeListListener(myListener);
 
@@ -231,7 +217,7 @@ public class UnifiedChangesViewManager implements ChangesViewManager, Persistent
         tree.setDoubleClickHandler(item -> handleEnterOrDoubleClick(tree, editorDiffPreview, item, true));
         tree.getComponent().addKeyPressedListener(event -> {
             KeyCode keyCode = event.getInputDetails().getKeyCode();
-            if (keyCode == null || keyCode.key() != KeyCode.ENTER.key()) {
+            if (keyCode.key() != KeyCode.ENTER.key()) {
                 return;
             }
             List<ChangesTreeItem> selectedItems = tree.getSelectedItems();
@@ -257,7 +243,13 @@ public class UnifiedChangesViewManager implements ChangesViewManager, Persistent
 
         Component treeComponent = createComponent(tree, editorDiffPreview);
         if (panelMode) {
-            UnifiedCommitPanel commitPanel = new UnifiedCommitPanel(myProject, tree, contentDisposable, this::refreshNow, this::commitPanelDeactivated);
+            UnifiedCommitPanel commitPanel = new UnifiedCommitPanel(
+                myProject,
+                tree,
+                contentDisposable,
+                this::refreshNow,
+                this::commitPanelDeactivated
+            );
             commitPanel.setPostCommitCallback(this::closeEditorPreviewIfNoChanges);
             myCommitPanel = commitPanel;
 
@@ -280,10 +272,12 @@ public class UnifiedChangesViewManager implements ChangesViewManager, Persistent
     }
 
     @RequiredUIAccess
-    private void handleEnterOrDoubleClick(UnifiedChangesTree tree,
-                                          ChangesViewEditorDiffPreview editorDiffPreview,
-                                          ChangesTreeItem item,
-                                          boolean requestFocus) {
+    private void handleEnterOrDoubleClick(
+        UnifiedChangesTree tree,
+        ChangesViewEditorDiffPreview editorDiffPreview,
+        ChangesTreeItem item,
+        boolean requestFocus
+    ) {
         if (ShowOnDoubleClickToggleAction.isShowDiffOnDoubleClick(myProject) && editorDiffPreview.hasContent()) {
             editorDiffPreview.performDiffAction();
         }
@@ -292,20 +286,25 @@ public class UnifiedChangesViewManager implements ChangesViewManager, Persistent
         }
     }
 
-    private static void reopenPreviewOnSelection(UnifiedChangesTree tree,
-                                                 ChangesViewEditorDiffPreview editorDiffPreview,
-                                                 Disposable parent) {
+    private static void reopenPreviewOnSelection(
+        UnifiedChangesTree tree,
+        ChangesViewEditorDiffPreview editorDiffPreview,
+        Disposable parent
+    ) {
         Disposable reopenDisposable = Disposable.newDisposable("Local Changes diff preview reopen");
         Disposer.register(parent, reopenDisposable);
         boolean[] reopened = {false};
-        tree.addSelectionListener(() -> {
-            if (reopened[0] || !editorDiffPreview.hasContent()) {
-                return;
-            }
-            reopened[0] = true;
-            editorDiffPreview.requestOpenPreview(false);
-            UIAccess.current().give(() -> Disposer.dispose(reopenDisposable));
-        }, reopenDisposable);
+        tree.addSelectionListener(
+            () -> {
+                if (reopened[0] || !editorDiffPreview.hasContent()) {
+                    return;
+                }
+                reopened[0] = true;
+                editorDiffPreview.requestOpenPreview(false);
+                UIAccess.current().give(() -> Disposer.dispose(reopenDisposable));
+            },
+            reopenDisposable
+        );
     }
 
     @RequiredUIAccess
@@ -314,21 +313,26 @@ public class UnifiedChangesViewManager implements ChangesViewManager, Persistent
         myCommitted = false;
 
         ChangeListManager changeListManager = ChangeListManager.getInstance(myProject);
-        changeListManager.invokeAfterUpdate(() -> {
-            if (myDisposed || !changeListManager.getAllChanges().isEmpty()) {
-                return;
-            }
-            ChangesViewEditorDiffPreview editorDiffPreview = myEditorDiffPreview;
-            if (editorDiffPreview != null) {
-                editorDiffPreview.closePreview();
-            }
-            if (committed && VcsApplicationSettings.getInstance().getState().COMMIT_HIDE_TOOL_WINDOW) {
-                ToolWindow toolWindow = myContentManager.getToolWindowFor(ChangesViewContentI.LOCAL_CHANGES);
-                if (toolWindow != null) {
-                    toolWindow.hide();
+        changeListManager.invokeAfterUpdate(
+            () -> {
+                if (myDisposed || !changeListManager.getAllChanges().isEmpty()) {
+                    return;
                 }
-            }
-        }, InvokeAfterUpdateMode.SILENT, null, null);
+                ChangesViewEditorDiffPreview editorDiffPreview = myEditorDiffPreview;
+                if (editorDiffPreview != null) {
+                    editorDiffPreview.closePreview();
+                }
+                if (committed && VcsApplicationSettings.getInstance().getState().COMMIT_HIDE_TOOL_WINDOW) {
+                    ToolWindow toolWindow = myContentManager.getToolWindowFor(ChangesViewContentI.LOCAL_CHANGES);
+                    if (toolWindow != null) {
+                        toolWindow.hide();
+                    }
+                }
+            },
+            InvokeAfterUpdateMode.SILENT,
+            null,
+            null
+        );
     }
 
     public boolean isCommitPanelActive() {
@@ -385,7 +389,8 @@ public class UnifiedChangesViewManager implements ChangesViewManager, Persistent
         if (committed) {
             myCommitted = true;
         }
-        if (CommitModeManager.getInstance(myProject).getCurrentCommitMode() instanceof NonModalCommitMode nonModal && nonModal.toggleMode()) {
+        if (CommitModeManager.getInstance(myProject).getCurrentCommitMode() instanceof NonModalCommitMode nonModal
+            && nonModal.toggleMode()) {
             deactivateCommitPanel();
         }
     }
@@ -393,10 +398,16 @@ public class UnifiedChangesViewManager implements ChangesViewManager, Persistent
     @RequiredUIAccess
     private Component createComponent(UnifiedChangesTree tree, ChangesViewEditorDiffPreview editorDiffPreview) {
         DockLayout root = DockLayout.create();
-        root.putUserData(UiDataProvider.KEY, sink -> {
-            tree.uiDataSnapshot(sink);
-            sink.set(DiffDataKeys.EDITOR_TAB_DIFF_PREVIEW, editorDiffPreview);
-        });
+        root.putUserData(
+            UiDataProvider.KEY,
+            sink -> {
+                tree.uiDataSnapshot(sink);
+                if (tree.getSelectedItems().stream().anyMatch(item -> !(item instanceof ChangeListTreeItem))) {
+                    sink.set(DeleteProvider.KEY, new VirtualFileDeleteProvider());
+                }
+                sink.set(DiffDataKeys.EDITOR_TAB_DIFF_PREVIEW, editorDiffPreview);
+            }
+        );
 
         ActionManager actionManager = ActionManager.getInstance();
 
@@ -525,10 +536,12 @@ public class UnifiedChangesViewManager implements ChangesViewManager, Persistent
         });
     }
 
-    private static @Nullable List<ChangesTreeItem> findPath(ChangesTreeSnapshot snapshot,
-                                                           @Nullable ChangesTreeItem parent,
-                                                           VirtualFile file,
-                                                           List<ChangesTreeItem> prefix) {
+    private static @Nullable List<ChangesTreeItem> findPath(
+        ChangesTreeSnapshot snapshot,
+        @Nullable ChangesTreeItem parent,
+        VirtualFile file,
+        List<ChangesTreeItem> prefix
+    ) {
         for (ChangesTreeItem child : snapshot.getChildren(parent)) {
             prefix.add(child);
             if (matches(child, file)) {
@@ -631,8 +644,8 @@ public class UnifiedChangesViewManager implements ChangesViewManager, Persistent
             return myCommitPanel != null;
         }
 
-        @RequiredUIAccess
         @Override
+        @RequiredUIAccess
         public void setSelected(AnActionEvent e, boolean state) {
             if (state) {
                 activateCommitPanel(ChangeListManager.getInstance(myProject).getDefaultChangeList().getChanges(), false);
@@ -652,7 +665,8 @@ public class UnifiedChangesViewManager implements ChangesViewManager, Persistent
         public void update(AnActionEvent e) {
             VirtualFile file = getOpenedFile();
             UnifiedChangesTree tree = myTree;
-            e.getPresentation().setEnabled(file != null && tree != null && findPath(tree.getSnapshot(), null, file, new ArrayList<>()) != null);
+            e.getPresentation()
+                .setEnabled(file != null && tree != null && findPath(tree.getSnapshot(), null, file, new ArrayList<>()) != null);
         }
 
         @RequiredUIAccess
@@ -681,7 +695,7 @@ public class UnifiedChangesViewManager implements ChangesViewManager, Persistent
             super(
                 VcsLocalize.changesActionShowDirectoriesText(),
                 VcsLocalize.changesActionShowDirectoriesDescription(),
-                AllIcons.Actions.GroupByPackage
+                PlatformIconGroup.actionsGroupbypackage()
             );
         }
 
@@ -691,6 +705,7 @@ public class UnifiedChangesViewManager implements ChangesViewManager, Persistent
         }
 
         @Override
+        @RequiredUIAccess
         public void setSelected(AnActionEvent e, boolean state) {
             setShowFlattenMode(!state);
         }
@@ -711,6 +726,7 @@ public class UnifiedChangesViewManager implements ChangesViewManager, Persistent
         }
 
         @Override
+        @RequiredUIAccess
         public void setSelected(AnActionEvent e, boolean state) {
             myState.myShowIgnored = state;
             scheduleRefresh();

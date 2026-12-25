@@ -15,7 +15,6 @@
  */
 package consulo.versionControlSystem.impl.internal.commit;
 
-import consulo.versionControlSystem.change.ChangeListListener;
 import consulo.application.progress.ProgressBuilderFactory;
 import consulo.dataContext.UiDataProvider;
 import consulo.disposer.Disposable;
@@ -28,10 +27,10 @@ import consulo.project.Project;
 import consulo.ui.Button;
 import consulo.ui.ButtonStyle;
 import consulo.ui.Component;
-import consulo.ui.Space;
 import consulo.ui.OptionButton;
 import consulo.ui.OptionButtonItem;
 import consulo.ui.PopupPosition;
+import consulo.ui.Space;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.event.ComponentEvent;
@@ -55,6 +54,7 @@ import consulo.versionControlSystem.AbstractVcs;
 import consulo.versionControlSystem.ProjectLevelVcsManager;
 import consulo.versionControlSystem.VcsDataKeys;
 import consulo.versionControlSystem.change.Change;
+import consulo.versionControlSystem.change.ChangeListListener;
 import consulo.versionControlSystem.change.ChangeListManager;
 import consulo.versionControlSystem.change.CommitExecutor;
 import consulo.versionControlSystem.change.LocalChangeList;
@@ -95,9 +95,12 @@ public class UnifiedCommitPanel implements UnifiedCommitWorkflowUi {
     private final List<Button> myExecutorButtons = new ArrayList<>();
     private final UnifiedCommitStatus myStatus;
     private final Disposable myParentDisposable;
+    @RequiredUIAccess
     private final Consumer<Boolean> myDeactivateListener;
+    @RequiredUIAccess
     private final Supplier<CompletableFuture<?>> myRefreshChanges;
 
+    @RequiredUIAccess
     private @Nullable Runnable myPostCommitCallback;
     private @Nullable UnifiedCommitWorkflowHandler myHandler;
     private @Nullable UnifiedCommitOptions myCommitOptions;
@@ -108,8 +111,8 @@ public class UnifiedCommitPanel implements UnifiedCommitWorkflowUi {
     public UnifiedCommitPanel(Project project,
                               UnifiedChangesTree tree,
                               Disposable parent,
-                              Supplier<CompletableFuture<?>> refreshChanges,
-                              Consumer<Boolean> deactivateListener) {
+                              @RequiredUIAccess Supplier<CompletableFuture<?>> refreshChanges,
+                              @RequiredUIAccess Consumer<Boolean> deactivateListener) {
         myProject = project;
         myTree = tree;
         myRefreshChanges = refreshChanges;
@@ -434,7 +437,7 @@ public class UnifiedCommitPanel implements UnifiedCommitWorkflowUi {
         }
     }
 
-    public void setPostCommitCallback(@Nullable Runnable postCommitCallback) {
+    public void setPostCommitCallback(@Nullable @RequiredUIAccess Runnable postCommitCallback) {
         myPostCommitCallback = postCommitCallback;
     }
 
