@@ -15,402 +15,341 @@
  */
 package consulo.language.copyright.impl.internal.ui;
 
-import consulo.configurable.Configurable;
 import consulo.configurable.Settings;
 import consulo.content.internal.scope.AllScopeHolder;
 import consulo.content.internal.scope.CustomScopesProviderEx;
 import consulo.content.scope.NamedScope;
 import consulo.content.scope.NamedScopesHolder;
-import consulo.dataContext.DataContext;
+import consulo.content.scope.PackageSet;
 import consulo.dataContext.DataManager;
 import consulo.language.copyright.config.CopyrightManager;
 import consulo.language.copyright.config.CopyrightProfile;
+import consulo.language.copyright.localize.LanguageCopyrightLocalize;
 import consulo.language.editor.packageDependency.DependencyValidationManager;
-import consulo.language.editor.ui.awt.scope.ReadOnlyPackageSetChooserCombo;
+import consulo.language.editor.wolfAnalyzer.ProblemScopeHolder;
+import consulo.localize.LocalizeValue;
 import consulo.project.Project;
-import consulo.ui.ex.JBColor;
-import consulo.ui.ex.awt.*;
-import consulo.ui.ex.awt.table.ListTableModel;
-import consulo.ui.ex.awt.table.TableView;
-import consulo.util.lang.Comparing;
+import consulo.ui.ComboBox;
+import consulo.ui.Component;
+import consulo.ui.Hyperlink;
+import consulo.ui.Space;
+import consulo.ui.Table;
+import consulo.ui.TableItemEditor;
+import consulo.ui.TextAttribute;
+import consulo.ui.ValueComponent;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.ex.action.AnActionEvent;
+import consulo.ui.ex.toolbar.AddAction;
+import consulo.ui.ex.toolbar.EditAction;
+import consulo.ui.ex.toolbar.ToolbarDecoratorBuilderFactory;
+import consulo.ui.layout.DockLayout;
+import consulo.ui.model.FlatDataModel;
+import consulo.ui.model.MutableFlatDataModel;
+import consulo.ui.util.LabeledBuilder;
+import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.event.HyperlinkEvent;
-import javax.swing.table.DefaultTableCellRenderer;
-import javax.swing.table.TableCellEditor;
-import javax.swing.table.TableCellRenderer;
-import java.awt.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.*;
+import java.util.Map;
+import java.util.Objects;
 
-public class ProjectSettingsPanel {
+/**
+ * The default copyright profile of a project, and the profiles of its scopes.
+ */
+class ProjectSettingsPanel {
+    /**
+     * A choice of the default profile, without a profile for no copyright.
+     */
+    private record ProfileItem(@Nullable CopyrightProfile profile) {
+    }
+
+    private static final ProfileItem NO_COPYRIGHT = new ProfileItem(null);
+
     private final Project myProject;
     private final CopyrightProfilesPanel myProfilesModel;
     private final CopyrightManager myManager;
 
-    private final TableView<ScopeSetting> myScopeMappingTable;
-    private final ListTableModel<ScopeSetting> myScopeMappingModel;
-    private final ComboBox<CopyrightProfile> myProfilesComboBox = new ComboBox<>();
+    private final MutableFlatDataModel<ProfileItem> myDefaultProfiles;
+    private final ComboBox<ProfileItem> myDefaultProfileBox;
 
-    private final HyperlinkLabel myScopesLink = new HyperlinkLabel();
+    private final MutableFlatDataModel<ScopeSetting> myScopeSettings = FlatDataModel.of(List.of());
+    private final Table<ScopeSetting> myScopeTable;
 
-    public ProjectSettingsPanel(Project project, CopyrightProfilesPanel profilesModel) {
+    private final DockLayout myRootLayout;
+
+    @RequiredUIAccess
+    ProjectSettingsPanel(Project project, CopyrightProfilesPanel profilesModel) {
         myProject = project;
         myProfilesModel = profilesModel;
-        myProfilesModel.addItemsChangeListener(new Runnable() {
-            @Override
-            public void run() {
-                Object selectedItem = myProfilesComboBox.getSelectedItem();
-                reloadCopyrightProfiles();
-                myProfilesComboBox.setSelectedItem(selectedItem);
-                List<ScopeSetting> toRemove = new ArrayList<>();
-                for (ScopeSetting setting : myScopeMappingModel.getItems()) {
-                    if (setting.getProfile() == null) {
-                        toRemove.add(setting);
-                    }
-                }
-                for (ScopeSetting setting : toRemove) {
-                    myScopeMappingModel.removeRow(myScopeMappingModel.indexOf(setting));
-                }
-            }
-        });
         myManager = CopyrightManager.getInstance(project);
 
-        ColumnInfo[] columns = {new ScopeColumn(), new SettingColumn()};
-        myScopeMappingModel = new ListTableModel<>(columns, new ArrayList<>(), 0);
-        myScopeMappingTable = new TableView<>(myScopeMappingModel);
+        myDefaultProfiles = FlatDataModel.of(createProfileItems());
+        myDefaultProfileBox = ComboBox.create(myDefaultProfiles);
+        myDefaultProfileBox.setTextRenderer(item -> item == null || item.profile() == null
+            ? LanguageCopyrightLocalize.copyrightNoText()
+            : LocalizeValue.of(item.profile().getName()));
 
-        reloadCopyrightProfiles();
-        myProfilesComboBox.setRenderer(new ColoredListCellRenderer<>() {
-            @Override
-            protected void customizeCellRenderer(
-                JList list,
-                CopyrightProfile value,
-                int index,
-                boolean selected,
-                boolean hasFocus
-            ) {
-                append(value == null ? "No copyright" : value.getName());
-            }
-        });
-
-        myScopesLink.setVisible(!myProject.isDefault());
-        myScopesLink.setHyperlinkText("Select Scopes to add new scopes or modify existing ones");
-        myScopesLink.addHyperlinkListener(e -> {
-            if (e.getEventType() == HyperlinkEvent.EventType.ACTIVATED) {
-                DataContext dataContext = DataManager.getInstance().getDataContextFromFocus().getResult();
-                Settings optionsEditor = dataContext.getData(Settings.KEY);
-                if (optionsEditor != null) {
-                    Configurable configurable = optionsEditor.findConfigurableById("project.scopes");
-                    if (configurable != null) {
-                        optionsEditor.clearSearchAndSelect(configurable);
-                    }
+        myScopeTable = Table.create(myScopeSettings);
+        myScopeTable.setAllowMultipleSelect(true);
+        myScopeTable.addColumn(LanguageCopyrightLocalize.copyrightScopeColumn(), setting -> setting.myScope)
+            .setRenderer((presentation, item) -> {
+                NamedScope scope = item.getValue();
+                if (scope != null) {
+                    boolean exists = NamedScopesHolder.getScope(myProject, scope.getScopeId()) != null;
+                    presentation.append(scope.getPresentableName(), exists ? TextAttribute.REGULAR : TextAttribute.ERROR);
                 }
-            }
-        });
+            })
+            .setEditor(new ScopeEditor());
+        myScopeTable.addColumn(LanguageCopyrightLocalize.copyrightCopyrightColumn(), ScopeSetting::getProfileName)
+            .setRenderer((presentation, item) -> {
+                String profileName = StringUtil.notNullize(item.getValue());
+                boolean exists = myProfilesModel.getAllProfiles().containsKey(profileName);
+                presentation.append(LocalizeValue.of(profileName), exists ? TextAttribute.REGULAR : TextAttribute.ERROR);
+            })
+            .setEditor(new ProfileEditor());
+
+        myRootLayout = DockLayout.create(Space.LARGE);
+        myRootLayout.top(LabeledBuilder.sided(LanguageCopyrightLocalize.copyrightDefaultProjectCopyright(), myDefaultProfileBox));
+        myRootLayout.center(
+            ToolbarDecoratorBuilderFactory.getInstance()
+                .create(myScopeTable)
+                .addOrReplaceAction(new AddScopeSettingAction())
+                .disableAction(EditAction.class)
+                .build()
+        );
+        if (!project.isDefault()) {
+            myRootLayout.bottom(Hyperlink.create(LanguageCopyrightLocalize.copyrightSelectScopesLabel(), event -> {
+                Settings settings = DataManager.getInstance().getDataContext(myScopeTable).getData(Settings.KEY);
+                if (settings != null) {
+                    settings.select("project.scopes");
+                }
+            }));
+        }
     }
 
-    public void reloadCopyrightProfiles() {
-        DefaultComboBoxModel boxModel = (DefaultComboBoxModel) myProfilesComboBox.getModel();
-        boxModel.removeAllElements();
-        boxModel.addElement(null);
+    Component getComponent() {
+        return myRootLayout;
+    }
+
+    private List<ProfileItem> createProfileItems() {
+        List<ProfileItem> items = new ArrayList<>();
+        items.add(NO_COPYRIGHT);
         for (CopyrightProfile profile : myProfilesModel.getAllProfiles().values()) {
-            boxModel.addElement(profile);
+            items.add(new ProfileItem(profile));
         }
+        return items;
     }
 
-    public JComponent getMainComponent() {
-        JPanel panel = new JPanel(new BorderLayout(0, 10));
-        LabeledComponent<JComboBox> component = new LabeledComponent<>();
-        component.setText("Default &project copyright:");
-        component.setLabelLocation(BorderLayout.WEST);
-        component.setComponent(myProfilesComboBox);
-        panel.add(component, BorderLayout.NORTH);
-        ElementProducer<ScopeSetting> producer = new ElementProducer<>() {
-            @Override
-            public ScopeSetting createElement() {
-                return new ScopeSetting(
-                    AllScopeHolder.getInstance().getAllScope(),
-                    myProfilesModel.getAllProfiles().values().iterator().next()
-                );
-            }
+    /**
+     * Takes over the profiles as they are edited now: the default one stays chosen, and the scopes of a removed profile are dropped.
+     */
+    @RequiredUIAccess
+    void profilesChanged() {
+        CopyrightProfile selected = getDefaultProfile();
+        myDefaultProfiles.replaceAll(createProfileItems());
+        selectDefaultProfile(selected);
 
-            @Override
-            public boolean canCreateElement() {
-                return !myProfilesModel.getAllProfiles().isEmpty();
-            }
-        };
-        ToolbarDecorator decorator = ToolbarDecorator.createDecorator(myScopeMappingTable, producer);
-        panel.add(decorator.createPanel(), BorderLayout.CENTER);
-        panel.add(myScopesLink, BorderLayout.SOUTH);
-        return panel;
-    }
-
-    public boolean isModified() {
-        CopyrightProfile defaultCopyright = myManager.getDefaultCopyright();
-        Object selected = myProfilesComboBox.getSelectedItem();
-        if (defaultCopyright != selected) {
-            if (selected == null) {
-                return true;
-            }
-            if (defaultCopyright == null) {
-                return true;
-            }
-            if (!defaultCopyright.equals(selected)) {
-                return true;
+        List<ScopeSetting> settings = new ArrayList<>();
+        for (ScopeSetting setting : myScopeSettings) {
+            if (setting.updateProfile()) {
+                settings.add(setting);
             }
         }
-        Map<String, String> map = myManager.getCopyrightsMapping();
-        if (map.size() != myScopeMappingModel.getItems().size()) {
+        myScopeSettings.replaceAll(settings);
+    }
+
+    private @Nullable CopyrightProfile getDefaultProfile() {
+        ProfileItem item = myDefaultProfileBox.getValue();
+        return item == null ? null : item.profile();
+    }
+
+    @RequiredUIAccess
+    private void selectDefaultProfile(@Nullable CopyrightProfile profile) {
+        ProfileItem toSelect = NO_COPYRIGHT;
+        for (ProfileItem item : myDefaultProfiles) {
+            // a renamed profile is the same object, a stored one is found by its name
+            if (profile != null && profile.equals(item.profile())) {
+                toSelect = item;
+                break;
+            }
+        }
+        myDefaultProfileBox.setValue(toSelect);
+    }
+
+    private Map<String, String> getMapping() {
+        Map<String, String> mapping = new LinkedHashMap<>();
+        for (ScopeSetting setting : myScopeSettings) {
+            mapping.put(setting.myScope.getScopeId(), setting.getProfileName());
+        }
+        return mapping;
+    }
+
+    @RequiredUIAccess
+    boolean isModified() {
+        if (!Objects.equals(myManager.getDefaultCopyright(), getDefaultProfile())) {
             return true;
         }
-        Iterator<String> iterator = map.keySet().iterator();
-        for (ScopeSetting setting : myScopeMappingModel.getItems()) {
-            NamedScope scope = setting.getScope();
-            if (!iterator.hasNext()) {
-                return true;
-            }
-            String scopeName = iterator.next();
-            if (scope == null || !Comparing.strEqual(scopeName, scope.getName())) {
-                return true;
-            }
-            String profileName = map.get(scope.getName());
-            if (profileName == null) {
-                return true;
-            }
-            if (!profileName.equals(setting.getProfileName())) {
-                return true;
-            }
-        }
-        return false;
+
+        // the first scope which has a file wins, so their order matters
+        return !List.copyOf(myManager.getCopyrightsMapping().entrySet()).equals(List.copyOf(getMapping().entrySet()));
     }
 
-    public void apply() {
-        Collection<CopyrightProfile> profiles = new ArrayList<>(myManager.getCopyrights());
+    @RequiredUIAccess
+    void apply() {
+        Map<String, CopyrightProfile> profiles = new HashMap<>();
+        for (CopyrightProfile profile : myManager.getCopyrights()) {
+            profiles.put(profile.getName(), profile);
+        }
+
         myManager.clearCopyrights();
-        for (CopyrightProfile profile : profiles) {
+        for (CopyrightProfile profile : profiles.values()) {
             myManager.addCopyright(profile);
         }
-        List<ScopeSetting> settingList = myScopeMappingModel.getItems();
-        for (ScopeSetting scopeSetting : settingList) {
-            myManager.mapCopyright(scopeSetting.getScope().getName(), scopeSetting.getProfileName());
+
+        for (Map.Entry<String, String> entry : getMapping().entrySet()) {
+            myManager.mapCopyright(entry.getKey(), entry.getValue());
         }
-        myManager.setDefaultCopyright((CopyrightProfile) myProfilesComboBox.getSelectedItem());
+
+        CopyrightProfile defaultProfile = getDefaultProfile();
+        myManager.setDefaultCopyright(defaultProfile == null ? null : profiles.getOrDefault(defaultProfile.getName(), defaultProfile));
     }
 
-    public void reset() {
-        myProfilesComboBox.setSelectedItem(myManager.getDefaultCopyright());
-        List<ScopeSetting> mappings = new ArrayList<>();
-        Map<String, String> copyrights = myManager.getCopyrightsMapping();
-        DependencyValidationManager manager = DependencyValidationManager.getInstance(myProject);
-        Set<String> scopes2Unmap = new HashSet<>();
-        for (String scopeName : copyrights.keySet()) {
-            NamedScope scope = manager.getScope(scopeName);
-            if (scope != null) {
-                mappings.add(new ScopeSetting(scope, copyrights.get(scopeName)));
+    @RequiredUIAccess
+    void reset() {
+        myDefaultProfiles.replaceAll(createProfileItems());
+        selectDefaultProfile(myManager.getDefaultCopyright());
+
+        DependencyValidationManager scopesManager = DependencyValidationManager.getInstance(myProject);
+        List<ScopeSetting> settings = new ArrayList<>();
+        for (Map.Entry<String, String> entry : new LinkedHashMap<>(myManager.getCopyrightsMapping()).entrySet()) {
+            NamedScope scope = scopesManager.getScope(entry.getKey());
+            if (scope == null) {
+                myManager.unmapCopyright(entry.getKey());
+                continue;
             }
-            else {
-                scopes2Unmap.add(scopeName);
-            }
+
+            ScopeSetting setting = new ScopeSetting(scope, entry.getValue());
+            setting.updateProfile();
+            settings.add(setting);
         }
-        for (String scopeName : scopes2Unmap) {
-            myManager.unmapCopyright(scopeName);
-        }
-        myScopeMappingModel.setItems(mappings);
+        myScopeSettings.replaceAll(settings);
     }
 
+    private List<NamedScope> getAvailableScopes() {
+        DependencyValidationManager scopesManager = DependencyValidationManager.getInstance(myProject);
+        List<NamedScope> scopes = new ArrayList<>(Arrays.asList(scopesManager.getScopes()));
+        for (PackageSet unnamedScope : scopesManager.getUnnamedScopes().values()) {
+            scopes.add(new NamedScope.UnnamedScope(unnamedScope));
+        }
+        scopes.remove(myProject.getInstance(ProblemScopeHolder.class).getProblemsScope());
+        CustomScopesProviderEx.filterNoSettingsScopes(myProject, scopes);
+        return scopes;
+    }
+
+    /**
+     * A row of the table. It keeps the profile itself, so the row follows a profile which is renamed.
+     */
     private class ScopeSetting {
         private NamedScope myScope;
-        private CopyrightProfile myProfile;
         private String myProfileName;
+        private @Nullable CopyrightProfile myProfile;
 
-        private ScopeSetting(NamedScope scope, CopyrightProfile profile) {
+        private ScopeSetting(NamedScope scope, String profileName) {
             myScope = scope;
-            myProfile = profile;
-            if (myProfile != null) {
-                myProfileName = myProfile.getName();
+            myProfileName = profileName;
+        }
+
+        private String getProfileName() {
+            CopyrightProfile profile = myProfile;
+            return profile == null ? myProfileName : profile.getName();
+        }
+
+        /**
+         * @return false if the profile is not there anymore
+         */
+        private boolean updateProfile() {
+            CopyrightProfile profile = myProfilesModel.getAllProfiles().get(getProfileName());
+            if (profile == null) {
+                return false;
             }
-        }
-
-        public ScopeSetting(NamedScope scope, String profile) {
-            myScope = scope;
-            myProfileName = profile;
-        }
-
-        public CopyrightProfile getProfile() {
-            if (myProfileName != null) {
-                myProfile = myProfilesModel.getAllProfiles().get(getProfileName());
-            }
-            return myProfile;
-        }
-
-        public void setProfile(CopyrightProfile profile) {
             myProfile = profile;
             myProfileName = profile.getName();
-        }
-
-        public NamedScope getScope() {
-            return myScope;
-        }
-
-        public void setScope(NamedScope scope) {
-            myScope = scope;
-        }
-
-        public String getProfileName() {
-            return myProfile != null ? myProfile.getName() : myProfileName;
+            return true;
         }
     }
 
-    private class SettingColumn extends MyColumnInfo<CopyrightProfile> {
-        private SettingColumn() {
-            super("Copyright");
+    private class AddScopeSettingAction extends AddAction<ScopeSetting> {
+        @RequiredUIAccess
+        @Override
+        public void updateAtUI(AnActionEvent e) {
+            super.updateAtUI(e);
+            if (myProfilesModel.getAllProfiles().isEmpty()) {
+                e.getPresentation().setEnabled(false);
+            }
         }
 
+        @RequiredUIAccess
         @Override
-        public TableCellRenderer getRenderer(final ScopeSetting scopeSetting) {
-            return new DefaultTableCellRenderer() {
-                @Override
-                public Component getTableCellRendererComponent(
-                    JTable table,
-                    Object value,
-                    boolean isSelected,
-                    boolean hasFocus,
-                    int row,
-                    int column
-                ) {
-                    Component rendererComponent = super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
-                    if (!isSelected) {
-                        CopyrightProfile profile = myProfilesModel.getAllProfiles().get(scopeSetting.getProfileName());
-                        setForeground(profile == null ? JBColor.RED : UIUtil.getTableForeground());
-                    }
-                    setText(scopeSetting.getProfileName());
-                    return rendererComponent;
+        protected void doAdd(AnActionEvent e) {
+            Map<String, CopyrightProfile> profiles = myProfilesModel.getAllProfiles();
+            if (profiles.isEmpty()) {
+                return;
+            }
+
+            ScopeSetting setting = new ScopeSetting(AllScopeHolder.getInstance().getAllScope(), profiles.keySet().iterator().next());
+            setting.updateProfile();
+            myScopeSettings.add(setting);
+            myScopeTable.deselectAll();
+            myScopeTable.select(setting);
+        }
+    }
+
+    private class ScopeEditor implements TableItemEditor<ScopeSetting, NamedScope> {
+        @RequiredUIAccess
+        @Override
+        public ValueComponent<NamedScope> createComponent(ScopeSetting setting) {
+            List<NamedScope> scopes = getAvailableScopes();
+            ComboBox<NamedScope> comboBox = ComboBox.create(scopes);
+            comboBox.setTextRenderer(scope -> scope == null ? LocalizeValue.empty() : scope.getPresentableName());
+            for (NamedScope scope : scopes) {
+                if (scope.getScopeId().equals(setting.myScope.getScopeId())) {
+                    comboBox.setValue(scope, false);
+                    break;
                 }
-            };
+            }
+            return comboBox;
         }
 
+        @RequiredUIAccess
         @Override
-        public TableCellEditor getEditor(final ScopeSetting scopeSetting) {
-            return new AbstractTableCellEditor() {
-                private final JBComboBoxTableCellEditorComponent myProfilesChooser = new JBComboBoxTableCellEditorComponent();
-
-                @Override
-                public Object getCellEditorValue() {
-                    return myProfilesChooser.getEditorValue();
-                }
-
-                @Override
-                public Component getTableCellEditorComponent(JTable table, Object value, boolean isSelected, int row, int column) {
-                    List<CopyrightProfile> copyrights = new ArrayList<>(myProfilesModel.getAllProfiles().values());
-                    Collections.sort(copyrights, (o1, o2) -> o1.getName().compareToIgnoreCase(o2.getName()));
-                    myProfilesChooser.setCell(table, row, column);
-                    myProfilesChooser.setOptions(copyrights.toArray());
-                    myProfilesChooser.setDefaultValue(scopeSetting.getProfile());
-                    myProfilesChooser.setToString(o -> ((CopyrightProfile) o).getName());
-                    return myProfilesChooser;
-                }
-            };
-        }
-
-        @Override
-        public CopyrightProfile valueOf(ScopeSetting object) {
-            return object.getProfile();
-        }
-
-        @Override
-        public void setValue(ScopeSetting scopeSetting, CopyrightProfile copyrightProfile) {
-            if (copyrightProfile != null) {
-                scopeSetting.setProfile(copyrightProfile);
+        public void commit(ScopeSetting setting, @Nullable NamedScope scope) {
+            if (scope != null) {
+                setting.myScope = scope;
             }
         }
     }
 
-    private class ScopeColumn extends MyColumnInfo<NamedScope> {
-        private ScopeColumn() {
-            super("Scope");
-        }
-
+    private class ProfileEditor implements TableItemEditor<ScopeSetting, String> {
+        @RequiredUIAccess
         @Override
-        public TableCellRenderer getRenderer(ScopeSetting mapping) {
-            return new DefaultTableCellRenderer() {
-                @Override
-                public Component getTableCellRendererComponent(
-                    JTable table,
-                    Object value,
-                    boolean isSelected,
-                    boolean hasFocus,
-                    int row,
-                    int column
-                ) {
-                    super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
-                    if (value == null) {
-                        setText("");
-                    }
-                    else {
-                        String scopeName = ((NamedScope) value).getName();
-                        if (!isSelected) {
-                            NamedScope scope = NamedScopesHolder.getScope(myProject, scopeName);
-                            if (scope == null) {
-                                setForeground(JBColor.RED);
-                            }
-                        }
-                        setText(scopeName);
-                    }
-                    return this;
-                }
-            };
+        public ValueComponent<String> createComponent(ScopeSetting setting) {
+            ComboBox<String> comboBox = ComboBox.create(List.copyOf(myProfilesModel.getAllProfiles().keySet()));
+            comboBox.setValue(setting.getProfileName(), false);
+            return comboBox;
         }
 
+        @RequiredUIAccess
         @Override
-        public TableCellEditor getEditor(ScopeSetting mapping) {
-            return new AbstractTableCellEditor() {
-                private ReadOnlyPackageSetChooserCombo myScopeChooser;
-
-                @Override
-                public @Nullable Object getCellEditorValue() {
-                    return myScopeChooser.getSelectedScope();
-                }
-
-                @Override
-                public Component getTableCellEditorComponent(JTable table, Object value, boolean isSelected, int row, int column) {
-                    myScopeChooser =
-                        new ReadOnlyPackageSetChooserCombo(myProject, value == null ? null : ((NamedScope) value).getName(), false) {
-                            @Override
-                            protected NamedScope[] createModel() {
-                                NamedScope[] model = super.createModel();
-                                List<NamedScope> filteredScopes = new ArrayList<>(Arrays.asList(model));
-                                CustomScopesProviderEx.filterNoSettingsScopes(myProject, filteredScopes);
-                                return filteredScopes.toArray(new NamedScope[filteredScopes.size()]);
-                            }
-                        };
-
-                    ((JBComboBoxTableCellEditorComponent) myScopeChooser.getChildComponent()).setCell(table, row, column);
-                    return myScopeChooser;
-                }
-            };
-        }
-
-        @Override
-        public NamedScope valueOf(ScopeSetting mapping) {
-            return mapping.getScope();
-        }
-
-        @Override
-        public void setValue(ScopeSetting mapping, NamedScope set) {
-            mapping.setScope(set);
-        }
-    }
-
-    private static abstract class MyColumnInfo<T> extends ColumnInfo<ScopeSetting, T> {
-        protected MyColumnInfo(String name) {
-            super(name);
-        }
-
-        @Override
-        public boolean isCellEditable(ScopeSetting item) {
-            return true;
+        public void commit(ScopeSetting setting, @Nullable String profileName) {
+            if (profileName != null) {
+                setting.myProfile = null;
+                setting.myProfileName = profileName;
+                setting.updateProfile();
+            }
         }
     }
 }

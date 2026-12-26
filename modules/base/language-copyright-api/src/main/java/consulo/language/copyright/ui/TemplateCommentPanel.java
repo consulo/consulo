@@ -16,15 +16,10 @@
 
 package consulo.language.copyright.ui;
 
-import com.intellij.uiDesigner.core.GridConstraints;
-import consulo.application.WriteAction;
-import consulo.codeEditor.Editor;
-import consulo.codeEditor.EditorFactory;
 import consulo.configurable.Configurable;
 import consulo.configurable.ConfigurationException;
 import consulo.configurable.SearchableConfigurable;
 import consulo.disposer.Disposable;
-import consulo.document.Document;
 import consulo.language.Commenter;
 import consulo.language.copyright.UpdateCopyrightsProvider;
 import consulo.language.copyright.config.CopyrightFileConfig;
@@ -34,443 +29,488 @@ import consulo.language.copyright.config.CopyrightProfile;
 import consulo.language.copyright.internal.CopyrightEditorUtil;
 import consulo.language.copyright.internal.CopyrightGenerator;
 import consulo.language.copyright.internal.TemplateCopyrightCommenter;
+import consulo.language.copyright.localize.LanguageCopyrightLocalize;
 import consulo.language.copyright.util.EntityUtil;
 import consulo.language.copyright.util.FileTypeUtil;
+import consulo.language.editor.ui.EditorBox;
+import consulo.language.editor.ui.EditorBoxBuilderFactory;
 import consulo.language.file.LanguageFileType;
 import consulo.language.plain.PlainTextFileType;
 import consulo.localize.LocalizeValue;
+import consulo.logging.Logger;
 import consulo.project.Project;
+import consulo.ui.CheckBox;
 import consulo.ui.Component;
+import consulo.ui.IntBox;
+import consulo.ui.Label;
+import consulo.ui.RadioButton;
+import consulo.ui.RadioGroup;
+import consulo.ui.Space;
+import consulo.ui.TextBox;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.JBUI;
-import consulo.ui.ex.awt.UIUtil;
-import consulo.ui.ex.awt.event.DocumentAdapter;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
-import consulo.util.lang.ObjectUtil;
+import consulo.ui.layout.DockLayout;
+import consulo.ui.layout.HorizontalLayout;
+import consulo.ui.layout.LabeledLayout;
+import consulo.ui.layout.VerticalLayout;
+import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.fileType.FileType;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.EventListenerList;
-import java.awt.*;
-import java.awt.event.ActionListener;
+import java.util.ArrayList;
+import java.util.List;
 
+/**
+ * Options of the copyright comment: the common ones when there is no file type, else the ones of the file type, which may follow the
+ * options of the parent.
+ */
 public class TemplateCommentPanel implements SearchableConfigurable, Configurable.NoScroll {
-  private final CopyrightManager myManager;
-  private final TemplateCommentPanel parentPanel;
-  private final EventListenerList listeners = new EventListenerList();
-  private JRadioButton[] fileLocations = null;
-  private JPanel mainPanel;
-  private JRadioButton rbBefore;
-  private JRadioButton rbAfter;
-  private JPanel fileLocationPanel;
-  private JRadioButton myUseDefaultSettingsRadioButton;
-  private JRadioButton myUseCustomFormattingOptionsRadioButton;
-  private JRadioButton myNoCopyright;
-  private JRadioButton rbLineComment;
-  private JCheckBox cbPrefixLines;
-  private JRadioButton rbBlockComment;
-  private JPanel myCommentTypePanel;
-  private JCheckBox cbSeparatorBefore;
-  private JTextField txtLengthBefore;
-  private JTextField txtLengthAfter;
-  private JCheckBox cbAddBlank;
-  private JCheckBox cbSeparatorAfter;
-  private JCheckBox cbBox;
-  private JTextField txtFiller;
-  private JPanel myBorderPanel;
-  private JLabel lblLengthBefore;
-  private JLabel lblLengthAfter;
-  private JLabel mySeparatorCharLabel;
-  private JPanel myAdditionalPanel;
-  private JPanel myPreviewEditorPanel;
-  private boolean myAllowBlock;
-  private Commenter myCommenter;
-  private boolean myAllowSeparator;
-  private final FileType myFileType;
+    private static final Logger LOG = Logger.getInstance(TemplateCommentPanel.class);
 
-  private Document myDocument;
-  private Editor myEditor;
-  private Project myProject;
+    private final Project myProject;
+    private final CopyrightManager myManager;
+    private final @Nullable TemplateCommentPanel myParentPanel;
+    private final @Nullable FileType myFileType;
 
-  public TemplateCommentPanel(FileType fileType, @Nullable TemplateCommentPanel parentPanel, Project project) {
-    this(fileType.getId(), fileType, parentPanel, project);
-    myAllowBlock = FileTypeUtil.hasBlockComment(fileType);
-    myCommenter = FileTypeUtil.getCommenter(fileType);
-    myAllowSeparator = UpdateCopyrightsProvider.forFileType(fileType).isAllowSeparator();
-  }
+    private final boolean myAllowBlock;
+    private final boolean myAllowSeparator;
+    private final @Nullable Commenter myCommenter;
 
-  public TemplateCommentPanel(String optionName, @Nullable FileType fileType, @Nullable TemplateCommentPanel parentPanel, Project project) {
-    this.parentPanel = parentPanel;
-    myProject = project;
-    myManager = CopyrightManager.getInstance(project);
-    myFileType = fileType;
+    private final List<TemplateOptionsPanelListener> myListeners = new ArrayList<>();
 
-    // no combo-boxes for template
-    if (optionName.equals(CopyrightFileConfigManager.LANG_TEMPLATE)) {
-      myUseDefaultSettingsRadioButton.setVisible(false);
-      myUseCustomFormattingOptionsRadioButton.setVisible(false);
-      myNoCopyright.setVisible(false);
-      myCommenter = TemplateCopyrightCommenter.INSTANCE;
+    private @Nullable UI myUI;
 
-      myAllowBlock = true;
-      myAllowSeparator = true;
+    public TemplateCommentPanel(FileType fileType, @Nullable TemplateCommentPanel parentPanel, Project project) {
+        this(
+            project,
+            fileType,
+            parentPanel,
+            FileTypeUtil.hasBlockComment(fileType),
+            UpdateCopyrightsProvider.forFileType(fileType).isAllowSeparator(),
+            FileTypeUtil.getCommenter(fileType)
+        );
     }
 
-    if (parentPanel != null) {
-      parentPanel.addOptionChangeListener(this::updateOverride);
+    /**
+     * The common options, which the ones of the file types follow by default.
+     */
+    public TemplateCommentPanel(Project project) {
+        this(project, null, null, true, true, TemplateCopyrightCommenter.INSTANCE);
     }
 
-    ButtonGroup group = new ButtonGroup();
-    group.add(rbBefore);
-    group.add(rbAfter);
+    private TemplateCommentPanel(
+        Project project,
+        @Nullable FileType fileType,
+        @Nullable TemplateCommentPanel parentPanel,
+        boolean allowBlock,
+        boolean allowSeparator,
+        @Nullable Commenter commenter
+    ) {
+        myProject = project;
+        myManager = CopyrightManager.getInstance(project);
+        myFileType = fileType;
+        myParentPanel = parentPanel;
+        myAllowBlock = allowBlock;
+        myAllowSeparator = allowSeparator;
+        myCommenter = commenter;
 
-    fileLocationPanel.setBorder(JBUI.Borders.empty());
-
-    addAdditionalComponents(myAdditionalPanel);
-
-    addOptionChangeListener(() -> showPreview(getOptions()));
-
-    myUseDefaultSettingsRadioButton.setSelected(true);
-
-    ActionListener listener = e -> updateOverride();
-
-    myUseDefaultSettingsRadioButton.addActionListener(listener);
-    myUseCustomFormattingOptionsRadioButton.addActionListener(listener);
-    myNoCopyright.addActionListener(listener);
-    txtLengthBefore.setText("80");
-    txtLengthAfter.setText("80");
-
-    rbBlockComment.addActionListener(actionEvent -> {
-      cbPrefixLines.setEnabled(rbBlockComment.isSelected());
-      fireChangeEvent();
-    });
-
-    rbLineComment.addActionListener(actionEvent -> {
-      cbPrefixLines.setEnabled(rbBlockComment.isSelected());
-      fireChangeEvent();
-    });
-
-    cbPrefixLines.addActionListener(actionEvent -> fireChangeEvent());
-
-    cbSeparatorBefore.addActionListener(actionEvent -> {
-      lblLengthBefore.setEnabled(cbSeparatorBefore.isSelected());
-      txtLengthBefore.setEnabled(cbSeparatorBefore.isSelected());
-      fireChangeEvent();
-      updateBox();
-    });
-
-    cbSeparatorAfter.addActionListener(actionEvent -> {
-      lblLengthAfter.setEnabled(cbSeparatorAfter.isSelected());
-      txtLengthAfter.setEnabled(cbSeparatorAfter.isSelected());
-      fireChangeEvent();
-      updateBox();
-    });
-
-    DocumentAdapter documentAdapter = new DocumentAdapter() {
-      @Override
-      protected void textChanged(DocumentEvent e) {
-        fireChangeEvent();
-        updateBox();
-      }
-    };
-    txtLengthBefore.getDocument().addDocumentListener(documentAdapter);
-    txtLengthAfter.getDocument().addDocumentListener(documentAdapter);
-    txtFiller.getDocument().addDocumentListener(documentAdapter);
-
-    cbBox.addActionListener(actionEvent -> fireChangeEvent());
-  }
-
-  private void updateBox() {
-    boolean enable = true;
-    if (!cbSeparatorBefore.isSelected()) {
-      enable = false;
-    }
-    else if (!cbSeparatorAfter.isSelected()) {
-      enable = false;
-    }
-    else {
-      if (!txtLengthBefore.getText().equals(txtLengthAfter.getText())) {
-        enable = false;
-      }
-    }
-
-    boolean either = cbSeparatorBefore.isSelected() || cbSeparatorAfter.isSelected();
-
-    cbBox.setEnabled(enable);
-
-    txtFiller.setEnabled(either);
-  }
-
-  public void addAdditionalComponents(JPanel additionalPanel) {
-  }
-
-  public void addLocationInFile(String[] locations) {
-    fileLocationPanel.setBorder(BorderFactory.createTitledBorder(BorderFactory.createEtchedBorder(), "Location in File"));
-    fileLocations = new JRadioButton[locations.length];
-    ButtonGroup group = new ButtonGroup();
-    for (int i = 0; i < fileLocations.length; i++) {
-      fileLocations[i] = new JRadioButton(locations[i]);
-      group.add(fileLocations[i]);
-
-      fileLocationPanel.add(fileLocations[i],
-                            new GridConstraints(i, 0, 1, 1, GridConstraints.ANCHOR_WEST, GridConstraints.FILL_NONE, GridConstraints.SIZEPOLICY_CAN_SHRINK | GridConstraints.SIZEPOLICY_CAN_GROW,
-                                                GridConstraints.SIZEPOLICY_FIXED, null, null, null));
-    }
-  }
-
-  public CopyrightFileConfig getOptions() {
-    // If this is a fully custom comment we should really ensure there are no blank lines in the comments outside
-    // of a block comment. If there are any blank lines the replacement logic will fall apart.
-    CopyrightFileConfig res = myFileType == null ? new CopyrightFileConfig() : UpdateCopyrightsProvider.forFileType(myFileType).createDefaultOptions();
-    res.setBlock(rbBlockComment.isSelected());
-    res.setPrefixLines(!myAllowBlock || cbPrefixLines.isSelected());
-    res.setSeparateAfter(cbSeparatorAfter.isSelected());
-    res.setSeparateBefore(cbSeparatorBefore.isSelected());
-    try {
-      Integer val = Integer.parseInt(txtLengthBefore.getText());
-      res.setLenBefore(val);
-      val = Integer.parseInt(txtLengthAfter.getText());
-      res.setLenAfter(val);
-    }
-    catch (NumberFormatException e) {
-      //leave blank
-    }
-    res.setBox(cbBox.isSelected());
-
-    String filler = txtFiller.getText();
-    if (filler.length() > 0) {
-      res.setFiller(filler);
-    }
-    else {
-      res.setFiller(CopyrightFileConfig.DEFAULT_FILLER);
-    }
-
-    res.setFileTypeOverride(getOverrideChoice());
-    res.setRelativeBefore(rbBefore.isSelected());
-    res.setAddBlankAfter(cbAddBlank.isSelected());
-    if (fileLocations != null) {
-      for (int i = 0; i < fileLocations.length; i++) {
-        if (fileLocations[i].isSelected()) {
-          res.setFileLocation(i + 1);
+        if (parentPanel != null) {
+            parentPanel.addOptionChangeListener(() -> {
+                UI ui = myUI;
+                if (ui != null) {
+                    ui.update();
+                }
+            });
         }
-      }
     }
 
-    return res;
-  }
+    /**
+     * Names of the places of a file the comment can be put at, in the order of {@link CopyrightFileConfig#getFileLocation()}, which counts
+     * from one. Empty if there is nothing to choose from.
+     */
+    protected List<LocalizeValue> getLocationsInFile() {
+        return List.of();
+    }
 
-  private int getOverrideChoice() {
-    return myUseDefaultSettingsRadioButton.isSelected() ? CopyrightFileConfig.USE_TEMPLATE : myNoCopyright.isSelected() ? CopyrightFileConfig.NO_COPYRIGHT : CopyrightFileConfig.USE_TEXT;
-  }
+    /**
+     * The options as they are edited, or the stored ones while the page is not shown.
+     */
+    @RequiredUIAccess
+    public CopyrightFileConfig getOptions() {
+        UI ui = myUI;
+        return ui == null ? getStoredOptions() : ui.getOptions();
+    }
 
-  private void updateOverride() {
-    int choice = getOverrideChoice();
-    CopyrightFileConfig parentOpts = parentPanel != null ? parentPanel.getOptions() : null;
-    switch (choice) {
-      case CopyrightFileConfig.NO_COPYRIGHT:
-        enableFormattingOptions(false);
-        showPreview(getOptions());
-        rbBefore.setEnabled(false);
-        rbAfter.setEnabled(false);
-        cbAddBlank.setEnabled(false);
-        if (fileLocations != null) {
-          for (JRadioButton fileLocation : fileLocations) {
-            fileLocation.setEnabled(false);
-          }
+    private CopyrightFileConfig getStoredOptions() {
+        CopyrightFileConfigManager configManager = myManager.getCopyrightFileConfigManager();
+        return myFileType == null ? configManager.getTemplateOptions() : configManager.getOptions(myFileType);
+    }
+
+    public void addOptionChangeListener(TemplateOptionsPanelListener listener) {
+        myListeners.add(listener);
+    }
+
+    @Override
+    public LocalizeValue getDisplayName() {
+        if (myFileType == null) {
+            return LanguageCopyrightLocalize.configurableCopyrightformattingconfigurableDisplayName();
         }
-        break;
-      case CopyrightFileConfig.USE_TEMPLATE:
-        boolean isTemplate = parentPanel == null;
-        enableFormattingOptions(isTemplate);
-        showPreview(parentOpts != null ? parentOpts : getOptions());
-        rbBefore.setEnabled(isTemplate);
-        rbAfter.setEnabled(isTemplate);
-        cbAddBlank.setEnabled(isTemplate);
-        if (fileLocations != null) {
-          for (JRadioButton fileLocation : fileLocations) {
-            fileLocation.setEnabled(true);
-          }
+        if (myFileType instanceof LanguageFileType languageFileType) {
+            return languageFileType.getLanguage().getDisplayName();
         }
-        break;
-      case CopyrightFileConfig.USE_TEXT:
-        enableFormattingOptions(true);
-        showPreview(getOptions());
-        rbBefore.setEnabled(true);
-        rbAfter.setEnabled(true);
-        cbAddBlank.setEnabled(true);
-        if (fileLocations != null) {
-          for (JRadioButton fileLocation : fileLocations) {
-            fileLocation.setEnabled(true);
-          }
+        return myFileType.getDisplayName();
+    }
+
+    @Override
+    public String getHelpTopic() {
+        return "copyright.filetypes";
+    }
+
+    @Override
+    public String getId() {
+        return getHelpTopic() + "." + (myFileType == null ? CopyrightFileConfigManager.LANG_TEMPLATE : myFileType.getId());
+    }
+
+    @RequiredUIAccess
+    @Override
+    public Component createUIComponent(Disposable parentDisposable) {
+        UI ui = new UI();
+        myUI = ui;
+        ui.setOptions(getStoredOptions());
+        return ui.myRootLayout;
+    }
+
+    @RequiredUIAccess
+    @Override
+    public boolean isModified() {
+        UI ui = myUI;
+        return ui != null && !getStoredOptions().equals(ui.getOptions());
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void apply() throws ConfigurationException {
+        UI ui = myUI;
+        if (ui == null) {
+            return;
         }
-        break;
-    }
-  }
 
-  private void enableFormattingOptions(boolean enable) {
-    if (enable) {
-      rbBlockComment.setEnabled(true);
-      rbLineComment.setEnabled(true);
-      cbPrefixLines.setEnabled(myAllowBlock);
-      cbSeparatorBefore.setEnabled(true);
-      cbSeparatorAfter.setEnabled(true);
-      lblLengthBefore.setEnabled(cbSeparatorBefore.isSelected());
-      txtLengthBefore.setEnabled(cbSeparatorBefore.isSelected());
-      lblLengthAfter.setEnabled(cbSeparatorAfter.isSelected());
-      txtLengthAfter.setEnabled(cbSeparatorAfter.isSelected());
-      mySeparatorCharLabel.setEnabled(true);
-      updateBox();
-    }
-    else {
-      UIUtil.setEnabled(myCommentTypePanel, enable, true);
-      UIUtil.setEnabled(myBorderPanel, enable, true);
-    }
-  }
-
-  private void showPreview(CopyrightFileConfig options) {
-    String defaultCopyrightText;
-
-    if (myNoCopyright.isSelected()) {
-      defaultCopyrightText = "";
-    }
-    else {
-      String evaluate;
-      try {
-        evaluate = CopyrightGenerator.getInstance(myProject).generate(null, null, EntityUtil.decode(CopyrightProfile.DEFAULT_COPYRIGHT_NOTICE));
-      }
-      catch (Exception e) {
-        evaluate = "";
-      }
-      defaultCopyrightText = FileTypeUtil.buildComment(myCommenter, myAllowSeparator, evaluate, options);
+        CopyrightFileConfigManager configManager = myManager.getCopyrightFileConfigManager();
+        if (myFileType == null) {
+            configManager.setTemplateOptions(ui.getOptions());
+        }
+        else {
+            configManager.setOptions(myFileType, ui.getOptions());
+        }
     }
 
-    initEditor();
-    WriteAction.run(() -> myDocument.setText(defaultCopyrightText));
-  }
-
-  @Override
-  public LocalizeValue getDisplayName() {
-    if (myFileType instanceof LanguageFileType) {
-      return ((LanguageFileType)myFileType).getLanguage().getDisplayName();
-    }
-    return myFileType.getDisplayName();
-  }
-
-  @Override
-  @RequiredUIAccess
-  public Component createUIComponent(Disposable parentDisposable) {
-    initEditor();
-    return TargetAWT.wrap(mainPanel);
-  }
-
-  private void initEditor() {
-    if (myEditor == null) {
-      myPreviewEditorPanel.removeAll();
-      EditorFactory editorFactory = EditorFactory.getInstance();
-      myDocument = editorFactory.createDocument("");
-
-      myEditor = editorFactory.createEditor(myDocument, myProject, ObjectUtil.notNull(myFileType, PlainTextFileType.INSTANCE), true);
-      CopyrightEditorUtil.setupEditor(myEditor);
-
-      myPreviewEditorPanel.add(myEditor.getComponent(), BorderLayout.CENTER);
-    }
-  }
-
-  @Override
-  @RequiredUIAccess
-  public void disposeUIResources() {
-    if (myEditor != null) {
-      EditorFactory.getInstance().releaseEditor(myEditor);
-      myEditor = null;
-    }
-  }
-
-  @Override
-  @RequiredUIAccess
-  public boolean isModified() {
-    if (myFileType == null) {
-      return !myManager.getCopyrightFileConfigManager().getTemplateOptions().equals(getOptions());
-    }
-    else {
-      return !myManager.getCopyrightFileConfigManager().getOptions(myFileType).equals(getOptions());
-    }
-  }
-
-  @Override
-  @RequiredUIAccess
-  public void apply() throws ConfigurationException {
-    CopyrightFileConfigManager copyrightFileConfigManager = myManager.getCopyrightFileConfigManager();
-    if (myFileType == null) {
-      copyrightFileConfigManager.setTemplateOptions(getOptions());
-    }
-    else {
-      copyrightFileConfigManager.setOptions(myFileType, getOptions());
-    }
-  }
-
-  @Override
-  @RequiredUIAccess
-  public void reset() {
-    CopyrightFileConfig options = myFileType == null ? myManager.getCopyrightFileConfigManager().getTemplateOptions() : myManager.getCopyrightFileConfigManager().getOptions(myFileType);
-    boolean isBlock = options.isBlock();
-    if (isBlock) {
-      rbBlockComment.setSelected(true);
-    }
-    else {
-      rbLineComment.setSelected(true);
+    @RequiredUIAccess
+    @Override
+    public void reset() {
+        UI ui = myUI;
+        if (ui != null) {
+            ui.setOptions(getStoredOptions());
+        }
     }
 
-    cbPrefixLines.setSelected(!myAllowBlock || options.isPrefixLines());
-    cbSeparatorAfter.setSelected(options.isSeparateAfter());
-    cbSeparatorBefore.setSelected(options.isSeparateBefore());
-    txtLengthBefore.setText(String.valueOf(options.getLenBefore()));
-    txtLengthAfter.setText(String.valueOf(options.getLenAfter()));
-    txtFiller.setText(options.getFiller() == CopyrightFileConfig.DEFAULT_FILLER ? "" : options.getFiller());
-    cbBox.setSelected(options.isBox());
-
-    int fileTypeOverride = options.getFileTypeOverride();
-    myUseDefaultSettingsRadioButton.setSelected(fileTypeOverride == CopyrightFileConfig.USE_TEMPLATE);
-    myUseCustomFormattingOptionsRadioButton.setSelected(fileTypeOverride == CopyrightFileConfig.USE_TEXT);
-    myNoCopyright.setSelected(fileTypeOverride == CopyrightFileConfig.NO_COPYRIGHT);
-    if (options.isRelativeBefore()) {
-      rbBefore.setSelected(true);
-    }
-    else {
-      rbAfter.setSelected(true);
-    }
-    cbAddBlank.setSelected(options.isAddBlankAfter());
-
-    if (fileLocations != null) {
-      int choice = options.getFileLocation() - 1;
-      choice = Math.max(0, Math.min(choice, fileLocations.length - 1));
-      fileLocations[choice].setSelected(true);
+    @RequiredUIAccess
+    @Override
+    public void disposeUIResources() {
+        myUI = null;
     }
 
-    updateOverride();
-  }
+    private class UI {
+        private final RadioGroup<Integer> myOverrideGroup = RadioGroup.create();
 
-  public void addOptionChangeListener(TemplateOptionsPanelListener listener) {
-    listeners.add(TemplateOptionsPanelListener.class, listener);
-  }
+        private final RadioGroup<Boolean> myBlockGroup = RadioGroup.create();
+        private final RadioButton myBlockButton;
+        private final RadioButton myLineButton;
+        private final CheckBox myPrefixLinesBox;
 
-  private void fireChangeEvent() {
-    Object[] fires = listeners.getListenerList();
-    for (int i = fires.length - 2; i >= 0; i -= 2) {
-      if (fires[i] == TemplateOptionsPanelListener.class) {
-        ((TemplateOptionsPanelListener)fires[i + 1]).optionChanged();
-      }
+        private final CheckBox mySeparatorBeforeBox;
+        private final Label myLengthBeforeLabel;
+        private final IntBox myLengthBeforeBox;
+        private final CheckBox mySeparatorAfterBox;
+        private final Label myLengthAfterLabel;
+        private final IntBox myLengthAfterBox;
+        private final Label myFillerLabel;
+        private final TextBox myFillerBox;
+        private final CheckBox myBoxBox;
+        private final CheckBox myAddBlankBox;
+
+        private final RadioGroup<Boolean> myRelativeBeforeGroup = RadioGroup.create();
+        private final List<RadioButton> myRelativeLocationButtons;
+
+        private final RadioGroup<Integer> myFileLocationGroup = RadioGroup.create();
+        private final List<RadioButton> myFileLocationButtons = new ArrayList<>();
+
+        private final EditorBox myPreviewBox;
+        private final DockLayout myRootLayout;
+
+        private boolean myUpdating;
+
+        @RequiredUIAccess
+        private UI() {
+            VerticalLayout commentTypeLayout = VerticalLayout.create();
+            myBlockButton = myBlockGroup.newButton(LanguageCopyrightLocalize.settingsCopyrightFormattingUseBlockComment(), true);
+            commentTypeLayout.add(myBlockButton);
+            myPrefixLinesBox = CheckBox.create(LanguageCopyrightLocalize.settingsCopyrightFormattingPrefixEachLine());
+            HorizontalLayout prefixLinesLayout = HorizontalLayout.create();
+            prefixLinesLayout.add(myPrefixLinesBox);
+            prefixLinesLayout.paddingBuilder().leftSet(Space.LARGE).apply();
+            commentTypeLayout.add(prefixLinesLayout);
+            myLineButton = myBlockGroup.newButton(LanguageCopyrightLocalize.settingsCopyrightFormattingUseLineComment(), false);
+            commentTypeLayout.add(myLineButton);
+
+            VerticalLayout relativeLocationLayout = VerticalLayout.create();
+            myRelativeLocationButtons = List.of(
+                myRelativeBeforeGroup.newButton(LanguageCopyrightLocalize.settingsCopyrightFormattingBeforeOtherComments(), true),
+                myRelativeBeforeGroup.newButton(LanguageCopyrightLocalize.settingsCopyrightFormattingAfterOtherComments(), false)
+            );
+            myRelativeLocationButtons.forEach(relativeLocationLayout::add);
+
+            mySeparatorBeforeBox = CheckBox.create(LanguageCopyrightLocalize.settingsCopyrightFormattingSeparatorBefore());
+            myLengthBeforeLabel = Label.create(LanguageCopyrightLocalize.settingsCopyrightFormattingLength());
+            myLengthBeforeBox = createLengthBox();
+            mySeparatorAfterBox = CheckBox.create(LanguageCopyrightLocalize.settingsCopyrightFormattingSeparatorAfter());
+            myLengthAfterLabel = Label.create(LanguageCopyrightLocalize.settingsCopyrightFormattingLength());
+            myLengthAfterBox = createLengthBox();
+            myFillerLabel = Label.create(LanguageCopyrightLocalize.settingsCopyrightFormattingSeparator());
+            myFillerBox = TextBox.create();
+            myFillerBox.setVisibleLength(5);
+            myBoxBox = CheckBox.create(LanguageCopyrightLocalize.settingsCopyrightFormattingBox());
+            myAddBlankBox = CheckBox.create(LanguageCopyrightLocalize.settingsCopyrightFormattingAddBlankLineAfter());
+
+            VerticalLayout bordersLayout = VerticalLayout.create();
+            bordersLayout.add(createSidedRow(mySeparatorBeforeBox, createPair(myLengthBeforeLabel, myLengthBeforeBox)));
+            bordersLayout.add(createSidedRow(mySeparatorAfterBox, createPair(myLengthAfterLabel, myLengthAfterBox)));
+            bordersLayout.add(createSidedRow(myFillerLabel, myFillerBox));
+            bordersLayout.add(myBoxBox);
+            bordersLayout.add(myAddBlankBox);
+
+            VerticalLayout leftColumn = VerticalLayout.create(Space.LARGE);
+            leftColumn.add(LabeledLayout.create(LanguageCopyrightLocalize.settingsCopyrightFormattingCommentType(), commentTypeLayout));
+            leftColumn.add(LabeledLayout.create(LanguageCopyrightLocalize.settingsCopyrightFormattingRelativeLocation(), relativeLocationLayout));
+
+            VerticalLayout rightColumn = VerticalLayout.create(Space.LARGE);
+            rightColumn.add(LabeledLayout.create(LanguageCopyrightLocalize.settingsCopyrightFormattingBorders(), bordersLayout));
+
+            List<LocalizeValue> locations = getLocationsInFile();
+            if (!locations.isEmpty()) {
+                VerticalLayout locationsLayout = VerticalLayout.create();
+                for (int i = 0; i < locations.size(); i++) {
+                    RadioButton button = myFileLocationGroup.newButton(locations.get(i), i + 1);
+                    myFileLocationButtons.add(button);
+                    locationsLayout.add(button);
+                }
+                rightColumn.add(LabeledLayout.create(LanguageCopyrightLocalize.settingsCopyrightFormattingLocationInFile(), locationsLayout));
+            }
+
+            DockLayout columns = DockLayout.create(Space.X_LARGE);
+            columns.left(leftColumn);
+            columns.center(rightColumn);
+
+            VerticalLayout topLayout = VerticalLayout.create(Space.LARGE);
+            if (myFileType != null) {
+                VerticalLayout overrideLayout = VerticalLayout.create();
+                overrideLayout.add(myOverrideGroup.newButton(
+                    LanguageCopyrightLocalize.settingsCopyrightFormattingUseDefaultSettings(),
+                    CopyrightFileConfig.USE_TEMPLATE
+                ));
+                overrideLayout.add(myOverrideGroup.newButton(
+                    LanguageCopyrightLocalize.settingsCopyrightFormattingUseCustomFormattingOptions(),
+                    CopyrightFileConfig.USE_TEXT
+                ));
+                overrideLayout.add(myOverrideGroup.newButton(
+                    LanguageCopyrightLocalize.settingsCopyrightFormattingNoCopyright(),
+                    CopyrightFileConfig.NO_COPYRIGHT
+                ));
+                topLayout.add(overrideLayout);
+            }
+            topLayout.add(columns);
+
+            myPreviewBox = myProject.getApplication().getInstance(EditorBoxBuilderFactory.class).create(myProject)
+                .fileType(myFileType == null ? PlainTextFileType.INSTANCE : myFileType)
+                .viewer()
+                .multiline()
+                .editorFont()
+                .customize(CopyrightEditorUtil::setupEditor)
+                .build();
+
+            myRootLayout = DockLayout.create(Space.LARGE);
+            myRootLayout.top(topLayout);
+            myRootLayout.center(myPreviewBox);
+
+            myOverrideGroup.addValueListener(value -> optionsChanged());
+            myBlockGroup.addValueListener(value -> optionsChanged());
+            myRelativeBeforeGroup.addValueListener(value -> optionsChanged());
+            myFileLocationGroup.addValueListener(value -> optionsChanged());
+            myPrefixLinesBox.addValueListener(event -> optionsChanged());
+            mySeparatorBeforeBox.addValueListener(event -> optionsChanged());
+            mySeparatorAfterBox.addValueListener(event -> optionsChanged());
+            myLengthBeforeBox.addValueListener(event -> optionsChanged());
+            myLengthAfterBox.addValueListener(event -> optionsChanged());
+            myFillerBox.addValueListener(event -> optionsChanged());
+            myBoxBox.addValueListener(event -> optionsChanged());
+            myAddBlankBox.addValueListener(event -> optionsChanged());
+        }
+
+        @RequiredUIAccess
+        private static IntBox createLengthBox() {
+            IntBox box = IntBox.create(CopyrightFileConfig.DEFAULT_SETTINGS_HOLDER.getLenBefore());
+            box.setRange(CopyrightFileConfig.MIN_SEPARATOR_LENGTH, CopyrightFileConfig.MAX_SEPARATOR_LENGTH);
+            return box;
+        }
+
+        @RequiredUIAccess
+        private static Component createPair(Label label, Component component) {
+            HorizontalLayout layout = HorizontalLayout.create(Space.MEDIUM);
+            layout.add(label);
+            layout.add(component);
+            return layout;
+        }
+
+        @RequiredUIAccess
+        private static Component createSidedRow(Component left, Component right) {
+            DockLayout row = DockLayout.create(Space.LARGE);
+            row.left(left);
+            row.right(right);
+            return row;
+        }
+
+        private int getOverrideChoice() {
+            Integer choice = myOverrideGroup.getValue();
+            return choice == null ? CopyrightFileConfig.USE_TEMPLATE : choice;
+        }
+
+        private CopyrightFileConfig getOptions() {
+            // If this is a fully custom comment we should really ensure there are no blank lines in the comments outside
+            // of a block comment. If there are any blank lines the replacement logic will fall apart.
+            CopyrightFileConfig options = myFileType == null
+                ? new CopyrightFileConfig()
+                : UpdateCopyrightsProvider.forFileType(myFileType).createDefaultOptions();
+
+            options.setBlock(Boolean.TRUE.equals(myBlockGroup.getValue()));
+            options.setPrefixLines(!myAllowBlock || myPrefixLinesBox.getValueOrError());
+            options.setSeparateBefore(mySeparatorBeforeBox.getValueOrError());
+            options.setSeparateAfter(mySeparatorAfterBox.getValueOrError());
+
+            Integer lengthBefore = myLengthBeforeBox.getValue();
+            if (lengthBefore != null) {
+                options.setLenBefore(lengthBefore);
+            }
+            Integer lengthAfter = myLengthAfterBox.getValue();
+            if (lengthAfter != null) {
+                options.setLenAfter(lengthAfter);
+            }
+
+            options.setBox(myBoxBox.getValueOrError());
+
+            String filler = myFillerBox.getValue();
+            options.setFiller(StringUtil.isEmpty(filler) ? CopyrightFileConfig.DEFAULT_FILLER : filler);
+
+            options.setFileTypeOverride(getOverrideChoice());
+            options.setRelativeBefore(Boolean.TRUE.equals(myRelativeBeforeGroup.getValue()));
+            options.setAddBlankAfter(myAddBlankBox.getValueOrError());
+
+            Integer fileLocation = myFileLocationGroup.getValue();
+            if (fileLocation != null) {
+                options.setFileLocation(fileLocation);
+            }
+            return options;
+        }
+
+        @RequiredUIAccess
+        private void setOptions(CopyrightFileConfig options) {
+            myUpdating = true;
+            try {
+                myOverrideGroup.setValue(options.getFileTypeOverride());
+                myBlockGroup.setValue(options.isBlock());
+                myPrefixLinesBox.setValue(!myAllowBlock || options.isPrefixLines());
+                mySeparatorBeforeBox.setValue(options.isSeparateBefore());
+                mySeparatorAfterBox.setValue(options.isSeparateAfter());
+                myLengthBeforeBox.setValue(options.getLenBefore());
+                myLengthAfterBox.setValue(options.getLenAfter());
+                myFillerBox.setValue(CopyrightFileConfig.DEFAULT_FILLER.equals(options.getFiller()) ? "" : options.getFiller());
+                myBoxBox.setValue(options.isBox());
+                myRelativeBeforeGroup.setValue(options.isRelativeBefore());
+                myAddBlankBox.setValue(options.isAddBlankAfter());
+                if (!myFileLocationButtons.isEmpty()) {
+                    myFileLocationGroup.setValue(Math.clamp(options.getFileLocation(), 1, myFileLocationButtons.size()));
+                }
+            }
+            finally {
+                myUpdating = false;
+            }
+            optionsChanged();
+        }
+
+        @RequiredUIAccess
+        private void optionsChanged() {
+            if (myUpdating) {
+                return;
+            }
+
+            update();
+            for (TemplateOptionsPanelListener listener : myListeners) {
+                listener.optionChanged();
+            }
+        }
+
+        @RequiredUIAccess
+        private void update() {
+            int choice = getOverrideChoice();
+            boolean followsParent = choice == CopyrightFileConfig.USE_TEMPLATE && myParentPanel != null;
+            boolean enabled = choice != CopyrightFileConfig.NO_COPYRIGHT && !followsParent;
+
+            boolean separateBefore = mySeparatorBeforeBox.getValueOrError();
+            boolean separateAfter = mySeparatorAfterBox.getValueOrError();
+            boolean sameLength = StringUtil.equals(
+                String.valueOf(myLengthBeforeBox.getValue()),
+                String.valueOf(myLengthAfterBox.getValue())
+            );
+
+            myBlockButton.setEnabled(enabled);
+            myLineButton.setEnabled(enabled);
+            myPrefixLinesBox.setEnabled(enabled && myAllowBlock && Boolean.TRUE.equals(myBlockGroup.getValue()));
+            mySeparatorBeforeBox.setEnabled(enabled);
+            myLengthBeforeLabel.setEnabled(enabled && separateBefore);
+            myLengthBeforeBox.setEnabled(enabled && separateBefore);
+            mySeparatorAfterBox.setEnabled(enabled);
+            myLengthAfterLabel.setEnabled(enabled && separateAfter);
+            myLengthAfterBox.setEnabled(enabled && separateAfter);
+            myFillerLabel.setEnabled(enabled && (separateBefore || separateAfter));
+            myFillerBox.setEnabled(enabled && (separateBefore || separateAfter));
+            myBoxBox.setEnabled(enabled && separateBefore && separateAfter && sameLength);
+            myAddBlankBox.setEnabled(enabled);
+            for (RadioButton button : myRelativeLocationButtons) {
+                button.setEnabled(enabled);
+            }
+            for (RadioButton button : myFileLocationButtons) {
+                button.setEnabled(choice != CopyrightFileConfig.NO_COPYRIGHT);
+            }
+
+            showPreview(
+                choice == CopyrightFileConfig.NO_COPYRIGHT ? null : followsParent ? myParentPanel.getOptions() : getOptions()
+            );
+        }
+
+        @RequiredUIAccess
+        private void showPreview(@Nullable CopyrightFileConfig options) {
+            if (options == null) {
+                myPreviewBox.setValue("");
+                return;
+            }
+
+            String text;
+            try {
+                text = CopyrightGenerator.getInstance(myProject)
+                    .generate(null, null, EntityUtil.decode(CopyrightProfile.DEFAULT_COPYRIGHT_NOTICE));
+            }
+            catch (Exception e) {
+                LOG.warn(e);
+                text = "";
+            }
+            myPreviewBox.setValue(FileTypeUtil.buildComment(myCommenter, myAllowSeparator, text, options));
+        }
     }
-  }
-
-  @Override
-  public String getHelpTopic() {
-    return "copyright.filetypes";
-  }
-
-  @Override
-  public String getId() {
-    return getHelpTopic() + "." + myFileType.getId();
-  }
 }

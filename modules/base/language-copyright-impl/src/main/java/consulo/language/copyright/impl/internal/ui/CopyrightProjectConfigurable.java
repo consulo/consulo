@@ -17,111 +17,106 @@
 package consulo.language.copyright.impl.internal.ui;
 
 import consulo.annotation.component.ExtensionImpl;
-import consulo.configurable.*;
+import consulo.configurable.Configurable;
+import consulo.configurable.ConfigurationException;
+import consulo.configurable.ProjectConfigurable;
+import consulo.configurable.SearchableConfigurable;
+import consulo.configurable.StandardConfigurableIds;
 import consulo.disposer.Disposable;
+import consulo.language.copyright.localize.LanguageCopyrightLocalize;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.MasterDetailsStateService;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
-import org.jspecify.annotations.Nullable;
 import jakarta.inject.Inject;
-import jakarta.inject.Provider;
+import org.jspecify.annotations.Nullable;
 
 @ExtensionImpl
-public class CopyrightProjectConfigurable extends SearchableConfigurable.Parent.Abstract implements Configurable.NoScroll, ProjectConfigurable {
-  private final Project project;
-  private ProjectSettingsPanel myOptionsPanel = null;
-  private final CopyrightProfilesPanel myProfilesPanel;
+public class CopyrightProjectConfigurable extends SearchableConfigurable.Parent.Abstract
+    implements Configurable.NoScroll, ProjectConfigurable {
+    private final Project myProject;
+    private final CopyrightProfilesPanel myProfilesPanel;
 
-  @Inject
-  public CopyrightProjectConfigurable(Project project, Provider<MasterDetailsStateService> masterDetailsStateService) {
-    this.project = project;
-    myProfilesPanel = new CopyrightProfilesPanel(project, masterDetailsStateService);
-  }
+    private @Nullable ProjectSettingsPanel myOptionsPanel;
 
-  
-  @Override
-  public LocalizeValue getDisplayName() {
-    return LocalizeValue.localizeTODO("Copyright");
-  }
-
-  @Override
-  public @Nullable String getParentId() {
-    return StandardConfigurableIds.EDITOR_GROUP;
-  }
-
-  @RequiredUIAccess
-  @Override
-  public Component createUIComponent(Disposable parentDisposable) {
-    myOptionsPanel = new ProjectSettingsPanel(project, myProfilesPanel);
-    myProfilesPanel.setUpdate(() -> reloadProfiles());
-    return TargetAWT.wrap(myOptionsPanel.getMainComponent());
-  }
-
-  @RequiredUIAccess
-  @Override
-  public boolean isModified() {
-    if (myOptionsPanel != null) {
-      return myOptionsPanel.isModified();
+    @Inject
+    public CopyrightProjectConfigurable(Project project) {
+        myProject = project;
+        myProfilesPanel = new CopyrightProfilesPanel(project);
+        myProfilesPanel.setProfilesListener(() -> {
+            ProjectSettingsPanel optionsPanel = myOptionsPanel;
+            if (optionsPanel != null) {
+                optionsPanel.profilesChanged();
+            }
+        });
     }
 
-    return false;
-  }
-
-  @RequiredUIAccess
-  @Override
-  public void apply() throws ConfigurationException {
-    if (myOptionsPanel != null) {
-      myOptionsPanel.apply();
+    @Override
+    public String getId() {
+        return "copyright";
     }
-  }
 
-  @RequiredUIAccess
-  @Override
-  public void reset() {
-    if (myOptionsPanel != null) {
-      myOptionsPanel.reset();
+    @Override
+    public @Nullable String getParentId() {
+        return StandardConfigurableIds.EDITOR_GROUP;
     }
-  }
 
-  @RequiredUIAccess
-  @Override
-  public void disposeUIResources() {
-    myOptionsPanel = null;
-  }
-
-  @Override
-  public boolean hasOwnContent() {
-    return true;
-  }
-
-  @Override
-  public boolean isVisible() {
-    return true;
-  }
-
-  @Override
-  
-  public String getId() {
-    return "copyright";
-  }
-
-  @Override
-  public Runnable enableSearch(String option) {
-    return null;
-  }
-
-  @Override
-  protected Configurable[] buildConfigurables() {
-    return new Configurable[]{myProfilesPanel, new CopyrightFormattingConfigurable(project)};
-  }
-
-  private void reloadProfiles() {
-    if (myOptionsPanel != null) {
-      myOptionsPanel.reloadCopyrightProfiles();
+    @Override
+    public LocalizeValue getDisplayName() {
+        return LanguageCopyrightLocalize.configurableCopyrightprojectconfigurableDisplayName();
     }
-  }
 
+    @RequiredUIAccess
+    @Override
+    public Component createUIComponent(Disposable parentDisposable) {
+        ProjectSettingsPanel optionsPanel = new ProjectSettingsPanel(myProject, myProfilesPanel);
+        myOptionsPanel = optionsPanel;
+        return optionsPanel.getComponent();
+    }
+
+    @RequiredUIAccess
+    @Override
+    public boolean isModified() {
+        ProjectSettingsPanel optionsPanel = myOptionsPanel;
+        return optionsPanel != null && optionsPanel.isModified();
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void apply() throws ConfigurationException {
+        ProjectSettingsPanel optionsPanel = myOptionsPanel;
+        if (optionsPanel != null) {
+            optionsPanel.apply();
+        }
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void reset() {
+        ProjectSettingsPanel optionsPanel = myOptionsPanel;
+        if (optionsPanel != null) {
+            optionsPanel.reset();
+        }
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void disposeUIResources() {
+        myOptionsPanel = null;
+    }
+
+    @Override
+    public boolean hasOwnContent() {
+        return true;
+    }
+
+    @Override
+    public boolean isVisible() {
+        return true;
+    }
+
+    @Override
+    protected Configurable[] buildConfigurables() {
+        return new Configurable[]{myProfilesPanel, new CopyrightFormattingConfigurable(myProject)};
+    }
 }

@@ -4,13 +4,9 @@
  */
 @SuppressWarnings("module")
 module consulo.language.copyright.api {
-    // TODO remove this dependency in future
-    requires java.desktop;
-    requires forms.rt;
-    requires consulo.ui.ex.awt.api;
-
     requires transitive consulo.language.api;
     requires consulo.code.editor.api;
+    requires consulo.language.editor.ui.api;
 
     exports consulo.language.copyright;
     exports consulo.language.copyright.config;

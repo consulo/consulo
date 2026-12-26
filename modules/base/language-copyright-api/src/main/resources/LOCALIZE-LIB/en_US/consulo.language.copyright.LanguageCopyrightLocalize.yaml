@@ -14,6 +14,10 @@ action.add.profile.text:
     text: Add Profile
 action.local.text:
     text: Local
+action.preview.text:
+    text: Preview
+action.reset.to.text:
+    text: Reset To
 action.shared.text:
     text: Shared
 action.stored.in.ide.description:
@@ -98,6 +102,8 @@ import.copyright.profile:
     text: Import Copyright Profile
 label.allow.replacing.copyright.if.old.copyright.matches:
     text: 'Allow replacing copyright if old copyright matches:'
+label.allow.replacing.copyright.if.old.copyright.contains:
+    text: 'Allow replacing copyright if old copyright contains:'
 label.copyright.text.may.contain.velocity.templates:
     text: 'Copyright text (may contain Velocity templates):'
 label.no.copyright.configured:
@@ -106,6 +112,8 @@ label.regexp.to.detect.copyright.in.comments:
     text: 'Regexp to detect copyright in comments:'
 label.updates.existing.copyrights.e.g.changes.year.or.updated.notice:
     text: Updates copyright text, year, and other properties
+label.velocity.template:
+    text: Velocity Template
 link.label.configure.copyright.settings:
     text: Configure…
 popup.title.choose.profile.to.import:

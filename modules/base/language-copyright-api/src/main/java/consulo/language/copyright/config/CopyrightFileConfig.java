@@ -19,6 +19,8 @@ import consulo.util.xml.serializer.*;
 import org.jdom.Element;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Objects;
+
 public class CopyrightFileConfig implements JDOMExternalizable, Cloneable {
   public static final CopyrightFileConfig DEFAULT_SETTINGS_HOLDER = new CopyrightFileConfig();
 
@@ -120,7 +122,7 @@ public class CopyrightFileConfig implements JDOMExternalizable, Cloneable {
       && relativeBefore == that.relativeBefore
       && block == that.block
       && box == that.box
-      && filler == that.filler
+      && Objects.equals(filler, that.filler)
       && lenAfter == that.lenAfter
       && lenBefore == that.lenBefore
       && prefixLines == that.prefixLines

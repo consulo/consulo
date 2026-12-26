@@ -24,18 +24,18 @@ import consulo.configurable.internal.ShowConfigurableService;
 import consulo.dataContext.DataContext;
 import consulo.language.copyright.UpdateCopyrightsProvider;
 import consulo.language.copyright.config.CopyrightManager;
+import consulo.language.copyright.localize.LanguageCopyrightLocalize;
 import consulo.language.copyright.impl.internal.ui.CopyrightProjectConfigurable;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiFile;
 import consulo.module.Module;
 import consulo.project.Project;
+import consulo.ui.MessageBoxes;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.LegacyAnAction;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.IdeActions;
-import consulo.ui.ex.awt.DialogWrapper;
-import consulo.ui.ex.awt.Messages;
-import consulo.ui.ex.awt.UIUtil;
 import org.jspecify.annotations.Nullable;
 
 @ActionImpl(id = "GenerateCopyright", parents = @ActionParentRef(@ActionRef(id = IdeActions.GROUP_GENERATE)))
@@ -83,19 +83,23 @@ public class GenerateCopyrightAction extends LegacyAnAction {
 
         PsiFile file = getFile(e.getDataContext(), project);
         assert file != null;
-        if (CopyrightManager.getInstance(project).getCopyrightOptions(file) == null) {
-            if (Messages.showOkCancelDialog(
-                project,
-                "No copyright configured for current file. Would you like to edit copyright settings?",
-                "No Copyright Available",
-                UIUtil.getQuestionIcon()
-            ) == DialogWrapper.OK_EXIT_CODE) {
-                project.getApplication().getInstance(ShowConfigurableService.class).showAndSelect(project, CopyrightProjectConfigurable.class);
-            }
-            else {
-                return;
-            }
+        if (CopyrightManager.getInstance(project).getCopyrightOptions(file) != null) {
+            new UpdateCopyrightProcessor(project, module, file).run();
+            return;
         }
-        new UpdateCopyrightProcessor(project, module, file).run();
+
+        UIAccess uiAccess = UIAccess.current();
+        MessageBoxes.okCancel()
+            .asQuestion()
+            .title(LanguageCopyrightLocalize.dialogTitleNoCopyrightAvailable())
+            .text(LanguageCopyrightLocalize.dialogMessageNoCopyrightConfigured())
+            .showAsync()
+            .whenCompleteAsync((confirmed, error) -> {
+                if (Boolean.TRUE.equals(confirmed)) {
+                    project.getApplication().getInstance(ShowConfigurableService.class)
+                        .showAndSelect(project, CopyrightProjectConfigurable.class)
+                        .whenCompleteAsync((ignored, showError) -> new UpdateCopyrightProcessor(project, module, file).run(), uiAccess);
+                }
+            }, uiAccess);
     }
 }

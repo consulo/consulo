@@ -17,50 +17,40 @@
 package consulo.language.copyright.impl.internal;
 
 import consulo.language.copyright.config.CopyrightProfile;
-import consulo.logging.Logger;
-import consulo.ui.ex.awt.Messages;
 import consulo.util.jdom.JDOMUtil;
-import org.jspecify.annotations.Nullable;
 import org.jdom.Document;
 import org.jdom.Element;
+import org.jdom.JDOMException;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
 public class ExternalOptionHelper {
 
-  public static @Nullable List<CopyrightProfile> loadOptions(File file) {
-    try {
-      List<CopyrightProfile> profiles = new ArrayList<CopyrightProfile>();
-      Document doc = JDOMUtil.loadDocument(file);
-      Element root = doc.getRootElement();
-      if (root.getName().equals("component")) {
-        Element copyrightElement = root.getChild("copyright");
-        if (copyrightElement != null) extractNewNoticeAndKeyword(copyrightElement, profiles);
-      }
-      else {
-        List list = root.getChildren("component");
-        for (Object element : list) {
-          Element component = (Element)element;
-          String name = component.getAttributeValue("name");
-          if (name.equals("CopyrightManager")) {
-            for (Object o : component.getChildren("copyright")) {
-              extractNewNoticeAndKeyword((Element)o, profiles);
-            }
-          }
-          else if (name.equals("copyright")) {
-            extractNoticeAndKeyword(component, profiles);
+  public static List<CopyrightProfile> loadOptions(File file) throws IOException, JDOMException {
+    List<CopyrightProfile> profiles = new ArrayList<>();
+    Document doc = JDOMUtil.loadDocument(file);
+    Element root = doc.getRootElement();
+    if (root.getName().equals("component")) {
+      Element copyrightElement = root.getChild("copyright");
+      if (copyrightElement != null) extractNewNoticeAndKeyword(copyrightElement, profiles);
+    }
+    else {
+      for (Element component : root.getChildren("component")) {
+        String name = component.getAttributeValue("name");
+        if ("CopyrightManager".equals(name)) {
+          for (Element element : component.getChildren("copyright")) {
+            extractNewNoticeAndKeyword(element, profiles);
           }
         }
+        else if ("copyright".equals(name)) {
+          extractNoticeAndKeyword(component, profiles);
+        }
       }
-      return profiles;
     }
-    catch (Exception e) {
-      logger.info(e);
-      Messages.showErrorDialog(e.getMessage(), "Import Failure");
-      return null;
-    }
+    return profiles;
   }
 
   public static void extractNoticeAndKeyword(Element valueElement, List<CopyrightProfile> profiles) {
@@ -102,6 +92,4 @@ public class ExternalOptionHelper {
 
   private ExternalOptionHelper() {
   }
-
-  private static final Logger logger = Logger.getInstance(ExternalOptionHelper.class);
 }

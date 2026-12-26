@@ -20,18 +20,16 @@ import consulo.configurable.ConfigurationException;
 import consulo.configurable.SearchableConfigurable;
 import consulo.disposer.Disposable;
 import consulo.language.copyright.UpdateCopyrightsProvider;
-import consulo.language.copyright.config.CopyrightFileConfigManager;
+import consulo.language.copyright.localize.LanguageCopyrightLocalize;
 import consulo.language.copyright.ui.TemplateCommentPanel;
 import consulo.language.file.FileTypeManager;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.util.collection.ContainerUtil;
 import consulo.virtualFileSystem.fileType.FileType;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 /**
@@ -40,36 +38,27 @@ import java.util.List;
  */
 public class CopyrightFormattingConfigurable extends SearchableConfigurable.Parent.Abstract implements Configurable.NoScroll {
     private final Project myProject;
-    private TemplateCommentPanel myPanel;
+    private final TemplateCommentPanel myPanel;
 
     CopyrightFormattingConfigurable(Project project) {
         myProject = project;
+        myPanel = new TemplateCommentPanel(project);
     }
 
     @Override
-    
     public String getId() {
         return "template.copyright.formatting";
     }
 
-    
     @Override
     public LocalizeValue getDisplayName() {
-        return LocalizeValue.ofNullable("Formatting");
+        return LanguageCopyrightLocalize.configurableCopyrightformattingconfigurableDisplayName();
     }
 
     @RequiredUIAccess
     @Override
     public Component createUIComponent(Disposable parentDisposable) {
-        getOrCreateMainPanel();
         return myPanel.createUIComponent(parentDisposable);
-    }
-
-    private TemplateCommentPanel getOrCreateMainPanel() {
-        if (myPanel == null) {
-            myPanel = new TemplateCommentPanel(CopyrightFileConfigManager.LANG_TEMPLATE, null, null, myProject);
-        }
-        return myPanel;
     }
 
     @RequiredUIAccess
@@ -93,13 +82,10 @@ public class CopyrightFormattingConfigurable extends SearchableConfigurable.Pare
     @RequiredUIAccess
     @Override
     public void disposeUIResources() {
-        if (myPanel != null) {
-            myPanel.disposeUIResources();
-        }
+        myPanel.disposeUIResources();
         for (Configurable configurable : getConfigurables()) {
             configurable.disposeUIResources();
         }
-        myPanel = null;
     }
 
     @Override
@@ -109,18 +95,14 @@ public class CopyrightFormattingConfigurable extends SearchableConfigurable.Pare
 
     @Override
     protected Configurable[] buildConfigurables() {
-        getOrCreateMainPanel();
-        FileType[] registeredFileTypes = FileTypeManager.getInstance().getRegisteredFileTypes();
         List<Configurable> list = new ArrayList<>();
-        for (FileType fileType : registeredFileTypes) {
-            UpdateCopyrightsProvider updateCopyrightsProvider = UpdateCopyrightsProvider.forFileType(fileType);
-            if (updateCopyrightsProvider == null) {
-                continue;
+        for (FileType fileType : FileTypeManager.getInstance().getRegisteredFileTypes()) {
+            UpdateCopyrightsProvider<?> provider = UpdateCopyrightsProvider.forFileType(fileType);
+            if (provider != null) {
+                list.add(provider.createConfigurable(myProject, myPanel, fileType));
             }
-            list.add(updateCopyrightsProvider.createConfigurable(myProject, myPanel, fileType));
         }
-        Collections.sort(list, DISPLAY_NAME_COMPARATOR);
-
-        return ContainerUtil.toArray(list, Configurable.ARRAY_FACTORY);
+        list.sort(DISPLAY_NAME_COMPARATOR);
+        return list.toArray(Configurable[]::new);
     }
 }

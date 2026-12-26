@@ -14,10 +14,7 @@ module consulo.language.copyright.impl {
 
     requires velocity.engine.core;
 
-    // TODO remove in future!
-    requires java.desktop;
-    requires consulo.ui.ex.awt.api;
-    requires forms.rt;
+    requires consulo.file.chooser.api;
 
     opens consulo.language.copyright.impl.internal.pattern to velocity.engine.core;
 

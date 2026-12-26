@@ -17,235 +17,346 @@
 package consulo.language.copyright.impl.internal.ui;
 
 import consulo.application.Application;
-import consulo.application.WriteAction;
-import consulo.codeEditor.Editor;
-import consulo.codeEditor.EditorFactory;
 import consulo.component.extension.ExtensionPoint;
-import consulo.configurable.Configurable;
 import consulo.configurable.ConfigurationException;
-import consulo.document.Document;
+import consulo.configurable.MasterDetailsConfigurable;
+import consulo.disposer.Disposable;
 import consulo.language.copyright.PredefinedCopyrightProvider;
 import consulo.language.copyright.config.CopyrightManager;
 import consulo.language.copyright.config.CopyrightProfile;
 import consulo.language.copyright.internal.CopyrightEditorUtil;
 import consulo.language.copyright.internal.CopyrightGenerator;
+import consulo.language.copyright.localize.LanguageCopyrightLocalize;
 import consulo.language.copyright.util.EntityUtil;
+import consulo.language.editor.ui.EditorBox;
+import consulo.language.editor.ui.EditorBoxBuilder;
+import consulo.language.editor.ui.EditorBoxBuilderFactory;
+import consulo.language.plain.PlainTextFileType;
 import consulo.localize.LocalizeValue;
+import consulo.logging.Logger;
 import consulo.platform.base.icon.PlatformIconGroup;
+import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
+import consulo.ui.Component;
+import consulo.ui.Label;
+import consulo.ui.MessageBoxes;
+import consulo.ui.Space;
+import consulo.ui.TextBox;
+import consulo.ui.WidthAndHeight;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.JBColor;
-import consulo.ui.ex.action.*;
-import consulo.ui.ex.awt.*;
-import consulo.util.lang.Comparing;
+import consulo.ui.ex.action.ActionGroup;
+import consulo.ui.ex.action.ActionPlaces;
+import consulo.ui.ex.action.ActionToolbar;
+import consulo.ui.ex.action.ActionToolbarFactory;
+import consulo.ui.ex.action.AnAction;
+import consulo.ui.ex.action.AnActionEvent;
+import consulo.ui.ex.action.DumbAwareAction;
+import consulo.ui.ex.dialog.DialogDescriptor;
+import consulo.ui.ex.dialog.DialogService;
+import consulo.ui.ex.popup.JBPopupFactory;
+import consulo.ui.image.Image;
+import consulo.ui.layout.DockLayout;
+import consulo.ui.style.ComponentColors;
+import consulo.ui.util.FormBuilder;
+import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.awt.*;
 import java.util.Map;
+import java.util.Objects;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
-public class CopyrightConfigurable extends NamedConfigurable<CopyrightProfile> implements Configurable.NoScroll {
-    public static class PreviewDialog extends DialogWrapper {
-        
-        private final String myText;
-        private final Dimension mySize;
+/**
+ * Details of a copyright profile: the text of the notice, and how an existing notice is found.
+ */
+class CopyrightConfigurable implements MasterDetailsConfigurable<CopyrightProfile> {
+    private static final Logger LOG = Logger.getInstance(CopyrightConfigurable.class);
 
-        private Editor myEditor;
-
-        private final Project myProject;
-
-        public PreviewDialog(@Nullable Project project, String text, Dimension size) {
-            super(project);
-            myProject = project;
-            myText = text;
-            mySize = size;
-            setTitle("Preview");
-            init();
-        }
-
-        
-        @Override
-        protected Action[] createActions() {
-            return new Action[]{getOKAction()};
-        }
-
-        @Override
-        protected void dispose() {
-            super.dispose();
-            if (myEditor != null) {
-                EditorFactory.getInstance().releaseEditor(myEditor);
-            }
-        }
-
-        @Override
-        protected @Nullable JComponent createCenterPanel() {
-            Document document = EditorFactory.getInstance().createDocument(myText);
-            myEditor = EditorFactory.getInstance().createViewer(document, myProject);
-            CopyrightEditorUtil.setupEditor(myEditor);
-
-            JComponent component = myEditor.getComponent();
-            component.setPreferredSize(mySize);
-            return component;
-        }
-    }
-
-    private final CopyrightProfile myCopyrightProfile;
     private final Project myProject;
-    private JPanel myWholePanel;
-    private boolean myModified;
-    private String myDisplayName;
-    private JTextField myKeywordField;
-    private JTextField myAllowReplaceTextField;
+    private final CopyrightProfile myProfile;
+    private final Runnable myUpdateTree;
 
-    private Editor myCopyrightEditor;
-    private Document myCopyrightDocument;
+    private String myStoredName;
 
-    public CopyrightConfigurable(Project project, CopyrightProfile copyrightProfile, Runnable updater) {
-        super(true, updater);
+    private @Nullable UI myUI;
+
+    CopyrightConfigurable(Project project, CopyrightProfile profile, Runnable updateTree) {
         myProject = project;
-        myCopyrightProfile = copyrightProfile;
-        myDisplayName = myCopyrightProfile.getName();
-
-        myWholePanel = new JPanel(new VerticalFlowLayout());
-
-        EditorFactory editorFactory = EditorFactory.getInstance();
-        myCopyrightDocument = editorFactory.createDocument("");
-        myCopyrightEditor = editorFactory.createEditor(myCopyrightDocument, project);
-        CopyrightEditorUtil.setupEditor(myCopyrightEditor);
-
-        DefaultActionGroup group = new DefaultActionGroup();
-
-        JComponent editorComponent = myCopyrightEditor.getComponent();
-
-        group.add(new AnAction("Preview", null, PlatformIconGroup.actionsPreview()) {
-            @RequiredUIAccess
-            @Override
-            public void actionPerformed(AnActionEvent e) {
-                try {
-                    String evaluate =
-                        CopyrightGenerator.getInstance(project).generate(null, null, myCopyrightEditor.getDocument().getText());
-
-                    new PreviewDialog(project, evaluate, editorComponent.getSize()).showAsync();
-                }
-                catch (Exception e1) {
-                    Messages.showErrorDialog(myProject, "Template contains error:\n" + e1.getMessage(), "Preview");
-                }
-            }
-        });
-
-        ExtensionPoint<PredefinedCopyrightProvider> point = Application.get().getExtensionPoint(PredefinedCopyrightProvider.class);
-        if (point.hasAnyExtensions()) {
-            group.add(new AnAction("Reset To", null, PlatformIconGroup.generalReset()) {
-                @RequiredUIAccess
-                @Override
-                public void actionPerformed(AnActionEvent e) {
-                    ActionGroup.Builder actionGroup = ActionGroup.newImmutableBuilder();
-                    for (PredefinedCopyrightProvider provider : point) {
-                        for (Map.Entry<LocalizeValue, String> entry : provider.getCopyrightTexts().entrySet()) {
-                            actionGroup.add(new AnAction(entry.getKey()) {
-                                @RequiredUIAccess
-                                @Override
-                                public void actionPerformed(AnActionEvent e) {
-                                    String text = entry.getValue();
-                                    WriteAction.run(() -> myCopyrightDocument.setText(text));
-                                }
-                            });
-                        }
-                    }
-
-                    ActionPopupMenu popupMenu =
-                        ActionManager.getInstance().createActionPopupMenu(ActionPlaces.UNKNOWN, actionGroup.build());
-
-                    popupMenu.getComponent().show(e.getInputEvent().getComponent(), e.getInputEvent().getComponent().getWidth(), 0);
-                }
-            });
-        }
-
-        ActionToolbar actionToolbar = ActionManager.getInstance().createActionToolbar(ActionPlaces.UNKNOWN, group, true);
-        actionToolbar.setTargetComponent(myWholePanel);
-
-        JPanel result = new JPanel(new BorderLayout());
-        JPanel toolBarPanel = new JPanel(new BorderLayout());
-        toolBarPanel.add(actionToolbar.getComponent(), BorderLayout.WEST);
-        JLabel label = new JBLabel("Velocity Template");
-        label.setForeground(JBColor.GRAY);
-        label.setBorder(JBUI.Borders.emptyRight(10));
-        toolBarPanel.add(label, BorderLayout.EAST);
-
-        result.add(toolBarPanel, BorderLayout.NORTH);
-        result.add(editorComponent, BorderLayout.CENTER);
-
-        myWholePanel.add(result);
-
-        myWholePanel.add(LabeledComponent.left(myKeywordField = new JBTextField(), "Keyword to detect copyright in comments"));
-        myWholePanel.add(LabeledComponent.left(
-            myAllowReplaceTextField = new JBTextField(),
-            "Allow replacing copyright if old copyright contains"
-        ));
+        myProfile = profile;
+        myUpdateTree = updateTree;
+        myStoredName = profile.getName();
     }
 
     @Override
     public CopyrightProfile getEditableObject() {
-        return myCopyrightProfile;
+        return myProfile;
     }
 
     @Override
-    public LocalizeValue getBannerSlogan() {
-        return LocalizeValue.of(myCopyrightProfile.getName());
-    }
-
-    @Override
-    public JComponent createOptionsPanel() {
-        return myWholePanel;
+    public @Nullable Image getIcon() {
+        return null;
     }
 
     @Override
     public LocalizeValue getDisplayName() {
-        return LocalizeValue.ofNullable(myCopyrightProfile.getName());
+        return LocalizeValue.of(StringUtil.notNullize(myProfile.getName()));
     }
 
     @Override
-    public void setDisplayName(String s) {
-        myCopyrightProfile.setName(s);
+    public LocalizeValue getBannerSlogan() {
+        return getDisplayName();
     }
 
-    @Override
     @RequiredUIAccess
+    @Override
+    public void updateName() {
+        UI ui = myUI;
+        if (ui != null) {
+            ui.myNameBox.setValue(getDisplayName().get(), false);
+        }
+    }
+
+    @RequiredUIAccess
+    @Override
+    public Component createUIComponent(Disposable parentDisposable) {
+        UI ui = myUI;
+        if (ui == null) {
+            ui = new UI();
+            myUI = ui;
+            ui.reset();
+        }
+        return ui.myRootLayout;
+    }
+
+    @RequiredUIAccess
+    @Override
     public boolean isModified() {
-        return myModified ||
-            !Comparing.strEqual(EntityUtil.encode(myCopyrightDocument.getText().trim()), myCopyrightProfile.getNotice()) ||
-            !Comparing.strEqual(myKeywordField.getText().trim(), myCopyrightProfile.getKeyword()) ||
-            !Comparing.strEqual(myAllowReplaceTextField.getText().trim(), myCopyrightProfile.getAllowReplaceKeyword()) ||
-            !Comparing.strEqual(myDisplayName, myCopyrightProfile.getName());
+        UI ui = myUI;
+        return !Objects.equals(myStoredName, myProfile.getName()) || ui != null && ui.isModified();
     }
 
-    public void setModified(boolean modified) {
-        myModified = modified;
-    }
-
-    @Override
     @RequiredUIAccess
+    @Override
     public void apply() throws ConfigurationException {
-        myCopyrightProfile.setNotice(EntityUtil.encode(myCopyrightDocument.getText().trim()));
-        myCopyrightProfile.setKeyword(myKeywordField.getText());
-        myCopyrightProfile.setAllowReplaceKeyword(myAllowReplaceTextField.getText());
-        CopyrightManager.getInstance(myProject).replaceCopyright(myDisplayName, myCopyrightProfile);
-        myDisplayName = myCopyrightProfile.getName();
-        myModified = false;
+        UI ui = myUI;
+        if (ui != null) {
+            ui.apply();
+        }
+
+        CopyrightManager.getInstance(myProject).replaceCopyright(myStoredName, myProfile);
+        myStoredName = myProfile.getName();
     }
 
-    @Override
     @RequiredUIAccess
+    @Override
     public void reset() {
-        myDisplayName = myCopyrightProfile.getName();
-        WriteAction.run(() -> myCopyrightDocument.setText(EntityUtil.decode(myCopyrightProfile.getNotice())));
-        myKeywordField.setText(myCopyrightProfile.getKeyword());
-        myAllowReplaceTextField.setText(myCopyrightProfile.getAllowReplaceKeyword());
+        UI ui = myUI;
+        if (ui != null) {
+            ui.reset();
+        }
     }
 
     @RequiredUIAccess
     @Override
     public void disposeUIResources() {
-        EditorFactory.getInstance().releaseEditor(myCopyrightEditor);
+        myUI = null;
+    }
+
+    @RequiredUIAccess
+    private static EditorBox createEditorBox(Project project, boolean viewer) {
+        EditorBoxBuilderFactory factory = project.getApplication().getInstance(EditorBoxBuilderFactory.class);
+        EditorBoxBuilder builder = factory.create(project)
+            .fileType(PlainTextFileType.INSTANCE)
+            .multiline()
+            .editorFont()
+            .customize(CopyrightEditorUtil::setupEditor);
+        return viewer ? builder.viewer().build() : builder.build();
+    }
+
+    private class UI {
+        private final TextBox myNameBox;
+        private final EditorBox myNoticeBox;
+        private final TextBox myKeywordBox;
+        private final TextBox myAllowReplaceBox;
+        private final DockLayout myRootLayout;
+
+        @RequiredUIAccess
+        private UI() {
+            myNameBox = TextBox.create(getDisplayName().get());
+            myNameBox.addValueListener(event -> {
+                myProfile.setName(StringUtil.notNullize(event.getValue()));
+                myUpdateTree.run();
+            });
+            myNoticeBox = createEditorBox(myProject, false);
+            myKeywordBox = TextBox.create();
+            myAllowReplaceBox = TextBox.create();
+
+            ActionGroup.Builder group = ActionGroup.newImmutableBuilder();
+            group.add(new PreviewAction(this));
+            if (Application.get().getExtensionPoint(PredefinedCopyrightProvider.class).hasAnyExtensions()) {
+                group.add(new ResetToAction(this));
+            }
+
+            ActionToolbar toolbar = ActionToolbarFactory.getInstance()
+                .createActionToolbar(ActionPlaces.UNKNOWN, group.build(), ActionToolbar.Style.HORIZONTAL);
+            toolbar.setTargetUIComponent(myNoticeBox);
+
+            Label templateLabel = Label.create(LanguageCopyrightLocalize.labelVelocityTemplate());
+            templateLabel.setForegroundColor(ComponentColors.DISABLED_TEXT);
+
+            DockLayout toolbarLayout = DockLayout.create();
+            toolbarLayout.left(toolbar.getUIComponent());
+            toolbarLayout.right(templateLabel);
+
+            DockLayout noticeLayout = DockLayout.create(Space.NONE);
+            noticeLayout.top(toolbarLayout);
+            noticeLayout.center(myNoticeBox);
+
+            myRootLayout = DockLayout.create(Space.LARGE);
+            myRootLayout.center(noticeLayout);
+            myRootLayout.top(
+                FormBuilder.create()
+                    .addLabeled(CommonLocalize.nameLabelText(), myNameBox)
+                    .addLabeled(LanguageCopyrightLocalize.labelRegexpToDetectCopyrightInComments(), myKeywordBox)
+                    .addLabeled(LanguageCopyrightLocalize.labelAllowReplacingCopyrightIfOldCopyrightContains(), myAllowReplaceBox)
+                    .build()
+            );
+        }
+
+        private String getNotice() {
+            return EntityUtil.encode(StringUtil.notNullize(myNoticeBox.getValue()).trim());
+        }
+
+        private String getKeyword() {
+            return StringUtil.notNullize(myKeywordBox.getValue()).trim();
+        }
+
+        private String getAllowReplaceKeyword() {
+            return StringUtil.notNullize(myAllowReplaceBox.getValue()).trim();
+        }
+
+        private boolean isModified() {
+            return !getNotice().equals(StringUtil.notNullize(myProfile.getNotice()))
+                || !getKeyword().equals(StringUtil.notNullize(myProfile.getKeyword()))
+                || !getAllowReplaceKeyword().equals(StringUtil.notNullize(myProfile.getAllowReplaceKeyword()));
+        }
+
+        private void apply() throws ConfigurationException {
+            String keyword = getKeyword();
+            try {
+                Pattern.compile(keyword);
+            }
+            catch (PatternSyntaxException e) {
+                throw new ConfigurationException(LocalizeValue.join(
+                    LanguageCopyrightLocalize.detectCopyrightRegexpIsIncorrectConfigurationError(),
+                    LocalizeValue.space(),
+                    LocalizeValue.of(e.getDescription())
+                ));
+            }
+
+            myProfile.setNotice(getNotice());
+            myProfile.setKeyword(keyword);
+            myProfile.setAllowReplaceKeyword(getAllowReplaceKeyword());
+        }
+
+        @RequiredUIAccess
+        private void reset() {
+            myNoticeBox.setValue(EntityUtil.decode(StringUtil.notNullize(myProfile.getNotice())));
+            myKeywordBox.setValue(StringUtil.notNullize(myProfile.getKeyword()));
+            myAllowReplaceBox.setValue(StringUtil.notNullize(myProfile.getAllowReplaceKeyword()));
+        }
+    }
+
+    private class PreviewAction extends DumbAwareAction {
+        private final UI myUI;
+
+        private PreviewAction(UI ui) {
+            super(LanguageCopyrightLocalize.actionPreviewText(), LocalizeValue.empty(), PlatformIconGroup.actionsPreview());
+            myUI = ui;
+        }
+
+        @RequiredUIAccess
+        @Override
+        public void actionPerformed(AnActionEvent e) {
+            String text;
+            try {
+                text = CopyrightGenerator.getInstance(myProject).generate(null, null, StringUtil.notNullize(myUI.myNoticeBox.getValue()));
+            }
+            catch (Exception ex) {
+                LOG.info(ex);
+                MessageBoxes.okError(LanguageCopyrightLocalize.dialogMessageVelocityTemplateContainsError0(StringUtil.notNullize(ex.getMessage())))
+                    .title(LanguageCopyrightLocalize.actionPreviewText())
+                    .showAsync(myUI.myRootLayout);
+                return;
+            }
+
+            myProject.getApplication().getInstance(DialogService.class)
+                .build(myUI.myRootLayout, new PreviewDialogDescriptor(myProject, text))
+                .showAsync();
+        }
+    }
+
+    private static class ResetToAction extends DumbAwareAction {
+        private final UI myUI;
+
+        private ResetToAction(UI ui) {
+            super(LanguageCopyrightLocalize.actionResetToText(), LocalizeValue.empty(), PlatformIconGroup.generalReset());
+            myUI = ui;
+        }
+
+        @RequiredUIAccess
+        @Override
+        public void actionPerformed(AnActionEvent e) {
+            ActionGroup.Builder group = ActionGroup.newImmutableBuilder();
+            ExtensionPoint<PredefinedCopyrightProvider> point = Application.get().getExtensionPoint(PredefinedCopyrightProvider.class);
+            point.forEach(provider -> {
+                for (Map.Entry<LocalizeValue, String> entry : provider.getCopyrightTexts().entrySet()) {
+                    group.add(new DumbAwareAction(entry.getKey()) {
+                        @RequiredUIAccess
+                        @Override
+                        public void actionPerformed(AnActionEvent event) {
+                            myUI.myNoticeBox.setValue(entry.getValue());
+                        }
+                    });
+                }
+            });
+
+            JBPopupFactory.getInstance().createActionGroupPopup(
+                LanguageCopyrightLocalize.actionResetToText().get(),
+                group.build(),
+                e.getDataContext(),
+                JBPopupFactory.ActionSelectionAid.SPEEDSEARCH,
+                false
+            ).showUnderneathOf(e);
+        }
+    }
+
+    private static class PreviewDialogDescriptor extends DialogDescriptor {
+        private final Project myProject;
+        private final String myText;
+
+        private PreviewDialogDescriptor(Project project, String text) {
+            super(LanguageCopyrightLocalize.actionPreviewText());
+            myProject = project;
+            myText = text;
+        }
+
+        @Override
+        public WidthAndHeight getInitialSize() {
+            return WidthAndHeight.ofPixel(600, 300);
+        }
+
+        @RequiredUIAccess
+        @Override
+        public Component createCenterComponent(Disposable uiDisposable) {
+            EditorBox box = createEditorBox(myProject, true);
+            box.setValue(myText);
+            return box;
+        }
+
+        @Override
+        public AnAction[] createActions(boolean inverseOrder) {
+            return new AnAction[]{createOkAction()};
+        }
     }
 }
