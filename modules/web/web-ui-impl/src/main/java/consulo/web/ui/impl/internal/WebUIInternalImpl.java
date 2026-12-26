@@ -472,6 +472,11 @@ public class WebUIInternalImpl extends UIInternal implements UIInternalEx {
     }
 
     @Override
+    public Image _Image_deferred(Image base, Supplier<Image> imageSupplier) {
+        return new WebDeferredImageImpl(base, imageSupplier);
+    }
+
+    @Override
     public Image _Image_async(Image base, Supplier<? extends CompletableFuture<? extends @Nullable Image>> loader) {
         return new WebAsyncImageImpl(base, loader);
     }

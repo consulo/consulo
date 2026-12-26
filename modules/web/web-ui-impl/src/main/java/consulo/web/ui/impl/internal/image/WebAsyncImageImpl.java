@@ -80,7 +80,7 @@ public class WebAsyncImageImpl implements Image {
         }
     }
 
-    private synchronized CompletableFuture<@Nullable Image> request() {
+    synchronized CompletableFuture<@Nullable Image> request() {
         CompletableFuture<@Nullable Image> request = myRequest;
         if (request == null) {
             CompletableFuture<@Nullable Image> result = new CompletableFuture<>();

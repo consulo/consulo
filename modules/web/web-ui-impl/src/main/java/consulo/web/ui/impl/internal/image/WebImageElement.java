@@ -63,6 +63,13 @@ public class WebImageElement {
     }
 
     public static Element toElement(WebImageSpec spec) {
+        if (spec instanceof WebImageSpec.Async async && WebAsyncImageImpl.find(async.id()) instanceof WebDeferredImageImpl deferred) {
+            // the layered tag is a box of its own size around whatever it is given, so the content can be replaced later
+            Element element = new Element(LAYERED);
+            WebDeferredImageElement.install(element, deferred);
+            return element;
+        }
+
         Element element = new Element(tagOf(spec));
 
         element.setAttribute("width", String.valueOf(WebImageSpec.widthOrDefault(spec)));
