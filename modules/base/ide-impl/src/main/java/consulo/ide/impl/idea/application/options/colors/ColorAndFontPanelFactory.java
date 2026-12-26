@@ -20,6 +20,8 @@ import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ExtensionAPI;
 import consulo.language.editor.colorScheme.setting.ColorSettingsPage;
 import consulo.localize.LocalizeValue;
+import consulo.ui.annotation.RequiredUIAccess;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Generalises {@link ColorSettingsPage} in a way that allows to provide custom {@link PreviewPanel preview panel}.
@@ -28,9 +30,20 @@ import consulo.localize.LocalizeValue;
  */
 @ExtensionAPI(ComponentScope.APPLICATION)
 public interface ColorAndFontPanelFactory {
-    
+    @RequiredUIAccess
     NewColorAndFontPanel createPanel(ColorAndFontOptions options);
 
-    
     LocalizeValue getPanelDisplayName();
+
+    /**
+     * Last part of the id of the page. Must not depend on the language of the user.
+     */
+    default String getPanelId() {
+        ColorSettingsPage page = getSettingsPage();
+        return page != null ? page.getClass().getName() : getClass().getName();
+    }
+
+    default @Nullable ColorSettingsPage getSettingsPage() {
+        return null;
+    }
 }

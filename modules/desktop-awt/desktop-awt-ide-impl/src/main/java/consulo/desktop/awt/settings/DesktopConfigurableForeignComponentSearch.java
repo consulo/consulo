@@ -21,11 +21,9 @@ import consulo.configurable.internal.ConfigurableForeignComponentSearch;
 import consulo.configurable.internal.ConfigurableSearchHits;
 import consulo.desktop.awt.ui.impl.DesktopSpotlightImpl;
 import consulo.desktop.awt.ui.impl.facade.FromSwingComponentWrapper;
-import consulo.ide.impl.idea.application.options.SkipSelfSearchComponent;
 import consulo.localize.LocalizeValue;
 import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.UIUtil;
 import consulo.ui.ex.awtUnsafe.TargetAWT;
 import jakarta.inject.Singleton;
 import org.jspecify.annotations.Nullable;
@@ -151,10 +149,6 @@ public class DesktopConfigurableForeignComponentSearch implements ConfigurableFo
     }
 
     private static void collect(JComponent component, List<LocalizeValue> tabPath, BiConsumer<LocalizeValue, List<LocalizeValue>> consumer) {
-        if (component instanceof SkipSelfSearchComponent || Boolean.TRUE.equals(UIUtil.getClientProperty(component, SkipSelfSearchComponent.KEY))) {
-            return;
-        }
-
         if (component.getBorder() instanceof TitledBorder titledBorder) {
             accept(titledBorder.getTitle(), tabPath, consumer);
         }

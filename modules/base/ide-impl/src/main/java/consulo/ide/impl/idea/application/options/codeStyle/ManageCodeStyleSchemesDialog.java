@@ -25,7 +25,7 @@ import consulo.fileChooser.FileChooserDescriptor;
 import consulo.fileChooser.FileChooserFactory;
 import consulo.ide.impl.idea.application.options.ImportSchemeChooserDialog;
 import consulo.ide.impl.idea.application.options.ImportSourceChooserDialog;
-import consulo.ide.impl.idea.application.options.SaveSchemeDialog;
+import consulo.ide.impl.idea.application.options.SaveSchemeBox;
 import consulo.ide.impl.idea.application.options.SchemesToImportPopup;
 import consulo.ide.impl.idea.openapi.ui.MessageType;
 import consulo.language.codeStyle.CodeStyleScheme;
@@ -36,6 +36,7 @@ import consulo.language.codeStyle.ui.setting.CodeStyleSchemesModel;
 import consulo.localize.LocalizeValue;
 import consulo.project.ProjectManager;
 import consulo.ui.Button;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.RelativePoint;
 import consulo.ui.ex.awt.*;
@@ -71,12 +72,10 @@ public class ManageCodeStyleSchemesDialog extends DialogWrapper {
     private Button myImportButton;
     private final MySchemesTableModel mySchemesTableModel;
     private final CodeStyleSchemesModel myModel;
-    private final Component myParent;
 
     @RequiredUIAccess
     protected ManageCodeStyleSchemesDialog(Component parent, CodeStyleSchemesModel schemesModel) {
         super(parent, true);
-        myParent = parent;
         myModel = schemesModel;
         createUIComponents();
         setTitle(LocalizeValue.localizeTODO("Code Style Schemes"));
@@ -652,12 +651,17 @@ public class ManageCodeStyleSchemesDialog extends DialogWrapper {
                 names.add(scheme.getName());
             }
             String selectedName = getSelectedScheme().getName();
-            SaveSchemeDialog saveDialog =
-                new SaveSchemeDialog(myParent, CodeStyleLocalize.titleSaveCodeStyleSchemeAs().get(), names, selectedName);
-            if (saveDialog.showAndGet()) {
-                int row = mySchemesTableModel.createNewScheme(getSelectedScheme(), saveDialog.getSchemeName());
-                mySchemesTable.getSelectionModel().setSelectionInterval(row, row);
-            }
+            SaveSchemeBox.showAsync(
+                TargetAWT.wrap(getContentPane()),
+                CodeStyleLocalize.titleSaveCodeStyleSchemeAs(),
+                names,
+                selectedName
+            ).whenCompleteAsync((name, error) -> {
+                if (error == null && name != null) {
+                    int row = mySchemesTableModel.createNewScheme(getSelectedScheme(), name);
+                    mySchemesTable.getSelectionModel().setSelectionInterval(row, row);
+                }
+            }, UIAccess.current());
         }
     }
 

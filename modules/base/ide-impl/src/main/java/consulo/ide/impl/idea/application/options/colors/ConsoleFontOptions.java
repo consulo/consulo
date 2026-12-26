@@ -15,29 +15,59 @@
  */
 package consulo.ide.impl.idea.application.options.colors;
 
+import consulo.application.localize.ApplicationLocalize;
+import consulo.colorScheme.EditorColorsScheme;
 import consulo.colorScheme.internal.ModifiableFontPreferences;
+import consulo.ui.Button;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.layout.HorizontalLayout;
 
 /**
  * @author anna
  */
 public class ConsoleFontOptions extends FontOptions {
-  public ConsoleFontOptions(ColorAndFontOptions options) {
-    super(options, "Console Font");
-  }
+    private final Button myCopyButton;
 
-  
-  @Override
-  protected ModifiableFontPreferences getFontPreferences() {
-    return (ModifiableFontPreferences)getCurrentScheme().getConsoleFontPreferences();
-  }
+    @RequiredUIAccess
+    public ConsoleFontOptions(ColorAndFontOptions options) {
+        super(options);
 
-  @Override
-  protected float getLineSpacing() {
-    return getCurrentScheme().getConsoleLineSpacing();
-  }
+        myCopyButton = Button.create(ApplicationLocalize.actionApplyEditorFontSettings(), event -> copyEditorFont());
+        HorizontalLayout buttonLayout = HorizontalLayout.create();
+        buttonLayout.add(myCopyButton);
+        addComponent(buttonLayout);
+    }
 
-  @Override
-  protected void setCurrentLineSpacing(float lineSpacing) {
-    getCurrentScheme().setConsoleLineSpacing(lineSpacing);
-  }
+    @RequiredUIAccess
+    private void copyEditorFont() {
+        EditorColorsScheme scheme = getCurrentScheme();
+        scheme.setConsoleFontName(scheme.getEditorFontName());
+        scheme.setConsoleFontPreferences(scheme.getFontPreferences());
+        scheme.setConsoleFontSize(scheme.getEditorFontSize());
+        scheme.setConsoleLineSpacing(scheme.getLineSpacing());
+        updateOptionsList();
+        fireFontChanged();
+    }
+
+    @Override
+    @RequiredUIAccess
+    public void updateOptionsList() {
+        super.updateOptionsList();
+        myCopyButton.setEnabled(!ColorAndFontOptions.isReadOnly(getCurrentScheme()));
+    }
+
+    @Override
+    protected ModifiableFontPreferences getFontPreferences() {
+        return (ModifiableFontPreferences) getCurrentScheme().getConsoleFontPreferences();
+    }
+
+    @Override
+    protected float getLineSpacing() {
+        return getCurrentScheme().getConsoleLineSpacing();
+    }
+
+    @Override
+    protected void setCurrentLineSpacing(float lineSpacing) {
+        getCurrentScheme().setConsoleLineSpacing(lineSpacing);
+    }
 }

@@ -18,40 +18,16 @@ package consulo.ide.impl.idea.application.options.colors;
 import consulo.application.localize.ApplicationLocalize;
 import consulo.localize.LocalizeValue;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.virtualFileSystem.status.FileStatus;
-import consulo.virtualFileSystem.status.FileStatusFactory;
-
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.List;
 
 class FileStatusColorsPageFactory implements ColorAndFontPanelFactory {
-    
     @Override
     @RequiredUIAccess
     public NewColorAndFontPanel createPanel(ColorAndFontOptions options) {
-        return NewColorAndFontPanel.create(
-            new PreviewPanel.Empty(),
-            ApplicationLocalize.titleFileStatus(),
-            options,
-            collectFileTypes(),
-            null
-        );
+        return NewColorAndFontPanel.create(new PreviewPanel.Empty(), ApplicationLocalize.titleFileStatus(), options, null);
     }
 
-    
     @Override
     public LocalizeValue getPanelDisplayName() {
         return ApplicationLocalize.titleFileStatus();
-    }
-
-    private static Collection<String> collectFileTypes() {
-        List<String> result = new ArrayList<>();
-        FileStatus[] statuses = FileStatusFactory.getInstance().getAllFileStatuses();
-
-        for (FileStatus status : statuses) {
-            result.add(status.getText().get());
-        }
-        return result;
     }
 }

@@ -15,112 +15,77 @@
  */
 package consulo.ide.impl.idea.application.options.colors;
 
-import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.colorScheme.EditorColorsScheme;
 import consulo.colorScheme.ui.ColorDescriptionPanel;
 import consulo.colorScheme.ui.EditorSchemeAttributeDescriptor;
+import consulo.ui.Component;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.layout.WrappedLayout;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.awt.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
 
-public class CompositeColorDescriptionPanel extends JPanel implements ColorDescriptionPanel {
-    
+/**
+ * Shows the description panel which fits the selected option.
+ */
+public class CompositeColorDescriptionPanel implements ColorDescriptionPanel {
     protected final List<ColorDescriptionPanel> myDescriptionPanels = new ArrayList<>();
-    
     protected final List<Predicate<? super EditorSchemeAttributeDescriptor>> myConditions = new ArrayList<>();
 
-    
     private final List<Listener> myListeners = new ArrayList<>();
+    private final WrappedLayout myLayout;
 
-    private ColorDescriptionPanel myActive;
+    private @Nullable ColorDescriptionPanel myActive;
 
-    public void addDescriptionPanel(
-        ColorDescriptionPanel descriptionPanel,
-        Predicate<? super EditorSchemeAttributeDescriptor> condition
-    ) {
+    @RequiredUIAccess
+    public CompositeColorDescriptionPanel() {
+        myLayout = WrappedLayout.create();
+    }
+
+    public void addDescriptionPanel(ColorDescriptionPanel descriptionPanel, Predicate<? super EditorSchemeAttributeDescriptor> condition) {
         myDescriptionPanels.add(descriptionPanel);
         myConditions.add(condition);
 
         for (Listener listener : myListeners) {
             descriptionPanel.addListener(listener);
         }
-
-        updatePreferredSize();
-    }
-
-    private void updatePreferredSize() {
-        Dimension preferredSize = new Dimension();
-        for (ColorDescriptionPanel panel : myDescriptionPanels) {
-            Dimension size = swingOf(panel).getPreferredSize();
-            preferredSize.setSize(
-                Math.max(size.getWidth(), preferredSize.getWidth()),
-                Math.max(size.getHeight(), preferredSize.getHeight())
-            );
-        }
-        setPreferredSize(preferredSize);
-    }
-
-    
-    @Override
-    public consulo.ui.Component getUIComponent() {
-        return TargetAWT.wrap(this);
-    }
-
-    private static JComponent swingOf(ColorDescriptionPanel panel) {
-        return (JComponent) TargetAWT.to(panel.getUIComponent());
     }
 
     @Override
+    public Component getUIComponent() {
+        return myLayout;
+    }
+
+    @Override
+    @RequiredUIAccess
     public void resetDefault() {
-        if (myActive != null) {
-            PaintLocker locker = new PaintLocker(this);
-            try {
-                setPreferredSize(getSize());// froze [this] size
-                remove(swingOf(myActive));
-                myActive = null;
-            }
-            finally {
-                locker.release();
-            }
-        }
+        setActive(null);
     }
 
     @Override
+    @RequiredUIAccess
     public void reset(EditorSchemeAttributeDescriptor descriptor) {
-        JComponent oldPanel = myActive == null ? null : swingOf(myActive);
-        myActive = getPanelForDescriptor(descriptor);
-        JComponent newPanel = myActive == null ? null : swingOf(myActive);
-
-        if (oldPanel != newPanel) {
-            PaintLocker locker = new PaintLocker(this);
-            try {
-                if (oldPanel != null) {
-                    remove(oldPanel);
-                }
-                if (newPanel != null) {
-                    setPreferredSize(null);// make [this] resizable
-                    add(newPanel);
-                }
-            }
-            finally {
-                locker.release();
-            }
+        ColorDescriptionPanel panel = getPanelForDescriptor(descriptor);
+        setActive(panel);
+        if (panel != null) {
+            panel.reset(descriptor);
         }
-        if (myActive != null) {
-            myActive.reset(descriptor);
+    }
+
+    @RequiredUIAccess
+    private void setActive(@Nullable ColorDescriptionPanel panel) {
+        if (myActive != panel) {
+            myActive = panel;
+            myLayout.set(panel == null ? null : panel.getUIComponent());
         }
     }
 
     private @Nullable ColorDescriptionPanel getPanelForDescriptor(EditorSchemeAttributeDescriptor descriptor) {
         for (int i = myConditions.size() - 1; i >= 0; i--) {
-            Predicate<? super EditorSchemeAttributeDescriptor> condition = myConditions.get(i);
-            ColorDescriptionPanel panel = myDescriptionPanels.get(i);
-            if (condition.test(descriptor)) {
-                return panel;
+            if (myConditions.get(i).test(descriptor)) {
+                return myDescriptionPanels.get(i);
             }
         }
         return null;
@@ -139,22 +104,5 @@ public class CompositeColorDescriptionPanel extends JPanel implements ColorDescr
             panel.addListener(listener);
         }
         myListeners.add(listener);
-    }
-
-    private static class PaintLocker {
-        private final Container myPaintHolder;
-        private final boolean myPaintState;
-
-        PaintLocker(JComponent component) {
-            myPaintHolder = component.getParent();
-            myPaintState = myPaintHolder.getIgnoreRepaint();
-            myPaintHolder.setIgnoreRepaint(true);
-        }
-
-        public void release() {
-            myPaintHolder.validate();
-            myPaintHolder.setIgnoreRepaint(myPaintState);
-            myPaintHolder.repaint();
-        }
     }
 }

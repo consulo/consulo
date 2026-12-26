@@ -21,200 +21,145 @@ import consulo.colorScheme.EditorColorsScheme;
 import consulo.colorScheme.internal.FontPreferences;
 import consulo.colorScheme.internal.ModifiableFontPreferences;
 import consulo.ide.impl.idea.application.options.OptionsConstants;
-import consulo.ide.impl.idea.util.EventDispatcher;
-import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.JBColor;
+import consulo.proxy.EventDispatcher;
+import consulo.ui.CheckBox;
+import consulo.ui.Component;
 import consulo.ui.FontBox;
-import consulo.ui.ex.awt.*;
-import consulo.ui.ex.awt.event.DocumentAdapter;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
-import consulo.ui.style.StandardColors;
+import consulo.ui.Hyperlink;
+import consulo.ui.IntBox;
+import consulo.ui.Label;
+import consulo.ui.Space;
+import consulo.ui.TextBox;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.layout.HorizontalLayout;
+import consulo.ui.layout.VerticalLayout;
+import consulo.ui.style.ComponentColors;
+import consulo.ui.util.FormBuilder;
 import consulo.webBrowser.BrowserUtil;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.event.DocumentEvent;
-import java.awt.event.*;
 import java.util.List;
-import java.util.Locale;
-import java.util.Set;
 
 public class FontOptions implements OptionsPanel {
     private static final String HELP_URL = "https://confluence.jetbrains.com/display/IDEADEV/Support+for+Ligatures+in+Editor";
 
     private final EventDispatcher<ColorAndFontSettingsListener> myDispatcher = EventDispatcher.create(ColorAndFontSettingsListener.class);
 
-    
     private final ColorAndFontOptions myOptions;
 
-    
-    private final JTextField myEditorFontSizeField = new JTextField(4);
-    
-    private final JTextField myLineSpacingField = new JTextField(4);
-    private final FontBox myPrimaryCombo = FontBox.create();
-    private final JCheckBox myUseSecondaryFontCheckbox = new JCheckBox(ApplicationLocalize.secondaryFont().get());
-    private final JCheckBox myEnableLigaturesCheckbox = new JCheckBox(ApplicationLocalize.useLigatures().get());
-    private final JLabel myLigaturesInfoLinkLabel;
-    private final FontBox mySecondaryCombo = FontBox.create();
+    private final CheckBox myOnlyMonospacedCheckBox;
+    private final FontBox myPrimaryCombo;
+    private final IntBox myEditorFontSizeField;
+    private final TextBox myLineSpacingField;
+    private final CheckBox myUseSecondaryFontCheckbox;
+    private final FontBox mySecondaryCombo;
+    private final CheckBox myEnableLigaturesCheckbox;
 
-    
-    private final JBCheckBox myOnlyMonospacedCheckBox = new JBCheckBox(ApplicationLocalize.checkboxShowOnlyMonospacedFonts().get());
+    private final VerticalLayout myLayout;
 
     private boolean myIsInSchemeChange;
 
-    private final JPanel myRootPanel;
-
+    @RequiredUIAccess
     public FontOptions(ColorAndFontOptions options) {
-        this(options, ApplicationLocalize.groupEditorFont().get());
-    }
-
-    protected FontOptions(ColorAndFontOptions options, String title) {
-        JPanel mainPanel = new JPanel(new VerticalFlowLayout(VerticalFlowLayout.TOP, true, false));
-        mainPanel.setBorder(JBUI.Borders.empty(5));
-
         myOptions = options;
-        mainPanel.add(myOnlyMonospacedCheckBox);
 
-        JPanel primaryFontPanel = new JPanel(new HorizontalLayout(JBUI.scale(5)));
-        primaryFontPanel.setBorder(JBUI.Borders.emptyLeft(20));
-        mainPanel.add(primaryFontPanel);
+        boolean onlyMonospaced = EditorColorsManager.getInstance().isUseOnlyMonospacedFonts();
+        myOnlyMonospacedCheckBox = CheckBox.create(ApplicationLocalize.checkboxShowOnlyMonospacedFonts());
+        myOnlyMonospacedCheckBox.setValue(onlyMonospaced, false);
+        myPrimaryCombo = FontBox.create().withMonospacedOnly(onlyMonospaced);
+        mySecondaryCombo = FontBox.create().withMonospacedOnly(onlyMonospaced);
+        myEditorFontSizeField = IntBox.create(OptionsConstants.DEFAULT_EDITOR_FONT_SIZE)
+            .withRange(OptionsConstants.MIN_EDITOR_FONT_SIZE, OptionsConstants.MAX_EDITOR_FONT_SIZE);
+        myLineSpacingField = TextBox.create();
+        myUseSecondaryFontCheckbox = CheckBox.create(ApplicationLocalize.secondaryFont());
+        myEnableLigaturesCheckbox = CheckBox.create(ApplicationLocalize.useLigatures());
+        Hyperlink ligaturesInfoLink = Hyperlink.create(ApplicationLocalize.ligaturesMoreInfo(), event -> BrowserUtil.browse(HELP_URL));
 
-        primaryFontPanel.add(LabeledComponent.left((JComponent)TargetAWT.to(myPrimaryCombo), ApplicationLocalize.primaryFont().get()));
-        primaryFontPanel.add(LabeledComponent.left(myEditorFontSizeField, ApplicationLocalize.editboxFontSize().get()));
-        primaryFontPanel.add(LabeledComponent.left(myLineSpacingField, ApplicationLocalize.editboxLineSpacing().get()));
+        Label fallbackLabel = Label.create(ApplicationLocalize.labelFallbackFontsListDescription());
+        fallbackLabel.setForegroundColor(ComponentColors.DISABLED_TEXT);
 
-        JLabel infoLabel = new JLabel(ApplicationLocalize.labelFallbackFontsListDescription().get());
-        infoLabel.setFont(JBUI.Fonts.smallFont());
-        infoLabel.setForeground(TargetAWT.to(StandardColors.GRAY));
-        mainPanel.add(infoLabel);
+        HorizontalLayout ligaturesLayout = HorizontalLayout.create();
+        ligaturesLayout.add(myEnableLigaturesCheckbox);
+        ligaturesLayout.add(ligaturesInfoLink);
 
-        JPanel secondFontPanel = new JPanel(new HorizontalLayout(JBUI.scale(5)));
-        mainPanel.add(secondFontPanel);
+        FormBuilder form = FormBuilder.create();
+        form.addLabeled(ApplicationLocalize.primaryFont(), myPrimaryCombo);
+        form.addLabeled(ApplicationLocalize.editboxFontSize(), myEditorFontSizeField);
+        form.addLabeled(ApplicationLocalize.editboxLineSpacing(), myLineSpacingField);
+        form.addLabeled(myUseSecondaryFontCheckbox, mySecondaryCombo);
 
-        secondFontPanel.add(myUseSecondaryFontCheckbox);
-        secondFontPanel.add(TargetAWT.to(mySecondaryCombo));
+        myLayout = VerticalLayout.create(Space.SMALL);
+        myLayout.paddingBuilder().horizontalSet(Space.MEDIUM).bottomSet(Space.MEDIUM).apply();
+        myLayout.add(myOnlyMonospacedCheckBox);
+        myLayout.add(form.build());
+        myLayout.add(fallbackLabel);
+        myLayout.add(ligaturesLayout);
 
-        JPanel ligaturesPanel = new JPanel(new HorizontalLayout(JBUI.scale(5)));
-        ligaturesPanel.setEnabled(true);
-        myEnableLigaturesCheckbox.setBorder(null);
-        ligaturesPanel.add(myEnableLigaturesCheckbox);
-        myLigaturesInfoLinkLabel = new LinkLabel<>(
-            ApplicationLocalize.ligaturesMoreInfo().get(),
-            null,
-            (LinkListener<String>) (aSource, aLinkData) -> BrowserUtil.browse(HELP_URL)
-        );
-        myLigaturesInfoLinkLabel.setBorder(JBUI.Borders.emptyLeft(5));
-        ligaturesPanel.add(myLigaturesInfoLinkLabel);
-        mainPanel.add(ligaturesPanel);
-
-        myOnlyMonospacedCheckBox.setBorder(null);
-        myUseSecondaryFontCheckbox.setBorder(null);
-        mySecondaryCombo.setEnabled(false);
-
-        myOnlyMonospacedCheckBox.setSelected(EditorColorsManager.getInstance().isUseOnlyMonospacedFonts());
-        myOnlyMonospacedCheckBox.addActionListener(e -> {
-            EditorColorsManager.getInstance().setUseOnlyMonospacedFonts(myOnlyMonospacedCheckBox.isSelected());
-            myPrimaryCombo.setMonospacedOnly(myOnlyMonospacedCheckBox.isSelected());
-            mySecondaryCombo.setMonospacedOnly(myOnlyMonospacedCheckBox.isSelected());
+        myOnlyMonospacedCheckBox.addValueListener(event -> {
+            boolean value = myOnlyMonospacedCheckBox.getValueOrError();
+            EditorColorsManager.getInstance().setUseOnlyMonospacedFonts(value);
+            myPrimaryCombo.setMonospacedOnly(value);
+            mySecondaryCombo.setMonospacedOnly(value);
         });
-        myPrimaryCombo.setMonospacedOnly(myOnlyMonospacedCheckBox.isSelected());
 
-        mySecondaryCombo.setMonospacedOnly(myOnlyMonospacedCheckBox.isSelected());
-
-        myUseSecondaryFontCheckbox.addActionListener(e -> {
-            mySecondaryCombo.setEnabled(myUseSecondaryFontCheckbox.isSelected());
-            FontOptions.this.syncFontFamilies();
+        myUseSecondaryFontCheckbox.addValueListener(event -> {
+            if (!myIsInSchemeChange) {
+                mySecondaryCombo.setEnabled(myUseSecondaryFontCheckbox.getValueOrError());
+                syncFontFamilies();
+            }
         });
         myPrimaryCombo.addValueListener(event -> syncFontFamilies());
         mySecondaryCombo.addValueListener(event -> syncFontFamilies());
 
-        myEditorFontSizeField.getDocument().addDocumentListener(new DocumentAdapter() {
-            @Override
-            public void textChanged(DocumentEvent event) {
-                if (myIsInSchemeChange || !SwingUtilities.isEventDispatchThread()) {
-                    return;
-                }
-                String selectedFont = myPrimaryCombo.getValue();
-                if (selectedFont != null) {
-                    ModifiableFontPreferences fontPreferences = getFontPreferences();
-                    fontPreferences.register(selectedFont, getFontSizeFromField());
-                }
-                updateDescription(true);
+        myEditorFontSizeField.addValueListener(event -> {
+            String selectedFont = myPrimaryCombo.getValue();
+            if (myIsInSchemeChange) {
+                return;
             }
-        });
-        myEditorFontSizeField.addKeyListener(new KeyAdapter() {
-            @Override
-            public void keyPressed(KeyEvent e) {
-                if (e.getKeyCode() != KeyEvent.VK_UP && e.getKeyCode() != KeyEvent.VK_DOWN) {
-                    return;
-                }
-                boolean up = e.getKeyCode() == KeyEvent.VK_UP;
-                try {
-                    int value = Integer.parseInt(myEditorFontSizeField.getText());
-                    value += (up ? 1 : -1);
-                    value = Math.min(OptionsConstants.MAX_EDITOR_FONT_SIZE, Math.max(OptionsConstants.MIN_EDITOR_FONT_SIZE, value));
-                    myEditorFontSizeField.setText(String.valueOf(value));
-                }
-                catch (NumberFormatException ignored) {
-                }
+
+            if (selectedFont != null) {
+                getFontPreferences().register(selectedFont, getFontSizeFromField());
             }
+            fireFontChanged();
         });
 
-        myLineSpacingField.getDocument().addDocumentListener(new DocumentAdapter() {
-            @Override
-            public void textChanged(DocumentEvent event) {
-                if (myIsInSchemeChange) {
-                    return;
-                }
-                float lineSpacing = getLineSpacingFromField();
-                if (getLineSpacing() != lineSpacing) {
-                    setCurrentLineSpacing(lineSpacing);
-                }
-                updateDescription(true);
+        myLineSpacingField.addValueListener(event -> {
+            if (myIsInSchemeChange) {
+                return;
             }
-        });
-        myLineSpacingField.addKeyListener(new KeyAdapter() {
-            @Override
-            public void keyPressed(KeyEvent e) {
-                if (e.getKeyCode() != KeyEvent.VK_UP && e.getKeyCode() != KeyEvent.VK_DOWN) {
-                    return;
-                }
-                boolean up = e.getKeyCode() == KeyEvent.VK_UP;
-                try {
-                    float value = Float.parseFloat(myLineSpacingField.getText());
-                    value += (up ? 1 : -1) * .1F;
-                    value = Math.min(OptionsConstants.MAX_EDITOR_LINE_SPACING, Math.max(OptionsConstants.MIN_EDITOR_LINE_SPACING, value));
-                    myLineSpacingField.setText(String.format(Locale.ENGLISH, "%.1f", value));
-                }
-                catch (NumberFormatException ignored) {
-                }
-            }
-        });
-        myEnableLigaturesCheckbox.addActionListener(e -> FontOptions.this.getFontPreferences()
-            .setUseLigatures(myEnableLigaturesCheckbox.isSelected()));
 
-        Wrapper wrapper = new Wrapper(mainPanel);
-        wrapper.setBorder(JBUI.Borders.customLine(JBColor.border(), 1, 0, 0, 0));
-        myRootPanel = wrapper;
+            setCurrentLineSpacing(getLineSpacingFromField());
+            fireFontChanged();
+        });
+
+        myEnableLigaturesCheckbox.addValueListener(event -> {
+            if (!myIsInSchemeChange) {
+                getFontPreferences().setUseLigatures(myEnableLigaturesCheckbox.getValueOrError());
+                fireFontChanged();
+            }
+        });
+    }
+
+    @RequiredUIAccess
+    protected void addComponent(Component component) {
+        myLayout.add(component);
     }
 
     private int getFontSizeFromField() {
-        try {
-            return Math.min(
-                OptionsConstants.MAX_EDITOR_FONT_SIZE,
-                Math.max(OptionsConstants.MIN_EDITOR_FONT_SIZE, Integer.parseInt(myEditorFontSizeField.getText()))
-            );
-        }
-        catch (NumberFormatException e) {
+        Integer size = myEditorFontSizeField.getValue();
+        if (size == null) {
             return OptionsConstants.DEFAULT_EDITOR_FONT_SIZE;
         }
+        return Math.clamp(size, OptionsConstants.MIN_EDITOR_FONT_SIZE, OptionsConstants.MAX_EDITOR_FONT_SIZE);
     }
 
     private float getLineSpacingFromField() {
+        String text = myLineSpacingField.getValue();
         try {
-            return Math.min(
-                OptionsConstants.MAX_EDITOR_LINE_SPACING,
-                Math.max(OptionsConstants.MIN_EDITOR_LINE_SPACING, Float.parseFloat(myLineSpacingField.getText()))
+            return Math.clamp(
+                Float.parseFloat(text == null ? "" : text.trim()),
+                OptionsConstants.MIN_EDITOR_LINE_SPACING,
+                OptionsConstants.MAX_EDITOR_LINE_SPACING
             );
         }
         catch (NumberFormatException e) {
@@ -222,79 +167,62 @@ public class FontOptions implements OptionsPanel {
         }
     }
 
+    @RequiredUIAccess
     private void syncFontFamilies() {
         if (myIsInSchemeChange) {
             return;
         }
+
         ModifiableFontPreferences fontPreferences = getFontPreferences();
         fontPreferences.clearFonts();
-        String primaryFontFamily = myPrimaryCombo.getValue();
-        String secondaryFontFamily = mySecondaryCombo.isEnabled() ? mySecondaryCombo.getValue() : null;
-        int fontSize = getFontSizeFromField();
-        if (primaryFontFamily != null) {
-            if (!FontPreferences.DEFAULT_FONT_NAME.equals(primaryFontFamily)) {
-                fontPreferences.addFontFamily(primaryFontFamily);
-            }
-            fontPreferences.register(primaryFontFamily, JBUI.scale(fontSize));
+        registerFont(fontPreferences, myPrimaryCombo.getValue());
+        if (myUseSecondaryFontCheckbox.getValueOrError()) {
+            registerFont(fontPreferences, mySecondaryCombo.getValue());
         }
-        if (secondaryFontFamily != null) {
-            if (!FontPreferences.DEFAULT_FONT_NAME.equals(secondaryFontFamily)) {
-                fontPreferences.addFontFamily(secondaryFontFamily);
-            }
-            fontPreferences.register(secondaryFontFamily, JBUI.scale(fontSize));
-        }
-        updateDescription(true);
+        fireFontChanged();
     }
 
-    @RequiredUIAccess
-    public static void showReadOnlyMessage(JComponent parent, boolean sharedScheme) {
-        if (!sharedScheme) {
-            Messages.showMessageDialog(
-                parent,
-                ApplicationLocalize.errorReadonlySchemeCannotBeModified().get(),
-                ApplicationLocalize.titleCannotModifyReadonlyScheme().get(),
-                UIUtil.getInformationIcon()
-            );
+    private void registerFont(ModifiableFontPreferences fontPreferences, @Nullable String fontFamily) {
+        if (fontFamily == null) {
+            return;
         }
-        else {
-            Messages.showMessageDialog(
-                parent,
-                ApplicationLocalize.errorSharedSchemeCannotBeModified().get(),
-                ApplicationLocalize.titleCannotModifyReadonlyScheme().get(),
-                UIUtil.getInformationIcon()
-            );
+
+        if (!FontPreferences.DEFAULT_FONT_NAME.equals(fontFamily)) {
+            fontPreferences.addFontFamily(fontFamily);
         }
+        fontPreferences.register(fontFamily, getFontSizeFromField());
     }
 
     @Override
+    @RequiredUIAccess
     public void updateOptionsList() {
         myIsInSchemeChange = true;
+        try {
+            myLineSpacingField.setValue(Float.toString(getLineSpacing()), false);
 
-        myLineSpacingField.setText(Float.toString(getLineSpacing()));
-        FontPreferences fontPreferences = getFontPreferences();
-        List<String> fontFamilies = fontPreferences.getEffectiveFontFamilies();
-        myPrimaryCombo.setValue(fontPreferences.getFontFamily(), false);
-        boolean isThereSecondaryFont = fontFamilies.size() > 1;
-        myUseSecondaryFontCheckbox.setSelected(isThereSecondaryFont);
-        mySecondaryCombo.setValue(isThereSecondaryFont ? fontFamilies.get(1) : null, false);
-        myEditorFontSizeField.setText(String.valueOf(fontPreferences.getSize(fontPreferences.getFontFamily())));
+            FontPreferences fontPreferences = getFontPreferences();
+            List<String> fontFamilies = fontPreferences.getEffectiveFontFamilies();
+            boolean isThereSecondaryFont = fontFamilies.size() > 1;
+            myPrimaryCombo.setValue(fontPreferences.getFontFamily(), false);
+            myUseSecondaryFontCheckbox.setValue(isThereSecondaryFont, false);
+            mySecondaryCombo.setValue(isThereSecondaryFont ? fontFamilies.get(1) : null, false);
+            myEditorFontSizeField.setValue(fontPreferences.getSize(fontPreferences.getFontFamily()), false);
+            myEnableLigaturesCheckbox.setValue(fontPreferences.useLigatures(), false);
 
-        boolean readOnly = ColorAndFontOptions.isReadOnly(myOptions.getSelectedScheme());
-        myPrimaryCombo.setEnabled(!readOnly);
-        mySecondaryCombo.setEnabled(isThereSecondaryFont && !readOnly);
-        myOnlyMonospacedCheckBox.setEnabled(!readOnly);
-        myLineSpacingField.setEnabled(!readOnly);
-        myEditorFontSizeField.setEnabled(!readOnly);
-        myUseSecondaryFontCheckbox.setEnabled(!readOnly);
-
-        myEnableLigaturesCheckbox.setEnabled(!readOnly);
-        myLigaturesInfoLinkLabel.setEnabled(!readOnly);
-        myEnableLigaturesCheckbox.setSelected(fontPreferences.useLigatures());
-
-        myIsInSchemeChange = false;
+            boolean canModify = !ColorAndFontOptions.isReadOnly(getCurrentScheme());
+            myPrimaryCombo.setEnabled(canModify);
+            mySecondaryCombo.setEnabled(isThereSecondaryFont && canModify);
+            myOnlyMonospacedCheckBox.setEnabled(canModify);
+            myLineSpacingField.setEnabled(canModify);
+            myEditorFontSizeField.setEnabled(canModify);
+            myUseSecondaryFontCheckbox.setEnabled(canModify);
+            myEnableLigaturesCheckbox.setEnabled(canModify);
+        }
+        finally {
+            myIsInSchemeChange = false;
+        }
     }
 
-    
     protected ModifiableFontPreferences getFontPreferences() {
         return (ModifiableFontPreferences) getCurrentScheme().getFontPreferences();
     }
@@ -324,16 +252,11 @@ public class FontOptions implements OptionsPanel {
         return myOptions.getSelectedScheme();
     }
 
-    public boolean updateDescription(boolean modified) {
-        EditorColorsScheme scheme = myOptions.getSelectedScheme();
-
-        if (modified && (ColorAndFontOptions.isReadOnly(scheme))) {
-            return false;
+    @RequiredUIAccess
+    protected void fireFontChanged() {
+        if (!ColorAndFontOptions.isReadOnly(getCurrentScheme())) {
+            myDispatcher.getMulticaster().fontChanged();
         }
-
-        myDispatcher.getMulticaster().fontChanged();
-
-        return true;
     }
 
     @Override
@@ -342,12 +265,12 @@ public class FontOptions implements OptionsPanel {
     }
 
     @Override
-    public JPanel getPanel() {
-        return myRootPanel;
+    public Component getComponent() {
+        return myLayout;
     }
 
     @Override
-    public Set<String> processListOptions() {
-        return Set.of();
+    public boolean isResizable() {
+        return false;
     }
 }

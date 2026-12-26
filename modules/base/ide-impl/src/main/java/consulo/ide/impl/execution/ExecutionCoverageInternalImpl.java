@@ -35,6 +35,7 @@ import consulo.ide.impl.idea.codeInspection.export.ExportToHTMLDialog;
 import consulo.ide.impl.idea.openapi.options.colors.pages.GeneralColorsPage;
 import consulo.ide.impl.idea.ui.LightweightHintImpl;
 import consulo.ide.setting.ShowSettingsUtil;
+import consulo.language.editor.colorScheme.setting.ColorSettingsPage;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -124,7 +125,7 @@ public class ExecutionCoverageInternalImpl implements ExecutionCoverageInternal 
                     @RequiredUIAccess
                     public NewColorAndFontPanel createPanel(ColorAndFontOptions options) {
                         SimpleEditorPreview preview = new SimpleEditorPreview(options, colorsPage);
-                        return NewColorAndFontPanel.create(preview, colorsPage.getDisplayName(), options, null, colorsPage);
+                        return NewColorAndFontPanel.create(preview, colorsPage.getDisplayName(), options, colorsPage);
                     }
 
                     @Override
@@ -133,6 +134,11 @@ public class ExecutionCoverageInternalImpl implements ExecutionCoverageInternal 
                             getDisplayName(),
                             colorsPage.getDisplayName()
                         );
+                    }
+
+                    @Override
+                    public ColorSettingsPage getSettingsPage() {
+                        return colorsPage;
                     }
                 };
                 return Collections.singletonList(panelFactory);

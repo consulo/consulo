@@ -736,8 +736,12 @@ dialog.message.caches.will.be.invalidated:
     text: Remove caches and indexes for all projects. New caches will be built when you reopen the projects.
 dialog.message.command.not.finished.yet:
     text: '{0} is not finished yet.'
+dialog.message.delete.color.scheme:
+    text: 'Delete the color scheme "{0}"?'
 dialog.message.the.following.items:
     text: 'Optional:'
+dialog.title.delete.color.scheme:
+    text: Delete Color Scheme
 dialog.title.invalidate.caches:
     text: Invalidate Caches
 dialog.title.invalidate.caches.and.restart:
@@ -987,7 +991,7 @@ label.do.not.indent.children.of:
 label.edit.per.project.or.global.code.style:
     text: <html><body>Check option above on for per-project code style configuration<br>or use global code style. Global code style settings can be configured<br>in IDE Settings/Global Code Style</body></html>
 label.fallback.fonts.list.description:
-    text: The ide tries to use the next font from 'Selected fonts' list for displaying a symbol if the current font fails to do that
+    text: The secondary font is used for symbols which the primary font does not have
 label.font.name:
     text: 'Name:'
 label.font.size:
@@ -1200,6 +1204,8 @@ title.colors.and.fonts:
     text: Colors & Fonts
 title.complete.installation:
     text: Complete Installation
+title.console.font:
+    text: Console Font
 title.diff:
     text: Diff
 title.do.not.indent.children.of:
@@ -1214,6 +1220,8 @@ title.editor:
     text: General
 title.file.status:
     text: File Status
+title.font:
+    text: Font
 title.font.available:
     text: 'Available fonts:'
 title.font.selected:

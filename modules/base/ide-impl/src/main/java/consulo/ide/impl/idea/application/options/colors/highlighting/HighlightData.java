@@ -13,8 +13,7 @@ import consulo.colorScheme.EditorColorsScheme;
 import consulo.colorScheme.TextAttributes;
 import consulo.colorScheme.TextAttributesKey;
 import consulo.localize.LocalizeValue;
-import consulo.ui.color.ColorValue;
-import consulo.ui.ex.awt.UIUtil;
+import consulo.ui.annotation.RequiredUIAccess;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Collection;
@@ -52,6 +51,7 @@ public class HighlightData {
         }
     }
 
+    @RequiredUIAccess
     public void addHighlToView(Editor view, EditorColorsScheme scheme, Map<TextAttributesKey, LocalizeValue> displayText) {
 
         // XXX: Hack
@@ -61,31 +61,30 @@ public class HighlightData {
 
         TextAttributes attr = scheme.getAttributes(myHighlightType);
         if (attr != null) {
-            UIUtil.invokeAndWaitIfNeeded((Runnable) () -> {
-                try {
-                    // IDEA-53203: add ERASE_MARKER for manually defined attributes
-                    RangeHighlighter erasedHighlighter = view.getMarkupModel()
-                        .addRangeHighlighter(myHighlightType, myStartOffset, myEndOffset, HighlighterLayer.ADDITIONAL_SYNTAX,
-                            HighlighterTargetArea.EXACT_RANGE);
-                    if (erasedHighlighter instanceof RangeHighlighterEx) {
-                        ((RangeHighlighterEx) erasedHighlighter).setTextAttributes(TextAttributes.ERASE_MARKER);
-                    }
+            // IDEA-53203: add ERASE_MARKER for manually defined attributes
+            RangeHighlighter erasedHighlighter = view.getMarkupModel().addRangeHighlighter(
+                myHighlightType,
+                myStartOffset,
+                myEndOffset,
+                HighlighterLayer.ADDITIONAL_SYNTAX,
+                HighlighterTargetArea.EXACT_RANGE
+            );
+            if (erasedHighlighter instanceof RangeHighlighterEx erasedHighlighterEx) {
+                erasedHighlighterEx.setTextAttributes(TextAttributes.ERASE_MARKER);
+            }
 
-                    RangeHighlighter highlighter = view.getMarkupModel()
-                        .addRangeHighlighter(myHighlightType, myStartOffset, myEndOffset, HighlighterLayer.ADDITIONAL_SYNTAX,
-                            HighlighterTargetArea.EXACT_RANGE);
-                    ColorValue errorStripeColor = attr.getErrorStripeColor();
-                    highlighter.setErrorStripeMarkColor(errorStripeColor);
-                    LocalizeValue tooltip = displayText.get(myHighlightType);
-                    highlighter.setErrorStripeTooltip(tooltip);
-                    if (highlighter instanceof RangeHighlighterEx rangeHighlighterEx) {
-                        rangeHighlighterEx.setVisibleIfFolded(true);
-                    }
-                }
-                catch (Exception e) {
-                    throw new RuntimeException(e);
-                }
-            });
+            RangeHighlighter highlighter = view.getMarkupModel().addRangeHighlighter(
+                myHighlightType,
+                myStartOffset,
+                myEndOffset,
+                HighlighterLayer.ADDITIONAL_SYNTAX,
+                HighlighterTargetArea.EXACT_RANGE
+            );
+            highlighter.setErrorStripeMarkColor(attr.getErrorStripeColor());
+            highlighter.setErrorStripeTooltip(displayText.get(myHighlightType));
+            if (highlighter instanceof RangeHighlighterEx highlighterEx) {
+                highlighterEx.setVisibleIfFolded(true);
+            }
         }
     }
 

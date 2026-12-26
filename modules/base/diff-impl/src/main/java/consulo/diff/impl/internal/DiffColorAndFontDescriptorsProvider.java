@@ -22,7 +22,7 @@ import consulo.colorScheme.setting.ColorAndFontDescriptorsProvider;
 import consulo.colorScheme.setting.ColorDescriptor;
 import consulo.configurable.localize.ConfigurableLocalize;
 import consulo.diff.DiffColors;
-import consulo.diff.util.TextDiffTypeFactory;
+import consulo.diff.util.TextDiffType;
 import consulo.localize.LocalizeValue;
 import consulo.util.collection.ContainerUtil;
 
@@ -44,9 +44,9 @@ public class DiffColorAndFontDescriptorsProvider implements ColorAndFontDescript
   @Override
   
   public AttributesDescriptor[] getAttributeDescriptors() {
-    TextDiffTypeFactory.TextDiffTypeImpl[] diffTypes = TextDiffTypeFactory.getInstance().getAllDiffTypes();
+    // the factory knows the types only after TextDiffType was used
     return ContainerUtil.map2Array(
-      diffTypes,
+      List.of(TextDiffType.INSERTED, TextDiffType.DELETED, TextDiffType.MODIFIED, TextDiffType.CONFLICT),
       AttributesDescriptor.class,
       type -> new AttributesDescriptor(
         ConfigurableLocalize.optionsGeneralColorDescriptorVcsDiffTypeTagPrefix(type.getName()),

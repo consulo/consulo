@@ -16,66 +16,39 @@
 package consulo.ide.impl.idea.application.options.colors;
 
 import consulo.application.ApplicationPropertiesComponent;
-import consulo.component.PropertiesComponent;
-
-import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.colorScheme.ui.ColorAndFontDescription;
 import consulo.colorScheme.ui.ColorAndFontDescriptionPanel;
 import consulo.colorScheme.ui.ColorDescriptionPanel;
-import consulo.colorScheme.ui.EditorSchemeAttributeDescriptor;
 import consulo.configurable.SearchableConfigurable;
 import consulo.configurable.Settings;
 import consulo.dataContext.DataManager;
-import consulo.ide.impl.idea.util.EventDispatcher;
 import consulo.localize.LocalizeValue;
+import consulo.proxy.EventDispatcher;
+import consulo.ui.Component;
+import consulo.ui.Space;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.JBColor;
-import consulo.ui.ex.awt.JBUI;
-import consulo.ui.ex.awt.ScrollPaneFactory;
-import consulo.ui.ex.awt.Wrapper;
-
-import javax.swing.*;
-import java.awt.*;
-import java.util.HashSet;
-import java.util.Set;
-import java.util.concurrent.CompletableFuture;
+import consulo.ui.layout.DockLayout;
 
 public class OptionsPanelImpl implements OptionsPanel {
     public static final String SELECTED_COLOR_OPTION_PROPERTY = "selected.color.option.type";
 
     private final ColorOptionsTree myOptionsTree;
     private final ColorDescriptionPanel myOptionsPanel;
-
     private final ColorAndFontOptions myOptions;
-    private final SchemesPanel mySchemesProvider;
-    
-    private final LocalizeValue myCategoryName;
-
-    private final PropertiesComponent myProperties;
-
     private final EventDispatcher<ColorAndFontSettingsListener> myDispatcher = EventDispatcher.create(ColorAndFontSettingsListener.class);
-
-    private final JPanel myPanel;
+    private final DockLayout myLayout;
 
     @RequiredUIAccess
-    public OptionsPanelImpl(ColorAndFontOptions options, SchemesPanel schemesProvider, LocalizeValue categoryName) {
-        this(options, schemesProvider, categoryName, new ColorAndFontDescriptionPanel());
+    public OptionsPanelImpl(ColorAndFontOptions options, LocalizeValue categoryName) {
+        this(options, categoryName, new ColorAndFontDescriptionPanel());
     }
 
-    public OptionsPanelImpl(
-        ColorAndFontOptions options,
-        SchemesPanel schemesProvider,
-        LocalizeValue categoryName,
-        ColorDescriptionPanel optionsPanel
-    ) {
-        myPanel = new JPanel(new BorderLayout());
-
+    @RequiredUIAccess
+    public OptionsPanelImpl(ColorAndFontOptions options, LocalizeValue categoryName, ColorDescriptionPanel optionsPanel) {
         myOptions = options;
-        mySchemesProvider = schemesProvider;
-        myCategoryName = categoryName;
-        myProperties = ApplicationPropertiesComponent.getInstance();
-
         myOptionsPanel = optionsPanel;
+
         optionsPanel.addListener(new ColorDescriptionPanel.Listener() {
             @Override
             public void onSettingsChanged() {
@@ -83,44 +56,38 @@ public class OptionsPanelImpl implements OptionsPanel {
             }
 
             @Override
+            @RequiredUIAccess
             public void onHyperLinkClicked(String pageName, String attributeName) {
-                Settings settings = DataManager.getInstance().getDataContext(myPanel).getData(Settings.KEY);
-                SearchableConfigurable page = myOptions.findSubConfigurable(pageName);
-                if (page != null && settings != null) {
-                    Runnable runnable = page.enableSearch(attributeName);
-                    CompletableFuture<Void> callback = settings.select(page);
-                    if (runnable != null) {
-                        callback.whenComplete((value, error) -> {
-                            if (error != null) {
-                                return;
-                            }
-
-                            runnable.run();
-                        });
-                    }
-                }
+                showInheritedOption(pageName, attributeName);
             }
         });
 
-        myOptionsTree = new ColorOptionsTree(myCategoryName);
+        myOptionsTree = new ColorOptionsTree(categoryName, this::showSelectedOption);
 
-        myOptionsTree.addTreeSelectionListener(e -> {
-            if (!mySchemesProvider.areSchemesLoaded()) {
-                return;
+        DockLayout detailsLayout = DockLayout.create(Space.NONE);
+        detailsLayout.paddingBuilder().allSet(Space.MEDIUM).apply();
+        detailsLayout.top(optionsPanel.getUIComponent());
+
+        myLayout = DockLayout.create(Space.NONE);
+        myLayout.center(myOptionsTree.getComponent());
+        myLayout.right(detailsLayout);
+    }
+
+    @RequiredUIAccess
+    private void showInheritedOption(String pageName, String attributeName) {
+        Settings settings = DataManager.getInstance().getDataContext(myOptionsTree.getTree()).getData(Settings.KEY);
+        SearchableConfigurable page = myOptions.findSubConfigurable(pageName);
+        if (page == null || settings == null) {
+            return;
+        }
+
+        Runnable runnable = page.enableSearch(attributeName);
+        UIAccess uiAccess = UIAccess.current();
+        settings.clearSearchAndSelect(page).whenCompleteAsync((value, error) -> {
+            if (error == null && runnable != null) {
+                runnable.run();
             }
-            processListValueChanged();
-        });
-
-        JScrollPane scrollPane = ScrollPaneFactory.createScrollPane(myOptionsTree, true);
-        myPanel.add(scrollPane, BorderLayout.CENTER);
-        JComponent panel = (JComponent) TargetAWT.to(myOptionsPanel.getUIComponent());
-        panel.setBorder(JBUI.Borders.empty(5));
-
-        Wrapper wrapper = new Wrapper(panel);
-        wrapper.setBorder(JBUI.Borders.customLine(JBColor.border(), 0, 1, 0, 0));
-        myPanel.add(wrapper, BorderLayout.EAST);
-
-        myPanel.setBorder(JBUI.Borders.customLine(JBColor.border(), 1, 0, 0, 0));
+        }, uiAccess);
     }
 
     @Override
@@ -128,21 +95,11 @@ public class OptionsPanelImpl implements OptionsPanel {
         myDispatcher.addListener(listener);
     }
 
-    private void processListValueChanged() {
-        Object selectedValue = myOptionsTree.getSelectedValue();
-        ColorAndFontDescription description =
-            selectedValue instanceof ColorAndFontDescription ? (ColorAndFontDescription) selectedValue : null;
-        if (description == null) {
-            if (selectedValue == null) {
-                String preselectedType = myProperties.getValue(SELECTED_COLOR_OPTION_PROPERTY);
-                if (preselectedType != null) {
-                    myOptionsTree.selectOptionByType(preselectedType);
-                    description = myOptionsTree.getSelectedDescriptor();
-                }
-            }
-        }
+    @RequiredUIAccess
+    private void showSelectedOption() {
+        ColorAndFontDescription description = myOptionsTree.getSelectedDescriptor();
         if (description != null) {
-            myProperties.setValue(SELECTED_COLOR_OPTION_PROPERTY, description.getType());
+            ApplicationPropertiesComponent.getInstance().setValue(SELECTED_COLOR_OPTION_PROPERTY, description.getType());
             myOptionsPanel.reset(description);
             myDispatcher.getMulticaster().selectedOptionChanged(description);
         }
@@ -151,19 +108,27 @@ public class OptionsPanelImpl implements OptionsPanel {
         }
     }
 
-    private void fillOptionsList() {
-        myOptionsTree.fillOptions(myOptions);
+    @Override
+    public Component getComponent() {
+        return myLayout;
     }
 
     @Override
-    public JPanel getPanel() {
-        return myPanel;
-    }
-
-    @Override
+    @RequiredUIAccess
     public void updateOptionsList() {
-        fillOptionsList();
-        processListValueChanged();
+        myOptionsTree.fillOptions(myOptions);
+
+        if (!myOptionsTree.hasSelection()) {
+            String preselectedType = ApplicationPropertiesComponent.getInstance().getValue(SELECTED_COLOR_OPTION_PROPERTY);
+            if (preselectedType != null) {
+                myOptionsTree.selectOptionByType(preselectedType);
+            }
+
+            if (myOptionsTree.hasSelection()) {
+                return;
+            }
+        }
+        showSelectedOption();
     }
 
     @Override
@@ -172,6 +137,7 @@ public class OptionsPanelImpl implements OptionsPanel {
     }
 
     @Override
+    @RequiredUIAccess
     public void applyChangesToScheme() {
         ColorAndFontDescription descriptor = myOptionsTree.getSelectedDescriptor();
         if (descriptor != null) {
@@ -180,19 +146,22 @@ public class OptionsPanelImpl implements OptionsPanel {
     }
 
     @Override
+    @RequiredUIAccess
+    public void discardChanges() {
+        ColorAndFontDescription descriptor = myOptionsTree.getSelectedDescriptor();
+        if (descriptor != null) {
+            myOptionsPanel.reset(descriptor);
+        }
+    }
+
+    @Override
+    @RequiredUIAccess
     public void selectOption(String attributeType) {
         myOptionsTree.selectOptionByType(attributeType);
     }
 
     @Override
-    public Set<String> processListOptions() {
-        Set<String> result = new HashSet<>();
-        EditorSchemeAttributeDescriptor[] descriptions = myOptions.getCurrentDescriptions();
-        for (EditorSchemeAttributeDescriptor description : descriptions) {
-            if (description.getGroup().equals(myCategoryName)) {
-                result.add(description.toString());
-            }
-        }
-        return result;
+    public void disposeUIResources() {
+        myOptionsTree.dispose();
     }
 }

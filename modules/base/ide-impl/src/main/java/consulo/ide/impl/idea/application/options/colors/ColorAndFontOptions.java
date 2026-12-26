@@ -57,11 +57,10 @@ import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.project.ProjectManager;
+import consulo.ui.Component;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.color.ColorValue;
-import consulo.ui.ex.awt.UIExAWTDataKey;
-import consulo.ui.ex.awt.UIUtil;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.ui.image.Image;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.ContainerUtil;
@@ -74,10 +73,8 @@ import consulo.virtualFileSystem.status.FileStatusFactory;
 import consulo.virtualFileSystem.status.FileStatusManager;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.awt.*;
-import java.util.List;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 
 @ExtensionImpl
@@ -91,7 +88,7 @@ public class ColorAndFontOptions extends SearchableConfigurable.Parent.Abstract 
      * it will be opened. Otherwise, the new dialog will be opened.
      * The simplest way to get a data context is
      * <pre>DataManager.getInstance().getDataContext(myComponent)</pre>
-     * where is {@code myComponent} is a {@link JComponent} in a Swing hierarchy.
+     * where is {@code myComponent} is a component of the settings dialog.
      * A specific color can be requested by the {@code search} text.
      *
      * @param context a data context to find {@link Settings} or a parent for dialog
@@ -110,7 +107,7 @@ public class ColorAndFontOptions extends SearchableConfigurable.Parent.Abstract 
      * it will be opened. Otherwise, the new dialog will be opened.
      * The simplest way to get a data context is
      * <pre>DataManager.getInstance().getDataContext(myComponent)</pre>
-     * where is {@code myComponent} is a {@link JComponent} in a Swing hierarchy.
+     * where is {@code myComponent} is a component of the settings dialog.
      * A specific color can be requested by the {@code search} text.
      *
      * @param context a data context to find {@link Settings} or a parent for dialog
@@ -155,26 +152,28 @@ public class ColorAndFontOptions extends SearchableConfigurable.Parent.Abstract 
     @RequiredUIAccess
     private static boolean edit(DataContext context, String search, Function<ColorAndFontOptions, SearchableConfigurable> function) {
         ColorAndFontOptions options = new ColorAndFontOptions();
-        SearchableConfigurable page = function.apply(options);
-
         Configurable[] configurables = options.getConfigurables();
-        try {
-            if (page != null) {
-                Runnable runnable = search == null ? null : page.enableSearch(search);
-                Window window = UIUtil.getWindow(context.getData(UIExAWTDataKey.CONTEXT_COMPONENT));
-                if (window != null) {
-                    ShowSettingsUtil.getInstance().editConfigurable(TargetAWT.wrap(window), page, runnable);
-                }
-                else {
-                    ShowSettingsUtil.getInstance().editConfigurable(context.getData(Project.KEY), page, runnable);
-                }
+        @RequiredUIAccess Runnable dispose = () -> {
+            for (Configurable configurable : configurables) {
+                configurable.disposeUIResources();
             }
-        }
-        finally {
-            for (Configurable configurable : configurables) configurable.disposeUIResources();
             options.disposeUIResources();
+        };
+
+        SearchableConfigurable page = function.apply(options);
+        if (page == null) {
+            dispose.run();
+            return false;
         }
-        return page != null;
+
+        Runnable runnable = search == null ? null : page.enableSearch(search);
+        Component parent = context.getData(Component.KEY);
+        ShowSettingsUtil settingsUtil = ShowSettingsUtil.getInstance();
+        CompletableFuture<Void> result = parent != null
+            ? settingsUtil.editConfigurable(parent, page, runnable)
+            : settingsUtil.editConfigurable(context.getData(Project.KEY), page, runnable);
+        result.whenCompleteAsync((ignored, error) -> dispose.run(), UIAccess.current());
+        return true;
     }
 
     public static final String ID = "reference.settingsdialog.IDE.editor.colors";
@@ -404,7 +403,7 @@ public class ColorAndFontOptions extends SearchableConfigurable.Parent.Abstract 
 
     @Override
     @RequiredUIAccess
-    public consulo.ui.@Nullable Component createUIComponent(Disposable parentDisposable) {
+    public @Nullable Component createUIComponent(Disposable parentDisposable) {
         if (myRootSchemesPanel == null) {
             ensureSchemesPanel();
         }
@@ -468,13 +467,18 @@ public class ColorAndFontOptions extends SearchableConfigurable.Parent.Abstract 
             @RequiredUIAccess
             public NewColorAndFontPanel createPanel(ColorAndFontOptions options) {
                 SimpleEditorPreview preview = new SimpleEditorPreview(options, page);
-                return NewColorAndFontPanel.create(preview, page.getDisplayName(), options, null, page);
+                return NewColorAndFontPanel.create(preview, page.getDisplayName(), options, page);
             }
 
             
             @Override
             public LocalizeValue getPanelDisplayName() {
                 return page.getDisplayName();
+            }
+
+            @Override
+            public ColorSettingsPage getSettingsPage() {
+                return page;
             }
         }));
 
@@ -503,8 +507,7 @@ public class ColorAndFontOptions extends SearchableConfigurable.Parent.Abstract 
                 new SchemesPanel(options),
                 new FontOptions(options),
                 previewPanel,
-                LocalizeValue.localizeTODO("Font"),
-                null,
+                ApplicationLocalize.titleFont(),
                 null
             ) {
                 @Override
@@ -517,7 +520,7 @@ public class ColorAndFontOptions extends SearchableConfigurable.Parent.Abstract 
         
         @Override
         public LocalizeValue getPanelDisplayName() {
-            return LocalizeValue.localizeTODO("Font");
+            return ApplicationLocalize.titleFont();
         }
 
         @Override
@@ -541,8 +544,7 @@ public class ColorAndFontOptions extends SearchableConfigurable.Parent.Abstract 
                 new SchemesPanel(options),
                 new ConsoleFontOptions(options),
                 previewPanel,
-                LocalizeValue.localizeTODO("Font"),
-                null,
+                ApplicationLocalize.titleConsoleFont(),
                 null
             ) {
                 @Override
@@ -555,7 +557,7 @@ public class ColorAndFontOptions extends SearchableConfigurable.Parent.Abstract 
         
         @Override
         public LocalizeValue getPanelDisplayName() {
-            return LocalizeValue.localizeTODO("Console Font");
+            return ApplicationLocalize.titleConsoleFont();
         }
 
         @Override
@@ -1231,7 +1233,7 @@ public class ColorAndFontOptions extends SearchableConfigurable.Parent.Abstract 
     
     @Override
     public String getId() {
-        return getHelpTopic();
+        return ID;
     }
 
     public @Nullable SearchableConfigurable findSubConfigurable(Class pageClass) {
@@ -1239,7 +1241,7 @@ public class ColorAndFontOptions extends SearchableConfigurable.Parent.Abstract 
             buildConfigurables();
         }
         for (Map.Entry<ColorAndFontPanelFactory, InnerSearchableConfigurable> entry : mySubPanelFactories.entrySet()) {
-            if (pageClass.isInstance(entry.getValue().createPanel().getSettingsPage())) {
+            if (pageClass.isInstance(entry.getKey().getSettingsPage())) {
                 return entry.getValue();
             }
         }
@@ -1283,12 +1285,14 @@ public class ColorAndFontOptions extends SearchableConfigurable.Parent.Abstract 
             return mySubPanel;
         }
 
+        @RequiredUIAccess
         private NewColorAndFontPanel createPanel() {
             if (mySubPanel == null) {
                 mySubPanel = myFactory.createPanel(ColorAndFontOptions.this);
                 mySubPanel.reset(this);
                 mySubPanel.addSchemesListener(new ColorAndFontSettingsListener.Abstract() {
                     @Override
+                    @RequiredUIAccess
                     public void schemeChanged(Object source) {
                         if (!myIsReset) {
                             resetSchemesCombo(source);
@@ -1298,6 +1302,7 @@ public class ColorAndFontOptions extends SearchableConfigurable.Parent.Abstract 
 
                 mySubPanel.addDescriptionListener(new ColorAndFontSettingsListener.Abstract() {
                     @Override
+                    @RequiredUIAccess
                     public void fontChanged() {
                         for (NewColorAndFontPanel panel : getPanels()) {
                             panel.updatePreview();
@@ -1318,8 +1323,8 @@ public class ColorAndFontOptions extends SearchableConfigurable.Parent.Abstract 
 
         @Override
         @RequiredUIAccess
-        public consulo.ui.Component createUIComponent(Disposable parentDisposable) {
-            return TargetAWT.wrap(createPanel().getPanel());
+        public Component createUIComponent(Disposable parentDisposable) {
+            return createPanel().getComponent();
         }
 
         @Override
@@ -1378,7 +1383,7 @@ public class ColorAndFontOptions extends SearchableConfigurable.Parent.Abstract 
         
         @Override
         public String getId() {
-            return ColorAndFontOptions.this.getId() + "." + getDisplayName();
+            return ColorAndFontOptions.this.getId() + "." + myFactory.getPanelId();
         }
 
         @Override
@@ -1389,7 +1394,13 @@ public class ColorAndFontOptions extends SearchableConfigurable.Parent.Abstract 
         
         @Override
         public Set<String> processListOptions() {
-            return createPanel().processListOptions();
+            Set<String> result = new HashSet<>();
+            for (EditorSchemeAttributeDescriptor descriptor : getCurrentDescriptions()) {
+                if (descriptor.getGroup().equals(getDisplayName())) {
+                    result.add(descriptor.toString());
+                }
+            }
+            return result;
         }
 
         

@@ -18,176 +18,271 @@ package consulo.ide.impl.idea.application.options.colors;
 import consulo.colorScheme.ui.ColorAndFontDescription;
 import consulo.colorScheme.ui.ColorSchemeUIConstants;
 import consulo.colorScheme.ui.EditorSchemeAttributeDescriptor;
+import consulo.disposer.Disposer;
 import consulo.localize.LocalizeValue;
-import consulo.ui.ex.awt.speedSearch.TreeSpeedSearch;
-import consulo.ui.ex.awt.tree.Tree;
+import consulo.ui.Component;
+import consulo.ui.Tree;
+import consulo.ui.TreeModel;
+import consulo.ui.TreeNode;
+import consulo.ui.UIAccess;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.layout.ScrollableLayout;
 import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.tree.*;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
+ * Options of one page as a tree. What is selected is held here and not asked from the tree, which loads its nodes later.
+ *
  * @author Rustam Vishnyakov
  */
-public class ColorOptionsTree extends Tree {
-  private final LocalizeValue myCategoryName;
-  private final DefaultTreeModel myTreeModel;
+public class ColorOptionsTree {
+    /**
+     * A group, or an option when there is a descriptor. Kept when another scheme with the same options is shown.
+     */
+    private static final class Option {
+        private final String myName;
+        private final @Nullable String myType;
+        private final List<Option> myChildren = new ArrayList<>();
+        private @Nullable EditorSchemeAttributeDescriptor myDescriptor;
 
-  @Deprecated
-  public final static String NAME_SEPARATOR = ColorSchemeUIConstants.NAME_SEPARATOR;
-
-  private static final Comparator<EditorSchemeAttributeDescriptor> ATTR_COMPARATOR = (o1, o2) -> StringUtil.naturalCompare(o1.toString(), o2.toString());
-
-  public ColorOptionsTree(LocalizeValue categoryName) {
-    super(createTreeModel());
-    myTreeModel = (DefaultTreeModel)getModel();
-    setRootVisible(false);
-    getSelectionModel().setSelectionMode(TreeSelectionModel.SINGLE_TREE_SELECTION);
-    myCategoryName = categoryName;
-    new TreeSpeedSearch(this, TreeSpeedSearch.NODE_DESCRIPTOR_TOSTRING, true);
-  }
-
-  private boolean isMyDescriptor(EditorSchemeAttributeDescriptor descriptor) {
-    return myCategoryName.equals(descriptor.getGroup());
-  }
-
-  public void fillOptions(ColorAndFontOptions options) {
-    DefaultMutableTreeNode root = new DefaultMutableTreeNode();
-    for (EditorSchemeAttributeDescriptor description : getOrderedDescriptors(options)) {
-      if (!isMyDescriptor(description)) continue;
-      List<String> path = extractPath(description);
-      if (path != null && path.size() > 1) {
-        MyTreeNode groupNode = ensureGroup(root, path, 0);
-        groupNode.add(new MyTreeNode(description, path.get(path.size() - 1)));
-      }
-      else {
-        root.add(new MyTreeNode(description));
-      }
-    }
-    myTreeModel.setRoot(root);
-  }
-
-  private static TreeModel createTreeModel()  {
-    return new DefaultTreeModel(new DefaultMutableTreeNode());
-  }
-
-  private Collection<EditorSchemeAttributeDescriptor> getOrderedDescriptors(ColorAndFontOptions options) {
-    ArrayList<EditorSchemeAttributeDescriptor> list = new ArrayList<>();
-    for (EditorSchemeAttributeDescriptor description : options.getCurrentDescriptions()) {
-      if (!isMyDescriptor(description)) continue;
-      list.add(description);
-    }
-    Collections.sort(list, ATTR_COMPARATOR);
-    return list;
-  }
-
-  public @Nullable ColorAndFontDescription getSelectedDescriptor() {
-    Object selectedValue = getSelectedValue();
-    return selectedValue instanceof ColorAndFontDescription ? (ColorAndFontDescription)selectedValue : null;
-  }
-
-  public @Nullable Object getSelectedValue() {
-    Object selectedNode = getLastSelectedPathComponent();
-    if (selectedNode instanceof DefaultMutableTreeNode) {
-      return ((DefaultMutableTreeNode)selectedNode).getUserObject();
-    }
-    return null;
-  }
-
-  public void selectOptionByType(String attributeType) {
-    selectPath(findOption(myTreeModel.getRoot(), data -> {
-      if (data instanceof EditorSchemeAttributeDescriptor) {
-        return attributeType.equals(((EditorSchemeAttributeDescriptor)data).getType());
-      }
-      return false;
-    }));
-  }
-
-  public void selectOptionByName(String optionName) {
-    selectPath(findOption(myTreeModel.getRoot(), data -> !optionName.isEmpty() && StringUtil.containsIgnoreCase(data.toString(), optionName)));
-  }
-
-  private @Nullable TreePath findOption(Object nodeObject, DescriptorMatcher matcher) {
-    for (int i = 0; i < myTreeModel.getChildCount(nodeObject); i ++) {
-      Object childObject = myTreeModel.getChild(nodeObject, i);
-      if (childObject instanceof MyTreeNode) {
-        Object data = ((MyTreeNode)childObject).getUserObject();
-        if (matcher.matches(data)) {
-          return new TreePath(myTreeModel.getPathToRoot((MyTreeNode)childObject));
+        private Option(String name, @Nullable EditorSchemeAttributeDescriptor descriptor) {
+            myName = name;
+            myDescriptor = descriptor;
+            myType = descriptor == null ? null : descriptor.getType();
         }
-      }
-      TreePath pathInChild = findOption(childObject, matcher);
-      if (pathInChild != null) return pathInChild;
-    }
-    return null;
-  }
 
-  private void selectPath(@Nullable TreePath path) {
-    if (path != null) {
-      setSelectionPath(path);
-      scrollPathToVisible(path);
-    }
-  }
+        private String getSearchText() {
+            return myDescriptor != null ? myDescriptor.toString() : myName;
+        }
 
-  private static @Nullable List<String> extractPath(EditorSchemeAttributeDescriptor descriptor) {
-    if (descriptor instanceof ColorAndFontDescription) {
-      String name = descriptor.toString();
-      List<String> path = new ArrayList<>();
-      int separatorStart = name.indexOf(NAME_SEPARATOR);
-      int nextChunkStart = 0;
-      while(separatorStart > 0) {
-        path.add(name.substring(nextChunkStart, separatorStart));
-        nextChunkStart = separatorStart + NAME_SEPARATOR.length();
-        separatorStart = name.indexOf(NAME_SEPARATOR, nextChunkStart);
-      }
-      if (nextChunkStart < name.length()) {
-        path.add(name.substring(nextChunkStart));
-      }
-      return path;
-    }
-    return null;
-  }
+        private boolean isSameAs(Option option) {
+            if (!myName.equals(option.myName)
+                || !StringUtil.equals(myType, option.myType)
+                || (myDescriptor == null) != (option.myDescriptor == null)
+                || myChildren.size() != option.myChildren.size()) {
+                return false;
+            }
 
-  private static class MyTreeNode extends DefaultMutableTreeNode {
-    private final String myName;
+            for (int i = 0; i < myChildren.size(); i++) {
+                if (!myChildren.get(i).isSameAs(option.myChildren.get(i))) {
+                    return false;
+                }
+            }
+            return true;
+        }
 
-    public MyTreeNode(EditorSchemeAttributeDescriptor descriptor, String name) {
-      super(descriptor);
-      myName = name;
-    }
+        private void takeDescriptors(Option option) {
+            myDescriptor = option.myDescriptor;
+            for (int i = 0; i < myChildren.size(); i++) {
+                myChildren.get(i).takeDescriptors(option.myChildren.get(i));
+            }
+        }
 
-    public MyTreeNode(EditorSchemeAttributeDescriptor descriptor) {
-      super(descriptor);
-      myName = descriptor.toString();
+        private @Nullable Option find(Predicate<Option> condition) {
+            for (Option child : myChildren) {
+                if (condition.test(child)) {
+                    return child;
+                }
+
+                Option inner = child.find(condition);
+                if (inner != null) {
+                    return inner;
+                }
+            }
+            return null;
+        }
     }
 
-    public MyTreeNode(String groupName) {
-      super(groupName);
-      myName = groupName;
+    private class OptionModel implements TreeModel<Option> {
+        @Override
+        public void buildChildren(Function<Option, TreeNode<Option>> nodeFactory, @Nullable Option parentValue) {
+            Option parent = parentValue == null ? myRoot : parentValue;
+            for (Option option : parent.myChildren) {
+                TreeNode<Option> node = nodeFactory.apply(option);
+                node.setLeaf(option.myChildren.isEmpty());
+                node.setRenderer((value, presentation) -> presentation.append(value.myName));
+            }
+        }
     }
 
-    @Override
-    public String toString() {
-      return myName;
+    private static final Comparator<EditorSchemeAttributeDescriptor> ATTR_COMPARATOR =
+        (o1, o2) -> StringUtil.naturalCompare(o1.toString(), o2.toString());
+
+    private final LocalizeValue myCategoryName;
+    private final Runnable myOnSelected;
+
+    private Option myRoot = new Option("", null);
+    private @Nullable Option mySelected;
+
+    private final Tree<Option> myTree;
+    private final Component myComponent;
+    private CompletableFuture<?> myLoading = CompletableFuture.completedFuture(null);
+
+    @RequiredUIAccess
+    public ColorOptionsTree(LocalizeValue categoryName, @RequiredUIAccess Runnable onSelected) {
+        myCategoryName = categoryName;
+        myOnSelected = onSelected;
+
+        myTree = Tree.create(new OptionModel());
+        myTree.setSpeedSearchConverter(node -> {
+            Option option = node.getValue();
+            return option == null ? "" : option.myName;
+        });
+        myTree.addSelectListener(event -> {
+            TreeNode<Option> node = event.getValue();
+            Option option = node == null ? null : node.getValue();
+            // an option of the previous list can still be reported while the tree is loading
+            if (option != null && option != mySelected && isShown(option)) {
+                mySelected = option;
+                myOnSelected.run();
+            }
+        });
+        myComponent = ScrollableLayout.create(myTree);
     }
 
-  }
-
-  private interface DescriptorMatcher {
-    boolean matches(Object data);
-  }
-
-  private static MyTreeNode ensureGroup(DefaultMutableTreeNode root, List<String> path, int index) {
-    String groupName = path.get(index ++);
-    for (int i = 0; i < root.getChildCount(); i ++) {
-      TreeNode child = root.getChildAt(i);
-      if (child instanceof MyTreeNode && groupName.equals(child.toString())) {
-        return index < path.size() - 1 ? ensureGroup((MyTreeNode)child, path, index) : (MyTreeNode)child;
-      }
+    public Component getComponent() {
+        return myComponent;
     }
-    MyTreeNode groupNode = new MyTreeNode(groupName);
-    root.add(groupNode);
-    return index < path.size() - 1 ? ensureGroup(groupNode, path, index) : groupNode;
-  }
+
+    public Component getTree() {
+        return myTree;
+    }
+
+    public void dispose() {
+        Disposer.dispose(myTree.destroyHook());
+    }
+
+    private boolean isShown(Option option) {
+        return myRoot.find(it -> it == option) != null;
+    }
+
+    /**
+     * Shows the options of the selected scheme. The selection stays when the option is still there.
+     */
+    @RequiredUIAccess
+    public void fillOptions(ColorAndFontOptions options) {
+        Option root = new Option("", null);
+        for (EditorSchemeAttributeDescriptor descriptor : getOrderedDescriptors(options)) {
+            List<String> path = extractPath(descriptor);
+            if (path != null && path.size() > 1) {
+                Option group = root;
+                for (String groupName : path.subList(0, path.size() - 1)) {
+                    group = ensureGroup(group, groupName);
+                }
+                group.myChildren.add(new Option(path.get(path.size() - 1), descriptor));
+            }
+            else {
+                root.myChildren.add(new Option(descriptor.toString(), descriptor));
+            }
+        }
+
+        if (myRoot.isSameAs(root)) {
+            myRoot.takeDescriptors(root);
+            return;
+        }
+
+        Option selected = mySelected;
+        String selectedType = selected == null ? null : selected.myType;
+        myRoot = root;
+        mySelected = selectedType == null ? null : root.find(it -> selectedType.equals(it.myType));
+        myLoading = myTree.refreshAll();
+        showSelectedInTree();
+    }
+
+    private static Option ensureGroup(Option parent, String name) {
+        for (Option child : parent.myChildren) {
+            if (name.equals(child.myName)) {
+                return child;
+            }
+        }
+
+        Option group = new Option(name, null);
+        parent.myChildren.add(group);
+        return group;
+    }
+
+    private List<EditorSchemeAttributeDescriptor> getOrderedDescriptors(ColorAndFontOptions options) {
+        List<EditorSchemeAttributeDescriptor> list = new ArrayList<>();
+        for (EditorSchemeAttributeDescriptor description : options.getCurrentDescriptions()) {
+            if (myCategoryName.equals(description.getGroup())) {
+                list.add(description);
+            }
+        }
+        list.sort(ATTR_COMPARATOR);
+        return list;
+    }
+
+    public boolean hasSelection() {
+        return mySelected != null;
+    }
+
+    public @Nullable ColorAndFontDescription getSelectedDescriptor() {
+        Option selected = mySelected;
+        return selected != null && selected.myDescriptor instanceof ColorAndFontDescription description ? description : null;
+    }
+
+    @RequiredUIAccess
+    public void selectOptionByType(String attributeType) {
+        select(myRoot.find(option -> attributeType.equals(option.myType)));
+    }
+
+    @RequiredUIAccess
+    public void selectOptionByName(String optionName) {
+        if (optionName.isEmpty()) {
+            return;
+        }
+
+        Option option = myRoot.find(it -> optionName.equalsIgnoreCase(it.myName) || optionName.equalsIgnoreCase(it.getSearchText()));
+        select(option != null ? option : myRoot.find(it -> StringUtil.containsIgnoreCase(it.getSearchText(), optionName)));
+    }
+
+    @RequiredUIAccess
+    private void select(@Nullable Option option) {
+        if (option == null) {
+            return;
+        }
+
+        boolean changed = mySelected != option;
+        mySelected = option;
+        showSelectedInTree();
+        if (changed) {
+            myOnSelected.run();
+        }
+    }
+
+    @RequiredUIAccess
+    private void showSelectedInTree() {
+        Option selected = mySelected;
+        if (selected == null) {
+            return;
+        }
+
+        UIAccess uiAccess = UIAccess.current();
+        myLoading.whenCompleteAsync((ignored, error) -> {
+            TreeNode<Option> rootNode = myTree.getRootNode();
+            if (rootNode == null || mySelected != selected) {
+                return;
+            }
+
+            rootNode.findChildDeep(option -> option == selected).whenCompleteAsync((node, findError) -> {
+                if (node != null && mySelected == selected) {
+                    myTree.select(node);
+                }
+            }, uiAccess);
+        }, uiAccess);
+    }
+
+    private static @Nullable List<String> extractPath(EditorSchemeAttributeDescriptor descriptor) {
+        if (descriptor instanceof ColorAndFontDescription) {
+            return StringUtil.split(descriptor.toString(), ColorSchemeUIConstants.NAME_SEPARATOR);
+        }
+        return null;
+    }
 }

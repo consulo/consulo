@@ -1,6 +1,6 @@
 // Copyright 2000-2018 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 
-package consulo.desktop.awt.internal.diff.setting;
+package consulo.ide.impl.idea.openapi.diff.impl.settings;
 
 import consulo.colorScheme.EditorColorsScheme;
 import consulo.colorScheme.TextAttributes;
@@ -10,21 +10,18 @@ import consulo.ide.impl.idea.application.options.colors.ColorAndFontOptions;
 import consulo.colorScheme.ui.EditorSchemeAttributeDescriptor;
 import consulo.colorScheme.ui.ColorDescriptionPanel;
 import consulo.diff.util.TextDiffTypeFactory;
-import consulo.ide.impl.idea.util.EventDispatcher;
+import consulo.proxy.EventDispatcher;
 import consulo.ui.CheckBox;
 import consulo.ui.Component;
 import consulo.ui.ColorBox;
 import consulo.ui.Label;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.color.ColorValue;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.ui.layout.VerticalLayout;
 import consulo.ui.style.StandardColors;
 import consulo.ui.util.FormBuilder;
 import consulo.util.lang.ObjectUtil;
 import org.jspecify.annotations.Nullable;
-
-import javax.swing.*;
 
 class DiffColorDescriptionPanel implements ColorDescriptionPanel {
   private final EventDispatcher<Listener> myDispatcher = EventDispatcher.create(Listener.class);
@@ -101,7 +98,7 @@ class DiffColorDescriptionPanel implements ColorDescriptionPanel {
     myIgnoredColorPanel.setEnabled(false);
     myStripeMarkColorPanel.setEnabled(false);
     myInheritIgnoredCheckBox.setEnabled(false);
-    myInheritIgnoredCheckBox.setValue(false);
+    myInheritIgnoredCheckBox.setValue(false, false);
   }
 
   @Override
@@ -123,7 +120,7 @@ class DiffColorDescriptionPanel implements ColorDescriptionPanel {
     myBackgroundColorPanel.setValue(backgroundColor, false);
     myIgnoredColorPanel.setValue(ignoredColor, false);
     myStripeMarkColorPanel.setValue(stripeMarkColor, false);
-    myInheritIgnoredCheckBox.setValue(inheritIgnored);
+    myInheritIgnoredCheckBox.setValue(inheritIgnored, false);
   }
 
   @Override

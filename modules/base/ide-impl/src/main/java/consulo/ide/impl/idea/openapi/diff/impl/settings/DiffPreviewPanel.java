@@ -1,8 +1,7 @@
 // Copyright 2000-2020 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 
-package consulo.desktop.awt.internal.diff.setting;
+package consulo.ide.impl.idea.openapi.diff.impl.settings;
 
-import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.EditorColors;
 import consulo.codeEditor.EditorEx;
@@ -28,18 +27,16 @@ import consulo.disposer.Disposer;
 import consulo.document.Document;
 import consulo.ide.impl.idea.application.options.colors.ColorAndFontSettingsListener;
 import consulo.ide.impl.idea.application.options.colors.PreviewPanel;
-import consulo.ide.impl.idea.openapi.diff.impl.settings.DiffPreviewProvider;
-import consulo.ide.impl.idea.util.EventDispatcher;
+import consulo.proxy.EventDispatcher;
 import consulo.project.Project;
+import consulo.ui.Component;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.cursor.Cursor;
 import consulo.ui.cursor.StandardCursors;
-import consulo.ui.ex.awt.JBUI;
 import consulo.util.lang.ObjectUtil;
 import org.jspecify.annotations.Nullable;
 import org.jetbrains.annotations.TestOnly;
 
-import javax.swing.*;
-import java.awt.*;
 import java.util.Arrays;
 import java.util.List;
 
@@ -49,11 +46,11 @@ import static consulo.diff.impl.internal.TextDiffSettingsHolder.TextDiffSettings
  * The panel from the Settings, that allows to see changes to diff/merge coloring scheme right away.
  */
 class DiffPreviewPanel implements PreviewPanel {
-  private final JPanel myPanel;
   private final MyViewer myViewer;
 
   private final EventDispatcher<ColorAndFontSettingsListener> myDispatcher = EventDispatcher.create(ColorAndFontSettingsListener.class);
 
+  @RequiredUIAccess
   DiffPreviewPanel() {
     myViewer = new MyViewer();
     myViewer.init();
@@ -66,16 +63,15 @@ class DiffPreviewPanel implements PreviewPanel {
       editor.addEditorMouseListener(clickListener);
       editor.getCaretModel().addCaretListener(clickListener);
     }
-
-    myPanel = JBUI.Panels.simplePanel(TargetAWT.to(myViewer.getComponent()));
   }
 
   @Override
-  public Component getPanel() {
-    return myPanel;
+  public Component getComponent() {
+    return myViewer.getComponent();
   }
 
   @Override
+  @RequiredUIAccess
   public void updateView() {
     List<SimpleThreesideDiffChange> changes = myViewer.getChanges();
     for (SimpleThreesideDiffChange change : changes) {
@@ -84,6 +80,7 @@ class DiffPreviewPanel implements PreviewPanel {
     myViewer.repaint();
   }
 
+  @RequiredUIAccess
   public void setColorScheme(EditorColorsScheme highlighterSettings) {
     for (EditorEx editorEx : myViewer.getEditors()) {
       editorEx.setColorsScheme(editorEx.createBoundColorSchemeDelegate(highlighterSettings));
@@ -243,6 +240,7 @@ class DiffPreviewPanel implements PreviewPanel {
   }
 
   private static class MyViewer extends SimpleThreesideDiffViewer {
+    @RequiredUIAccess
     MyViewer() {
       super(new SampleContext(), new SampleRequest());
     }

@@ -15,21 +15,40 @@
  */
 package consulo.ide.impl.idea.application.options.colors;
 
-import javax.swing.*;
-import java.util.Set;
+import consulo.ui.Component;
+import consulo.ui.annotation.RequiredUIAccess;
+import org.jspecify.annotations.Nullable;
 
 public interface OptionsPanel {
     void addListener(ColorAndFontSettingsListener listener);
 
-    JPanel getPanel();
+    Component getComponent();
 
+    /**
+     * @return true if the options take all the height they get, false if they are a form of a fixed height
+     */
+    default boolean isResizable() {
+        return true;
+    }
+
+    @RequiredUIAccess
     void updateOptionsList();
 
-    Runnable showOption(String option);
+    @Nullable Runnable showOption(String option);
 
+    @RequiredUIAccess
     void applyChangesToScheme();
 
+    /**
+     * Shows the values of the scheme again, when a change was not accepted.
+     */
+    @RequiredUIAccess
+    default void discardChanges() {
+    }
+
+    @RequiredUIAccess
     void selectOption(String typeToSelect);
 
-    Set<String> processListOptions();
+    default void disposeUIResources() {
+    }
 }

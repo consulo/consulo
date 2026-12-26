@@ -32,6 +32,7 @@ import consulo.ui.layout.LabeledLayout;
 import consulo.ui.layout.Layout;
 import consulo.ui.layout.TabbedLayout;
 import consulo.ui.util.TextWithMnemonic;
+import consulo.util.dataholder.Key;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -50,6 +51,11 @@ import java.util.function.Predicate;
  * @since 2026-10-11
  */
 public final class ConfigurableSearchWalker {
+    /**
+     * Set on a layout which is repeated on many pages, its texts would lead a search to each of them.
+     */
+    public static final Key<Boolean> SKIP_SEARCH = Key.create("ConfigurableSearchWalker.skipSearch");
+
     private ConfigurableSearchWalker() {
     }
 
@@ -231,6 +237,10 @@ public final class ConfigurableSearchWalker {
 
     @RequiredUIAccess
     private static void collect(Component component, List<LocalizeValue> tabPath, BiConsumer<LocalizeValue, List<LocalizeValue>> consumer) {
+        if (component instanceof Layout<?> && Boolean.TRUE.equals(component.getUserData(SKIP_SEARCH))) {
+            return;
+        }
+
         if (component instanceof Label label) {
             accept(label.getText(), tabPath, consumer);
         }

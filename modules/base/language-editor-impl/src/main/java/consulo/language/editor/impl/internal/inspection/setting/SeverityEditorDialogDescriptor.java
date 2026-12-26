@@ -19,10 +19,8 @@ import consulo.codeEditor.CodeInsightColors;
 import consulo.colorScheme.TextAttributes;
 import consulo.colorScheme.TextAttributesKey;
 import consulo.colorScheme.ui.ColorAndFontDescriptionPanel;
-import consulo.configurable.Configurable;
 import consulo.configurable.SearchableConfigurable;
 import consulo.configurable.Settings;
-import consulo.dataContext.DataManager;
 import consulo.disposer.Disposable;
 import consulo.language.editor.annotation.HighlightSeverity;
 import consulo.language.editor.impl.internal.rawHighlight.SeverityRegistrarImpl;
@@ -38,6 +36,7 @@ import consulo.ui.InputProblem;
 import consulo.ui.ListBox;
 import consulo.ui.Space;
 import consulo.ui.WidthAndHeight;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.color.ColorValue;
 import consulo.ui.ex.action.ActionToolbarPosition;
@@ -57,6 +56,7 @@ import consulo.ui.layout.TwoComponentSplitLayout;
 import consulo.ui.model.FlatDataModel;
 import consulo.ui.model.MutableFlatDataModel;
 import consulo.ui.style.StandardColors;
+import consulo.ui.ex.dialog.Dialog;
 import consulo.ui.ex.dialog.DialogDescriptor;
 import org.jspecify.annotations.Nullable;
 
@@ -71,11 +71,14 @@ import java.util.Objects;
  * @since 2026-10-11
  */
 public class SeverityEditorDialogDescriptor extends DialogDescriptor {
-    private static final String GENERAL_COLORS_PAGE_ID = "reference.settingsdialog.IDE.editor.colors.General";
+    private static final String GENERAL_COLORS_PAGE_ID =
+        "reference.settingsdialog.IDE.editor.colors.consulo.ide.impl.idea.openapi.options.colors.pages.GeneralColorsPage";
 
     private final SeverityRegistrarImpl myRegistrar;
     private final MutableFlatDataModel<SeverityBasedTextAttributes> myModel;
     private final @Nullable HighlightSeverity myPreselected;
+    private final @Nullable Settings mySettings;
+    private @Nullable Dialog myDialog;
 
     private @Nullable ListBox<SeverityBasedTextAttributes> myList;
     private @Nullable ColorAndFontDescriptionPanel myAttributesPanel;
@@ -83,14 +86,19 @@ public class SeverityEditorDialogDescriptor extends DialogDescriptor {
     private @Nullable Component myDefaultMessage;
     private @Nullable SeverityBasedTextAttributes myCurrent;
 
-    public SeverityEditorDialogDescriptor(SeverityRegistrarImpl registrar, @Nullable HighlightSeverity preselected) {
+    public SeverityEditorDialogDescriptor(SeverityRegistrarImpl registrar, @Nullable HighlightSeverity preselected, @Nullable Settings settings) {
         super(InspectionLocalize.severitiesEditorDialogTitle());
         myRegistrar = registrar;
         myPreselected = preselected;
+        mySettings = settings;
 
         List<SeverityBasedTextAttributes> types = new ArrayList<>(SeverityUtil.getRegisteredHighlightingInfoTypes(registrar));
         types.sort((first, second) -> -registrar.compare(first.getSeverity(), second.getSeverity()));
         myModel = FlatDataModel.of(types);
+    }
+
+    void setDialog(Dialog dialog) {
+        myDialog = dialog;
     }
 
     @Override
@@ -243,22 +251,25 @@ public class SeverityEditorDialogDescriptor extends DialogDescriptor {
 
     @RequiredUIAccess
     private void editColorsAndFonts() {
-        ListBox<SeverityBasedTextAttributes> list = myList;
-        SeverityBasedTextAttributes current = list == null ? null : list.getValue();
-        Settings settings = list == null ? null : DataManager.getInstance().getDataContext(list).getData(Settings.KEY);
-        if (settings == null || current == null) {
+        SeverityBasedTextAttributes current = myList == null ? null : myList.getValue();
+        Settings settings = mySettings;
+        Dialog dialog = myDialog;
+        if (settings == null || dialog == null || current == null) {
             return;
         }
 
+        // the page is in the settings behind this dialog
+        dialog.doCancelAction();
+
         String severityName = current.getSeverity().getName();
-        settings.select(GENERAL_COLORS_PAGE_ID).whenComplete((configurable, error) -> {
+        settings.select(GENERAL_COLORS_PAGE_ID).whenCompleteAsync((configurable, error) -> {
             if (configurable instanceof SearchableConfigurable searchable) {
                 Runnable search = searchable.enableSearch(severityName);
                 if (search != null) {
                     search.run();
                 }
             }
-        });
+        }, UIAccess.current());
     }
 
     private boolean isMovable(@Nullable SeverityBasedTextAttributes value, int offset) {

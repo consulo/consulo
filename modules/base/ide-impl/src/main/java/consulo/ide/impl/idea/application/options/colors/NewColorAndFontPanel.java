@@ -15,119 +15,103 @@
  */
 package consulo.ide.impl.idea.application.options.colors;
 
-import consulo.application.localize.ApplicationLocalize;
-import consulo.colorScheme.EditorColorsScheme;
 import consulo.colorScheme.ui.EditorSchemeAttributeDescriptor;
 import consulo.language.editor.colorScheme.setting.ColorSettingsPage;
 import consulo.localize.LocalizeValue;
-import consulo.ui.UIAccess;
+import consulo.ui.Component;
+import consulo.ui.Space;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.OnePixelSplitter;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
+import consulo.ui.layout.DockLayout;
+import consulo.ui.layout.SplitLayoutPosition;
+import consulo.ui.layout.TwoComponentSplitLayout;
 import consulo.util.lang.StringUtil;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.awt.*;
-import java.awt.event.ActionEvent;
-import java.util.Collection;
-import java.util.HashSet;
-import java.util.Set;
-
-public class NewColorAndFontPanel extends JPanel {
-    private final ColorSettingsPage mySettingsPage;
+public class NewColorAndFontPanel {
+    private final @Nullable ColorSettingsPage mySettingsPage;
     private final SchemesPanel mySchemesPanel;
     private final OptionsPanel myOptionsPanel;
     private final PreviewPanel myPreviewPanel;
-    private final AbstractAction myCopyAction;
     private final LocalizeValue myCategory;
-    private final Collection<String> myOptionList;
+    private final DockLayout myLayout;
 
+    @RequiredUIAccess
     public NewColorAndFontPanel(
-        final SchemesPanel schemesPanel,
-        final OptionsPanel optionsPanel,
-        final PreviewPanel previewPanel,
+        SchemesPanel schemesPanel,
+        OptionsPanel optionsPanel,
+        PreviewPanel previewPanel,
         LocalizeValue category,
-        Collection<String> optionList,
-        ColorSettingsPage page
+        @Nullable ColorSettingsPage page
     ) {
-        super(new BorderLayout(0, 10));
         mySchemesPanel = schemesPanel;
         myOptionsPanel = optionsPanel;
         myPreviewPanel = previewPanel;
         myCategory = category;
-        myOptionList = optionList;
         mySettingsPage = page;
 
-        JPanel top = new JPanel(new BorderLayout());
-
-        top.add(TargetAWT.to(mySchemesPanel.getComponent()), BorderLayout.NORTH);
-        top.add(myOptionsPanel.getPanel(), BorderLayout.CENTER);
-        if (optionsPanel instanceof ConsoleFontOptions) {
-            JPanel wrapper = new JPanel(new FlowLayout(FlowLayout.TRAILING));
-            myCopyAction = new AbstractAction(ApplicationLocalize.actionApplyEditorFontSettings().get()) {
-                @Override
-                public void actionPerformed(ActionEvent e) {
-                    EditorColorsScheme scheme = ((ConsoleFontOptions) myOptionsPanel).getCurrentScheme();
-                    scheme.setConsoleFontName(scheme.getEditorFontName());
-                    scheme.setConsoleFontPreferences(scheme.getFontPreferences());
-                    scheme.setConsoleFontSize(scheme.getEditorFontSize());
-                    scheme.setConsoleLineSpacing(scheme.getLineSpacing());
-                    myOptionsPanel.updateOptionsList();
-                    myPreviewPanel.updateView();
-                }
-            };
-            wrapper.add(new JButton(myCopyAction));
-            top.add(wrapper, BorderLayout.SOUTH);
-        }
-        else {
-            myCopyAction = null;
-        }
-
-        // We don't want to show non-used preview panel (it's considered to be not in use if it doesn't contain text).
-        if (myPreviewPanel.getPanel() != null && (page == null || !StringUtil.isEmptyOrSpaces(page.getDemoText()))) {
-            OnePixelSplitter splitter = new OnePixelSplitter(true);
-            splitter.setFirstComponent(top);
-            splitter.setSecondComponent((JComponent) myPreviewPanel.getPanel());
-            add(splitter, BorderLayout.CENTER);
-        }
-        else {
-            add(top, BorderLayout.CENTER);
-        }
+        myLayout = DockLayout.create(Space.NONE);
+        myLayout.top(mySchemesPanel.getComponent());
+        myLayout.center(createContent());
 
         previewPanel.addListener(new ColorAndFontSettingsListener.Abstract() {
             @Override
+            @RequiredUIAccess
             public void selectionInPreviewChanged(String typeToSelect) {
-                optionsPanel.selectOption(typeToSelect);
+                myOptionsPanel.selectOption(typeToSelect);
             }
         });
 
         optionsPanel.addListener(new ColorAndFontSettingsListener.Abstract() {
             @Override
+            @RequiredUIAccess
             public void settingsChanged() {
-                if (schemesPanel.updateDescription(true)) {
-                    optionsPanel.applyChangesToScheme();
-                    previewPanel.updateView();
+                if (mySchemesPanel.checkCanModifyScheme()) {
+                    myOptionsPanel.applyChangesToScheme();
+                    myPreviewPanel.updateView();
+                }
+                else {
+                    myOptionsPanel.discardChanges();
                 }
             }
 
             @Override
+            @RequiredUIAccess
             public void selectedOptionChanged(Object selected) {
-                if (UIAccess.isUIThread()) {
-                    myPreviewPanel.blinkSelectedHighlightType(selected);
-                }
+                myPreviewPanel.blinkSelectedHighlightType(selected);
             }
         });
-        mySchemesPanel.addListener(new ColorAndFontSettingsListener.Abstract() {
+
+        schemesPanel.addListener(new ColorAndFontSettingsListener.Abstract() {
             @Override
+            @RequiredUIAccess
             public void schemeChanged(Object source) {
-                myOptionsPanel.updateOptionsList();
                 myPreviewPanel.updateView();
-                if (optionsPanel instanceof ConsoleFontOptions options) {
-                    boolean readOnly = ColorAndFontOptions.isReadOnly(options.getCurrentScheme());
-                    myCopyAction.setEnabled(!readOnly);
-                }
+                myOptionsPanel.updateOptionsList();
             }
         });
+    }
+
+    @RequiredUIAccess
+    private Component createContent() {
+        Component options = myOptionsPanel.getComponent();
+        Component preview = myPreviewPanel.getComponent();
+        // We don't want to show non-used preview panel (it's considered to be not in use if it doesn't contain text).
+        if (preview == null || mySettingsPage != null && StringUtil.isEmptyOrSpaces(mySettingsPage.getDemoText())) {
+            return options;
+        }
+
+        if (!myOptionsPanel.isResizable()) {
+            return DockLayout.create(Space.NONE).top(options).center(preview);
+        }
+
+        if (!myPreviewPanel.isResizable()) {
+            return DockLayout.create(Space.NONE).center(options).bottom(preview);
+        }
+
+        return TwoComponentSplitLayout.create(SplitLayoutPosition.VERTICAL)
+            .withProportion(50)
+            .withFirstComponent(options)
+            .withSecondComponent(preview);
     }
 
     @RequiredUIAccess
@@ -135,31 +119,13 @@ public class NewColorAndFontPanel extends JPanel {
         PreviewPanel previewPanel,
         LocalizeValue category,
         ColorAndFontOptions options,
-        Collection<String> optionList,
-        ColorSettingsPage page
+        @Nullable ColorSettingsPage page
     ) {
-        SchemesPanel schemesPanel = new SchemesPanel(options);
-
-        OptionsPanel optionsPanel = new OptionsPanelImpl(options, schemesPanel, category);
-
-        return new NewColorAndFontPanel(schemesPanel, optionsPanel, previewPanel, category, optionList, page);
+        return new NewColorAndFontPanel(new SchemesPanel(options), new OptionsPanelImpl(options, category), previewPanel, category, page);
     }
 
-    public Runnable showOption(String option) {
+    public @Nullable Runnable showOption(String option) {
         return myOptionsPanel.showOption(option);
-    }
-
-    public Set<String> processListOptions() {
-        if (myOptionList == null) {
-            return myOptionsPanel.processListOptions();
-        }
-        else {
-            Set<String> result = new HashSet<>();
-            for (String s : myOptionList) {
-                result.add(s);
-            }
-            return result;
-        }
     }
 
     public LocalizeValue getDisplayName() {
@@ -168,10 +134,11 @@ public class NewColorAndFontPanel extends JPanel {
 
     @RequiredUIAccess
     public void reset(Object source) {
-        resetSchemesCombo(source);
+        mySchemesPanel.resetSchemesCombo(source);
     }
 
     public void disposeUIResources() {
+        myOptionsPanel.disposeUIResources();
         myPreviewPanel.disposeUIResources();
     }
 
@@ -179,19 +146,15 @@ public class NewColorAndFontPanel extends JPanel {
         mySchemesPanel.addListener(schemeListener);
     }
 
-    @RequiredUIAccess
-    private void resetSchemesCombo(Object source) {
-        mySchemesPanel.resetSchemesCombo(source);
-    }
-
     public boolean contains(EditorSchemeAttributeDescriptor descriptor) {
         return descriptor.getGroup().equals(myCategory);
     }
 
-    public JComponent getPanel() {
-        return this;
+    public Component getComponent() {
+        return myLayout;
     }
 
+    @RequiredUIAccess
     public void updatePreview() {
         myPreviewPanel.updateView();
     }
@@ -204,7 +167,7 @@ public class NewColorAndFontPanel extends JPanel {
         return false;
     }
 
-    public ColorSettingsPage getSettingsPage() {
+    public @Nullable ColorSettingsPage getSettingsPage() {
         return mySettingsPage;
     }
 }

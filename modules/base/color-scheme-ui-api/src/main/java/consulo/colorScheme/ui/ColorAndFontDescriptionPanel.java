@@ -101,6 +101,8 @@ public class ColorAndFontDescriptionPanel implements ColorDescriptionPanel {
         HorizontalLayout fontStyle = HorizontalLayout.create(Space.LARGE);
         fontStyle.add(myCbBold);
         fontStyle.add(myCbItalic);
+        // a check box is a little higher than its row, some frontends would scroll it
+        fontStyle.paddingBuilder().verticalSet(Space.SMALL).apply();
 
         myPanel = VerticalLayout.create(Space.SMALL);
         myPanel.add(DockLayout.create(Space.NONE).right(fontStyle));

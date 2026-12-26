@@ -79,7 +79,8 @@ module consulo.diff.impl {
     exports consulo.diff.impl.internal.viewer.simple to
         consulo.desktop.awt.ide.impl,
         consulo.version.control.system.impl,
-        consulo.version.control.system.review.impl;
+        consulo.version.control.system.review.impl,
+        consulo.ide.impl;
 
     exports consulo.diff.impl.internal.viewer.binary to
         consulo.desktop.awt.ide.impl;

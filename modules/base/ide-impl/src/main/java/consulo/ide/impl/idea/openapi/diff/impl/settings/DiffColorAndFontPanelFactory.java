@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.desktop.awt.internal.diff.setting;
+package consulo.ide.impl.idea.openapi.diff.impl.settings;
 
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.localize.ApplicationLocalize;
@@ -22,11 +22,12 @@ import consulo.colorScheme.ui.ColorAndFontDescriptionPanel;
 import consulo.colorScheme.ui.TextAttributesDescription;
 import consulo.ide.impl.idea.application.options.colors.*;
 import consulo.localize.LocalizeValue;
+import consulo.ui.annotation.RequiredUIAccess;
 
 @ExtensionImpl
 public class DiffColorAndFontPanelFactory implements ColorAndFontPanelFactory {
   @Override
-  
+  @RequiredUIAccess
   public NewColorAndFontPanel createPanel(ColorAndFontOptions options) {
     SchemesPanel schemesPanel = new SchemesPanel(options);
 
@@ -34,18 +35,18 @@ public class DiffColorAndFontPanelFactory implements ColorAndFontPanelFactory {
     descriptionPanel.addDescriptionPanel(new ColorAndFontDescriptionPanel(), it -> it instanceof ColorAndFontDescription);
     descriptionPanel.addDescriptionPanel(new DiffColorDescriptionPanel(options), it -> it instanceof TextAttributesDescription);
 
-    final OptionsPanelImpl optionsPanel = new OptionsPanelImpl(options, schemesPanel, getDiffGroup(), descriptionPanel);
-    final DiffPreviewPanel previewPanel = new DiffPreviewPanel();
+    OptionsPanelImpl optionsPanel = new OptionsPanelImpl(options, getDiffGroup(), descriptionPanel);
+    DiffPreviewPanel previewPanel = new DiffPreviewPanel();
 
     schemesPanel.addListener(new ColorAndFontSettingsListener.Abstract() {
       @Override
+      @RequiredUIAccess
       public void schemeChanged(Object source) {
         previewPanel.setColorScheme(options.getSelectedScheme());
-        optionsPanel.updateOptionsList();
       }
     });
 
-    return new NewColorAndFontPanel(schemesPanel, optionsPanel, previewPanel, getDiffGroup(), null, null);
+    return new NewColorAndFontPanel(schemesPanel, optionsPanel, previewPanel, getDiffGroup(), null);
   }
 
   @Override

@@ -15,8 +15,10 @@
  */
 package consulo.language.editor.impl.internal.inspection.setting;
 
+import consulo.ui.ex.dialog.Dialog;
 import consulo.ui.ex.dialog.DialogService;
 import consulo.content.scope.NamedScope;
+import consulo.configurable.Settings;
 import consulo.dataContext.DataManager;
 import consulo.disposer.Disposable;
 import consulo.language.editor.annotation.HighlightSeverity;
@@ -220,8 +222,11 @@ public class InspectionToolDetailsPanel {
         editButton.setToolTipText(InspectionLocalize.inspectionSettingsEditSeverities());
         editButton.addClickListener(event -> {
             UIAccess uiAccess = UIAccess.current();
-            SeverityEditorDialogDescriptor descriptor = new SeverityEditorDialogDescriptor(registrar, severityBox.getValue());
-            myProject.getApplication().getInstance(DialogService.class).build(severityBox, descriptor).showAsync().whenCompleteAsync((value, error) -> {
+            Settings settings = DataManager.getInstance().getDataContext(severityBox).getData(Settings.KEY);
+            SeverityEditorDialogDescriptor descriptor = new SeverityEditorDialogDescriptor(registrar, severityBox.getValue(), settings);
+            Dialog dialog = myProject.getApplication().getInstance(DialogService.class).build(severityBox, descriptor);
+            descriptor.setDialog(dialog);
+            dialog.showAsync().whenCompleteAsync((value, error) -> {
                 if (value instanceof SeverityEditorResult result && result.severity() != null) {
                     setDefaultSeverity(result.severity());
                 }

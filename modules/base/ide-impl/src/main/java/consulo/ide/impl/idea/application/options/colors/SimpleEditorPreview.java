@@ -15,9 +15,19 @@
  */
 package consulo.ide.impl.idea.application.options.colors;
 
-import consulo.codeEditor.*;
+import consulo.codeEditor.Editor;
+import consulo.codeEditor.EditorEx;
+import consulo.codeEditor.EditorFactory;
+import consulo.codeEditor.EditorHighlighter;
+import consulo.codeEditor.HighlighterColors;
+import consulo.codeEditor.HighlighterIterator;
+import consulo.codeEditor.Inlay;
+import consulo.codeEditor.LogicalPosition;
+import consulo.codeEditor.ScrollType;
 import consulo.codeEditor.event.CaretAdapter;
 import consulo.codeEditor.event.CaretEvent;
+import consulo.codeEditor.event.EditorMouseEvent;
+import consulo.codeEditor.event.EditorMouseMotionListener;
 import consulo.colorScheme.EditorColorsScheme;
 import consulo.colorScheme.TextAttributesKey;
 import consulo.colorScheme.ui.EditorSchemeAttributeDescriptor;
@@ -36,29 +46,29 @@ import consulo.language.editor.rawHighlight.RainbowHighlighter;
 import consulo.language.editor.util.UsedColors;
 import consulo.localize.LocalizeValue;
 import consulo.proxy.EventDispatcher;
-import consulo.ui.ex.awt.AWTConstants;
-import consulo.ui.ex.awt.UIUtil;
-import consulo.ui.ex.awt.util.Alarm;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
+import consulo.ui.Component;
+import consulo.ui.UIAccess;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.cursor.StandardCursors;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.awt.*;
-import java.awt.event.MouseEvent;
-import java.awt.event.MouseMotionAdapter;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
-import java.util.*;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static consulo.codeEditor.CodeInsightColors.BLINKING_HIGHLIGHTS_ATTRIBUTES;
 
 public class SimpleEditorPreview implements PreviewPanel {
-    private static final Map<String, TextAttributesKey> INLINE_ELEMENTS =
-        Collections.singletonMap("parameter_hint", DefaultLanguageHighlighterColors.INLINE_PARAMETER_HINT);
-
     private final ColorSettingsPage myPage;
 
     private final EditorEx myEditor;
-    private final Alarm myBlinkingAlarm;
+    private final UIAccess myUIAccess;
+    private Future<?> myBlinking = CompletableFuture.completedFuture(null);
     private final List<HighlightData> myHighlightData = new ArrayList<>();
 
     private final ColorAndFontOptions myOptions;
@@ -66,10 +76,12 @@ public class SimpleEditorPreview implements PreviewPanel {
     private final EventDispatcher<ColorAndFontSettingsListener> myDispatcher = EventDispatcher.create(ColorAndFontSettingsListener.class);
     private final HighlightsExtractor myHighlightsExtractor;
 
+    @RequiredUIAccess
     public SimpleEditorPreview(ColorAndFontOptions options, ColorSettingsPage page) {
         this(options, page, true);
     }
 
+    @RequiredUIAccess
     public SimpleEditorPreview(ColorAndFontOptions options, ColorSettingsPage page, boolean navigatable) {
         myOptions = options;
         myPage = page;
@@ -80,25 +92,29 @@ public class SimpleEditorPreview implements PreviewPanel {
             page.getAdditionalHighlightingTagToColorKeyMap()
         );
 
-        myEditor = (EditorEx) FontEditorPreview.createPreviewEditor(
+        myEditor = FontEditorPreview.createPreviewEditor(
             myHighlightsExtractor.extractHighlights(page.getDemoText(), myHighlightData), // text without tags
             10, 3, -1, myOptions, false
         );
 
         FontEditorPreview.installTrafficLights(myEditor);
-        myBlinkingAlarm = new Alarm().setActivationComponent(myEditor.getComponent());
+        myUIAccess = UIAccess.current();
         if (navigatable) {
-            myEditor.getContentComponent().addMouseMotionListener(new MouseMotionAdapter() {
+            myEditor.addEditorMouseMotionListener(new EditorMouseMotionListener() {
                 @Override
-                public void mouseMoved(MouseEvent e) {
-                    navigate(false, myEditor.xyToLogicalPosition(new Point(e.getX(), e.getY())));
+                public void mouseMoved(EditorMouseEvent e) {
+                    boolean hasOption = getOptionType(e.getLogicalPosition()) != null;
+                    myEditor.setCustomCursor(SimpleEditorPreview.class, hasOption ? StandardCursors.HAND : null);
                 }
             });
 
             myEditor.getCaretModel().addCaretListener(new CaretAdapter() {
                 @Override
                 public void caretPositionChanged(CaretEvent e) {
-                    navigate(true, e.getNewPosition());
+                    String type = getOptionType(e.getNewPosition());
+                    if (type != null) {
+                        myDispatcher.getMulticaster().selectionInPreviewChanged(type);
+                    }
                 }
             });
         }
@@ -114,28 +130,21 @@ public class SimpleEditorPreview implements PreviewPanel {
         myEditor.getDocument().setText(myHighlightsExtractor.extractHighlights(text, myHighlightData));
     }
 
-    private void navigate(boolean select, LogicalPosition pos) {
+    /**
+     * @return type of the option which colors the text at the position
+     */
+    private @Nullable String getOptionType(LogicalPosition pos) {
         int offset = myEditor.logicalPositionToOffset(pos);
-        SyntaxHighlighter highlighter = myPage.getHighlighter();
 
-        String type;
         HighlightData highlightData = getDataFromOffset(offset);
         if (highlightData != null) {
             // tag-based navigation first
-            type = RainbowHighlighter.isRainbowTempKey(highlightData.getHighlightKey())
+            return RainbowHighlighter.isRainbowTempKey(highlightData.getHighlightKey())
                 ? RainbowHighlighter.RAINBOW_TYPE
                 : highlightData.getHighlightType();
         }
-        else {
-            // if failed, try the highlighter-based navigation
-            type = selectItem(myEditor.getHighlighter().createIterator(offset), highlighter);
-        }
-
-        setCursor(type == null ? Cursor.TEXT_CURSOR : Cursor.HAND_CURSOR);
-
-        if (select && type != null) {
-            myDispatcher.getMulticaster().selectionInPreviewChanged(type);
-        }
+        // if failed, try the highlighter-based navigation
+        return selectItem(myEditor.getHighlighter().createIterator(offset), myPage.getHighlighter());
     }
 
     private @Nullable HighlightData getDataFromOffset(int offset) {
@@ -148,6 +157,10 @@ public class SimpleEditorPreview implements PreviewPanel {
     }
 
     private static @Nullable String selectItem(HighlighterIterator itr, SyntaxHighlighter highlighter) {
+        if (itr.atEnd()) {
+            return null;
+        }
+
         IElementType tokenType = (IElementType) itr.getTokenType();
         if (tokenType == null) {
             return null;
@@ -165,11 +178,12 @@ public class SimpleEditorPreview implements PreviewPanel {
     }
 
     @Override
-    public JComponent getPanel() {
-        return myEditor.getComponent();
+    public Component getComponent() {
+        return myEditor.getUIComponent();
     }
 
     @Override
+    @RequiredUIAccess
     public void updateView() {
         EditorColorsScheme scheme = myOptions.getSelectedScheme();
 
@@ -190,19 +204,16 @@ public class SimpleEditorPreview implements PreviewPanel {
         myEditor.reinitSettings();
     }
 
+    @RequiredUIAccess
     private void updateHighlighters() {
-        UIUtil.invokeLaterIfNeeded(() -> {
-            if (myEditor.isDisposed()) {
-                return;
-            }
-            removeDecorations(myEditor);
-            Map<TextAttributesKey, LocalizeValue> displayText = ColorSettingsUtil.keyToDisplayTextMap(myPage);
-            for (HighlightData data : myHighlightData) {
-                data.addHighlToView(myEditor, myOptions.getSelectedScheme(), displayText);
-            }
-        });
+        removeDecorations(myEditor);
+        Map<TextAttributesKey, LocalizeValue> displayText = ColorSettingsUtil.keyToDisplayTextMap(myPage);
+        for (HighlightData data : myHighlightData) {
+            data.addHighlToView(myEditor, myOptions.getSelectedScheme(), displayText);
+        }
     }
 
+    @RequiredUIAccess
     private static void removeDecorations(Editor editor) {
         editor.getMarkupModel().removeAllHighlighters();
         for (Inlay inlay : editor.getInlayModel().getInlineElementsInRange(0, editor.getDocument().getTextLength())) {
@@ -211,8 +222,10 @@ public class SimpleEditorPreview implements PreviewPanel {
     }
 
     private static final int BLINK_COUNT = 3 * 2;
+    private static final int BLINK_DELAY_MS = 400;
 
     @Override
+    @RequiredUIAccess
     public void blinkSelectedHighlightType(Object description) {
         if (description instanceof EditorSchemeAttributeDescriptor editorSchemeAttributeDescriptor) {
             String type = editorSchemeAttributeDescriptor.getType();
@@ -222,7 +235,6 @@ public class SimpleEditorPreview implements PreviewPanel {
                 type,
                 myPage.getHighlighter(),
                 true,
-                myBlinkingAlarm,
                 BLINK_COUNT,
                 myPage
             );
@@ -259,15 +271,15 @@ public class SimpleEditorPreview implements PreviewPanel {
     }
 
     public void stopBlinking() {
-        myBlinkingAlarm.cancelAllRequests();
+        myBlinking.cancel(false);
     }
 
+    @RequiredUIAccess
     private List<HighlightData> startBlinkingHighlights(
         EditorEx editor,
         String attrKey,
         SyntaxHighlighter highlighter,
         boolean show,
-        Alarm alarm,
         int count,
         ColorSettingsPage page
     ) {
@@ -325,8 +337,16 @@ public class SimpleEditorPreview implements PreviewPanel {
                 highlightData.addHighlToView(editor, myOptions.getSelectedScheme(), displayText);
             }
         }
-        alarm.cancelAllRequests();
-        alarm.addComponentRequest(() -> startBlinkingHighlights(editor, attrKey, highlighter, !show, alarm, count - 1, page), 400);
+        stopBlinking();
+        myBlinking = myUIAccess.getScheduler().schedule(
+            () -> {
+                if (!editor.isDisposed()) {
+                    startBlinkingHighlights(editor, attrKey, highlighter, !show, count - 1, page);
+                }
+            },
+            BLINK_DELAY_MS,
+            TimeUnit.MILLISECONDS
+        );
         return matchingHighlights;
     }
 
@@ -337,16 +357,8 @@ public class SimpleEditorPreview implements PreviewPanel {
 
     @Override
     public void disposeUIResources() {
-        EditorFactory editorFactory = EditorFactory.getInstance();
-        editorFactory.releaseEditor(myEditor);
         stopBlinking();
-    }
-
-    private void setCursor(@AWTConstants.CursorType int type) {
-        Cursor cursor = type == Cursor.TEXT_CURSOR
-            ? UIUtil.getTextCursor(TargetAWT.to(myEditor.getBackgroundColor()))
-            : Cursor.getPredefinedCursor(type);
-        myEditor.getContentComponent().setCursor(cursor);
+        EditorFactory.getInstance().releaseEditor(myEditor);
     }
 
     public void setupRainbow(EditorColorsScheme colorsScheme, RainbowColorSettingsPage page) {

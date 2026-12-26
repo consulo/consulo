@@ -20,85 +20,78 @@ import consulo.application.localize.ApplicationLocalize;
 import consulo.configurable.Configurable;
 import consulo.configurable.Settings;
 import consulo.configurable.internal.ConfigurableWeight;
+import consulo.dataContext.DataContext;
 import consulo.dataContext.DataManager;
-import consulo.ide.impl.idea.ide.util.scopeChooser.EditScopesDialog;
 import consulo.ide.impl.idea.ide.util.scopeChooser.ScopeChooserConfigurable;
+import consulo.ide.setting.ShowSettingsUtil;
 import consulo.language.editor.internal.ColorPageWeights;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.project.ProjectManager;
+import consulo.ui.Button;
+import consulo.ui.Component;
+import consulo.ui.Space;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.JBUI;
-
-import javax.swing.*;
-import java.awt.*;
+import consulo.ui.layout.HorizontalLayout;
 
 class ScopeColorsPageFactory implements ColorAndFontPanelFactory, ConfigurableWeight {
-    
+    private static class EditScopesPanel extends PreviewPanel.Empty {
+        private final HorizontalLayout myLayout;
+
+        @RequiredUIAccess
+        private EditScopesPanel() {
+            myLayout = HorizontalLayout.create();
+            myLayout.paddingBuilder().allSet(Space.MEDIUM).apply();
+            myLayout.add(Button.create(ApplicationLocalize.buttonEditScopes(), event -> editScopes()));
+        }
+
+        @RequiredUIAccess
+        private void editScopes() {
+            DataContext context = DataManager.getInstance().getDataContext(myLayout);
+            Settings settings = context.getData(Settings.KEY);
+            Configurable configurable = settings == null ? null : settings.findConfigurableById(ScopeChooserConfigurable.PROJECT_SCOPES);
+            if (configurable != null) {
+                settings.clearSearchAndSelect(configurable);
+                return;
+            }
+
+            Project project = context.getData(Project.KEY);
+            Project[] openProjects = ProjectManager.getInstance().getOpenProjects();
+            if (project == null && openProjects.length > 0) {
+                project = openProjects[0];
+            }
+            if (project != null) {
+                ShowSettingsUtil.getInstance().editConfigurable(project, new ScopeChooserConfigurable(project));
+            }
+        }
+
+        @Override
+        public Component getComponent() {
+            return myLayout;
+        }
+
+        @Override
+        public boolean isResizable() {
+            return false;
+        }
+    }
+
     @Override
     @RequiredUIAccess
     public NewColorAndFontPanel createPanel(ColorAndFontOptions options) {
-        final JPanel scopePanel = createChooseScopePanel();
-        return NewColorAndFontPanel.create(
-            new PreviewPanel.Empty() {
-                @Override
-                public Component getPanel() {
-                    return scopePanel;
-                }
-            },
+        PreviewPanel panel = ProjectManager.getInstance().getOpenProjects().length == 0 ? new PreviewPanel.Empty() : new EditScopesPanel();
+        return new NewColorAndFontPanel(
+            new SchemesPanel(options),
+            new OptionsPanelImpl(options, ApplicationLocalize.titleScopeBased()),
+            panel,
             ApplicationLocalize.titleScopeBased(),
-            options,
-            null,
             null
         );
     }
 
-    
     @Override
     public LocalizeValue getPanelDisplayName() {
         return ApplicationLocalize.titleScopeBased();
-    }
-
-    private static JPanel createChooseScopePanel() {
-        Project[] projects = ProjectManager.getInstance().getOpenProjects();
-        JPanel panel = new JPanel(new GridBagLayout());
-        //panel.setBorder(new LineBorder(Color.red));
-        if (projects.length == 0) {
-            return panel;
-        }
-        GridBagConstraints gc = new GridBagConstraints(
-            0, 0, 1, 1, 0, 0, GridBagConstraints.NORTHWEST, GridBagConstraints.NONE,
-            JBUI.emptyInsets(), 0, 0
-        );
-        Project contextProject = DataManager.getInstance().getDataContext().getData(Project.KEY);
-        Project project = contextProject != null ? contextProject : projects[0];
-
-        JButton button = new JButton(ApplicationLocalize.buttonEditScopes().get());
-        button.setPreferredSize(new Dimension(230, button.getPreferredSize().height));
-        panel.add(button, gc);
-        gc.gridx = GridBagConstraints.REMAINDER;
-        gc.weightx = 1;
-        panel.add(new JPanel(), gc);
-
-        gc.gridy++;
-        gc.gridx = 0;
-        gc.weighty = 1;
-        panel.add(new JPanel(), gc);
-        button.addActionListener(e -> {
-            Settings optionsEditor = DataManager.getInstance().getDataContext().getData(Settings.KEY);
-            if (optionsEditor != null) {
-                try {
-                    Configurable configurable = optionsEditor.findConfigurableById(ScopeChooserConfigurable.PROJECT_SCOPES);
-                    if (configurable == null || optionsEditor.clearSearchAndSelect(configurable).isCompletedExceptionally()) {
-                        EditScopesDialog.showDialog(project, null);
-                    }
-                }
-                catch (IllegalStateException ex) {
-                    EditScopesDialog.showDialog(project, null);
-                }
-            }
-        });
-        return panel;
     }
 
     @Override

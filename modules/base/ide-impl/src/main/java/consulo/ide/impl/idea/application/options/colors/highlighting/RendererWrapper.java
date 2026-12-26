@@ -3,8 +3,11 @@ package consulo.ide.impl.idea.application.options.colors.highlighting;
 
 import consulo.codeEditor.EditorCustomElementRenderer;
 import consulo.codeEditor.Inlay;
+import consulo.codeEditor.InlayContent;
 import consulo.colorScheme.TextAttributes;
 import consulo.ui.ex.awtUnsafe.TargetAWT;
+
+import org.jspecify.annotations.Nullable;
 
 import java.awt.*;
 
@@ -27,6 +30,11 @@ public final class RendererWrapper implements EditorCustomElementRenderer {
     @Override
     public int calcHeightInPixels(Inlay inlay) {
         return myDelegate.calcHeightInPixels(inlay);
+    }
+
+    @Override
+    public @Nullable InlayContent getContent(Inlay<?> inlay) {
+        return myDelegate.getContent(inlay);
     }
 
     @Override

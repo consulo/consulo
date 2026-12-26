@@ -16,42 +16,55 @@
 
 package consulo.ide.impl.idea.application.options.colors;
 
-import java.awt.*;
+import consulo.ui.Component;
+import consulo.ui.annotation.RequiredUIAccess;
+import org.jspecify.annotations.Nullable;
 
 public interface PreviewPanel {
-  void blinkSelectedHighlightType(Object selected);
+    class Empty implements PreviewPanel {
+        @Override
+        public @Nullable Component getComponent() {
+            return null;
+        }
 
-  void disposeUIResources();
+        @Override
+        @RequiredUIAccess
+        public void updateView() {
+        }
 
-  class Empty implements PreviewPanel{
-    @Override
-    public Component getPanel() {
-      return null;
+        @Override
+        public void addListener(ColorAndFontSettingsListener listener) {
+        }
+
+        @Override
+        @RequiredUIAccess
+        public void blinkSelectedHighlightType(Object selected) {
+        }
+
+        @Override
+        public void disposeUIResources() {
+        }
     }
 
-    @Override
-    public void updateView() {
+    /**
+     * @return null if the page has nothing to preview
+     */
+    @Nullable Component getComponent();
+
+    /**
+     * @return true if the preview takes the height which the options leave, false if it is a row below them
+     */
+    default boolean isResizable() {
+        return true;
     }
 
-    @Override
-    public void addListener(ColorAndFontSettingsListener listener) {
+    @RequiredUIAccess
+    void updateView();
 
-    }
+    @RequiredUIAccess
+    void blinkSelectedHighlightType(Object selected);
 
-    @Override
-    public void blinkSelectedHighlightType(Object selected) {
+    void addListener(ColorAndFontSettingsListener listener);
 
-    }
-
-    @Override
-    public void disposeUIResources() {
-
-    }
-  }
-
-  Component getPanel();
-
-  void updateView();
-
-  void addListener(ColorAndFontSettingsListener listener);
+    void disposeUIResources();
 }
