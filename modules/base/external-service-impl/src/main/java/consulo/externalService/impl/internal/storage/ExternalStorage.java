@@ -15,15 +15,18 @@
  */
 package consulo.externalService.impl.internal.storage;
 
+import consulo.application.Application;
 import consulo.application.util.SystemInfo;
 import consulo.application.util.concurrent.AppExecutorUtil;
 import consulo.component.persist.RoamingType;
+import consulo.component.persist.StateJsonSerializer;
 import consulo.container.boot.ContainerPathManager;
 import consulo.externalService.update.UpdateSettings;
 import consulo.externalService.impl.internal.repository.NotFoundException;
 import consulo.externalService.impl.internal.WebServiceApi;
 import consulo.externalService.impl.internal.WebServiceApiSender;
 import consulo.util.io.FileUtil;
+import consulo.util.io.UnsyncByteArrayInputStream;
 import consulo.logging.Logger;
 import consulo.platform.Platform;
 import consulo.util.jdom.JDOMUtil;
@@ -310,7 +313,17 @@ public class ExternalStorage {
     
     public static Set<String> readComponentNames(InputStream stream) throws IOException, JDOMException {
         Set<String> names = new TreeSet<>();
-        Element rootElement = JDOMUtil.load(stream);
+        byte[] content = stream.readAllBytes();
+        if (content.length > 0 && content[0] == '{') {
+            if (Application.get().getInstance(StateJsonSerializer.class).readTree(content) instanceof Map<?, ?> states) {
+                for (Object name : states.keySet()) {
+                    names.add(String.valueOf(name));
+                }
+            }
+            return names;
+        }
+
+        Element rootElement = JDOMUtil.load(new UnsyncByteArrayInputStream(content));
 
         for (Element childElement : rootElement.getChildren("component")) {
             String name = childElement.getAttributeValue("name");

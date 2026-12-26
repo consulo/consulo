@@ -15,6 +15,7 @@
  */
 package consulo.component.store.impl.internal.storage;
 
+import consulo.component.internal.JsonStateComponent;
 import consulo.component.persist.RoamingType;
 import consulo.component.persist.Storage;
 import consulo.component.store.impl.internal.DefaultStateSerializer;
@@ -24,6 +25,7 @@ import consulo.component.store.internal.StateStorageException;
 import consulo.component.store.internal.StreamProvider;
 import consulo.component.store.internal.TrackingPathMacroSubstitutor;
 import consulo.util.collection.ContainerUtil;
+import consulo.util.io.UnsyncByteArrayInputStream;
 import consulo.util.jdom.JDOMUtil;
 import consulo.util.xml.serializer.WriteExternalException;
 import consulo.virtualFileSystem.event.VFileEvent;
@@ -32,11 +34,14 @@ import org.jdom.Element;
 import org.jdom.JDOMException;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
 
 public abstract class XmlElementStorage extends StateStorageBase<StorageData> {
   
@@ -45,6 +50,9 @@ public abstract class XmlElementStorage extends StateStorageBase<StorageData> {
   protected final StreamProvider myStreamProvider;
   protected final String myFileSpec;
   protected boolean myBlockSavingTheContent = false;
+
+  // components which are never written as xml
+  private final Set<String> myJsonOnlyComponents = ConcurrentHashMap.newKeySet();
 
   protected final RoamingType myRoamingType;
   protected final PathMacrosService myPathMacrosService;
@@ -89,6 +97,10 @@ public abstract class XmlElementStorage extends StateStorageBase<StorageData> {
         throw new StateStorageException(e);
       }
     }
+    if (component instanceof JsonStateComponent<?> jsonComponent) {
+      Element element = getStateAndArchive(getStorageData(), componentName);
+      return element == null ? null : stateClass.cast(jsonComponent.readXmlState(element.clone()));
+    }
     return super.getState(component, componentName, stateClass);
   }
 
@@ -109,10 +121,7 @@ public abstract class XmlElementStorage extends StateStorageBase<StorageData> {
 
     if (useProvidersData && myStreamProvider != null && myStreamProvider.isEnabled()) {
       try {
-        Element element = loadDataFromStreamProvider();
-        if (element != null) {
-          loadState(result, element);
-        }
+        loadDataFromStreamProvider(result);
 
         // we don't use local data if has stream provider
         return result;
@@ -125,11 +134,7 @@ public abstract class XmlElementStorage extends StateStorageBase<StorageData> {
     byte[] json = loadLocalJsonData();
     if (json != null) {
       try {
-        if (myPathMacroSubstitutor != null) {
-          json = StateJsonBinder.substituteStrings(json, myPathMacroSubstitutor::expandPath);
-        }
-
-        result.getJsonStates().putAll(StateJsonBinder.readEnvelope(json));
+        loadJsonStates(result, json);
       }
       catch (IOException e) {
         LOG.warn("Failed to read json storage " + myFileSpec, e);
@@ -145,15 +150,39 @@ public abstract class XmlElementStorage extends StateStorageBase<StorageData> {
     return result;
   }
 
-  protected final @Nullable Element loadDataFromStreamProvider() throws IOException, JDOMException {
-    assert myStreamProvider != null;
-    try {
-      return JDOMUtil.load(myStreamProvider.loadContent(myFileSpec, myRoamingType));
+  private boolean isStreamProviderApplicable() {
+    return myStreamProvider != null && myStreamProvider.isEnabled() && myStreamProvider.isApplicable(myFileSpec, myRoamingType);
+  }
+
+  private void loadDataFromStreamProvider(StorageData result) throws IOException, JDOMException {
+    try (InputStream stream = myStreamProvider.loadContent(myFileSpec, myRoamingType)) {
+      if (stream == null) {
+        return;
+      }
+
+      byte[] content = stream.readAllBytes();
+      // the provider knows the file without its extension
+      if (StateJsonBinder.isJson(content)) {
+        loadJsonStates(result, content);
+        return;
+      }
+
+      Element element = JDOMUtil.load(new UnsyncByteArrayInputStream(content));
+      if (element != null) {
+        loadState(result, element);
+      }
     }
     catch (JDOMException | IOException e) {
       LOG.warn("Failed to read file content, fileSpec=" + myFileSpec + ", roamingType=" + myRoamingType);
       throw e;
     }
+  }
+
+  private void loadJsonStates(StorageData result, byte[] content) throws IOException {
+    byte[] expanded = myPathMacroSubstitutor == null
+      ? content
+      : StateJsonBinder.substituteStrings(content, myPathMacroSubstitutor::expandPath);
+    result.getJsonStates().putAll(StateJsonBinder.readEnvelope(expanded));
   }
 
   protected final void loadState(StorageData result, Element element) {
@@ -238,6 +267,11 @@ public abstract class XmlElementStorage extends StateStorageBase<StorageData> {
 
     @Override
     public final void setState(Object component, String componentName, Object state, @Nullable Storage storageSpec) {
+      if (component instanceof JsonStateComponent<?> jsonComponent) {
+        setJsonState(jsonComponent, componentName, state);
+        return;
+      }
+
       Element element;
       try {
         element = DefaultStateSerializer.serializeState(state, storageSpec);
@@ -259,6 +293,45 @@ public abstract class XmlElementStorage extends StateStorageBase<StorageData> {
       }
 
       collectJsonState(componentName, state);
+    }
+
+    private void setJsonState(JsonStateComponent<?> component, String componentName, Object state) {
+      if (!(state instanceof Element)) {
+        myJsonOnlyComponents.add(componentName);
+      }
+
+      StorageData storageData = myCopiedStorageData == null ? myOriginalStorageData : myCopiedStorageData;
+      byte[] oldContent = storageData.getJsonState(componentName);
+      Element oldElement = oldContent == null ? storageData.getStateCopy(componentName) : null;
+
+      byte[] newContent;
+      try {
+        // an element stands for "no state": the storage is not used by the component anymore
+        newContent = state instanceof Element ? null : serializeJsonState(state);
+        if (oldElement != null && !(state instanceof Element)) {
+          oldContent = serializeJsonState(component.readXmlState(oldElement));
+        }
+      }
+      catch (Throwable e) {
+        // what is saved stays as it is
+        LOG.error("Unable to serialize " + componentName + " state", e);
+        return;
+      }
+
+      if (newContent == null ? oldContent == null && (oldElement == null || !(state instanceof Element))
+        : oldContent != null && StateJsonBinder.isSameState(oldContent, newContent)) {
+        return;
+      }
+
+      if (myCopiedStorageData == null) {
+        myCopiedStorageData = myOriginalStorageData.clone();
+      }
+      myCopiedStorageData.replaceByJsonState(componentName, newContent);
+    }
+
+    private byte @Nullable [] serializeJsonState(Object state) throws IOException {
+      byte[] content = StateJsonBinder.serialize(state);
+      return StateJsonBinder.isEmptyState(content) ? null : content;
     }
 
     private void collectJsonState(String componentName, @Nullable Object state) {
@@ -285,6 +358,9 @@ public abstract class XmlElementStorage extends StateStorageBase<StorageData> {
     private void dropJsonState(String componentName) {
       myNewJsonStates.remove(componentName);
 
+      if (myCopiedStorageData == null && myOriginalStorageData.getJsonState(componentName) != null) {
+        myCopiedStorageData = myOriginalStorageData.clone();
+      }
       if (myCopiedStorageData != null) {
         myCopiedStorageData.removeJsonState(componentName);
       }
@@ -295,14 +371,11 @@ public abstract class XmlElementStorage extends StateStorageBase<StorageData> {
         return null;
       }
 
-      if (myStreamProvider != null && myStreamProvider.isEnabled() && myStreamProvider.isApplicable(myFileSpec, myRoamingType)) {
-        return null;
-      }
-
       Set<String> componentNames = storageData.getComponentNames();
       if (componentNames.isEmpty()) {
         return null;
       }
+
 
       Map<String, byte[]> result = new TreeMap<>();
       for (String componentName : componentNames) {
@@ -334,7 +407,16 @@ public abstract class XmlElementStorage extends StateStorageBase<StorageData> {
 
         Map<String, byte[]> jsonStates = electJsonStates(storageData);
         if (jsonStates != null) {
-          doSaveJson(StateJsonBinder.prettyPrint(collapseJsonPaths(StateJsonBinder.writeEnvelope(jsonStates))), events);
+          byte[] content = StateJsonBinder.prettyPrint(collapseJsonPaths(StateJsonBinder.writeEnvelope(jsonStates)));
+          if (isStreamProviderApplicable()) {
+            myStreamProvider.saveContent(myFileSpec, content, myRoamingType);
+          }
+          doSaveJson(content, events);
+        }
+        else if (storageData != null && !Collections.disjoint(storageData.getComponentNames(), myJsonOnlyComponents)) {
+          // xml would lose the state, so what is saved stays as it is
+          LOG.error("Storage " + myFileSpec + " has components written as xml only, " + myJsonOnlyComponents + " need a file of their own");
+          return;
         }
         else {
           Element element = force
@@ -345,6 +427,8 @@ public abstract class XmlElementStorage extends StateStorageBase<StorageData> {
         }
 
         if (!force) {
+          // the next save may not ask a component which did not change, its json has to be the saved one then
+          myCopiedStorageData.getJsonStates().putAll(myNewJsonStates);
           myLoadedData = myCopiedStorageData;
         }
       }

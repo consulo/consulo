@@ -16,6 +16,7 @@
 package consulo.component.store.impl.internal.storage;
 
 import consulo.component.macro.PathMacroSubstitutor;
+import consulo.component.store.impl.internal.json.StateJsonBinder;
 import consulo.component.store.internal.PathMacrosService;
 import consulo.component.store.internal.TrackingPathMacroSubstitutor;
 import consulo.logging.Logger;
@@ -83,6 +84,26 @@ public class StorageData extends StorageDataBase {
 
   public Map<String, byte[]> getJsonStates() {
     return myJsonStates;
+  }
+
+  /**
+   * @return a copy of the xml state, archived or not
+   */
+  @Nullable Element getStateCopy(String componentName) {
+    return myStates.get(componentName) == null ? null : myStates.getElement(componentName, Map.of());
+  }
+
+  /**
+   * Replaces the state of the component, whichever format it had, by the json one. {@code null} removes it.
+   */
+  void replaceByJsonState(String componentName, byte @Nullable [] content) {
+    myStates.remove(componentName);
+    if (content == null) {
+      myJsonStates.remove(componentName);
+    }
+    else {
+      myJsonStates.put(componentName, content);
+    }
   }
 
   public void load(Element rootElement, @Nullable PathMacroSubstitutor pathMacroSubstitutor, boolean intern) {
@@ -244,16 +265,24 @@ public class StorageData extends StorageDataBase {
 
   // newStorageData - myStates contains only live (unarchived) states
   public Set<String> getChangedComponentNames(StorageData newStorageData, @Nullable PathMacroSubstitutor substitutor) {
-    Set<String> bothStates = new SmartHashSet<String>(myStates.keys());
-    bothStates.retainAll(newStorageData.myStates.keys());
+    Set<String> names = new SmartHashSet<String>(getComponentNames());
+    names.addAll(newStorageData.getComponentNames());
 
     Set<String> diffs = new SmartHashSet<String>();
-    diffs.addAll(newStorageData.myStates.keys());
-    diffs.addAll(myStates.keys());
-    diffs.removeAll(bothStates);
-
-    for (String componentName : bothStates) {
-      myStates.compare(componentName, newStorageData.myStates, diffs);
+    for (String componentName : names) {
+      byte[] oldJson = getJsonState(componentName);
+      byte[] newJson = newStorageData.getJsonState(componentName);
+      if (oldJson != null && newJson != null) {
+        if (!StateJsonBinder.isSameState(oldJson, newJson)) {
+          diffs.add(componentName);
+        }
+      }
+      else if (myStates.get(componentName) != null && newStorageData.myStates.get(componentName) != null) {
+        myStates.compare(componentName, newStorageData.myStates, diffs);
+      }
+      else {
+        diffs.add(componentName);
+      }
     }
     return diffs;
   }

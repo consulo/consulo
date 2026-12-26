@@ -62,6 +62,8 @@ module consulo.component.api {
         consulo.external.service.impl,
         consulo.ide.impl,
         consulo.it,
+        consulo.language.code.style.api,
+        consulo.language.code.style.impl,
         consulo.module.impl,
         consulo.project.impl,
         consulo.test.impl,

@@ -17,8 +17,10 @@ package consulo.component.store.impl.internal.scheme;
 
 import consulo.application.Application;
 import consulo.application.ApplicationManager;
+import consulo.component.internal.JsonSchemeProcessor;
 import consulo.component.persist.RoamingType;
 import consulo.component.persist.scheme.*;
+import consulo.component.store.impl.internal.json.StateJsonBinder;
 import consulo.component.store.impl.internal.storage.DirectoryStorageData;
 import consulo.component.store.impl.internal.storage.StorageUtil;
 import consulo.component.store.impl.internal.storage.nio.PathStorageUtil;
@@ -61,6 +63,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
+import java.nio.file.Files;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -69,6 +72,7 @@ public class SchemeManagerImpl<T, E extends ExternalizableScheme> extends Abstra
 
   private final String myFileSpec;
   private final SchemeProcessor<T, E> myProcessor;
+  private final @Nullable JsonSchemeProcessor<T, E, Object> myJsonProcessor;
   private final RoamingType myRoamingType;
 
   private final StreamProvider myProvider;
@@ -90,6 +94,8 @@ public class SchemeManagerImpl<T, E extends ExternalizableScheme> extends Abstra
                            File baseDir) {
     myFileSpec = fileSpec;
     myProcessor = processor;
+    //noinspection unchecked
+    myJsonProcessor = processor instanceof JsonSchemeProcessor ? (JsonSchemeProcessor<T, E, Object>)processor : null;
     myRoamingType = roamingType;
     myProvider = provider;
     myIoDir = baseDir;
@@ -187,7 +193,9 @@ public class SchemeManagerImpl<T, E extends ExternalizableScheme> extends Abstra
   }
 
   private boolean isMy(VirtualFileEvent event) {
-    return StringUtil.endsWithIgnoreCase(event.getFile().getNameSequence(), mySchemeExtension);
+    CharSequence name = event.getFile().getNameSequence();
+    return StringUtil.endsWithIgnoreCase(name, mySchemeExtension)
+      || myJsonProcessor != null && StringUtil.endsWithIgnoreCase(name, DirectoryStorageData.DEFAULT_EXT);
   }
 
   @Override
@@ -205,6 +213,9 @@ public class SchemeManagerImpl<T, E extends ExternalizableScheme> extends Abstra
         File[] files = myIoDir.listFiles();
         if (files != null) {
           for (File file : files) {
+            if (isReplacedByJson(file)) {
+              continue;
+            }
             E scheme = readSchemeFromFile(file, false, true);
             if (scheme != null) {
               result.put(scheme.getName(), scheme);
@@ -225,10 +236,22 @@ public class SchemeManagerImpl<T, E extends ExternalizableScheme> extends Abstra
     }
   }
 
+  /**
+   * @return whether it is an old xml file which was left beside the json one
+   */
+  private boolean isReplacedByJson(File file) {
+    return myJsonProcessor != null
+      && StringUtil.endsWithIgnoreCase(file.getName(), DirectoryStorageData.DEFAULT_EXT)
+      && new File(myIoDir, createFileName(file.getName()) + mySchemeExtension).exists();
+  }
+
   private E findSchemeFor(String ioFileName) {
     for (T scheme : mySchemes) {
       if (scheme instanceof ExternalizableScheme externalizableScheme) {
-        if (ioFileName.equals(externalizableScheme.getExternalInfo().getCurrentFileName() + mySchemeExtension)) {
+        String currentFileName = externalizableScheme.getExternalInfo().getCurrentFileName();
+        if (myJsonProcessor == null
+          ? ioFileName.equals(currentFileName + mySchemeExtension)
+          : createFileName(ioFileName).equals(currentFileName)) {
           //noinspection CastConflictsWithInstanceof,unchecked
           return (E)scheme;
         }
@@ -255,12 +278,23 @@ public class SchemeManagerImpl<T, E extends ExternalizableScheme> extends Abstra
     assert myProvider != null;
     for (String subPath : myProvider.listSubFiles(myFileSpec, myRoamingType)) {
       try {
-        Element element = loadElementOrNull(myProvider.loadContent(getFileFullPath(subPath), myRoamingType));
-        if (element == null) {
-          return;
+        E scheme;
+        if (isJsonFile(subPath)) {
+          try (InputStream stream = myProvider.loadContent(getFileFullPath(subPath), myRoamingType)) {
+            if (stream == null) {
+              continue;
+            }
+            scheme = readJsonScheme(stream.readAllBytes());
+          }
         }
+        else {
+          Element element = loadElementOrNull(myProvider.loadContent(getFileFullPath(subPath), myRoamingType));
+          if (element == null) {
+            return;
+          }
 
-        E scheme = readScheme(element, true);
+          scheme = readScheme(element, true);
+        }
         boolean fileRenamed = false;
         assert scheme != null;
         T existing = findSchemeByName(scheme.getName());
@@ -365,6 +399,14 @@ public class SchemeManagerImpl<T, E extends ExternalizableScheme> extends Abstra
     }
 
     try {
+      if (isJsonFile(file.getName())) {
+        E scheme = readJsonScheme(Files.readAllBytes(file.toPath()));
+        if (scheme != null) {
+          loadScheme(scheme, forceAdd, file.getName());
+        }
+        return scheme;
+      }
+
       Element element;
       try {
         element = JDOMUtil.load(file);
@@ -396,7 +438,30 @@ public class SchemeManagerImpl<T, E extends ExternalizableScheme> extends Abstra
     }
   }
 
+  private boolean isJsonFile(CharSequence fileName) {
+    return myJsonProcessor != null && StringUtil.endsWithIgnoreCase(fileName, mySchemeExtension);
+  }
+
+  private @Nullable E readJsonScheme(byte[] content) throws IOException {
+    Object state = StateJsonBinder.deserialize(myJsonProcessor.getStateClass(), content);
+    return state == null ? null : readStateOfScheme(state);
+  }
+
+  private @Nullable E readStateOfScheme(Object state) throws IOException {
+    // before the scheme is made of it: what is compared on save is what the file says
+    int hash = Arrays.hashCode(StateJsonBinder.serialize(state));
+    E scheme = myJsonProcessor.readState(state);
+    if (scheme != null) {
+      scheme.getExternalInfo().setHash(hash);
+    }
+    return scheme;
+  }
+
   private @Nullable E readScheme(Element element, boolean duringLoad) throws InvalidDataException, IOException, JDOMException {
+    if (myJsonProcessor != null) {
+      return readStateOfScheme(myJsonProcessor.readXmlState(element));
+    }
+
     E scheme;
     if (myProcessor instanceof BaseSchemeProcessor) {
       scheme = ((BaseSchemeProcessor<T, E>)myProcessor).readScheme(element, duringLoad);
@@ -518,11 +583,23 @@ public class SchemeManagerImpl<T, E extends ExternalizableScheme> extends Abstra
   private void saveScheme(E scheme, UniqueNameGenerator nameGenerator, List<VFileEvent> events) throws WriteExternalException, IOException {
     ExternalInfo externalInfo = scheme.getExternalInfo();
     String currentFileNameWithoutExtension = externalInfo.getCurrentFileName();
-    Parent parent = myProcessor.writeScheme(scheme);
-    Element element = parent == null || parent instanceof Element ? (Element)parent : ((Document)parent).detachRootElement();
-    if (JDOMUtil.isEmpty(element)) {
-      ContainerUtil.addIfNotNull(myFilesToDelete, currentFileNameWithoutExtension);
-      return;
+    Element element;
+    byte[] json;
+    int newHash;
+    if (myJsonProcessor != null) {
+      element = null;
+      json = StateJsonBinder.serialize(myJsonProcessor.writeState(scheme));
+      newHash = Arrays.hashCode(json);
+    }
+    else {
+      Parent parent = myProcessor.writeScheme(scheme);
+      element = parent == null || parent instanceof Element ? (Element)parent : ((Document)parent).detachRootElement();
+      if (JDOMUtil.isEmpty(element)) {
+        ContainerUtil.addIfNotNull(myFilesToDelete, currentFileNameWithoutExtension);
+        return;
+      }
+      json = null;
+      newHash = JDOMUtil.getTreeHash(element, true);
     }
 
     String fileNameWithoutExtension = currentFileNameWithoutExtension;
@@ -531,7 +608,6 @@ public class SchemeManagerImpl<T, E extends ExternalizableScheme> extends Abstra
     }
     String fileName = fileNameWithoutExtension + mySchemeExtension;
 
-    int newHash = JDOMUtil.getTreeHash(element, true);
     if (currentFileNameWithoutExtension == fileNameWithoutExtension && newHash == externalInfo.getHash()) {
       return;
     }
@@ -540,7 +616,7 @@ public class SchemeManagerImpl<T, E extends ExternalizableScheme> extends Abstra
     myFilesToDelete.remove(fileNameWithoutExtension);
 
     // stream provider always use LF separator
-    byte[] byteOut = StorageUtil.writeToBytes(element);
+    byte[] byteOut = json == null ? StorageUtil.writeToBytes(element) : StateJsonBinder.prettyPrint(json);
 
     // if another new scheme uses old name of this scheme, so, we must not delete it (as part of rename operation)
     boolean renamed = currentFileNameWithoutExtension != null && fileNameWithoutExtension != currentFileNameWithoutExtension && nameGenerator.test(currentFileNameWithoutExtension);
@@ -572,6 +648,10 @@ public class SchemeManagerImpl<T, E extends ExternalizableScheme> extends Abstra
           events.add(new VFileCreateEvent(this, dir, fileName, false, attributes, null, false, null));
         }
       }
+
+      if (json != null) {
+        deleteOldXmlFile(fileNameWithoutExtension, dir, events);
+      }
     }
     else if (renamed) {
       myFilesToDelete.add(currentFileNameWithoutExtension);
@@ -585,7 +665,23 @@ public class SchemeManagerImpl<T, E extends ExternalizableScheme> extends Abstra
       String fileSpec = getFileFullPath(fileName);
       if (myProvider.isApplicable(fileSpec, myRoamingType)) {
         myProvider.saveContent(fileSpec, byteOut, myRoamingType);
+        if (json != null) {
+          deleteServerFile(fileNameWithoutExtension + DirectoryStorageData.DEFAULT_EXT);
+        }
       }
+    }
+  }
+
+  private void deleteOldXmlFile(String fileNameWithoutExtension, @Nullable VirtualFile dir, List<VFileEvent> events) {
+    File file = new File(myIoDir, fileNameWithoutExtension + DirectoryStorageData.DEFAULT_EXT);
+    if (!file.exists()) {
+      return;
+    }
+
+    VirtualFile virtualFile = dir == null || !dir.isValid() ? null : dir.findChild(file.getName());
+    FileUtil.delete(file);
+    if (virtualFile != null && virtualFile.isValid()) {
+      events.add(new VFileDeleteEvent(this, virtualFile, false));
     }
   }
 

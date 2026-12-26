@@ -114,6 +114,21 @@ public final class StateJsonBinder {
         return content.length == 0 || Arrays.equals(content, EMPTY_OBJECT);
     }
 
+    /**
+     * @return whether both say the same, whatever the formatting or the order of the keys
+     */
+    public static boolean isSameState(byte[] first, byte[] second) {
+        if (Arrays.equals(first, second)) {
+            return true;
+        }
+        try {
+            return Objects.equals(readTree(first), readTree(second));
+        }
+        catch (IOException e) {
+            return false;
+        }
+    }
+
     private static byte[] skipDefaultValues(Class<?> stateClass, byte[] content) throws IOException {
         Map<String, Object> defaultState = ourDefaultStates.get(stateClass);
         if (defaultState.isEmpty()) {
@@ -171,6 +186,18 @@ public final class StateJsonBinder {
             }
         }
         throw new IOException("Json object or array expected");
+    }
+
+    /**
+     * @return whether the content is a json file, not an xml one
+     */
+    public static boolean isJson(byte[] content) {
+        for (byte b : content) {
+            if (!Character.isWhitespace(b)) {
+                return b == '{';
+            }
+        }
+        return false;
     }
 
     public static byte[] writeTree(@Nullable Object tree) throws IOException {
