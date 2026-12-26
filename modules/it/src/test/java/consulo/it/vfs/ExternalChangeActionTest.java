@@ -36,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -44,6 +45,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Document listeners tell a change which came from the disk from an edit of the user by {@link ExternalChangeActionUtil}.
@@ -100,6 +102,8 @@ public class ExternalChangeActionTest {
 
     @Test
     public void changeOfTheWritableFlagIsAnExternalChange(Application application, @TempDir Path tempDir) throws Exception {
+        assumeTrue(isReadOnlyFlagRespected(tempDir), "root writes to a read only file as to any other");
+
         Fixture fixture = open(tempDir.resolve("external.txt"), "before\n");
         List<Marks> marks = Collections.synchronizedList(new ArrayList<>());
         fixture.document().addPropertyChangeListener(event -> {
@@ -113,6 +117,17 @@ public class ExternalChangeActionTest {
         assertThat(fixture.document().isWritable()).isFalse();
         assertThat(marks).containsExactly(EXTERNAL);
         assertThat(Marks.current()).isEqualTo(NONE);
+    }
+
+    private static boolean isReadOnlyFlagRespected(Path directory) throws IOException {
+        Path probe = Files.createFile(directory.resolve("probe.txt"));
+        try {
+            return probe.toFile().setWritable(false, false) && !Files.isWritable(probe);
+        }
+        finally {
+            probe.toFile().setWritable(true, false);
+            Files.delete(probe);
+        }
     }
 
     @Test
