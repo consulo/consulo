@@ -35,6 +35,7 @@ import org.jdom.Content;
 import org.jdom.Element;
 
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -158,6 +159,10 @@ class CommonCodeStyleSettingsManager {
             getCommonSettingsMap();
             return (Element)myUnknownSettingsMap.remove(languageId);
         }
+    }
+
+    Collection<CommonCodeStyleSettings> getAllSettings() {
+        return getCommonSettingsMap().values();
     }
 
     void putUnknownSettings(String languageId, Element element) {

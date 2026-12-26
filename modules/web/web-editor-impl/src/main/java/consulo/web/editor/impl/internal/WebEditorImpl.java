@@ -59,6 +59,8 @@ import consulo.document.event.DocumentEvent;
 import consulo.document.event.DocumentListener;
 import consulo.ide.impl.idea.codeInsight.navigation.actions.GotoDeclarationAction;
 import consulo.ide.impl.idea.openapi.actionSystem.impl.SimpleDataContext;
+import consulo.language.codeStyle.CodeStyleSettingsManager;
+import consulo.language.codeStyle.event.CodeStyleSettingsChangeEvent;
 import consulo.language.editor.highlight.EditorHighlighterFactory;
 import consulo.language.editor.highlight.EmptyEditorHighlighter;
 import consulo.language.editor.impl.internal.markup.AnalyzerStatus;
@@ -67,6 +69,8 @@ import consulo.language.editor.impl.internal.markup.ErrorStripeRenderer;
 import consulo.language.editor.impl.internal.markup.PassWrapper;
 import consulo.language.editor.impl.internal.markup.StatusItem;
 import consulo.language.editor.rawHighlight.HighlightInfo;
+import consulo.language.psi.PsiDocumentManager;
+import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.platform.Platform;
@@ -335,6 +339,11 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
         myView.reset();
 
         Disposer.register(myDisposable, myView);
+
+        if (project != null) {
+            CodeStyleSettingsManager.getInstance(project)
+                .addListener(event -> project.getUIAccess().giveIfNeed(() -> codeStyleSettingsChanged(project, event)), myDisposable);
+        }
 
         setHighlighter(new EmptyEditorHighlighter(new TextAttributes()));
 
@@ -3932,6 +3941,25 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
     @Override
     public void repaint(int startOffset, int endOffset, boolean invalidateTextLayout) {
 
+    }
+
+    /**
+     * The code style of a file and the indent it really has are found out in background, after the file is open, and only this tells
+     * about it.
+     */
+    @RequiredUIAccess
+    private void codeStyleSettingsChanged(Project project, CodeStyleSettingsChangeEvent event) {
+        PsiFile changedFile = event.getPsiFile();
+        if (isDisposed() || project.isDisposed()
+            || changedFile != null && PsiDocumentManager.getInstance(project).getCachedPsiFile(getDocument()) != changedFile) {
+            return;
+        }
+
+        int oldTabSize = getSettings().getTabSize(project);
+        mySettings.reinitSettings();
+        if (getSettings().getTabSize(project) != oldTabSize) {
+            reinitSettings();
+        }
     }
 
     @Override

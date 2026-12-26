@@ -6,9 +6,10 @@ import consulo.application.Application;
 import consulo.application.ReadAction;
 import consulo.application.util.CachedValueProvider;
 import consulo.application.util.concurrent.AppExecutorUtil;
+import consulo.component.util.ModificationTracker;
 import consulo.component.util.SimpleModificationTracker;
+import consulo.language.codeStyle.CodeStyleFileLayer;
 import consulo.language.codeStyle.CodeStyleSettingsModifier;
-import consulo.language.codeStyle.TransientCodeStyleSettings;
 import consulo.language.codeStyle.CodeStyleSettings;
 import consulo.language.codeStyle.CodeStyleSettingsManager;
 import consulo.language.psi.PsiFile;
@@ -54,6 +55,7 @@ class CodeStyleCachedValueProvider implements CachedValueProvider<CodeStyleSetti
     CodeStyleSettings tryGetSettings() {
         try {
             PsiFile file = getReferencedPsi();
+            myComputation.finishInWriteAction();
             if (myComputationLock.tryLock()) {
                 try {
                     return LanguageCachedValueUtil.getCachedValue(file, this);
@@ -92,13 +94,8 @@ class CodeStyleCachedValueProvider implements CachedValueProvider<CodeStyleSetti
     }
 
     Object[] getDependencies(CodeStyleSettings settings, AsyncComputation computation) {
-        List<Object> dependencies = new ArrayList<>();
-        if (settings instanceof TransientCodeStyleSettings codeStyleSettings) {
-            dependencies.addAll(codeStyleSettings.getDependencies());
-        }
-        else {
-            dependencies.add(settings.getModificationTracker());
-        }
+        // the ones of the modifiers count also when nothing was changed, a file which was missing may appear
+        List<Object> dependencies = new ArrayList<>(computation.myDependencies);
         dependencies.add(computation.mySettingsManager.getModificationTracker());
         dependencies.add(computation.getTracker());
         return ArrayUtil.toObjectArray(dependencies);
@@ -122,6 +119,9 @@ class CodeStyleCachedValueProvider implements CachedValueProvider<CodeStyleSetti
     private final class AsyncComputation {
         private final AtomicBoolean myIsActive = new AtomicBoolean();
         private volatile CodeStyleSettings myCurrResult;
+        private volatile List<ModificationTracker> myDependencies;
+        // started in background and not done yet
+        private volatile boolean myIsPending;
         private final CodeStyleSettingsManager mySettingsManager;
         private final SimpleModificationTracker myTracker = new SimpleModificationTracker();
         private final Project myProject;
@@ -133,10 +133,21 @@ class CodeStyleCachedValueProvider implements CachedValueProvider<CodeStyleSetti
             mySettingsManager = CodeStyleSettingsManager.getInstance(myProject);
             //noinspection deprecation
             myCurrResult = mySettingsManager.getCurrentSettings();
+            myDependencies = List.of(myCurrResult.getModificationTracker());
+        }
+
+        /**
+         * Who changes a file, a formatter for example, can't wait for the background and must not take the settings of the project.
+         */
+        private void finishInWriteAction() {
+            if (myIsPending && Application.get().isWriteAccessAllowed()) {
+                computeSettings();
+            }
         }
 
         private void start() {
             if (isRunOnBackground()) {
+                myIsPending = true;
                 myPromise = ReadAction.nonBlocking(this::computeSettings)
                     .expireWith(myProject)
                     .expireWhen(() -> myFileRef.get() == null)
@@ -171,12 +182,13 @@ class CodeStyleCachedValueProvider implements CachedValueProvider<CodeStyleSetti
 
         private boolean isRunOnBackground() {
             Application application = Application.get();
-            return !application.isUnitTestMode() && !application.isHeadlessEnvironment() && application.isDispatchThread();
+            return !application.isUnitTestMode() && !application.isHeadlessEnvironment()
+                && application.isDispatchThread() && !application.isWriteAccessAllowed();
         }
 
         private void notifyOnEdt() {
             Application application = Application.get();
-            if (application.isDispatchThread()) {
+            if (application.isDispatchThread() && !application.isWriteAccessAllowed()) {
                 notifyCachedValueComputed();
             }
             else {
@@ -198,19 +210,17 @@ class CodeStyleCachedValueProvider implements CachedValueProvider<CodeStyleSetti
                     LOG.debug("Computation started for " + file.getName());
                 }
                 @SuppressWarnings("deprecation") CodeStyleSettings currSettings = mySettingsManager.getCurrentSettings();
+                List<ModificationTracker> dependencies = new ArrayList<>();
+                dependencies.add(currSettings.getModificationTracker());
                 if (currSettings != mySettingsManager.getTemporarySettings()) {
-                    TransientCodeStyleSettings modifiableSettings = new TransientCodeStyleSettings(file, currSettings);
-                    modifiableSettings.applyIndentOptionsFromProviders(file);
-                    for (CodeStyleSettingsModifier modifier : CodeStyleSettingsModifier.EP_NAME.getExtensionList()) {
-                        if (modifier.modifySettings(modifiableSettings, file)) {
-                            LOG.debug("Modifier: " + modifier.getClass().getName());
-                            modifiableSettings.setModifier(modifier);
-                            currSettings = modifiableSettings;
-                            break;
-                        }
+                    CodeStyleFileLayer layer = createLayer(currSettings, file, dependencies);
+                    if (layer != null) {
+                        currSettings = currSettings.withFileLayer(layer);
                     }
                 }
+                myDependencies = dependencies;
                 myCurrResult = currSettings;
+                myIsPending = false;
                 myTracker.incModificationCount();
                 if (LOG.isDebugEnabled()) {
                     LOG.debug("Computation ended for " + file.getName());
@@ -219,6 +229,23 @@ class CodeStyleCachedValueProvider implements CachedValueProvider<CodeStyleSetti
             finally {
                 myComputationLock.unlock();
             }
+        }
+
+        @RequiredReadAction
+        private static @Nullable CodeStyleFileLayer createLayer(
+            CodeStyleSettings settings,
+            PsiFile file,
+            List<ModificationTracker> dependencies
+        ) {
+            return file.getProject()
+                .getApplication()
+                .getExtensionPoint(CodeStyleSettingsModifier.class)
+                .computeSafeIfAny(modifier -> {
+                    CodeStyleFileLayer layer = new CodeStyleFileLayer(modifier);
+                    modifier.modifySettings(layer, settings, file);
+                    dependencies.addAll(layer.getDependencies());
+                    return layer.isEmpty() ? null : layer;
+                });
         }
 
         public @Nullable CodeStyleSettings getCurrResult() {

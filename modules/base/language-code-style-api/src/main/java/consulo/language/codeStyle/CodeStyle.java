@@ -292,8 +292,15 @@ public class CodeStyle {
             if (documentManager != null) {
                 PsiFile file = documentManager.getPsiFile(document);
                 if (file != null) {
-                    CommonCodeStyleSettings.IndentOptions indentOptions = getSettings(file).getIndentOptionsByFile(file, null, true, null);
-                    indentOptions.associateWithDocument(document);
+                    CodeStyleSettings settings = getSettings(file);
+                    CodeStyleFileLayer layer = settings.getFileLayer();
+                    if (layer != null && layer.hasIndents(file.getLanguage())) {
+                        // they are asked from the settings of the file, the document must not keep them longer than the settings
+                        CommonCodeStyleSettings.IndentOptions.dissociateFromDocument(document);
+                    }
+                    else {
+                        settings.getIndentOptionsByFile(file, null, true, null).associateWithDocument(document);
+                    }
                 }
             }
         }

@@ -174,10 +174,9 @@ public final class CodeStyleDescription {
      */
     public @Nullable CodeStyleProperty<?> findByExternalName(String name) {
         for (CodeStylePropertyGroup group : myGroups.reversed()) {
-            for (CodeStyleProperty<?> property : group.getProperties()) {
-                if (property.getExternalName().equals(name)) {
-                    return property;
-                }
+            CodeStyleProperty<?> property = group.findByExternalName(name);
+            if (property != null) {
+                return property;
             }
         }
         return null;

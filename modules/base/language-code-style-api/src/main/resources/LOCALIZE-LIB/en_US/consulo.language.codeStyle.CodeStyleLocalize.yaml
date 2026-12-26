@@ -260,8 +260,12 @@ checkbox.spaces.within.empty.array.initializer.braces:
     text: Empty array initializer braces
 checkbox.spaces.within.parentheses:
     text: Grouping parentheses
+code.style.may.be.overridden:
+    text: May be overridden by {0}
 code.style.other.label:
     text: 'Text files and unsupported file types:'
+code.style.override.disable:
+    text: Disable
 code.style.scheme.import.unnamed:
     text: Unnamed
 code.style.value.inherited:

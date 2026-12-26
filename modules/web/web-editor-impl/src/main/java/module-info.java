@@ -26,6 +26,7 @@ module consulo.web.editor.impl {
     requires consulo.ide.impl;
     requires consulo.web.ui.impl;
     requires consulo.language.api;
+    requires consulo.language.code.style.api;
     requires consulo.language.editor.api;
     requires consulo.language.editor.impl;
     requires consulo.language.editor.refactoring.api;

@@ -24,7 +24,7 @@ import consulo.codeEditor.TabCharacterPaintMode;
 import consulo.document.Document;
 import consulo.language.Language;
 import consulo.language.codeStyle.CodeStyle;
-import consulo.language.codeStyle.CodeStyleSettingsManager;
+import consulo.language.codeStyle.CodeStyleSettings;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiFile;
 import consulo.project.Project;
@@ -226,7 +226,14 @@ public class SettingsImpl implements EditorSettings {
 
     @Override
     public int getRightMargin(Project project) {
-        return myRightMargin != null ? myRightMargin : CodeStyle.getProjectOrDefaultSettings(project).getRightMargin(getLanguage());
+        return myRightMargin != null ? myRightMargin : getCodeStyle(project).getRightMargin(getLanguage());
+    }
+
+    /**
+     * @return the code style of the file in the editor, which may differ from the one of the project
+     */
+    private CodeStyleSettings getCodeStyle(@Nullable Project project) {
+        return myEditor == null ? CodeStyle.getProjectOrDefaultSettings(project) : CodeStyle.getSettings(project, myEditor.getDocument());
     }
 
     @RequiredReadAction
@@ -359,7 +366,7 @@ public class SettingsImpl implements EditorSettings {
     @Override
     public boolean isUseTabCharacter(Project project) {
         PsiFile file = getPsiFile(project);
-        return myUseTabCharacter != null ? myUseTabCharacter : CodeStyleSettingsManager.getSettings(project).getIndentOptionsByFile(file).USE_TAB_CHARACTER;
+        return myUseTabCharacter != null ? myUseTabCharacter : getCodeStyle(project).getIndentOptionsByFile(file).USE_TAB_CHARACTER;
     }
 
     @Override
@@ -419,16 +426,16 @@ public class SettingsImpl implements EditorSettings {
         }
         int tabSize;
         if (project == null || project.isDisposed()) {
-            tabSize = CodeStyleSettingsManager.getSettings(null).getTabSize(null);
+            tabSize = CodeStyle.getDefaultSettings().getTabSize(null);
         }
         else {
             PsiFile file = getPsiFile(project);
             if (myEditor != null && myEditor.isViewer()) {
                 FileType fileType = file != null ? file.getFileType() : null;
-                tabSize = CodeStyleSettingsManager.getSettings(project).getIndentOptions(fileType).TAB_SIZE;
+                tabSize = getCodeStyle(project).getIndentOptions(fileType).TAB_SIZE;
             }
             else {
-                tabSize = CodeStyleSettingsManager.getSettings(project).getIndentOptionsByFile(file).TAB_SIZE;
+                tabSize = getCodeStyle(project).getIndentOptionsByFile(file).TAB_SIZE;
             }
         }
         myCachedTabSize = tabSize;

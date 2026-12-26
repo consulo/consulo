@@ -7,8 +7,6 @@ import consulo.application.ReadAction;
 import consulo.codeEditor.Editor;
 import consulo.dataContext.DataContext;
 import consulo.fileEditor.statusBar.EditorBasedStatusBarPopup;
-import consulo.language.codeStyle.CodeStyleSettingsModifier;
-import consulo.language.codeStyle.TransientCodeStyleSettings;
 import consulo.language.codeStyle.*;
 import consulo.language.codeStyle.event.CodeStyleSettingsChangeEvent;
 import consulo.language.codeStyle.event.CodeStyleSettingsListener;
@@ -50,17 +48,9 @@ public class CodeStyleStatusBarWidget extends EditorBasedStatusBarPopup implemen
         }
         CodeStyleSettings settings = CodeStyle.getSettings(psiFile);
         IndentOptions indentOptions = CodeStyle.getIndentOptions(psiFile);
-        if (settings instanceof TransientCodeStyleSettings codeStyleSettings) {
-            return createWidgetState(psiFile, indentOptions, getUiContributor(codeStyleSettings));
-        }
-        else {
-            return createWidgetState(psiFile, indentOptions, getUiContributor(file, indentOptions));
-        }
-    }
-
-    private static @Nullable CodeStyleStatusBarUIContributor getUiContributor(TransientCodeStyleSettings settings) {
-        CodeStyleSettingsModifier modifier = settings.getModifier();
-        return modifier != null ? modifier.getStatusBarUiContributor(settings) : null;
+        CodeStyleFileLayer layer = settings.getFileLayer();
+        CodeStyleStatusBarUIContributor uiContributor = layer == null ? null : layer.getModifier().getStatusBarUiContributor(layer, psiFile);
+        return createWidgetState(psiFile, indentOptions, uiContributor != null ? uiContributor : getUiContributor(file, indentOptions));
     }
 
     private static @Nullable IndentStatusBarUIContributor getUiContributor(VirtualFile file, IndentOptions indentOptions) {
@@ -127,7 +117,7 @@ public class CodeStyleStatusBarWidget extends EditorBasedStatusBarPopup implemen
                 }
             };
             return JBPopupFactory.getInstance().createActionGroupPopup(
-                uiContributor != null ? uiContributor.getActionGroupTitle() : null,
+                uiContributor != null ? uiContributor.getActionGroupTitle().getNullIfEmpty() : null,
                 actionGroup,
                 context,
                 JBPopupFactory.ActionSelectionAid.SPEEDSEARCH,

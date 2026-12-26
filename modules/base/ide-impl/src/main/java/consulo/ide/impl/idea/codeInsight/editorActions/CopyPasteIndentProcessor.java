@@ -23,7 +23,7 @@ import consulo.document.Document;
 import consulo.document.RangeMarker;
 import consulo.document.impl.DocumentImpl;
 import consulo.document.util.TextRange;
-import consulo.language.codeStyle.CodeStyleSettingsManager;
+import consulo.language.codeStyle.CodeStyle;
 import consulo.language.codeStyle.PreserveIndentOnPaste;
 import consulo.language.editor.CodeInsightSettings;
 import consulo.language.psi.PsiDocumentManager;
@@ -113,7 +113,7 @@ public class CopyPasteIndentProcessor extends CopyPastePostProcessor<IndentTrans
     project.getApplication().runWriteAction(new Runnable() {
       @Override
       public void run() {
-        boolean useTabs = CodeStyleSettingsManager.getSettings(project).useTabCharacter(psiFile.getFileType());
+        boolean useTabs = CodeStyle.getSettings(psiFile).useTabCharacter(psiFile.getFileType());
         CharFilter NOT_INDENT_FILTER = ch -> useTabs? ch != '\t' : ch != ' ';
         String pastedText = document.getText(TextRange.create(bounds));
 
@@ -156,7 +156,7 @@ public class CopyPasteIndentProcessor extends CopyPastePostProcessor<IndentTrans
         int indent = toIndent - fromIndent;
         if (useTabs)       // indent is counted in tab units
           indent *=
-                  CodeStyleSettingsManager.getSettings(project).getTabSize(psiFile.getFileType());
+                  CodeStyle.getSettings(psiFile).getTabSize(psiFile.getFileType());
         // don't indent single-line text
         if (!StringUtil.startsWithWhitespace(pastedText) && !StringUtil.endsWithLineBreak(pastedText) &&
             !(StringUtil.splitByLines(pastedText).length > 1))

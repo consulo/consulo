@@ -24,9 +24,7 @@ import consulo.codeEditor.action.EditorWriteActionHandler;
 import consulo.codeEditor.localize.CodeEditorLocalize;
 import consulo.dataContext.DataContext;
 import consulo.document.Document;
-import consulo.language.codeStyle.CodeStyleSettingsManager;
-import consulo.language.psi.PsiDocumentManager;
-import consulo.language.psi.PsiFile;
+import consulo.language.codeStyle.CodeStyle;
 import consulo.project.Project;
 
 /**
@@ -82,9 +80,8 @@ public class UnindentSelectionAction extends EditorAction {
             return;
         }
 
-        PsiFile file = PsiDocumentManager.getInstance(project).getPsiFile(document);
 
-        int blockIndent = CodeStyleSettingsManager.getSettings(project).getIndentOptionsByFile(file).INDENT_SIZE;
+        int blockIndent = CodeStyle.getIndentOptions(project, document).INDENT_SIZE;
         IndentSelectionAction.doIndent(endIndex, startIndex, document, project, editor, -blockIndent);
     }
 }

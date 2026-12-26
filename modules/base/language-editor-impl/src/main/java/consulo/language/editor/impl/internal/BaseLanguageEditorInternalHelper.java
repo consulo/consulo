@@ -23,7 +23,7 @@ import consulo.colorScheme.EditorColorsScheme;
 import consulo.document.Document;
 import consulo.document.util.TextRange;
 import consulo.language.Language;
-import consulo.language.codeStyle.CodeStyleSettingsManager;
+import consulo.language.codeStyle.CodeStyle;
 import consulo.language.codeStyle.impl.internal.CodeFormatterFacade;
 import consulo.language.editor.annotation.Annotation;
 import consulo.language.editor.annotation.AnnotationSession;
@@ -68,7 +68,7 @@ public class BaseLanguageEditorInternalHelper implements LanguageEditorInternalH
         int endOffset,
         List<? extends TextRange> enabledRanges
     ) {
-        CodeFormatterFacade codeFormatter = new CodeFormatterFacade(CodeStyleSettingsManager.getSettings(project), language);
+        CodeFormatterFacade codeFormatter = new CodeFormatterFacade(CodeStyle.getSettings(project, document), language);
 
         codeFormatter.doWrapLongLinesIfNecessary(editor, project, document, startOffset, endOffset, enabledRanges);
     }

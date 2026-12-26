@@ -28,8 +28,6 @@ import consulo.ide.impl.idea.codeInsight.actions.MultiCaretCodeInsightActionHand
 import consulo.language.impl.internal.fileType.AbstractFileType;
 import consulo.language.*;
 import consulo.language.codeStyle.CodeStyle;
-import consulo.language.codeStyle.CodeStyleSettings;
-import consulo.language.codeStyle.CodeStyleSettingsManager;
 import consulo.language.codeStyle.CommonCodeStyleSettings;
 import consulo.language.codeStyle.internal.IndentData;
 import consulo.language.custom.CustomSyntaxTableFileType;
@@ -150,8 +148,6 @@ public class CommentByLineCommentHandler extends MultiCaretCodeInsightActionHand
     public void postInvoke() {
         FeatureUsageTracker.getInstance().triggerFeatureUsed("codeassists.comment.line");
 
-        CodeStyleSettings codeStyleSettings = CodeStyleSettingsManager.getSettings(myProject);
-
         // second pass - determining whether we need to comment or to uncomment
         boolean allLinesCommented = true;
         for (Block block : myBlocks) {
@@ -173,7 +169,7 @@ public class CommentByLineCommentHandler extends MultiCaretCodeInsightActionHand
 
             block.blockSuitableCommenter = getBlockSuitableCommenter(psiFile, offset, endOffset);
             Language lineStartLanguage = getLineStartLanguage(block.editor, psiFile, startLine);
-            CommonCodeStyleSettings languageSettings = codeStyleSettings.getCommonSettings(lineStartLanguage);
+            CommonCodeStyleSettings languageSettings = CodeStyle.getLanguageSettings(psiFile, lineStartLanguage);
             block.commentWithIndent = !languageSettings.LINE_COMMENT_AT_FIRST_COLUMN;
             block.addSpace = languageSettings.LINE_COMMENT_ADD_SPACE;
 

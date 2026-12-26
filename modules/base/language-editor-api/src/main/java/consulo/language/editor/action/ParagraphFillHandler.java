@@ -11,7 +11,7 @@ import consulo.document.util.TextRange;
 import consulo.document.util.UnfairTextRange;
 import consulo.language.Language;
 import consulo.language.ast.IElementType;
-import consulo.language.codeStyle.CodeStyleSettingsManager;
+import consulo.language.codeStyle.CodeStyle;
 import consulo.language.codeStyle.FormatterTagHandler;
 import consulo.language.editor.internal.DefaultParagraphFillHandler;
 import consulo.language.editor.internal.LanguageEditorInternalHelper;
@@ -83,7 +83,7 @@ public abstract class ParagraphFillHandler implements LanguageExtension {
             .run(() -> {
                 document.replaceString(textRange.getStartOffset(), textRange.getEndOffset(), replacementText);
                 PsiFile file = element.getContainingFile();
-                FormatterTagHandler formatterTagHandler = new FormatterTagHandler(CodeStyleSettingsManager.getSettings(file.getProject()));
+                FormatterTagHandler formatterTagHandler = new FormatterTagHandler(CodeStyle.getSettings(file));
                 List<TextRange> enabledRanges =
                     formatterTagHandler.getEnabledRanges(file.getNode(), TextRange.create(0, document.getTextLength()));
 

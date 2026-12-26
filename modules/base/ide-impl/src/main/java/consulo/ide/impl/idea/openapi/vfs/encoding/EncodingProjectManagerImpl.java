@@ -50,6 +50,7 @@ import jakarta.inject.Singleton;
 
 import java.io.IOException;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -219,6 +220,18 @@ public final class EncodingProjectManagerImpl implements EncodingProjectManager,
             }
             reloadAllFilesUnder(virtualFileOrDir);
         }
+    }
+
+    @Override
+    public void setEncodingOnSave(VirtualFile file, Charset charset) {
+        // what is found out from the content has not to be remembered
+        if (!StandardCharsets.UTF_8.equals(charset) || getEncoding(file, false) != null) {
+            VirtualFilePointer pointer = VirtualFilePointerManager.getInstance().create(file, this, null);
+            if (!charset.equals(myMapping.put(pointer, charset))) {
+                myModificationTracker.incModificationCount();
+            }
+        }
+        file.setCharset(charset);
     }
 
     private static void clearAndReload(VirtualFile virtualFileOrDir, Project project) {

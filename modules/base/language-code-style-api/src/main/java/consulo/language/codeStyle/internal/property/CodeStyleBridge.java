@@ -15,6 +15,8 @@
  */
 package consulo.language.codeStyle.internal.property;
 
+import consulo.language.Language;
+import consulo.language.codeStyle.CodeStyleFileLayer;
 import consulo.language.codeStyle.CodeStyleSettings;
 import consulo.language.codeStyle.CommonCodeStyleSettings;
 import consulo.language.codeStyle.CommonCodeStyleSettings.IndentOptions;
@@ -24,6 +26,8 @@ import consulo.language.codeStyle.property.CodeStyleProperty;
 import consulo.language.codeStyle.property.CodeStyleValues;
 import consulo.language.codeStyle.property.GeneralCodeStyle;
 import org.jspecify.annotations.Nullable;
+
+import java.util.function.Consumer;
 
 import static consulo.language.codeStyle.property.StandardCodeStyle.*;
 
@@ -239,6 +243,56 @@ public final class CodeStyleBridge {
         Integer rightMargin = values.getOwn(RIGHT_MARGIN);
         settings.RIGHT_MARGIN = rightMargin == null ? -1 : rightMargin;
         settings.WRAP_ON_TYPING = toWrapOnTyping(values.getOwn(WRAP_ON_TYPING)).intValue;
+    }
+
+    /**
+     * Writes what is changed for a file into the settings of a language which is not described yet. Only the options every language has
+     * can be changed there.
+     */
+    public static void apply(CodeStyleFileLayer layer, CommonCodeStyleSettings settings) {
+        Language language = settings.getLanguage();
+        IndentOptions indents = settings.getIndentOptions();
+        if (indents != null) {
+            apply(layer, language, indents);
+        }
+        change(layer, language, RIGHT_MARGIN, value -> settings.RIGHT_MARGIN = value);
+        change(layer, language, WRAP_ON_TYPING, value -> settings.WRAP_ON_TYPING = toWrapOnTyping(value).intValue);
+    }
+
+    /**
+     * Writes what is changed for a file into indents which do not belong to a language.
+     */
+    public static void apply(CodeStyleFileLayer layer, IndentOptions indents) {
+        apply(layer, null, indents);
+    }
+
+    public static void applyGeneral(CodeStyleFileLayer layer, CodeStyleSettings settings) {
+        change(layer, null, RIGHT_MARGIN, settings::setDefaultRightMargin);
+        change(layer, null, WRAP_ON_TYPING, value -> settings.WRAP_WHEN_TYPING_REACHES_RIGHT_MARGIN = value);
+    }
+
+    private static void apply(CodeStyleFileLayer layer, @Nullable Language language, IndentOptions indents) {
+        change(layer, language, USE_TAB_CHARACTER, value -> indents.USE_TAB_CHARACTER = value);
+        change(layer, language, SMART_TABS, value -> indents.SMART_TABS = value);
+        change(layer, language, TAB_SIZE, value -> indents.TAB_SIZE = value);
+        change(layer, language, INDENT_SIZE, value -> indents.INDENT_SIZE = value);
+        change(layer, language, CONTINUATION_INDENT_SIZE, value -> indents.CONTINUATION_INDENT_SIZE = value);
+        change(layer, language, LABEL_INDENT_SIZE, value -> indents.LABEL_INDENT_SIZE = value);
+        change(layer, language, LABEL_INDENT_ABSOLUTE, value -> indents.LABEL_INDENT_ABSOLUTE = value);
+        change(layer, language, USE_RELATIVE_INDENTS, value -> indents.USE_RELATIVE_INDENTS = value);
+        change(layer, language, KEEP_INDENTS_ON_EMPTY_LINES, value -> indents.KEEP_INDENTS_ON_EMPTY_LINES = value);
+    }
+
+    private static <T> void change(
+        CodeStyleFileLayer layer,
+        @Nullable Language language,
+        CodeStyleProperty<T> property,
+        Consumer<T> setter
+    ) {
+        T value = layer.get(language, property);
+        if (value != null) {
+            setter.accept(value);
+        }
     }
 
     private static int toInt(WrapType type) {

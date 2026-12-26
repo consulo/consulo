@@ -29,7 +29,7 @@ import consulo.language.Language;
 import consulo.language.ast.ASTNode;
 import consulo.language.ast.IElementType;
 import consulo.language.ast.StringEscapesTokenTypes;
-import consulo.language.codeStyle.CodeStyleSettingsManager;
+import consulo.language.codeStyle.CodeStyle;
 import consulo.language.codeStyle.CommonCodeStyleSettings;
 import consulo.language.editor.action.EnterHandlerDelegateAdapter;
 import consulo.language.editor.action.JavaLikeQuoteHandler;
@@ -97,7 +97,7 @@ public class EnterInStringLiteralHandler extends EnterHandlerDelegateAdapter {
                 caretOffset += insertedFragment.length();
                 caretAdvance = 1;
                 CommonCodeStyleSettings langSettings =
-                    CodeStyleSettingsManager.getSettings(file.getProject()).getCommonSettings(file.getLanguage());
+                    CodeStyle.getLanguageSettings(file);
                 if (langSettings.BINARY_OPERATION_SIGN_ON_NEXT_LINE) {
                     caretOffset -= 1;
                     caretAdvance = 3;

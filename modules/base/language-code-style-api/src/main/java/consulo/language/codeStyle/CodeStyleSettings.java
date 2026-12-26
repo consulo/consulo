@@ -92,6 +92,9 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
     // the languages described by LanguageCodeStyleProvider
     private final Map<Language, CodeStyleValues> myValues = new ConcurrentHashMap<>();
 
+    // only in the settings of a single file
+    private @Nullable CodeStyleFileLayer myFileLayer;
+
     private final SoftMargins mySoftMargins = new SoftMargins();
 
     private final ExcludedFiles myExcludedFiles = new ExcludedFiles();
@@ -416,8 +419,41 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
     @Override
     public CodeStyleSettings clone() {
         CodeStyleSettings clone = new CodeStyleSettings();
+        clone.myFileLayer = myFileLayer;
         clone.copyFrom(this);
         return clone;
+    }
+
+    /**
+     * @return a copy of the settings with the changes for a file
+     */
+    public CodeStyleSettings withFileLayer(CodeStyleFileLayer layer) {
+        CodeStyleSettings settings = new CodeStyleSettings();
+        settings.myFileLayer = layer;
+        settings.copyFrom(this);
+        if (!settings.myLoadedAdditionalIndentOptions) {
+            settings.loadAdditionalIndentOptions();
+        }
+        CodeStyleBridge.apply(layer, settings.OTHER_INDENT_OPTIONS);
+        for (CommonCodeStyleSettings.IndentOptions options : settings.myAdditionalIndentOptions.values()) {
+            CodeStyleBridge.apply(layer, options);
+        }
+        CodeStyleBridge.applyGeneral(layer, settings);
+        for (CommonCodeStyleSettings languageSettings : settings.myCommonSettingsManager.getAllSettings()) {
+            // the values of a described language know the layer themselves
+            if (!settings.myValues.containsKey(languageSettings.getLanguage())) {
+                CodeStyleBridge.apply(layer, languageSettings);
+            }
+        }
+        layer.applyChanges(settings);
+        return settings;
+    }
+
+    /**
+     * @return what is changed for the file these settings were made for, {@code null} if these are not the settings of a single file
+     */
+    public @Nullable CodeStyleFileLayer getFileLayer() {
+        return myFileLayer;
     }
 
     private void copyCustomSettingsFrom(CodeStyleSettings from) {
@@ -464,7 +500,10 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
             for (CodeStyleValues values : from.myValues.values()) {
                 CodeStyleValues copy = values.copy(this);
                 myValues.put(values.getLanguage(), copy);
-                CodeStyleBridge.apply(copy);
+                // a copy for the same file has everything already, also what was changed without a property
+                if (myFileLayer == null || myFileLayer != from.myFileLayer) {
+                    CodeStyleBridge.apply(copy);
+                }
             }
         }
     }
@@ -1349,7 +1388,10 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
         boolean ignoreDocOptions,
         @Nullable Consumer<FileIndentOptionsProvider> providerProcessor
     ) {
-        if (file != null && file.isValid()) {
+        if (file != null && file.isValid() && myFileLayer != null && myFileLayer.hasIndents(file.getLanguage())) {
+            return getOwnIndentOptions(file);
+        }
+        else if (file != null && file.isValid()) {
             boolean isFullReformat = isFileFullyCoveredByRange(file, formatRange);
             if (!ignoreDocOptions && !isFullReformat) {
                 CommonCodeStyleSettings.IndentOptions options = CommonCodeStyleSettings.IndentOptions.retrieveFromAssociatedDocument(file);
@@ -1376,19 +1418,23 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
                 }
             }
 
-            Language language = LanguageUtil.getLanguageForPsi(file.getProject(), file.getVirtualFile());
-            if (language != null) {
-                CommonCodeStyleSettings.IndentOptions options = getIndentOptions(language);
-                if (options != null) {
-                    return options;
-                }
-            }
-
-            return getIndentOptions(file.getFileType());
+            return getOwnIndentOptions(file);
         }
         else {
             return OTHER_INDENT_OPTIONS;
         }
+    }
+
+    @RequiredReadAction
+    private CommonCodeStyleSettings.IndentOptions getOwnIndentOptions(PsiFile file) {
+        Language language = LanguageUtil.getLanguageForPsi(file.getProject(), file.getVirtualFile());
+        if (language != null) {
+            CommonCodeStyleSettings.IndentOptions options = getIndentOptions(language);
+            if (options != null) {
+                return options;
+            }
+        }
+        return getIndentOptions(file.getFileType());
     }
 
     @RequiredReadAction

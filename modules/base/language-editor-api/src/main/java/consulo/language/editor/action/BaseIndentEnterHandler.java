@@ -28,8 +28,8 @@ import consulo.document.Document;
 import consulo.language.Language;
 import consulo.language.ast.IElementType;
 import consulo.language.ast.TokenSet;
+import consulo.language.codeStyle.CodeStyle;
 import consulo.language.codeStyle.CodeStyleSettings;
-import consulo.language.codeStyle.CodeStyleSettingsManager;
 import consulo.language.codeStyle.CommonCodeStyleSettings;
 import consulo.language.codeStyle.FormattingModelBuilder;
 import consulo.language.psi.PsiDocumentManager;
@@ -186,7 +186,7 @@ public class BaseIndentEnterHandler extends EnterHandlerDelegateAdapter {
         boolean usesSpacesForIndentation = nonEmptyIndent.length() > 0 && nonEmptyIndent.charAt(nonEmptyIndent.length() - 1) == ' ';
         boolean firstIndent = nonEmptyIndent.length() == 0;
 
-        CodeStyleSettings currentSettings = CodeStyleSettingsManager.getSettings(file.getProject());
+        CodeStyleSettings currentSettings = CodeStyle.getSettings(file);
         CommonCodeStyleSettings.IndentOptions indentOptions = currentSettings.getIndentOptions(file.getFileType());
         if (firstIndent && indentOptions.USE_TAB_CHARACTER || !firstIndent && !usesSpacesForIndentation) {
             int nTabsToIndent = indentOptions.INDENT_SIZE / indentOptions.TAB_SIZE;

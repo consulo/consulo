@@ -26,10 +26,10 @@ public interface CodeStyleStatusBarUIContributor {
     @Nullable AnAction[] getActions(PsiFile file);
 
     /**
-     * @return A title used for a group of actions opened from the status bar or {@code null} if no title is shown.
+     * @return A title used for a group of actions opened from the status bar or {@link LocalizeValue#empty()} if no title is shown.
      */
-    default @Nullable String getActionGroupTitle() {
-        return null;
+    default LocalizeValue getActionGroupTitle() {
+        return LocalizeValue.empty();
     }
 
     /**
@@ -73,7 +73,7 @@ public interface CodeStyleStatusBarUIContributor {
      * @return An icon in the status bar representing a source of changes when modified code style settings are used for a file in editor. By
      * default no icon is shown.
      */
-    default Image getIcon() {
+    default @Nullable Image getIcon() {
         return null;
     }
 

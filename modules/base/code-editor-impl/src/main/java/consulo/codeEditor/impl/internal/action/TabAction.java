@@ -30,8 +30,8 @@ import consulo.codeEditor.util.EditorModificationUtil;
 import consulo.dataContext.DataContext;
 import consulo.document.Document;
 import consulo.document.ReadOnlyFragmentModificationException;
+import consulo.language.codeStyle.CodeStyle;
 import consulo.language.codeStyle.CodeStyleSettings;
-import consulo.language.codeStyle.CodeStyleSettingsManager;
 import consulo.language.codeStyle.CommonCodeStyleSettings;
 import consulo.project.Project;
 import consulo.ui.ex.action.IdeActions;
@@ -88,7 +88,7 @@ public class TabAction extends EditorAction {
             columnNumber = editor.getCaretModel().getLogicalPosition().column;
         }
 
-        CodeStyleSettings settings = CodeStyleSettingsManager.getSettings(project);
+        CodeStyleSettings settings = CodeStyle.getSettings(project, editor.getDocument());
 
         Document doc = editor.getDocument();
         CommonCodeStyleSettings.IndentOptions indentOptions = settings.getIndentOptionsByDocument(project, doc);

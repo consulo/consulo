@@ -21,7 +21,7 @@ import consulo.component.ComponentManager;
 import consulo.document.Document;
 import consulo.document.StripTrailingSpacesFilter;
 import consulo.document.StripTrailingSpacesFilterFactory;
-import consulo.language.codeStyle.CodeStyleSettingsManager;
+import consulo.language.codeStyle.CodeStyle;
 import consulo.language.codeStyle.CommonCodeStyleSettings;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiFile;
@@ -115,7 +115,7 @@ public class KeepTrailingSpacesOnEmptyLinesFilterFactory extends StripTrailingSp
   private static boolean shouldKeepTrailingSpacesOnEmptyLines(Project project, Document document) {
     PsiFile file = PsiDocumentManager.getInstance(project).getCachedPsiFile(document);
     if (file != null) {
-      CommonCodeStyleSettings settings = CodeStyleSettingsManager.getSettings(project).getCommonSettings(file.getLanguage());
+      CommonCodeStyleSettings settings = CodeStyle.getLanguageSettings(file);
       CommonCodeStyleSettings.IndentOptions indentOptions = settings.getIndentOptions();
       return indentOptions != null && indentOptions.KEEP_INDENTS_ON_EMPTY_LINES;
     }

@@ -1,34 +1,37 @@
 // Copyright 2000-2018 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.language.codeStyle;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ExtensionAPI;
 import consulo.component.extension.ExtensionPointName;
 import consulo.component.util.ModificationTracker;
 import consulo.language.psi.PsiFile;
+import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import org.jspecify.annotations.Nullable;
 
 import java.util.function.Consumer;
 
 /**
- * Allows to modify current project settings for a specific PSI file. There can be several modifiers applying changes to the same instance
- * of {@code TransientCodeStyleSettings} object. The modifier can be registered via "com.intellij.codeStyleSettingsModifier" extension
- * point.
+ * Changes the code style of a single file, on top of the settings of the project. The first modifier which changes something wins.
+ *
+ * @see CodeStyleFileLayer
  */
 @ExtensionAPI(ComponentScope.APPLICATION)
 public interface CodeStyleSettingsModifier {
     ExtensionPointName<CodeStyleSettingsModifier> EP_NAME = ExtensionPointName.create(CodeStyleSettingsModifier.class);
 
     /**
-     * Modifies given settings. The modifier may add dependencies to the transient code style settings to update them if the dependencies
-     * change, see {@link TransientCodeStyleSettings#addDependency(ModificationTracker)} method.
+     * Puts what has to be changed into the layer. Everything the decision depends on has to be added to the layer as well, even when
+     * nothing is changed, see {@link CodeStyleFileLayer#addDependency(ModificationTracker)}.
      *
-     * @param settings The settings to modify, may contain changes made by other code style settings modifiers.
+     * @param layer    The layer to fill.
+     * @param settings The settings of the project, only to read them.
      * @param file     The PSI file for which a modification is to be made.
-     * @return True if the modifier has made any changes, false otherwise.
      */
-    boolean modifySettings(TransientCodeStyleSettings settings, PsiFile file);
+    @RequiredReadAction
+    void modifySettings(CodeStyleFileLayer layer, CodeStyleSettings settings, PsiFile file);
 
     /**
      * Checks if the modifier may potentially override project code style settings. This may include enabled/disabled flag in settings,
@@ -44,17 +47,15 @@ public interface CodeStyleSettingsModifier {
     /**
      * @return The name of the modifier to be shown in UI.
      */
-    String getName();
+    LocalizeValue getName();
 
     /**
-     * A factory method which returns status bar UI contributor for the given settings given that the settings have been modified by this
-     * specific modifier.
-     *
-     * @param transientSettings The settings to construct UI contributor for.
+     * @param layer The layer filled by this modifier.
+     * @param file  The PSI file the layer was made for.
      * @return The UI contributor or null if code style changes should not be indicated in the status bar.
      * @see CodeStyleStatusBarUIContributor
      */
-    @Nullable CodeStyleStatusBarUIContributor getStatusBarUiContributor(TransientCodeStyleSettings transientSettings);
+    @Nullable CodeStyleStatusBarUIContributor getStatusBarUiContributor(CodeStyleFileLayer layer, PsiFile file);
 
     /**
      * @return The function which disables the modifier in the given code style settings or by other means. It is purely programmatic and

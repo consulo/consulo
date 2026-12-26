@@ -1023,6 +1023,10 @@ public class CommonCodeStyleSettings {
             document.putUserData(INDENT_OPTIONS_KEY, this);
         }
 
+        static void dissociateFromDocument(Document document) {
+            document.putUserData(INDENT_OPTIONS_KEY, null);
+        }
+
         public static @Nullable IndentOptions retrieveFromAssociatedDocument(PsiFile file) {
             Document document = PsiDocumentManager.getInstance(file.getProject()).getDocument(file);
             return document != null ? document.getUserData(INDENT_OPTIONS_KEY) : null;

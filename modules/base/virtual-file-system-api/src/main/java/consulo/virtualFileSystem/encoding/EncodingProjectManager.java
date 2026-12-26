@@ -63,4 +63,12 @@ public interface EncodingProjectManager extends EncodingManager {
    */
   @RequiredUIAccess
   void setPointerMapping(Map<? extends VirtualFilePointer, ? extends Charset> mapping);
+
+  /**
+   * Sets the encoding of a file which is about to be saved in it. Other than {@link #setEncoding} it reloads nothing, so it can be
+   * called while a document is being saved.
+   */
+  default void setEncodingOnSave(VirtualFile file, Charset charset) {
+    file.setCharset(charset);
+  }
 }

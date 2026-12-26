@@ -19,7 +19,6 @@ import consulo.application.Application;
 import consulo.application.ui.wm.IdeFocusManager;
 import consulo.codeEditor.Caret;
 import consulo.codeEditor.Editor;
-import consulo.codeEditor.OverrideEditorFileKeys;
 import consulo.codeEditor.VisualPosition;
 import consulo.codeEditor.impl.EditorSettingsExternalizable;
 import consulo.dataContext.DataContext;
@@ -30,6 +29,7 @@ import consulo.document.DocumentWindow;
 import consulo.document.FileDocumentManager;
 import consulo.document.event.FileDocumentManagerListener;
 import consulo.document.internal.DocumentEx;
+import consulo.fileEditor.TrailingSpacesOptionsProvider;
 import consulo.project.Project;
 import consulo.project.ProjectLocator;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -46,6 +46,39 @@ import java.util.List;
 import java.util.*;
 
 public final class TrailingSpacesStripper implements FileDocumentManagerListener {
+    /**
+     * The settings of the editor with what is overridden for the file.
+     */
+    private record SaveOptions(boolean strip, boolean changedLinesOnly, boolean keepOnCaretLine, boolean ensureNewLine) {
+        static SaveOptions of(@Nullable VirtualFile file) {
+            EditorSettingsExternalizable settings = EditorSettingsExternalizable.getInstance();
+            String stripTrailingSpaces = settings.getStripTrailingSpaces();
+            boolean strip = !stripTrailingSpaces.equals(EditorSettingsExternalizable.STRIP_TRAILING_SPACES_NONE);
+            boolean changedLinesOnly = !stripTrailingSpaces.equals(EditorSettingsExternalizable.STRIP_TRAILING_SPACES_WHOLE);
+            boolean keepOnCaretLine = settings.isKeepTrailingSpacesOnCaretLine();
+            boolean ensureNewLine = settings.isEnsureNewLineAtEOF();
+
+            TrailingSpacesOptionsProvider.Options options = findOptions(file);
+            return options == null
+                ? new SaveOptions(strip, changedLinesOnly, keepOnCaretLine, ensureNewLine)
+                : new SaveOptions(
+                    Objects.requireNonNullElse(options.getStripTrailingSpaces(), strip),
+                    Objects.requireNonNullElse(options.getChangedLinesOnly(), changedLinesOnly),
+                    Objects.requireNonNullElse(options.getKeepTrailingSpacesOnCaretLine(), keepOnCaretLine),
+                    Objects.requireNonNullElse(options.getEnsureNewLineAtEOF(), ensureNewLine)
+                );
+        }
+
+        private static TrailingSpacesOptionsProvider.@Nullable Options findOptions(@Nullable VirtualFile file) {
+            Project project = file == null ? null : ProjectLocator.getInstance().guessProjectForFile(file);
+            return project == null
+                ? null
+                : Application.get()
+                    .getExtensionPoint(TrailingSpacesOptionsProvider.class)
+                    .computeSafeIfAny(provider -> provider.getOptions(project, file));
+        }
+    }
+
     private static final Key<Boolean> DISABLE_FOR_FILE_KEY = Key.create("DISABLE_TRAILING_SPACE_STRIPPER_FOR_FILE_KEY");
 
     private final Set<Document> myDocumentsToStripLater = new HashSet<>();
@@ -77,19 +110,12 @@ public final class TrailingSpacesStripper implements FileDocumentManagerListener
             return;
         }
 
-        EditorSettingsExternalizable settings = EditorSettingsExternalizable.getInstance();
-
-        String overrideStripTrailingSpacesData = file.getUserData(OverrideEditorFileKeys.OVERRIDE_STRIP_TRAILING_SPACES_KEY);
-        Boolean overrideEnsureNewlineData = file.getUserData(OverrideEditorFileKeys.OVERRIDE_ENSURE_NEWLINE_KEY);
-        @EditorSettingsExternalizable.StripTrailingSpaces
-        String stripTrailingSpaces =
-            overrideStripTrailingSpacesData != null ? overrideStripTrailingSpacesData : settings.getStripTrailingSpaces();
-        final boolean doStrip = !stripTrailingSpaces.equals(EditorSettingsExternalizable.STRIP_TRAILING_SPACES_NONE);
-        boolean ensureEOL = overrideEnsureNewlineData != null ? overrideEnsureNewlineData : settings.isEnsureNewLineAtEOF();
+        SaveOptions options = SaveOptions.of(file);
+        boolean doStrip = options.strip();
+        boolean ensureEOL = options.ensureNewLine();
 
         if (doStrip) {
-            boolean inChangedLinesOnly = !stripTrailingSpaces.equals(EditorSettingsExternalizable.STRIP_TRAILING_SPACES_WHOLE);
-            boolean success = strip(document, inChangedLinesOnly, settings.isKeepTrailingSpacesOnCaretLine());
+            boolean success = strip(document, options.changedLinesOnly(), options.keepOnCaretLine());
             if (!success) {
                 myDocumentsToStripLater.add(document);
             }
@@ -132,15 +158,13 @@ public final class TrailingSpacesStripper implements FileDocumentManagerListener
         // when virtual space enabled, we can strip whitespace anywhere
         boolean isVirtualSpaceEnabled = activeEditor == null || activeEditor.getSettings().isVirtualSpace();
 
-        EditorSettingsExternalizable settings = EditorSettingsExternalizable.getInstance();
-
-        boolean enabled = !Boolean.TRUE.equals(DISABLE_FOR_FILE_KEY.get(FileDocumentManager.getInstance().getFile(document)));
-        if (!enabled) {
+        VirtualFile file = FileDocumentManager.getInstance().getFile(document);
+        if (Boolean.TRUE.equals(DISABLE_FOR_FILE_KEY.get(file))) {
             return;
         }
-        String stripTrailingSpaces = settings.getStripTrailingSpaces();
-        boolean doStrip = !stripTrailingSpaces.equals(EditorSettingsExternalizable.STRIP_TRAILING_SPACES_NONE);
-        boolean inChangedLinesOnly = !stripTrailingSpaces.equals(EditorSettingsExternalizable.STRIP_TRAILING_SPACES_WHOLE);
+        SaveOptions options = SaveOptions.of(file);
+        boolean doStrip = options.strip();
+        boolean inChangedLinesOnly = options.changedLinesOnly();
 
         int[] caretLines;
         if (activeEditor != null && inChangedLinesOnly && doStrip && !isVirtualSpaceEnabled) {

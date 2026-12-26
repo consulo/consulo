@@ -54,7 +54,7 @@ public class FormattingDocumentModelImpl implements FormattingDocumentModel {
         else {
             myWhiteSpaceStrategy = WhiteSpaceFormattingStrategyFactory.getStrategy();
         }
-        mySettings = CodeStyleSettingsManager.getSettings(file != null ? file.getProject() : null);
+        mySettings = file != null ? CodeStyle.getSettings(file) : CodeStyle.getDefaultSettings();
     }
 
     public static FormattingDocumentModelImpl createOn(PsiFile file) {

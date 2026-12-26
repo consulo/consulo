@@ -16,6 +16,7 @@
 package consulo.language.codeStyle.property;
 
 import consulo.language.Language;
+import consulo.language.codeStyle.CodeStyleFileLayer;
 import consulo.language.codeStyle.CodeStyleSettings;
 import consulo.language.codeStyle.internal.property.CodeStyleBridge;
 import consulo.language.codeStyle.internal.state.CodeStyleSchemeState;
@@ -30,7 +31,7 @@ import java.util.TreeMap;
  * The code style of one language in a scheme.
  * <p>
  * Only what is set is held here. The value of a property is looked up from the top: what the language does not allow to change,
- * what is set in the scheme, the default of the language, the inherited property, the default of the property.
+ * what is set for the file, what is set in the scheme, the default of the language, the inherited property, the default of the property.
  *
  * @author VISTALL
  * @since 2026-12-26
@@ -41,6 +42,7 @@ public final class CodeStyleValues {
      */
     public enum Source {
         FIXED,
+        FILE,
         SCHEME,
         LANGUAGE_DEFAULT,
         INHERITED,
@@ -115,6 +117,10 @@ public final class CodeStyleValues {
         if (fixed != null) {
             return fixed;
         }
+        T forFile = getForFile(property);
+        if (forFile != null) {
+            return forFile;
+        }
         T value = getSet(property);
         return value != null ? value : myDescription.getDefault(property);
     }
@@ -128,6 +134,11 @@ public final class CodeStyleValues {
             value = myDescription.getDefault(property);
         }
         return value != null ? value : getWhenNotOwn(property);
+    }
+
+    private <T> @Nullable T getForFile(CodeStyleProperty<T> property) {
+        CodeStyleFileLayer layer = mySettings.getFileLayer();
+        return layer == null ? null : layer.get(getLanguage(), property);
     }
 
     private <T> T getWhenNotOwn(CodeStyleProperty<T> property) {
@@ -176,6 +187,9 @@ public final class CodeStyleValues {
     public Source getSource(CodeStyleProperty<?> property) {
         if (myDescription.getFixed(property) != null) {
             return Source.FIXED;
+        }
+        if (getForFile(property) != null) {
+            return Source.FILE;
         }
         if (isSet(property)) {
             return Source.SCHEME;

@@ -31,7 +31,6 @@ import consulo.language.impl.internal.fileType.AbstractFileType;
 import consulo.language.*;
 import consulo.language.ast.IElementType;
 import consulo.language.codeStyle.CodeStyle;
-import consulo.language.codeStyle.CodeStyleSettingsManager;
 import consulo.language.codeStyle.CommonCodeStyleSettings;
 import consulo.language.codeStyle.internal.IndentData;
 import consulo.language.custom.CustomSyntaxTableFileType;
@@ -413,7 +412,7 @@ public class CommentByBlockCommentHandler extends MultiCaretCodeInsightActionHan
 
         if (startOffset == 0 || chars.charAt(startOffset - 1) == '\n') {
             if (endOffset == myDocument.getTextLength() || endOffset > 0 && chars.charAt(endOffset - 1) == '\n') {
-                CommonCodeStyleSettings settings = CodeStyleSettingsManager.getSettings(myProject).getCommonSettings(myFile.getLanguage());
+                CommonCodeStyleSettings settings = CodeStyle.getLanguageSettings(myFile);
                 String space;
                 if (!settings.BLOCK_COMMENT_AT_FIRST_COLUMN) {
                     int line1 = myEditor.offsetToLogicalPosition(startOffset).line;

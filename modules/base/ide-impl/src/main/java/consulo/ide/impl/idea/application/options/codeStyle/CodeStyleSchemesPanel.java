@@ -18,19 +18,27 @@ package consulo.ide.impl.idea.application.options.codeStyle;
 
 import consulo.application.Application;
 import consulo.language.codeStyle.CodeStyleScheme;
+import consulo.language.codeStyle.CodeStyleSettings;
+import consulo.language.codeStyle.CodeStyleSettingsManager;
+import consulo.language.codeStyle.CodeStyleSettingsModifier;
+import consulo.language.codeStyle.impl.internal.CodeStyleSchemesModelImpl;
+import consulo.language.codeStyle.localize.CodeStyleLocalize;
 import consulo.language.codeStyle.ui.setting.CodeStyleSchemesModel;
 import consulo.localize.LocalizeValue;
+import consulo.project.Project;
 import consulo.ui.*;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.ui.layout.HorizontalLayout;
 import consulo.ui.model.FlatDataModel;
 import consulo.ui.model.MutableFlatDataModel;
+import consulo.ui.style.ComponentColors;
 
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 public class CodeStyleSchemesPanel {
     private final CodeStyleSchemesModel myModel;
@@ -40,6 +48,7 @@ public class CodeStyleSchemesPanel {
     private final HorizontalLayout myLayout;
     private final ComboBox<CodeStyleScheme> mySchemeComboBox;
     private final MutableFlatDataModel<CodeStyleScheme> mySchemeComboBoxModel;
+    private final HorizontalLayout myOverrideNote;
 
     @RequiredUIAccess
     public CodeStyleSchemesPanel(CodeStyleSchemesModel model) {
@@ -78,6 +87,57 @@ public class CodeStyleSchemesPanel {
 
             myLayout.add(manageButton);
         }
+
+        myOverrideNote = HorizontalLayout.create();
+        myOverrideNote.setVisible(false);
+        myLayout.add(myOverrideNote);
+        updateOverrideNote();
+    }
+
+    /**
+     * Tells that something else has a say about single files, whatever is set here.
+     */
+    @RequiredUIAccess
+    private void updateOverrideNote() {
+        Project project = myModel.getProject();
+        UIAccess uiAccess = UIAccess.current();
+        // a modifier may have to look for files
+        project.getApplication().executeOnPooledThread(() -> {
+            CodeStyleSettingsModifier modifier = project.isDisposed() ? null : project.getApplication()
+                .getExtensionPoint(CodeStyleSettingsModifier.class)
+                .findFirstSafe(it -> it.mayOverrideSettingsOf(project));
+            uiAccess.give(() -> showOverrideNote(modifier));
+        });
+    }
+
+    @RequiredUIAccess
+    private void showOverrideNote(@Nullable CodeStyleSettingsModifier modifier) {
+        myOverrideNote.removeAll();
+        myOverrideNote.setVisible(modifier != null);
+        if (modifier == null) {
+            return;
+        }
+
+        Label label = Label.create(CodeStyleLocalize.codeStyleMayBeOverridden(modifier.getName()));
+        label.setForegroundColor(ComponentColors.DISABLED_TEXT);
+        myOverrideNote.add(label);
+
+        Consumer<CodeStyleSettings> disablingFunction = modifier.getDisablingFunction();
+        if (disablingFunction != null) {
+            myOverrideNote.add(Hyperlink.create(CodeStyleLocalize.codeStyleOverrideDisable(), event -> disable(disablingFunction)));
+        }
+    }
+
+    @RequiredUIAccess
+    private void disable(Consumer<CodeStyleSettings> disablingFunction) {
+        CodeStyleScheme scheme = myModel.getSelectedScheme();
+        disablingFunction.accept(scheme.getCodeStyleSettings());
+        if (myModel instanceof CodeStyleSchemesModelImpl model) {
+            // the pages which edit a copy would bring the old state back
+            disablingFunction.accept(model.getCloneSettings(scheme));
+        }
+        CodeStyleSettingsManager.getInstance(myModel.getProject()).notifyCodeStyleSettingsChanged();
+        updateOverrideNote();
     }
 
     private void onCombo() {

@@ -34,13 +34,13 @@ import consulo.dataContext.DataContext;
 import consulo.document.Document;
 import consulo.fileEditor.EditorNotifications;
 import consulo.fileEditor.history.IdeDocumentHistory;
+import consulo.language.codeStyle.CodeStyle;
 import consulo.language.codeStyle.CodeStyleManager;
 import consulo.codeEditor.localize.CodeEditorLocalize;
 import consulo.document.FileDocumentManager;
 import consulo.language.editor.hint.HintManager;
 import consulo.language.Language;
 import consulo.language.ast.IElementType;
-import consulo.language.codeStyle.CodeStyleSettingsManager;
 import consulo.language.editor.DaemonCodeAnalyzer;
 import consulo.language.editor.DaemonCodeAnalyzerSettings;
 import consulo.language.editor.IndentStrategy;
@@ -148,7 +148,7 @@ public class LanguageCodeEditorInternalHelper implements CodeEditorInternalHelpe
             return false;
         }
         PsiFile file = PsiDocumentManager.getInstance(project).getPsiFile(editor.getDocument());
-        return CodeStyleSettingsManager.getSettings(project).getIndentOptionsByFile(file).SMART_TABS;
+        return CodeStyle.getSettings(project, editor.getDocument()).getIndentOptionsByFile(file).SMART_TABS;
     }
 
     @Override

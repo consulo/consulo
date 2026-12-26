@@ -108,6 +108,18 @@ public final class CodeStylePropertyGroup {
         return myProperties.get(name);
     }
 
+    /**
+     * @param externalName the name in the keys of {@code .editorconfig}
+     */
+    public @Nullable CodeStyleProperty<?> findByExternalName(String externalName) {
+        for (CodeStyleProperty<?> property : myProperties.values()) {
+            if (property.getExternalName().equals(externalName)) {
+                return property;
+            }
+        }
+        return null;
+    }
+
     synchronized void register(CodeStyleProperty<?> property) {
         Map<String, CodeStyleProperty<?>> properties = new LinkedHashMap<>(myProperties);
         if (properties.put(property.getName(), property) != null) {
