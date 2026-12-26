@@ -53,10 +53,13 @@ public class UnifiedMessageBoxBuilderImpl<V> extends BaseMessageBoxBuilder<V> {
     private static final Space ICON_GAP = Space.X_LARGE;
     private static final Space BUTTON_GAP = Space.MEDIUM;
 
+    private @Nullable Button myDefaultButton;
+
     @Override
     @RequiredUIAccess
     public CompletableFuture<V> showAsync(@Nullable Window owner) {
         prepare();
+        myDefaultButton = null;
 
         V remembered = rememberedValue();
         if (remembered != null) {
@@ -101,6 +104,11 @@ public class UnifiedMessageBoxBuilderImpl<V> extends BaseMessageBoxBuilder<V> {
         });
 
         window.show();
+
+        // enter answers with the default button
+        if (myDefaultButton != null) {
+            myDefaultButton.focus();
+        }
 
         return result;
     }
@@ -155,6 +163,7 @@ public class UnifiedMessageBoxBuilderImpl<V> extends BaseMessageBoxBuilder<V> {
 
             if (button.myDefault) {
                 uiButton.addStyle(ButtonStyle.PRIMARY);
+                myDefaultButton = uiButton;
             }
 
             buttons.add(uiButton);

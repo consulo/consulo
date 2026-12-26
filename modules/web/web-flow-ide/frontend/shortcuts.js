@@ -238,6 +238,13 @@
                 return;
             }
 
+            // enter and space press the button which has the focus, the default one of a message box among them
+            if (inner && (inner.tagName === 'VAADIN-BUTTON' || inner.tagName === 'BUTTON')
+                && (event.key === 'Enter' || event.key === ' ')
+                && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
+                return;
+            }
+
             // an open menu of the toolkit owns its keys the way a swing popup dispatches ahead of the keymap -
             // escape closes it, arrows walk it. its handlers hang on the document and run after this capture
             // listener, so a key taken here never reaches them. asked by presence rather than by the target of
