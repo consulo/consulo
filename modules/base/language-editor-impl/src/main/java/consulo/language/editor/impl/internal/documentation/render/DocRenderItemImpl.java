@@ -85,7 +85,7 @@ public class DocRenderItemImpl implements DocRenderItem {
         boolean iconExists = myHighlighter.getGutterIconRenderer() != null;
         if (iconEnabled != iconExists) {
             myHighlighter.setGutterIconRenderer(
-                iconEnabled ? new MyGutterIconRenderer(PlatformIconGroup.gutterJavadocread(), false) : null);
+                iconEnabled ? new MyGutterIconRenderer(PlatformIconGroup.gutterJavadocread(), !DocRenderFrontend.getInstance().isGutterIconShownOnHover()) : null);
             CustomFoldRegion region = myFoldRegion;
             if (region != null && region.getRenderer() instanceof DocRenderer renderer) {
                 renderer.update(false, false, foldingTasks);
@@ -207,9 +207,10 @@ public class DocRenderItemImpl implements DocRenderItem {
             }
             Runnable foldingTask =
                 () -> myFoldRegion =
-                    foldingModel.addCustomLinesFolding(calcFoldStartLine(), calcFoldEndLine(), new DocRenderer(this));
+                    foldingModel.addCustomLinesFolding(calcFoldStartLine(), calcFoldEndLine(), DocRenderFrontend.getInstance().createRenderer(this));
             if (foldingTasks == null) {
-                foldingModel.runBatchFoldingOperation(foldingTask, true, false);
+                // the comment is mostly toggled with the caret in it, which would keep it from being folded
+                foldingModel.runBatchFoldingOperation(foldingTask, false, true);
             }
             else {
                 foldingTasks.add(foldingTask);

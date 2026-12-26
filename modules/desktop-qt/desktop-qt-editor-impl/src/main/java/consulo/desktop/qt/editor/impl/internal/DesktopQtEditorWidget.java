@@ -16,6 +16,8 @@
 package consulo.desktop.qt.editor.impl.internal;
 
 import consulo.codeEditor.Caret;
+import consulo.codeEditor.ContentFoldRegionRenderer;
+import consulo.codeEditor.CustomFoldRegion;
 import consulo.codeEditor.EditorSettings;
 import consulo.codeEditor.Inlay;
 import consulo.codeEditor.LogicalPosition;
@@ -34,6 +36,8 @@ import consulo.project.Project;
 import consulo.ui.Component;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.cursor.StandardCursors;
+import consulo.ui.event.ComponentEvent;
 import consulo.ui.event.details.KeyCode;
 import consulo.undoRedo.CommandProcessor;
 import io.qt.core.QCoreApplication;
@@ -87,6 +91,7 @@ public class DesktopQtEditorWidget extends QAbstractScrollArea implements Deskto
     private boolean myDoubleClicked;
     // the press went to a hint which answered it: its release is the hint's too, not a gesture of the text
     private boolean myInlayPressed;
+    private boolean myOverFoldLink;
 
     /**
      * Where the current selection is being dragged from. Negative when there is nothing to extend.
@@ -270,6 +275,7 @@ public class DesktopQtEditorWidget extends QAbstractScrollArea implements Deskto
 
         updateSideAreas();
         updateScrollRanges();
+        myEditor.getContentFolds().scheduleLayout();
 
         fireVisibleAreaChanged();
     }
@@ -323,6 +329,12 @@ public class DesktopQtEditorWidget extends QAbstractScrollArea implements Deskto
         // offset for - it stands between two characters rather than on one
         DesktopQtEditorCoordinateMapper.InlayHit hit = myEditor.inlayAt(documentPoint(event));
         if (hit != null && event.button() == Qt.MouseButton.LeftButton && clickInlay(event, hit)) {
+            myInlayPressed = true;
+            event.accept();
+            return;
+        }
+
+        if (event.button() == Qt.MouseButton.LeftButton && clickFoldLink(event)) {
             myInlayPressed = true;
             event.accept();
             return;
@@ -426,6 +438,23 @@ public class DesktopQtEditorWidget extends QAbstractScrollArea implements Deskto
         return myEditor.getInlays().click(hit.inlay(), hit.xInInlay(), inlayEvent, isNavigationModifier(event.modifiers()));
     }
 
+    @RequiredUIAccess
+    private boolean clickFoldLink(QMouseEvent event) {
+        Point point = documentPoint(event);
+        CustomFoldRegion region = myEditor.getContentFolds().regionAt(point);
+        String href = region == null ? null : myEditor.getContentFolds().linkAt(region, point);
+        if (href == null || !(region.getRenderer() instanceof ContentFoldRegionRenderer renderer)) {
+            return false;
+        }
+
+        renderer.handleLinkClick(
+            region,
+            href,
+            new ComponentEvent<>(myEditor.getUIComponent(), DesktopQtInputDetails.mouse(uiComponentWidget(), event))
+        );
+        return true;
+    }
+
     private EditorMouseEvent inlayEvent(QMouseEvent event, Inlay<?> inlay) {
         int offset = inlay.getOffset();
         LogicalPosition logicalPosition = myEditor.offsetToLogicalPosition(offset);
@@ -452,6 +481,14 @@ public class DesktopQtEditorWidget extends QAbstractScrollArea implements Deskto
     }
 
     private void updateLinkUnderPointer(QMouseEvent event) {
+        Point point = documentPoint(event);
+        CustomFoldRegion region = myEditor.getContentFolds().regionAt(point);
+        boolean overFoldLink = region != null && myEditor.getContentFolds().linkAt(region, point) != null;
+        if (overFoldLink != myOverFoldLink) {
+            myOverFoldLink = overFoldLink;
+            myEditor.setCustomCursor(DesktopQtContentFolds.class, overFoldLink ? StandardCursors.HAND : null);
+        }
+
         DesktopQtEditorCoordinateMapper.InlayHit hit = myEditor.inlayAt(documentPoint(event));
         myEditor.getInlays().updateCursor(
             hit == null ? null : hit.inlay(),
@@ -588,6 +625,10 @@ public class DesktopQtEditorWidget extends QAbstractScrollArea implements Deskto
         if (mySelectionAnchor >= 0 && mySelectionAnchor != offset) {
             myEditor.getSelectionModel().setSelection(mySelectionAnchor, offset);
         }
+        else if (mySelectionAnchor == offset) {
+            // the caret selects a region which cannot be expanded when it arrives at one, which is not what a click asks for
+            myEditor.getSelectionModel().removeSelection();
+        }
 
         restartCaretBlink();
     }
@@ -596,7 +637,7 @@ public class DesktopQtEditorWidget extends QAbstractScrollArea implements Deskto
         return documentPoint(event.pos());
     }
 
-    private Point documentPoint(QPoint point) {
+    Point documentPoint(QPoint point) {
         return new Point(point.x() + horizontalScrollBar().value(), point.y() + verticalScrollBar().value());
     }
 

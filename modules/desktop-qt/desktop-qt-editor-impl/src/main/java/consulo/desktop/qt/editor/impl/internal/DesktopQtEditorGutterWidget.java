@@ -919,6 +919,11 @@ public class DesktopQtEditorGutterWidget extends QWidget {
                 continue;
             }
 
+            // a row standing for whole lines, a rendered comment, is none of them
+            if (myEditor.getContentFolds().regionAt(line) != null) {
+                continue;
+            }
+
             // rows are numbered by the line of the file they show, so a collapsed region makes the numbers jump
             // rather than run on - and the strip counts from one while the editor counts from zero
             int lineNumber = visualLines.visualToLogicalLine(line) + 1;

@@ -16,6 +16,7 @@
 package consulo.desktop.qt.editor.impl.internal;
 
 import consulo.codeEditor.Caret;
+import consulo.codeEditor.CustomFoldRegion;
 import consulo.codeEditor.EditorColors;
 import consulo.codeEditor.FoldRegion;
 import consulo.codeEditor.LogicalPosition;
@@ -103,6 +104,11 @@ public class DesktopQtEditorPainter {
             for (int line = firstLine; line <= lastLine; line++) {
                 int y = rowLayout.visualLineToY(line) - scrollY;
 
+                if (myEditor.getContentFolds().regionAt(line) != null) {
+                    lineCells.add(new LineCells(List.of(), null));
+                    continue;
+                }
+
                 if (caretRows.contains(line)) {
                     painter.fillRect(clip.left(), y, clip.width(), lineHeight, TargetQt.to(caretRowColor));
                 }
@@ -115,6 +121,12 @@ public class DesktopQtEditorPainter {
             paintLineSeparators(painter, clip, scrollY);
 
             for (int line = firstLine; line <= lastLine; line++) {
+                CustomFoldRegion contentRegion = myEditor.getContentFolds().regionAt(line);
+                if (contentRegion != null) {
+                    myEditor.getContentFolds().paint(painter, contentRegion, rowLayout.visualLineToY(line) - scrollY, scrollX);
+                    continue;
+                }
+
                 paintLineText(painter, lineCells.get(line - firstLine).cells(), rowLayout.visualLineToY(line) - scrollY, -scrollX);
             }
 

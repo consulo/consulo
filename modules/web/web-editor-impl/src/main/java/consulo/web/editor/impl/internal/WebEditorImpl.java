@@ -120,6 +120,7 @@ import consulo.web.ui.impl.internal.base.FromVaadinComponentWrapper;
 import consulo.web.ui.impl.internal.base.TargetVaadin;
 import consulo.web.ui.impl.internal.base.VaadinComponentDelegate;
 import consulo.web.ui.impl.internal.base.WebAwtBridgeComponent;
+import consulo.web.ui.impl.internal.base.WebInputDetails;
 import consulo.web.ui.impl.internal.base.WebShortcutDispatcher;
 import consulo.web.ui.impl.internal.image.WebImageElement;
 import consulo.web.ui.impl.internal.vaadin.WebLength;
@@ -301,6 +302,7 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
      * run names, so the client finds the component a reserved line belongs to.
      */
     private final Map<Inlay<?>, Div> myComponentInlayHosts = new HashMap<>();
+    private final Map<CustomFoldRegion, WebContentFold> myContentFolds = new HashMap<>();
 
     private @Nullable WebActionContextMenu myPopupMenu;
 
@@ -397,6 +399,14 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
             .addEventData("event.detail.id")
             .addEventData("event.detail.width")
             .addEventData("event.detail.height");
+
+        WebInputDetails.addClickEventListener(vaadin.getComponentInlayLayer().getElement(), "arquill-fold-link", (event, details) -> {
+                String id = event.getEventData().path("event.arquillFoldId").asString("");
+                String href = event.getEventData().path("event.arquillFoldHref").asString("");
+                onContentFoldLink(id, href, details);
+            })
+            .addEventData("event.arquillFoldId")
+            .addEventData("event.arquillFoldHref");
 
         // the awt editor learns of an inlay through a repaint of the region it covers, which here reaches a bridge
         // component and stops there - the model is the only thing left that knows. the pushes coalesce, so the hint
@@ -1247,6 +1257,10 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
         giveUI(() -> Application.get().runReadAction(this::updateFoldRegions));
     }
 
+    void scheduleGutterMarksUpdate() {
+        giveUI(() -> Application.get().runReadAction(this::updateGutterMarks));
+    }
+
     /**
      * the line status tracker recomputes its ranges on a pooled thread
      */
@@ -1595,7 +1609,58 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
         myEditorComponent.toVaadinComponent().getComponentInlayLayer().add(host);
     }
 
+    @RequiredUIAccess
+    private void onContentFoldLink(String id, String href, InputDetails details) {
+        for (Map.Entry<CustomFoldRegion, WebContentFold> entry : myContentFolds.entrySet()) {
+            CustomFoldRegion region = entry.getKey();
+            if (id.equals(entry.getValue().getId())) {
+                if (region.isValid() && region.getRenderer() instanceof ContentFoldRegionRenderer renderer) {
+                    renderer.handleLinkClick(region, href, new ComponentEvent<>(getContentUIComponent(), details));
+                }
+                return;
+            }
+        }
+    }
+
+    private void onContentFoldSized(String id, int width, int height) {
+        for (Map.Entry<CustomFoldRegion, WebContentFold> entry : myContentFolds.entrySet()) {
+            CustomFoldRegion region = entry.getKey();
+            if (id.equals(entry.getValue().getId())) {
+                if (region.isValid()
+                    && region.getRenderer() instanceof ContentFoldRegionRenderer renderer
+                    && (renderer.calcWidthInPixels(region) != width || renderer.calcHeightInPixels(region) != height)) {
+                    renderer.setContentSize(width, height);
+                    region.update();
+                }
+                return;
+            }
+        }
+    }
+
+    /**
+     * @return the id of the element which shows the content of the region, null for a region with a plain placeholder
+     */
+    @RequiredReadAction
+    private @Nullable String updateContentFold(FoldRegion region) {
+        if (region.isExpanded()
+            || !(region instanceof CustomFoldRegion custom)
+            || !(custom.getRenderer() instanceof ContentFoldRegionRenderer renderer)) {
+            return null;
+        }
+
+        WebContentFold fold = myContentFolds.get(custom);
+        if (fold == null) {
+            fold = new WebContentFold();
+            myContentFolds.put(custom, fold);
+            myEditorComponent.toVaadinComponent().getComponentInlayLayer().add(fold.getHost());
+        }
+        fold.update(this, renderer.getContent(custom));
+        return fold.getId();
+    }
+
     private void onComponentInlaySized(String id, int width, int height) {
+        onContentFoldSized(id, width, height);
+
         for (Map.Entry<Inlay<?>, Div> entry : myComponentInlayHosts.entrySet()) {
             Inlay<?> inlay = entry.getKey();
             if (id.equals(entry.getValue().getElement().getAttribute("data-arquill-component-inlay"))
@@ -2558,9 +2623,16 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
         int windowStart = myStyleWindowStart;
         int windowEnd = myStyleWindowEnd;
 
+        Set<CustomFoldRegion> goneContentFolds = new HashSet<>(myContentFolds.keySet());
+
         for (FoldRegion region : myFoldingModel.getAllFoldRegions()) {
             if (!region.isValid()) {
                 continue;
+            }
+
+            String contentFoldId = updateContentFold(region);
+            if (contentFoldId != null) {
+                goneContentFolds.remove(region);
             }
 
             int start = region.getStartOffset();
@@ -2581,7 +2653,10 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
                 .append(",\"placeholder\":\"").append(escapeJson(region.getPlaceholderText())).append('"');
 
             // the same shape the style ranges carry, the client feeds both to the LineStyle event of the bundle
-            if (placeholderStyle != null) {
+            if (contentFoldId != null) {
+                regions.append(",\"component\":\"").append(contentFoldId).append('"');
+            }
+            else if (placeholderStyle != null) {
                 regions.append(",\"style\":{\"style\":").append(placeholderStyle).append('}');
             }
 
@@ -2590,7 +2665,15 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
 
         regions.append(']');
 
+        for (CustomFoldRegion region : goneContentFolds) {
+            WebContentFold fold = myContentFolds.remove(region);
+            myEditorComponent.toVaadinComponent().getComponentInlayLayer().remove(fold.getHost());
+        }
+
         myEditorComponent.toVaadinComponent().setFoldRegions(regions.toString());
+
+        // the icon of a custom region replaces the icons of the lines under it
+        updateGutterMarks();
     }
 
     /**
@@ -3035,10 +3118,18 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
             GutterMark renderer = highlighter.getGutterIconRenderer();
             if (renderer != null) {
                 int startOffset = highlighter.getStartOffset();
-                if (startOffset < windowStart || startOffset > windowEnd) {
+                if (startOffset < windowStart || startOffset > windowEnd
+                    || myFoldingModel.getCollapsedRegionAtOffset(startOffset) instanceof CustomFoldRegion) {
                     continue;
                 }
                 appendGutterMark(marks, renderer, myDocument.getLineNumber(startOffset), null);
+            }
+        }
+
+        for (CustomFoldRegion region : myContentFolds.keySet()) {
+            GutterMark renderer = region.isValid() ? region.getGutterIconRenderer() : null;
+            if (renderer != null) {
+                appendGutterMark(marks, renderer, myDocument.getLineNumber(region.getStartOffset()), null);
             }
         }
 

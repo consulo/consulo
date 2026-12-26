@@ -27,6 +27,22 @@ public class WebFoldingModelImpl extends CodeEditorFoldingModelBase {
         super(editor);
     }
 
+    @Override
+    protected void onCustomFoldRegionPropertiesChangeToEditor(
+        boolean widthChanged,
+        boolean heightChanged,
+        boolean gutterMarkChanged,
+        boolean repaintRequested
+    ) {
+        if (gutterMarkChanged) {
+            ((WebEditorImpl) myEditor).scheduleGutterMarksUpdate();
+        }
+        // the size is the one the browser reported, so only a new content has to be pushed
+        if (repaintRequested) {
+            ((WebEditorImpl) myEditor).scheduleFoldRegionsUpdate();
+        }
+    }
+
     /**
      * The end of a batch is the only point where the regions are consistent - the folding pass creates,
      * removes and toggles them one by one inside it.

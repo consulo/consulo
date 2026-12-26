@@ -28,6 +28,28 @@ public class DesktopQtCodeEditorFoldingModelImpl extends CodeEditorFoldingModelB
     }
 
     @Override
+    protected void onCustomFoldRegionPropertiesChangeToEditor(
+        boolean widthChanged,
+        boolean heightChanged,
+        boolean gutterMarkChanged,
+        boolean repaintRequested
+    ) {
+        DesktopQtEditorImpl editor = (DesktopQtEditorImpl) myEditor;
+
+        if (heightChanged) {
+            editor.getRowLayout().invalidate();
+        }
+
+        if (gutterMarkChanged) {
+            ((DesktopQtEditorGutterComponentImpl) editor.getGutterComponentEx()).revalidateMarkup();
+        }
+
+        if (widthChanged || heightChanged || repaintRequested) {
+            editor.getContentFolds().scheduleLayout();
+        }
+    }
+
+    @Override
     protected void notifyBatchFoldingProcessingDoneToEditor() {
         DesktopQtEditorImpl editor = (DesktopQtEditorImpl) myEditor;
 

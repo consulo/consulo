@@ -24,7 +24,7 @@ public final class DocRenderItemUpdater implements Runnable {
 
     private final Map<CustomFoldRegion, Boolean> myQueue = new HashMap<>();
 
-    static DocRenderItemUpdater getInstance() {
+    public static DocRenderItemUpdater getInstance() {
         return ourInstance;
     }
 
@@ -43,7 +43,7 @@ public final class DocRenderItemUpdater implements Runnable {
     @RequiredUIAccess
     public static void updateRenderers(Editor editor, boolean recreateContent) {
         if (recreateContent) {
-            DocRenderer.clearCachedLoadingPane(editor);
+            DocRenderFrontend.getInstance().clearCaches(editor);
         }
         Collection<? extends DocRenderItem> items = DocRenderItemManager.getInstance().getItems(editor);
         if (items == null) {
@@ -53,7 +53,7 @@ public final class DocRenderItemUpdater implements Runnable {
     }
 
     @RequiredUIAccess
-    void updateFoldRegions(Collection<? extends CustomFoldRegion> foldRegions, boolean recreateContent) {
+    public void updateFoldRegions(Collection<? extends CustomFoldRegion> foldRegions, boolean recreateContent) {
         if (foldRegions.isEmpty()) {
             return;
         }

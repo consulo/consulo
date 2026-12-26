@@ -1,5 +1,5 @@
 // Copyright 2000-2024 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
-package consulo.language.editor.impl.internal.documentation.render;
+package consulo.desktop.awt.editor.impl.internal.documentation.render;
 
 import consulo.codeEditor.CustomFoldRegion;
 import consulo.codeEditor.CustomFoldRegionRenderer;
@@ -20,8 +20,8 @@ import java.awt.event.MouseEvent;
 
 final class DocRenderMouseEventBridge implements EditorMouseListener, EditorMouseMotionListener {
     private final DocRenderSelectionManager mySelectionManager;
-    private DocRenderer.EditorInlineHtmlPane myMouseOverPane;
-    private DocRenderer.EditorInlineHtmlPane myDragPane;
+    private DesktopAWTDocRenderer.EditorInlineHtmlPane myMouseOverPane;
+    private DesktopAWTDocRenderer.EditorInlineHtmlPane myDragPane;
 
     DocRenderMouseEventBridge(DocRenderSelectionManager selectionManager) {
         mySelectionManager = selectionManager;
@@ -33,7 +33,7 @@ final class DocRenderMouseEventBridge implements EditorMouseListener, EditorMous
             return;
         }
 
-        DocRenderer.EditorInlineHtmlPane currentPane = redispatchEvent(event, MouseEvent.MOUSE_MOVED, null);
+        DesktopAWTDocRenderer.EditorInlineHtmlPane currentPane = redispatchEvent(event, MouseEvent.MOUSE_MOVED, null);
         if (currentPane == null) {
             restoreCursor();
         }
@@ -106,24 +106,24 @@ final class DocRenderMouseEventBridge implements EditorMouseListener, EditorMous
         }
     }
 
-    private void checkPaneSelection(@Nullable DocRenderer.EditorInlineHtmlPane pane) {
+    private void checkPaneSelection(@Nullable DesktopAWTDocRenderer.EditorInlineHtmlPane pane) {
         if (pane != null && pane.hasSelection()) {
             mySelectionManager.setPaneWithSelection(pane);
         }
     }
 
-    private static @Nullable DocRenderer.EditorInlineHtmlPane redispatchEvent(EditorMouseEvent event,
+    private static @Nullable DesktopAWTDocRenderer.EditorInlineHtmlPane redispatchEvent(EditorMouseEvent event,
                                                                              // we need a separately passed eventId because EditorImpl dispatches MOUSE_RELEASED
                                                                              // events to both 'mouseReleased' and 'mouseClicked' methods in listeners
                                                                              int eventId,
-                                                                             @Nullable DocRenderer.EditorInlineHtmlPane targetPane) {
+                                                                             @Nullable DesktopAWTDocRenderer.EditorInlineHtmlPane targetPane) {
         MouseEvent mouseEvent = event.getMouseEvent();
         Point mousePoint = mouseEvent.getPoint();
         Editor editor = event.getEditor();
         FoldRegion foldRegion = event.getCollapsedFoldRegion();
         if (foldRegion instanceof CustomFoldRegion cfr) {
             CustomFoldRegionRenderer r = cfr.getRenderer();
-            if (r instanceof DocRenderer renderer) {
+            if (r instanceof DesktopAWTDocRenderer renderer) {
                 Rectangle relativeBounds =
                     renderer.getEditorPaneBoundsWithinRenderer(cfr.getWidthInPixels(), cfr.getHeightInPixels());
                 Point location = cfr.getLocation();
@@ -131,7 +131,7 @@ final class DocRenderMouseEventBridge implements EditorMouseListener, EditorMous
                 int x = mousePoint.x - location.x - relativeBounds.x;
                 int y = mousePoint.y - location.y - relativeBounds.y;
                 if (x >= 0 && x < relativeBounds.width && y >= 0 && y < relativeBounds.height) {
-                    DocRenderer.EditorInlineHtmlPane editorInlineHtmlPane =
+                    DesktopAWTDocRenderer.EditorInlineHtmlPane editorInlineHtmlPane =
                         renderer.getRendererComponent(editor, relativeBounds.width, null);
                     if (eventId != MouseEvent.MOUSE_DRAGGED || targetPane == editorInlineHtmlPane) {
                         int button = mouseEvent.getButton();
@@ -148,11 +148,11 @@ final class DocRenderMouseEventBridge implements EditorMouseListener, EditorMous
         return null;
     }
 
-    private static void dispatchEvent(DocRenderer.EditorInlineHtmlPane editorInlineHtmlPane, MouseEvent event) {
+    private static void dispatchEvent(DesktopAWTDocRenderer.EditorInlineHtmlPane editorInlineHtmlPane, MouseEvent event) {
         editorInlineHtmlPane.doWithRepaintTracking(() -> GuiUtils.processEvent(editorInlineHtmlPane, event));
     }
 
-    private static void dispatchMouseExitEvent(DocRenderer.EditorInlineHtmlPane editorInlineHtmlPane) {
+    private static void dispatchMouseExitEvent(DesktopAWTDocRenderer.EditorInlineHtmlPane editorInlineHtmlPane) {
         dispatchEvent(editorInlineHtmlPane,
             new MouseEvent(editorInlineHtmlPane, MouseEvent.MOUSE_EXITED, 0, 0, 0, 0, 0, false));
     }

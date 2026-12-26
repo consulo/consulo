@@ -1,5 +1,5 @@
 // Copyright 2000-2023 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
-package consulo.language.editor.impl.internal.documentation.render;
+package consulo.desktop.awt.editor.impl.internal.documentation.render;
 
 import consulo.annotation.component.ExtensionImpl;
 import consulo.codeEditor.Caret;
@@ -22,7 +22,7 @@ public final class DocRenderCopyHandler extends EditorActionHandler implements E
     @Override
     protected void doExecute(Editor editor, @Nullable Caret caret, DataContext dataContext) {
         if (!editor.getSelectionModel().hasSelection(true)) {
-            DocRenderer.EditorInlineHtmlPane pane = DocRenderSelectionManager.getPaneWithSelection(editor);
+            DesktopAWTDocRenderer.EditorInlineHtmlPane pane = DocRenderSelectionManager.getPaneWithSelection(editor);
             if (pane != null) {
                 String text = pane.getSelectedText();
                 if (!StringUtil.isEmpty(text)) {

@@ -2000,7 +2000,13 @@
         const annotationModel = element.$arquillEditor.getAnnotationModel();
         const foldAnnotations = new Map();
 
-        const placeholderOf = region => region && region.placeholder ? region.placeholder : '';
+        // a region shown by a component reserves its line with a single character, which takes the height of the component
+        const placeholderOf = region => {
+            if (region && region.component) {
+                return '\u00a0';
+            }
+            return region && region.placeholder ? region.placeholder : '';
+        };
 
         const collapseToPlaceholder = function (checkOverlapping) {
             if (!this._collapse()) {
@@ -2250,6 +2256,14 @@
 
             for (const range of foldPlaceholderRanges()) {
                 const region = range.annotation.$arquillFold;
+                if (region && region.component) {
+                    styles.push({
+                        start: range.start,
+                        end: range.end,
+                        style: { style: {}, attributes: { 'data-arquill-inlay-component': region.component } }
+                    });
+                    continue;
+                }
                 if (!region || !region.style || !placeholderOf(region)) {
                     continue;
                 }
@@ -2303,7 +2317,8 @@
 
             const range = foldPlaceholderRangeAt(offset);
 
-            return range ? range.annotation : null;
+            // a region shown by a component is not opened by a click on it, the component answers the click
+            return range && !(range.annotation.$arquillFold && range.annotation.$arquillFold.component) ? range.annotation : null;
         };
 
         // an inlay is text standing in the view without being in the document - what a fold placeholder already
@@ -2393,6 +2408,11 @@
                         continue;
                     }
                     const start = toBaseOffset(viewModel.getLineStart(line));
+                    const placeholder = start >= 0 ? null : foldPlaceholderRangeAt(viewModel.getLineStart(line));
+                    if (placeholder && placeholder.annotation.$arquillFold && placeholder.annotation.$arquillFold.component) {
+                        result[line].html = '';
+                        continue;
+                    }
                     const base = start >= 0 ? start : viewLineBaseOffset(line);
                     result[line].html = base < 0 ? '' : lineNumberHtml(baseModel.getLineAtOffset(base));
                 }
@@ -2645,6 +2665,12 @@
                     start += (segment.text || '').length + (segment.br ? 1 : 0);
                 }
             }
+            for (const range of foldPlaceholderRanges()) {
+                const region = range.annotation.$arquillFold;
+                if (region && region.component) {
+                    lines.push({ id: region.component, viewLine: viewModel.getLineAtOffset(range.start) });
+                }
+            }
             return lines;
         };
 
@@ -2672,8 +2698,11 @@
             const area = textView.getClientArea();
             const left = textView.convert({ x: area.x, y: 0 }, 'document', 'page').x - host.left;
 
+            const viewLines = new Map(componentInlayLines().map(it => [it.id, it.viewLine]));
+
             for (const child of layer.children) {
-                const viewLine = componentInlayViewLine(child.getAttribute('data-arquill-component-inlay'));
+                const found = viewLines.get(child.getAttribute('data-arquill-component-inlay'));
+                const viewLine = found === undefined ? -1 : found;
                 if (viewLine < 0) {
                     child.style.visibility = 'hidden';
                     continue;
@@ -3678,6 +3707,19 @@
                 }
                 layer.$arquillInstalled = true;
                 element.$arquillComponentLayer = layer;
+
+                // a link of a content fold means something to the platform alone
+                layer.addEventListener('click', domEvent => {
+                    const link = domEvent.target.closest ? domEvent.target.closest('.arquill-content-fold a[href]') : null;
+                    if (!link) {
+                        return;
+                    }
+                    domEvent.preventDefault();
+                    const linkEvent = new MouseEvent('arquill-fold-link', domEvent);
+                    linkEvent.arquillFoldId = link.closest('.arquill-content-fold').getAttribute('data-arquill-component-inlay');
+                    linkEvent.arquillFoldHref = link.getAttribute('href');
+                    layer.dispatchEvent(linkEvent);
+                });
 
                 for (const type of ['keydown', 'keypress', 'keyup', 'mousedown', 'mouseup', 'mousemove', 'click', 'dblclick',
                     'contextmenu', 'input', 'paste', 'copy', 'cut', 'compositionstart', 'compositionend']) {

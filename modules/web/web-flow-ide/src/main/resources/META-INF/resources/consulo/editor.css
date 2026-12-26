@@ -647,6 +647,76 @@
   pointer-events: auto;
 }
 
+/* the start of a line which is a component maps to no offset of the document, and orion takes such a line for the current one */
+.annotationLine.annotationLine.currentLine:has([data-arquill-inlay-component])
+{
+  background-color: transparent;
+}
+
+/* a fold region given by its content alone, a rendered documentation comment. the content comes out of the open file, so
+   nothing in it is laid out or painted outside of the box */
+.arquill-content-fold
+{
+  contain: layout paint;
+}
+
+.arquill-content-fold-body
+{
+  box-sizing: border-box;
+  max-width: 680px;
+  margin: 4px 0;
+  padding: 2px 12px 2px 12px;
+  border-left: 2px solid var(--arquill-content-fold-guide, transparent);
+  color: var(--arquill-content-fold-text, inherit);
+  font-family: var(--aura-font-family, var(--lumo-font-family, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif));
+  font-size: var(--aura-font-size-m, var(--lumo-font-size-m, 14px));
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  user-select: text;
+  cursor: auto;
+}
+
+/* the margins of the outermost paragraphs would add to the ones of the box */
+.arquill-content-fold-body > :first-child
+{
+  margin-top: 0;
+}
+
+.arquill-content-fold-body > :last-child
+{
+  margin-bottom: 0;
+}
+
+.arquill-content-fold-body a
+{
+  color: var(--arquill-content-fold-link, inherit);
+  text-decoration: none;
+}
+
+.arquill-content-fold-body pre
+{
+  white-space: pre-wrap;
+}
+
+.arquill-content-fold-body code
+{
+  color: var(--arquill-content-fold-code, inherit);
+  background: var(--arquill-content-fold-code-background, transparent);
+  border-radius: 3px;
+}
+
+.arquill-content-fold-body .sections
+{
+  border-spacing: 0;
+}
+
+.arquill-content-fold-body .section
+{
+  padding-right: 5px;
+  white-space: nowrap;
+  vertical-align: top;
+}
+
 /* frames around lines, as a code review draws around the lines a discussion is about */
 .arquill-line-frames
 {

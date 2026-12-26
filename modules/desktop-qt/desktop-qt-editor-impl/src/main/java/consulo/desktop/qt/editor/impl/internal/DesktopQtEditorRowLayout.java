@@ -16,6 +16,9 @@
 package consulo.desktop.qt.editor.impl.internal;
 
 import consulo.codeEditor.ComponentInlayRenderer;
+import consulo.codeEditor.CustomFoldRegion;
+import consulo.codeEditor.FoldRegion;
+import consulo.codeEditor.FoldingModelEx;
 import consulo.codeEditor.Inlay;
 import consulo.document.Document;
 import org.jspecify.annotations.Nullable;
@@ -65,6 +68,17 @@ public class DesktopQtEditorRowLayout {
         DesktopQtEditorVisualLines visualLines = myEditor.getVisualLines();
 
         TreeMap<Integer, int[]> rooms = new TreeMap<>();
+        FoldRegion[] topLevel = ((FoldingModelEx) myEditor.getFoldingModel()).fetchTopLevel();
+        if (topLevel != null) {
+            for (FoldRegion region : topLevel) {
+                int room = region instanceof CustomFoldRegion custom && custom.isValid()
+                    ? custom.getHeightInPixels() - myEditor.getLineHeight()
+                    : 0;
+                if (room > 0) {
+                    rooms.computeIfAbsent(visualLines.offsetToVisualLine(region.getStartOffset()), line -> new int[2])[1] += room;
+                }
+            }
+        }
         for (Inlay<?> inlay : myEditor.getInlayModel().getBlockElementsInRange(0, document.getTextLength())) {
             if (!(inlay.getRenderer() instanceof ComponentInlayRenderer) || !inlay.isValid()) {
                 continue;

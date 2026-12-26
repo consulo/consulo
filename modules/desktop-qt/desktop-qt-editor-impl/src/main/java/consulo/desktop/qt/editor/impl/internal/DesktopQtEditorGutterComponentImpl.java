@@ -15,9 +15,11 @@
  */
 package consulo.desktop.qt.editor.impl.internal;
 
+import consulo.codeEditor.CustomFoldRegion;
 import consulo.codeEditor.EditorGutterAction;
 import consulo.codeEditor.EditorGutterComponentEx;
 import consulo.codeEditor.FoldRegion;
+import consulo.codeEditor.FoldingModelEx;
 import consulo.codeEditor.LineNumberConverter;
 import consulo.codeEditor.TextAnnotationGutterProvider;
 import consulo.codeEditor.markup.GutterIconRenderer;
@@ -120,6 +122,7 @@ public class DesktopQtEditorGutterComponentImpl implements EditorGutterComponent
 
         collectRenderers(myEditor.getFilteredDocumentMarkupModel(), cache);
         collectRenderers(myEditor.getMarkupModel(), cache);
+        collectRegionRenderers(cache);
 
         myRenderersByLine = cache;
 
@@ -134,9 +137,28 @@ public class DesktopQtEditorGutterComponentImpl implements EditorGutterComponent
         for (RangeHighlighter highlighter : model.getAllHighlighters()) {
             GutterMark renderer = highlighter.getGutterIconRenderer();
 
-            if (renderer != null && highlighter.isValid()) {
+            // the icon of a custom region stands for the row it takes, not the icons of the lines under it
+            if (renderer != null && highlighter.isValid() && !isUnderCustomRegion(highlighter.getStartOffset())) {
                 into.computeIfAbsent(myEditor.offsetToVisualLine(highlighter.getStartOffset()), line -> new ArrayList<>())
                     .add(renderer);
+            }
+        }
+    }
+
+    private boolean isUnderCustomRegion(int offset) {
+        return myEditor.getFoldingModel().getCollapsedRegionAtOffset(offset) instanceof CustomFoldRegion;
+    }
+
+    private void collectRegionRenderers(Map<Integer, List<GutterMark>> into) {
+        FoldRegion[] topLevel = ((FoldingModelEx) myEditor.getFoldingModel()).fetchTopLevel();
+        if (topLevel == null) {
+            return;
+        }
+
+        for (FoldRegion region : topLevel) {
+            GutterMark renderer = region instanceof CustomFoldRegion custom && custom.isValid() ? custom.getGutterIconRenderer() : null;
+            if (renderer != null) {
+                into.computeIfAbsent(myEditor.offsetToVisualLine(region.getStartOffset()), line -> new ArrayList<>()).add(renderer);
             }
         }
     }

@@ -51,6 +51,7 @@ module consulo.language.editor.impl {
         consulo.ide.impl,
         consulo.headless.ide.impl;
     exports consulo.language.editor.impl.internal.documentation to consulo.desktop.awt.ide.impl, consulo.ide.impl;
+    exports consulo.language.editor.impl.internal.documentation.render to consulo.desktop.awt.editor.impl;
     exports consulo.language.editor.impl.internal.parameterInfo to consulo.desktop.awt.ide.impl, consulo.ide.impl, consulo.lsp.ide.impl;
     exports consulo.language.editor.impl.internal.folding to consulo.ide.impl;
     exports consulo.language.editor.impl.internal.preview to consulo.it;

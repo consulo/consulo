@@ -51,6 +51,7 @@ module consulo.web.editor.impl {
     requires vaadin.select.flow;
 
     requires jakarta.inject;
+    requires org.jsoup;
 
     exports consulo.web.editor.impl.internal to
         consulo.lsp.ide.impl,

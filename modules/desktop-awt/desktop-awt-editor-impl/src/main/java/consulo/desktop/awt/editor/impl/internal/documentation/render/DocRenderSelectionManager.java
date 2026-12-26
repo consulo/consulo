@@ -1,5 +1,5 @@
 // Copyright 2000-2023 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
-package consulo.language.editor.impl.internal.documentation.render;
+package consulo.desktop.awt.editor.impl.internal.documentation.render;
 
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.event.CaretEvent;
@@ -15,7 +15,7 @@ final class DocRenderSelectionManager implements CaretListener, SelectionListene
 
     private final Editor myEditor;
 
-    private DocRenderer.EditorInlineHtmlPane myPaneWithSelection;
+    private DesktopAWTDocRenderer.EditorInlineHtmlPane myPaneWithSelection;
     private boolean mySkipSelectionEvents;
 
     DocRenderSelectionManager(Editor editor) {
@@ -30,7 +30,7 @@ final class DocRenderSelectionManager implements CaretListener, SelectionListene
         myEditor.putUserData(OUR_KEY, null);
     }
 
-    void setPaneWithSelection(@Nullable DocRenderer.EditorInlineHtmlPane pane) {
+    void setPaneWithSelection(@Nullable DesktopAWTDocRenderer.EditorInlineHtmlPane pane) {
         if (pane != myPaneWithSelection) {
             if (myPaneWithSelection != null) {
                 myPaneWithSelection.removeSelection();
@@ -70,7 +70,7 @@ final class DocRenderSelectionManager implements CaretListener, SelectionListene
         }
     }
 
-    public static @Nullable DocRenderer.EditorInlineHtmlPane getPaneWithSelection(Editor editor) {
+    public static @Nullable DesktopAWTDocRenderer.EditorInlineHtmlPane getPaneWithSelection(Editor editor) {
         DocRenderSelectionManager selectionManager = editor.getUserData(OUR_KEY);
         return selectionManager == null ? null : selectionManager.myPaneWithSelection;
     }

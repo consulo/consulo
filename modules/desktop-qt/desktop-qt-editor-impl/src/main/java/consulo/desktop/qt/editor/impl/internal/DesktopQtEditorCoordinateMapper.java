@@ -15,6 +15,7 @@
  */
 package consulo.desktop.qt.editor.impl.internal;
 
+import consulo.codeEditor.CustomFoldRegion;
 import consulo.codeEditor.LogicalPosition;
 import consulo.codeEditor.VisualPosition;
 import consulo.desktop.qt.editor.impl.internal.DesktopQtEditorVisualLines.Segment;
@@ -124,6 +125,11 @@ public class DesktopQtEditorCoordinateMapper {
 
         for (Segment segment : myVisualLines.getSegments(line)) {
             int length = segmentLength(segment);
+
+            // a region standing for whole lines has no columns at all, and the row belongs to where it starts
+            if (segment.fold() instanceof CustomFoldRegion) {
+                return segment.startOffset();
+            }
 
             if (position.column < column + length) {
                 return segment.isFold() || segment.isInlay()

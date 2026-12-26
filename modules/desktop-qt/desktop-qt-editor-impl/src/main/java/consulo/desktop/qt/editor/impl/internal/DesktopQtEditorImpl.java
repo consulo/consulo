@@ -55,6 +55,7 @@ import consulo.ui.color.ColorValue;
 import consulo.ui.event.details.KeyCode;
 import consulo.util.collection.Lists;
 import consulo.desktop.qt.ui.impl.QtComponentDelegate;
+import io.qt.core.QPoint;
 import io.qt.core.Qt;
 import io.qt.gui.QCursor;
 import consulo.ui.cursor.Cursor;
@@ -122,6 +123,8 @@ public class DesktopQtEditorImpl extends CodeEditorBase implements RealEditor, C
 
     private final DesktopQtComponentInlays myComponentInlays = new DesktopQtComponentInlays(this);
 
+    private final DesktopQtContentFolds myContentFolds = new DesktopQtContentFolds(this);
+
     public DesktopQtEditorImpl(Document document, boolean viewer, @Nullable Project project, EditorKind kind) {
         super(document, viewer, project, kind);
 
@@ -131,7 +134,10 @@ public class DesktopQtEditorImpl extends CodeEditorBase implements RealEditor, C
             recreateEditorFloatingToolbar();
             recreateInspectionToolbar();
         });
-        myComponent.whenBound(widget -> myComponentInlays.bound());
+        myComponent.whenBound(widget -> {
+            myComponentInlays.bound();
+            myContentFolds.scheduleLayout();
+        });
 
         // a component inlay sits at an offset, which an edit or a fold moves to another row
         document.addDocumentListener(new DocumentListener() {
@@ -146,9 +152,11 @@ public class DesktopQtEditorImpl extends CodeEditorBase implements RealEditor, C
             public void onFoldProcessingEnd() {
                 myRowLayout.invalidate();
                 myComponentInlays.scheduleLayout();
+                myContentFolds.scheduleLayout();
             }
         }, getDisposable());
         Disposer.register(getDisposable(), myComponentInlays::dispose);
+        Disposer.register(getDisposable(), myContentFolds::dispose);
         getScrollingModel().addVisibleAreaListener(event -> {
             java.awt.Rectangle oldRectangle = event.getOldRectangle();
             if (oldRectangle != null) {
@@ -241,7 +249,7 @@ public class DesktopQtEditorImpl extends CodeEditorBase implements RealEditor, C
             // policy set on the viewport is never the one consulted
             DesktopQtActionContextMenu.installOn(
                 surface,
-                position -> contextMenuGroupAsync(),
+                position -> contextMenuGroupAsync(surface, position),
                 ActionPlaces.EDITOR_POPUP,
                 position -> getDataContext()
             );
@@ -252,7 +260,13 @@ public class DesktopQtEditorImpl extends CodeEditorBase implements RealEditor, C
      * Looked up per click rather than kept: a plugin may replace what the id stands for, and the corrected action
      * is what honours a menu the user has customised - the raw action would ignore that.
      */
-    private CompletableFuture<@Nullable ActionGroup> contextMenuGroupAsync() {
+    private CompletableFuture<@Nullable ActionGroup> contextMenuGroupAsync(DesktopQtEditorWidget surface, QPoint position) {
+        CustomFoldRegion region = myContentFolds.regionAt(surface.documentPoint(surface.viewport().mapFrom(surface, position)));
+        ActionGroup regionGroup = region == null ? null : region.getRenderer().getContextMenuGroup(region);
+        if (regionGroup != null) {
+            return CompletableFuture.completedFuture(regionGroup);
+        }
+
         String groupId = getContextMenuGroupId();
         if (groupId == null) {
             return CompletableFuture.completedFuture(null);
@@ -390,6 +404,10 @@ public class DesktopQtEditorImpl extends CodeEditorBase implements RealEditor, C
 
     public DesktopQtLineFrameResize getLineFrameResize() {
         return myLineFrameResize;
+    }
+
+    public DesktopQtContentFolds getContentFolds() {
+        return myContentFolds;
     }
 
     public DesktopQtComponentInlays getComponentInlays() {
@@ -800,6 +818,7 @@ public class DesktopQtEditorImpl extends CodeEditorBase implements RealEditor, C
 
     private void updateFontView() {
         myFontMetrics.reset();
+        myContentFolds.scheduleLayout();
         myDocumentWidth = -1;
 
         DesktopQtEditorWidget widget = getSurface();
