@@ -666,7 +666,7 @@ public class DesktopQtEditorWidget extends QAbstractScrollArea implements Deskto
     }
 
     private int offsetAt(QMouseEvent event) {
-        return myEditor.logicalPositionToOffset(myEditor.xyToLogicalPosition(documentPoint(event)));
+        return myEditor.xyToOffset(documentPoint(event));
     }
 
     @Override

@@ -18,21 +18,23 @@ package consulo.desktop.qt.editor.impl.internal;
 import consulo.codeEditor.CustomFoldRegion;
 import consulo.codeEditor.LogicalPosition;
 import consulo.codeEditor.VisualPosition;
+import consulo.codeEditor.impl.LogicalPositionCache;
+import consulo.desktop.qt.editor.impl.internal.DesktopQtEditorVisualLines.Piece;
 import consulo.desktop.qt.editor.impl.internal.DesktopQtEditorVisualLines.Segment;
 import consulo.document.Document;
 import org.jspecify.annotations.Nullable;
 
 import java.awt.Point;
 import java.awt.geom.Point2D;
+import java.util.List;
 
 /**
  * Translation between the four coordinate spaces the platform speaks: character offset, logical position,
  * visual position and pixels.
  * <p>
- * The boundary mirrors awt's {@code EditorCoordinateMapper} because plugins compute against these coordinates, but
- * the interior is deliberately simpler than awt's for now: folding, inlays and soft wraps are not consulted, so
- * visual and logical positions coincide and a column is a plain character index. Widening this to the awt
- * semantics is the point of the fragment layer that comes next - callers should not have to change when it lands.
+ * The boundary mirrors awt's {@code EditorCoordinateMapper} because plugins compute against these coordinates: a logical
+ * column counts the document, a tab reaching to the next multiple of the tab size, and a visual one counts what is drawn.
+ * Soft wraps are not consulted, and a column past the end of a line is not kept.
  *
  * @author VISTALL
  * @since 2026-08-16
@@ -52,32 +54,83 @@ public class DesktopQtEditorCoordinateMapper {
         int clamped = Math.max(0, Math.min(offset, document.getTextLength()));
         int line = document.getLineNumber(clamped);
 
-        return new LogicalPosition(line, clamped - document.getLineStartOffset(line));
+        return new LogicalPosition(line, offsetToLogicalColumn(line, clamped));
     }
 
+    private int offsetToLogicalColumn(int line, int offset) {
+        Document document = myEditor.getDocument();
+
+        return LogicalPositionCache.calcColumn(
+            document.getImmutableCharSequence(),
+            document.getLineStartOffset(line),
+            0,
+            offset,
+            myEditor.getFontMetrics().getTabSize()
+        );
+    }
+
+    /**
+     * A column inside a tab answers the offset of the tab.
+     */
     public int logicalPositionToOffset(LogicalPosition position) {
         Document document = myEditor.getDocument();
 
         int line = Math.max(0, Math.min(position.line, document.getLineCount() - 1));
-        int lineStart = document.getLineStartOffset(line);
-        int lineEnd = document.getLineEndOffset(line);
 
-        return Math.min(lineStart + Math.max(0, position.column), lineEnd);
+        return LogicalPositionCache.calcOffset(
+            document.getImmutableCharSequence(),
+            Math.max(0, position.column),
+            0,
+            document.getLineStartOffset(line),
+            document.getLineEndOffset(line),
+            myEditor.getFontMetrics().getTabSize()
+        );
     }
 
     /**
      * A logical position sits on the visual line of whatever is actually shown for it: a position inside a
-     * collapsed region is not on screen at all, so it answers the line the placeholder is on.
+     * collapsed region is not on screen at all, so it answers the line the placeholder is on. A column inside a tab stays inside
+     * of it, there is just no offset for it.
      */
     public VisualPosition logicalToVisualPosition(LogicalPosition position) {
         int offset = logicalPositionToOffset(position);
         int visualLine = myVisualLines.logicalToVisualLine(position.line);
+        List<Piece> pieces = myVisualLines.getColumnPieces(visualLine);
 
-        return new VisualPosition(visualLine, offsetToVisualColumn(visualLine, offset));
+        int column = offsetToVisualColumn(pieces, offset);
+
+        Piece tab = tabAt(pieces, offset);
+        if (tab != null) {
+            int inside = position.column - offsetToLogicalColumn(myEditor.getDocument().getLineNumber(offset), offset);
+            column += Math.max(0, Math.min(inside, tab.columns() - 1));
+        }
+
+        return new VisualPosition(visualLine, column);
+    }
+
+    private static @Nullable Piece tabAt(List<Piece> pieces, int offset) {
+        for (Piece piece : pieces) {
+            if (piece.tab() && piece.segment().startOffset() == offset) {
+                return piece;
+            }
+        }
+        return null;
     }
 
     public LogicalPosition visualToLogicalPosition(VisualPosition position) {
-        return offsetToLogicalPosition(visualPositionToOffset(position));
+        List<Piece> pieces = myVisualLines.getColumnPieces(clampVisualLine(position.line));
+
+        for (Piece piece : pieces) {
+            if (piece.tab() && position.column > piece.column() && position.column < piece.endColumn()) {
+                LogicalPosition start = offsetToLogicalPosition(piece.segment().startOffset());
+                int tabSize = myEditor.getFontMetrics().getTabSize();
+                int columns = tabSize - start.column % tabSize;
+
+                return new LogicalPosition(start.line, start.column + Math.min(position.column - piece.column(), columns - 1));
+            }
+        }
+
+        return offsetToLogicalPosition(visualPositionToOffset(position, pieces));
     }
 
     public int offsetToVisualLine(int offset) {
@@ -96,67 +149,62 @@ public class DesktopQtEditorCoordinateMapper {
         return myVisualLines.visualLineStartOffset(visualLine);
     }
 
+    private int clampVisualLine(int visualLine) {
+        return Math.max(0, Math.min(visualLine, myVisualLines.getVisualLineCount() - 1));
+    }
+
     /**
      * Columns are counted along what is drawn, so a collapsed region costs the length of its placeholder rather
-     * than the length of the text it hides.
+     * than the length of the text it hides, and a tab as many as it is wide.
      */
-    private int offsetToVisualColumn(int visualLine, int offset) {
+    private int offsetToVisualColumn(List<Piece> pieces, int offset) {
+        CharSequence text = myEditor.getDocument().getCharsSequence();
         int column = 0;
 
-        for (Segment segment : myVisualLines.getSegments(visualLine)) {
+        for (Piece piece : pieces) {
+            Segment segment = piece.segment();
+
             // a hint owns no offset of its own, so an offset never resolves into one - it is stepped over
             if (!segment.isInlay() && offset < segment.endOffset()) {
                 // an offset buried inside a collapsed region has no column of its own - the placeholder is one
                 // thing, so the caret goes to its near end
-                return segment.isFold() ? column : column + (offset - segment.startOffset());
+                return segment.isFold() || offset <= segment.startOffset()
+                    ? piece.column()
+                    : piece.column() + Character.codePointCount(text, segment.startOffset(), offset);
             }
 
-            column += segmentLength(segment);
+            column = piece.endColumn();
         }
 
         return column;
     }
 
-    private int visualPositionToOffset(VisualPosition position) {
-        int line = Math.max(0, Math.min(position.line, myVisualLines.getVisualLineCount() - 1));
-        int column = 0;
+    private int visualPositionToOffset(VisualPosition position, List<Piece> pieces) {
+        int offset = myVisualLines.visualLineStartOffset(clampVisualLine(position.line));
 
-        int offset = myVisualLines.visualLineStartOffset(line);
-
-        for (Segment segment : myVisualLines.getSegments(line)) {
-            int length = segmentLength(segment);
+        for (Piece piece : pieces) {
+            Segment segment = piece.segment();
 
             // a region standing for whole lines has no columns at all, and the row belongs to where it starts
             if (segment.fold() instanceof CustomFoldRegion) {
                 return segment.startOffset();
             }
 
-            if (position.column < column + length) {
-                return segment.isFold() || segment.isInlay()
+            if (position.column < piece.endColumn()) {
+                return segment.isFold() || segment.isInlay() || piece.tab()
                     ? segment.startOffset()
-                    : segment.startOffset() + (position.column - column);
+                    : Character.offsetByCodePoints(
+                        myEditor.getDocument().getCharsSequence(),
+                        segment.startOffset(),
+                        Math.max(0, position.column - piece.column())
+                    );
             }
 
-            column += length;
             offset = segment.endOffset();
         }
 
         // past the last piece of the line, so the columns beyond it are virtual space after its end
         return offset;
-    }
-
-    private int segmentLength(Segment segment) {
-        return segment.columns();
-    }
-
-    /**
-     * How wide the piece is drawn. A hint is measured by what the painter drew rather than by any text, which is
-     * how the two are kept from disagreeing about where the glyphs after it start.
-     */
-    private double segmentWidth(Segment segment, CharSequence text) {
-        return segment.isInlay()
-            ? segment.inlay().width()
-            : myEditor.getFontMetrics().getTextWidth(segment.text(text));
     }
 
     public Point visualPositionToXY(VisualPosition position) {
@@ -174,9 +222,19 @@ public class DesktopQtEditorCoordinateMapper {
     }
 
     public VisualPosition xyToVisualPosition(Point p) {
-        int visualLine = Math.max(0, Math.min(myEditor.getRowLayout().yToVisualLine(p.y), myVisualLines.getVisualLineCount() - 1));
+        int visualLine = clampVisualLine(myEditor.getRowLayout().yToVisualLine(p.y));
 
-        return new VisualPosition(visualLine, xToColumn(visualLine, p.x));
+        return new VisualPosition(visualLine, xToColumn(visualLine, p.x, myEditor.getSettings().isCaretInsideTabs()));
+    }
+
+    /**
+     * The offset nearest to the point. A tab has one on each side of it and none inside, so the nearer side is taken.
+     */
+    public int xyToOffset(Point p) {
+        int visualLine = clampVisualLine(myEditor.getRowLayout().yToVisualLine(p.y));
+        VisualPosition position = new VisualPosition(visualLine, xToColumn(visualLine, p.x, false));
+
+        return visualPositionToOffset(position, myVisualLines.getColumnPieces(visualLine));
     }
 
     public LogicalPosition xyToLogicalPosition(Point p) {
@@ -192,48 +250,91 @@ public class DesktopQtEditorCoordinateMapper {
             return 0;
         }
 
-        CharSequence text = myEditor.getDocument().getCharsSequence();
-        DesktopQtEditorFontMetrics metrics = myEditor.getFontMetrics();
-
         double x = 0;
         int consumed = 0;
 
-        for (Segment segment : myVisualLines.getSegments(visualLine)) {
-            int length = segmentLength(segment);
-
-            if (column < consumed + length) {
-                // a hint is one column wide and indivisible, so a column landing on it sits at its left edge
-                return segment.isInlay()
-                    ? x
-                    : x + metrics.getTextWidth(segment.text(text).subSequence(0, column - consumed));
+        for (Piece piece : myVisualLines.getPieces(visualLine)) {
+            if (column < piece.endColumn()) {
+                return piece.x() + widthOfColumns(piece, column - piece.column());
             }
 
-            x += segmentWidth(segment, text);
-            consumed += length;
+            x = piece.endX();
+            consumed = piece.endColumn();
         }
 
         // a caret past the end of the line still has to land somewhere, so the columns beyond it are spaces
-        return x + (column - consumed) * metrics.getSpaceWidth();
+        return x + (column - consumed) * myEditor.getFontMetrics().getSpaceWidth();
     }
 
-    private int xToColumn(int visualLine, int x) {
+    /**
+     * How far into the piece its column stands.
+     */
+    private double widthOfColumns(Piece piece, int columns) {
+        // a hint is one column wide and indivisible, so a column landing on it sits at its left edge
+        if (columns <= 0 || piece.segment().isInlay()) {
+            return 0;
+        }
+
+        DesktopQtEditorFontMetrics metrics = myEditor.getFontMetrics();
+        if (piece.tab()) {
+            return Math.min(piece.width(), columns * metrics.getSpaceWidth());
+        }
+
+        CharSequence text = piece.segment().text(myEditor.getDocument().getCharsSequence());
+        return metrics.getTextWidth(text.subSequence(0, Character.offsetByCodePoints(text, 0, columns)));
+    }
+
+    /**
+     * The column whose left edge is the nearest to the point - the caret snaps to the nearer character boundary.
+     */
+    private int xToColumn(int visualLine, int x, boolean insideTabs) {
         if (x <= 0) {
             return 0;
         }
 
-        int length = visualLineLength(visualLine);
+        double endX = 0;
+        int endColumn = 0;
 
-        // the column whose glyph midpoint the click passed - the caret snaps to the nearer character boundary
-        double previous = 0;
-        for (int column = 1; column <= length; column++) {
-            double current = columnToX(visualLine, column);
-            if (x < (previous + current) / 2) {
-                return column - 1;
+        for (Piece piece : myVisualLines.getPieces(visualLine)) {
+            if (x < piece.endX()) {
+                return piece.column() + columnsAt(piece, x - piece.x(), insideTabs);
             }
-            previous = current;
+
+            endX = piece.endX();
+            endColumn = piece.endColumn();
         }
 
-        return length + (int) Math.round((x - previous) / myEditor.getFontMetrics().getSpaceWidth());
+        return endColumn + (int) Math.round((x - endX) / myEditor.getFontMetrics().getSpaceWidth());
+    }
+
+    private int columnsAt(Piece piece, double x, boolean insideTabs) {
+        // a tab and a hint are stepped over in one go
+        if (piece.tab()) {
+            return insideTabs
+                ? Math.min(piece.columns(), (int) Math.round(x / myEditor.getFontMetrics().getSpaceWidth()))
+                : x > piece.width() / 2 ? piece.columns() : 0;
+        }
+        if (piece.segment().isInlay()) {
+            return x < piece.width() / 2 ? 0 : piece.columns();
+        }
+
+        // the last column standing left of the point
+        int low = 0;
+        int high = piece.columns();
+        while (low < high) {
+            int middle = (low + high + 1) >>> 1;
+            if (widthOfColumns(piece, middle) <= x) {
+                low = middle;
+            }
+            else {
+                high = middle - 1;
+            }
+        }
+
+        if (low == piece.columns()) {
+            return low;
+        }
+        return x < (widthOfColumns(piece, low) + widthOfColumns(piece, low + 1)) / 2 ? low : low + 1;
     }
 
     /**
@@ -241,20 +342,10 @@ public class DesktopQtEditorCoordinateMapper {
      * Walks the pieces of the row exactly as {@link #columnToX} does, so what is hit is what was drawn.
      */
     public @Nullable InlayHit inlayAt(Point p) {
-        int visualLine = Math.max(0, Math.min(myEditor.getRowLayout().yToVisualLine(p.y), myVisualLines.getVisualLineCount() - 1));
-
-        CharSequence text = myEditor.getDocument().getCharsSequence();
-
-        double x = 0;
-
-        for (Segment segment : myVisualLines.getSegments(visualLine)) {
-            double width = segmentWidth(segment, text);
-
-            if (segment.isInlay() && p.x >= x && p.x < x + width) {
-                return new InlayHit(segment.inlay(), p.x - x);
+        for (Piece piece : myVisualLines.getPieces(clampVisualLine(myEditor.getRowLayout().yToVisualLine(p.y)))) {
+            if (piece.segment().isInlay() && p.x >= piece.x() && p.x < piece.endX()) {
+                return new InlayHit(piece.segment().inlay(), p.x - piece.x());
             }
-
-            x += width;
         }
 
         return null;
@@ -264,13 +355,5 @@ public class DesktopQtEditorCoordinateMapper {
      * @param xInInlay how far into the hint the point is, which is what names the run that was hit
      */
     public record InlayHit(DesktopQtEditorInlays.Rendered inlay, double xInInlay) {
-    }
-
-    private int visualLineLength(int visualLine) {
-        int length = 0;
-        for (Segment segment : myVisualLines.getSegments(visualLine)) {
-            length += segmentLength(segment);
-        }
-        return length;
     }
 }

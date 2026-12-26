@@ -43,6 +43,10 @@ import consulo.document.Document;
 import consulo.document.event.DocumentEvent;
 import consulo.document.event.DocumentListener;
 import consulo.document.util.TextRange;
+import consulo.language.codeStyle.CodeStyleSettingsManager;
+import consulo.language.codeStyle.event.CodeStyleSettingsChangeEvent;
+import consulo.language.psi.PsiDocumentManager;
+import consulo.language.psi.PsiFile;
 import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.ui.Component;
@@ -155,6 +159,10 @@ public class DesktopQtEditorImpl extends CodeEditorBase implements RealEditor, C
                 myContentFolds.scheduleLayout();
             }
         }, getDisposable());
+        if (project != null) {
+            CodeStyleSettingsManager.getInstance(project)
+                .addListener(event -> project.getUIAccess().giveIfNeed(() -> codeStyleSettingsChanged(project, event)), getDisposable());
+        }
         Disposer.register(getDisposable(), myComponentInlays::dispose);
         Disposer.register(getDisposable(), myContentFolds::dispose);
         getScrollingModel().addVisibleAreaListener(event -> {
@@ -819,6 +827,28 @@ public class DesktopQtEditorImpl extends CodeEditorBase implements RealEditor, C
         }
 
         updateFontView();
+
+        // a caret keeps the columns and the x it was given, and with another tab size or font they stand for another place
+        myCaretModel.updateVisualPosition();
+        myCaretModel.doWithCaretMerging(() -> myCaretModel.getAllCarets().forEach(caret -> caret.moveToOffset(caret.getOffset())));
+    }
+
+    /**
+     * The indent a file really has is found out in background, after the file is open, and only this tells about it.
+     */
+    @RequiredUIAccess
+    private void codeStyleSettingsChanged(Project project, CodeStyleSettingsChangeEvent event) {
+        PsiFile changedFile = event.getPsiFile();
+        if (isDisposed() || project.isDisposed()
+            || changedFile != null && PsiDocumentManager.getInstance(project).getCachedPsiFile(getDocument()) != changedFile) {
+            return;
+        }
+
+        int oldTabSize = myFontMetrics.getTabSize();
+        mySettings.reinitSettings();
+        if (myFontMetrics.getTabSize() != oldTabSize) {
+            reinitSettings();
+        }
     }
 
     private void updateFontView() {
@@ -859,7 +889,7 @@ public class DesktopQtEditorImpl extends CodeEditorBase implements RealEditor, C
         for (int line = firstLine; line <= lastLine; line++) {
             CharSequence lineText = document.getCharsSequence().subSequence(document.getLineStartOffset(line), document.getLineEndOffset(line));
 
-            maxWidth = Math.max(maxWidth, myFontMetrics.getTextWidth(lineText));
+            maxWidth = Math.max(maxWidth, myFontMetrics.getRowTextWidth(lineText));
         }
 
         return (int) Math.ceil(maxWidth);
@@ -980,6 +1010,13 @@ public class DesktopQtEditorImpl extends CodeEditorBase implements RealEditor, C
 
     public LogicalPosition xyToLogicalPosition(Point p) {
         return myCoordinateMapper.xyToLogicalPosition(p);
+    }
+
+    /**
+     * The offset nearest to the point, whether or not a caret may stand inside a tab.
+     */
+    public int xyToOffset(Point p) {
+        return myCoordinateMapper.xyToOffset(p);
     }
 
     public VisualPosition xyToVisualPosition(Point p) {

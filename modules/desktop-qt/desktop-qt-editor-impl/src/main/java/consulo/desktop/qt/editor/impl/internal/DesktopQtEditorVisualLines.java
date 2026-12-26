@@ -67,20 +67,33 @@ public class DesktopQtEditorVisualLines {
                 return "";
             }
 
-            return fold != null ? fold.getPlaceholderText() : documentText.subSequence(startOffset, endOffset);
+            return fold != null ? placeholderText(fold) : documentText.subSequence(startOffset, endOffset);
+        }
+    }
+
+    /**
+     * A segment put in its place in the row. A tab is a piece of its own: how far it reaches depends on where it starts.
+     *
+     * @param x       from the start of the row
+     * @param column  the visual column it starts at
+     * @param columns how many visual columns it takes. A hint counts as one however wide it is drawn, which is what the awt
+     *                fragment iterator does - the caret steps over it in a single move rather than through the middle of it
+     */
+    public record Piece(Segment segment, boolean tab, double x, double width, int column, int columns) {
+        public double endX() {
+            return x + width;
         }
 
-        /**
-         * How many columns the piece takes. A hint counts as one however wide it is drawn, which is what the awt
-         * fragment iterator does - the caret steps over it in a single move rather than through the middle of it.
-         */
-        public int columns() {
-            if (inlay != null) {
-                return 1;
-            }
-
-            return fold != null ? fold.getPlaceholderText().length() : endOffset - startOffset;
+        public int endColumn() {
+            return column + columns;
         }
+    }
+
+    /**
+     * The placeholder as it is drawn, a line break or a tab of it is one space.
+     */
+    public static String placeholderText(FoldRegion region) {
+        return region.getPlaceholderText().replace('\n', ' ').replace('\t', ' ');
     }
 
     private final DesktopQtEditorImpl myEditor;
@@ -211,6 +224,96 @@ public class DesktopQtEditorVisualLines {
         }
 
         return withInlays(visualLine, text);
+    }
+
+    /**
+     * The segments of a visual line laid out left to right, the same way the painter lays out its cells.
+     */
+    public List<Piece> getPieces(int visualLine) {
+        return getPieces(visualLine, Integer.MAX_VALUE);
+    }
+
+    /**
+     * The same pieces for whoever only asks about columns. A width matters to them for the tab after it alone, so what stands
+     * behind the last tab is not measured and its {@code x} and {@code width} mean nothing.
+     */
+    public List<Piece> getColumnPieces(int visualLine) {
+        CharSequence text = myEditor.getDocument().getCharsSequence();
+
+        int lastTab = visualLineEndOffset(visualLine) - 1;
+        int start = visualLineStartOffset(visualLine);
+        while (lastTab >= start && text.charAt(lastTab) != '\t') {
+            lastTab--;
+        }
+        return getPieces(visualLine, lastTab);
+    }
+
+    /**
+     * @param measureBefore the offset from which on nothing is measured
+     */
+    private List<Piece> getPieces(int visualLine, int measureBefore) {
+        CharSequence text = myEditor.getDocument().getCharsSequence();
+        DesktopQtEditorFontMetrics metrics = myEditor.getFontMetrics();
+
+        List<Piece> pieces = new ArrayList<>();
+        for (Segment segment : getSegments(visualLine)) {
+            if (segment.isInlay()) {
+                addPiece(pieces, segment, segment.inlay().width(), 1);
+                continue;
+            }
+
+            if (segment.isFold()) {
+                CharSequence placeholder = segment.text(text);
+                double width = segment.startOffset() < measureBefore ? metrics.getTextWidth(placeholder) : 0;
+                addPiece(pieces, segment, width, Character.codePointCount(placeholder, 0, placeholder.length()));
+                continue;
+            }
+
+            int start = segment.startOffset();
+            for (int i = start; i < segment.endOffset(); i++) {
+                if (text.charAt(i) == '\t') {
+                    addTextPiece(pieces, text, start, i, metrics, measureBefore);
+
+                    double x = endX(pieces);
+                    double width = metrics.getNextTabStop(x) - x;
+                    pieces.add(new Piece(new Segment(i, i + 1, null), true, x, width, endColumn(pieces), metrics.getTabColumns(width)));
+
+                    start = i + 1;
+                }
+            }
+            addTextPiece(pieces, text, start, segment.endOffset(), metrics, measureBefore);
+        }
+        return pieces;
+    }
+
+    private static void addTextPiece(
+        List<Piece> pieces,
+        CharSequence text,
+        int start,
+        int end,
+        DesktopQtEditorFontMetrics metrics,
+        int measureBefore
+    ) {
+        if (start < end) {
+            addPiece(
+                pieces,
+                new Segment(start, end, null),
+                start < measureBefore ? metrics.getTextWidth(text.subSequence(start, end)) : 0,
+                Character.codePointCount(text, start, end)
+            );
+        }
+    }
+
+    private static void addPiece(List<Piece> pieces, Segment segment, double width, int columns) {
+        pieces.add(new Piece(segment, false, endX(pieces), width, endColumn(pieces), columns));
+    }
+
+    private static double endX(List<Piece> pieces) {
+        return pieces.isEmpty() ? 0 : pieces.get(pieces.size() - 1).endX();
+    }
+
+    private static int endColumn(List<Piece> pieces) {
+        return pieces.isEmpty() ? 0 : pieces.get(pieces.size() - 1).endColumn();
     }
 
     /**

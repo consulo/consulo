@@ -15,6 +15,7 @@
  */
 package consulo.desktop.qt.editor.impl.internal;
 
+import consulo.codeEditor.util.EditorUtil;
 import consulo.colorScheme.EditorColorsScheme;
 import consulo.logging.Logger;
 import io.qt.gui.QFont;
@@ -97,6 +98,53 @@ public class DesktopQtEditorFontMetrics {
         return mySpaceWidth;
     }
 
+    /**
+     * How close to a tab stop still counts as standing on it, in spaces. The width of a space is fractional and the painter
+     * measures a run in its own style, so text which ends at a stop never adds up to it exactly - and a tab after it would be a
+     * sliver in one of the two and a whole tab in the other.
+     */
+    private static final double TAB_STOP_TOLERANCE = 0.25;
+
+    /**
+     * Where a tab starting at {@code x} ends. The stops are counted from the start of the row, whatever stands before the tab -
+     * so {@code x} is the one in the row, never the one on the screen, which moves with the scrolling.
+     */
+    public double getNextTabStop(double x) {
+        double spaceWidth = getSpaceWidth();
+        double tabWidth = getTabSize() * spaceWidth;
+        return (Math.floor((x + TAB_STOP_TOLERANCE * spaceWidth) / tabWidth) + 1) * tabWidth;
+    }
+
+    /**
+     * How many columns a tab of this width is wide on the screen. After a hint or a placeholder that differs from the columns the
+     * tab has in the document, which {@link #getTabSize} alone decides.
+     */
+    public int getTabColumns(double width) {
+        return Math.max(1, (int) Math.ceil(width / getSpaceWidth() - TAB_STOP_TOLERANCE));
+    }
+
+    public int getTabSize() {
+        return Math.max(1, EditorUtil.getTabSize(myEditor));
+    }
+
+    /**
+     * The width of a text standing at the start of a row, with its tabs reaching to the stops.
+     */
+    public double getRowTextWidth(CharSequence text) {
+        double x = 0;
+        int start = 0;
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) == '\t') {
+                x = getNextTabStop(x + getTextWidth(text.subSequence(start, i)));
+                start = i + 1;
+            }
+        }
+        return x + getTextWidth(text.subSequence(start, text.length()));
+    }
+
+    /**
+     * The width of a text without tabs, since how wide a tab is depends on where it stands - see {@link #getNextTabStop}.
+     */
     public synchronized double getTextWidth(CharSequence text) {
         initIfNeeded();
         return myMetrics.horizontalAdvance(text.toString());

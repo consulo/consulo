@@ -19,7 +19,6 @@ import consulo.codeEditor.Caret;
 import consulo.codeEditor.CustomFoldRegion;
 import consulo.codeEditor.EditorColors;
 import consulo.codeEditor.FoldRegion;
-import consulo.codeEditor.LogicalPosition;
 import consulo.codeEditor.VisualPosition;
 import consulo.codeEditor.impl.CaretData;
 import consulo.codeEditor.impl.EditorLineMarkerPresentationContext;
@@ -115,7 +114,7 @@ public class DesktopQtEditorPainter {
 
                 LineCells cells = collectCells(line, caretData);
                 lineCells.add(cells);
-                paintLineBackground(painter, cells, y, -scrollX, clip.left() + clip.width());
+                paintLineBackground(painter, cells, y, -scrollX, clip);
             }
 
             paintLineSeparators(painter, clip, scrollY);
@@ -127,7 +126,7 @@ public class DesktopQtEditorPainter {
                     continue;
                 }
 
-                paintLineText(painter, lineCells.get(line - firstLine).cells(), rowLayout.visualLineToY(line) - scrollY, -scrollX);
+                paintLineText(painter, lineCells.get(line - firstLine).cells(), rowLayout.visualLineToY(line) - scrollY, -scrollX, clip);
             }
 
             paintBorderEffects(painter, firstLine, lastLine, scrollX, scrollY);
@@ -185,20 +184,19 @@ public class DesktopQtEditorPainter {
         painter.drawText(new QPointF(-scrollX, metrics.getAscent() - scrollY), placeholder.toString());
     }
 
-    private void paintLineBackground(QPainter painter, LineCells lineCells, int y, double startX, int endX) {
-        DesktopQtEditorFontMetrics metrics = myEditor.getFontMetrics();
-        CharSequence text = myEditor.getDocument().getCharsSequence();
-        int lineHeight = metrics.getLineHeight();
+    private void paintLineBackground(QPainter painter, LineCells lineCells, int y, double startX, QRect clip) {
+        int lineHeight = myEditor.getFontMetrics().getLineHeight();
+        int endX = clip.left() + clip.width();
 
         double x = startX;
         for (Cell cell : lineCells.cells()) {
             Run run = cell.run();
 
-            if (run != null && run.background() != null) {
-                painter.fillRect(new QRectF(x, y, cell.width(metrics, text), lineHeight), TargetQt.to(run.background()));
+            if (run != null && run.background() != null && isInClip(cell, startX, clip)) {
+                painter.fillRect(new QRectF(startX + cell.x(), y, cell.width(), lineHeight), TargetQt.to(run.background()));
             }
 
-            x += cell.width(metrics, text);
+            x = startX + cell.endX();
         }
 
         ColorValue pastLineEnd = lineCells.pastLineEndBackground();
@@ -249,7 +247,16 @@ public class DesktopQtEditorPainter {
         }
     }
 
-    private void paintLineText(QPainter painter, List<Cell> cells, int y, double startX) {
+    /**
+     * Whether anything of the cell can be seen - a line with thousands of tabs is as many cells, and a repaint of it shows a few.
+     * A glyph may reach out of its cell a little.
+     */
+    private boolean isInClip(Cell cell, double startX, QRect clip) {
+        int overhang = myEditor.getFontMetrics().getLineHeight();
+        return startX + cell.endX() >= clip.left() - overhang && startX + cell.x() <= clip.left() + clip.width() + overhang;
+    }
+
+    private void paintLineText(QPainter painter, List<Cell> cells, int y, double startX, QRect clip) {
         DesktopQtEditorFontMetrics metrics = myEditor.getFontMetrics();
         EditorColorsScheme scheme = myEditor.getColorsScheme();
 
@@ -258,42 +265,39 @@ public class DesktopQtEditorPainter {
         int lineHeight = metrics.getLineHeight();
         int baseline = y + metrics.getAscent();
 
-        double x = startX;
         for (Cell cell : cells) {
-            Run run = cell.run();
-
-            if (run == null) {
-                myEditor.getInlays().paint(painter, cell.inlay(), x, y, lineHeight);
-
-                x += cell.width(metrics, text);
+            if (!isInClip(cell, startX, clip)) {
                 continue;
             }
 
-            CharSequence chunk = run.text(text);
-            int fontType = run.fontType();
-
-            ColorValue foreground = run.foreground();
-            painter.setFont(metrics.getFont(fontType));
-            painter.setPen(TargetQt.to(foreground == null ? scheme.getDefaultForeground() : foreground));
-
+            Run run = cell.run();
             // the x must stay fractional. iteration splits a line at the caret, so rounding each chunk's origin
             // would make the glyphs after the caret jump by a pixel every time the caret moved through the line
-            painter.drawText(new QPointF(x, baseline), chunk.toString());
+            double x = startX + cell.x();
 
-            x += metrics.getTextWidth(chunk, fontType);
+            if (run == null) {
+                myEditor.getInlays().paint(painter, cell.inlay(), x, y, lineHeight);
+                continue;
+            }
+
+            if (cell.tab()) {
+                continue;
+            }
+
+            ColorValue foreground = run.foreground();
+            painter.setFont(metrics.getFont(run.fontType()));
+            painter.setPen(TargetQt.to(foreground == null ? scheme.getDefaultForeground() : foreground));
+
+            painter.drawText(new QPointF(x, baseline), run.text(text).toString());
         }
 
         // effects last: an error is drawn as an underline and nothing else, so it has to survive the glyphs
-        x = startX;
         for (Cell cell : cells) {
-            double width = cell.width(metrics, text);
             Run run = cell.run();
 
-            if (run != null) {
-                paintEffect(painter, x, x + width, baseline, run.effectColor(), run.effectType());
+            if (run != null && isInClip(cell, startX, clip)) {
+                paintEffect(painter, startX + cell.x(), startX + cell.endX(), baseline, run.effectColor(), run.effectType());
             }
-
-            x += width;
         }
     }
 
@@ -519,11 +523,65 @@ public class DesktopQtEditorPainter {
     private record LineCells(List<Cell> cells, @Nullable ColorValue pastLineEndBackground) {
     }
 
-    private record Cell(@Nullable Run run, DesktopQtEditorInlays.@Nullable Rendered inlay) {
-        double width(DesktopQtEditorFontMetrics metrics, CharSequence documentText) {
-            return run == null
-                ? Objects.requireNonNull(inlay).width()
-                : metrics.getTextWidth(run.text(documentText), run.fontType());
+    /**
+     * @param tab whether the run is a single tab - nothing is drawn for it but its background and its effect
+     * @param x   from the start of the row, the scrolling not included
+     */
+    private record Cell(@Nullable Run run, DesktopQtEditorInlays.@Nullable Rendered inlay, boolean tab, double x, double width) {
+        double endX() {
+            return x + width;
+        }
+    }
+
+    /**
+     * Puts the cells of a row next to each other as they come, a tab reaching to its stop - which only the place it starts at
+     * tells, so a run is cut at its tabs.
+     */
+    private static class RowCells {
+        private final DesktopQtEditorFontMetrics myMetrics;
+        private final CharSequence myDocumentText;
+        private final List<Cell> myCells = new ArrayList<>();
+
+        private double myX;
+
+        RowCells(DesktopQtEditorFontMetrics metrics, CharSequence documentText) {
+            myMetrics = metrics;
+            myDocumentText = documentText;
+        }
+
+        void add(DesktopQtEditorInlays.Rendered inlay) {
+            add(null, inlay, false, inlay.width());
+        }
+
+        void add(Run run) {
+            if (run.placeholder() != null) {
+                addText(run);
+                return;
+            }
+
+            int start = run.startOffset();
+            for (int i = start; i < run.endOffset(); i++) {
+                if (myDocumentText.charAt(i) == '\t') {
+                    if (start < i) {
+                        addText(run.slice(start, i));
+                    }
+                    add(run.slice(i, i + 1), null, true, myMetrics.getNextTabStop(myX) - myX);
+                    start = i + 1;
+                }
+            }
+
+            if (start < run.endOffset()) {
+                addText(start == run.startOffset() ? run : run.slice(start, run.endOffset()));
+            }
+        }
+
+        private void addText(Run run) {
+            add(run, null, false, myMetrics.getTextWidth(run.text(myDocumentText), run.fontType()));
+        }
+
+        private void add(@Nullable Run run, DesktopQtEditorInlays.@Nullable Rendered inlay, boolean tab, double width) {
+            myCells.add(new Cell(run, inlay, tab, myX, width));
+            myX += width;
         }
     }
 
@@ -544,7 +602,7 @@ public class DesktopQtEditorPainter {
         List<DesktopQtEditorInlays.Rendered> inlines = myEditor.getInlays().inlineIn(lineStart, lineEnd);
         List<DesktopQtEditorInlays.Rendered> afterEnd = myEditor.getInlays().afterLineEndIn(lineStart, lineEnd);
 
-        List<Cell> cells = new ArrayList<>(runs.size() + inlines.size() + afterEnd.size());
+        RowCells cells = new RowCells(myEditor.getFontMetrics(), myEditor.getDocument().getCharsSequence());
 
         int next = 0;
 
@@ -553,11 +611,11 @@ public class DesktopQtEditorPainter {
 
             // a placeholder stands for a whole collapsed region and cannot be cut, so hints inside it are skipped
             while (next < inlines.size() && inlines.get(next).inlay().getOffset() <= from) {
-                cells.add(new Cell(null, inlines.get(next++)));
+                cells.add(inlines.get(next++));
             }
 
             if (run.placeholder() != null) {
-                cells.add(new Cell(run, null));
+                cells.add(run);
                 continue;
             }
 
@@ -567,27 +625,27 @@ public class DesktopQtEditorPainter {
                 int offset = inlines.get(next).inlay().getOffset();
 
                 if (offset > cut) {
-                    cells.add(new Cell(run.slice(cut, offset), null));
+                    cells.add(run.slice(cut, offset));
                     cut = offset;
                 }
 
-                cells.add(new Cell(null, inlines.get(next++)));
+                cells.add(inlines.get(next++));
             }
 
             if (cut < run.endOffset()) {
-                cells.add(new Cell(run.slice(cut, run.endOffset()), null));
+                cells.add(run.slice(cut, run.endOffset()));
             }
         }
 
         while (next < inlines.size()) {
-            cells.add(new Cell(null, inlines.get(next++)));
+            cells.add(inlines.get(next++));
         }
 
         for (DesktopQtEditorInlays.Rendered rendered : afterEnd) {
-            cells.add(new Cell(null, rendered));
+            cells.add(rendered);
         }
 
-        return new LineCells(cells, pastLineEndBackground);
+        return new LineCells(cells.myCells, pastLineEndBackground);
     }
 
     /**
@@ -619,7 +677,7 @@ public class DesktopQtEditorPainter {
                     foreground,
                     background,
                     fontType,
-                    fold.getPlaceholderText(),
+                    DesktopQtEditorVisualLines.placeholderText(fold),
                     effectColor,
                     effectType
                 ));
@@ -672,6 +730,30 @@ public class DesktopQtEditorPainter {
         return new IterationState(myEditor, startOffset, endOffset, caretData, false, false, true, false);
     }
 
+    /**
+     * A tab after a placeholder is wider on the screen than in the document, and a caret inside of it stands at columns the
+     * logical position has none for. A caret at a hint is left to the logical position, the visual one is past the hint already.
+     */
+    private VisualPosition shownPosition(Caret caret) {
+        VisualPosition position = myEditor.logicalToVisualPosition(caret.getLogicalPosition());
+        if (!myEditor.getSettings().isCaretInsideTabs()) {
+            return position;
+        }
+
+        int offset = caret.getOffset();
+        CharSequence text = myEditor.getDocument().getCharsSequence();
+        VisualPosition visual = caret.getVisualPosition();
+        boolean insideTab = offset < text.length() && text.charAt(offset) == '\t'
+            && visual.line == position.line && visual.column > position.column
+            && myEditor.getInlayModel().getInlineElementsInRange(offset, offset).isEmpty();
+        if (!insideTab) {
+            return position;
+        }
+        // the tab may have become narrower since the caret was put there
+        int lastColumn = myEditor.offsetToVisualPosition(offset + 1).column - 1;
+        return new VisualPosition(position.line, Math.max(position.column, Math.min(visual.column, lastColumn)));
+    }
+
     private void paintCarets(QPainter painter, int scrollX, int scrollY) {
         ColorValue caretColor = myEditor.getColorsScheme().getColor(EditorColors.CARET_COLOR);
         if (caretColor == null) {
@@ -682,8 +764,7 @@ public class DesktopQtEditorPainter {
         QColor color = TargetQt.to(caretColor);
 
         for (Caret caret : myEditor.getCaretModel().getAllCarets()) {
-            LogicalPosition position = caret.getLogicalPosition();
-            Point point = myEditor.visualPositionToXY(myEditor.logicalToVisualPosition(position));
+            Point point = myEditor.visualPositionToXY(shownPosition(caret));
 
             painter.fillRect(new QRect(point.x - scrollX, point.y - scrollY, CARET_WIDTH, lineHeight), color);
         }
