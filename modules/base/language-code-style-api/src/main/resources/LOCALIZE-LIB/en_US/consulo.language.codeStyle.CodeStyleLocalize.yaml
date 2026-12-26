@@ -52,6 +52,10 @@ arrangement.settings.section.groups:
     text: Grouping rules
 arrangement.settings.section.match:
     text: Matching rules
+arrangement.settings.section.rule.custom.token.title:
+    text: Rules Alias Definitions
+arrangement.settings.section.rule.sequence:
+    text: 'Rules alias definitions:'
 arrangement.settings.text.entry.type.xml.attribute:
     text: attribute
 arrangement.settings.text.entry.type.xml.tag:
@@ -68,6 +72,14 @@ arrangement.settings.text.general.type:
     text: 'Type:'
 arrangement.settings.text.general.xml.namespace:
     text: 'Namespace:'
+arrangement.settings.validation.duplicate.matching.rule:
+    text: Matching rules must be unique. A duplicated rule is ignored.
+arrangement.settings.validation.duplicate.section.text:
+    text: Section texts must be unique. A rule with a duplicated text is ignored.
+arrangement.settings.validation.empty.section.rule:
+    text: A section without arrangement entries is not inserted.
+arrangement.settings.validation.end.section.rule.without.start:
+    text: There is no start of the section for this end.
 arrangement.text.empty.rule:
     text: <empty rule>
 arrangement.text.modifier:

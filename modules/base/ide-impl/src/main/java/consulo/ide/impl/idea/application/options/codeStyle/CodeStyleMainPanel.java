@@ -199,6 +199,18 @@ public class CodeStyleMainPanel extends JPanel implements TabbedLanguageCodeStyl
         mySettingsPanels.clear();
     }
 
+    /**
+     * Drops the panel of the scheme, the next time the scheme is shown a panel is created for its current settings.
+     */
+    @RequiredUIAccess
+    public void forgetScheme(CodeStyleScheme scheme) {
+        NewCodeStyleSettingsPanel panel = mySettingsPanels.remove(scheme.getName());
+        if (panel != null) {
+            mySettingsPanel.remove(panel.getPanel(myUiDisposable));
+            panel.dispose();
+        }
+    }
+
     @RequiredUIAccess
     public void apply() {
         NewCodeStyleSettingsPanel[] panels = getPanels();

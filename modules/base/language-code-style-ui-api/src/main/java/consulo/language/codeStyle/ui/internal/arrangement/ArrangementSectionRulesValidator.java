@@ -15,7 +15,7 @@
  */
 package consulo.language.codeStyle.ui.internal.arrangement;
 
-import consulo.application.ApplicationBundle;
+import consulo.language.codeStyle.localize.CodeStyleLocalize;
 import consulo.language.codeStyle.arrangement.match.StdArrangementMatchRule;
 import consulo.util.lang.StringUtil;
 
@@ -62,15 +62,15 @@ public class ArrangementSectionRulesValidator extends ArrangementMatchingRulesVa
       }
     }
     if (StringUtil.isNotEmpty(data.getText()) && sectionRules.contains(data.getText())) {
-      return ApplicationBundle.message("arrangement.settings.validation.duplicate.section.text");
+      return CodeStyleLocalize.arrangementSettingsValidationDuplicateSectionText().get();
     }
 
     if (!data.isSectionStart()) {
       if (startSectionIndex == -1) {
-        return ApplicationBundle.message("arrangement.settings.validation.end.section.rule.without.start");
+        return CodeStyleLocalize.arrangementSettingsValidationEndSectionRuleWithoutStart().get();
       }
       else if (startSectionIndex == index - 1) {
-        return ApplicationBundle.message("arrangement.settings.validation.empty.section.rule");
+        return CodeStyleLocalize.arrangementSettingsValidationEmptySectionRule().get();
       }
     }
     return null;

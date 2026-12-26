@@ -70,9 +70,11 @@ class MarginOptionsUtil {
                 if (CodeStyleSettingsCustomizable.WRAP_ON_TYPING_VALUES[i] == CommonCodeStyleSettings.WrapOnTyping.DEFAULT.intValue) {
                     if (CodeStyleSettingsCustomizable.WRAP_ON_TYPING_OPTIONS[i].equals(value)) {
                         append(getDefaultWrapOnTypingText(mySettings));
+                        return;
                     }
                 }
             }
+            append(value);
         }
     }
 }

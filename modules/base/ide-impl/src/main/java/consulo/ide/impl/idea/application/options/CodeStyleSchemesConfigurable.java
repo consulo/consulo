@@ -200,15 +200,17 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
             try {
                 super.apply();
 
+                List<CodeStyleScheme> replacedSchemes = new ArrayList<>();
                 for (CodeStyleScheme scheme : new ArrayList<>(myModel.getSchemes())) {
                     boolean isDefaultModified = CodeStyleSchemesModelImpl.cannotBeModified(scheme) && isSchemeModified(scheme);
                     if (isDefaultModified) {
                         CodeStyleScheme newScheme = myModel.createNewScheme(null, scheme);
                         CodeStyleSettings settingsWillBeModified = scheme.getCodeStyleSettings();
                         CodeStyleSettings notModifiedSettings = settingsWillBeModified.clone();
-                        CodeStyleSchemeImpl schemeImpl = (CodeStyleSchemeImpl) scheme;
-                        schemeImpl.setCodeStyleSettings(notModifiedSettings);
-                        schemeImpl.setCodeStyleSettings(settingsWillBeModified);
+                        // the panel writes into the settings it was created for, so these go to the new scheme
+                        ((CodeStyleSchemeImpl) scheme).setCodeStyleSettings(notModifiedSettings);
+                        ((CodeStyleSchemeImpl) newScheme).setCodeStyleSettings(settingsWillBeModified);
+                        replacedSchemes.add(scheme);
                         myModel.addScheme(newScheme, false);
 
                         if (myModel.getSelectedScheme() == scheme) {
@@ -219,6 +221,9 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
 
                 for (CodeStyleConfigurableWrapper panel : myPanels) {
                     panel.applyPanel();
+                    for (CodeStyleScheme scheme : replacedSchemes) {
+                        panel.forgetScheme(scheme);
+                    }
                 }
 
                 myModel.apply();
@@ -487,6 +492,13 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
         @RequiredUIAccess
         public boolean isPanelModified() {
             return myPanel != null && myPanel.isModified();
+        }
+
+        @RequiredUIAccess
+        private void forgetScheme(CodeStyleScheme scheme) {
+            if (myPanel != null) {
+                myPanel.forgetScheme(scheme);
+            }
         }
 
         @RequiredUIAccess

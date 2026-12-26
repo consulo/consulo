@@ -15,7 +15,7 @@
  */
 package consulo.language.codeStyle.ui.internal.arrangement;
 
-import consulo.application.ApplicationBundle;
+import consulo.language.codeStyle.localize.CodeStyleLocalize;
 import consulo.dataContext.DataSink;
 import consulo.dataContext.UiDataProvider;
 import consulo.language.codeStyle.arrangement.ArrangementColorsProvider;
@@ -64,7 +64,7 @@ public class ArrangementRuleAliasesPanel extends JPanel implements UiDataProvide
     scrollPane.setViewportView(myControl);
     PopupHandler.installPopupHandlerFromCustomActions(myControl, ArrangementConstants.ALIAS_RULE_CONTEXT_MENU, ArrangementConstants.ALIAS_RULE_CONTROL_PLACE);
 
-    TitleWithToolbar top = new TitleWithToolbar(ApplicationBundle.message("arrangement.settings.section.rule.sequence"), ArrangementConstants.ALIAS_RULE_CONTROL_TOOLBAR,
+    TitleWithToolbar top = new TitleWithToolbar(CodeStyleLocalize.arrangementSettingsSectionRuleSequence().get(), ArrangementConstants.ALIAS_RULE_CONTROL_TOOLBAR,
                                                 ArrangementConstants.ALIAS_RULE_CONTROL_TOOLBAR_PLACE, myControl);
     add(top, new GridBag().coverLine().fillCellHorizontally().weightx(1));
     add(scrollPane, new GridBag().fillCell().weightx(1).weighty(1).insets(0, ArrangementConstants.HORIZONTAL_PADDING, 0, 0));

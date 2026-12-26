@@ -17,7 +17,6 @@ package consulo.ide.impl.idea.application.options;
 
 import com.intellij.uiDesigner.core.GridConstraints;
 import com.intellij.uiDesigner.core.GridLayoutManager;
-import consulo.application.ApplicationBundle;
 import consulo.component.persist.scheme.SchemeImporter;
 import consulo.component.util.pointer.Named;
 import consulo.language.codeStyle.localize.CodeStyleLocalize;
@@ -40,7 +39,7 @@ public class ImportSourceChooserDialog<S extends Named> extends DialogWrapper {
     private String mySelectedSourceName;
     private final ListModel<String> myListModel;
 
-    private final static String SHARED_IMPORT_SOURCE = ApplicationBundle.message("import.scheme.shared");
+    private final static String SHARED_IMPORT_SOURCE = CodeStyleLocalize.importSchemeShared().get();
 
     public ImportSourceChooserDialog(JComponent parent, Class<S> schemeClass) {
         super(parent, true);

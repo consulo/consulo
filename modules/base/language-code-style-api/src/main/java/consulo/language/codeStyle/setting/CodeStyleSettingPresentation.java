@@ -15,6 +15,7 @@
  */
 package consulo.language.codeStyle.setting;
 
+import consulo.language.codeStyle.localize.CodeStyleLocalize;
 import consulo.application.ApplicationBundle;
 
 import org.jspecify.annotations.Nullable;
@@ -117,7 +118,7 @@ public class CodeStyleSettingPresentation {
                                                        new CodeStyleSettingPresentation("BLANK_LINES_AFTER_IMPORTS", ApplicationBundle.message("editbox.blanklines.after.imports")),
                                                        new CodeStyleSettingPresentation("BLANK_LINES_AROUND_CLASS", ApplicationBundle.message("editbox.blanklines.around.class")),
                                                        new CodeStyleSettingPresentation("BLANK_LINES_AFTER_CLASS_HEADER", ApplicationBundle.message("editbox.blanklines.after.class.header")),
-                                                       new CodeStyleSettingPresentation("BLANK_LINES_BEFORE_CLASS_END", ApplicationBundle.message("editbox.blanklines.before.class.end")),
+                                                       new CodeStyleSettingPresentation("BLANK_LINES_BEFORE_CLASS_END", CodeStyleLocalize.editboxBlanklinesBeforeClassEnd().get()),
                                                        new CodeStyleSettingPresentation("BLANK_LINES_AFTER_ANONYMOUS_CLASS_HEADER",
                                                                                         ApplicationBundle.message("editbox.blanklines.after.anonymous.class.header")),
                                                        new CodeStyleSettingPresentation("BLANK_LINES_AROUND_FIELD_IN_INTERFACE", "Around field in interface:"),
@@ -185,7 +186,7 @@ public class CodeStyleSettingPresentation {
                                                          new CodeStyleSettingPresentation("SPACE_WITHIN_ARRAY_INITIALIZER_BRACES",
                                                                                           ApplicationBundle.message("checkbox.spaces.within.array.initializer.braces")),
                                                          new CodeStyleSettingPresentation("SPACE_WITHIN_EMPTY_ARRAY_INITIALIZER_BRACES",
-                                                                                          ApplicationBundle.message("checkbox.spaces.within.empty.array.initializer.braces")),
+                                                                                          CodeStyleLocalize.checkboxSpacesWithinEmptyArrayInitializerBraces().get()),
                                                          new CodeStyleSettingPresentation("SPACE_WITHIN_PARENTHESES", ApplicationBundle.message("checkbox.spaces.within.parentheses")),
                                                          new CodeStyleSettingPresentation("SPACE_WITHIN_METHOD_PARENTHESES",
                                                                                           ApplicationBundle.message("checkbox.spaces.checkbox.spaces.method.declaration.parentheses")),
@@ -215,7 +216,7 @@ public class CodeStyleSettingPresentation {
                List.of(new CodeStyleSettingPresentation("SPACE_AFTER_COMMA_IN_TYPE_ARGUMENTS", ApplicationBundle.message("checkbox.spaces.after.comma"))));
 
     result.put(new SettingsGroup(SPACES_IN_TYPE_ARGUMENTS),
-               List.of(new CodeStyleSettingPresentation("SPACE_BEFORE_TYPE_PARAMETER_LIST", ApplicationBundle.message("checkbox.spaces.before.opening.angle.bracket"))));
+               List.of(new CodeStyleSettingPresentation("SPACE_BEFORE_TYPE_PARAMETER_LIST", CodeStyleLocalize.checkboxSpacesBeforeOpeningAngleBracket().get())));
 
     result.put(new SettingsGroup(SPACES_IN_TYPE_PARAMETERS), List.of());
 
@@ -230,7 +231,7 @@ public class CodeStyleSettingPresentation {
 
     result = new LinkedHashMap<>();
     result.put(new SettingsGroup(null), List.of(new CodeStyleBoundedIntegerSettingPresentation("RIGHT_MARGIN", ApplicationBundle.message("editbox.right.margin.columns"), 0, 999, -1,
-                                                                                               ApplicationBundle.message("settings.code.style.default.general")),
+                                                                                               CodeStyleLocalize.settingsCodeStyleDefaultGeneral().get()),
                                                 new CodeStyleSelectSettingPresentation("WRAP_ON_TYPING", ApplicationBundle.message("wrapping.wrap.on.typing"), WRAP_ON_TYPING_VALUES,
                                                                                        WRAP_ON_TYPING_OPTIONS), new CodeStyleSoftMarginsPresentation()));
 
@@ -254,7 +255,7 @@ public class CodeStyleSettingPresentation {
                                                               BRACE_PLACEMENT_OPTIONS),
                        new CodeStyleSelectSettingPresentation("METHOD_BRACE_STYLE", ApplicationBundle.message("wrapping.brace.placement.method.declaration"), BRACE_PLACEMENT_VALUES,
                                                               BRACE_PLACEMENT_OPTIONS),
-                       new CodeStyleSelectSettingPresentation("LAMBDA_BRACE_STYLE", ApplicationBundle.message("wrapping.brace.placement.lambda"), BRACE_PLACEMENT_VALUES, BRACE_PLACEMENT_OPTIONS),
+                       new CodeStyleSelectSettingPresentation("LAMBDA_BRACE_STYLE", CodeStyleLocalize.wrappingBracePlacementLambda().get(), BRACE_PLACEMENT_VALUES, BRACE_PLACEMENT_OPTIONS),
                        new CodeStyleSelectSettingPresentation("BRACE_STYLE", ApplicationBundle.message("wrapping.brace.placement.other"), BRACE_PLACEMENT_VALUES, BRACE_PLACEMENT_OPTIONS)));
 
     putGroupTop(result, "EXTENDS_LIST_WRAP", WRAPPING_EXTENDS_LIST, WRAP_VALUES, WRAP_OPTIONS);
@@ -310,9 +311,9 @@ public class CodeStyleSettingPresentation {
                        new CodeStyleSettingPresentation("WHILE_ON_NEW_LINE", ApplicationBundle.message("wrapping.while.on.new.line"))));
 
     result.put(new SettingsGroup(WRAPPING_SWITCH_STATEMENT), List.of(new CodeStyleSettingPresentation("INDENT_CASE_FROM_SWITCH", ApplicationBundle.message("wrapping.indent.case.from.switch")),
-                                                                     new CodeStyleSettingPresentation("INDENT_BREAK_FROM_CASE", ApplicationBundle.message("wrapping.indent.break.from.case")),
+                                                                     new CodeStyleSettingPresentation("INDENT_BREAK_FROM_CASE", CodeStyleLocalize.wrappingIndentBreakFromCase().get()),
                                                                      new CodeStyleSettingPresentation("CASE_STATEMENT_ON_NEW_LINE",
-                                                                                                      ApplicationBundle.message("wrapping.case.statements.on.one.line"))));
+                                                                                                      CodeStyleLocalize.wrappingCaseStatementsOnOneLine().get())));
 
     putGroupTop(result, "RESOURCE_LIST_WRAP", WRAPPING_TRY_RESOURCE_LIST, WRAP_VALUES, WRAP_OPTIONS);
     result.put(new SettingsGroup(WRAPPING_TRY_RESOURCE_LIST), List.of(new CodeStyleSettingPresentation("ALIGN_MULTILINE_RESOURCES", ApplicationBundle.message("wrapping.align.when.multiline")),

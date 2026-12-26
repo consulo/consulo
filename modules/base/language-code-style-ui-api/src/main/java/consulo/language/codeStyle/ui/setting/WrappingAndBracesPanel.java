@@ -205,7 +205,7 @@ public class WrappingAndBracesPanel extends OptionTableWithPreviewPanel {
             return softMarginsLabel;
         }
         else if ("WRAP_ON_TYPING".equals(optionName)) {
-            if (value.equals(CodeStyleLocalize.wrappingWrapOnTypingDefault())) {
+            if (CodeStyleLocalize.wrappingWrapOnTypingDefault().get().equals(value)) {
                 JLabel wrapLabel = new JLabel(MarginOptionsUtil.getDefaultWrapOnTypingText(getSettings()));
                 UIUtil.applyStyle(UIUtil.ComponentStyle.SMALL, wrapLabel);
                 return wrapLabel;
@@ -233,7 +233,7 @@ public class WrappingAndBracesPanel extends OptionTableWithPreviewPanel {
             Object value = node.getValue();
             if (value instanceof String) {
                 for (int i = 0; i < CodeStyleSettingsCustomizable.WRAP_ON_TYPING_OPTIONS.length; i++) {
-                    if (CodeStyleSettingsCustomizable.WRAP_ON_TYPING_OPTIONS.equals(value)) {
+                    if (CodeStyleSettingsCustomizable.WRAP_ON_TYPING_OPTIONS[i].equals(value)) {
                         myWrapOnTypingCombo.setSelectedIndex(i);
                         break;
                     }

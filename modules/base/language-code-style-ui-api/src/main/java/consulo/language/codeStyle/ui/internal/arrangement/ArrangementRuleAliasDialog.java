@@ -15,8 +15,8 @@
  */
 package consulo.language.codeStyle.ui.internal.arrangement;
 
+import consulo.language.codeStyle.localize.CodeStyleLocalize;
 import consulo.configurable.ConfigurationException;
-import consulo.language.codeStyle.CodeStyleBundle;
 import consulo.language.codeStyle.arrangement.ArrangementColorsProvider;
 import consulo.language.codeStyle.arrangement.std.ArrangementStandardSettingsManager;
 import consulo.language.codeStyle.arrangement.std.StdArrangementRuleAliasToken;
@@ -51,7 +51,7 @@ public class ArrangementRuleAliasDialog extends DialogWrapper {
       myEditor.selectItem(tokenList.get(0));
     }
 
-    setTitle(CodeStyleBundle.message("arrangement.settings.section.rule.custom.token.title"));
+    setTitle(CodeStyleLocalize.arrangementSettingsSectionRuleCustomTokenTitle().get());
     init();
   }
 

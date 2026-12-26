@@ -15,7 +15,7 @@
  */
 package consulo.language.codeStyle.ui.internal.arrangement;
 
-import consulo.application.ApplicationBundle;
+import consulo.language.codeStyle.localize.CodeStyleLocalize;
 import consulo.language.codeStyle.arrangement.match.StdArrangementMatchRule;
 
 import org.jspecify.annotations.Nullable;
@@ -40,7 +40,7 @@ public class ArrangementMatchingRulesValidator {
       for (int i = 0; i < index; i++) {
         Object element = myRulesModel.getElementAt(i);
         if (element instanceof StdArrangementMatchRule && target.equals(element)) {
-          return ApplicationBundle.message("arrangement.settings.validation.duplicate.matching.rule");
+          return CodeStyleLocalize.arrangementSettingsValidationDuplicateMatchingRule().get();
         }
       }
     }
