@@ -21,6 +21,7 @@ import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.color.ColorValue;
 import consulo.ui.event.ValueComponentEvent;
+import consulo.ui.util.ColorValueUtil;
 import consulo.web.ui.impl.internal.base.FromVaadinComponentWrapper;
 import consulo.web.ui.impl.internal.base.VaadinComponentDelegate;
 import org.jspecify.annotations.Nullable;
@@ -52,6 +53,11 @@ public class WebColorBoxImpl extends VaadinComponentDelegate<WebColorBoxImpl.Vaa
         setValue(colorValue, false);
 
         vaadin.addValueChangeListener(event -> {
+            // a value set from the code is reported by setValue, and only when it was asked for
+            if (!event.isFromClient()) {
+                return;
+            }
+
             myValue = WebColors.fromCssColor(event.getValue());
 
             getListenerDispatcher(ValueComponentEvent.class).onEvent(new ValueComponentEvent(this, myValue));
@@ -73,7 +79,8 @@ public class WebColorBoxImpl extends VaadinComponentDelegate<WebColorBoxImpl.Vaa
     public void setValue(@Nullable ColorValue value, boolean fireListeners) {
         myValue = value;
 
-        getVaadinComponent().setValue(WebColors.toCssColor(value));
+        // the picker takes the full #RRGGBB form only, not the short one of css
+        getVaadinComponent().setValue(value == null ? null : "#" + ColorValueUtil.toHex(value));
 
         if (fireListeners) {
             getListenerDispatcher(ValueComponentEvent.class).onEvent(new ValueComponentEvent(this, value));
