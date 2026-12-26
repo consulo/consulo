@@ -81,11 +81,7 @@ public class JBUIScale {
   /**
    * For internal usage.
    */
-  public static final Supplier<Float> DEBUG_USER_SCALE_FACTOR = LazyValue.nullable(() -> {
-    Float factor = getDebugUserScaleFactor();
-    if (factor != null) setUserScaleFactor(ObjectUtil.notNull(factor));
-    return factor;
-  });
+  public static final Supplier<Float> DEBUG_USER_SCALE_FACTOR = LazyValue.nullable(JBUIScale::getDebugUserScaleFactor);
 
   private static Float getDebugUserScaleFactor() {
     String prop = System.getProperty("ide.ui.scale");
