@@ -1352,9 +1352,15 @@ public abstract class CodeEditorBase extends UserDataHolderBase implements RealE
     }
 
     /**
-     * The width of an inline inlay given by its content alone, as this frontend draws the content.
+     * The width of an inlay. A frontend draws whatever says its content by that content, so such an inlay is measured by it
+     * too - only a renderer which has nothing but its painting is asked itself.
      */
-    public int getInlayContentWidth(Inlay<?> inlay, ContentInlayRenderer renderer) {
-        return renderer.calcWidthInPixels(inlay);
+    public int getInlayWidth(Inlay<?> inlay, EditorCustomElementRenderer renderer) {
+        InlayContent content = renderer.getContent(inlay);
+        return content == null || content.segments().isEmpty() ? renderer.calcWidthInPixels(inlay) : getInlayContentWidth(content);
+    }
+
+    protected int getInlayContentWidth(InlayContent content) {
+        return content.estimateWidth(getLineHeight());
     }
 }

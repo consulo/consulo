@@ -23,7 +23,6 @@ import org.jspecify.annotations.Nullable;
 import jakarta.inject.Singleton;
 import org.jetbrains.annotations.TestOnly;
 
-import java.awt.*;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
@@ -211,11 +210,11 @@ public final class ParameterHintsPresentationManager implements Disposable {
 
         private void updateState(Editor editor, String text, HintWidthAdjustment widthAdjustment, boolean animated) {
             setWidthAdjustment(widthAdjustment);
-            FontMetrics metrics = getFontMetrics(editor, useEditorFont()).metrics;
-            startWidth = calcHintTextWidth(getText(), metrics);
+            boolean useEditorFont = useEditorFont();
+            startWidth = calcHintTextWidth(editor, getText(), useEditorFont);
             setText(text);
-            int endWidth = calcHintTextWidth(getText(), metrics);
-            steps = Math.max(1, Math.abs(endWidth - startWidth) / metrics.charWidth('a') / ANIMATION_CHARS_PER_STEP);
+            int endWidth = calcHintTextWidth(editor, getText(), useEditorFont);
+            steps = Math.max(1, Math.abs(endWidth - startWidth) / calcHintCharWidth(editor, useEditorFont) / ANIMATION_CHARS_PER_STEP);
             step = animated ? 1 : steps + 1;
         }
 

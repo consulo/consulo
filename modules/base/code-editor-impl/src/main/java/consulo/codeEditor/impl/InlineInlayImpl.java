@@ -1,7 +1,6 @@
 // Copyright 2000-2018 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.codeEditor.impl;
 
-import consulo.codeEditor.ContentInlayRenderer;
 import consulo.codeEditor.EditorCustomElementRenderer;
 import consulo.codeEditor.Inlay;
 import consulo.codeEditor.InlayProperties;
@@ -69,10 +68,7 @@ public class InlineInlayImpl<R extends EditorCustomElementRenderer> extends Inla
 
     @Override
     void doUpdate() {
-        // an inlay given by its content is as wide as this frontend draws the content
-        myWidthInPixels = myRenderer instanceof ContentInlayRenderer contentRenderer
-            ? myEditor.getInlayContentWidth(this, contentRenderer)
-            : myRenderer.calcWidthInPixels(this);
+        myWidthInPixels = myEditor.getInlayWidth(this, myRenderer);
         if (myWidthInPixels <= 0) {
             throw new IllegalArgumentException("Positive width should be defined for an inline element");
         }

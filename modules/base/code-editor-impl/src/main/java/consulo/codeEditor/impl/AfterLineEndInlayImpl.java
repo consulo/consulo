@@ -37,7 +37,7 @@ public class AfterLineEndInlayImpl<R extends EditorCustomElementRenderer> extend
 
     @Override
     void doUpdate() {
-        myWidthInPixels = myRenderer.calcWidthInPixels(this);
+        myWidthInPixels = myEditor.getInlayWidth(this, myRenderer);
         if (myWidthInPixels <= 0) {
             throw new IllegalArgumentException("Positive width should be defined for an after-line-end element");
         }

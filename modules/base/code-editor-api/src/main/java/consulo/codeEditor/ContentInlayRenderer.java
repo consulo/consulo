@@ -37,13 +37,6 @@ public interface ContentInlayRenderer extends EditorCustomElementRenderer {
      */
     @Override
     default int calcWidthInPixels(Inlay<?> inlay) {
-        int width = 2 * (MARGIN + PADDING);
-        for (InlayContentSegment segment : getContent(inlay).segments()) {
-            if (segment.image() != null) {
-                width += segment.image().getWidth();
-            }
-            width += segment.text().length() * Math.max(1, inlay.getEditor().getLineHeight() / 2);
-        }
-        return width;
+        return getContent(inlay).estimateWidth(inlay.getEditor().getLineHeight());
     }
 }

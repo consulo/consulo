@@ -406,6 +406,11 @@ public class DesktopQtEditorImpl extends CodeEditorBase implements RealEditor, C
         return myLineFrameResize;
     }
 
+    @Override
+    protected int getInlayContentWidth(InlayContent content) {
+        return (int) Math.ceil(myInlays.widthOf(content));
+    }
+
     public DesktopQtContentFolds getContentFolds() {
         return myContentFolds;
     }

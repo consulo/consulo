@@ -4530,8 +4530,10 @@ public final class DesktopEditorImpl extends CodeEditorBase
     }
 
     @Override
-    public int getInlayContentWidth(Inlay<?> inlay, ContentInlayRenderer renderer) {
-        return myContentInlays.widthOf(renderer.getContent(inlay));
+    public int getInlayWidth(Inlay<?> inlay, EditorCustomElementRenderer renderer) {
+        return renderer instanceof ContentInlayRenderer contentRenderer
+            ? myContentInlays.widthOf(contentRenderer.getContent(inlay))
+            : renderer.calcWidthInPixels(inlay);
     }
 
     public DesktopEditorContentInlays getContentInlays() {

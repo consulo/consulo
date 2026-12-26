@@ -48,7 +48,7 @@ public class BlockInlayImpl<R extends EditorCustomElementRenderer> extends Inlay
 
     @Override
     void doUpdate() {
-        myWidthInPixels = myRenderer.calcWidthInPixels(this);
+        myWidthInPixels = myEditor.getInlayWidth(this, myRenderer);
         if (myWidthInPixels < 0) {
             throw new IllegalArgumentException("Non-negative width should be defined for a block element");
         }

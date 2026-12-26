@@ -103,6 +103,9 @@ public class HintRenderer implements EditorCustomElementRenderer {
                                         String text,
                                         HintWidthAdjustment adjustment,
                                         boolean useEditorFont) {
+        if (!(editor instanceof DesktopAWTEditor)) {
+            return calcHintTextWidth(editor, text, useEditorFont);
+        }
         MyFontMetrics metrics = getFontMetrics(editor, useEditorFont);
         return calcHintTextWidth(text, metrics.metrics)
             + calcWidthAdjustment(text, editor, metrics.metrics, adjustment);
@@ -286,6 +289,24 @@ public class HintRenderer implements EditorCustomElementRenderer {
 
     public static boolean useEditorFontFromSettings() {
         return EditorSettingsExternalizable.getInstance().isUseEditorFontInInlays();
+    }
+
+    /**
+     * The other frontends draw the hint by its {@link #getContent content} in a font of their own, so for them it is only
+     * estimated, without the awt metrics.
+     */
+    protected static int calcHintTextWidth(Editor editor, @Nullable String text, boolean useEditorFont) {
+        if (editor instanceof DesktopAWTEditor) {
+            return calcHintTextWidth(text, getFontMetrics(editor, useEditorFont).metrics);
+        }
+        return text == null ? 0 : InlayContent.of(List.of(InlayContentSegment.of(text))).estimateWidth(editor.getLineHeight());
+    }
+
+    protected static int calcHintCharWidth(Editor editor, boolean useEditorFont) {
+        int width = editor instanceof DesktopAWTEditor
+            ? getFontMetrics(editor, useEditorFont).metrics.charWidth('a')
+            : editor.getLineHeight() / 2;
+        return Math.max(1, width);
     }
 
     protected static int calcHintTextWidth(String text, FontMetrics fm) {

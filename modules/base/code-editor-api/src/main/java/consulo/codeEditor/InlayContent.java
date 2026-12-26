@@ -38,4 +38,18 @@ public record InlayContent(List<InlayContentSegment> segments, boolean smallerFo
     public static InlayContent of(List<InlayContentSegment> segments) {
         return new InlayContent(segments, false);
     }
+
+    /**
+     * About the width the content is drawn at, for an editor which leaves the measuring to whatever draws it.
+     */
+    public int estimateWidth(int lineHeight) {
+        int width = 2 * (ContentInlayRenderer.MARGIN + ContentInlayRenderer.PADDING);
+        for (InlayContentSegment segment : segments) {
+            if (segment.image() != null) {
+                width += segment.image().getWidth();
+            }
+            width += segment.text().length() * Math.max(1, lineHeight / 2);
+        }
+        return width;
+    }
 }
