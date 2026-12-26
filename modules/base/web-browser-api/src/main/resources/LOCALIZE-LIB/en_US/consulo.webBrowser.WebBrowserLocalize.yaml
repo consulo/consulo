@@ -42,8 +42,26 @@ setting.value.reload.mode.preview:
     text: 'Reload page in built-in preview:'
 setting.value.reload.mode.server:
     text: 'Reload page in browser:'
+settings.browsers.column.family:
+    text: Family
+settings.browsers.column.name:
+    text: Name
+settings.browsers.column.path:
+    text: Path
+settings.browsers.default.browser.label:
+    text: 'Default Browser:'
+settings.browsers.default.policy.alternative:
+    text: Custom path
+settings.browsers.default.policy.first:
+    text: First listed
+settings.browsers.default.policy.system:
+    text: System default
 settings.browsers.reload.behavior:
     text: Reload behavior
+settings.browsers.search.engine.label:
+    text: 'Web Search Engine:'
+settings.browsers.show.popup.checkbox:
+    text: Show browser popup in the editor
 title.browser.not.found:
     text: Browser Not Found
 title.browser.path.not.found:

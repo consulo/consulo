@@ -6,156 +6,74 @@ import consulo.configurable.internal.ShowConfigurableService;
 import consulo.disposer.Disposable;
 import consulo.fileChooser.FileChooserDescriptor;
 import consulo.fileChooser.FileChooserDescriptorFactory;
-import consulo.localize.LocalizeValue;
-import consulo.ui.CheckBox;
-import consulo.ui.ComboBox;
-import consulo.ui.annotation.RequiredUIAccess;
 import consulo.fileChooser.FileChooserTextBoxBuilder;
-import consulo.ui.ex.awt.ColumnInfo;
-import consulo.ui.ex.awt.table.IconTableCellRenderer;
-import consulo.ui.ex.awt.table.ListTableModel;
-import consulo.ui.ex.awt.table.LocalPathCellEditor;
-import consulo.ui.ex.awt.table.TableModelEditor;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
+import consulo.localize.LocalizeValue;
+import consulo.platform.base.icon.PlatformIconGroup;
+import consulo.platform.base.localize.CommonLocalize;
+import consulo.ui.*;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.ex.action.AnActionEvent;
+import consulo.ui.ex.action.LegacyDumbAwareAction;
+import consulo.ui.ex.toolbar.AddAction;
+import consulo.ui.ex.toolbar.EditAction;
+import consulo.ui.ex.toolbar.RemoveAction;
+import consulo.ui.ex.toolbar.ToolbarDecoratorBuilderFactory;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.LabeledLayout;
 import consulo.ui.layout.VerticalLayout;
+import consulo.ui.model.FlatDataModel;
+import consulo.ui.model.MutableFlatDataModel;
 import consulo.ui.util.LabeledBuilder;
 import consulo.util.io.PathUtil;
-import consulo.util.lang.Comparing;
+import consulo.util.lang.StringUtil;
+import consulo.util.xml.serializer.SkipDefaultValuesSerializationFilters;
+import consulo.util.xml.serializer.XmlSerializer;
 import consulo.webBrowser.*;
 import consulo.webBrowser.localize.WebBrowserLocalize;
-import org.jspecify.annotations.Nullable;
 import jakarta.inject.Provider;
+import org.jdom.Element;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.event.TableModelEvent;
-import javax.swing.table.TableCellEditor;
-import javax.swing.table.TableCellRenderer;
-import java.awt.*;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
-import java.util.function.Function;
-
-import static consulo.ui.ex.awt.table.TableModelEditor.EditableColumnInfo;
 
 final class BrowserSettingsPanel {
     private static final FileChooserDescriptor APP_FILE_CHOOSER_DESCRIPTOR =
         FileChooserDescriptorFactory.createSingleFileOrExecutableAppDescriptor();
 
-    private static final EditableColumnInfo<ConfigurableWebBrowser, String> PATH_COLUMN_INFO = new EditableColumnInfo<>("Path") {
-        @Override
-        public String valueOf(ConfigurableWebBrowser item) {
-            return PathUtil.toSystemDependentName(item.getPath());
-        }
-
-        @Override
-        public void setValue(ConfigurableWebBrowser item, String value) {
-            item.setPath(value);
-        }
-
-        @Override
-        public @Nullable TableCellEditor getEditor(ConfigurableWebBrowser item) {
-            return new LocalPathCellEditor().fileChooserDescriptor(APP_FILE_CHOOSER_DESCRIPTOR).normalizePath(true);
-        }
-    };
-
-    private static final EditableColumnInfo<ConfigurableWebBrowser, Boolean> ACTIVE_COLUMN_INFO = new EditableColumnInfo<>() {
-        @Override
-        public Class getColumnClass() {
-            return Boolean.class;
-        }
-
-        @Override
-        public Boolean valueOf(ConfigurableWebBrowser item) {
-            return item.isActive();
-        }
-
-        @Override
-        public void setValue(ConfigurableWebBrowser item, Boolean value) {
-            item.setActive(value);
-        }
-    };
-
-    private static final ColumnInfo[] COLUMNS = {
-        ACTIVE_COLUMN_INFO,
-        new EditableColumnInfo<ConfigurableWebBrowser, String>("Name") {
-            @Override
-            public String valueOf(ConfigurableWebBrowser item) {
-                return item.getName();
-            }
-
-            @Override
-            public void setValue(ConfigurableWebBrowser item, String value) {
-                item.setName(value);
-            }
-        },
-        new ColumnInfo<ConfigurableWebBrowser, BrowserFamily>("Family") {
-            @Override
-            public Class getColumnClass() {
-                return BrowserFamily.class;
-            }
-
-            @Override
-            public BrowserFamily valueOf(ConfigurableWebBrowser item) {
-                return item.getFamily();
-            }
-
-            @Override
-            public void setValue(ConfigurableWebBrowser item, BrowserFamily value) {
-                item.setFamily(value);
-                item.setSpecificSettings(value.createBrowserSpecificSettings());
-            }
-
-            
-            @Override
-            public TableCellRenderer getRenderer(ConfigurableWebBrowser item) {
-                return IconTableCellRenderer.ICONABLE;
-            }
-
-            @Override
-            public boolean isCellEditable(ConfigurableWebBrowser item) {
-                return !WebBrowserManagerImpl.getInstance().isPredefinedBrowser(item);
-            }
-        },
-        PATH_COLUMN_INFO
-    };
-
     private final Provider<WebSearchOptions> myWebSearchOptionsProvider;
+    private final Disposable myUIDisposable;
 
-    private JPanel root;
+    /**
+     * Rows are edited in place, so they are copies: the browsers of the manager change on apply only.
+     */
+    private final MutableFlatDataModel<ConfigurableWebBrowser> myBrowsersModel = FlatDataModel.of(List.of());
 
-    private FileChooserTextBoxBuilder.Controller myAlternativeBrowserPathBox;
+    private final Table<ConfigurableWebBrowser> myBrowsersTable;
 
-    @SuppressWarnings("UnusedDeclaration")
-    private JComponent browsersTable;
+    private final FileChooserTextBoxBuilder.Controller myAlternativeBrowserPathBox;
+    private final ComboBox<DefaultBrowserPolicy> myDefaultBrowserPolicyComboBox;
+    private final CheckBox myShowBrowserPopupCheckBox;
+    private final ComboBox<WebSearchEngine> myWebSearchEngineComboBox;
+    private final ComboBox<ReloadMode> myServerReloadModeComboBox;
 
-    private ComboBox<DefaultBrowserPolicy> myDefaultBrowserPolicyComboBox;
-    private CheckBox myShowBrowserPopupCheckBox;
-    private ComboBox<WebSearchEngine> myWebSearchEngineComboBox;
-    private ComboBox<ReloadMode> myServerReloadModeComboBox;
+    private final DockLayout myRootLayout;
 
-    private TableModelEditor<ConfigurableWebBrowser> browsersEditor;
-
-    private String customPathValue;
+    private @Nullable String myCustomPathValue;
 
     @RequiredUIAccess
     BrowserSettingsPanel(Provider<WebSearchOptions> webSearchOptionsProvider, Disposable uiDisposable) {
         myWebSearchOptionsProvider = webSearchOptionsProvider;
-        root = new JPanel(new BorderLayout());
+        myUIDisposable = uiDisposable;
 
-        myShowBrowserPopupCheckBox = CheckBox.create(LocalizeValue.localizeTODO("Show browser popup in the editor"));
+        myShowBrowserPopupCheckBox = CheckBox.create(WebBrowserLocalize.settingsBrowsersShowPopupCheckbox());
 
-        myAlternativeBrowserPathBox = FileChooserTextBoxBuilder.create(null)
-            .fileChooserDescriptor(APP_FILE_CHOOSER_DESCRIPTOR)
-            .dialogTitle(WebBrowserLocalize.titleSelectPathToBrowser())
-            .uiDisposable(uiDisposable)
-            .build();
+        myAlternativeBrowserPathBox = createPathBox();
 
-        VerticalLayout bottomPanel = VerticalLayout.create();
-        root.add(TargetAWT.to(bottomPanel), BorderLayout.SOUTH);
-
-        ArrayList<DefaultBrowserPolicy> defaultBrowserPolicies = new ArrayList<>();
+        List<DefaultBrowserPolicy> defaultBrowserPolicies = new ArrayList<>();
         if (BrowserLauncherAppless.canUseSystemDefaultBrowserPolicy()) {
             defaultBrowserPolicies.add(DefaultBrowserPolicy.SYSTEM);
         }
@@ -163,161 +81,134 @@ final class BrowserSettingsPanel {
         defaultBrowserPolicies.add(DefaultBrowserPolicy.ALTERNATIVE);
 
         myDefaultBrowserPolicyComboBox = ComboBox.create(defaultBrowserPolicies);
+        myDefaultBrowserPolicyComboBox.setTextRenderer(policy -> switch (policy) {
+            case SYSTEM -> WebBrowserLocalize.settingsBrowsersDefaultPolicySystem();
+            case FIRST -> WebBrowserLocalize.settingsBrowsersDefaultPolicyFirst();
+            case ALTERNATIVE -> WebBrowserLocalize.settingsBrowsersDefaultPolicyAlternative();
+        });
         myDefaultBrowserPolicyComboBox.selectFirst();
         myDefaultBrowserPolicyComboBox.addValueListener(event -> {
             DefaultBrowserPolicy value = event.getValue();
-            boolean customPathEnabled = value == DefaultBrowserPolicy.ALTERNATIVE;
+            if (value == null) {
+                return;
+            }
 
             if (myAlternativeBrowserPathBox.getComponent().isEnabled()) {
-                customPathValue = myAlternativeBrowserPathBox.getValue();
+                myCustomPathValue = myAlternativeBrowserPathBox.getValue();
             }
 
-            myAlternativeBrowserPathBox.getComponent().setEnabled(customPathEnabled);
+            myAlternativeBrowserPathBox.getComponent().setEnabled(value == DefaultBrowserPolicy.ALTERNATIVE);
             updateCustomPathTextFieldValue(value);
         });
-        myDefaultBrowserPolicyComboBox.setTextRenderer(defaultBrowserPolicy -> switch (defaultBrowserPolicy) {
-            case SYSTEM -> LocalizeValue.localizeTODO("System default");
-            case FIRST -> LocalizeValue.localizeTODO("First listed");
-            case ALTERNATIVE -> LocalizeValue.localizeTODO("Custom path");
-            default -> throw new IllegalArgumentException(defaultBrowserPolicies.toString());
-        });
 
-        TableModelEditor.DialogItemEditor<ConfigurableWebBrowser> itemEditor = new TableModelEditor.DialogItemEditor<>() {
-            
-            @Override
-            public Class<ConfigurableWebBrowser> getItemClass() {
-                return ConfigurableWebBrowser.class;
-            }
-
-            @Override
-            public ConfigurableWebBrowser clone(ConfigurableWebBrowser item, boolean forInPlaceEditing) {
-                return new ConfigurableWebBrowser(
-                    forInPlaceEditing ? item.getId() : UUID.randomUUID(),
-                    item.getFamily(),
-                    item.getName(),
-                    item.getPath(),
-                    item.isActive(),
-                    forInPlaceEditing ? item.getSpecificSettings() : cloneSettings(item)
-                );
-            }
-
-            @Override
-            @RequiredUIAccess
-            public void edit(
-                ConfigurableWebBrowser browser,
-                Function<ConfigurableWebBrowser, ConfigurableWebBrowser> mutator,
-                boolean isAdd
-            ) {
-                BrowserSpecificSettings settings = cloneSettings(browser);
-                if (settings == null) {
-                    return;
-                }
-
-                ShowConfigurableService service = Application.get().getInstance(ShowConfigurableService.class);
-                service.editConfigurable(TargetAWT.wrap(browsersTable), settings.createConfigurable())
-                    .whenComplete((value, error) -> {
-                        if (error == null) {
-                            mutator.apply(browser).setSpecificSettings(settings);
-                        }
-                    });
-            }
-
-            private @Nullable BrowserSpecificSettings cloneSettings(ConfigurableWebBrowser browser) {
-                BrowserSpecificSettings settings = browser.getSpecificSettings();
-                if (settings == null) {
-                    return null;
-                }
-
-                BrowserSpecificSettings newSettings = browser.getFamily().createBrowserSpecificSettings();
-                assert newSettings != null;
-                TableModelEditor.cloneUsingXmlSerialization(settings, newSettings);
-                return newSettings;
-            }
-
-            @Override
-            public void applyEdited(ConfigurableWebBrowser oldItem, ConfigurableWebBrowser newItem) {
-                oldItem.setSpecificSettings(newItem.getSpecificSettings());
-            }
-
-            @Override
-            public boolean isEditable(ConfigurableWebBrowser browser) {
-                return browser.getSpecificSettings() != null;
-            }
-
-            @Override
-            public boolean isRemovable(ConfigurableWebBrowser item) {
-                return !WebBrowserManagerImpl.getInstance().isPredefinedBrowser(item);
-            }
-        };
-
-        DockLayout defaultBrowserPanel = DockLayout.create();
-        bottomPanel.add(defaultBrowserPanel);
-
-        defaultBrowserPanel.left(LabeledBuilder.simple(LocalizeValue.localizeTODO("Default Browser:"), myDefaultBrowserPolicyComboBox));
-        defaultBrowserPanel.center(myAlternativeBrowserPathBox.getComponent());
-
-        ComboBox.Builder<WebSearchEngine> webSearchEngineBuilder =
-            ComboBox.<WebSearchEngine>builder().fillByEnum(WebSearchEngine.class, WebSearchEngine::getPresentableName);
-        bottomPanel.add(LabeledBuilder.sided(
-            LocalizeValue.localizeTODO("Web Search Engine:"),
-            myWebSearchEngineComboBox = webSearchEngineBuilder.build()
-        ));
-
-        bottomPanel.add(myShowBrowserPopupCheckBox);
+        myWebSearchEngineComboBox = ComboBox.<WebSearchEngine>builder()
+            .fillByEnum(WebSearchEngine.class, WebSearchEngine::getPresentableName)
+            .build();
 
         myServerReloadModeComboBox = ComboBox.<ReloadMode>builder()
             .fillByEnumLocalized(ReloadMode.class, ReloadMode::getTitle)
             .build();
-        bottomPanel.add(LabeledLayout.create(
+
+        DockLayout defaultBrowserLayout = DockLayout.create();
+        defaultBrowserLayout.left(
+            LabeledBuilder.simple(WebBrowserLocalize.settingsBrowsersDefaultBrowserLabel(), myDefaultBrowserPolicyComboBox)
+        );
+        defaultBrowserLayout.center(myAlternativeBrowserPathBox.getComponent());
+
+        VerticalLayout bottomLayout = VerticalLayout.create();
+        bottomLayout.add(defaultBrowserLayout);
+        bottomLayout.add(LabeledBuilder.sided(WebBrowserLocalize.settingsBrowsersSearchEngineLabel(), myWebSearchEngineComboBox));
+        bottomLayout.add(myShowBrowserPopupCheckBox);
+        bottomLayout.add(LabeledLayout.create(
             WebBrowserLocalize.settingsBrowsersReloadBehavior(),
             LabeledBuilder.sided(WebBrowserLocalize.settingValueReloadModeServer(), myServerReloadModeComboBox)
         ));
 
-        browsersEditor = new TableModelEditor<>(COLUMNS, itemEditor, "No web browsers configured", ConfigurableWebBrowser::new)
-            .modelListener(new TableModelEditor.DataChangedListener<>() {
-                @Override
-                public void tableChanged(TableModelEvent event) {
-                    update();
-                }
+        myBrowsersTable = createBrowsersTable();
+        myBrowsersModel.addListener(event -> updateFirstListedPath());
 
-                @Override
-                public void dataChanged(ColumnInfo<ConfigurableWebBrowser, ?> columnInfo, int rowIndex) {
-                    if (columnInfo == PATH_COLUMN_INFO || columnInfo == ACTIVE_COLUMN_INFO) {
-                        update();
-                    }
-                }
-
-                private void update() {
-                    if (getDefaultBrowser() == DefaultBrowserPolicy.FIRST) {
-                        setCustomPathToFirstListed();
-                    }
-                }
-            });
-        browsersTable = browsersEditor.createComponent();
-
-        root.add(browsersTable, BorderLayout.CENTER);
+        myRootLayout = DockLayout.create();
+        myRootLayout.center(
+            ToolbarDecoratorBuilderFactory.getInstance()
+                .create(myBrowsersTable)
+                .addOrReplaceAction(new AddBrowserAction())
+                .addOrReplaceAction(new RemoveBrowserAction())
+                .addOrReplaceAction(new EditBrowserAction())
+                .addExtraAction(new CopyBrowserAction())
+                .build()
+        );
+        myRootLayout.bottom(bottomLayout);
     }
 
     @RequiredUIAccess
-    private void updateCustomPathTextFieldValue(DefaultBrowserPolicy browser) {
-        if (browser == DefaultBrowserPolicy.ALTERNATIVE) {
-            myAlternativeBrowserPathBox.setValue(customPathValue);
+    private FileChooserTextBoxBuilder.Controller createPathBox() {
+        return FileChooserTextBoxBuilder.create(null)
+            .fileChooserDescriptor(APP_FILE_CHOOSER_DESCRIPTOR)
+            .dialogTitle(WebBrowserLocalize.titleSelectPathToBrowser())
+            .uiDisposable(myUIDisposable)
+            .build();
+    }
+
+    @RequiredUIAccess
+    private Table<ConfigurableWebBrowser> createBrowsersTable() {
+        Table<ConfigurableWebBrowser> table = Table.create(myBrowsersModel);
+        table.setAllowMultipleSelect(true);
+        table.setSpeedSearchConverter(ConfigurableWebBrowser::getName);
+
+        table.addColumn(LocalizeValue.empty(), ConfigurableWebBrowser::isActive)
+            .setWidth(32)
+            .setResizable(false)
+            .setRenderer(ComponentItemRenderer.reusable(
+                () -> CheckBox.create(LocalizeValue.empty()),
+                (checkBox, item) -> checkBox.setValue(Boolean.TRUE.equals(item.getValue()))
+            ))
+            .setEditor(new ActiveEditor());
+
+        table.addColumn(WebBrowserLocalize.settingsBrowsersColumnName(), ConfigurableWebBrowser::getName)
+            .setEditor(new NameEditor());
+
+        table.addColumn(WebBrowserLocalize.settingsBrowsersColumnFamily(), ConfigurableWebBrowser::getFamily)
+            .setRenderer((presentation, item) -> renderFamily(presentation, item.getValue()))
+            .setEditor(new FamilyEditor());
+
+        table.addColumn(WebBrowserLocalize.settingsBrowsersColumnPath(), BrowserSettingsPanel::getPresentablePath)
+            .setEditor(new PathEditor());
+        return table;
+    }
+
+    private static void renderFamily(TextItemPresentation presentation, @Nullable BrowserFamily family) {
+        if (family != null) {
+            presentation.withIcon(family.getIcon());
+            presentation.append(family.getName());
         }
-        else if (browser == DefaultBrowserPolicy.FIRST) {
+    }
+
+    private static String getPresentablePath(ConfigurableWebBrowser browser) {
+        return StringUtil.notNullize(PathUtil.toSystemDependentName(browser.getPath()));
+    }
+
+    @RequiredUIAccess
+    private void updateCustomPathTextFieldValue(DefaultBrowserPolicy policy) {
+        switch (policy) {
+            case ALTERNATIVE -> myAlternativeBrowserPathBox.setValue(StringUtil.notNullize(myCustomPathValue));
+            case FIRST -> setCustomPathToFirstListed();
+            case SYSTEM -> myAlternativeBrowserPathBox.setValue("");
+        }
+    }
+
+    @RequiredUIAccess
+    private void updateFirstListedPath() {
+        if (getDefaultBrowser() == DefaultBrowserPolicy.FIRST) {
             setCustomPathToFirstListed();
-        }
-        else {
-            myAlternativeBrowserPathBox.setValue("");
         }
     }
 
     @RequiredUIAccess
     private void setCustomPathToFirstListed() {
-        ListTableModel<ConfigurableWebBrowser> model = browsersEditor.getModel();
-        for (int i = 0, n = model.getRowCount(); i < n; i++) {
-            ConfigurableWebBrowser browser = model.getRowValue(i);
-            if (browser.isActive() && browser.getPath() != null) {
-                myAlternativeBrowserPathBox.setValue(browser.getPath());
+        for (ConfigurableWebBrowser browser : myBrowsersModel) {
+            String path = browser.getPath();
+            if (browser.isActive() && path != null) {
+                myAlternativeBrowserPathBox.setValue(path);
                 return;
             }
         }
@@ -325,13 +216,13 @@ final class BrowserSettingsPanel {
         myAlternativeBrowserPathBox.setValue("");
     }
 
-    
-    public JPanel getComponent() {
-        return root;
+    Component getComponent() {
+        return myRootLayout;
     }
 
-    public boolean isModified() {
-        WebBrowserManager browserManager = WebBrowserManager.getInstance();
+    @RequiredUIAccess
+    boolean isModified() {
+        WebBrowserManagerImpl browserManager = WebBrowserManagerImpl.getInstance();
 
         DefaultBrowserPolicy defaultBrowserPolicy = getDefaultBrowser();
         if (getDefaultBrowserPolicy(browserManager) != defaultBrowserPolicy
@@ -341,17 +232,16 @@ final class BrowserSettingsPanel {
         }
 
         if (defaultBrowserPolicy == DefaultBrowserPolicy.ALTERNATIVE
-            && !Comparing.strEqual(browserManager.getAlternativeBrowserPath(), myAlternativeBrowserPathBox.getValue())) {
+            && !StringUtil.notNullize(browserManager.getAlternativeBrowserPath()).equals(myAlternativeBrowserPathBox.getValue())) {
             return true;
         }
 
-        WebSearchOptions webSearchOptions = myWebSearchOptionsProvider.get();
-
-        return webSearchOptions.getEngine() != myWebSearchEngineComboBox.getValue() || browsersEditor.isModified();
+        return myWebSearchOptionsProvider.get().getEngine() != myWebSearchEngineComboBox.getValue()
+            || !getBrowsers().equals(browserManager.getList());
     }
 
     @RequiredUIAccess
-    public void apply() {
+    void apply() {
         WebBrowserManagerImpl browserManager = WebBrowserManagerImpl.getInstance();
 
         browserManager.setUseDefaultBrowser(getDefaultBrowser() == DefaultBrowserPolicy.SYSTEM);
@@ -363,10 +253,45 @@ final class BrowserSettingsPanel {
         browserManager.setShowBrowserHover(myShowBrowserPopupCheckBox.getValueOrError());
         browserManager.setDefaultBrowserPolicy(getDefaultBrowser());
         browserManager.setWebServerReloadMode(myServerReloadModeComboBox.getValueOrError());
-        browserManager.setList(browsersEditor.apply());
+        browserManager.setList(applyBrowsers(browserManager.getList()));
 
-        WebSearchOptions webSearchOptions = myWebSearchOptionsProvider.get();
-        webSearchOptions.setEngine(myWebSearchEngineComboBox.getValueOrError());
+        myWebSearchOptionsProvider.get().setEngine(myWebSearchEngineComboBox.getValueOrError());
+    }
+
+    /**
+     * A browser which was there before keeps its instance, since it may be held outside of the manager.
+     */
+    @RequiredUIAccess
+    private List<ConfigurableWebBrowser> applyBrowsers(List<ConfigurableWebBrowser> oldBrowsers) {
+        Map<UUID, ConfigurableWebBrowser> oldById = new HashMap<>();
+        for (ConfigurableWebBrowser browser : oldBrowsers) {
+            oldById.put(browser.getId(), browser);
+        }
+
+        List<ConfigurableWebBrowser> result = new ArrayList<>();
+        for (ConfigurableWebBrowser row : myBrowsersModel) {
+            ConfigurableWebBrowser old = oldById.get(row.getId());
+            if (old == null) {
+                result.add(copyOf(row, row.getId()));
+                continue;
+            }
+
+            old.setName(row.getName());
+            old.setFamily(row.getFamily());
+            old.setPath(row.getPath());
+            old.setActive(row.isActive());
+            old.setSpecificSettings(cloneSettings(row));
+            result.add(old);
+        }
+        return result;
+    }
+
+    private List<ConfigurableWebBrowser> getBrowsers() {
+        List<ConfigurableWebBrowser> browsers = new ArrayList<>(myBrowsersModel.getSize());
+        for (ConfigurableWebBrowser browser : myBrowsersModel) {
+            browsers.add(browser);
+        }
+        return browsers;
     }
 
     private DefaultBrowserPolicy getDefaultBrowser() {
@@ -374,21 +299,25 @@ final class BrowserSettingsPanel {
     }
 
     @RequiredUIAccess
-    public void reset() {
+    void reset() {
         WebBrowserManagerImpl browserManager = WebBrowserManagerImpl.getInstance();
         DefaultBrowserPolicy effectiveDefaultBrowserPolicy = getDefaultBrowserPolicy(browserManager);
         myDefaultBrowserPolicyComboBox.setValue(effectiveDefaultBrowserPolicy);
         myServerReloadModeComboBox.setValue(browserManager.getWebServerReloadMode());
 
         myShowBrowserPopupCheckBox.setValue(browserManager.isShowBrowserHover());
-        browsersEditor.reset(browserManager.getList());
 
-        customPathValue = browserManager.getAlternativeBrowserPath();
+        List<ConfigurableWebBrowser> rows = new ArrayList<>();
+        for (ConfigurableWebBrowser browser : browserManager.getList()) {
+            rows.add(copyOf(browser, browser.getId()));
+        }
+        myBrowsersModel.replaceAll(rows);
+
+        myCustomPathValue = browserManager.getAlternativeBrowserPath();
         myAlternativeBrowserPathBox.getComponent().setEnabled(effectiveDefaultBrowserPolicy == DefaultBrowserPolicy.ALTERNATIVE);
         updateCustomPathTextFieldValue(effectiveDefaultBrowserPolicy);
 
-        WebSearchOptions webSearchOptions = myWebSearchOptionsProvider.get();
-        myWebSearchEngineComboBox.setValue(webSearchOptions.getEngine());
+        myWebSearchEngineComboBox.setValue(myWebSearchOptionsProvider.get().getEngine());
     }
 
     private static DefaultBrowserPolicy getDefaultBrowserPolicy(WebBrowserManager manager) {
@@ -400,9 +329,212 @@ final class BrowserSettingsPanel {
         return DefaultBrowserPolicy.ALTERNATIVE;
     }
 
-    public void selectBrowser(WebBrowser browser) {
-        if (browser instanceof ConfigurableWebBrowser configurableWebBrowser) {
-            browsersEditor.selectItem(configurableWebBrowser);
+    @RequiredUIAccess
+    void selectBrowser(WebBrowser browser) {
+        for (ConfigurableWebBrowser row : myBrowsersModel) {
+            if (row.getId().equals(browser.getId())) {
+                myBrowsersTable.deselectAll();
+                myBrowsersTable.select(row);
+                myBrowsersTable.scrollTo(row);
+                return;
+            }
+        }
+    }
+
+    private static ConfigurableWebBrowser copyOf(ConfigurableWebBrowser browser, UUID id) {
+        return new ConfigurableWebBrowser(
+            id,
+            browser.getFamily(),
+            browser.getName(),
+            browser.getPath(),
+            browser.isActive(),
+            cloneSettings(browser)
+        );
+    }
+
+    private static @Nullable BrowserSpecificSettings cloneSettings(ConfigurableWebBrowser browser) {
+        BrowserSpecificSettings settings = browser.getSpecificSettings();
+        if (settings == null) {
+            return null;
+        }
+
+        BrowserSpecificSettings newSettings = browser.getFamily().createBrowserSpecificSettings();
+        if (newSettings == null) {
+            return null;
+        }
+
+        Element element = new Element("settings");
+        XmlSerializer.serializeInto(settings, element, new SkipDefaultValuesSerializationFilters());
+        XmlSerializer.deserializeInto(newSettings, element);
+        return newSettings;
+    }
+
+    private static boolean isPredefined(ConfigurableWebBrowser browser) {
+        return WebBrowserManagerImpl.getInstance().isPredefinedBrowser(browser);
+    }
+
+    @RequiredUIAccess
+    private void addBrowser(ConfigurableWebBrowser browser) {
+        myBrowsersModel.add(browser);
+        myBrowsersTable.deselectAll();
+        myBrowsersTable.select(browser);
+        myBrowsersTable.scrollTo(browser);
+    }
+
+    private class ActiveEditor implements TableItemEditor<ConfigurableWebBrowser, Boolean> {
+        @RequiredUIAccess
+        @Override
+        public ValueComponent<Boolean> createComponent(ConfigurableWebBrowser browser) {
+            return CheckBox.create(LocalizeValue.empty(), browser.isActive());
+        }
+
+        @RequiredUIAccess
+        @Override
+        public void commit(ConfigurableWebBrowser browser, @Nullable Boolean value) {
+            browser.setActive(Boolean.TRUE.equals(value));
+            updateFirstListedPath();
+        }
+    }
+
+    private static class NameEditor implements TableItemEditor<ConfigurableWebBrowser, String> {
+        @RequiredUIAccess
+        @Override
+        public ValueComponent<String> createComponent(ConfigurableWebBrowser browser) {
+            return TextBox.create(browser.getName());
+        }
+
+        @RequiredUIAccess
+        @Override
+        public void commit(ConfigurableWebBrowser browser, @Nullable String value) {
+            browser.setName(StringUtil.notNullize(value));
+        }
+    }
+
+    private class FamilyEditor implements TableItemEditor<ConfigurableWebBrowser, BrowserFamily> {
+        @RequiredUIAccess
+        @Override
+        public ValueComponent<BrowserFamily> createComponent(ConfigurableWebBrowser browser) {
+            ComboBox<BrowserFamily> comboBox = ComboBox.create(BrowserFamily.values());
+            comboBox.setRenderer((presentation, item) -> renderFamily(presentation, item.getValue()));
+            comboBox.setValue(browser.getFamily(), false);
+            return comboBox;
+        }
+
+        @RequiredUIAccess
+        @Override
+        public void commit(ConfigurableWebBrowser browser, @Nullable BrowserFamily value) {
+            if (value == null || value == browser.getFamily()) {
+                return;
+            }
+
+            browser.setFamily(value);
+            browser.setSpecificSettings(value.createBrowserSpecificSettings());
+        }
+
+        @Override
+        public boolean isEditable(ConfigurableWebBrowser browser) {
+            return !isPredefined(browser);
+        }
+    }
+
+    private class PathEditor implements TableItemEditor<ConfigurableWebBrowser, String> {
+        @RequiredUIAccess
+        @Override
+        public ValueComponent<String> createComponent(ConfigurableWebBrowser browser) {
+            FileChooserTextBoxBuilder.Controller controller = createPathBox();
+            controller.setValue(getPresentablePath(browser), false);
+            // the chooser takes the focus, which may end the edit before the path is chosen
+            controller.addPathChosenListener(path -> {
+                commit(browser, path.toString());
+                myBrowsersModel.update(browser);
+            });
+            return controller.getComponent();
+        }
+
+        @RequiredUIAccess
+        @Override
+        public void commit(ConfigurableWebBrowser browser, @Nullable String value) {
+            browser.setPath(value);
+            updateFirstListedPath();
+        }
+    }
+
+    private class AddBrowserAction extends AddAction<ConfigurableWebBrowser> {
+        @RequiredUIAccess
+        @Override
+        protected void doAdd(AnActionEvent e) {
+            addBrowser(new ConfigurableWebBrowser());
+        }
+    }
+
+    private class RemoveBrowserAction extends RemoveAction<ConfigurableWebBrowser> {
+        @RequiredUIAccess
+        @Override
+        public void updateAtUI(AnActionEvent e) {
+            super.updateAtUI(e);
+            if (getSelectedValues(e).stream().anyMatch(BrowserSettingsPanel::isPredefined)) {
+                e.getPresentation().setEnabled(false);
+            }
+        }
+
+        @RequiredUIAccess
+        @Override
+        public void actionPerformed(AnActionEvent e) {
+            for (ConfigurableWebBrowser browser : List.copyOf(getSelectedValues(e))) {
+                if (!isPredefined(browser)) {
+                    myBrowsersModel.remove(browser);
+                }
+            }
+        }
+    }
+
+    private class EditBrowserAction extends EditAction<ConfigurableWebBrowser> {
+        @RequiredUIAccess
+        @Override
+        public void updateAtUI(AnActionEvent e) {
+            super.updateAtUI(e);
+            ConfigurableWebBrowser browser = getSelectedValue(e);
+            if (browser == null || browser.getSpecificSettings() == null) {
+                e.getPresentation().setEnabled(false);
+            }
+        }
+
+        @RequiredUIAccess
+        @Override
+        protected void doEdit(ConfigurableWebBrowser browser, AnActionEvent e) {
+            BrowserSpecificSettings settings = cloneSettings(browser);
+            if (settings == null) {
+                return;
+            }
+
+            Application.get()
+                .getInstance(ShowConfigurableService.class)
+                .editConfigurable(myBrowsersTable, settings.createConfigurable())
+                .whenComplete((value, error) -> {
+                    if (error == null) {
+                        browser.setSpecificSettings(settings);
+                    }
+                });
+        }
+    }
+
+    private class CopyBrowserAction extends LegacyDumbAwareAction {
+        private CopyBrowserAction() {
+            super(CommonLocalize.buttonCopy(), LocalizeValue.empty(), PlatformIconGroup.actionsCopy());
+        }
+
+        @RequiredUIAccess
+        @Override
+        public void update(AnActionEvent e) {
+            e.getPresentation().setEnabled(!myBrowsersTable.getSelectedItems().isEmpty());
+        }
+
+        @RequiredUIAccess
+        @Override
+        public void actionPerformed(AnActionEvent e) {
+            for (ConfigurableWebBrowser browser : List.copyOf(myBrowsersTable.getSelectedItems())) {
+                addBrowser(copyOf(browser, UUID.randomUUID()));
+            }
         }
     }
 }

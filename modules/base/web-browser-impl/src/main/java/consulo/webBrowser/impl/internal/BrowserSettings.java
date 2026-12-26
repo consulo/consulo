@@ -21,7 +21,6 @@ import consulo.disposer.Disposable;
 import consulo.localize.LocalizeValue;
 import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.webBrowser.WebBrowser;
 import consulo.webBrowser.WebSearchOptions;
 import consulo.webBrowser.localize.WebBrowserLocalize;
@@ -63,7 +62,7 @@ public class BrowserSettings implements ApplicationConfigurable, SearchableConfi
     if (myPanel == null) {
       myPanel = new BrowserSettingsPanel(myWebSearchOptionsProvider, uiDisposable);
     }
-    return TargetAWT.wrap(myPanel.getComponent());
+    return myPanel.getComponent();
   }
 
   @RequiredUIAccess
@@ -94,6 +93,7 @@ public class BrowserSettings implements ApplicationConfigurable, SearchableConfi
     myPanel = null;
   }
 
+  @RequiredUIAccess
   public void selectBrowser(WebBrowser browser) {
     if(myPanel == null) {
       throw new IllegalArgumentException("not initialized ui");
