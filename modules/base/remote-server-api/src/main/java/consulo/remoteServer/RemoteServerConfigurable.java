@@ -16,6 +16,10 @@
 package consulo.remoteServer;
 
 import consulo.configurable.UnnamedConfigurable;
+import consulo.disposer.Disposable;
+import consulo.ui.Component;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.util.FormBuilder;
 
 public abstract class RemoteServerConfigurable implements UnnamedConfigurable {
     /**
@@ -26,5 +30,19 @@ public abstract class RemoteServerConfigurable implements UnnamedConfigurable {
      */
     public boolean canCheckConnection() {
         return true;
+    }
+
+    /**
+     * Adds the settings of the server to the form, which has the name of the server in its first row.
+     */
+    @RequiredUIAccess
+    public abstract void fillForm(FormBuilder form, Disposable parentDisposable);
+
+    @RequiredUIAccess
+    @Override
+    public Component createUIComponent(Disposable parentDisposable) {
+        FormBuilder form = FormBuilder.create();
+        fillForm(form, parentDisposable);
+        return form.build();
     }
 }

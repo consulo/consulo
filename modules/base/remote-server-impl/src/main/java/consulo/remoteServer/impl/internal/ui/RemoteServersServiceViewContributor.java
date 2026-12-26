@@ -22,7 +22,6 @@ import consulo.remoteServer.impl.internal.ui.tree.ServersTreeStructure;
 import consulo.remoteServer.runtime.ServerConnection;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.*;
-import consulo.ui.ex.awt.MasterDetailsComponent;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.lang.ObjectUtil;
 import org.jspecify.annotations.Nullable;
@@ -126,11 +125,7 @@ public abstract class RemoteServersServiceViewContributor
         RemoteServersManager remoteServersManager = RemoteServersManager.getInstance();
         RemoteServer<C> server = remoteServersManager.createServer(serverType, name);
 
-        service.showAndSelect(project, RemoteServerListConfigurable.class, listConfigurable -> {
-            MasterDetailsComponent.MyNode node = listConfigurable.addServerNode(server, true);
-
-            listConfigurable.selectNodeInTree(node);
-        });
+        service.showAndSelect(project, RemoteServerListConfigurable.class, listConfigurable -> listConfigurable.addServer(server));
     }
 
     public static class RemoteServerNodeDescriptor implements ServiceViewDescriptor {

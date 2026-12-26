@@ -22,7 +22,6 @@ import consulo.remoteServer.RemoteServerConfigurable;
 import consulo.remoteServer.platformAware.PredefinedBundlesMode;
 import consulo.ui.CheckBox;
 import consulo.ui.ComboBox;
-import consulo.ui.Component;
 import consulo.ui.PasswordBox;
 import consulo.ui.TextBox;
 import consulo.ui.UIAccess;
@@ -52,7 +51,7 @@ class RemoteAgentServerConfigurable extends RemoteServerConfigurable {
 
     @RequiredUIAccess
     @Override
-    public @Nullable Component createUIComponent(Disposable parentDisposable) {
+    public void fillForm(FormBuilder form, Disposable parentDisposable) {
         TextBox hostField = TextBox.create();
         TextBox portField = TextBox.create();
         CheckBox tlsBox = CheckBox.create(LocalizeValue.localizeTODO("Use TLS"));
@@ -73,15 +72,14 @@ class RemoteAgentServerConfigurable extends RemoteServerConfigurable {
         myTokenField = tokenField;
         reset();
 
-        return FormBuilder.create()
+        form
             .addLabeled(LocalizeValue.localizeTODO("Host:"), hostField)
             .addLabeled(LocalizeValue.localizeTODO("Port:"), portField)
             .addLabeled(LocalizeValue.localizeTODO("Transport:"), tlsBox)
             .addLabeled(LocalizeValue.localizeTODO("Certificate fingerprint:"), fingerprintField)
             .addLabeled(LocalizeValue.localizeTODO("Token:"), tokenField)
             .addLabeled(LocalizeValue.localizeTODO("Detect SDKs:"), predefinedBundlesBox)
-            .addLabeled(LocalizeValue.localizeTODO("Connection:"), reconnectBox)
-            .build();
+            .addLabeled(LocalizeValue.localizeTODO("Connection:"), reconnectBox);
     }
 
     @RequiredUIAccess

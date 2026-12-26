@@ -48,6 +48,7 @@ import consulo.ui.layout.TwoComponentSplitLayout;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
@@ -164,6 +165,10 @@ public abstract class UnifiedMasterDetailsComponent implements Configurable, Ful
             ActionGroup.Builder group = ActionGroup.newImmutableBuilder();
             for (AnAction action : actions) {
                 group.add(action);
+                // the shortcuts an action was created with work while the tree has the focus
+                if (action.getShortcutSet().getShortcuts().length > 0) {
+                    action.registerCustomShortcutSet(action.getShortcutSet(), tree, parentDisposable);
+                }
             }
 
             ActionToolbar toolbar = ActionToolbarFactory.getInstance()
@@ -338,7 +343,8 @@ public abstract class UnifiedMasterDetailsComponent implements Configurable, Ful
         if (parent != null) {
             List<Object> siblings = myChildren.get(parent);
             if (siblings != null) {
-                siblings.remove(value);
+                // values are told apart by identity, as in the maps
+                siblings.removeIf(sibling -> sibling == value);
             }
         }
         myChildren.remove(value);
@@ -411,6 +417,45 @@ public abstract class UnifiedMasterDetailsComponent implements Configurable, Ful
         List<Object> left = getSortedChildren(anchorParent);
         Object toSelect = left.isEmpty() ? anchorParent : left.get(Math.max(0, Math.min(index, left.size() - 1)));
         return refreshTree(toSelect);
+    }
+
+    /**
+     * @param direction -1 for up, 1 for down
+     */
+    public boolean canMoveSelected(int direction) {
+        Object value = mySelectedValue;
+        if (value == null || !isAttached(value) || mySelectedValues.size() > 1) {
+            return false;
+        }
+        int index = indexOfSibling(value) + direction;
+        return index >= 0 && index < getChildren(getParent(value)).size();
+    }
+
+    /**
+     * Moves the selected value among its siblings, for a component which has no {@link #getValueComparator()} and stores the order.
+     *
+     * @param direction -1 for up, 1 for down
+     */
+    @RequiredUIAccess
+    protected CompletableFuture<?> moveSelected(int direction) {
+        Object value = mySelectedValue;
+        if (value == null || !canMoveSelected(direction)) {
+            return CompletableFuture.completedFuture(null);
+        }
+        List<Object> siblings = myChildren.get(myParents.get(value));
+        int index = indexOfSibling(value);
+        Collections.swap(siblings, index, index + direction);
+        return refreshTree(value);
+    }
+
+    private int indexOfSibling(Object value) {
+        List<Object> siblings = getChildren(getParent(value));
+        for (int i = 0; i < siblings.size(); i++) {
+            if (siblings.get(i) == value) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     protected boolean isRemovedWhenEmpty(Object value) {

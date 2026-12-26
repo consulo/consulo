@@ -216,9 +216,7 @@ public final class ServersTreeStructure {
         public void editConfiguration() {
             Application.get()
                 .getInstance(ShowConfigurableService.class)
-                .showAndSelect(myProject, RemoteServerListConfigurable.class, remoteServerListConfigurable -> {
-                    remoteServerListConfigurable.selectNodeInTree(getValue());
-                });
+                .showAndSelect(myProject, RemoteServerListConfigurable.class, listConfigurable -> listConfigurable.selectServer(getValue()));
         }
 
         private static @Nullable Image getStatusIcon(ConnectionStatus status) {

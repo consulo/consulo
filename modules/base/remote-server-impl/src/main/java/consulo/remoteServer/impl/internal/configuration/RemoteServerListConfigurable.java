@@ -4,43 +4,45 @@ package consulo.remoteServer.impl.internal.configuration;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.Application;
 import consulo.component.util.text.UniqueNameGenerator;
-import consulo.configurable.*;
-import consulo.disposer.Disposable;
+import consulo.configurable.ApplicationConfigurable;
+import consulo.configurable.Configurable;
+import consulo.configurable.ConfigurationException;
+import consulo.configurable.MasterDetailsConfigurable;
+import consulo.configurable.SearchableConfigurable;
+import consulo.configurable.StandardConfigurableIds;
+import consulo.configurable.UnifiedMasterDetailsComponent;
 import consulo.localize.LocalizeValue;
 import consulo.platform.base.icon.PlatformIconGroup;
+import consulo.platform.base.localize.CommonLocalize;
 import consulo.remoteServer.ServerType;
 import consulo.remoteServer.configuration.RemoteServer;
 import consulo.remoteServer.configuration.RemoteServersManager;
 import consulo.remoteServer.localize.RemoteServerLocalize;
-import consulo.ui.Component;
+import consulo.ui.TextItemPresentation;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.action.*;
-import consulo.ui.ex.awt.JBUI;
-import consulo.ui.ex.awt.MasterDetailsComponent;
-import consulo.ui.ex.awt.speedSearch.SpeedSearchSupply;
-import consulo.ui.ex.awt.speedSearch.TreeSpeedSearch;
-import consulo.ui.image.Image;
-import consulo.util.collection.ContainerUtil;
+import consulo.ui.ex.action.ActionGroup;
+import consulo.ui.ex.action.AnAction;
+import consulo.ui.ex.action.AnActionEvent;
+import consulo.ui.ex.action.AnActionWithSyncUpdate;
+import consulo.ui.ex.action.CommonShortcuts;
+import consulo.ui.ex.action.DumbAwareAction;
+import consulo.ui.ex.popup.JBPopupFactory;
 import consulo.util.lang.StringUtil;
-import org.jspecify.annotations.Nullable;
 import jakarta.inject.Inject;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
 
 @ExtensionImpl
-public class RemoteServerListConfigurable extends MasterDetailsComponent implements SearchableConfigurable,
-    ApplicationConfigurable,
-    Configurable.NoMargin,
-    Configurable.NoScroll {
+public class RemoteServerListConfigurable extends UnifiedMasterDetailsComponent
+    implements SearchableConfigurable, ApplicationConfigurable, Configurable.NoMargin, Configurable.NoScroll {
+
     public static final String ID = "RemoteServers";
 
     private final RemoteServersManager myServersManager;
-    private RemoteServer<?> myLastSelectedServer;
-    private final String myInitialSelectedName;
+    private final @Nullable String myInitialSelectedName;
     private final List<ServerType> myDisplayedServerTypes;
-
-    private boolean isTreeInitialized;
 
     @Inject
     public RemoteServerListConfigurable(Application application, RemoteServersManager manager) {
@@ -49,59 +51,12 @@ public class RemoteServerListConfigurable extends MasterDetailsComponent impleme
 
     private RemoteServerListConfigurable(
         RemoteServersManager manager,
-        ServerType<?> type,
-        @Nullable String initialSelectedName
-    ) {
-        this(manager, Collections.singletonList(type), initialSelectedName);
-    }
-
-    protected RemoteServerListConfigurable(
-        RemoteServersManager manager,
         List<ServerType> displayedServerTypes,
         @Nullable String initialSelectedName
     ) {
-        super(() -> null);
         myServersManager = manager;
         myDisplayedServerTypes = displayedServerTypes;
-        myToReInitWholePanel = true;
         myInitialSelectedName = initialSelectedName;
-    }
-
-    @Override
-    public @Nullable String getParentId() {
-        return StandardConfigurableIds.EXECUTION_GROUP;
-    }
-
-    
-    @Override
-    @RequiredUIAccess
-    public Component createUIComponent(Disposable uiDisposable) {
-        if (!isTreeInitialized) {
-            initTree();
-            isTreeInitialized = true;
-        }
-        return super.createUIComponent(uiDisposable);
-    }
-
-    private @Nullable ServerType<?> getSingleServerType() {
-        List<ServerType> serverTypes = getDisplayedServerTypes();
-        return serverTypes.size() == 1 ? serverTypes.get(0) : null;
-    }
-
-    public List<ServerType> getDisplayedServerTypes() {
-        // `myDisplayedServerTypes` might be `null` here because overridden `reInitWholePanelIfNeeded()`
-        // is executed from `super()` before `myDisplayedServerTypes` is initialized
-        return myDisplayedServerTypes != null ? myDisplayedServerTypes : Collections.emptyList();
-    }
-
-    @Override
-    protected @Nullable String getEmptySelectionString() {
-        String typeNames = StringUtil.join(getDisplayedServerTypes(), serverType -> serverType.getPresentableName().get(), ", ");
-
-        if (typeNames.length() > 0) {
-            return RemoteServerLocalize.cloudsConfigureEmptySelectionString(typeNames).get();
-        }
-        return null;
     }
 
     public static RemoteServerListConfigurable createConfigurable(ServerType<?> type) {
@@ -109,68 +64,127 @@ public class RemoteServerListConfigurable extends MasterDetailsComponent impleme
     }
 
     public static RemoteServerListConfigurable createConfigurable(ServerType<?> type, @Nullable String nameToSelect) {
-        return new RemoteServerListConfigurable(RemoteServersManager.getInstance(), type, nameToSelect);
-    }
-
-    
-    @Override
-    public LocalizeValue getDisplayName() {
-        return RemoteServerLocalize.configurableDisplayNameClouds();
-    }
-
-    @RequiredUIAccess
-    @Override
-    public void reset() {
-        myRoot.removeAllChildren();
-        for (RemoteServer<?> server : getServers()) {
-            addServerNode(server, false);
-        }
-        super.reset();
-        if (myInitialSelectedName != null) {
-            selectNodeInTree(myInitialSelectedName);
-        }
-    }
-
-    private List<? extends RemoteServer<?>> getServers() {
-        return ContainerUtil.filter(myServersManager.getServers(), s -> myDisplayedServerTypes.contains(s.getType()));
-    }
-
-    public MyNode addServerNode(RemoteServer<?> server, boolean isNew) {
-        MyNode node = new MyNode(new SingleRemoteServerConfigurable(server, TREE_UPDATER, isNew));
-        addNode(node, myRoot);
-        return node;
+        return new RemoteServerListConfigurable(RemoteServersManager.getInstance(), List.of(type), nameToSelect);
     }
 
     @Override
-    
     public String getId() {
         return ID;
     }
 
     @Override
-    public @Nullable Runnable enableSearch(String option) {
-        return () -> Objects.requireNonNull(SpeedSearchSupply.getSupply(myTree, true)).findAndSelectElement(option);
+    public @Nullable String getParentId() {
+        return StandardConfigurableIds.EXECUTION_GROUP;
     }
 
     @Override
-    protected void initTree() {
-        super.initTree();
-        TreeSpeedSearch.installOn(myTree, true, treePath -> ((MyNode) treePath.getLastPathComponent()).getDisplayName().get());
+    public LocalizeValue getDisplayName() {
+        return RemoteServerLocalize.configurableDisplayNameClouds();
+    }
+
+    @Override
+    public String getHelpTopic() {
+        String result = super.getHelpTopic();
+        if (result == null && myDisplayedServerTypes.size() == 1) {
+            result = myDisplayedServerTypes.getFirst().getHelpTopic();
+        }
+        return result != null ? result : "reference.settings.clouds";
+    }
+
+    @Override
+    protected LocalizeValue getEmptySelectionText() {
+        if (myDisplayedServerTypes.isEmpty()) {
+            return LocalizeValue.empty();
+        }
+        String typeNames = StringUtil.join(myDisplayedServerTypes, serverType -> serverType.getPresentableName().get(), ", ");
+        return RemoteServerLocalize.cloudsConfigureEmptySelectionString(typeNames);
+    }
+
+    @Override
+    protected String getValueText(Object value) {
+        return ((RemoteServerDraft) value).getName();
+    }
+
+    @Override
+    protected void renderValue(Object value, TextItemPresentation presentation) {
+        RemoteServerDraft draft = (RemoteServerDraft) value;
+        presentation.withIcon(draft.getServer().getType().getIcon());
+        presentation.append(draft.getName());
+    }
+
+    @RequiredUIAccess
+    @Override
+    protected MasterDetailsConfigurable<?> createConfigurable(Object value) {
+        return new SingleRemoteServerConfigurable((RemoteServerDraft) value, () -> refreshValue(value));
+    }
+
+    @RequiredUIAccess
+    @Override
+    protected void loadTree() {
+        for (RemoteServer<?> server : getServers()) {
+            addValue(null, new RemoteServerDraft(server, false));
+        }
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void reset() {
+        super.reset();
+        if (myInitialSelectedName != null) {
+            refreshTree(findValue(value -> ((RemoteServerDraft) value).getName().equals(myInitialSelectedName)));
+        }
+    }
+
+    private List<RemoteServer<?>> getServers() {
+        List<RemoteServer<?>> servers = new ArrayList<>();
+        for (RemoteServer<?> server : myServersManager.getServers()) {
+            if (myDisplayedServerTypes.contains(server.getType())) {
+                servers.add(server);
+            }
+        }
+        return servers;
+    }
+
+    private List<RemoteServerDraft> getDrafts() {
+        List<RemoteServerDraft> drafts = new ArrayList<>();
+        for (Object value : getChildren(null)) {
+            drafts.add((RemoteServerDraft) value);
+        }
+        return drafts;
+    }
+
+    /**
+     * Adds a server which is stored on apply, and selects it.
+     */
+    @RequiredUIAccess
+    public void addServer(RemoteServer<?> server) {
+        RemoteServerDraft draft = new RemoteServerDraft(server, true);
+        addValue(null, draft);
+        refreshTree(draft);
+    }
+
+    @RequiredUIAccess
+    public void selectServer(RemoteServer<?> server) {
+        refreshTree(findValue(value -> ((RemoteServerDraft) value).getServer() == server));
+    }
+
+    @Override
+    public @Nullable Runnable enableSearch(String option) {
+        return () -> select(findValue(value -> StringUtil.containsIgnoreCase(getValueText(value), option)));
+    }
+
+    @Override
+    protected boolean wasObjectStored(Object value) {
+        return !((RemoteServerDraft) value).isNew();
     }
 
     @Override
     protected void processRemovedItems() {
-        Set<RemoteServer<?>> servers = new HashSet<>();
-        for (NamedConfigurable<RemoteServer<?>> configurable : getConfiguredServers()) {
-            servers.add(configurable.getEditableObject());
+        List<RemoteServer<?>> toDelete = getServers();
+        for (RemoteServerDraft draft : getDrafts()) {
+            toDelete.remove(draft.getServer());
         }
 
-        List<RemoteServer<?>> toDelete = new ArrayList<>();
-        for (RemoteServer<?> server : getServers()) {
-            if (!servers.contains(server)) {
-                toDelete.add(server);
-            }
-        }
         for (RemoteServer<?> server : toDelete) {
             myServersManager.removeServer(server);
         }
@@ -178,125 +192,98 @@ public class RemoteServerListConfigurable extends MasterDetailsComponent impleme
 
     @RequiredUIAccess
     @Override
-    public void apply() throws ConfigurationException {
-        super.apply();
-        Set<RemoteServer<?>> servers = new HashSet<>(getServers());
-        for (NamedConfigurable<RemoteServer<?>> configurable : getConfiguredServers()) {
-            RemoteServer<?> server = configurable.getEditableObject();
-            server.setName(configurable.getDisplayName().get());
-            if (!servers.contains(server)) {
-                myServersManager.addServer(server);
+    public boolean isModified() {
+        for (RemoteServerDraft draft : getDrafts()) {
+            if (draft.isModified()) {
+                return true;
             }
         }
-    }
-
-    @Override
-    protected @Nullable List<AnAction> createActions(boolean fromPopup) {
-        List<AnAction> actions = new ArrayList<>();
-        ServerType<?> singleServerType = getSingleServerType();
-        if (singleServerType == null) {
-            actions.add(new AddRemoteServerGroup());
-        }
-        else {
-            actions.add(new AddRemoteServerAction(singleServerType, PlatformIconGroup.generalAdd()));
-        }
-        actions.add(new MyDeleteAction());
-        return actions;
-    }
-
-    @Override
-    protected boolean wasObjectStored(Object editableObject) {
-        return true;
-    }
-
-    @Override
-    public String getHelpTopic() {
-        String result = super.getHelpTopic();
-        if (result == null) {
-            ServerType<?> singleServerType = getSingleServerType();
-            if (singleServerType != null) {
-                result = singleServerType.getHelpTopic();
-            }
-        }
-        return result != null ? result : "reference.settings.clouds";
+        return super.isModified();
     }
 
     @RequiredUIAccess
     @Override
-    public void disposeUIResources() {
-        Object selectedObject = getSelectedObject();
-        myLastSelectedServer = selectedObject instanceof RemoteServer<?> ? (RemoteServer) selectedObject : null;
-        super.disposeUIResources();
-    }
+    public void apply() throws ConfigurationException {
+        super.apply();
 
-    public @Nullable RemoteServer<?> getLastSelectedServer() {
-        return myLastSelectedServer;
+        for (RemoteServerDraft draft : getDrafts()) {
+            boolean isNew = draft.isNew();
+            draft.apply();
+            if (isNew) {
+                myServersManager.addServer(draft.getServer());
+            }
+        }
     }
 
     @Override
-    protected void reInitWholePanelIfNeeded() {
-        super.reInitWholePanelIfNeeded();
-        if (myWholePanel.getBorder() == null) {
-            myWholePanel.setBorder(JBUI.Borders.emptyLeft(10));
-        }
+    protected List<AnAction> createActions() {
+        return List.of(new AddAction(), new RemoveAction());
     }
 
-    private List<NamedConfigurable<RemoteServer<?>>> getConfiguredServers() {
-        List<NamedConfigurable<RemoteServer<?>>> configurables = new ArrayList<>();
-        for (int i = 0; i < myRoot.getChildCount(); i++) {
-            MyNode node = (MyNode) myRoot.getChildAt(i);
-            configurables.add((NamedConfigurable<RemoteServer<?>>) node.getConfigurable());
-        }
-        return configurables;
+    @RequiredUIAccess
+    private void createServer(ServerType<?> serverType) {
+        String name = UniqueNameGenerator.generateUniqueName(
+            serverType.getPresentableName().get(),
+            newName -> findValue(value -> getValueText(value).equals(newName)) == null
+        );
+        addServer(myServersManager.createServer(serverType, name));
     }
 
-    private final class AddRemoteServerGroup extends ActionGroup implements ActionGroupWithPreselection {
-        private AddRemoteServerGroup() {
+    private class AddAction extends DumbAwareAction implements AnActionWithSyncUpdate {
+        private AddAction() {
             super(RemoteServerLocalize.groupActionAddremoteservergroupText(), LocalizeValue.empty(), PlatformIconGroup.generalAdd());
-            registerCustomShortcutSet(CommonShortcuts.getInsert(), myTree);
+            setShortcutSet(CommonShortcuts.getInsert());
         }
 
+        @RequiredUIAccess
         @Override
-        
-        public AnAction[] getChildren(@Nullable AnActionEvent e) {
-            List<ServerType> serverTypes = getDisplayedServerTypes();
-            AnAction[] actions = new AnAction[serverTypes.size()];
-            for (int i = 0; i < serverTypes.size(); i++) {
-                actions[i] = new AddRemoteServerAction(serverTypes.get(i), serverTypes.get(i).getIcon());
+        public void actionPerformed(AnActionEvent e) {
+            if (myDisplayedServerTypes.size() == 1) {
+                createServer(myDisplayedServerTypes.getFirst());
+                return;
             }
-            return actions;
+
+            ActionGroup.Builder group = ActionGroup.newImmutableBuilder();
+            for (ServerType<?> serverType : myDisplayedServerTypes) {
+                group.add(new DumbAwareAction(serverType.getPresentableName(), LocalizeValue.empty(), serverType.getIcon()) {
+                    @RequiredUIAccess
+                    @Override
+                    public void actionPerformed(AnActionEvent event) {
+                        createServer(serverType);
+                    }
+                });
+            }
+
+            JBPopupFactory.getInstance().createActionGroupPopup(
+                RemoteServerLocalize.groupActionAddremoteservergroupText().get(),
+                group.build(),
+                e.getDataContext(),
+                JBPopupFactory.ActionSelectionAid.SPEEDSEARCH,
+                false
+            ).showUnderneathOf(e);
         }
 
         @Override
-        public ActionGroup getActionGroup() {
-            return this;
+        public void update(AnActionEvent e) {
+            e.getPresentation().setEnabled(!myDisplayedServerTypes.isEmpty());
         }
     }
 
-    private final class AddRemoteServerAction extends DumbAwareAction {
-        private final ServerType<?> myServerType;
+    private class RemoveAction extends DumbAwareAction implements AnActionWithSyncUpdate {
+        private RemoveAction() {
+            super(CommonLocalize.buttonDelete(), LocalizeValue.empty(), PlatformIconGroup.generalRemove());
+            setShortcutSet(CommonShortcuts.getDelete());
+        }
 
-        private AddRemoteServerAction(ServerType<?> serverType, Image icon) {
-            super(serverType.getPresentableName(), LocalizeValue.empty(), icon);
-            myServerType = serverType;
+        @RequiredUIAccess
+        @Override
+        public void actionPerformed(AnActionEvent e) {
+            removeSelected();
         }
 
         @Override
-        @RequiredUIAccess
-        public void actionPerformed(AnActionEvent e) {
-            String name = UniqueNameGenerator.generateUniqueName(
-                myServerType.getPresentableName().get(),
-                s -> {
-                    for (NamedConfigurable<RemoteServer<?>> configurable : getConfiguredServers()) {
-                        if (configurable.getDisplayName().get().equals(s)) {
-                            return false;
-                        }
-                    }
-                    return true;
-                }
-            );
-            MyNode node = addServerNode(myServersManager.createServer(myServerType, name), true);
-            selectNodeInTree(node);
+        public void update(AnActionEvent e) {
+            e.getPresentation().setEnabled(!getSelectedValues().isEmpty());
         }
     }
 }

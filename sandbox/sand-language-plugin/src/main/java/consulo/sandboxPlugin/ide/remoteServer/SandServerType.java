@@ -30,9 +30,9 @@ import consulo.remoteServer.configuration.RemoteServer;
 import consulo.remoteServer.configuration.deployment.*;
 import consulo.remoteServer.runtime.ServerConnector;
 import consulo.remoteServer.runtime.ServerTaskExecutor;
-import consulo.ui.Component;
 import consulo.ui.Label;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.util.FormBuilder;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
@@ -67,8 +67,8 @@ public class SandServerType extends ServerType<SandServerConfiguration> {
 
             @RequiredUIAccess
             @Override
-            public @Nullable Component createUIComponent(Disposable uiDisposable) {
-                return Label.create("Sand stub UI");
+            public void fillForm(FormBuilder form, Disposable parentDisposable) {
+                form.addBottom(Label.create(LocalizeValue.localizeTODO("Sand stub UI")));
             }
 
             @RequiredUIAccess

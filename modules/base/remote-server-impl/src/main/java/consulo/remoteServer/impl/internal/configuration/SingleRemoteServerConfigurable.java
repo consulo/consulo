@@ -2,148 +2,188 @@
 package consulo.remoteServer.impl.internal.configuration;
 
 import consulo.configurable.ConfigurationException;
+import consulo.configurable.MasterDetailsConfigurable;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.localize.LocalizeValue;
+import consulo.platform.base.localize.CommonLocalize;
 import consulo.remoteServer.RemoteServerConfigurable;
 import consulo.remoteServer.configuration.RemoteServer;
 import consulo.remoteServer.configuration.ServerConfiguration;
 import consulo.remoteServer.impl.internal.util.DelayedRunner;
 import consulo.remoteServer.localize.RemoteServerLocalize;
+import consulo.ui.Component;
+import consulo.ui.HtmlLabel;
+import consulo.ui.Space;
+import consulo.ui.TextBox;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.JBLabel;
-import consulo.ui.ex.awt.UIUtil;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.ui.image.Image;
+import consulo.ui.layout.VerticalLayout;
+import consulo.ui.util.FormBuilder;
+import consulo.util.lang.StringUtil;
 import consulo.util.xml.serializer.XmlSerializerUtil;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.awt.*;
-
-public class SingleRemoteServerConfigurable extends NamedConfigurable<RemoteServer<?>> {
+class SingleRemoteServerConfigurable implements MasterDetailsConfigurable<RemoteServerDraft> {
     private final RemoteServerConfigurable myConfigurable;
-    private final RemoteServer<?> myServer;
-    private String myServerName;
-    private boolean myNew;
-    private JPanel myMainPanel;
-    private JPanel mySettingsPanel;
-    private JBLabel myConnectionStatusLabel;
-
-    private final DelayedRunner myRunner;
-    private ConnectionTester myConnectionTester;
-
+    private final RemoteServerDraft myDraft;
     private final RemoteServer<?> myInnerServer;
+    private final Runnable myTreeUpdater;
+
+    private @Nullable Component myComponent;
+    private @Nullable TextBox myNameBox;
+    private @Nullable HtmlLabel myConnectionStatusLabel;
+    private @Nullable DelayedRunner myRunner;
+    private @Nullable ConnectionTester myConnectionTester;
+
     private boolean myInnerApplied;
     private boolean myAppliedButNeedsCheck;
 
-    private boolean myConnected;
+    SingleRemoteServerConfigurable(RemoteServerDraft draft, Runnable treeUpdater) {
+        this(draft, draft.getServer(), treeUpdater);
+    }
 
-    public <C extends ServerConfiguration> SingleRemoteServerConfigurable(RemoteServer<C> server, Runnable treeUpdater, boolean isNew) {
-        super(true, treeUpdater);
-        myServer = server;
-        myNew = isNew;
-        myServerName = myServer.getName();
-        C configuration = server.getConfiguration();
-        C innerConfiguration = XmlSerializerUtil.createCopy(configuration);
+    private <C extends ServerConfiguration> SingleRemoteServerConfigurable(
+        RemoteServerDraft draft,
+        RemoteServer<C> server,
+        Runnable treeUpdater
+    ) {
+        myDraft = draft;
+        myTreeUpdater = treeUpdater;
+
+        C innerConfiguration = XmlSerializerUtil.createCopy(server.getConfiguration());
         myInnerServer = new RemoteServerImpl<>(server.getId(), "<temp inner server>", server.getType(), innerConfiguration);
-        myInnerApplied = false;
-        myAppliedButNeedsCheck = isNew || server.getType().canAutoDetectConfiguration();
+        myAppliedButNeedsCheck = draft.isNew() || server.getType().canAutoDetectConfiguration();
 
-        myConfigurable = createConfigurable(server, innerConfiguration);
-
-        myConnected = false;
-        myRunner = new DelayedRunner(myMainPanel) {
-
-            @Override
-            protected boolean wasChanged() {
-                if (!myConfigurable.canCheckConnection()) {
-                    return false;
-                }
-
-                boolean modified = myConfigurable.isModified();
-                boolean result = modified || myAppliedButNeedsCheck;
-                if (result) {
-                    myAppliedButNeedsCheck = false;
-
-                    setConnectionStatus(false, false, LocalizeValue.empty());
-                    myConnectionTester = null;
-
-                    if (modified) {
-                        try {
-                            myConfigurable.apply();
-                            myInnerApplied = true;
-                        }
-                        catch (ConfigurationException e) {
-                            setConnectionStatus(true, false, LocalizeValue.of(e));
-                        }
-                    }
-                }
-                return result;
-            }
-
-            @Override
-            protected void run() {
-                setConnectionStatus(false, false, RemoteServerLocalize.cloudStatusConnecting());
-
-                myConnectionTester = new ConnectionTester();
-                myConnectionTester.testConnection();
-            }
-        };
-        myRunner.queueChangesCheck();
-    }
-
-    private static <C extends ServerConfiguration> RemoteServerConfigurable createConfigurable(RemoteServer<C> server, C configuration) {
-        return server.getType().createServerConfigurable(configuration);
-    }
-
-    private void setConnectionStatus(boolean error, boolean connected, LocalizeValue text) {
-        myConnected = connected;
-        setConnectionStatusText(error, text);
-    }
-
-    protected void setConnectionStatusText(boolean error, LocalizeValue text) {
-        myConnectionStatusLabel.setText(UIUtil.toHtml(text.get()));
-        myConnectionStatusLabel.setVisible(text.isNotEmpty());
-    }
-
-    @Override
-    public RemoteServer<?> getEditableObject() {
-        return myServer;
-    }
-
-    @Override
-    public LocalizeValue getBannerSlogan() {
-        return LocalizeValue.of(myServer.getName());
+        myConfigurable = server.getType().createServerConfigurable(innerConfiguration);
     }
 
     @RequiredUIAccess
     @Override
-    public JComponent createOptionsPanel(Disposable uiDisposable) {
-        mySettingsPanel.add(BorderLayout.CENTER, TargetAWT.to(myConfigurable.createUIComponent(uiDisposable)));
-        return myMainPanel;
+    public Component createUIComponent(Disposable parentDisposable) {
+        Component component = myComponent;
+        if (component != null) {
+            return component;
+        }
+
+        TextBox nameBox = TextBox.create(myDraft.getName());
+        nameBox.addValueListener(event -> {
+            myDraft.setName(StringUtil.notNullize(event.getValue()));
+            myTreeUpdater.run();
+        });
+        myNameBox = nameBox;
+
+        FormBuilder form = FormBuilder.create();
+        form.addLabeled(CommonLocalize.nameLabelText(), nameBox);
+        myConfigurable.fillForm(form, parentDisposable);
+
+        VerticalLayout root = VerticalLayout.create(Space.LARGE);
+        root.add(form.build());
+
+        HtmlLabel statusLabel = HtmlLabel.create(LocalizeValue.empty());
+        statusLabel.setVisible(false);
+        root.add(statusLabel);
+        myConnectionStatusLabel = statusLabel;
+
+        UIAccess uiAccess = UIAccess.current();
+        DelayedRunner runner = new DelayedRunner(uiAccess) {
+            @RequiredUIAccess
+            @Override
+            protected boolean wasChanged() {
+                return checkConfigurationChanged();
+            }
+
+            @RequiredUIAccess
+            @Override
+            protected void run() {
+                setConnectionStatus(RemoteServerLocalize.cloudStatusConnecting());
+                ConnectionTester tester = new ConnectionTester(uiAccess);
+                myConnectionTester = tester;
+                tester.testConnection();
+            }
+        };
+        Disposer.register(parentDisposable, runner);
+        myRunner = runner;
+        runner.queueChangesCheck();
+
+        myComponent = root;
+        return root;
     }
 
-    
+    @RequiredUIAccess
+    private boolean checkConfigurationChanged() {
+        if (!myConfigurable.canCheckConnection()) {
+            return false;
+        }
+
+        boolean modified = myConfigurable.isModified();
+        if (!modified && !myAppliedButNeedsCheck) {
+            return false;
+        }
+
+        myAppliedButNeedsCheck = false;
+        setConnectionStatus(LocalizeValue.empty());
+        myConnectionTester = null;
+        if (modified) {
+            try {
+                myConfigurable.apply();
+                myInnerApplied = true;
+            }
+            catch (ConfigurationException e) {
+                setConnectionStatus(LocalizeValue.of(e));
+            }
+        }
+        return true;
+    }
+
+    @RequiredUIAccess
+    private void setConnectionStatus(LocalizeValue text) {
+        HtmlLabel statusLabel = myConnectionStatusLabel;
+        if (statusLabel != null) {
+            statusLabel.setText(text);
+            statusLabel.setVisible(text.isNotEmpty());
+        }
+    }
+
+    @Override
+    public RemoteServerDraft getEditableObject() {
+        return myDraft;
+    }
+
     @Override
     public LocalizeValue getDisplayName() {
-        return LocalizeValue.ofNullable(myServerName);
+        return LocalizeValue.of(myDraft.getName());
+    }
+
+    @Override
+    public LocalizeValue getBannerSlogan() {
+        return getDisplayName();
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void updateName() {
+        TextBox nameBox = myNameBox;
+        if (nameBox != null) {
+            nameBox.setValue(myDraft.getName(), false);
+        }
+    }
+
+    @Override
+    public @Nullable Image getIcon() {
+        return myDraft.getServer().getType().getIcon();
     }
 
     @Override
     public @Nullable String getHelpTopic() {
-        return myServer.getType().getHelpTopic();
-    }
-
-    @Override
-    public void setDisplayName(String name) {
-        myServerName = name;
+        return myDraft.getServer().getType().getHelpTopic();
     }
 
     @RequiredUIAccess
     @Override
     public boolean isModified() {
-        return myNew || myConfigurable.isModified() || myInnerApplied || !myServerName.equals(myServer.getName());
+        return myConfigurable.isModified() || myInnerApplied;
     }
 
     @RequiredUIAccess
@@ -151,9 +191,7 @@ public class SingleRemoteServerConfigurable extends NamedConfigurable<RemoteServ
     public void apply() throws ConfigurationException {
         boolean uncheckedApply = myConfigurable.isModified();
         myConfigurable.apply();
-        XmlSerializerUtil.copyBean(myInnerServer.getConfiguration(), myServer.getConfiguration());
-        myServer.setName(myServerName);
-        myNew = false;
+        XmlSerializerUtil.copyBean(myInnerServer.getConfiguration(), myDraft.getServer().getConfiguration());
         myAppliedButNeedsCheck = uncheckedApply;
         myInnerApplied = false;
     }
@@ -167,32 +205,38 @@ public class SingleRemoteServerConfigurable extends NamedConfigurable<RemoteServ
     @RequiredUIAccess
     @Override
     public void disposeUIResources() {
+        DelayedRunner runner = myRunner;
+        if (runner != null) {
+            Disposer.dispose(runner);
+        }
+        myRunner = null;
+        myConnectionTester = null;
+        myConnectionStatusLabel = null;
+        myNameBox = null;
+        myComponent = null;
         myConfigurable.disposeUIResources();
-        Disposer.dispose(myRunner);
-    }
-
-    @Override
-    public @Nullable Image getIcon(boolean expanded) {
-        return myServer.getType().getIcon();
     }
 
     private class ConnectionTester {
-        private final RemoteServerConnectionTester myTester;
+        private final RemoteServerConnectionTester myTester = new RemoteServerConnectionTester(myInnerServer);
+        private final UIAccess myUIAccess;
 
-        ConnectionTester() {
-            myTester = new RemoteServerConnectionTester(myInnerServer);
+        private ConnectionTester(UIAccess uiAccess) {
+            myUIAccess = uiAccess;
         }
 
-        public void testConnection() {
+        private void testConnection() {
             myTester.testConnection(this::testFinished);
         }
 
-        public void testFinished(boolean connected, LocalizeValue connectionStatus) {
-            UIUtil.invokeLaterIfNeeded(() -> {
+        private void testFinished(boolean connected, LocalizeValue connectionStatus) {
+            myUIAccess.giveIfNeed(() -> {
                 if (myConnectionTester == this) {
-                    setConnectionStatus(!connected, connected,
-                        connected ? RemoteServerLocalize.cloudStatusConnectionSuccessful()
-                            : RemoteServerLocalize.cloudStatusCannotConnect(connectionStatus));
+                    setConnectionStatus(
+                        connected
+                            ? RemoteServerLocalize.cloudStatusConnectionSuccessful()
+                            : RemoteServerLocalize.cloudStatusCannotConnect(connectionStatus)
+                    );
                 }
             });
         }

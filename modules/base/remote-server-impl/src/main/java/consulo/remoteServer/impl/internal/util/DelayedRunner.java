@@ -16,61 +16,83 @@
 package consulo.remoteServer.impl.internal.util;
 
 import consulo.disposer.Disposable;
-import consulo.disposer.Disposer;
 import consulo.ui.ModalityState;
-import consulo.ui.ex.awt.util.Alarm;
+import consulo.ui.UIAccess;
+import consulo.ui.annotation.RequiredUIAccess;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 public abstract class DelayedRunner implements Disposable {
-
     private static final int CHANGES_CHECK_TIME = 500;
     private static final int RUN_DELAY_TIME = 2000;
+
     private static final int NO_CHANGES = -1;
 
-    private final Alarm myAlarm;
+    private final UIAccess myUIAccess;
+
+    private volatile boolean myDisposed;
+    private volatile @Nullable Future<?> myNextCheck;
 
     private int myChangesPastTime = NO_CHANGES;
 
     /**
      * Call {@link DelayedRunner#queueChangesCheck()} to start the runner
      */
-    public DelayedRunner(JComponent activationComponent) {
-        myAlarm = new Alarm(Alarm.ThreadToUse.SWING_THREAD, this);
+    public DelayedRunner(UIAccess uiAccess) {
+        myUIAccess = uiAccess;
     }
 
     public void queueChangesCheck() {
-        if (myAlarm.isDisposed()) {
+        if (myDisposed) {
             return;
         }
-        myAlarm.addRequest(() -> {
-            checkChanges();
-            queueChangesCheck();
-        }, CHANGES_CHECK_TIME, ModalityState.any());
+
+        myNextCheck = myUIAccess.getScheduler().schedule(
+            () -> {
+                if (myDisposed) {
+                    return;
+                }
+                try {
+                    checkChanges();
+                }
+                finally {
+                    queueChangesCheck();
+                }
+            },
+            ModalityState.any(),
+            CHANGES_CHECK_TIME,
+            TimeUnit.MILLISECONDS
+        );
     }
 
+    @RequiredUIAccess
     private void checkChanges() {
         if (wasChanged()) {
             myChangesPastTime = 0;
         }
-        else {
-            if (myChangesPastTime != NO_CHANGES) {
-                myChangesPastTime += CHANGES_CHECK_TIME;
-                if (myChangesPastTime >= RUN_DELAY_TIME) {
-                    myChangesPastTime = NO_CHANGES;
-
-                    run();
-                }
+        else if (myChangesPastTime != NO_CHANGES) {
+            myChangesPastTime += CHANGES_CHECK_TIME;
+            if (myChangesPastTime >= RUN_DELAY_TIME) {
+                myChangesPastTime = NO_CHANGES;
+                run();
             }
         }
     }
 
     @Override
     public void dispose() {
-        Disposer.dispose(myAlarm);
+        myDisposed = true;
+        Future<?> nextCheck = myNextCheck;
+        if (nextCheck != null) {
+            nextCheck.cancel(false);
+        }
     }
 
+    @RequiredUIAccess
     protected abstract boolean wasChanged();
 
+    @RequiredUIAccess
     protected abstract void run();
 }
