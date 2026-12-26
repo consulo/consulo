@@ -240,6 +240,10 @@ public class ColorOptionsTree {
         }
 
         Option option = myRoot.find(it -> optionName.equalsIgnoreCase(it.myName) || optionName.equalsIgnoreCase(it.getSearchText()));
+        if (option == null) {
+            // callers from the code know the key and not the name
+            option = myRoot.find(it -> optionName.equals(it.myType));
+        }
         select(option != null ? option : myRoot.find(it -> StringUtil.containsIgnoreCase(it.getSearchText(), optionName)));
     }
 
