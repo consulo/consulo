@@ -169,15 +169,6 @@ public class DesktopQtMenuImpl extends DesktopQtMenuItemImpl implements Menu {
 
         menu.popup(globalPosition);
 
-        QMenu shown = menu;
-        io.qt.core.QTimer.singleShot(120, () -> consulo.logging.Logger.getInstance(DesktopQtMenuImpl.class).info(
-            "POSPROBE asked=" + globalPosition
-                + " sizeHint=" + shown.sizeHint()
-                + " geometry=" + shown.geometry()
-                + " frame=" + shown.frameGeometry()
-                + " transientParent=" + (shown.windowHandle() == null ? "no-handle" : shown.windowHandle().transientParent())
-        ));
-
         // one filter per menu: installing an already installed watcher a second time has qt call it twice for
         // every event in the application
         if (myOutsideClickWatcher == null) {
