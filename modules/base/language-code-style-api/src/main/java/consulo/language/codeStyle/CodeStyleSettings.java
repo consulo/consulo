@@ -11,6 +11,14 @@ import consulo.document.Document;
 import consulo.document.FileDocumentManager;
 import consulo.document.util.TextRange;
 import consulo.language.Language;
+import consulo.language.codeStyle.internal.property.CodeStyleBridge;
+import consulo.language.codeStyle.internal.state.CodeStyleSchemeState;
+import consulo.language.codeStyle.internal.state.CodeStyleXml;
+import consulo.language.codeStyle.property.CodeStyleDescription;
+import consulo.language.codeStyle.property.CodeStyleProperty;
+import consulo.language.codeStyle.property.CodeStylePropertyGroup;
+import consulo.language.codeStyle.property.CodeStyleValues;
+import consulo.language.codeStyle.property.LanguageCodeStyleProvider;
 import consulo.language.codeStyle.setting.CodeStyleSettingsProvider;
 import consulo.language.codeStyle.setting.FileTypeIndentOptionsProvider;
 import consulo.language.codeStyle.setting.LanguageCodeStyleSettingsProvider;
@@ -40,6 +48,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.Field;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -61,7 +70,7 @@ import java.util.regex.PatternSyntaxException;
  * as well as the inheritance from {@code CommonCodeStyleSettings}, are left only for backwards compatibility and may be removed in the future.
  */
 @SuppressWarnings("deprecation")
-public class CodeStyleSettings extends LegacyCodeStyleSettings implements Cloneable, JDOMExternalizable, ImportsLayoutSettings, CodeStyleConstraints {
+public class CodeStyleSettings extends LegacyCodeStyleSettings implements Cloneable, ImportsLayoutSettings, CodeStyleConstraints {
     public static final int CURR_VERSION = 173;
 
     private static final Logger LOG = Logger.getInstance(CodeStyleSettings.class);
@@ -78,6 +87,10 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
     private static CodeStyleSettings myDefaults;
 
     private UnknownElementWriter myUnknownElementWriter = UnknownElementWriter.EMPTY;
+
+    private final Object myValuesLock = new Object();
+    // the languages described by LanguageCodeStyleProvider
+    private final Map<Language, CodeStyleValues> myValues = new ConcurrentHashMap<>();
 
     private final SoftMargins mySoftMargins = new SoftMargins();
 
@@ -209,6 +222,114 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
     }
 
     /**
+     * @return the code style of the language, or of the nearest language it is based on which has one
+     */
+    public CodeStyleValues getValues(Language language) {
+        CodeStyleDescription description = CodeStyleDescription.forLanguage(language);
+        return description == null ? new CodeStyleValues(this, new CodeStyleDescription(language)) : getValues(description);
+    }
+
+    private CodeStyleValues getValues(CodeStyleDescription description) {
+        CodeStyleValues values = myValues.get(description.getLanguage());
+        if (values != null) {
+            return values;
+        }
+
+        synchronized (myValuesLock) {
+            values = myValues.get(description.getLanguage());
+            if (values == null) {
+                values = new CodeStyleValues(this, description);
+                myValues.put(description.getLanguage(), values);
+                values.readState(takeUnknownState(description));
+            }
+            return values;
+        }
+    }
+
+    /**
+     * The old settings do not know a described language and its groups, so they keep them as unknown ones.
+     */
+    private CodeStyleSchemeState takeUnknownState(CodeStyleDescription description) {
+        Element element = new Element("temp");
+        Element languageElement = myCommonSettingsManager.takeUnknownSettings(description.getLanguage().getID());
+        if (languageElement != null) {
+            element.addContent(languageElement.clone());
+        }
+
+        List<String> groupIds = new ArrayList<>();
+        for (CodeStylePropertyGroup group : description.getGroups()) {
+            groupIds.add(group.getId());
+            Element groupElement = myUnknownElementWriter.get(group.getId());
+            if (groupElement != null) {
+                element.addContent(groupElement.clone());
+            }
+        }
+        myUnknownElementWriter = myUnknownElementWriter.without(groupIds);
+        return CodeStyleXml.readScheme(element);
+    }
+
+    /**
+     * @return the value of an option which does not belong to a language
+     */
+    public <T> T getGeneral(CodeStyleProperty<T> property) {
+        return CodeStyleBridge.getGeneral(this, property);
+    }
+
+    private @Nullable CommonCodeStyleSettings findCommonSettings(@Nullable Language language) {
+        if (language != null) {
+            CodeStyleDescription description = CodeStyleDescription.forLanguage(language);
+            if (description != null) {
+                // fills the settings of the language when it is called first
+                getValues(description);
+            }
+        }
+        return myCommonSettingsManager.getCommonSettings(language);
+    }
+
+    /**
+     * Only for {@link CodeStyleBridge}.
+     */
+    public @Nullable CommonCodeStyleSettings findOwnCommonSettings(Language language) {
+        return myCommonSettingsManager.getOwnCommonSettings(language);
+    }
+
+    /**
+     * @return what is set, as it is saved
+     */
+    public CodeStyleSchemeState getState() {
+        Collection<CodeStyleDescription> descriptions = CodeStyleDescription.getAll();
+        for (CodeStyleDescription description : descriptions) {
+            getValues(description);
+        }
+
+        Element element = new Element("temp");
+        try {
+            writeExternal(element);
+        }
+        catch (WriteExternalException e) {
+            LOG.error(e);
+        }
+
+        CodeStyleSchemeState state = CodeStyleXml.readScheme(element);
+        for (CodeStyleDescription description : descriptions) {
+            getValues(description).writeState(state);
+        }
+        return state;
+    }
+
+    public void loadState(CodeStyleSchemeState state) {
+        synchronized (myValuesLock) {
+            myValues.clear();
+            try {
+                readExternal(CodeStyleXml.writeScheme(state));
+            }
+            catch (InvalidDataException e) {
+                LOG.error(e);
+            }
+        }
+    }
+
+    /**
      * Adds settings of a plugin loaded at runtime.
      */
     public void addPluginSettings() {
@@ -219,6 +340,8 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
      * Settings of a plugin unloaded at runtime are kept as unknown elements, so they are saved and come back with the plugin.
      */
     public void removePluginSettings(ClassLoader classLoader) {
+        removePluginValues(classLoader);
+
         myCommonSettingsManager.removePluginLanguageSettings(classLoader);
 
         synchronized (myCustomSettings) {
@@ -257,6 +380,31 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
                 CommonCodeStyleSettings.IndentOptions options = new CommonCodeStyleSettings.IndentOptions();
                 options.copyFrom(myAdditionalIndentOptions.remove(fileType));
                 myAdditionalIndentOptions.put(new TempFileType(fileType.getDefaultExtension()), options);
+            }
+        }
+    }
+
+    private void removePluginValues(ClassLoader classLoader) {
+        synchronized (myValuesLock) {
+            for (CodeStyleValues values : new ArrayList<>(myValues.values())) {
+                Language language = values.getLanguage();
+                if (language.getClass().getClassLoader() != classLoader) {
+                    continue;
+                }
+
+                CodeStyleSchemeState state = new CodeStyleSchemeState();
+                values.writeState(state);
+                List<Element> groups = new ArrayList<>();
+                for (Element child : CodeStyleXml.writeScheme(state).getChildren()) {
+                    if (CommonCodeStyleSettingsManager.COMMON_SETTINGS_TAG.equals(child.getName())) {
+                        myCommonSettingsManager.putUnknownSettings(language.getID(), child.clone());
+                    }
+                    else {
+                        groups.add(child.clone());
+                    }
+                }
+                myUnknownElementWriter = myUnknownElementWriter.with(groups);
+                myValues.remove(language);
             }
         }
     }
@@ -309,6 +457,16 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
         mySoftMargins.setValues(from.getDefaultSoftMargins());
         myExcludedFiles.setDescriptors(from.getExcludedFiles().getDescriptors());
         copyCustomSettingsFrom(from);
+        myUnknownElementWriter = from.myUnknownElementWriter;
+
+        synchronized (myValuesLock) {
+            myValues.clear();
+            for (CodeStyleValues values : from.myValues.values()) {
+                CodeStyleValues copy = values.copy(this);
+                myValues.put(values.getLanguage(), copy);
+                CodeStyleBridge.apply(copy);
+            }
+        }
     }
 
     public boolean USE_SAME_INDENTS;
@@ -977,6 +1135,11 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
         }
     }
 
+    /**
+     * Reads everything but the languages described by {@link LanguageCodeStyleProvider}, these are kept as unknown ones.
+     *
+     * @see #loadState
+     */
     @Override
     public void readExternal(Element element) throws InvalidDataException {
         myVersion = getVersion(element);
@@ -1047,6 +1210,11 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
         notifySettingsLoaded();
     }
 
+    /**
+     * Writes everything but the languages described by {@link LanguageCodeStyleProvider}.
+     *
+     * @see #getState
+     */
     @Override
     public void writeExternal(Element element) throws WriteExternalException {
         setVersion(element, myVersion);
@@ -1260,7 +1428,7 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
     }
 
     private CommonCodeStyleSettings.@Nullable IndentOptions getIndentOptions(Language lang) {
-        CommonCodeStyleSettings settings = myCommonSettingsManager.getCommonSettings(lang);
+        CommonCodeStyleSettings settings = findCommonSettings(lang);
         return settings != null ? settings.getIndentOptions() : null;
     }
 
@@ -1462,7 +1630,7 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
      * with default values.
      */
     public CommonCodeStyleSettings getCommonSettings(@Nullable Language lang) {
-        CommonCodeStyleSettings settings = myCommonSettingsManager.getCommonSettings(lang);
+        CommonCodeStyleSettings settings = findCommonSettings(lang);
         if (settings == null) {
             settings = myCommonSettingsManager.getDefaults();
             //if (lang != null) {
@@ -1491,7 +1659,7 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
      */
     public int getRightMargin(@Nullable Language language) {
         if (language != null) {
-            CommonCodeStyleSettings langSettings = myCommonSettingsManager.getCommonSettings(language);
+            CommonCodeStyleSettings langSettings = findCommonSettings(language);
             if (langSettings != null) {
                 if (langSettings.RIGHT_MARGIN >= 0) {
                     return langSettings.RIGHT_MARGIN;
@@ -1509,7 +1677,7 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
      */
     public void setRightMargin(@Nullable Language language, int rightMargin) {
         if (language != null) {
-            CommonCodeStyleSettings langSettings = myCommonSettingsManager.getCommonSettings(language);
+            CommonCodeStyleSettings langSettings = findCommonSettings(language);
             if (langSettings != null) {
                 langSettings.RIGHT_MARGIN = rightMargin;
                 return;
@@ -1536,7 +1704,7 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
      */
     public boolean isWrapOnTyping(@Nullable Language language) {
         if (language != null) {
-            CommonCodeStyleSettings langSettings = myCommonSettingsManager.getCommonSettings(language);
+            CommonCodeStyleSettings langSettings = findCommonSettings(language);
             if (langSettings != null) {
                 if (langSettings.WRAP_ON_TYPING != CommonCodeStyleSettings.WrapOnTyping.DEFAULT.intValue) {
                     return langSettings.WRAP_ON_TYPING == CommonCodeStyleSettings.WrapOnTyping.WRAP.intValue;
@@ -1581,12 +1749,23 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
             return true;
         }
         return obj instanceof CodeStyleSettings that
+            // first: takes what the old settings keep for the described languages out of them
+            && equalsValues(that)
             && ReflectionUtil.comparePublicNonFinalFields(this, obj)
             && mySoftMargins.equals(that.mySoftMargins)
             && myExcludedFiles.equals(that.getExcludedFiles())
             && OTHER_INDENT_OPTIONS.equals(that.OTHER_INDENT_OPTIONS)
             && myCommonSettingsManager.equals(that.myCommonSettingsManager)
             && equalsCustomSettings(that);
+    }
+
+    private boolean equalsValues(CodeStyleSettings that) {
+        for (CodeStyleDescription description : CodeStyleDescription.getAll()) {
+            if (!getValues(description).isSame(that.getValues(description))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private boolean equalsCustomSettings(CodeStyleSettings that) {
@@ -1650,7 +1829,7 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
      */
     public List<Integer> getSoftMargins(@Nullable Language language) {
         if (language != null) {
-            CommonCodeStyleSettings languageSettings = myCommonSettingsManager.getCommonSettings(language);
+            CommonCodeStyleSettings languageSettings = findCommonSettings(language);
             if (languageSettings != null && !languageSettings.getSoftMargins().isEmpty()) {
                 return languageSettings.getSoftMargins();
             }
@@ -1665,7 +1844,7 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
      * @param softMargins The soft margins to set.
      */
     public void setSoftMargins(Language language, List<Integer> softMargins) {
-        CommonCodeStyleSettings languageSettings = myCommonSettingsManager.getCommonSettings(language);
+        CommonCodeStyleSettings languageSettings = findCommonSettings(language);
         assert languageSettings != null : "Settings for language " + language.getID() + " do not exist";
         languageSettings.setSoftMargins(softMargins);
     }

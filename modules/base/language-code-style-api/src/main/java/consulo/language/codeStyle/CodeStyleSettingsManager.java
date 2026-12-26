@@ -16,31 +16,28 @@
 package consulo.language.codeStyle;
 
 import consulo.application.Application;
-import consulo.component.persist.PersistentStateComponent;
+import consulo.component.internal.JsonStateComponent;
 import consulo.component.util.ModificationTracker;
 import consulo.component.util.SimpleModificationTracker;
 import consulo.disposer.Disposable;
 import consulo.language.codeStyle.event.CodeStyleSettingsChangeEvent;
 import consulo.language.codeStyle.event.CodeStyleSettingsListener;
+import consulo.language.codeStyle.internal.state.CodeStyleManagerState;
+import consulo.language.codeStyle.internal.state.CodeStyleXml;
+import consulo.language.codeStyle.internal.state.LoadedSchemeState;
 import consulo.language.psi.PsiFile;
-import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.proxy.EventDispatcher;
-import consulo.util.xml.serializer.DefaultJDOMExternalizer;
-import consulo.util.xml.serializer.DifferenceFilter;
-import consulo.util.xml.serializer.InvalidDataException;
-import consulo.util.xml.serializer.WriteExternalException;
 import org.jdom.Element;
 import org.jspecify.annotations.Nullable;
 
-public class CodeStyleSettingsManager implements PersistentStateComponent<Element> {
-    private static final Logger LOG = Logger.getInstance(CodeStyleSettingsManager.class);
-
+public class CodeStyleSettingsManager implements JsonStateComponent<CodeStyleManagerState> {
     public volatile CodeStyleSettings PER_PROJECT_SETTINGS = null;
     public volatile boolean USE_PER_PROJECT_SETTINGS = false;
     public volatile String PREFERRED_PROJECT_CODE_STYLE = null;
     private volatile CodeStyleSettings myTemporarySettings;
     private volatile boolean myIsLoaded = false;
+    private final LoadedSchemeState myProjectSettingsState = new LoadedSchemeState();
 
     private final SimpleModificationTracker myTracker = new SimpleModificationTracker();
     private final EventDispatcher<CodeStyleSettingsListener> myEventDispatcher = EventDispatcher.create(CodeStyleSettingsListener.class);
@@ -79,35 +76,36 @@ public class CodeStyleSettingsManager implements PersistentStateComponent<Elemen
         return CodeStyleSchemes.getInstance().findPreferredScheme(PREFERRED_PROJECT_CODE_STYLE).getCodeStyleSettings();
     }
 
-    private void readExternal(Element element) throws InvalidDataException {
-        DefaultJDOMExternalizer.readExternal(this, element);
-    }
-
-    private void writeExternal(Element element) throws WriteExternalException {
-        DefaultJDOMExternalizer.writeExternal(this, element, new DifferenceFilter<>(this, new CodeStyleSettingsManager()));
+    @Override
+    public CodeStyleManagerState getState() {
+        CodeStyleManagerState state = new CodeStyleManagerState();
+        CodeStyleSettings projectSettings = PER_PROJECT_SETTINGS;
+        if (projectSettings != null) {
+            state.copySettingsFrom(myProjectSettingsState.getState(projectSettings));
+        }
+        state.usePerProjectSettings = USE_PER_PROJECT_SETTINGS;
+        state.preferredScheme = PREFERRED_PROJECT_CODE_STYLE;
+        return state;
     }
 
     @Override
-    public Element getState() {
-        Element result = new Element("state");
-        try {
-            writeExternal(result);
+    public void loadState(CodeStyleManagerState state) {
+        USE_PER_PROJECT_SETTINGS = state.usePerProjectSettings;
+        PREFERRED_PROJECT_CODE_STYLE = state.preferredScheme;
+        if (state.hasProjectSettings()) {
+            CodeStyleSettings projectSettings = new CodeStyleSettings();
+            myProjectSettingsState.load(projectSettings, state);
+            PER_PROJECT_SETTINGS = projectSettings;
         }
-        catch (WriteExternalException e) {
-            LOG.error(e);
+        else {
+            PER_PROJECT_SETTINGS = null;
         }
-        return result;
+        myIsLoaded = true;
     }
 
     @Override
-    public void loadState(Element state) {
-        try {
-            readExternal(state);
-            myIsLoaded = true;
-        }
-        catch (InvalidDataException e) {
-            LOG.error(e);
-        }
+    public CodeStyleManagerState readXmlState(Element element) {
+        return CodeStyleXml.readManager(element);
     }
 
     public CodeStyleSettings getTemporarySettings() {

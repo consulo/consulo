@@ -16,19 +16,16 @@
 package consulo.language.codeStyle.impl.internal;
 
 import consulo.annotation.component.ServiceImpl;
-import consulo.component.persist.PersistentStateComponent;
+import consulo.component.internal.JsonStateComponent;
 import consulo.component.persist.State;
 import consulo.component.persist.Storage;
 import consulo.component.persist.scheme.SchemeManagerFactory;
 import consulo.language.codeStyle.CodeStyleScheme;
-import consulo.util.xml.serializer.Accessor;
-import consulo.util.xml.serializer.SerializationFilter;
-import consulo.util.xml.serializer.XmlSerializer;
+import consulo.language.codeStyle.internal.state.CodeStyleSchemesState;
+import consulo.language.codeStyle.internal.state.CodeStyleXml;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import org.jdom.Element;
-
-import org.jspecify.annotations.Nullable;
 
 /**
  * @author Rustam Vishnyakov
@@ -36,36 +33,28 @@ import org.jspecify.annotations.Nullable;
 @Singleton
 @State(name = "CodeStyleSchemeSettings", storages = @Storage("code.style.schemes.xml"), additionalExportFile = CodeStyleSchemesImpl.CODE_STYLES_DIR_PATH)
 @ServiceImpl
-public class PersistableCodeStyleSchemes extends CodeStyleSchemesImpl implements PersistentStateComponent<Element> {
-  public String CURRENT_SCHEME_NAME = CodeStyleScheme.DEFAULT_SCHEME_NAME;
-
+public class PersistableCodeStyleSchemes extends CodeStyleSchemesImpl implements JsonStateComponent<CodeStyleSchemesState> {
   @Inject
   public PersistableCodeStyleSchemes(SchemeManagerFactory schemeManagerFactory) {
     super(schemeManagerFactory);
   }
 
   @Override
-  public @Nullable Element getState() {
+  public CodeStyleSchemesState getState() {
     CodeStyleScheme currentScheme = getCurrentScheme();
-    CURRENT_SCHEME_NAME = currentScheme == null ? null : currentScheme.getName();
-    return XmlSerializer.serialize(this, new SerializationFilter() {
-      @Override
-      public boolean accepts(Accessor accessor, Object bean) {
-        if ("CURRENT_SCHEME_NAME".equals(accessor.getName())) {
-          return !CodeStyleScheme.DEFAULT_SCHEME_NAME.equals(accessor.read(bean));
-        }
-        else {
-          return accessor.getValueClass().equals(String.class);
-        }
-      }
-    });
+    CodeStyleSchemesState state = new CodeStyleSchemesState();
+    state.currentScheme = currentScheme == null || currentScheme.isDefault() ? null : currentScheme.getName();
+    return state;
   }
 
   @Override
-  public void loadState(Element state) {
-    CURRENT_SCHEME_NAME = CodeStyleScheme.DEFAULT_SCHEME_NAME;
-    XmlSerializer.deserializeInto(this, state);
-    CodeStyleScheme current = CURRENT_SCHEME_NAME == null ? null : findSchemeByName(CURRENT_SCHEME_NAME);
+  public void loadState(CodeStyleSchemesState state) {
+    CodeStyleScheme current = state.currentScheme == null ? null : findSchemeByName(state.currentScheme);
     setCurrentScheme(current == null ? getDefaultScheme() : current);
+  }
+
+  @Override
+  public CodeStyleSchemesState readXmlState(Element element) {
+    return CodeStyleXml.readSchemes(element);
   }
 }

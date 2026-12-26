@@ -24,7 +24,7 @@ import consulo.component.persist.Storage;
 import jakarta.inject.Singleton;
 
 @Singleton
-@State(name = "CodeStyleSettingsManager", storages = @Storage("other.xml"))
+@State(name = "CodeStyleSettingsManager", storages = {@Storage("code.style.settings"), @Storage(value = "other", deprecated = true)})
 @ServiceAPI(ComponentScope.APPLICATION)
 @ServiceImpl
 public class AppCodeStyleSettingsManager extends CodeStyleSettingsManager {

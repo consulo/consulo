@@ -15,15 +15,16 @@
  */
 package consulo.language.codeStyle.impl.internal;
 
+import consulo.component.internal.JsonSchemeProcessor;
 import consulo.component.persist.RoamingType;
 import consulo.component.persist.StoragePathMacros;
-import consulo.component.persist.scheme.BaseSchemeProcessor;
 import consulo.component.persist.scheme.SchemeProcessor;
 import consulo.component.persist.scheme.SchemeManagerFactory;
 import consulo.component.persist.scheme.SchemeManager;
-import consulo.util.xml.serializer.WriteExternalException;
 import consulo.language.codeStyle.CodeStyleScheme;
 import consulo.language.codeStyle.CodeStyleSchemes;
+import consulo.language.codeStyle.internal.state.CodeStyleSchemeState;
+import consulo.language.codeStyle.internal.state.CodeStyleXml;
 import org.jdom.Element;
 
 import org.jspecify.annotations.Nullable;
@@ -41,16 +42,26 @@ public abstract class CodeStyleSchemesImpl extends CodeStyleSchemes {
   private final SchemeManager<CodeStyleScheme, CodeStyleSchemeImpl> mySchemeManager;
 
   public CodeStyleSchemesImpl(SchemeManagerFactory schemeManagerFactory) {
-    SchemeProcessor<CodeStyleScheme, CodeStyleSchemeImpl> processor = new BaseSchemeProcessor<>() {
-      
+    SchemeProcessor<CodeStyleScheme, CodeStyleSchemeImpl> processor =
+      new JsonSchemeProcessor<CodeStyleScheme, CodeStyleSchemeImpl, CodeStyleSchemeState>() {
       @Override
-      public CodeStyleSchemeImpl readScheme(Element element) {
-        return CodeStyleSchemeImpl.readScheme(element, CodeStyleSchemesImpl.this);
+      public Class<CodeStyleSchemeState> getStateClass() {
+        return CodeStyleSchemeState.class;
       }
 
       @Override
-      public Element writeScheme(CodeStyleSchemeImpl scheme) throws WriteExternalException {
-        return scheme.saveToDocument();
+      public CodeStyleSchemeImpl readState(CodeStyleSchemeState state) {
+        return CodeStyleSchemeImpl.readScheme(state, CodeStyleSchemesImpl.this);
+      }
+
+      @Override
+      public CodeStyleSchemeState writeState(CodeStyleSchemeImpl scheme) {
+        return scheme.getState();
+      }
+
+      @Override
+      public CodeStyleSchemeState readXmlState(Element element) {
+        return CodeStyleXml.readScheme(element);
       }
 
       @Override

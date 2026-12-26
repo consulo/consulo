@@ -16,15 +16,16 @@
 package consulo.it.codeStyle;
 
 import consulo.application.Application;
+import consulo.component.internal.JsonSchemeProcessor;
 import consulo.component.persist.RoamingType;
-import consulo.component.persist.scheme.BaseSchemeProcessor;
 import consulo.component.store.impl.internal.scheme.SchemeManagerImpl;
 import consulo.it.HeadlessApplicationExtension;
 import consulo.language.codeStyle.CodeStyleScheme;
 import consulo.language.codeStyle.CodeStyleSchemes;
 import consulo.language.codeStyle.impl.internal.CodeStyleSchemeImpl;
+import consulo.language.codeStyle.internal.state.CodeStyleSchemeState;
+import consulo.language.codeStyle.internal.state.CodeStyleXml;
 import consulo.util.jdom.JDOMUtil;
-import consulo.util.xml.serializer.WriteExternalException;
 import consulo.virtualFileSystem.internal.VirtualFileTracker;
 import org.jdom.Element;
 import org.junit.jupiter.api.Test;
@@ -104,7 +105,8 @@ public class CodeStyleSchemeSaveRaceTest {
         SchemeManagerImpl<CodeStyleScheme, CodeStyleSchemeImpl> manager = newManager(application, directory, CodeStyleSchemeImpl::init);
         manager.loadSchemes();
 
-        CodeStyleSchemeImpl scheme = CodeStyleSchemeImpl.readScheme(JDOMUtil.load(new StringReader(SCHEME_XML)), CodeStyleSchemes.getInstance());
+        CodeStyleSchemeState state = CodeStyleXml.readScheme(JDOMUtil.load(new StringReader(SCHEME_XML)));
+        CodeStyleSchemeImpl scheme = CodeStyleSchemeImpl.readScheme(state, CodeStyleSchemes.getInstance());
         manager.addNewScheme(scheme, true);
 
         manager.save();
@@ -117,19 +119,57 @@ public class CodeStyleSchemeSaveRaceTest {
         }
     }
 
+    /**
+     * The file of an older version is only replaced when the scheme changes.
+     */
+    @Test
+    public void changedSchemeReplacesXmlByJson(Application application) throws Exception {
+        Path directory = Files.createTempDirectory("consulo-it-codestyles-json");
+        Path xmlFile = directory.resolve("Default _2_.xml");
+        Path jsonFile = directory.resolve("Default _2_.json");
+        Files.writeString(xmlFile, SCHEME_XML);
+
+        SchemeManagerImpl<CodeStyleScheme, CodeStyleSchemeImpl> manager = newManager(application, directory, CodeStyleSchemeImpl::init);
+        manager.loadSchemes();
+        manager.save();
+        assertThat(Files.readString(xmlFile)).isEqualTo(SCHEME_XML);
+        assertThat(jsonFile).doesNotExist();
+
+        manager.findSchemeByName(SCHEME_NAME).getCodeStyleSettings().setDefaultRightMargin(90);
+        manager.save();
+        assertThat(xmlFile).doesNotExist();
+        assertThat(Files.readString(jsonFile)).contains("\"RIGHT_MARGIN\": \"90\"");
+
+        // an old file left beside the json one, by a merge for example
+        Files.writeString(xmlFile, SCHEME_XML);
+        SchemeManagerImpl<CodeStyleScheme, CodeStyleSchemeImpl> loaded = newManager(application, directory, CodeStyleSchemeImpl::init);
+        assertThat(loaded.loadSchemes()).hasSize(1);
+        assertThat(loaded.findSchemeByName(SCHEME_NAME).getCodeStyleSettings().getDefaultRightMargin()).isEqualTo(90);
+    }
+
     private static SchemeManagerImpl<CodeStyleScheme, CodeStyleSchemeImpl> newManager(Application application,
                                                                                       Path directory,
                                                                                       Consumer<CodeStyleSchemeImpl> initScheme) {
         CodeStyleSchemes schemes = CodeStyleSchemes.getInstance();
-        BaseSchemeProcessor<CodeStyleScheme, CodeStyleSchemeImpl> processor = new BaseSchemeProcessor<>() {
+        JsonSchemeProcessor<CodeStyleScheme, CodeStyleSchemeImpl, CodeStyleSchemeState> processor = new JsonSchemeProcessor<>() {
             @Override
-            public CodeStyleSchemeImpl readScheme(Element element) {
-                return CodeStyleSchemeImpl.readScheme(element, schemes);
+            public Class<CodeStyleSchemeState> getStateClass() {
+                return CodeStyleSchemeState.class;
             }
 
             @Override
-            public Element writeScheme(CodeStyleSchemeImpl scheme) throws WriteExternalException {
-                return scheme.saveToDocument();
+            public CodeStyleSchemeImpl readState(CodeStyleSchemeState state) {
+                return CodeStyleSchemeImpl.readScheme(state, schemes);
+            }
+
+            @Override
+            public CodeStyleSchemeState writeState(CodeStyleSchemeImpl scheme) {
+                return scheme.getState();
+            }
+
+            @Override
+            public CodeStyleSchemeState readXmlState(Element element) {
+                return CodeStyleXml.readScheme(element);
             }
 
             @Override

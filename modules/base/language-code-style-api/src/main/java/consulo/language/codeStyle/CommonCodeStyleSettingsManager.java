@@ -18,6 +18,8 @@ package consulo.language.codeStyle;
 import consulo.application.Application;
 import consulo.application.util.RecursionManager;
 import consulo.language.Language;
+import consulo.language.codeStyle.property.CodeStyleDescription;
+import consulo.language.codeStyle.property.CodeStyleValues;
 import consulo.language.codeStyle.setting.LanguageCodeStyleSettingsProvider;
 import consulo.logging.Logger;
 import consulo.util.collection.ArrayUtil;
@@ -117,6 +119,10 @@ class CommonCodeStyleSettingsManager {
     }
 
     private void initNonReadSettings() {
+        for (CodeStyleDescription description : CodeStyleDescription.getAll()) {
+            initDescribedSettings(description);
+        }
+
         Application.get().getExtensionPoint(LanguageCodeStyleSettingsProvider.class).forEach(provider -> {
             Language target = provider.getLanguage();
             if (!myCommonSettingsMap.containsKey(target)) {
@@ -126,6 +132,39 @@ class CommonCodeStyleSettingsManager {
                 }
             }
         });
+    }
+
+    /**
+     * The values of a described language are held by {@link CodeStyleValues}, the settings only follow them.
+     */
+    private void initDescribedSettings(CodeStyleDescription description) {
+        CommonCodeStyleSettings settings = new CommonCodeStyleSettings(description.getLanguage());
+        settings.initIndentOptions();
+        init(settings, description.getLanguage());
+    }
+
+    /**
+     * @return the settings of exactly this language, not the ones of a language it is based on
+     */
+    @Nullable CommonCodeStyleSettings getOwnCommonSettings(Language language) {
+        return getCommonSettingsMap().get(language);
+    }
+
+    /**
+     * Removes and returns the kept settings of a language which was not known when they were read.
+     */
+    @Nullable Element takeUnknownSettings(String languageId) {
+        synchronized (this) {
+            getCommonSettingsMap();
+            return (Element)myUnknownSettingsMap.remove(languageId);
+        }
+    }
+
+    void putUnknownSettings(String languageId, Element element) {
+        synchronized (this) {
+            getCommonSettingsMap();
+            myUnknownSettingsMap.put(languageId, JDOMInterner.internElement(element));
+        }
     }
 
     private void init(CommonCodeStyleSettings initialSettings, Language target) {
@@ -157,6 +196,10 @@ class CommonCodeStyleSettingsManager {
         synchronized (this) {
             if (myCommonSettingsMap == null) {
                 return;
+            }
+
+            for (CodeStyleDescription description : CodeStyleDescription.getAll()) {
+                initDescribedSettings(description);
             }
 
             Map<Language, CommonCodeStyleSettings> map = new LinkedHashMap<>(myCommonSettingsMap);

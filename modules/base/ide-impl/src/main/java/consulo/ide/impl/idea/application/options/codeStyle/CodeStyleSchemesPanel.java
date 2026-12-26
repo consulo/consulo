@@ -16,6 +16,7 @@
  */
 package consulo.ide.impl.idea.application.options.codeStyle;
 
+import consulo.application.Application;
 import consulo.language.codeStyle.CodeStyleScheme;
 import consulo.language.codeStyle.ui.setting.CodeStyleSchemesModel;
 import consulo.localize.LocalizeValue;
@@ -70,10 +71,13 @@ public class CodeStyleSchemesPanel {
         myLayout.add(mySchemeComboBox);
         myLayout.paddingBuilder().verticalSet(Space.MEDIUM).horizontalSet(Space.LARGE).apply();
 
-        Button manageButton = Button.create(LocalizeValue.localizeTODO("&Manage…"));
-        manageButton.addClickListener(event -> showManageSchemesDialog());
+        // the dialog is a swing one
+        if (Application.get().isSwingApplication()) {
+            Button manageButton = Button.create(LocalizeValue.localizeTODO("&Manage…"));
+            manageButton.addClickListener(event -> showManageSchemesDialog());
 
-        myLayout.add(manageButton);
+            myLayout.add(manageButton);
+        }
     }
 
     private void onCombo() {

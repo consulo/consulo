@@ -15,36 +15,30 @@
  */
 package consulo.language.codeStyle.impl.internal;
 
-import consulo.logging.Logger;
 import consulo.component.persist.scheme.ExternalInfo;
 import consulo.component.persist.scheme.ExternalizableScheme;
-import consulo.util.xml.serializer.InvalidDataException;
-import consulo.util.xml.serializer.JDOMExternalizable;
-import consulo.util.xml.serializer.WriteExternalException;
 import consulo.language.codeStyle.CodeStyleScheme;
 import consulo.language.codeStyle.CodeStyleSchemes;
 import consulo.language.codeStyle.CodeStyleSettings;
-import org.jdom.Element;
+import consulo.language.codeStyle.internal.state.CodeStyleSchemeState;
+import consulo.language.codeStyle.internal.state.LoadedSchemeState;
 import org.jspecify.annotations.Nullable;
 
-public class CodeStyleSchemeImpl implements JDOMExternalizable, CodeStyleScheme, ExternalizableScheme {
-  private static final Logger LOG = Logger.getInstance(CodeStyleSchemeImpl.class);
-
-  private static final String NAME = "name";
-  private static final String PARENT = "parent";
+public class CodeStyleSchemeImpl implements CodeStyleScheme, ExternalizableScheme {
 
   private String myName;
   private final boolean myIsDefault;
   private final Object myLock = new Object();
   private @Nullable CodeStyleSchemes mySchemes;
-  private @Nullable Element myRootElement;
+  private @Nullable CodeStyleSchemeState myState;
+  private final LoadedSchemeState myLoadedState = new LoadedSchemeState();
   private @Nullable String myParentSchemeName;
   private volatile @Nullable CodeStyleSettings myCodeStyleSettings;
   private final ExternalInfo myExternalInfo = new ExternalInfo();
 
-  public CodeStyleSchemeImpl(String name, @Nullable String parentSchemeName, Element rootElement, CodeStyleSchemes schemes) {
+  public CodeStyleSchemeImpl(String name, @Nullable String parentSchemeName, CodeStyleSchemeState state, CodeStyleSchemes schemes) {
     myName = name;
-    myRootElement = rootElement;
+    myState = state;
     myIsDefault = false;
     myParentSchemeName = parentSchemeName;
     mySchemes = schemes;
@@ -53,14 +47,14 @@ public class CodeStyleSchemeImpl implements JDOMExternalizable, CodeStyleScheme,
   public CodeStyleSchemeImpl(String name, boolean isDefault, @Nullable CodeStyleScheme parentScheme){
     myName = name;
     myIsDefault = isDefault;
-    myCodeStyleSettings = createSettings(parentScheme, null);
+    myCodeStyleSettings = createSettings(parentScheme);
   }
 
   public void init() {
     getCodeStyleSettings();
   }
 
-  private static CodeStyleSettings createSettings(@Nullable CodeStyleScheme parentScheme, @Nullable Element root) {
+  private static CodeStyleSettings createSettings(@Nullable CodeStyleScheme parentScheme) {
     CodeStyleSettings settings;
     if (parentScheme == null) {
       settings = new CodeStyleSettings();
@@ -72,14 +66,6 @@ public class CodeStyleSchemeImpl implements JDOMExternalizable, CodeStyleScheme,
         parentSettings = parentSettings.getParentSettings();
       }
       settings.setParentSettings(parentSettings);
-    }
-    if (root != null) {
-      try {
-        settings.readExternal(root);
-      }
-      catch (InvalidDataException e) {
-        LOG.error(e);
-      }
     }
     return settings;
   }
@@ -101,9 +87,12 @@ public class CodeStyleSchemeImpl implements JDOMExternalizable, CodeStyleScheme,
       CodeStyleSchemes schemes = mySchemes;
       myParentSchemeName = null;
       CodeStyleScheme parentScheme = parentSchemeName == null || schemes == null ? null : schemes.findSchemeByName(parentSchemeName);
-      settings = createSettings(parentScheme, myRootElement);
+      settings = createSettings(parentScheme);
+      if (myState != null) {
+        myLoadedState.load(settings, myState);
+      }
       myCodeStyleSettings = settings;
-      myRootElement = null;
+      myState = null;
       mySchemes = null;
       return settings;
     }
@@ -112,7 +101,7 @@ public class CodeStyleSchemeImpl implements JDOMExternalizable, CodeStyleScheme,
   public void setCodeStyleSettings(CodeStyleSettings codeStyleSettings){
     synchronized (myLock) {
       myCodeStyleSettings = codeStyleSettings;
-      myRootElement = null;
+      myState = null;
       myParentSchemeName = null;
       mySchemes = null;
     }
@@ -133,26 +122,14 @@ public class CodeStyleSchemeImpl implements JDOMExternalizable, CodeStyleScheme,
     return getName();
   }
 
-  @Override
-  public void writeExternal(Element element) throws WriteExternalException{
-    getCodeStyleSettings().writeExternal(element);
+  public static CodeStyleSchemeImpl readScheme(CodeStyleSchemeState state, CodeStyleSchemes schemes) {
+    return new CodeStyleSchemeImpl(state.name, state.parent, state, schemes);
   }
 
-  @Override
-  public void readExternal(Element element) throws InvalidDataException{
-    getCodeStyleSettings().readExternal(element);
-  }
-
-  
-  public static CodeStyleSchemeImpl readScheme(Element element, CodeStyleSchemes schemes) {
-    return new CodeStyleSchemeImpl(element.getAttributeValue(NAME), element.getAttributeValue(PARENT), element, schemes);
-  }
-
-  public Element saveToDocument() throws WriteExternalException {
-    Element newElement = new Element("code_scheme");
-    newElement.setAttribute(NAME, getName());
-    writeExternal(newElement);
-    return newElement;
+  public CodeStyleSchemeState getState() {
+    CodeStyleSchemeState state = myLoadedState.getState(getCodeStyleSettings());
+    state.name = getName();
+    return state;
   }
 
   @Override

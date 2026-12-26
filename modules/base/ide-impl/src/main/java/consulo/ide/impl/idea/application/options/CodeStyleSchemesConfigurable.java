@@ -22,6 +22,7 @@ import consulo.configurable.*;
 import consulo.disposer.Disposable;
 import consulo.ide.impl.idea.application.options.codeStyle.CodeStyleMainPanel;
 import consulo.ide.impl.idea.application.options.codeStyle.CodeStyleSettingsPanelFactory;
+import consulo.ide.impl.idea.application.options.codeStyle.LanguageCodeStylePanel;
 import consulo.ide.impl.idea.application.options.codeStyle.NewCodeStyleSettingsPanel;
 import consulo.language.codeStyle.CodeStyleScheme;
 import consulo.language.codeStyle.CodeStyleSettings;
@@ -30,6 +31,8 @@ import consulo.language.codeStyle.impl.internal.CodeStyleSchemeImpl;
 import consulo.language.codeStyle.impl.internal.CodeStyleSchemesModelImpl;
 import consulo.language.codeStyle.localize.CodeStyleLocalize;
 import consulo.language.Language;
+import consulo.language.codeStyle.property.CodeStyleDescription;
+import consulo.language.codeStyle.property.CodeStylePage;
 import consulo.language.codeStyle.setting.CodeStyleSettingsBase;
 import consulo.language.codeStyle.setting.CodeStyleSettingsProvider;
 import consulo.language.codeStyle.setting.LanguageCodeStyleSettingsProvider;
@@ -53,7 +56,7 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
     public static final String CONFIGURABLE_ID = "preferences.sourceCode";
 
     private CodeStyleSchemesModelImpl myModel;
-    private List<CodeStyleConfigurableWrapper> myPanels;
+    private List<SchemePanelConfigurable> myPanels;
 
     private CodeStyleConfigurableWrapper myRootConfigurable;
 
@@ -96,7 +99,7 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
         if (myPanels != null) {
             try {
                 super.disposeUIResources();
-                for (CodeStyleConfigurableWrapper panel : myPanels) {
+                for (SchemePanelConfigurable panel : myPanels) {
                     panel.disposeUIResources();
                 }
 
@@ -147,7 +150,7 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
         }
 
         if (myPanels != null) {
-            for (CodeStyleConfigurableWrapper panel : myPanels) {
+            for (SchemePanelConfigurable panel : myPanels) {
                 panel.resetPanel();
             }
         }
@@ -183,7 +186,7 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
     @RequiredUIAccess
     private boolean isSomeSchemeModified() {
         if (myPanels != null) {
-            for (CodeStyleConfigurableWrapper panel : myPanels) {
+            for (SchemePanelConfigurable panel : myPanels) {
                 if (panel.isPanelModified()) {
                     return true;
                 }
@@ -219,7 +222,7 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
                     }
                 }
 
-                for (CodeStyleConfigurableWrapper panel : myPanels) {
+                for (SchemePanelConfigurable panel : myPanels) {
                     panel.applyPanel();
                     for (CodeStyleScheme scheme : replacedSchemes) {
                         panel.forgetScheme(scheme);
@@ -266,7 +269,7 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
 
     @RequiredUIAccess
     private boolean isSchemeModified(CodeStyleScheme scheme) {
-        for (CodeStyleConfigurableWrapper panel : myPanels) {
+        for (SchemePanelConfigurable panel : myPanels) {
             if (panel.isPanelModified(scheme)) {
                 return true;
             }
@@ -312,6 +315,13 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
             }
         }
 
+        for (CodeStyleDescription description : CodeStyleDescription.getAll()) {
+            if (!description.getPages().isEmpty() && languagesWithPages.add(description.getLanguage())) {
+                DescribedLanguageConfigurable configurable = new DescribedLanguageConfigurable(description);
+                myPanels.add(configurable);
+                result.add(configurable);
+            }
+        }
         return result.toArray(new Configurable[result.size()]);
     }
 
@@ -366,13 +376,146 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
     @RequiredUIAccess
     public Set<String> processListOptions() {
         Set<String> result = new HashSet<>();
-        for (CodeStyleConfigurableWrapper panel : myPanels) {
+        for (SchemePanelConfigurable panel : myPanels) {
             result.addAll(panel.processListOptions());
         }
         return result;
     }
 
-    public class CodeStyleConfigurableWrapper implements SearchableConfigurable, NoScroll, NoMargin, OptionsContainingConfigurable {
+    /**
+     * A page which edits the schemes of the model.
+     */
+    private interface SchemePanelConfigurable extends SearchableConfigurable, NoScroll, NoMargin, OptionsContainingConfigurable {
+        @RequiredUIAccess
+        void resetPanel();
+
+        @RequiredUIAccess
+        void applyPanel();
+
+        @RequiredUIAccess
+        boolean isPanelModified();
+
+        @RequiredUIAccess
+        boolean isPanelModified(CodeStyleScheme scheme);
+
+        @RequiredUIAccess
+        void forgetScheme(CodeStyleScheme scheme);
+    }
+
+    /**
+     * The page of a language described by its properties.
+     */
+    private class DescribedLanguageConfigurable implements SchemePanelConfigurable {
+        private final CodeStyleDescription myDescription;
+        private boolean myInitialResetInvoked;
+        private @Nullable LanguageCodeStylePanel myPanel;
+
+        private DescribedLanguageConfigurable(CodeStyleDescription description) {
+            myDescription = description;
+        }
+
+        @Override
+        public LocalizeValue getDisplayName() {
+            return myDescription.getLanguage().getDisplayName();
+        }
+
+        @Override
+        public String getId() {
+            return CONFIGURABLE_ID + "." + myDescription.getLanguage().getID();
+        }
+
+        @Override
+        @RequiredUIAccess
+        public Component createUIComponent(Disposable uiDisposable) {
+            if (myPanel == null) {
+                myPanel = new LanguageCodeStylePanel(ensureModel(), myDescription, uiDisposable);
+            }
+            return myPanel.getComponent();
+        }
+
+        @Override
+        @RequiredUIAccess
+        public boolean isModified() {
+            boolean modified = isPanelModified();
+            if (modified) {
+                myApplyCompleted = false;
+                myRevertCompleted = false;
+            }
+            return modified;
+        }
+
+        @Override
+        @RequiredUIAccess
+        public void apply() throws ConfigurationException {
+            CodeStyleSchemesConfigurable.this.apply();
+        }
+
+        @Override
+        @RequiredUIAccess
+        public void reset() {
+            if (myInitialResetInvoked) {
+                revert();
+            }
+            else {
+                myInitialResetInvoked = true;
+                resetFromChild();
+            }
+        }
+
+        @Override
+        @RequiredUIAccess
+        public void disposeUIResources() {
+            myPanel = null;
+        }
+
+        @Override
+        @RequiredUIAccess
+        public void resetPanel() {
+            if (myPanel != null) {
+                myPanel.reset();
+            }
+        }
+
+        @Override
+        @RequiredUIAccess
+        public void applyPanel() {
+            if (myPanel != null) {
+                myPanel.apply();
+            }
+        }
+
+        @Override
+        public boolean isPanelModified() {
+            return myPanel != null && myPanel.isModified();
+        }
+
+        @Override
+        public boolean isPanelModified(CodeStyleScheme scheme) {
+            return myPanel != null && myPanel.isModified(scheme);
+        }
+
+        @Override
+        public void forgetScheme(CodeStyleScheme scheme) {
+            if (myPanel != null) {
+                myPanel.forgetScheme(scheme);
+            }
+        }
+
+        @Override
+        public Set<String> processListOptions() {
+            Set<String> options = new HashSet<>();
+            for (CodeStylePage page : myDescription.getPages()) {
+                for (CodeStylePage.Section section : page.getSections()) {
+                    for (CodeStylePage.Row row : section.getRows()) {
+                        options.add(row.property().getTitle().get());
+                    }
+                }
+            }
+            return options;
+        }
+    }
+
+    public class CodeStyleConfigurableWrapper implements SchemePanelConfigurable {
         private boolean myInitialResetInvoked;
         private CodeStyleMainPanel myPanel;
         private final CodeStyleSettingsBase myProvider;
@@ -427,6 +570,7 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
             CodeStyleSchemesConfigurable.this.apply();
         }
 
+        @Override
         @RequiredUIAccess
         public void resetPanel() {
             if (myPanel != null) {
@@ -484,23 +628,27 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
             myPanel.showTabOnCurrentPanel(tab);
         }
 
+        @Override
         @RequiredUIAccess
         public boolean isPanelModified(CodeStyleScheme scheme) {
             return myPanel != null && myPanel.isModified(scheme);
         }
 
+        @Override
         @RequiredUIAccess
         public boolean isPanelModified() {
             return myPanel != null && myPanel.isModified();
         }
 
+        @Override
         @RequiredUIAccess
-        private void forgetScheme(CodeStyleScheme scheme) {
+        public void forgetScheme(CodeStyleScheme scheme) {
             if (myPanel != null) {
                 myPanel.forgetScheme(scheme);
             }
         }
 
+        @Override
         @RequiredUIAccess
         public void applyPanel() {
             if (myPanel != null) {

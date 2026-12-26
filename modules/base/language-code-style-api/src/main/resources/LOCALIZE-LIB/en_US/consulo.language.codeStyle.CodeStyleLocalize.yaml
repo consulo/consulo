@@ -128,6 +128,8 @@ checkbox.block.comment.at.first.column:
     text: Block comment at first column
 checkbox.indent.smart.tabs:
     text: Smart tabs
+checkbox.indent.smart.tabs.disabled.reason:
+    text: Needs the tab character and an indent which is a multiple of the tab size
 checkbox.indent.use.tab.character:
     text: Use tab character
 checkbox.keep.when.reformatting.control.statement.in.one.line:
@@ -262,6 +264,10 @@ code.style.other.label:
     text: 'Text files and unsupported file types:'
 code.style.scheme.import.unnamed:
     text: Unnamed
+code.style.value.inherited:
+    text: "As ''{0}''"
+code.style.value.inherited.general:
+    text: As in 'General'
 combobox.force.braces.do.while:
     text: 'do ... while():'
 combobox.force.braces.for:
@@ -328,6 +334,8 @@ message.code.style.scheme.import.failure:
     text: '{0} import failed with error message: {1}'
 message.code.style.scheme.import.success:
     text: '{0} settings were imported to {1} scheme.'
+page.other:
+    text: Other
 settings.code.style.default.general:
     text: Default
 settings.default.value.prefix:
