@@ -68,7 +68,10 @@ public class DesktopQtStyleManagerImpl extends PersistentStyleManagerImpl<Deskto
         try {
             applyStyle(style);
 
-            updateEditorColorsScheme(style);
+            // a restored style leaves the scheme which the user has chosen
+            if (wantChangeScheme) {
+                updateEditorColorsScheme(style);
+            }
         }
         finally {
             myApplyingStyle = false;

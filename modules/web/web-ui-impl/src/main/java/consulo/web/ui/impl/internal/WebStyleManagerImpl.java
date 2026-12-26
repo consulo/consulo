@@ -64,7 +64,10 @@ public class WebStyleManagerImpl extends PersistentStyleManagerImpl<WebStyleImpl
 
         IconLibraryManager.get().setActiveLibraryFromActiveStyle();
 
-        updateEditorColorsScheme(style);
+        // a restored style leaves the scheme which the user has chosen
+        if (wantChangeScheme) {
+            updateEditorColorsScheme(style);
+        }
 
         fireStyleChanged(oldStyle, style);
     }
