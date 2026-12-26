@@ -53,7 +53,7 @@ import consulo.language.psi.PsiRecursiveElementWalkingVisitor;
 import consulo.language.psi.PsiUtilCore;
 import consulo.language.psi.SmartPointerManager;
 import consulo.language.psi.event.PsiDocumentListener;
-import consulo.language.psi.internal.ExternalChangeAction;
+import consulo.language.psi.internal.ExternalChangeActionUtil;
 import consulo.language.util.IncorrectOperationException;
 import consulo.logging.Logger;
 import consulo.project.Project;
@@ -1082,7 +1082,7 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
         boolean commitNecessary =
             files.stream().noneMatch(file -> PsiToDocumentSynchronizer.isInsideAtomicChange(file) || !(file instanceof PsiFileImpl));
 
-        boolean forceCommit = Application.get().hasWriteAction(ExternalChangeAction.class)
+        boolean forceCommit = ExternalChangeActionUtil.isExternalChangeInProgress()
             && (SystemProperties.getBooleanProperty("idea.force.commit.on.external.change", false)
             || Application.get().isHeadlessEnvironment() && !Application.get().isUnitTestMode());
 
@@ -1170,10 +1170,13 @@ public abstract class PsiDocumentManagerBase extends PsiDocumentManager implemen
             FileViewProvider viewProvider = fileManager.findCachedViewProvider(virtualFile);
             if (viewProvider != null) {
                 // we can end up outside write action here if the document has forUseInNonAWTThread=true
-                Application.get().runWriteAction(((AbstractFileViewProvider) viewProvider)::onContentReload);
+                Application.get()
+                    .runWriteAction(ExternalChangeActionUtil.externalChangeAction(((AbstractFileViewProvider) viewProvider)::onContentReload));
             }
             else if (FileIndexFacade.getInstance(myProject).isInContent(virtualFile)) {
-                Application.get().runWriteAction(((FileManagerImpl) fileManager)::firePropertyChangedForUnloadedPsi);
+                Application.get().runWriteAction(
+                    ExternalChangeActionUtil.externalChangeAction(((FileManagerImpl) fileManager)::firePropertyChangedForUnloadedPsi)
+                );
             }
         }
 

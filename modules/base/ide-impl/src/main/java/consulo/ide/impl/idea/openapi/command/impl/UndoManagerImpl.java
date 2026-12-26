@@ -27,7 +27,7 @@ import consulo.document.*;
 import consulo.fileEditor.*;
 import consulo.fileEditor.text.TextEditorProvider;
 import consulo.language.psi.PsiDocumentManager;
-import consulo.language.psi.internal.ExternalChangeAction;
+import consulo.language.psi.internal.ExternalChangeActionUtil;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.platform.base.localize.ActionLocalize;
@@ -90,9 +90,8 @@ public abstract class UndoManagerImpl implements UndoManagerInternal, Disposable
 
     private DocumentReference myOriginatorReference;
 
-    @RequiredWriteAction
     public static boolean isRefresh() {
-        return Application.get().hasWriteAction(ExternalChangeAction.class);
+        return ExternalChangeActionUtil.isExternalChangeInProgress();
     }
 
     public static int getGlobalUndoLimit() {

@@ -99,9 +99,7 @@ public class AsyncFileChangesListener {
         Disposable parentDisposable
     ) {
         AsyncFileChangesListener fileListener = new AsyncFileChangesListener(filesProvider, listener);
-        ExternalDocumentChangeTracker externalChangeTracker = ExternalDocumentChangeTracker.install(parentDisposable);
-        AsyncDocumentChangesListener documentListener =
-            new AsyncDocumentChangesListener(isIgnoreExternalChanges, fileListener, externalChangeTracker::isExternalChangeInProgress);
+        AsyncDocumentChangesListener documentListener = new AsyncDocumentChangesListener(isIgnoreExternalChanges, fileListener);
         EditorFactory.getInstance().getEventMulticaster().addDocumentListener(documentListener, parentDisposable);
     }
 }

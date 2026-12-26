@@ -74,6 +74,7 @@ module consulo.language.api {
     exports consulo.language.util.proximity;
 
     exports consulo.language.psi.internal to
+        consulo.external.system.impl,
         consulo.ide.impl,
         consulo.file.editor.impl,
         consulo.language.impl;

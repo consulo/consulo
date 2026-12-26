@@ -157,6 +157,8 @@ public interface Application extends ComponentManager, CoroutineContextOwner {
      * @param actionClass the class of the write action to return.
      * @return {@code true} if the action is running, or {@code false} if no action of the specified class is currently executing.
      */
+    @Deprecated
+    @DeprecationInfo("Logic based on runtime information about classes is fragile. Track the state of the action explicitly")
     boolean hasWriteAction(Class<?> actionClass);
 
     /**

@@ -21,38 +21,35 @@ import consulo.document.FileDocumentManager;
 import consulo.document.event.DocumentEvent;
 import consulo.document.event.DocumentListener;
 import consulo.externalSystem.impl.internal.observable.AtomicOperationTrace;
+import consulo.language.psi.internal.ExternalChangeActionUtil;
 import consulo.virtualFileSystem.VirtualFile;
-
-import java.util.function.Predicate;
 
 import static consulo.externalSystem.autoimport.ExternalSystemModificationType.INTERNAL;
 
 public class AsyncDocumentChangesListener implements DocumentListener {
     private final boolean myIgnoreExternalChanges;
     private final AsyncFileChangesListener myListener;
-    private final Predicate<Document> myExternalModification;
 
     private final AtomicOperationTrace myBulkUpdateOperation = new AtomicOperationTrace("Bulk document update operation");
 
-    public AsyncDocumentChangesListener(
-        boolean isIgnoreExternalChanges,
-        AsyncFileChangesListener listener,
-        Predicate<Document> externalModification
-    ) {
+    public AsyncDocumentChangesListener(boolean isIgnoreExternalChanges, AsyncFileChangesListener listener) {
         myIgnoreExternalChanges = isIgnoreExternalChanges;
         myListener = listener;
-        myExternalModification = externalModification;
 
         myBulkUpdateOperation.whenOperationStarted(listener::init);
         myBulkUpdateOperation.whenOperationFinished(listener::apply);
     }
 
+    private static boolean isExternalModification() {
+        return ExternalChangeActionUtil.isExternalChangeInProgress();
+    }
+
     @Override
     public void documentChanged(DocumentEvent event) {
-        Document document = event.getDocument();
-        if (myIgnoreExternalChanges && myExternalModification.test(document)) {
+        if (myIgnoreExternalChanges && isExternalModification()) {
             return;
         }
+        Document document = event.getDocument();
         FileDocumentManager fileDocumentManager = FileDocumentManager.getInstance();
         VirtualFile file = fileDocumentManager.getFile(document);
         if (file == null) {

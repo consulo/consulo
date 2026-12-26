@@ -38,7 +38,7 @@ import consulo.language.internal.PomAspectGuard;
 import consulo.language.internal.PsiFileInternal;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiFile;
-import consulo.language.psi.internal.ExternalChangeAction;
+import consulo.language.psi.internal.ExternalChangeActionUtil;
 import consulo.logging.Logger;
 import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
@@ -131,7 +131,7 @@ public class FileDocumentManagerImpl implements FileDocumentManagerEx, SafeWrite
         @Override
         public void documentChanged(DocumentEvent e) {
             Document document = e.getDocument();
-            if (!Application.get().hasWriteAction(ExternalChangeAction.ExternalDocumentChange.class)) {
+            if (!ExternalChangeActionUtil.isExternalDocumentChangeInProgress()) {
                 myUnsavedDocuments.add(document);
                 if (myOfflineDocuments.contains(document) || isOnDisconnectedTarget(document)) {
                     myOfflineDocuments.add(document);
@@ -948,7 +948,8 @@ public class FileDocumentManagerImpl implements FileDocumentManagerEx, SafeWrite
         if (VirtualFile.PROP_WRITABLE.equals(event.getPropertyName())) {
             Document document = getCachedDocument(file);
             if (document != null) {
-                Application.get().runWriteAction(() -> document.setReadOnly(!file.isWritable()));
+                Application.get()
+                    .runWriteAction(ExternalChangeActionUtil.externalChangeAction(() -> document.setReadOnly(!file.isWritable())));
             }
         }
         else if (VirtualFile.PROP_NAME.equals(event.getPropertyName())) {
@@ -1031,28 +1032,25 @@ public class FileDocumentManagerImpl implements FileDocumentManagerEx, SafeWrite
                 .name(UILocalize.fileCacheConflictAction())
                 .undoConfirmationPolicy(UndoConfirmationPolicy.REQUEST_CONFIRMATION)
                 .inWriteAction()
-                .run(new ExternalChangeAction.ExternalDocumentChange(document, project) {
-                    @Override
-                    public void run() {
-                        if (!isBinaryWithoutDecompiler(file)) {
-                            LoadTextUtil.clearCharsetAutoDetectionReason(file);
-                            file.setBOM(null); // reset BOM in case we had one and the external change stripped it away
-                            file.setCharset(null, null, false);
-                            boolean wasWritable = document.isWritable();
-                            document.setReadOnly(false);
-                            boolean tooLarge = RawFileLoader.getInstance().isTooLarge(file.getLength());
-                            isReloadable.set(isReloadable(file, document, project));
-                            if (isReloadable.get()) {
-                                CharSequence reloaded = tooLarge
-                                    ? LoadTextUtil.loadText(file, getPreviewCharCount(file))
-                                    : LoadTextUtil.loadText(file);
-                                ((DocumentEx) document).replaceText(reloaded, file.getModificationStamp());
-                                document.putUserData(BIG_FILE_PREVIEW, tooLarge ? Boolean.TRUE : null);
-                            }
-                            document.setReadOnly(!wasWritable);
+                .run(ExternalChangeActionUtil.externalDocumentChangeAction(() -> {
+                    if (!isBinaryWithoutDecompiler(file)) {
+                        LoadTextUtil.clearCharsetAutoDetectionReason(file);
+                        file.setBOM(null); // reset BOM in case we had one and the external change stripped it away
+                        file.setCharset(null, null, false);
+                        boolean wasWritable = document.isWritable();
+                        document.setReadOnly(false);
+                        boolean tooLarge = RawFileLoader.getInstance().isTooLarge(file.getLength());
+                        isReloadable.set(isReloadable(file, document, project));
+                        if (isReloadable.get()) {
+                            CharSequence reloaded = tooLarge
+                                ? LoadTextUtil.loadText(file, getPreviewCharCount(file))
+                                : LoadTextUtil.loadText(file);
+                            ((DocumentEx) document).replaceText(reloaded, file.getModificationStamp());
+                            document.putUserData(BIG_FILE_PREVIEW, tooLarge ? Boolean.TRUE : null);
                         }
+                        document.setReadOnly(!wasWritable);
                     }
-                });
+                }));
         }
         if (isReloadable.get()) {
             FileDocumentCommonText.rememberLastCommonText(file, document);
