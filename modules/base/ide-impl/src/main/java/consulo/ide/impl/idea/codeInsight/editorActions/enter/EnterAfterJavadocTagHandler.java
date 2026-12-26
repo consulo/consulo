@@ -20,7 +20,7 @@ import consulo.codeEditor.Editor;
 import consulo.codeEditor.action.EditorActionHandler;
 import consulo.dataContext.DataContext;
 import consulo.document.Document;
-import consulo.language.codeStyle.CodeStyleSettingsManager;
+import consulo.language.codeStyle.CodeStyleManager;
 import consulo.language.editor.CodeInsightSettings;
 import consulo.language.editor.action.CodeDocumentationUtil;
 import consulo.language.editor.action.EnterHandlerDelegateAdapter;
@@ -82,7 +82,8 @@ public class EnterAfterJavadocTagHandler extends EnterHandlerDelegateAdapter {
 
         originalHandler.execute(editor, dataContext);
         Project project = editor.getProject();
-        if (indentInsideJavadoc != null && project != null && CodeStyleSettingsManager.getSettings(project).JD_LEADING_ASTERISKS_ARE_ENABLED) {
+        if (indentInsideJavadoc != null && project != null
+            && CodeStyleManager.getInstance(project).getDocCommentSettings(file).isLeadingAsteriskEnabled()) {
             document.insertString(editor.getCaretModel().getOffset(), "*" + indentInsideJavadoc);
         }
 
