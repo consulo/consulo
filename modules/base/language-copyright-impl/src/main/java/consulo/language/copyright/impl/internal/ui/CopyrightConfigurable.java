@@ -343,7 +343,7 @@ class CopyrightConfigurable implements MasterDetailsConfigurable<CopyrightProfil
 
         @Override
         public WidthAndHeight getInitialSize() {
-            return WidthAndHeight.ofPixel(600, 300);
+            return WidthAndHeight.ofFont(36, 18);
         }
 
         @RequiredUIAccess

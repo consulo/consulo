@@ -207,7 +207,7 @@ public class PackageSetChooserCombo extends ComponentWithBrowseButton<JComponent
 
     @Override
     public WidthAndHeight getInitialSize() {
-      return WidthAndHeight.ofPixel(700, 500);
+      return WidthAndHeight.ofFont(42, 30);
     }
 
     @RequiredUIAccess
