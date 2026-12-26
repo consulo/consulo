@@ -98,7 +98,16 @@ public class MessageBusImpl implements MessageBus, Disposable {
     if (myTopicClassToListenerClass != MultiMap.<String, InjectingBinding>empty()) {
       throw new IllegalStateException("Already set: " + myTopicClassToListenerClass);
     }
-    myTopicClassToListenerClass = map;
+    myTopicClassToListenerClass = concurrentCopy(map);
+  }
+
+  /**
+   * Publishers of different topics are created at the same time, each one removes its listeners.
+   */
+  private static MultiMap<String, InjectingBinding> concurrentCopy(MultiMap<String, InjectingBinding> map) {
+    MultiMap<String, InjectingBinding> copy = MultiMap.createConcurrent();
+    copy.putAllValues(map);
+    return copy;
   }
 
   /**
@@ -110,12 +119,7 @@ public class MessageBusImpl implements MessageBus, Disposable {
       if (topicClass == null) {
         synchronized (this) {
           MultiMap<String, InjectingBinding> lazy = myTopicClassToListenerClass;
-          if (lazy == MultiMap.<String, InjectingBinding>empty()) {
-            lazy = new MultiMap<>();
-          }
-          else {
-            lazy = new MultiMap<>(lazy);
-          }
+          lazy = concurrentCopy(lazy);
           lazy.putValues(entry.getKey(), entry.getValue());
           myTopicClassToListenerClass = lazy;
         }
@@ -148,7 +152,7 @@ public class MessageBusImpl implements MessageBus, Disposable {
     synchronized (this) {
       MultiMap<String, InjectingBinding> lazy = myTopicClassToListenerClass;
       if (lazy != MultiMap.<String, InjectingBinding>empty()) {
-        MultiMap<String, InjectingBinding> kept = new MultiMap<>();
+        MultiMap<String, InjectingBinding> kept = MultiMap.createConcurrent();
         for (Map.Entry<String, Collection<InjectingBinding>> entry : lazy.entrySet()) {
           for (InjectingBinding binding : entry.getValue()) {
             if (binding.getImplClass().getClassLoader() != classLoader) {
