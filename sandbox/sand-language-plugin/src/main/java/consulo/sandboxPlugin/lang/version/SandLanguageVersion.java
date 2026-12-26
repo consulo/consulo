@@ -22,8 +22,10 @@ import consulo.project.Project;
 import consulo.util.lang.Pair;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiFile;
 import consulo.language.ast.IElementType;
 import consulo.language.ast.TokenSet;
+import consulo.sandboxPlugin.lang.Sand2FileType;
 import consulo.sandboxPlugin.lang.SandFileType;
 import consulo.sandboxPlugin.lang.lexer.SandLexer;
 import consulo.sandboxPlugin.lang.psi.SandElements;
@@ -81,11 +83,12 @@ public class SandLanguageVersion extends BaseSandLanguageVersion {
 
   @Override
   public boolean isMyElement(@Nullable PsiElement element) {
-    return true;
+    PsiFile file = element == null ? null : element.getContainingFile();
+    return file == null || isMyFile(file.getProject(), file.getVirtualFile());
   }
 
   @Override
   public boolean isMyFile(@Nullable Project project, @Nullable VirtualFile virtualFile) {
-    return true;
+    return virtualFile == null || virtualFile.getFileType() != Sand2FileType.INSTANCE;
   }
 }

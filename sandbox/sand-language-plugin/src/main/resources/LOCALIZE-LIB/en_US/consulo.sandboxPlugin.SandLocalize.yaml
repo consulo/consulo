@@ -1,0 +1,12 @@
+code.style.blank.lines.around.definition:
+    text: 'Around definition:'
+code.style.blank.lines.around.directives:
+    text: 'Around directives:'
+code.style.page.directives:
+    text: Directives
+code.style.section.colon:
+    text: Colon
+code.style.string.indent:
+    text: 'String indent:'
+code.style.strings:
+    text: Strings

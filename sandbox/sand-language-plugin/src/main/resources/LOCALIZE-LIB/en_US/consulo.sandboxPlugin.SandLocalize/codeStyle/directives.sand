@@ -1,0 +1,11 @@
+#flag hot
+class Desert {
+    "dunes"
+}
+#if hot
+class Mirage : Desert {
+    "water"
+}
+#end
+class Oasis : Desert {
+}

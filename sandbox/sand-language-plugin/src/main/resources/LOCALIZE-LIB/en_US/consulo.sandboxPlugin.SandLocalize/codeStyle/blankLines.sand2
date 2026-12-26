@@ -1,0 +1,14 @@
+// sand
+class Desert {
+    "dunes"
+}
+def storm {
+    "wind"
+}
+class Oasis : Desert {
+    "palms"
+
+
+
+    "water"
+}

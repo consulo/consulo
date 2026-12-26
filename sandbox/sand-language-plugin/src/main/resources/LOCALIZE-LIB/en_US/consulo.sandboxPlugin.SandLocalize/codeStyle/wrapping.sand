@@ -1,0 +1,2 @@
+class Dune : Desert { "ridge" "slope" "crest" "valley" "shadow" "ripple" }
+class Oasis : Desert { "palms" }

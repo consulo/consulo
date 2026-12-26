@@ -40,6 +40,10 @@ IDENTIFIER=[:jletter:] [:jletterdigit:]*
 {
   "class"                   { return Sand2Tokens.CLASS_KEYWORD; }
   "def"                     { return Sand2Tokens.DEF_KEYWORD; }
+  "{"                       { return Sand2Tokens.LBRACE; }
+  "}"                       { return Sand2Tokens.RBRACE; }
+  ":"                       { return Sand2Tokens.COLON; }
+  {STRING_LITERAL}          { return Sand2Tokens.STRING_LITERAL; }
   {SINGLE_LINE_COMMENT}     { return Sand2Tokens.LINE_COMMENT; }
   {IDENTIFIER}              { return Sand2Tokens.IDENTIFIER; }
   {WHITE_SPACE}             { return Sand2Tokens.WHITE_SPACE; }

@@ -1,0 +1,2 @@
+class Dune:Desert{"ridge" "slope"}
+class Oasis:Desert{}
