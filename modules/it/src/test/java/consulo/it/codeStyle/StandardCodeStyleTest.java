@@ -108,6 +108,21 @@ public class StandardCodeStyleTest {
         }
     }
 
+    /**
+     * The names in the keys of {@code .editorconfig} are the ones of IntelliJ IDEA, a shared project has to work in both.
+     */
+    @Test
+    public void externalNames() {
+        assertThat(StandardCodeStyle.SPACE_BEFORE_CLASS_LBRACE.getExternalName()).isEqualTo("space_before_class_left_brace");
+        assertThat(StandardCodeStyle.SPACE_AROUND_ASSIGNMENT_OPERATORS.getExternalName()).isEqualTo("spaces_around_assignment_operators");
+        assertThat(StandardCodeStyle.SPACE_WITHIN_EMPTY_METHOD_PARENTHESES.getExternalName())
+            .isEqualTo("space_within_empty_method_parentheses");
+        assertThat(StandardCodeStyle.BRACE_STYLE.getExternalName()).isEqualTo("block_brace_style");
+        assertThat(StandardCodeStyle.DOWHILE_BRACE_FORCE.getExternalName()).isEqualTo("do_while_brace_force");
+        assertThat(StandardCodeStyle.TAB_SIZE.getExternalName()).isEqualTo("tab_width");
+        assertThat(StandardCodeStyle.GROUP.getProperties()).extracting(CodeStyleProperty::getExternalName).doesNotHaveDuplicates();
+    }
+
     private static <T> void assertTexts(CodeStyleProperty<T> property) {
         assertThat(property.fromText(property.toText(property.getDefaultValue()))).as(property.getName()).isEqualTo(property.getDefaultValue());
         for (CodeStyleChoice<T> choice : property.getChoices()) {

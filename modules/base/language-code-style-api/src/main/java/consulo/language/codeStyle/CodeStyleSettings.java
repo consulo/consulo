@@ -18,6 +18,7 @@ import consulo.language.codeStyle.property.CodeStyleDescription;
 import consulo.language.codeStyle.property.CodeStyleProperty;
 import consulo.language.codeStyle.property.CodeStylePropertyGroup;
 import consulo.language.codeStyle.property.CodeStyleValues;
+import consulo.language.codeStyle.property.GeneralCodeStyle;
 import consulo.language.codeStyle.property.LanguageCodeStyleProvider;
 import consulo.language.codeStyle.setting.CodeStyleSettingsProvider;
 import consulo.language.codeStyle.setting.FileTypeIndentOptionsProvider;
@@ -440,6 +441,11 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
         }
         CodeStyleBridge.applyGeneral(layer, settings);
         for (CommonCodeStyleSettings languageSettings : settings.myCommonSettingsManager.getAllSettings()) {
+            // they have no property of the language
+            List<Integer> visualGuides = layer.get(languageSettings.getLanguage(), GeneralCodeStyle.VISUAL_GUIDES);
+            if (visualGuides != null) {
+                languageSettings.setSoftMargins(visualGuides);
+            }
             // the values of a described language know the layer themselves
             if (!settings.myValues.containsKey(languageSettings.getLanguage())) {
                 CodeStyleBridge.apply(layer, languageSettings);
@@ -1121,7 +1127,7 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
     }
 
     public @Nullable Pattern getFormatterOnPattern() {
-        if (myFormatterOffPattern == null && FORMATTER_TAGS_ENABLED && FORMATTER_TAGS_ACCEPT_REGEXP) {
+        if (myFormatterOnPattern == null && FORMATTER_TAGS_ENABLED && FORMATTER_TAGS_ACCEPT_REGEXP) {
             myFormatterOnPattern = getPatternOrDisableRegexp(FORMATTER_ON_TAG);
         }
         return myFormatterOnPattern;

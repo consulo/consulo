@@ -205,6 +205,37 @@ public class FileCodeStyleTest {
     }
 
     /**
+     * The whole way: nobody tells an indent, so it is found out from the text in background.
+     */
+    @Test
+    public void indentIsFoundOutFromTheText(CodeInsightTestFixture fixture) throws Exception {
+        PsiFile spaces = addFile(fixture, "detected", ".sand", "class A {\n  \"a\"\n  \"b\"\n  \"c\"\n  \"d\"\n}\n");
+        assertDetected(fixture, spaces, false, 2);
+
+        PsiFile tabs = addFile(fixture, "detected", ".sand", "class A {\n\t\"a\"\n\t\"b\"\n\t\"c\"\n\t\"d\"\n}\n");
+        assertDetected(fixture, tabs, true, 4);
+
+        PsiFile told = addFile(fixture, HeadlessCodeStyleModifier.PREFIX, ".sand", "class A {\n  \"a\"\n  \"b\"\n  \"c\"\n  \"d\"\n}\n");
+        assertDetected(fixture, told, false, 2);
+        HeadlessCodeStyleModifier.setFiller(layer -> layer.set(StandardCodeStyle.INDENT_SIZE, 3));
+        assertThat(getIndentSize(told)).as("the file tells it now").isEqualTo(3);
+        HeadlessCodeStyleModifier.setFiller(null);
+        assertDetected(fixture, told, false, 2);
+    }
+
+    private static void assertDetected(CodeInsightTestFixture fixture, PsiFile file, boolean tabs, int size) throws Exception {
+        long end = System.currentTimeMillis() + 10_000;
+        CommonCodeStyleSettings.IndentOptions options;
+        do {
+            Thread.sleep(20);
+            options = ReadAction.compute(() -> CodeStyle.getIndentOptions(file));
+        }
+        while (System.currentTimeMillis() < end && (options.USE_TAB_CHARACTER != tabs || options.INDENT_SIZE != size));
+        assertThat(options.USE_TAB_CHARACTER).isEqualTo(tabs);
+        assertThat(options.INDENT_SIZE).isEqualTo(size);
+    }
+
+    /**
      * Like a modifier which knows nothing of properties and writes into the settings of the language.
      */
     private static void generate(int indent) {

@@ -27,7 +27,9 @@ import consulo.language.codeStyle.property.CodeStyleValues;
 import consulo.language.codeStyle.property.GeneralCodeStyle;
 import org.jspecify.annotations.Nullable;
 
-import java.util.function.Consumer;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BiConsumer;
 
 import static consulo.language.codeStyle.property.StandardCodeStyle.*;
 
@@ -39,6 +41,243 @@ import static consulo.language.codeStyle.property.StandardCodeStyle.*;
  * @since 2026-12-26
  */
 public final class CodeStyleBridge {
+    /**
+     * A property and the field of the old settings it is written to.
+     */
+    private record Option<S, T>(CodeStyleProperty<T> property, BiConsumer<S, T> setter) {
+        void apply(CodeStyleValues values, S settings) {
+            setter.accept(settings, values.get(property));
+        }
+
+        void apply(CodeStyleFileLayer layer, @Nullable Language language, S settings) {
+            T value = layer.get(language, property);
+            if (value != null) {
+                setter.accept(settings, value);
+            }
+        }
+    }
+
+    private static final List<Option<IndentOptions, ?>> INDENTS = new ArrayList<>();
+    private static final List<Option<CommonCodeStyleSettings, ?>> OPTIONS = new ArrayList<>();
+    private static final List<Option<CodeStyleSettings, ?>> GENERAL = new ArrayList<>();
+
+    static {
+        indent(USE_TAB_CHARACTER, (indents, value) -> indents.USE_TAB_CHARACTER = value);
+        indent(SMART_TABS, (indents, value) -> indents.SMART_TABS = value);
+        indent(TAB_SIZE, (indents, value) -> indents.TAB_SIZE = value);
+        indent(INDENT_SIZE, (indents, value) -> indents.INDENT_SIZE = value);
+        indent(CONTINUATION_INDENT_SIZE, (indents, value) -> indents.CONTINUATION_INDENT_SIZE = value);
+        indent(LABEL_INDENT_SIZE, (indents, value) -> indents.LABEL_INDENT_SIZE = value);
+        indent(LABEL_INDENT_ABSOLUTE, (indents, value) -> indents.LABEL_INDENT_ABSOLUTE = value);
+        indent(USE_RELATIVE_INDENTS, (indents, value) -> indents.USE_RELATIVE_INDENTS = value);
+        indent(KEEP_INDENTS_ON_EMPTY_LINES, (indents, value) -> indents.KEEP_INDENTS_ON_EMPTY_LINES = value);
+
+        option(DO_NOT_INDENT_TOP_LEVEL_CLASS_MEMBERS, (settings, value) -> settings.DO_NOT_INDENT_TOP_LEVEL_CLASS_MEMBERS = value);
+        option(SPACE_BEFORE_METHOD_PARENTHESES, (settings, value) -> settings.SPACE_BEFORE_METHOD_PARENTHESES = value);
+        option(SPACE_BEFORE_METHOD_CALL_PARENTHESES, (settings, value) -> settings.SPACE_BEFORE_METHOD_CALL_PARENTHESES = value);
+        option(SPACE_BEFORE_IF_PARENTHESES, (settings, value) -> settings.SPACE_BEFORE_IF_PARENTHESES = value);
+        option(SPACE_BEFORE_FOR_PARENTHESES, (settings, value) -> settings.SPACE_BEFORE_FOR_PARENTHESES = value);
+        option(SPACE_BEFORE_WHILE_PARENTHESES, (settings, value) -> settings.SPACE_BEFORE_WHILE_PARENTHESES = value);
+        option(SPACE_BEFORE_SWITCH_PARENTHESES, (settings, value) -> settings.SPACE_BEFORE_SWITCH_PARENTHESES = value);
+        option(SPACE_BEFORE_TRY_PARENTHESES, (settings, value) -> settings.SPACE_BEFORE_TRY_PARENTHESES = value);
+        option(SPACE_BEFORE_CATCH_PARENTHESES, (settings, value) -> settings.SPACE_BEFORE_CATCH_PARENTHESES = value);
+        option(SPACE_BEFORE_SYNCHRONIZED_PARENTHESES, (settings, value) -> settings.SPACE_BEFORE_SYNCHRONIZED_PARENTHESES = value);
+        option(SPACE_BEFORE_ANOTATION_PARAMETER_LIST, (settings, value) -> settings.SPACE_BEFORE_ANOTATION_PARAMETER_LIST = value);
+        option(SPACE_AROUND_ASSIGNMENT_OPERATORS, (settings, value) -> settings.SPACE_AROUND_ASSIGNMENT_OPERATORS = value);
+        option(SPACE_AROUND_LOGICAL_OPERATORS, (settings, value) -> settings.SPACE_AROUND_LOGICAL_OPERATORS = value);
+        option(SPACE_AROUND_EQUALITY_OPERATORS, (settings, value) -> settings.SPACE_AROUND_EQUALITY_OPERATORS = value);
+        option(SPACE_AROUND_RELATIONAL_OPERATORS, (settings, value) -> settings.SPACE_AROUND_RELATIONAL_OPERATORS = value);
+        option(SPACE_AROUND_BITWISE_OPERATORS, (settings, value) -> settings.SPACE_AROUND_BITWISE_OPERATORS = value);
+        option(SPACE_AROUND_ADDITIVE_OPERATORS, (settings, value) -> settings.SPACE_AROUND_ADDITIVE_OPERATORS = value);
+        option(SPACE_AROUND_MULTIPLICATIVE_OPERATORS, (settings, value) -> settings.SPACE_AROUND_MULTIPLICATIVE_OPERATORS = value);
+        option(SPACE_AROUND_SHIFT_OPERATORS, (settings, value) -> settings.SPACE_AROUND_SHIFT_OPERATORS = value);
+        option(SPACE_AROUND_UNARY_OPERATOR, (settings, value) -> settings.SPACE_AROUND_UNARY_OPERATOR = value);
+        option(SPACE_AROUND_LAMBDA_ARROW, (settings, value) -> settings.SPACE_AROUND_LAMBDA_ARROW = value);
+        option(SPACE_AROUND_METHOD_REF_DBL_COLON, (settings, value) -> settings.SPACE_AROUND_METHOD_REF_DBL_COLON = value);
+        option(SPACE_BEFORE_CLASS_LBRACE, (settings, value) -> settings.SPACE_BEFORE_CLASS_LBRACE = value);
+        option(SPACE_BEFORE_METHOD_LBRACE, (settings, value) -> settings.SPACE_BEFORE_METHOD_LBRACE = value);
+        option(SPACE_BEFORE_IF_LBRACE, (settings, value) -> settings.SPACE_BEFORE_IF_LBRACE = value);
+        option(SPACE_BEFORE_ELSE_LBRACE, (settings, value) -> settings.SPACE_BEFORE_ELSE_LBRACE = value);
+        option(SPACE_BEFORE_FOR_LBRACE, (settings, value) -> settings.SPACE_BEFORE_FOR_LBRACE = value);
+        option(SPACE_BEFORE_WHILE_LBRACE, (settings, value) -> settings.SPACE_BEFORE_WHILE_LBRACE = value);
+        option(SPACE_BEFORE_DO_LBRACE, (settings, value) -> settings.SPACE_BEFORE_DO_LBRACE = value);
+        option(SPACE_BEFORE_SWITCH_LBRACE, (settings, value) -> settings.SPACE_BEFORE_SWITCH_LBRACE = value);
+        option(SPACE_BEFORE_TRY_LBRACE, (settings, value) -> settings.SPACE_BEFORE_TRY_LBRACE = value);
+        option(SPACE_BEFORE_CATCH_LBRACE, (settings, value) -> settings.SPACE_BEFORE_CATCH_LBRACE = value);
+        option(SPACE_BEFORE_FINALLY_LBRACE, (settings, value) -> settings.SPACE_BEFORE_FINALLY_LBRACE = value);
+        option(SPACE_BEFORE_SYNCHRONIZED_LBRACE, (settings, value) -> settings.SPACE_BEFORE_SYNCHRONIZED_LBRACE = value);
+        option(SPACE_BEFORE_ARRAY_INITIALIZER_LBRACE, (settings, value) -> settings.SPACE_BEFORE_ARRAY_INITIALIZER_LBRACE = value);
+        option(
+            SPACE_BEFORE_ANNOTATION_ARRAY_INITIALIZER_LBRACE,
+            (settings, value) -> settings.SPACE_BEFORE_ANNOTATION_ARRAY_INITIALIZER_LBRACE = value
+        );
+        option(SPACE_BEFORE_ELSE_KEYWORD, (settings, value) -> settings.SPACE_BEFORE_ELSE_KEYWORD = value);
+        option(SPACE_BEFORE_WHILE_KEYWORD, (settings, value) -> settings.SPACE_BEFORE_WHILE_KEYWORD = value);
+        option(SPACE_BEFORE_CATCH_KEYWORD, (settings, value) -> settings.SPACE_BEFORE_CATCH_KEYWORD = value);
+        option(SPACE_BEFORE_FINALLY_KEYWORD, (settings, value) -> settings.SPACE_BEFORE_FINALLY_KEYWORD = value);
+        option(SPACE_WITHIN_BRACES, (settings, value) -> settings.SPACE_WITHIN_BRACES = value);
+        option(SPACE_WITHIN_BRACKETS, (settings, value) -> settings.SPACE_WITHIN_BRACKETS = value);
+        option(SPACE_WITHIN_ARRAY_INITIALIZER_BRACES, (settings, value) -> settings.SPACE_WITHIN_ARRAY_INITIALIZER_BRACES = value);
+        option(
+            SPACE_WITHIN_EMPTY_ARRAY_INITIALIZER_BRACES,
+            (settings, value) -> settings.SPACE_WITHIN_EMPTY_ARRAY_INITIALIZER_BRACES = value
+        );
+        option(SPACE_WITHIN_PARENTHESES, (settings, value) -> settings.SPACE_WITHIN_PARENTHESES = value);
+        option(SPACE_WITHIN_METHOD_PARENTHESES, (settings, value) -> settings.SPACE_WITHIN_METHOD_PARENTHESES = value);
+        option(SPACE_WITHIN_EMPTY_METHOD_PARENTHESES, (settings, value) -> settings.SPACE_WITHIN_EMPTY_METHOD_PARENTHESES = value);
+        option(SPACE_WITHIN_METHOD_CALL_PARENTHESES, (settings, value) -> settings.SPACE_WITHIN_METHOD_CALL_PARENTHESES = value);
+        option(
+            SPACE_WITHIN_EMPTY_METHOD_CALL_PARENTHESES,
+            (settings, value) -> settings.SPACE_WITHIN_EMPTY_METHOD_CALL_PARENTHESES = value
+        );
+        option(SPACE_WITHIN_IF_PARENTHESES, (settings, value) -> settings.SPACE_WITHIN_IF_PARENTHESES = value);
+        option(SPACE_WITHIN_FOR_PARENTHESES, (settings, value) -> settings.SPACE_WITHIN_FOR_PARENTHESES = value);
+        option(SPACE_WITHIN_WHILE_PARENTHESES, (settings, value) -> settings.SPACE_WITHIN_WHILE_PARENTHESES = value);
+        option(SPACE_WITHIN_SWITCH_PARENTHESES, (settings, value) -> settings.SPACE_WITHIN_SWITCH_PARENTHESES = value);
+        option(SPACE_WITHIN_TRY_PARENTHESES, (settings, value) -> settings.SPACE_WITHIN_TRY_PARENTHESES = value);
+        option(SPACE_WITHIN_CATCH_PARENTHESES, (settings, value) -> settings.SPACE_WITHIN_CATCH_PARENTHESES = value);
+        option(SPACE_WITHIN_SYNCHRONIZED_PARENTHESES, (settings, value) -> settings.SPACE_WITHIN_SYNCHRONIZED_PARENTHESES = value);
+        option(SPACE_WITHIN_CAST_PARENTHESES, (settings, value) -> settings.SPACE_WITHIN_CAST_PARENTHESES = value);
+        option(SPACE_WITHIN_ANNOTATION_PARENTHESES, (settings, value) -> settings.SPACE_WITHIN_ANNOTATION_PARENTHESES = value);
+        option(SPACE_BEFORE_QUEST, (settings, value) -> settings.SPACE_BEFORE_QUEST = value);
+        option(SPACE_AFTER_QUEST, (settings, value) -> settings.SPACE_AFTER_QUEST = value);
+        option(SPACE_BEFORE_COLON, (settings, value) -> settings.SPACE_BEFORE_COLON = value);
+        option(SPACE_AFTER_COLON, (settings, value) -> settings.SPACE_AFTER_COLON = value);
+        option(SPACE_AFTER_COMMA_IN_TYPE_ARGUMENTS, (settings, value) -> settings.SPACE_AFTER_COMMA_IN_TYPE_ARGUMENTS = value);
+        option(SPACE_BEFORE_TYPE_PARAMETER_LIST, (settings, value) -> settings.SPACE_BEFORE_TYPE_PARAMETER_LIST = value);
+        option(SPACE_BEFORE_COMMA, (settings, value) -> settings.SPACE_BEFORE_COMMA = value);
+        option(SPACE_AFTER_COMMA, (settings, value) -> settings.SPACE_AFTER_COMMA = value);
+        option(SPACE_BEFORE_SEMICOLON, (settings, value) -> settings.SPACE_BEFORE_SEMICOLON = value);
+        option(SPACE_AFTER_SEMICOLON, (settings, value) -> settings.SPACE_AFTER_SEMICOLON = value);
+        option(SPACE_AFTER_TYPE_CAST, (settings, value) -> settings.SPACE_AFTER_TYPE_CAST = value);
+        option(KEEP_BLANK_LINES_IN_DECLARATIONS, (settings, value) -> settings.KEEP_BLANK_LINES_IN_DECLARATIONS = value);
+        option(KEEP_BLANK_LINES_IN_CODE, (settings, value) -> settings.KEEP_BLANK_LINES_IN_CODE = value);
+        option(KEEP_BLANK_LINES_BEFORE_RBRACE, (settings, value) -> settings.KEEP_BLANK_LINES_BEFORE_RBRACE = value);
+        option(BLANK_LINES_BEFORE_PACKAGE, (settings, value) -> settings.BLANK_LINES_BEFORE_PACKAGE = value);
+        option(BLANK_LINES_AFTER_PACKAGE, (settings, value) -> settings.BLANK_LINES_AFTER_PACKAGE = value);
+        option(BLANK_LINES_BEFORE_IMPORTS, (settings, value) -> settings.BLANK_LINES_BEFORE_IMPORTS = value);
+        option(BLANK_LINES_AFTER_IMPORTS, (settings, value) -> settings.BLANK_LINES_AFTER_IMPORTS = value);
+        option(BLANK_LINES_AROUND_CLASS, (settings, value) -> settings.BLANK_LINES_AROUND_CLASS = value);
+        option(BLANK_LINES_AFTER_CLASS_HEADER, (settings, value) -> settings.BLANK_LINES_AFTER_CLASS_HEADER = value);
+        option(BLANK_LINES_BEFORE_CLASS_END, (settings, value) -> settings.BLANK_LINES_BEFORE_CLASS_END = value);
+        option(BLANK_LINES_AFTER_ANONYMOUS_CLASS_HEADER, (settings, value) -> settings.BLANK_LINES_AFTER_ANONYMOUS_CLASS_HEADER = value);
+        option(BLANK_LINES_AROUND_FIELD_IN_INTERFACE, (settings, value) -> settings.BLANK_LINES_AROUND_FIELD_IN_INTERFACE = value);
+        option(BLANK_LINES_AROUND_FIELD, (settings, value) -> settings.BLANK_LINES_AROUND_FIELD = value);
+        option(BLANK_LINES_AROUND_METHOD_IN_INTERFACE, (settings, value) -> settings.BLANK_LINES_AROUND_METHOD_IN_INTERFACE = value);
+        option(BLANK_LINES_AROUND_METHOD, (settings, value) -> settings.BLANK_LINES_AROUND_METHOD = value);
+        option(BLANK_LINES_BEFORE_METHOD_BODY, (settings, value) -> settings.BLANK_LINES_BEFORE_METHOD_BODY = value);
+        option(KEEP_LINE_BREAKS, (settings, value) -> settings.KEEP_LINE_BREAKS = value);
+        option(KEEP_FIRST_COLUMN_COMMENT, (settings, value) -> settings.KEEP_FIRST_COLUMN_COMMENT = value);
+        option(KEEP_CONTROL_STATEMENT_IN_ONE_LINE, (settings, value) -> settings.KEEP_CONTROL_STATEMENT_IN_ONE_LINE = value);
+        option(KEEP_MULTIPLE_EXPRESSIONS_IN_ONE_LINE, (settings, value) -> settings.KEEP_MULTIPLE_EXPRESSIONS_IN_ONE_LINE = value);
+        option(KEEP_SIMPLE_BLOCKS_IN_ONE_LINE, (settings, value) -> settings.KEEP_SIMPLE_BLOCKS_IN_ONE_LINE = value);
+        option(KEEP_SIMPLE_METHODS_IN_ONE_LINE, (settings, value) -> settings.KEEP_SIMPLE_METHODS_IN_ONE_LINE = value);
+        option(KEEP_SIMPLE_LAMBDAS_IN_ONE_LINE, (settings, value) -> settings.KEEP_SIMPLE_LAMBDAS_IN_ONE_LINE = value);
+        option(KEEP_SIMPLE_CLASSES_IN_ONE_LINE, (settings, value) -> settings.KEEP_SIMPLE_CLASSES_IN_ONE_LINE = value);
+        option(WRAP_LONG_LINES, (settings, value) -> settings.WRAP_LONG_LINES = value);
+        option(WRAP_COMMENTS, (settings, value) -> settings.WRAP_COMMENTS = value);
+        option(CLASS_BRACE_STYLE, (settings, value) -> settings.CLASS_BRACE_STYLE = value.intValue());
+        option(METHOD_BRACE_STYLE, (settings, value) -> settings.METHOD_BRACE_STYLE = value.intValue());
+        option(LAMBDA_BRACE_STYLE, (settings, value) -> settings.LAMBDA_BRACE_STYLE = value.intValue());
+        option(BRACE_STYLE, (settings, value) -> settings.BRACE_STYLE = value.intValue());
+        option(EXTENDS_LIST_WRAP, (settings, value) -> settings.EXTENDS_LIST_WRAP = toInt(value));
+        option(ALIGN_MULTILINE_EXTENDS_LIST, (settings, value) -> settings.ALIGN_MULTILINE_EXTENDS_LIST = value);
+        option(EXTENDS_KEYWORD_WRAP, (settings, value) -> settings.EXTENDS_KEYWORD_WRAP = toInt(value));
+        option(THROWS_LIST_WRAP, (settings, value) -> settings.THROWS_LIST_WRAP = toInt(value));
+        option(ALIGN_MULTILINE_THROWS_LIST, (settings, value) -> settings.ALIGN_MULTILINE_THROWS_LIST = value);
+        option(ALIGN_THROWS_KEYWORD, (settings, value) -> settings.ALIGN_THROWS_KEYWORD = value);
+        option(THROWS_KEYWORD_WRAP, (settings, value) -> settings.THROWS_KEYWORD_WRAP = toInt(value));
+        option(METHOD_PARAMETERS_WRAP, (settings, value) -> settings.METHOD_PARAMETERS_WRAP = toInt(value));
+        option(ALIGN_MULTILINE_PARAMETERS, (settings, value) -> settings.ALIGN_MULTILINE_PARAMETERS = value);
+        option(METHOD_PARAMETERS_LPAREN_ON_NEXT_LINE, (settings, value) -> settings.METHOD_PARAMETERS_LPAREN_ON_NEXT_LINE = value);
+        option(METHOD_PARAMETERS_RPAREN_ON_NEXT_LINE, (settings, value) -> settings.METHOD_PARAMETERS_RPAREN_ON_NEXT_LINE = value);
+        option(CALL_PARAMETERS_WRAP, (settings, value) -> settings.CALL_PARAMETERS_WRAP = toInt(value));
+        option(ALIGN_MULTILINE_PARAMETERS_IN_CALLS, (settings, value) -> settings.ALIGN_MULTILINE_PARAMETERS_IN_CALLS = value);
+        option(PREFER_PARAMETERS_WRAP, (settings, value) -> settings.PREFER_PARAMETERS_WRAP = value);
+        option(CALL_PARAMETERS_LPAREN_ON_NEXT_LINE, (settings, value) -> settings.CALL_PARAMETERS_LPAREN_ON_NEXT_LINE = value);
+        option(CALL_PARAMETERS_RPAREN_ON_NEXT_LINE, (settings, value) -> settings.CALL_PARAMETERS_RPAREN_ON_NEXT_LINE = value);
+        option(ALIGN_MULTILINE_METHOD_BRACKETS, (settings, value) -> settings.ALIGN_MULTILINE_METHOD_BRACKETS = value);
+        option(METHOD_CALL_CHAIN_WRAP, (settings, value) -> settings.METHOD_CALL_CHAIN_WRAP = toInt(value));
+        option(WRAP_FIRST_METHOD_IN_CALL_CHAIN, (settings, value) -> settings.WRAP_FIRST_METHOD_IN_CALL_CHAIN = value);
+        option(ALIGN_MULTILINE_CHAINED_METHODS, (settings, value) -> settings.ALIGN_MULTILINE_CHAINED_METHODS = value);
+        option(IF_BRACE_FORCE, (settings, value) -> settings.IF_BRACE_FORCE = value.intValue());
+        option(ELSE_ON_NEW_LINE, (settings, value) -> settings.ELSE_ON_NEW_LINE = value);
+        option(SPECIAL_ELSE_IF_TREATMENT, (settings, value) -> settings.SPECIAL_ELSE_IF_TREATMENT = value);
+        option(FOR_STATEMENT_WRAP, (settings, value) -> settings.FOR_STATEMENT_WRAP = toInt(value));
+        option(ALIGN_MULTILINE_FOR, (settings, value) -> settings.ALIGN_MULTILINE_FOR = value);
+        option(FOR_STATEMENT_LPAREN_ON_NEXT_LINE, (settings, value) -> settings.FOR_STATEMENT_LPAREN_ON_NEXT_LINE = value);
+        option(FOR_STATEMENT_RPAREN_ON_NEXT_LINE, (settings, value) -> settings.FOR_STATEMENT_RPAREN_ON_NEXT_LINE = value);
+        option(FOR_BRACE_FORCE, (settings, value) -> settings.FOR_BRACE_FORCE = value.intValue());
+        option(WHILE_BRACE_FORCE, (settings, value) -> settings.WHILE_BRACE_FORCE = value.intValue());
+        option(DOWHILE_BRACE_FORCE, (settings, value) -> settings.DOWHILE_BRACE_FORCE = value.intValue());
+        option(WHILE_ON_NEW_LINE, (settings, value) -> settings.WHILE_ON_NEW_LINE = value);
+        option(INDENT_CASE_FROM_SWITCH, (settings, value) -> settings.INDENT_CASE_FROM_SWITCH = value);
+        option(INDENT_BREAK_FROM_CASE, (settings, value) -> settings.INDENT_BREAK_FROM_CASE = value);
+        option(CASE_STATEMENT_ON_NEW_LINE, (settings, value) -> settings.CASE_STATEMENT_ON_NEW_LINE = value);
+        option(RESOURCE_LIST_WRAP, (settings, value) -> settings.RESOURCE_LIST_WRAP = toInt(value));
+        option(ALIGN_MULTILINE_RESOURCES, (settings, value) -> settings.ALIGN_MULTILINE_RESOURCES = value);
+        option(RESOURCE_LIST_LPAREN_ON_NEXT_LINE, (settings, value) -> settings.RESOURCE_LIST_LPAREN_ON_NEXT_LINE = value);
+        option(RESOURCE_LIST_RPAREN_ON_NEXT_LINE, (settings, value) -> settings.RESOURCE_LIST_RPAREN_ON_NEXT_LINE = value);
+        option(CATCH_ON_NEW_LINE, (settings, value) -> settings.CATCH_ON_NEW_LINE = value);
+        option(FINALLY_ON_NEW_LINE, (settings, value) -> settings.FINALLY_ON_NEW_LINE = value);
+        option(BINARY_OPERATION_WRAP, (settings, value) -> settings.BINARY_OPERATION_WRAP = toInt(value));
+        option(ALIGN_MULTILINE_BINARY_OPERATION, (settings, value) -> settings.ALIGN_MULTILINE_BINARY_OPERATION = value);
+        option(BINARY_OPERATION_SIGN_ON_NEXT_LINE, (settings, value) -> settings.BINARY_OPERATION_SIGN_ON_NEXT_LINE = value);
+        option(ALIGN_MULTILINE_PARENTHESIZED_EXPRESSION, (settings, value) -> settings.ALIGN_MULTILINE_PARENTHESIZED_EXPRESSION = value);
+        option(PARENTHESES_EXPRESSION_LPAREN_WRAP, (settings, value) -> settings.PARENTHESES_EXPRESSION_LPAREN_WRAP = value);
+        option(PARENTHESES_EXPRESSION_RPAREN_WRAP, (settings, value) -> settings.PARENTHESES_EXPRESSION_RPAREN_WRAP = value);
+        option(ASSIGNMENT_WRAP, (settings, value) -> settings.ASSIGNMENT_WRAP = toInt(value));
+        option(ALIGN_MULTILINE_ASSIGNMENT, (settings, value) -> settings.ALIGN_MULTILINE_ASSIGNMENT = value);
+        option(PLACE_ASSIGNMENT_SIGN_ON_NEXT_LINE, (settings, value) -> settings.PLACE_ASSIGNMENT_SIGN_ON_NEXT_LINE = value);
+        option(ALIGN_GROUP_FIELD_DECLARATIONS, (settings, value) -> settings.ALIGN_GROUP_FIELD_DECLARATIONS = value);
+        option(ALIGN_CONSECUTIVE_VARIABLE_DECLARATIONS, (settings, value) -> settings.ALIGN_CONSECUTIVE_VARIABLE_DECLARATIONS = value);
+        option(ALIGN_SUBSEQUENT_SIMPLE_METHODS, (settings, value) -> settings.ALIGN_SUBSEQUENT_SIMPLE_METHODS = value);
+        option(TERNARY_OPERATION_WRAP, (settings, value) -> settings.TERNARY_OPERATION_WRAP = toInt(value));
+        option(ALIGN_MULTILINE_TERNARY_OPERATION, (settings, value) -> settings.ALIGN_MULTILINE_TERNARY_OPERATION = value);
+        option(TERNARY_OPERATION_SIGNS_ON_NEXT_LINE, (settings, value) -> settings.TERNARY_OPERATION_SIGNS_ON_NEXT_LINE = value);
+        option(ARRAY_INITIALIZER_WRAP, (settings, value) -> settings.ARRAY_INITIALIZER_WRAP = toInt(value));
+        option(
+            ALIGN_MULTILINE_ARRAY_INITIALIZER_EXPRESSION,
+            (settings, value) -> settings.ALIGN_MULTILINE_ARRAY_INITIALIZER_EXPRESSION = value
+        );
+        option(ARRAY_INITIALIZER_LBRACE_ON_NEXT_LINE, (settings, value) -> settings.ARRAY_INITIALIZER_LBRACE_ON_NEXT_LINE = value);
+        option(ARRAY_INITIALIZER_RBRACE_ON_NEXT_LINE, (settings, value) -> settings.ARRAY_INITIALIZER_RBRACE_ON_NEXT_LINE = value);
+        option(MODIFIER_LIST_WRAP, (settings, value) -> settings.MODIFIER_LIST_WRAP = value);
+        option(ASSERT_STATEMENT_WRAP, (settings, value) -> settings.ASSERT_STATEMENT_WRAP = toInt(value));
+        option(ASSERT_STATEMENT_COLON_ON_NEXT_LINE, (settings, value) -> settings.ASSERT_STATEMENT_COLON_ON_NEXT_LINE = value);
+        option(ENUM_CONSTANTS_WRAP, (settings, value) -> settings.ENUM_CONSTANTS_WRAP = toInt(value));
+        option(CLASS_ANNOTATION_WRAP, (settings, value) -> settings.CLASS_ANNOTATION_WRAP = toInt(value));
+        option(METHOD_ANNOTATION_WRAP, (settings, value) -> settings.METHOD_ANNOTATION_WRAP = toInt(value));
+        option(FIELD_ANNOTATION_WRAP, (settings, value) -> settings.FIELD_ANNOTATION_WRAP = toInt(value));
+        option(PARAMETER_ANNOTATION_WRAP, (settings, value) -> settings.PARAMETER_ANNOTATION_WRAP = toInt(value));
+        option(VARIABLE_ANNOTATION_WRAP, (settings, value) -> settings.VARIABLE_ANNOTATION_WRAP = toInt(value));
+        option(LINE_COMMENT_AT_FIRST_COLUMN, (settings, value) -> settings.LINE_COMMENT_AT_FIRST_COLUMN = value);
+        option(LINE_COMMENT_ADD_SPACE, (settings, value) -> settings.LINE_COMMENT_ADD_SPACE = value);
+        option(BLOCK_COMMENT_AT_FIRST_COLUMN, (settings, value) -> settings.BLOCK_COMMENT_AT_FIRST_COLUMN = value);
+
+        general(RIGHT_MARGIN, CodeStyleSettings::setDefaultRightMargin);
+        general(WRAP_ON_TYPING, (settings, value) -> settings.WRAP_WHEN_TYPING_REACHES_RIGHT_MARGIN = value);
+        general(GeneralCodeStyle.VISUAL_GUIDES, CodeStyleSettings::setDefaultSoftMargins);
+        general(GeneralCodeStyle.FORMATTER_TAGS_ENABLED, (settings, value) -> settings.FORMATTER_TAGS_ENABLED = value);
+        general(GeneralCodeStyle.FORMATTER_ON_TAG, (settings, value) -> settings.FORMATTER_ON_TAG = value);
+        general(GeneralCodeStyle.FORMATTER_OFF_TAG, (settings, value) -> settings.FORMATTER_OFF_TAG = value);
+        general(GeneralCodeStyle.FORMATTER_TAGS_ACCEPT_REGEXP, (settings, value) -> settings.FORMATTER_TAGS_ACCEPT_REGEXP = value);
+        general(GeneralCodeStyle.FORMATTER_ENABLED, (settings, value) -> settings.getExcludedFiles()
+            .setDescriptors(value ? List.of() : List.of(new AnyFileDescriptor())));
+    }
+
+    private static <T> void indent(CodeStyleProperty<T> property, BiConsumer<IndentOptions, T> setter) {
+        INDENTS.add(new Option<>(property, setter));
+    }
+
+    private static <T> void option(CodeStyleProperty<T> property, BiConsumer<CommonCodeStyleSettings, T> setter) {
+        OPTIONS.add(new Option<>(property, setter));
+    }
+
+    private static <T> void general(CodeStyleProperty<T> property, BiConsumer<CodeStyleSettings, T> setter) {
+        GENERAL.add(new Option<>(property, setter));
+    }
+
     private CodeStyleBridge() {
     }
 
@@ -53,191 +292,9 @@ public final class CodeStyleBridge {
 
         IndentOptions indents = settings.getIndentOptions();
         if (indents != null) {
-            indents.USE_TAB_CHARACTER = values.get(USE_TAB_CHARACTER);
-            indents.SMART_TABS = values.get(SMART_TABS);
-            indents.TAB_SIZE = values.get(TAB_SIZE);
-            indents.INDENT_SIZE = values.get(INDENT_SIZE);
-            indents.CONTINUATION_INDENT_SIZE = values.get(CONTINUATION_INDENT_SIZE);
-            indents.LABEL_INDENT_SIZE = values.get(LABEL_INDENT_SIZE);
-            indents.LABEL_INDENT_ABSOLUTE = values.get(LABEL_INDENT_ABSOLUTE);
-            indents.USE_RELATIVE_INDENTS = values.get(USE_RELATIVE_INDENTS);
-            indents.KEEP_INDENTS_ON_EMPTY_LINES = values.get(KEEP_INDENTS_ON_EMPTY_LINES);
+            INDENTS.forEach(option -> option.apply(values, indents));
         }
-
-        settings.DO_NOT_INDENT_TOP_LEVEL_CLASS_MEMBERS = values.get(DO_NOT_INDENT_TOP_LEVEL_CLASS_MEMBERS);
-
-        settings.SPACE_BEFORE_METHOD_PARENTHESES = values.get(SPACE_BEFORE_METHOD_PARENTHESES);
-        settings.SPACE_BEFORE_METHOD_CALL_PARENTHESES = values.get(SPACE_BEFORE_METHOD_CALL_PARENTHESES);
-        settings.SPACE_BEFORE_IF_PARENTHESES = values.get(SPACE_BEFORE_IF_PARENTHESES);
-        settings.SPACE_BEFORE_FOR_PARENTHESES = values.get(SPACE_BEFORE_FOR_PARENTHESES);
-        settings.SPACE_BEFORE_WHILE_PARENTHESES = values.get(SPACE_BEFORE_WHILE_PARENTHESES);
-        settings.SPACE_BEFORE_SWITCH_PARENTHESES = values.get(SPACE_BEFORE_SWITCH_PARENTHESES);
-        settings.SPACE_BEFORE_TRY_PARENTHESES = values.get(SPACE_BEFORE_TRY_PARENTHESES);
-        settings.SPACE_BEFORE_CATCH_PARENTHESES = values.get(SPACE_BEFORE_CATCH_PARENTHESES);
-        settings.SPACE_BEFORE_SYNCHRONIZED_PARENTHESES = values.get(SPACE_BEFORE_SYNCHRONIZED_PARENTHESES);
-        settings.SPACE_BEFORE_ANOTATION_PARAMETER_LIST = values.get(SPACE_BEFORE_ANOTATION_PARAMETER_LIST);
-        settings.SPACE_AROUND_ASSIGNMENT_OPERATORS = values.get(SPACE_AROUND_ASSIGNMENT_OPERATORS);
-        settings.SPACE_AROUND_LOGICAL_OPERATORS = values.get(SPACE_AROUND_LOGICAL_OPERATORS);
-        settings.SPACE_AROUND_EQUALITY_OPERATORS = values.get(SPACE_AROUND_EQUALITY_OPERATORS);
-        settings.SPACE_AROUND_RELATIONAL_OPERATORS = values.get(SPACE_AROUND_RELATIONAL_OPERATORS);
-        settings.SPACE_AROUND_BITWISE_OPERATORS = values.get(SPACE_AROUND_BITWISE_OPERATORS);
-        settings.SPACE_AROUND_ADDITIVE_OPERATORS = values.get(SPACE_AROUND_ADDITIVE_OPERATORS);
-        settings.SPACE_AROUND_MULTIPLICATIVE_OPERATORS = values.get(SPACE_AROUND_MULTIPLICATIVE_OPERATORS);
-        settings.SPACE_AROUND_SHIFT_OPERATORS = values.get(SPACE_AROUND_SHIFT_OPERATORS);
-        settings.SPACE_AROUND_UNARY_OPERATOR = values.get(SPACE_AROUND_UNARY_OPERATOR);
-        settings.SPACE_AROUND_LAMBDA_ARROW = values.get(SPACE_AROUND_LAMBDA_ARROW);
-        settings.SPACE_AROUND_METHOD_REF_DBL_COLON = values.get(SPACE_AROUND_METHOD_REF_DBL_COLON);
-        settings.SPACE_BEFORE_CLASS_LBRACE = values.get(SPACE_BEFORE_CLASS_LBRACE);
-        settings.SPACE_BEFORE_METHOD_LBRACE = values.get(SPACE_BEFORE_METHOD_LBRACE);
-        settings.SPACE_BEFORE_IF_LBRACE = values.get(SPACE_BEFORE_IF_LBRACE);
-        settings.SPACE_BEFORE_ELSE_LBRACE = values.get(SPACE_BEFORE_ELSE_LBRACE);
-        settings.SPACE_BEFORE_FOR_LBRACE = values.get(SPACE_BEFORE_FOR_LBRACE);
-        settings.SPACE_BEFORE_WHILE_LBRACE = values.get(SPACE_BEFORE_WHILE_LBRACE);
-        settings.SPACE_BEFORE_DO_LBRACE = values.get(SPACE_BEFORE_DO_LBRACE);
-        settings.SPACE_BEFORE_SWITCH_LBRACE = values.get(SPACE_BEFORE_SWITCH_LBRACE);
-        settings.SPACE_BEFORE_TRY_LBRACE = values.get(SPACE_BEFORE_TRY_LBRACE);
-        settings.SPACE_BEFORE_CATCH_LBRACE = values.get(SPACE_BEFORE_CATCH_LBRACE);
-        settings.SPACE_BEFORE_FINALLY_LBRACE = values.get(SPACE_BEFORE_FINALLY_LBRACE);
-        settings.SPACE_BEFORE_SYNCHRONIZED_LBRACE = values.get(SPACE_BEFORE_SYNCHRONIZED_LBRACE);
-        settings.SPACE_BEFORE_ARRAY_INITIALIZER_LBRACE = values.get(SPACE_BEFORE_ARRAY_INITIALIZER_LBRACE);
-        settings.SPACE_BEFORE_ANNOTATION_ARRAY_INITIALIZER_LBRACE = values.get(SPACE_BEFORE_ANNOTATION_ARRAY_INITIALIZER_LBRACE);
-        settings.SPACE_BEFORE_ELSE_KEYWORD = values.get(SPACE_BEFORE_ELSE_KEYWORD);
-        settings.SPACE_BEFORE_WHILE_KEYWORD = values.get(SPACE_BEFORE_WHILE_KEYWORD);
-        settings.SPACE_BEFORE_CATCH_KEYWORD = values.get(SPACE_BEFORE_CATCH_KEYWORD);
-        settings.SPACE_BEFORE_FINALLY_KEYWORD = values.get(SPACE_BEFORE_FINALLY_KEYWORD);
-        settings.SPACE_WITHIN_BRACES = values.get(SPACE_WITHIN_BRACES);
-        settings.SPACE_WITHIN_BRACKETS = values.get(SPACE_WITHIN_BRACKETS);
-        settings.SPACE_WITHIN_ARRAY_INITIALIZER_BRACES = values.get(SPACE_WITHIN_ARRAY_INITIALIZER_BRACES);
-        settings.SPACE_WITHIN_EMPTY_ARRAY_INITIALIZER_BRACES = values.get(SPACE_WITHIN_EMPTY_ARRAY_INITIALIZER_BRACES);
-        settings.SPACE_WITHIN_PARENTHESES = values.get(SPACE_WITHIN_PARENTHESES);
-        settings.SPACE_WITHIN_METHOD_PARENTHESES = values.get(SPACE_WITHIN_METHOD_PARENTHESES);
-        settings.SPACE_WITHIN_EMPTY_METHOD_PARENTHESES = values.get(SPACE_WITHIN_EMPTY_METHOD_PARENTHESES);
-        settings.SPACE_WITHIN_METHOD_CALL_PARENTHESES = values.get(SPACE_WITHIN_METHOD_CALL_PARENTHESES);
-        settings.SPACE_WITHIN_EMPTY_METHOD_CALL_PARENTHESES = values.get(SPACE_WITHIN_EMPTY_METHOD_CALL_PARENTHESES);
-        settings.SPACE_WITHIN_IF_PARENTHESES = values.get(SPACE_WITHIN_IF_PARENTHESES);
-        settings.SPACE_WITHIN_FOR_PARENTHESES = values.get(SPACE_WITHIN_FOR_PARENTHESES);
-        settings.SPACE_WITHIN_WHILE_PARENTHESES = values.get(SPACE_WITHIN_WHILE_PARENTHESES);
-        settings.SPACE_WITHIN_SWITCH_PARENTHESES = values.get(SPACE_WITHIN_SWITCH_PARENTHESES);
-        settings.SPACE_WITHIN_TRY_PARENTHESES = values.get(SPACE_WITHIN_TRY_PARENTHESES);
-        settings.SPACE_WITHIN_CATCH_PARENTHESES = values.get(SPACE_WITHIN_CATCH_PARENTHESES);
-        settings.SPACE_WITHIN_SYNCHRONIZED_PARENTHESES = values.get(SPACE_WITHIN_SYNCHRONIZED_PARENTHESES);
-        settings.SPACE_WITHIN_CAST_PARENTHESES = values.get(SPACE_WITHIN_CAST_PARENTHESES);
-        settings.SPACE_WITHIN_ANNOTATION_PARENTHESES = values.get(SPACE_WITHIN_ANNOTATION_PARENTHESES);
-        settings.SPACE_BEFORE_QUEST = values.get(SPACE_BEFORE_QUEST);
-        settings.SPACE_AFTER_QUEST = values.get(SPACE_AFTER_QUEST);
-        settings.SPACE_BEFORE_COLON = values.get(SPACE_BEFORE_COLON);
-        settings.SPACE_AFTER_COLON = values.get(SPACE_AFTER_COLON);
-        settings.SPACE_AFTER_COMMA_IN_TYPE_ARGUMENTS = values.get(SPACE_AFTER_COMMA_IN_TYPE_ARGUMENTS);
-        settings.SPACE_BEFORE_TYPE_PARAMETER_LIST = values.get(SPACE_BEFORE_TYPE_PARAMETER_LIST);
-        settings.SPACE_BEFORE_COMMA = values.get(SPACE_BEFORE_COMMA);
-        settings.SPACE_AFTER_COMMA = values.get(SPACE_AFTER_COMMA);
-        settings.SPACE_BEFORE_SEMICOLON = values.get(SPACE_BEFORE_SEMICOLON);
-        settings.SPACE_AFTER_SEMICOLON = values.get(SPACE_AFTER_SEMICOLON);
-        settings.SPACE_AFTER_TYPE_CAST = values.get(SPACE_AFTER_TYPE_CAST);
-
-        settings.KEEP_BLANK_LINES_IN_DECLARATIONS = values.get(KEEP_BLANK_LINES_IN_DECLARATIONS);
-        settings.KEEP_BLANK_LINES_IN_CODE = values.get(KEEP_BLANK_LINES_IN_CODE);
-        settings.KEEP_BLANK_LINES_BEFORE_RBRACE = values.get(KEEP_BLANK_LINES_BEFORE_RBRACE);
-        settings.BLANK_LINES_BEFORE_PACKAGE = values.get(BLANK_LINES_BEFORE_PACKAGE);
-        settings.BLANK_LINES_AFTER_PACKAGE = values.get(BLANK_LINES_AFTER_PACKAGE);
-        settings.BLANK_LINES_BEFORE_IMPORTS = values.get(BLANK_LINES_BEFORE_IMPORTS);
-        settings.BLANK_LINES_AFTER_IMPORTS = values.get(BLANK_LINES_AFTER_IMPORTS);
-        settings.BLANK_LINES_AROUND_CLASS = values.get(BLANK_LINES_AROUND_CLASS);
-        settings.BLANK_LINES_AFTER_CLASS_HEADER = values.get(BLANK_LINES_AFTER_CLASS_HEADER);
-        settings.BLANK_LINES_BEFORE_CLASS_END = values.get(BLANK_LINES_BEFORE_CLASS_END);
-        settings.BLANK_LINES_AFTER_ANONYMOUS_CLASS_HEADER = values.get(BLANK_LINES_AFTER_ANONYMOUS_CLASS_HEADER);
-        settings.BLANK_LINES_AROUND_FIELD_IN_INTERFACE = values.get(BLANK_LINES_AROUND_FIELD_IN_INTERFACE);
-        settings.BLANK_LINES_AROUND_FIELD = values.get(BLANK_LINES_AROUND_FIELD);
-        settings.BLANK_LINES_AROUND_METHOD_IN_INTERFACE = values.get(BLANK_LINES_AROUND_METHOD_IN_INTERFACE);
-        settings.BLANK_LINES_AROUND_METHOD = values.get(BLANK_LINES_AROUND_METHOD);
-        settings.BLANK_LINES_BEFORE_METHOD_BODY = values.get(BLANK_LINES_BEFORE_METHOD_BODY);
-
-        settings.KEEP_LINE_BREAKS = values.get(KEEP_LINE_BREAKS);
-        settings.KEEP_FIRST_COLUMN_COMMENT = values.get(KEEP_FIRST_COLUMN_COMMENT);
-        settings.KEEP_CONTROL_STATEMENT_IN_ONE_LINE = values.get(KEEP_CONTROL_STATEMENT_IN_ONE_LINE);
-        settings.KEEP_MULTIPLE_EXPRESSIONS_IN_ONE_LINE = values.get(KEEP_MULTIPLE_EXPRESSIONS_IN_ONE_LINE);
-        settings.KEEP_SIMPLE_BLOCKS_IN_ONE_LINE = values.get(KEEP_SIMPLE_BLOCKS_IN_ONE_LINE);
-        settings.KEEP_SIMPLE_METHODS_IN_ONE_LINE = values.get(KEEP_SIMPLE_METHODS_IN_ONE_LINE);
-        settings.KEEP_SIMPLE_LAMBDAS_IN_ONE_LINE = values.get(KEEP_SIMPLE_LAMBDAS_IN_ONE_LINE);
-        settings.KEEP_SIMPLE_CLASSES_IN_ONE_LINE = values.get(KEEP_SIMPLE_CLASSES_IN_ONE_LINE);
-        settings.WRAP_LONG_LINES = values.get(WRAP_LONG_LINES);
-        settings.WRAP_COMMENTS = values.get(WRAP_COMMENTS);
-        settings.CLASS_BRACE_STYLE = values.get(CLASS_BRACE_STYLE).intValue();
-        settings.METHOD_BRACE_STYLE = values.get(METHOD_BRACE_STYLE).intValue();
-        settings.LAMBDA_BRACE_STYLE = values.get(LAMBDA_BRACE_STYLE).intValue();
-        settings.BRACE_STYLE = values.get(BRACE_STYLE).intValue();
-        settings.EXTENDS_LIST_WRAP = toInt(values.get(EXTENDS_LIST_WRAP));
-        settings.ALIGN_MULTILINE_EXTENDS_LIST = values.get(ALIGN_MULTILINE_EXTENDS_LIST);
-        settings.EXTENDS_KEYWORD_WRAP = toInt(values.get(EXTENDS_KEYWORD_WRAP));
-        settings.THROWS_LIST_WRAP = toInt(values.get(THROWS_LIST_WRAP));
-        settings.ALIGN_MULTILINE_THROWS_LIST = values.get(ALIGN_MULTILINE_THROWS_LIST);
-        settings.ALIGN_THROWS_KEYWORD = values.get(ALIGN_THROWS_KEYWORD);
-        settings.THROWS_KEYWORD_WRAP = toInt(values.get(THROWS_KEYWORD_WRAP));
-        settings.METHOD_PARAMETERS_WRAP = toInt(values.get(METHOD_PARAMETERS_WRAP));
-        settings.ALIGN_MULTILINE_PARAMETERS = values.get(ALIGN_MULTILINE_PARAMETERS);
-        settings.METHOD_PARAMETERS_LPAREN_ON_NEXT_LINE = values.get(METHOD_PARAMETERS_LPAREN_ON_NEXT_LINE);
-        settings.METHOD_PARAMETERS_RPAREN_ON_NEXT_LINE = values.get(METHOD_PARAMETERS_RPAREN_ON_NEXT_LINE);
-        settings.CALL_PARAMETERS_WRAP = toInt(values.get(CALL_PARAMETERS_WRAP));
-        settings.ALIGN_MULTILINE_PARAMETERS_IN_CALLS = values.get(ALIGN_MULTILINE_PARAMETERS_IN_CALLS);
-        settings.PREFER_PARAMETERS_WRAP = values.get(PREFER_PARAMETERS_WRAP);
-        settings.CALL_PARAMETERS_LPAREN_ON_NEXT_LINE = values.get(CALL_PARAMETERS_LPAREN_ON_NEXT_LINE);
-        settings.CALL_PARAMETERS_RPAREN_ON_NEXT_LINE = values.get(CALL_PARAMETERS_RPAREN_ON_NEXT_LINE);
-        settings.ALIGN_MULTILINE_METHOD_BRACKETS = values.get(ALIGN_MULTILINE_METHOD_BRACKETS);
-        settings.METHOD_CALL_CHAIN_WRAP = toInt(values.get(METHOD_CALL_CHAIN_WRAP));
-        settings.WRAP_FIRST_METHOD_IN_CALL_CHAIN = values.get(WRAP_FIRST_METHOD_IN_CALL_CHAIN);
-        settings.ALIGN_MULTILINE_CHAINED_METHODS = values.get(ALIGN_MULTILINE_CHAINED_METHODS);
-        settings.IF_BRACE_FORCE = values.get(IF_BRACE_FORCE).intValue();
-        settings.ELSE_ON_NEW_LINE = values.get(ELSE_ON_NEW_LINE);
-        settings.SPECIAL_ELSE_IF_TREATMENT = values.get(SPECIAL_ELSE_IF_TREATMENT);
-        settings.FOR_STATEMENT_WRAP = toInt(values.get(FOR_STATEMENT_WRAP));
-        settings.ALIGN_MULTILINE_FOR = values.get(ALIGN_MULTILINE_FOR);
-        settings.FOR_STATEMENT_LPAREN_ON_NEXT_LINE = values.get(FOR_STATEMENT_LPAREN_ON_NEXT_LINE);
-        settings.FOR_STATEMENT_RPAREN_ON_NEXT_LINE = values.get(FOR_STATEMENT_RPAREN_ON_NEXT_LINE);
-        settings.FOR_BRACE_FORCE = values.get(FOR_BRACE_FORCE).intValue();
-        settings.WHILE_BRACE_FORCE = values.get(WHILE_BRACE_FORCE).intValue();
-        settings.DOWHILE_BRACE_FORCE = values.get(DOWHILE_BRACE_FORCE).intValue();
-        settings.WHILE_ON_NEW_LINE = values.get(WHILE_ON_NEW_LINE);
-        settings.INDENT_CASE_FROM_SWITCH = values.get(INDENT_CASE_FROM_SWITCH);
-        settings.INDENT_BREAK_FROM_CASE = values.get(INDENT_BREAK_FROM_CASE);
-        settings.CASE_STATEMENT_ON_NEW_LINE = values.get(CASE_STATEMENT_ON_NEW_LINE);
-        settings.RESOURCE_LIST_WRAP = toInt(values.get(RESOURCE_LIST_WRAP));
-        settings.ALIGN_MULTILINE_RESOURCES = values.get(ALIGN_MULTILINE_RESOURCES);
-        settings.RESOURCE_LIST_LPAREN_ON_NEXT_LINE = values.get(RESOURCE_LIST_LPAREN_ON_NEXT_LINE);
-        settings.RESOURCE_LIST_RPAREN_ON_NEXT_LINE = values.get(RESOURCE_LIST_RPAREN_ON_NEXT_LINE);
-        settings.CATCH_ON_NEW_LINE = values.get(CATCH_ON_NEW_LINE);
-        settings.FINALLY_ON_NEW_LINE = values.get(FINALLY_ON_NEW_LINE);
-        settings.BINARY_OPERATION_WRAP = toInt(values.get(BINARY_OPERATION_WRAP));
-        settings.ALIGN_MULTILINE_BINARY_OPERATION = values.get(ALIGN_MULTILINE_BINARY_OPERATION);
-        settings.BINARY_OPERATION_SIGN_ON_NEXT_LINE = values.get(BINARY_OPERATION_SIGN_ON_NEXT_LINE);
-        settings.ALIGN_MULTILINE_PARENTHESIZED_EXPRESSION = values.get(ALIGN_MULTILINE_PARENTHESIZED_EXPRESSION);
-        settings.PARENTHESES_EXPRESSION_LPAREN_WRAP = values.get(PARENTHESES_EXPRESSION_LPAREN_WRAP);
-        settings.PARENTHESES_EXPRESSION_RPAREN_WRAP = values.get(PARENTHESES_EXPRESSION_RPAREN_WRAP);
-        settings.ASSIGNMENT_WRAP = toInt(values.get(ASSIGNMENT_WRAP));
-        settings.ALIGN_MULTILINE_ASSIGNMENT = values.get(ALIGN_MULTILINE_ASSIGNMENT);
-        settings.PLACE_ASSIGNMENT_SIGN_ON_NEXT_LINE = values.get(PLACE_ASSIGNMENT_SIGN_ON_NEXT_LINE);
-        settings.ALIGN_GROUP_FIELD_DECLARATIONS = values.get(ALIGN_GROUP_FIELD_DECLARATIONS);
-        settings.ALIGN_CONSECUTIVE_VARIABLE_DECLARATIONS = values.get(ALIGN_CONSECUTIVE_VARIABLE_DECLARATIONS);
-        settings.ALIGN_SUBSEQUENT_SIMPLE_METHODS = values.get(ALIGN_SUBSEQUENT_SIMPLE_METHODS);
-        settings.TERNARY_OPERATION_WRAP = toInt(values.get(TERNARY_OPERATION_WRAP));
-        settings.ALIGN_MULTILINE_TERNARY_OPERATION = values.get(ALIGN_MULTILINE_TERNARY_OPERATION);
-        settings.TERNARY_OPERATION_SIGNS_ON_NEXT_LINE = values.get(TERNARY_OPERATION_SIGNS_ON_NEXT_LINE);
-        settings.ARRAY_INITIALIZER_WRAP = toInt(values.get(ARRAY_INITIALIZER_WRAP));
-        settings.ALIGN_MULTILINE_ARRAY_INITIALIZER_EXPRESSION = values.get(ALIGN_MULTILINE_ARRAY_INITIALIZER_EXPRESSION);
-        settings.ARRAY_INITIALIZER_LBRACE_ON_NEXT_LINE = values.get(ARRAY_INITIALIZER_LBRACE_ON_NEXT_LINE);
-        settings.ARRAY_INITIALIZER_RBRACE_ON_NEXT_LINE = values.get(ARRAY_INITIALIZER_RBRACE_ON_NEXT_LINE);
-        settings.MODIFIER_LIST_WRAP = values.get(MODIFIER_LIST_WRAP);
-        settings.ASSERT_STATEMENT_WRAP = toInt(values.get(ASSERT_STATEMENT_WRAP));
-        settings.ASSERT_STATEMENT_COLON_ON_NEXT_LINE = values.get(ASSERT_STATEMENT_COLON_ON_NEXT_LINE);
-        settings.ENUM_CONSTANTS_WRAP = toInt(values.get(ENUM_CONSTANTS_WRAP));
-        settings.CLASS_ANNOTATION_WRAP = toInt(values.get(CLASS_ANNOTATION_WRAP));
-        settings.METHOD_ANNOTATION_WRAP = toInt(values.get(METHOD_ANNOTATION_WRAP));
-        settings.FIELD_ANNOTATION_WRAP = toInt(values.get(FIELD_ANNOTATION_WRAP));
-        settings.PARAMETER_ANNOTATION_WRAP = toInt(values.get(PARAMETER_ANNOTATION_WRAP));
-        settings.VARIABLE_ANNOTATION_WRAP = toInt(values.get(VARIABLE_ANNOTATION_WRAP));
-
-        settings.LINE_COMMENT_AT_FIRST_COLUMN = values.get(LINE_COMMENT_AT_FIRST_COLUMN);
-        settings.LINE_COMMENT_ADD_SPACE = values.get(LINE_COMMENT_ADD_SPACE);
-        settings.BLOCK_COMMENT_AT_FIRST_COLUMN = values.get(BLOCK_COMMENT_AT_FIRST_COLUMN);
+        OPTIONS.forEach(option -> option.apply(values, settings));
 
         // the old settings look up the general value themselves when there is none
         Integer rightMargin = values.getOwn(RIGHT_MARGIN);
@@ -246,53 +303,37 @@ public final class CodeStyleBridge {
     }
 
     /**
-     * Writes what is changed for a file into the settings of a language which is not described yet. Only the options every language has
-     * can be changed there.
+     * Writes what is changed for a file into the settings of a language which is not described yet.
      */
     public static void apply(CodeStyleFileLayer layer, CommonCodeStyleSettings settings) {
         Language language = settings.getLanguage();
         IndentOptions indents = settings.getIndentOptions();
         if (indents != null) {
-            apply(layer, language, indents);
+            INDENTS.forEach(option -> option.apply(layer, language, indents));
         }
-        change(layer, language, RIGHT_MARGIN, value -> settings.RIGHT_MARGIN = value);
-        change(layer, language, WRAP_ON_TYPING, value -> settings.WRAP_ON_TYPING = toWrapOnTyping(value).intValue);
+        OPTIONS.forEach(option -> option.apply(layer, language, settings));
+
+        Integer rightMargin = layer.get(language, RIGHT_MARGIN);
+        if (rightMargin != null) {
+            settings.RIGHT_MARGIN = rightMargin;
+        }
+        Boolean wrapOnTyping = layer.get(language, WRAP_ON_TYPING);
+        if (wrapOnTyping != null) {
+            settings.WRAP_ON_TYPING = toWrapOnTyping(wrapOnTyping).intValue;
+        }
     }
 
     /**
      * Writes what is changed for a file into indents which do not belong to a language.
      */
     public static void apply(CodeStyleFileLayer layer, IndentOptions indents) {
-        apply(layer, null, indents);
+        INDENTS.forEach(option -> option.apply(layer, null, indents));
     }
 
     public static void applyGeneral(CodeStyleFileLayer layer, CodeStyleSettings settings) {
-        change(layer, null, RIGHT_MARGIN, settings::setDefaultRightMargin);
-        change(layer, null, WRAP_ON_TYPING, value -> settings.WRAP_WHEN_TYPING_REACHES_RIGHT_MARGIN = value);
-    }
-
-    private static void apply(CodeStyleFileLayer layer, @Nullable Language language, IndentOptions indents) {
-        change(layer, language, USE_TAB_CHARACTER, value -> indents.USE_TAB_CHARACTER = value);
-        change(layer, language, SMART_TABS, value -> indents.SMART_TABS = value);
-        change(layer, language, TAB_SIZE, value -> indents.TAB_SIZE = value);
-        change(layer, language, INDENT_SIZE, value -> indents.INDENT_SIZE = value);
-        change(layer, language, CONTINUATION_INDENT_SIZE, value -> indents.CONTINUATION_INDENT_SIZE = value);
-        change(layer, language, LABEL_INDENT_SIZE, value -> indents.LABEL_INDENT_SIZE = value);
-        change(layer, language, LABEL_INDENT_ABSOLUTE, value -> indents.LABEL_INDENT_ABSOLUTE = value);
-        change(layer, language, USE_RELATIVE_INDENTS, value -> indents.USE_RELATIVE_INDENTS = value);
-        change(layer, language, KEEP_INDENTS_ON_EMPTY_LINES, value -> indents.KEEP_INDENTS_ON_EMPTY_LINES = value);
-    }
-
-    private static <T> void change(
-        CodeStyleFileLayer layer,
-        @Nullable Language language,
-        CodeStyleProperty<T> property,
-        Consumer<T> setter
-    ) {
-        T value = layer.get(language, property);
-        if (value != null) {
-            setter.accept(value);
-        }
+        GENERAL.forEach(option -> option.apply(layer, null, settings));
+        settings.setFormatterOnPattern(null);
+        settings.setFormatterOffPattern(null);
     }
 
     private static int toInt(WrapType type) {
@@ -316,6 +357,21 @@ public final class CodeStyleBridge {
         }
         if (property == GeneralCodeStyle.WRAP_ON_TYPING) {
             return (T) Boolean.valueOf(settings.WRAP_WHEN_TYPING_REACHES_RIGHT_MARGIN);
+        }
+        if (property == GeneralCodeStyle.VISUAL_GUIDES) {
+            return (T) settings.getDefaultSoftMargins();
+        }
+        if (property == GeneralCodeStyle.FORMATTER_TAGS_ENABLED) {
+            return (T) Boolean.valueOf(settings.FORMATTER_TAGS_ENABLED);
+        }
+        if (property == GeneralCodeStyle.FORMATTER_ON_TAG) {
+            return (T) settings.FORMATTER_ON_TAG;
+        }
+        if (property == GeneralCodeStyle.FORMATTER_OFF_TAG) {
+            return (T) settings.FORMATTER_OFF_TAG;
+        }
+        if (property == GeneralCodeStyle.FORMATTER_TAGS_ACCEPT_REGEXP) {
+            return (T) Boolean.valueOf(settings.FORMATTER_TAGS_ACCEPT_REGEXP);
         }
         return property.getDefaultValue();
     }

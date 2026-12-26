@@ -70,8 +70,15 @@ public final class CodeStyleDescription {
 
     public CodeStyleDescription(Language language) {
         myLanguage = language;
-        myExternalId = language.getID().toLowerCase(Locale.ROOT);
+        myExternalId = getDefaultExternalId(language);
         myGroups.add(StandardCodeStyle.GROUP);
+    }
+
+    /**
+     * @return the name of the language in the keys of {@code .editorconfig} when it does not give another one
+     */
+    public static String getDefaultExternalId(Language language) {
+        return language.getID().toLowerCase(Locale.ROOT).replaceAll("[^a-z]", "-");
     }
 
     /**

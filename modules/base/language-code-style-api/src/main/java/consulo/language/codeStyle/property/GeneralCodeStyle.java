@@ -17,6 +17,11 @@ package consulo.language.codeStyle.property;
 
 import consulo.language.codeStyle.CodeStyleConstraints;
 import consulo.language.codeStyle.localize.CodeStyleLocalize;
+import org.jspecify.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * Options which do not belong to a language.
@@ -38,6 +43,52 @@ public final class GeneralCodeStyle {
         .externalName("wrap_on_typing")
         .build();
 
+    /**
+     * Columns of the vertical lines, sorted.
+     */
+    public static final CodeStyleProperty<List<Integer>> VISUAL_GUIDES = GROUP.<List<Integer>>value(
+            "SOFT_MARGINS",
+            List.of(),
+            GeneralCodeStyle::parseColumns,
+            columns -> columns.stream().map(String::valueOf).collect(Collectors.joining(","))
+        )
+        .externalName("visual_guides")
+        .build();
+
+    public static final CodeStyleProperty<Boolean> FORMATTER_TAGS_ENABLED = GROUP.bool("FORMATTER_TAGS_ENABLED").build();
+
+    public static final CodeStyleProperty<String> FORMATTER_ON_TAG = GROUP.string("FORMATTER_ON_TAG")
+        .defaultValue("@formatter:on")
+        .build();
+
+    public static final CodeStyleProperty<String> FORMATTER_OFF_TAG = GROUP.string("FORMATTER_OFF_TAG")
+        .defaultValue("@formatter:off")
+        .build();
+
+    public static final CodeStyleProperty<Boolean> FORMATTER_TAGS_ACCEPT_REGEXP = GROUP.bool("FORMATTER_TAGS_ACCEPT_REGEXP").build();
+
+    /**
+     * Only for a single file, a scheme has a list of excluded files.
+     */
+    public static final CodeStyleProperty<Boolean> FORMATTER_ENABLED = GROUP.bool("FORMATTER_ENABLED").defaultValue(true).build();
+
     private GeneralCodeStyle() {
+    }
+
+    private static @Nullable List<Integer> parseColumns(String text) {
+        List<Integer> columns = new ArrayList<>();
+        for (String part : text.split(",")) {
+            String column = part.trim();
+            if (column.isEmpty()) {
+                continue;
+            }
+            try {
+                columns.add(Integer.valueOf(column));
+            }
+            catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return columns.stream().filter(column -> column >= 0).sorted().toList();
     }
 }

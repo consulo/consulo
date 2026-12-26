@@ -16,6 +16,7 @@
 package consulo.sandboxPlugin.lang.format;
 
 import consulo.language.codeStyle.BraceStyle;
+import consulo.language.codeStyle.Indent;
 import consulo.language.codeStyle.WrapType;
 import consulo.language.codeStyle.property.CodeStyleValues;
 import consulo.language.codeStyle.property.StandardCodeStyle;
@@ -64,7 +65,11 @@ record SandFormatOptions(
         return braceStyle == BraceStyle.NextLineShifted || braceStyle == BraceStyle.NextLineEachShifted ? indent : 0;
     }
 
-    int contentIndent() {
-        return braceStyle == BraceStyle.NextLineEachShifted ? indent + stringIndent : stringIndent;
+    Indent contentIndent() {
+        if (braceStyle != BraceStyle.NextLineEachShifted && stringIndent == indent) {
+            // the indent of the file, which may have been found out from its text
+            return Indent.getNormalIndent();
+        }
+        return Indent.getSpaceIndent(braceStyle == BraceStyle.NextLineEachShifted ? indent + stringIndent : stringIndent);
     }
 }

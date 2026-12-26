@@ -147,6 +147,7 @@ public final class StandardCodeStyle {
         GROUP.bool("SPACE_BEFORE_ANOTATION_PARAMETER_LIST")
             .title(CodeStyleLocalize.checkboxSpacesAnnotationParameters())
             .section(CodeStyleLocalize.groupSpacesBeforeParentheses())
+            .externalName("space_before_annotation_parameter_list")
             .build();
 
     public static final CodeStyleProperty<Boolean> SPACE_AROUND_ASSIGNMENT_OPERATORS = GROUP.bool("SPACE_AROUND_ASSIGNMENT_OPERATORS")
@@ -218,84 +219,98 @@ public final class StandardCodeStyle {
         .title(CodeStyleLocalize.checkboxSpacesClassLeftBrace())
         .section(CodeStyleLocalize.groupSpacesBeforeLeftBrace())
         .defaultValue(true)
+        .externalName("space_before_class_left_brace")
         .build();
 
     public static final CodeStyleProperty<Boolean> SPACE_BEFORE_METHOD_LBRACE = GROUP.bool("SPACE_BEFORE_METHOD_LBRACE")
         .title(CodeStyleLocalize.checkboxSpacesMethodLeftBrace())
         .section(CodeStyleLocalize.groupSpacesBeforeLeftBrace())
         .defaultValue(true)
+        .externalName("space_before_method_left_brace")
         .build();
 
     public static final CodeStyleProperty<Boolean> SPACE_BEFORE_IF_LBRACE = GROUP.bool("SPACE_BEFORE_IF_LBRACE")
         .title(CodeStyleLocalize.checkboxSpacesIfLeftBrace())
         .section(CodeStyleLocalize.groupSpacesBeforeLeftBrace())
         .defaultValue(true)
+        .externalName("space_before_if_left_brace")
         .build();
 
     public static final CodeStyleProperty<Boolean> SPACE_BEFORE_ELSE_LBRACE = GROUP.bool("SPACE_BEFORE_ELSE_LBRACE")
         .title(CodeStyleLocalize.checkboxSpacesElseLeftBrace())
         .section(CodeStyleLocalize.groupSpacesBeforeLeftBrace())
         .defaultValue(true)
+        .externalName("space_before_else_left_brace")
         .build();
 
     public static final CodeStyleProperty<Boolean> SPACE_BEFORE_FOR_LBRACE = GROUP.bool("SPACE_BEFORE_FOR_LBRACE")
         .title(CodeStyleLocalize.checkboxSpacesForLeftBrace())
         .section(CodeStyleLocalize.groupSpacesBeforeLeftBrace())
         .defaultValue(true)
+        .externalName("space_before_for_left_brace")
         .build();
 
     public static final CodeStyleProperty<Boolean> SPACE_BEFORE_WHILE_LBRACE = GROUP.bool("SPACE_BEFORE_WHILE_LBRACE")
         .title(CodeStyleLocalize.checkboxSpacesWhileLeftBrace())
         .section(CodeStyleLocalize.groupSpacesBeforeLeftBrace())
         .defaultValue(true)
+        .externalName("space_before_while_left_brace")
         .build();
 
     public static final CodeStyleProperty<Boolean> SPACE_BEFORE_DO_LBRACE = GROUP.bool("SPACE_BEFORE_DO_LBRACE")
         .title(CodeStyleLocalize.checkboxSpacesDoLeftBrace())
         .section(CodeStyleLocalize.groupSpacesBeforeLeftBrace())
         .defaultValue(true)
+        .externalName("space_before_do_left_brace")
         .build();
 
     public static final CodeStyleProperty<Boolean> SPACE_BEFORE_SWITCH_LBRACE = GROUP.bool("SPACE_BEFORE_SWITCH_LBRACE")
         .title(CodeStyleLocalize.checkboxSpacesSwitchLeftBrace())
         .section(CodeStyleLocalize.groupSpacesBeforeLeftBrace())
         .defaultValue(true)
+        .externalName("space_before_switch_left_brace")
         .build();
 
     public static final CodeStyleProperty<Boolean> SPACE_BEFORE_TRY_LBRACE = GROUP.bool("SPACE_BEFORE_TRY_LBRACE")
         .title(CodeStyleLocalize.checkboxSpacesTryLeftBrace())
         .section(CodeStyleLocalize.groupSpacesBeforeLeftBrace())
         .defaultValue(true)
+        .externalName("space_before_try_left_brace")
         .build();
 
     public static final CodeStyleProperty<Boolean> SPACE_BEFORE_CATCH_LBRACE = GROUP.bool("SPACE_BEFORE_CATCH_LBRACE")
         .title(CodeStyleLocalize.checkboxSpacesCatchLeftBrace())
         .section(CodeStyleLocalize.groupSpacesBeforeLeftBrace())
         .defaultValue(true)
+        .externalName("space_before_catch_left_brace")
         .build();
 
     public static final CodeStyleProperty<Boolean> SPACE_BEFORE_FINALLY_LBRACE = GROUP.bool("SPACE_BEFORE_FINALLY_LBRACE")
         .title(CodeStyleLocalize.checkboxSpacesFinallyLeftBrace())
         .section(CodeStyleLocalize.groupSpacesBeforeLeftBrace())
         .defaultValue(true)
+        .externalName("space_before_finally_left_brace")
         .build();
 
     public static final CodeStyleProperty<Boolean> SPACE_BEFORE_SYNCHRONIZED_LBRACE = GROUP.bool("SPACE_BEFORE_SYNCHRONIZED_LBRACE")
         .title(CodeStyleLocalize.checkboxSpacesSynchronizedLeftBrace())
         .section(CodeStyleLocalize.groupSpacesBeforeLeftBrace())
         .defaultValue(true)
+        .externalName("space_before_synchronized_left_brace")
         .build();
 
     public static final CodeStyleProperty<Boolean> SPACE_BEFORE_ARRAY_INITIALIZER_LBRACE =
         GROUP.bool("SPACE_BEFORE_ARRAY_INITIALIZER_LBRACE")
             .title(CodeStyleLocalize.checkboxSpacesArrayInitializerLeftBrace())
             .section(CodeStyleLocalize.groupSpacesBeforeLeftBrace())
+            .externalName("space_before_array_initializer_left_brace")
             .build();
 
     public static final CodeStyleProperty<Boolean> SPACE_BEFORE_ANNOTATION_ARRAY_INITIALIZER_LBRACE =
         GROUP.bool("SPACE_BEFORE_ANNOTATION_ARRAY_INITIALIZER_LBRACE")
             .title(CodeStyleLocalize.checkboxSpacesAnnotationArrayInitializerLeftBrace())
             .section(CodeStyleLocalize.groupSpacesBeforeLeftBrace())
+            .externalName("space_before_annotation_array_initializer_left_brace")
             .build();
 
     public static final CodeStyleProperty<Boolean> SPACE_BEFORE_ELSE_KEYWORD = GROUP.bool("SPACE_BEFORE_ELSE_KEYWORD")
@@ -342,6 +357,7 @@ public final class StandardCodeStyle {
         GROUP.bool("SPACE_WITHIN_EMPTY_ARRAY_INITIALIZER_BRACES")
             .title(CodeStyleLocalize.checkboxSpacesWithinEmptyArrayInitializerBraces())
             .section(CodeStyleLocalize.groupSpacesWithin())
+            .externalName("space_within_empty_array_initializer_braces")
             .build();
 
     public static final CodeStyleProperty<Boolean> SPACE_WITHIN_PARENTHESES = GROUP.bool("SPACE_WITHIN_PARENTHESES")
@@ -358,6 +374,7 @@ public final class StandardCodeStyle {
         GROUP.bool("SPACE_WITHIN_EMPTY_METHOD_PARENTHESES")
             .title(CodeStyleLocalize.checkboxSpacesCheckboxSpacesEmptyMethodDeclarationParentheses())
             .section(CodeStyleLocalize.groupSpacesWithin())
+            .externalName("space_within_empty_method_parentheses")
             .build();
 
     public static final CodeStyleProperty<Boolean> SPACE_WITHIN_METHOD_CALL_PARENTHESES = GROUP.bool("SPACE_WITHIN_METHOD_CALL_PARENTHESES")
@@ -369,6 +386,7 @@ public final class StandardCodeStyle {
         GROUP.bool("SPACE_WITHIN_EMPTY_METHOD_CALL_PARENTHESES")
             .title(CodeStyleLocalize.checkboxSpacesCheckboxSpacesEmptyMethodCallParentheses())
             .section(CodeStyleLocalize.groupSpacesWithin())
+            .externalName("space_within_empty_method_call_parentheses")
             .build();
 
     public static final CodeStyleProperty<Boolean> SPACE_WITHIN_IF_PARENTHESES = GROUP.bool("SPACE_WITHIN_IF_PARENTHESES")
@@ -466,12 +484,14 @@ public final class StandardCodeStyle {
     public static final CodeStyleProperty<Boolean> SPACE_BEFORE_SEMICOLON = GROUP.bool("SPACE_BEFORE_SEMICOLON")
         .title(CodeStyleLocalize.checkboxSpacesBeforeSemicolon())
         .section(CodeStyleLocalize.groupSpacesOther())
+        .externalName("space_before_for_semicolon")
         .build();
 
     public static final CodeStyleProperty<Boolean> SPACE_AFTER_SEMICOLON = GROUP.bool("SPACE_AFTER_SEMICOLON")
         .title(CodeStyleLocalize.checkboxSpacesAfterSemicolon())
         .section(CodeStyleLocalize.groupSpacesOther())
         .defaultValue(true)
+        .externalName("space_after_for_semicolon")
         .build();
 
     public static final CodeStyleProperty<Boolean> SPACE_AFTER_TYPE_CAST = GROUP.bool("SPACE_AFTER_TYPE_CAST")
@@ -500,6 +520,7 @@ public final class StandardCodeStyle {
             .title(ApplicationLocalize.editboxKeepBlanklinesBeforeRbrace())
             .section(CodeStyleLocalize.titleKeepBlankLines())
             .defaultValue(2)
+            .externalName("keep_blank_lines_before_right_brace")
             .build();
 
     public static final CodeStyleProperty<Integer> BLANK_LINES_BEFORE_PACKAGE =
@@ -676,6 +697,7 @@ public final class StandardCodeStyle {
     public static final CodeStyleProperty<BraceStyle> BRACE_STYLE = GROUP.choice("BRACE_STYLE", CodeStyleChoices.BRACE_PLACEMENT)
         .title(CodeStyleLocalize.wrappingBracePlacementOther())
         .section(CodeStyleLocalize.wrappingBracePlacement())
+        .externalName("block_brace_style")
         .build();
 
     public static final CodeStyleProperty<WrapType> EXTENDS_LIST_WRAP = GROUP.choice("EXTENDS_LIST_WRAP", CodeStyleChoices.WRAP)
@@ -729,12 +751,14 @@ public final class StandardCodeStyle {
         GROUP.bool("METHOD_PARAMETERS_LPAREN_ON_NEXT_LINE")
             .title(CodeStyleLocalize.wrappingNewLineAfterLpar())
             .section(CodeStyleLocalize.wrappingMethodParameters())
+            .externalName("method_parameters_new_line_after_left_paren")
             .build();
 
     public static final CodeStyleProperty<Boolean> METHOD_PARAMETERS_RPAREN_ON_NEXT_LINE =
         GROUP.bool("METHOD_PARAMETERS_RPAREN_ON_NEXT_LINE")
             .title(CodeStyleLocalize.wrappingRparOnNewLine())
             .section(CodeStyleLocalize.wrappingMethodParameters())
+            .externalName("method_parameters_right_paren_on_new_line")
             .build();
 
     public static final CodeStyleProperty<WrapType> CALL_PARAMETERS_WRAP = GROUP.choice("CALL_PARAMETERS_WRAP", CodeStyleChoices.WRAP)
@@ -755,16 +779,19 @@ public final class StandardCodeStyle {
     public static final CodeStyleProperty<Boolean> CALL_PARAMETERS_LPAREN_ON_NEXT_LINE = GROUP.bool("CALL_PARAMETERS_LPAREN_ON_NEXT_LINE")
         .title(CodeStyleLocalize.wrappingNewLineAfterLpar())
         .section(CodeStyleLocalize.wrappingMethodArguments())
+        .externalName("call_parameters_new_line_after_left_paren")
         .build();
 
     public static final CodeStyleProperty<Boolean> CALL_PARAMETERS_RPAREN_ON_NEXT_LINE = GROUP.bool("CALL_PARAMETERS_RPAREN_ON_NEXT_LINE")
         .title(CodeStyleLocalize.wrappingRparOnNewLine())
         .section(CodeStyleLocalize.wrappingMethodArguments())
+        .externalName("call_parameters_right_paren_on_new_line")
         .build();
 
     public static final CodeStyleProperty<Boolean> ALIGN_MULTILINE_METHOD_BRACKETS = GROUP.bool("ALIGN_MULTILINE_METHOD_BRACKETS")
         .title(CodeStyleLocalize.wrappingAlignWhenMultiline())
         .section(CodeStyleLocalize.wrappingMethodParentheses())
+        .externalName("align_multiline_method_parentheses")
         .build();
 
     public static final CodeStyleProperty<WrapType> METHOD_CALL_CHAIN_WRAP = GROUP.choice("METHOD_CALL_CHAIN_WRAP", CodeStyleChoices.WRAP)
@@ -812,11 +839,13 @@ public final class StandardCodeStyle {
     public static final CodeStyleProperty<Boolean> FOR_STATEMENT_LPAREN_ON_NEXT_LINE = GROUP.bool("FOR_STATEMENT_LPAREN_ON_NEXT_LINE")
         .title(CodeStyleLocalize.wrappingNewLineAfterLpar())
         .section(CodeStyleLocalize.wrappingForStatement())
+        .externalName("for_statement_new_line_after_left_paren")
         .build();
 
     public static final CodeStyleProperty<Boolean> FOR_STATEMENT_RPAREN_ON_NEXT_LINE = GROUP.bool("FOR_STATEMENT_RPAREN_ON_NEXT_LINE")
         .title(CodeStyleLocalize.wrappingRparOnNewLine())
         .section(CodeStyleLocalize.wrappingForStatement())
+        .externalName("for_statement_right_paren_on_new_line")
         .build();
 
     public static final CodeStyleProperty<ForceBraces> FOR_BRACE_FORCE = GROUP.choice("FOR_BRACE_FORCE", CodeStyleChoices.FORCE_BRACES)
@@ -833,6 +862,7 @@ public final class StandardCodeStyle {
         GROUP.choice("DOWHILE_BRACE_FORCE", CodeStyleChoices.FORCE_BRACES)
             .title(CodeStyleLocalize.wrappingForceBraces())
             .section(CodeStyleLocalize.wrappingDowhileStatement())
+            .externalName("do_while_brace_force")
             .build();
 
     public static final CodeStyleProperty<Boolean> WHILE_ON_NEW_LINE = GROUP.bool("WHILE_ON_NEW_LINE")
@@ -856,6 +886,7 @@ public final class StandardCodeStyle {
         .title(CodeStyleLocalize.wrappingCaseStatementsOnOneLine())
         .section(CodeStyleLocalize.wrappingSwitchStatement())
         .defaultValue(true)
+        .externalName("case_statement_on_separate_line")
         .build();
 
     public static final CodeStyleProperty<WrapType> RESOURCE_LIST_WRAP = GROUP.choice("RESOURCE_LIST_WRAP", CodeStyleChoices.WRAP)
@@ -872,11 +903,13 @@ public final class StandardCodeStyle {
     public static final CodeStyleProperty<Boolean> RESOURCE_LIST_LPAREN_ON_NEXT_LINE = GROUP.bool("RESOURCE_LIST_LPAREN_ON_NEXT_LINE")
         .title(CodeStyleLocalize.wrappingNewLineAfterLpar())
         .section(CodeStyleLocalize.wrappingTryResources())
+        .externalName("resource_list_new_line_after_left_paren")
         .build();
 
     public static final CodeStyleProperty<Boolean> RESOURCE_LIST_RPAREN_ON_NEXT_LINE = GROUP.bool("RESOURCE_LIST_RPAREN_ON_NEXT_LINE")
         .title(CodeStyleLocalize.wrappingRparOnNewLine())
         .section(CodeStyleLocalize.wrappingTryResources())
+        .externalName("resource_list_right_paren_on_new_line")
         .build();
 
     public static final CodeStyleProperty<Boolean> CATCH_ON_NEW_LINE = GROUP.bool("CATCH_ON_NEW_LINE")
@@ -913,11 +946,13 @@ public final class StandardCodeStyle {
     public static final CodeStyleProperty<Boolean> PARENTHESES_EXPRESSION_LPAREN_WRAP = GROUP.bool("PARENTHESES_EXPRESSION_LPAREN_WRAP")
         .title(CodeStyleLocalize.wrappingNewLineAfterLpar())
         .section(CodeStyleLocalize.wrappingBinaryOperations())
+        .externalName("parentheses_expression_new_line_after_left_paren")
         .build();
 
     public static final CodeStyleProperty<Boolean> PARENTHESES_EXPRESSION_RPAREN_WRAP = GROUP.bool("PARENTHESES_EXPRESSION_RPAREN_WRAP")
         .title(CodeStyleLocalize.wrappingRparOnNewLine())
         .section(CodeStyleLocalize.wrappingBinaryOperations())
+        .externalName("parentheses_expression_right_paren_on_new_line")
         .build();
 
     public static final CodeStyleProperty<WrapType> ASSIGNMENT_WRAP = GROUP.choice("ASSIGNMENT_WRAP", CodeStyleChoices.WRAP)
@@ -981,12 +1016,14 @@ public final class StandardCodeStyle {
         GROUP.bool("ARRAY_INITIALIZER_LBRACE_ON_NEXT_LINE")
             .title(CodeStyleLocalize.wrappingNewLineAfterLbrace())
             .section(CodeStyleLocalize.wrappingArrayInitializer())
+            .externalName("array_initializer_new_line_after_left_brace")
             .build();
 
     public static final CodeStyleProperty<Boolean> ARRAY_INITIALIZER_RBRACE_ON_NEXT_LINE =
         GROUP.bool("ARRAY_INITIALIZER_RBRACE_ON_NEXT_LINE")
             .title(CodeStyleLocalize.wrappingRbraceOnNewLine())
             .section(CodeStyleLocalize.wrappingArrayInitializer())
+            .externalName("array_initializer_right_brace_on_new_line")
             .build();
 
     public static final CodeStyleProperty<Boolean> MODIFIER_LIST_WRAP = GROUP.bool("MODIFIER_LIST_WRAP")

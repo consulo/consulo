@@ -96,7 +96,7 @@ class SandBlock extends AbstractBlock {
 
     private Indent getChildIndent(IElementType type, boolean inBraces) {
         if (inBraces) {
-            return Indent.getSpaceIndent(myOptions.contentIndent());
+            return myOptions.contentIndent();
         }
         if (type == SandTokens.LBRACE || type == SandTokens.RBRACE) {
             return Indent.getSpaceIndent(myOptions.braceIndent());
@@ -106,7 +106,7 @@ class SandBlock extends AbstractBlock {
 
     @Override
     protected Indent getChildIndent() {
-        return isFile() ? Indent.getNoneIndent() : Indent.getSpaceIndent(myOptions.contentIndent());
+        return isFile() ? Indent.getNoneIndent() : myOptions.contentIndent();
     }
 
     @Override
