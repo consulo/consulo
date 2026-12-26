@@ -16,6 +16,7 @@
 package consulo.sandboxPlugin.lang.codeStyle;
 
 import consulo.language.codeStyle.WrapType;
+import consulo.language.codeStyle.localize.CodeStyleLocalize;
 import consulo.language.codeStyle.property.CodeStyleChoices;
 import consulo.language.codeStyle.property.CodeStylePageType;
 import consulo.language.codeStyle.property.CodeStyleProperty;
@@ -42,15 +43,18 @@ public final class SandCodeStyle {
 
     public static final CodeStyleProperty<Integer> BLANK_LINES_AROUND_DEFINITION = GROUP.integer("BLANK_LINES_AROUND_DEFINITION", 0, 10)
         .title(SandLocalize.codeStyleBlankLinesAroundDefinition())
+        .section(CodeStyleLocalize.titleMinimumBlankLines())
         .inherits(StandardCodeStyle.BLANK_LINES_AROUND_CLASS)
         .build();
 
     public static final CodeStyleProperty<Integer> BLANK_LINES_AROUND_DIRECTIVES = GROUP.integer("BLANK_LINES_AROUND_DIRECTIVES", 0, 10)
         .title(SandLocalize.codeStyleBlankLinesAroundDirectives())
+        .section(CodeStyleLocalize.titleMinimumBlankLines())
         .build();
 
     public static final CodeStyleProperty<WrapType> STRINGS_WRAP = GROUP.choice("STRINGS_WRAP", CodeStyleChoices.WRAP)
         .title(SandLocalize.codeStyleStrings())
+        .section(SandLocalize.codeStyleStrings())
         .defaultValue(WrapType.CHOP_DOWN_IF_LONG)
         .build();
 

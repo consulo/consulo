@@ -16,9 +16,7 @@
 package consulo.sandboxPlugin.lang.codeStyle;
 
 import consulo.annotation.component.ExtensionImpl;
-import consulo.application.localize.ApplicationLocalize;
 import consulo.language.Language;
-import consulo.language.codeStyle.localize.CodeStyleLocalize;
 import consulo.language.codeStyle.property.CodeStyleDescription;
 import consulo.language.codeStyle.property.LanguageCodeStyleProvider;
 import consulo.language.codeStyle.property.StandardCodeStyle;
@@ -55,37 +53,32 @@ public class SandCodeStyleProvider implements LanguageCodeStyleProvider {
 
         description.page(StandardCodeStylePages.SPACES)
             .sample(SandLocalize.codestyleSpaces(), SandFileType.INSTANCE)
-            .section(CodeStyleLocalize.groupSpacesBeforeLeftBrace())
-            .add(StandardCodeStyle.SPACE_BEFORE_CLASS_LBRACE)
-            .section(CodeStyleLocalize.groupSpacesWithin())
-            .add(StandardCodeStyle.SPACE_WITHIN_BRACES)
+            .add(StandardCodeStyle.SPACE_BEFORE_CLASS_LBRACE, StandardCodeStyle.SPACE_WITHIN_BRACES)
             .section(SandLocalize.codeStyleSectionColon())
             .add(StandardCodeStyle.SPACE_BEFORE_COLON)
             .add(StandardCodeStyle.SPACE_AFTER_COLON);
 
         description.page(StandardCodeStylePages.BLANK_LINES)
             .sample(SandLocalize.codestyleBlanklines(), Sand2FileType.INSTANCE)
-            .section(CodeStyleLocalize.titleKeepBlankLines())
-            .add(StandardCodeStyle.KEEP_BLANK_LINES_IN_DECLARATIONS)
-            .section(CodeStyleLocalize.titleMinimumBlankLines())
-            .add(StandardCodeStyle.BLANK_LINES_AROUND_CLASS)
-            .add(SandCodeStyle.BLANK_LINES_AROUND_DEFINITION);
+            .add(
+                StandardCodeStyle.KEEP_BLANK_LINES_IN_DECLARATIONS,
+                StandardCodeStyle.BLANK_LINES_AROUND_CLASS,
+                SandCodeStyle.BLANK_LINES_AROUND_DEFINITION
+            );
 
         description.page(StandardCodeStylePages.WRAPPING)
             .sample(SandLocalize.codestyleWrapping(), SandFileType.INSTANCE)
             .sampleRightMargin(40)
-            .section(ApplicationLocalize.titleGeneral())
-            .add(StandardCodeStyle.RIGHT_MARGIN)
-            .add(StandardCodeStyle.WRAP_ON_TYPING)
-            .section(CodeStyleLocalize.wrappingKeepWhenReformatting())
-            .add(StandardCodeStyle.KEEP_LINE_BREAKS)
-            .section(CodeStyleLocalize.wrappingAndBraces())
-            .add(SandCodeStyle.STRINGS_WRAP)
-            .add(StandardCodeStyle.CLASS_BRACE_STYLE);
+            .add(
+                StandardCodeStyle.RIGHT_MARGIN,
+                StandardCodeStyle.WRAP_ON_TYPING,
+                StandardCodeStyle.KEEP_LINE_BREAKS,
+                StandardCodeStyle.CLASS_BRACE_STYLE,
+                SandCodeStyle.STRINGS_WRAP
+            );
 
         description.page(SandCodeStyle.DIRECTIVES)
             .sample(SandLocalize.codestyleDirectives(), SandFileType.INSTANCE)
-            .section(CodeStyleLocalize.titleMinimumBlankLines())
             .add(SandCodeStyle.BLANK_LINES_AROUND_DIRECTIVES);
     }
 }
