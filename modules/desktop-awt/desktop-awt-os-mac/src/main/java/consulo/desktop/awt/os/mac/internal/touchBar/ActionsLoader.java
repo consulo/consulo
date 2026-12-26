@@ -1,7 +1,7 @@
 // Copyright 2000-2022 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.desktop.awt.os.mac.internal.touchBar;
 
-import consulo.ide.impl.idea.ide.ui.customization.CustomisedActionGroup;
+import consulo.ui.ex.impl.internal.customization.CustomisedActionGroup;
 import consulo.ide.localize.IdeLocalize;
 import consulo.logging.Logger;
 import consulo.platform.base.icon.PlatformIconGroup;

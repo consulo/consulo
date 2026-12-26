@@ -15,6 +15,8 @@
  */
 package consulo.headless.ui.impl;
 
+import consulo.ui.ex.KeyStrokeBox;
+import consulo.ui.ex.MouseShortcutBox;
 import consulo.ui.internal.BaseRadioGroup;
 import consulo.ui.RadioGroup;
 import consulo.application.impl.internal.ModalityStateImpl;
@@ -551,6 +553,16 @@ public abstract class HeadlessUIInternalBase extends UIInternal implements UIInt
     @Override
     public Toast _Components_toast() {
         return new HeadlessToast();
+    }
+
+    @Override
+    public KeyStrokeBox _Components_keyStrokeBox() {
+        return new HeadlessKeyStrokeBox();
+    }
+
+    @Override
+    public MouseShortcutBox _Components_mouseShortcutBox(boolean allowDoubleClick) {
+        return new HeadlessMouseShortcutBox();
     }
 
     @Override

@@ -21,6 +21,8 @@ import consulo.ui.ListBox;
 import consulo.ui.Tree;
 import consulo.ui.TreeModel;
 import consulo.ui.ex.ComboBoxWithCustomPopup;
+import consulo.ui.ex.KeyStrokeBox;
+import consulo.ui.ex.MouseShortcutBox;
 import consulo.ui.ex.action.AnAction;
 import consulo.ui.internal.UIInternal;
 import consulo.ui.layout.DockLayout;
@@ -55,6 +57,14 @@ public interface UIInternalEx {
     }
 
     default MemoryIndicator _Components_memoryIndicator(LocalizeValue widestText) {
+        throw new UnsupportedOperationException();
+    }
+
+    default KeyStrokeBox _Components_keyStrokeBox() {
+        throw new UnsupportedOperationException();
+    }
+
+    default MouseShortcutBox _Components_mouseShortcutBox(boolean allowDoubleClick) {
         throw new UnsupportedOperationException();
     }
 

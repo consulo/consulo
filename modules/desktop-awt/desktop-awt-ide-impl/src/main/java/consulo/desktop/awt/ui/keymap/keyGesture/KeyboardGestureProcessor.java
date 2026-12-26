@@ -18,12 +18,12 @@ package consulo.desktop.awt.ui.keymap.keyGesture;
 import consulo.application.util.registry.Registry;
 import consulo.dataContext.DataContext;
 import consulo.desktop.awt.ui.keymap.IdeKeyEventDispatcher;
-import consulo.ide.impl.idea.openapi.keymap.impl.ActionProcessor;
-import consulo.ide.impl.idea.openapi.keymap.impl.KeyState;
 import consulo.ui.ex.action.*;
 import consulo.ui.ex.action.event.AnActionEventVisitor;
 import consulo.ui.ex.awt.UIUtil;
 import consulo.ui.ex.awtUnsafe.TargetAWT;
+import consulo.ui.ex.impl.internal.keymap.ActionProcessor;
+import consulo.ui.ex.impl.internal.keymap.KeyState;
 import consulo.util.lang.SystemProperties;
 
 import javax.swing.*;

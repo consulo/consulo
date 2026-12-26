@@ -2,8 +2,6 @@
 package consulo.ide.impl.idea.ide.actions;
 
 import consulo.searchEverywhere.SearchEverywhereManager;
-import consulo.ide.impl.idea.openapi.keymap.impl.ActionShortcutRestrictions;
-import consulo.ide.impl.idea.openapi.keymap.impl.ui.KeymapPanel;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.ActionManager;
@@ -12,6 +10,8 @@ import consulo.ui.ex.action.LegacyDumbAwareAction;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.Presentation;
 import consulo.ui.ex.awt.UIExAWTDataKey;
+import consulo.ui.ex.impl.internal.keymap.ActionShortcutRestrictions;
+import consulo.ui.ex.impl.internal.keymap.setting.KeymapPanel;
 import consulo.ui.ex.keymap.Keymap;
 import consulo.ui.ex.keymap.KeymapManager;
 import consulo.ui.ex.popup.JBPopup;

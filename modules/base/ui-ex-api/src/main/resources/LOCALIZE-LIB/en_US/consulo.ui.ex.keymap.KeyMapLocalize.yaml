@@ -8,10 +8,20 @@ action.separator:
     text: Separator
 actions.tree.external.tools.group:
     text: External Tools
+add.abbreviation.action.text:
+    text: Add Abbreviation
+add.abbreviation.dialog.message:
+    text: 'Enter new abbreviation:'
+add.abbreviation.dialog.title:
+    text: Abbreviation
+add.keyboard.shortcut.action.text:
+    text: Add Keyboard Shortcut
 add.keyboard.shortcut.button:
     text: Add &Keyboard Shortcut...
 add.keymap.label:
     text: A&dd
+add.mouse.shortcut.action.text:
+    text: Add Mouse Shortcut
 add.mouse.shortcut.button:
     text: Add &Mouse Shortcut...
 all.actions.group.title:
@@ -108,6 +118,8 @@ edit.shortcut.action.description:
     text: Edit shortcut
 edit.shortcut.action.text:
     text: Edit Shortcut
+edit.shortcuts.popup.title:
+    text: Edit Shortcuts
 editor.actions.group.title:
     text: Editor Actions
 editor.popup.menu.title:
@@ -152,6 +164,10 @@ j2ee.view.popup.menu.title:
     text: Java EE View Popup Menu
 key.maps.name:
     text: Key maps
+key.stroke.box.placeholder:
+    text: Press the keys
+key.stroke.special.keys.action.text:
+    text: Set a Key Which Cannot Be Pressed Here
 keyboard.shortcut.dialog.title:
     text: Enter Keyboard Shortcut
 keymap.display.name:
@@ -198,6 +214,10 @@ mouse.shortcut.dialog.title:
     text: Enter Mouse Shortcut
 mouse.shortcut.label:
     text: Click here to enter mouse shortcut
+mouse.wheel.down.shortcut.text:
+    text: '{0}Mouse Wheel Down'
+mouse.wheel.up.shortcut.text:
+    text: '{0}Mouse Wheel Up'
 new.indexed.keymap.name:
     text: '{0} copy {1}'
 new.keymap.name:
@@ -218,6 +238,8 @@ prefix.key.pressed.message:
     text: Prefix Key Pressed.
 project.view.popup.menu.title:
     text: Project View Popup Menu
+quick.list.panel.add.actions.title:
+    text: Add Actions to Quick List
 quick.list.panel.add.separator.button:
     text: Add Separator
 quick.list.panel.description.label:
@@ -228,20 +250,34 @@ quick.list.panel.move.down.button:
     text: Move &Down
 quick.list.panel.move.up.button:
     text: Move &Up
+quick.lists.description:
+    text: Quick Lists allow you to define commonly used groups of actions (for example, refactoring or VCS actions) and to assign keyboard shortcuts to such groups.
 quick.lists.group.title:
     text: Quick Lists
 quick.lists.ide.border.factory.title:
     text: Quick lists
+remove.abbreviation.action.text:
+    text: Remove Abbreviation ''{0}''
 remove.keymap.label:
     text: Remo&ve
+remove.shortcut.action.text:
+    text: Remove {0}
 remove.shortcut.button:
     text: '&Remove'
+rename.keymap.button:
+    text: '&Rename...'
+rename.keymap.dialog.message:
+    text: 'New name of the keymap:'
+rename.keymap.dialog.title:
+    text: Rename Keymap
 second.stroke.panel.title:
     text: Second Stroke
 shortcut.in.group.text:
     text: in {0}
 shortcut.preview.ide.border.factory.title:
     text: Shortcut Preview
+shortcut.set.action.text:
+    text: Set {0}
 shortcuts.column.name:
     text: Shortcuts
 shortcuts.keymap.label:

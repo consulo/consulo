@@ -105,8 +105,9 @@ public class DesktopQtInputDetails {
      * <p>
      * Punctuation is deliberately absent from that table. Qt reports the character the key produces, so shift and
      * nine arrive as {@code Key_ParenLeft}, whose code collides with the code of the down arrow - which is how
-     * typing a bracket once moved the caret instead. Punctuation is reached through {@link #shiftedKeyCode},
-     * which works from the unshifted character rather than from the qt key.
+     * typing a bracket once moved the caret instead. With shift held down punctuation is reached through
+     * {@link #shiftedKeyCode}, which works from the unshifted character rather than from the qt key, and without it
+     * through {@link #punctuationKeyCode}, which names only the characters a key produces on its own.
      */
     public static @Nullable KeyCode keyCode(QKeyEvent event, EnumSet<ModifiedInputDetails.Modifier> modifiers) {
         KeyCode named = QT_KEY_CODES.get(event.key());
@@ -119,7 +120,7 @@ public class DesktopQtInputDetails {
             return KeyCode.of(key);
         }
 
-        return modifiers.contains(ModifiedInputDetails.Modifier.SHIFT) ? shiftedKeyCode(event) : null;
+        return modifiers.contains(ModifiedInputDetails.Modifier.SHIFT) ? shiftedKeyCode(event) : punctuationKeyCode(event.key());
     }
 
     /**
@@ -144,10 +145,35 @@ public class DesktopQtInputDetails {
             case 0x5F -> '-'; // Key_Underscore
             case 0x3C -> ','; // Key_Less
             case 0x3E -> '.'; // Key_Greater
+            case 0x7B -> '['; // Key_BraceLeft
+            case 0x7D -> ']'; // Key_BraceRight
+            case 0x7C -> '\\'; // Key_Bar
+            case 0x22 -> '\''; // Key_QuoteDbl
+            case 0x7E -> '`'; // Key_AsciiTilde
             default -> -1;
         };
 
-        return unshifted < 0 ? null : KeyCode.of(unshifted);
+        return unshifted < 0 ? null : unshifted >= '0' && unshifted <= '9' ? KeyCode.of(unshifted) : punctuationKeyCode(unshifted);
+    }
+
+    /**
+     * The key which produces a punctuation character with nothing held down.
+     */
+    private static @Nullable KeyCode punctuationKeyCode(int character) {
+        return switch (character) {
+            case ',' -> KeyCode.COMMA;
+            case '-' -> KeyCode.MINUS;
+            case '.' -> KeyCode.PERIOD;
+            case '/' -> KeyCode.SLASH;
+            case ';' -> KeyCode.SEMICOLON;
+            case '=' -> KeyCode.EQUALS;
+            case '[' -> KeyCode.OPEN_BRACKET;
+            case '\\' -> KeyCode.BACK_SLASH;
+            case ']' -> KeyCode.CLOSE_BRACKET;
+            case '`' -> KeyCode.BACK_QUOTE;
+            case '\'' -> KeyCode.QUOTE;
+            default -> null;
+        };
     }
     /**
      * The details of a click for which the mouse event which drove it is at hand.

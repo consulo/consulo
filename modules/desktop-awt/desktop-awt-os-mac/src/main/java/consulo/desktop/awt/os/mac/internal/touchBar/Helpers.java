@@ -5,7 +5,7 @@ import consulo.application.Application;
 import consulo.application.ApplicationManager;
 import consulo.application.util.mac.foundation.Foundation;
 import consulo.application.util.mac.foundation.ID;
-import consulo.ide.impl.idea.ide.ui.customization.CustomisedActionGroup;
+import consulo.ui.ex.impl.internal.customization.CustomisedActionGroup;
 import consulo.logging.Logger;
 import consulo.process.ExecutionException;
 import consulo.process.ProcessHandler;

@@ -34,6 +34,7 @@ module consulo.configurable.api {
         consulo.desktop.awt.ide.impl,
         consulo.desktop.awt.ui.impl,
         consulo.ui.ex.awt.api,
+        consulo.ui.ex.impl,
         consulo.execution.debug.impl,
         consulo.remote.server.impl,
         consulo.execution.impl,

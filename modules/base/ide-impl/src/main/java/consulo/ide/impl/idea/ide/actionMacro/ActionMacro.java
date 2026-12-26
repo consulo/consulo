@@ -24,6 +24,7 @@ import consulo.ide.impl.idea.openapi.ui.playback.commands.TypeCommand;
 import consulo.ide.localize.IdeLocalize;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.ActionManager;
+import consulo.ui.ex.action.IdeActions;
 import consulo.ui.ex.awt.AWTConstants;
 import consulo.ui.ex.internal.ActionUpdateInvoker;
 import consulo.ui.ex.action.AnAction;
@@ -47,7 +48,7 @@ public class ActionMacro implements JDOMExternalizable {
   private String myName;
 
   private final List<ActionDescriptor> myActions = new ArrayList<>();
-  public static final String MACRO_ACTION_PREFIX = "Macro.";
+  public static final String MACRO_ACTION_PREFIX = IdeActions.MACRO_ACTION_PREFIX;
   private static final String ATTRIBUTE_NAME = "name";
   private static final String ELEMENT_TYPING = "typing";
 

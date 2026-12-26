@@ -38,7 +38,7 @@ import consulo.language.editor.util.IdeView;
 import consulo.ide.impl.idea.ide.projectView.impl.ProjectViewPaneImpl;
 import consulo.ide.impl.idea.ide.projectView.impl.ProjectViewTree;
 import consulo.ide.impl.idea.ide.scopeView.nodes.BasePsiNode;
-import consulo.ide.impl.idea.ide.ui.customization.CustomizationUtil;
+import consulo.ui.ex.impl.internal.customization.CustomizationUtil;
 import consulo.ide.impl.idea.ide.util.DeleteHandler;
 import consulo.ide.impl.idea.openapi.roots.ui.configuration.actions.ModuleDeleteProvider;
 import consulo.ide.impl.idea.packageDependencies.DefaultScopesProvider;

@@ -33,7 +33,7 @@ import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.language.editor.util.IdeView;
 import consulo.ide.impl.idea.ide.favoritesTreeView.actions.*;
-import consulo.ide.impl.idea.ide.ui.customization.CustomizationUtil;
+import consulo.ui.ex.impl.internal.customization.CustomizationUtil;
 import consulo.ide.impl.idea.ide.util.DeleteHandler;
 import consulo.ide.impl.idea.openapi.roots.ui.configuration.actions.ModuleDeleteProvider;
 import consulo.ide.localize.IdeLocalize;

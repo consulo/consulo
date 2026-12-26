@@ -28,6 +28,8 @@ import consulo.ui.chart.FlameGraphModel;
 import consulo.ui.chart.StateChart;
 import consulo.ui.chart.TimeAxis;
 import consulo.ui.chart.TimeSeriesChart;
+import consulo.ui.ex.KeyStrokeBox;
+import consulo.ui.ex.MouseShortcutBox;
 import consulo.ui.impl.chart.TimeAxisImpl;
 import consulo.ui.graph.Graph;
 import consulo.ui.graph.GraphModel;
@@ -670,6 +672,16 @@ public class DesktopQtUIInternalImpl extends UIInternal implements UIInternalEx 
     @Override
     public Toast _Components_toast() {
         return new DesktopQtToastImpl();
+    }
+
+    @Override
+    public KeyStrokeBox _Components_keyStrokeBox() {
+        return new DesktopQtKeyStrokeBoxImpl();
+    }
+
+    @Override
+    public MouseShortcutBox _Components_mouseShortcutBox(boolean allowDoubleClick) {
+        return new DesktopQtMouseShortcutBoxImpl(allowDoubleClick);
     }
 
     @Override

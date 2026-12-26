@@ -16,7 +16,7 @@
 package consulo.desktop.awt.internal.inspector;
 
 import consulo.desktop.awt.ui.IdeEventQueue;
-import consulo.ide.impl.idea.openapi.keymap.impl.ui.MouseShortcutPanel;
+import consulo.desktop.awt.ui.impl.DesktopShortcutCapture;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.ActionPlaces;
 import consulo.ui.ex.action.AnActionEvent;
@@ -82,7 +82,7 @@ public abstract class UiMouseAction extends DumbAwareToggleAction {
             if (component == null) {
                 component = source;
             }
-            if (component instanceof MouseShortcutPanel || component.getParent() instanceof MouseShortcutPanel) {
+            if (component instanceof DesktopShortcutCapture || component.getParent() instanceof DesktopShortcutCapture) {
                 return false;
             }
 

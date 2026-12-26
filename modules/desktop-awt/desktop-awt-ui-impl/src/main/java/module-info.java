@@ -43,6 +43,7 @@ open module consulo.desktop.awt.ui.impl {
     requires miglayout;
     requires com.google.common;
     requires com.github.weisj.jsvg;
+    requires consulo.desktop.awt.eawt.wrapper;
     requires jetbrains.runtime.api;
 
     requires jdk.xml.dom;

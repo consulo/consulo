@@ -10,6 +10,8 @@ module consulo.ui.ex.impl {
     requires transitive consulo.project.ui.api;
     requires transitive consulo.language.api;
     requires transitive consulo.code.editor.api;
+    requires consulo.configurable.api;
+    requires consulo.process.api;
     requires consulo.ui.impl;
     requires consulo.util.nodep;
     requires gnu.trove;
@@ -87,11 +89,19 @@ module consulo.ui.ex.impl {
         consulo.it,
         consulo.web.ui.impl;
 
+    exports consulo.ui.ex.impl.internal.keymap.setting to consulo.ide.impl;
+
+    exports consulo.ui.ex.impl.internal.customization to
+        consulo.desktop.awt.ide.impl,
+        consulo.desktop.awt.os.mac,
+        consulo.ide.impl;
+
     exports consulo.ui.ex.impl.internal.animation to
         consulo.code.editor.impl,
         consulo.desktop.awt.ui.impl;
 
     opens consulo.ui.ex.impl.internal.keymap to consulo.util.xml.serializer;
+    opens consulo.ui.ex.impl.internal.customization to consulo.util.xml.serializer;
     opens consulo.ui.ex.impl.internal.hint to consulo.util.xml.serializer;
     opens consulo.ui.ex.impl.internal.animation to com.sun.jna;
 }

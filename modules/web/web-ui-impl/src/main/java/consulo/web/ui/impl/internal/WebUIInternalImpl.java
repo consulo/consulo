@@ -30,6 +30,8 @@ import consulo.disposer.Disposable;
 import consulo.localize.LocalizeValue;
 import consulo.ui.AdvancedLabel;
 import consulo.ui.*;
+import consulo.ui.ex.KeyStrokeBox;
+import consulo.ui.ex.MouseShortcutBox;
 import consulo.ui.messageList.MessageInput;
 import consulo.ui.messageList.MessageList;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -420,6 +422,16 @@ public class WebUIInternalImpl extends UIInternal implements UIInternalEx {
     @Override
     public Toast _Components_toast() {
         return new WebToastImpl();
+    }
+
+    @Override
+    public KeyStrokeBox _Components_keyStrokeBox() {
+        return new WebKeyStrokeBoxImpl();
+    }
+
+    @Override
+    public MouseShortcutBox _Components_mouseShortcutBox(boolean allowDoubleClick) {
+        return new WebMouseShortcutBoxImpl(allowDoubleClick);
     }
 
     @Override

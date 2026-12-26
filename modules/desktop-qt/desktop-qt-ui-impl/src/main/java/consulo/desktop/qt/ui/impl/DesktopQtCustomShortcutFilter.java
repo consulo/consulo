@@ -99,6 +99,10 @@ public final class DesktopQtCustomShortcutFilter {
                     return false;
                 }
 
+                if (widget instanceof DesktopQtShortcutCaptureWidget) {
+                    return false;
+                }
+
                 KeyStroke keyStroke = toKeyStroke(keyEvent);
                 if (keyStroke == null) {
                     return false;

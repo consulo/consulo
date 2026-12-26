@@ -20,6 +20,11 @@ package consulo.ui.ex.action;
  */
 @SuppressWarnings("unused")
 public interface IdeActions {
+    /**
+     * What the ids of the actions of recorded macros start with.
+     */
+    String MACRO_ACTION_PREFIX = "Macro.";
+
     String ACTION_EDITOR_CUT = "EditorCut";
 
     String ACTION_EDITOR_COPY = "EditorCopy";

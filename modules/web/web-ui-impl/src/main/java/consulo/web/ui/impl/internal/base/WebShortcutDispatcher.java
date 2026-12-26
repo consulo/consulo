@@ -323,6 +323,18 @@ public final class WebShortcutDispatcher {
     );
 
     /**
+     * @param domKeyCode the {@code KeyboardEvent.keyCode} of the browser
+     */
+    public static KeyCode fromDomKeyCode(int domKeyCode) {
+        for (Map.Entry<KeyCode, Integer> entry : DOM_KEY_CODES.entrySet()) {
+            if (entry.getValue() == domKeyCode) {
+                return entry.getKey();
+            }
+        }
+        return KeyCode.of(domKeyCode);
+    }
+
+    /**
      * The same shape the browser builds from a key event - the modifiers in a fixed order and the key by the code
      * {@code KeyboardEvent.keyCode} of the browser answers with.
      */

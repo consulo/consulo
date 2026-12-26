@@ -22,7 +22,10 @@ import consulo.desktop.awt.ui.impl.avatar.DesktopAvatarImpl;
 import consulo.desktop.awt.ui.impl.badge.DesktopBadgeImpl;
 import consulo.desktop.awt.ui.impl.breadcrumbs.DesktopBreadcrumbsImpl;
 import consulo.desktop.awt.ui.impl.popup.DesktopAWTLightPopupImpl;
+import consulo.desktop.awt.ui.impl.textBox.DesktopKeyStrokeBoxImpl;
 import consulo.ui.RadioGroup;
+import consulo.ui.ex.KeyStrokeBox;
+import consulo.ui.ex.MouseShortcutBox;
 import consulo.ui.graph.Graph;
 import consulo.ui.graph.GraphModel;
 import consulo.desktop.awt.ui.impl.adtui.FpsTimer;
@@ -216,6 +219,16 @@ public class DesktopUIInternalImpl extends UIInternal implements UIInternalEx {
     @Override
     public Toast _Components_toast() {
         return new DesktopToastImpl();
+    }
+
+    @Override
+    public KeyStrokeBox _Components_keyStrokeBox() {
+        return new DesktopKeyStrokeBoxImpl();
+    }
+
+    @Override
+    public MouseShortcutBox _Components_mouseShortcutBox(boolean allowDoubleClick) {
+        return new DesktopMouseShortcutBoxImpl(allowDoubleClick);
     }
 
     @Override

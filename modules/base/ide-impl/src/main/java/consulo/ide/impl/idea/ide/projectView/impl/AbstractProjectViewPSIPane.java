@@ -10,7 +10,7 @@ import consulo.dataContext.DataContext;
 import consulo.dataContext.DataManager;
 import consulo.disposer.Disposer;
 import consulo.ide.impl.idea.ide.projectView.BaseProjectTreeBuilder;
-import consulo.ide.impl.idea.ide.ui.customization.CustomizationUtil;
+import consulo.ui.ex.impl.internal.customization.CustomizationUtil;
 import consulo.ide.impl.idea.ui.stripe.ErrorStripe;
 import consulo.ide.impl.idea.ui.stripe.ErrorStripePainter;
 import consulo.ide.impl.idea.ui.stripe.TreeUpdater;

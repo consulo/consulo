@@ -24,7 +24,7 @@ import consulo.navigationBar.model.NavBarVm;
 import consulo.application.ui.event.UISettingsListener;
 import consulo.disposer.Disposer;
 import consulo.desktop.awt.wm.navigationToolbar.ui.NavBarBorder;
-import consulo.ide.impl.idea.ide.ui.customization.CustomisedActionGroup;
+import consulo.ui.ex.impl.internal.customization.CustomisedActionGroup;
 import consulo.project.Project;
 import consulo.project.ui.internal.IdeFrameEx;
 import consulo.project.ui.wm.IdeFrame;

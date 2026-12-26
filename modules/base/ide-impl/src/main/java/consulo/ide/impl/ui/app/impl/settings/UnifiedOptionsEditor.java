@@ -21,6 +21,7 @@ import consulo.configurable.SearchableConfigurable;
 import consulo.configurable.Settings;
 import consulo.configurable.internal.ConfigurableSearchHits;
 import consulo.configurable.internal.ConfigurableSearchWalker;
+import consulo.configurable.internal.OptionsSearchMatcher;
 import consulo.configurable.localize.ConfigurableLocalize;
 import consulo.dataContext.DataContext;
 import consulo.dataContext.DataSink;
@@ -436,6 +437,8 @@ public class UnifiedOptionsEditor implements OptionsEditorHost, Disposable {
         }
 
         UnifiedOptionsPage newPage = new UnifiedOptionsPage(configurable);
+        // a page is filled before it is put into the dialog, and may ask for the project as it is
+        newPage.getComponent().putUserData(UiDataProvider.KEY, this::uiDataSnapshot);
         myPages.put(configurable, newPage);
 
         if (newPage.isSupported()) {

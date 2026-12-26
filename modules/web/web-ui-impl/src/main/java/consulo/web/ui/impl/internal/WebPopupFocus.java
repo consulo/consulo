@@ -95,6 +95,22 @@ final class WebPopupFocus {
                     list.focus();
                 }
             });
+
+            // the popover asks for the focus as its overlay opens. one opened in the same step it is attached in is not
+            // drawn by then, and the request is lost - the keys would go on to what the popup was opened from
+            const ensureFocus = () => requestAnimationFrame(() => requestAnimationFrame(() => {
+                if (this.opened && this.isConnected && !this.contains(document.activeElement)) {
+                    this.focus();
+                }
+            }));
+            this.addEventListener('opened-changed', event => {
+                if (event.detail.value) {
+                    ensureFocus();
+                }
+            });
+            if (this.opened) {
+                ensureFocus();
+            }
             """,
             contentSelector,
             VaadinComponentDelegate.FOCUS_REQUEST_ATTRIBUTE

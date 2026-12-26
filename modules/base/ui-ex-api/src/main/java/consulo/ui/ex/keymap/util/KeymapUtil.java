@@ -245,6 +245,13 @@ public class KeymapUtil {
      * @return string representation of passed mouse shortcut.
      */
     public static LocalizeValue getMouseShortcutText(int button, Set<Modifier> modifiers, int clickCount) {
+        if (button == MouseShortcut.BUTTON_WHEEL_UP) {
+            return KeyMapLocalize.mouseWheelUpShortcutText(getModifiersText(modifiers));
+        }
+        if (button == MouseShortcut.BUTTON_WHEEL_DOWN) {
+            return KeyMapLocalize.mouseWheelDownShortcutText(getModifiersText(modifiers));
+        }
+
         if (clickCount < 3) {
             return clickCount == 1
                 ? KeyMapLocalize.mouseClickShortcutText(getModifiersText(modifiers), button)

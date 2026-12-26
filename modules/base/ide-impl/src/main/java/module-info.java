@@ -309,7 +309,6 @@ open module consulo.ide.impl {
     exports consulo.ide.impl.idea.ide.scratch;
     exports consulo.ide.impl.idea.ide.script;
     exports consulo.ide.impl.idea.ide.ui;
-    exports consulo.ide.impl.idea.ide.ui.customization;
     exports consulo.ide.impl.idea.ide.ui.search;
     exports consulo.ide.impl.idea.ide.util;
     exports consulo.ide.impl.idea.ide.util.gotoByName;
@@ -355,7 +354,6 @@ open module consulo.ide.impl {
     exports consulo.ide.impl.idea.openapi.fileTypes.impl;
     exports consulo.ide.impl.idea.openapi.ide;
     exports consulo.ide.impl.idea.openapi.keymap;
-    exports consulo.ide.impl.idea.openapi.keymap.impl;
     exports consulo.ide.impl.idea.openapi.keymap.impl.ui;
     exports consulo.ide.impl.idea.openapi.module;
     exports consulo.ide.impl.idea.openapi.module.impl;
@@ -415,7 +413,6 @@ open module consulo.ide.impl {
     exports consulo.ide.impl.idea.ui.components.panels;
     exports consulo.ide.impl.idea.ui.content.impl;
     exports consulo.ide.impl.idea.ui.content.tabs;
-    exports consulo.ide.impl.idea.ui.mac;
     exports consulo.ide.impl.idea.ui.navigation;
     exports consulo.ide.impl.idea.ui.popup;
     exports consulo.ide.impl.idea.ui.popup.list;

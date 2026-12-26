@@ -31,11 +31,9 @@ import consulo.desktop.awt.ui.impl.event.DesktopAWTInputDetails;
 import consulo.desktop.awt.ui.impl.glassPane.IdeGlassPaneImpl;
 import consulo.desktop.awt.ui.keymap.keyGesture.KeyboardGestureProcessor;
 import consulo.desktop.awt.ui.popup.list.ListPopupImpl;
+import consulo.desktop.awt.ui.impl.DesktopShortcutCapture;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
-import consulo.ide.impl.idea.openapi.keymap.impl.ActionProcessor;
-import consulo.ide.impl.idea.openapi.keymap.impl.KeyState;
-import consulo.ide.impl.idea.openapi.keymap.impl.ui.ShortcutTextField;
 import consulo.ide.impl.idea.ui.ComponentWithMnemonics;
 import consulo.logging.Logger;
 import consulo.platform.Platform;
@@ -55,6 +53,8 @@ import consulo.ui.ex.awt.util.MacUIUtil;
 import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.ui.ex.impl.internal.action.ActionImplUtil;
 import consulo.ui.ex.impl.internal.action.ActionRunnerAsync;
+import consulo.ui.ex.impl.internal.keymap.ActionProcessor;
+import consulo.ui.ex.impl.internal.keymap.KeyState;
 import consulo.ui.ex.impl.internal.keymap.KeyStrokeAdapter;
 import consulo.ui.ex.internal.ActionManagerEx;
 import consulo.ui.ex.internal.ActionPromoterUtil;
@@ -177,7 +177,7 @@ public final class IdeKeyEventDispatcher implements Disposable {
         Component focusOwner = focusManager.getFocusOwner();
 
         // shortcuts should not work in shortcut setup fields
-        if (focusOwner instanceof ShortcutTextField) {
+        if (focusOwner instanceof DesktopShortcutCapture) {
             return false;
         }
         if (focusOwner instanceof JTextComponent textComponent && textComponent.isEditable()

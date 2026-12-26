@@ -24,9 +24,9 @@ import consulo.desktop.awt.ui.IdeEventQueue;
 import consulo.ui.ex.awt.AWTConstants;
 import consulo.ui.ex.impl.internal.action.ActionImplUtil;
 import consulo.ui.ex.impl.internal.action.ActionRunnerAsync;
-import consulo.ide.impl.idea.openapi.keymap.impl.ActionProcessor;
+import consulo.ui.ex.impl.internal.keymap.ActionProcessor;
 import consulo.ui.ex.impl.internal.keymap.KeymapManagerImpl;
-import consulo.ide.impl.idea.openapi.keymap.impl.ui.MouseShortcutPanel;
+import consulo.desktop.awt.ui.impl.DesktopShortcutCapture;
 import consulo.desktop.awt.ui.impl.glassPane.IdeGlassPaneImpl;
 import consulo.ide.impl.idea.util.ReflectionUtil;
 import consulo.platform.Platform;
@@ -236,7 +236,7 @@ public final class IdeMouseEventDispatcher {
             return false;
         }
 
-        if (c instanceof MouseShortcutPanel || c.getParent() instanceof MouseShortcutPanel) {
+        if (c instanceof DesktopShortcutCapture || c.getParent() instanceof DesktopShortcutCapture) {
             return false; // forward mouse processing to the special shortcut panel
         }
 

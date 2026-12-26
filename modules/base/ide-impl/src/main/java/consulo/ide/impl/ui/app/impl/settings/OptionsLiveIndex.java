@@ -17,6 +17,7 @@ package consulo.ide.impl.ui.app.impl.settings;
 
 import consulo.configurable.Configurable;
 import consulo.configurable.SearchableConfigurable;
+import consulo.configurable.internal.OptionsSearchMatcher;
 import consulo.configurable.search.SearchableOptionsRegistrar;
 import consulo.configurable.internal.ConfigurableSearchWalker;
 import consulo.localize.LocalizeValue;
