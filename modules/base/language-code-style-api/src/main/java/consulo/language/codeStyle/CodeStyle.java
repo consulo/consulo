@@ -4,6 +4,7 @@ package consulo.language.codeStyle;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.document.Document;
 import consulo.language.Language;
+import consulo.language.codeStyle.internal.CodeStyleInternalKeys;
 import consulo.language.codeStyle.internal.CodeStyleCachingService;
 import consulo.language.codeStyle.setting.CodeStyleBean;
 import consulo.language.codeStyle.setting.LanguageCodeStyleSettingsProvider;
@@ -62,6 +63,11 @@ public class CodeStyle {
      * @return The current root code style settings associated with the file or default settings if the file is invalid.
      */
     public static CodeStyleSettings getSettings(PsiFile file) {
+        CodeStyleSettings ownSettings = file.getUserData(CodeStyleInternalKeys.OWN_SETTINGS);
+        if (ownSettings != null) {
+            return ownSettings;
+        }
+
         Project project = file.getProject();
         CodeStyleSettings tempSettings = CodeStyleSettingsManager.getInstance(project).getTemporarySettings();
         if (tempSettings != null) {

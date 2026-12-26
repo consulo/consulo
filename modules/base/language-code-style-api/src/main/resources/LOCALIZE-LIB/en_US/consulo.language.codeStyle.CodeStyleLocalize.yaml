@@ -334,8 +334,8 @@ message.code.style.scheme.import.failure:
     text: '{0} import failed with error message: {1}'
 message.code.style.scheme.import.success:
     text: '{0} settings were imported to {1} scheme.'
-page.other:
-    text: Other
+section.general:
+    text: General
 settings.code.style.default.general:
     text: Default
 settings.default.value.prefix:

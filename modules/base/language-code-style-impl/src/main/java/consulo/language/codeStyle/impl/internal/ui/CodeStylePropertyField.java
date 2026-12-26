@@ -86,11 +86,11 @@ final class CodeStylePropertyField<T> {
      * @return {@code null} if there is no field for the type of the property
      */
     @RequiredUIAccess
-    static <T> @Nullable CodeStylePropertyField<T> create(CodeStyleProperty<T> property, Runnable onChange) {
+    static <T> @Nullable CodeStylePropertyField<T> create(CodeStyleProperty<T> property, LocalizeValue title, Runnable onChange) {
         return switch (property.getKind()) {
             case BOOLEAN -> new CodeStylePropertyField<>(
                 property,
-                cast(CheckBox.create(property.getTitle())),
+                cast(CheckBox.create(title)),
                 CodeStylePropertyField::cast,
                 value -> value,
                 onChange

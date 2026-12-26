@@ -27,7 +27,8 @@ public final class StandardCodeStylePages {
     public static final CodeStylePageType SPACES = new CodeStylePageType("spaces", ApplicationLocalize.titleSpaces());
     public static final CodeStylePageType BLANK_LINES = new CodeStylePageType("blankLines", CodeStyleLocalize.titleBlankLines());
     public static final CodeStylePageType WRAPPING = new CodeStylePageType("wrapping", CodeStyleLocalize.wrappingAndBraces());
-    public static final CodeStylePageType OTHER = new CodeStylePageType("other", CodeStyleLocalize.pageOther());
+    public static final CodeStylePageType CODE_GENERATION =
+        new CodeStylePageType("codeGeneration", ApplicationLocalize.titleCodeGeneration());
 
     private StandardCodeStylePages() {
     }

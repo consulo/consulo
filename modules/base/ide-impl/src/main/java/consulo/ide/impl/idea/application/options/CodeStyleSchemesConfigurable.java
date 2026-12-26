@@ -507,7 +507,7 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
             for (CodeStylePage page : myDescription.getPages()) {
                 for (CodeStylePage.Section section : page.getSections()) {
                     for (CodeStylePage.Row row : section.getRows()) {
-                        options.add(row.property().getTitle().get());
+                        options.add(row.title().get());
                     }
                 }
             }

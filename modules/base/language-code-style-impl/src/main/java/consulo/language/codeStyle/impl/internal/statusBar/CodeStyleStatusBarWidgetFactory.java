@@ -6,6 +6,8 @@ import consulo.annotation.component.ExtensionImpl;
 import consulo.application.localize.ApplicationLocalize;
 import consulo.fileEditor.statusBar.StatusBarEditorBasedWidgetFactory;
 import consulo.language.Language;
+import consulo.language.codeStyle.property.CodeStyleDescription;
+import consulo.language.codeStyle.property.StandardCodeStylePages;
 import consulo.language.codeStyle.setting.LanguageCodeStyleSettingsProvider;
 import consulo.language.codeStyle.ui.internal.CodeStyleSettingsNavigator;
 import consulo.language.psi.PsiFile;
@@ -43,6 +45,11 @@ public class CodeStyleStatusBarWidgetFactory extends StatusBarEditorBasedWidgetF
     @RequiredReadAction
     private static LocalizeValue getLangName(PsiFile psiFile) {
         Language language = psiFile.getLanguage();
+        CodeStyleDescription description = CodeStyleDescription.forLanguage(language);
+        if (description != null && description.hasPage(StandardCodeStylePages.INDENTS)) {
+            return description.getLanguage().getDisplayName();
+        }
+
         LanguageCodeStyleSettingsProvider provider = LanguageCodeStyleSettingsProvider.findUsingBaseLanguage(language);
         if (provider != null && provider.getIndentOptionsEditor() != null) {
             LocalizeValue name = provider.getConfigurableDisplayName();

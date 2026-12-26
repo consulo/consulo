@@ -56,6 +56,7 @@ public final class CodeStyleProperty<T> {
         private final Function<T, String> myWriter;
 
         private LocalizeValue myTitle = LocalizeValue.empty();
+        private LocalizeValue mySection = LocalizeValue.empty();
         private T myDefaultValue;
         private List<CodeStyleChoice<T>> myChoices = List.of();
         private int myMin = Integer.MIN_VALUE;
@@ -98,6 +99,17 @@ public final class CodeStyleProperty<T> {
 
         public Builder<T> title(LocalizeValue title) {
             myTitle = title;
+            return this;
+        }
+
+        /**
+         * The section of a page the property is usually in. The property whose title is the one of its section leads it: the
+         * others belong to it.
+         *
+         * @see CodeStylePage#add
+         */
+        public Builder<T> section(LocalizeValue section) {
+            mySection = section;
             return this;
         }
 
@@ -172,6 +184,7 @@ public final class CodeStyleProperty<T> {
     private final String myName;
     private final Kind myKind;
     private final LocalizeValue myTitle;
+    private final LocalizeValue mySection;
     private final T myDefaultValue;
     private final List<CodeStyleChoice<T>> myChoices;
     private final int myMin;
@@ -191,6 +204,7 @@ public final class CodeStyleProperty<T> {
         myName = builder.myName;
         myKind = builder.myKind;
         myTitle = builder.myTitle;
+        mySection = builder.mySection;
         myDefaultValue = builder.myDefaultValue;
         myChoices = builder.myChoices;
         myMin = builder.myMin;
@@ -220,6 +234,10 @@ public final class CodeStyleProperty<T> {
 
     public LocalizeValue getTitle() {
         return myTitle;
+    }
+
+    public LocalizeValue getSection() {
+        return mySection;
     }
 
     /**

@@ -34,9 +34,10 @@ public final class CodeStylePage {
     /**
      * A property on the page.
      *
+     * @param title usually the one of the property
      * @param level 0, or 1 for a property which belongs to the one above it
      */
-    public record Row(CodeStyleProperty<?> property, int level) {
+    public record Row(CodeStyleProperty<?> property, LocalizeValue title, int level) {
     }
 
     public static final class Section {
@@ -50,7 +51,14 @@ public final class CodeStylePage {
         }
 
         public Section add(CodeStyleProperty<?> property) {
-            myRows.add(new Row(property, 0));
+            return add(property, property.getTitle());
+        }
+
+        /**
+         * Adds a property under another title, for a language which calls it otherwise.
+         */
+        public Section add(CodeStyleProperty<?> property, LocalizeValue title) {
+            myRows.add(new Row(property, title, 0));
             return this;
         }
 
@@ -58,7 +66,7 @@ public final class CodeStylePage {
          * Adds a property which belongs to the one added before.
          */
         public Section child(CodeStyleProperty<?> property) {
-            myRows.add(new Row(property, 1));
+            myRows.add(new Row(property, property.getTitle(), 1));
             return this;
         }
 
@@ -102,10 +110,29 @@ public final class CodeStylePage {
         return this;
     }
 
+    /**
+     * @return the section with the title, added on the first call
+     */
     public Section section(LocalizeValue title) {
+        for (Section section : mySections) {
+            if (section.getTitle().equals(title)) {
+                return section;
+            }
+        }
+
         Section section = new Section(this, title);
         mySections.add(section);
         return section;
+    }
+
+    /**
+     * Adds every property to the section it is usually in.
+     */
+    public CodeStylePage add(CodeStyleProperty<?>... properties) {
+        for (CodeStyleProperty<?> property : properties) {
+            section(property.getSection()).add(property);
+        }
+        return this;
     }
 
     public CodeStylePageType getType() {

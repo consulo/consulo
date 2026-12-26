@@ -24,6 +24,7 @@ import consulo.disposer.Disposer;
 import consulo.language.Language;
 import consulo.language.codeStyle.CodeStyleSettings;
 import consulo.language.codeStyle.impl.internal.CodeFormatterFacade;
+import consulo.language.codeStyle.internal.CodeStyleInternalKeys;
 import consulo.language.codeStyle.property.CodeStylePage;
 import consulo.language.codeStyle.property.CodeStyleValues;
 import consulo.language.codeStyle.property.StandardCodeStyle;
@@ -145,6 +146,8 @@ public class CodeStylePreview implements Disposable {
         PsiFile file = Objects.requireNonNull(
             PsiFileFactory.getInstance(project).createFileFromText(name, version, sample, false, true, false)
         );
+        // what is asked for the settings of the file while it is formatted gets these too
+        file.putUserData(CodeStyleInternalKeys.OWN_SETTINGS, settings);
         new CodeFormatterFacade(settings, language).processElement(file.getNode());
         return file.getText();
     }
@@ -158,8 +161,16 @@ public class CodeStylePreview implements Disposable {
             editor.getSettings().setRightMargin(values.get(StandardCodeStyle.RIGHT_MARGIN));
             editor.getSettings().setRightMarginShown(true);
         }
-        if (!text.equals(myEditorBox.getValue())) {
-            myEditorBox.setValue(text);
+        if (text.equals(myEditorBox.getValue())) {
+            return;
+        }
+
+        int scrollOffset = editor == null ? 0 : editor.getScrollingModel().getVerticalScrollOffset();
+        myEditorBox.setValue(text);
+        if (editor != null) {
+            // a new text leaves the caret at its end, and the editor follows it
+            editor.getCaretModel().moveToOffset(0);
+            editor.getScrollingModel().scrollVertically(scrollOffset);
         }
     }
 

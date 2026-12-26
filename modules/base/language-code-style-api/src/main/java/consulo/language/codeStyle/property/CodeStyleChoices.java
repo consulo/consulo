@@ -36,6 +36,12 @@ public final class CodeStyleChoices {
         new CodeStyleChoice<>(WrapType.ALWAYS, "split_into_lines", CodeStyleLocalize.wrappingWrapAlways(), List.of("2"))
     );
 
+    /**
+     * For something which is there once, so there is nothing to chop down.
+     */
+    public static final List<CodeStyleChoice<WrapType>> WRAP_SINGLE =
+        WRAP.stream().filter(choice -> choice.value() != WrapType.CHOP_DOWN_IF_LONG).toList();
+
     public static final List<CodeStyleChoice<BraceStyle>> BRACE_PLACEMENT = List.of(
         new CodeStyleChoice<>(
             BraceStyle.EndOfLine,

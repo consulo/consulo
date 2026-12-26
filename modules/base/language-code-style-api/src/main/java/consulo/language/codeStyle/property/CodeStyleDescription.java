@@ -169,8 +169,11 @@ public final class CodeStyleDescription {
         return myPages.containsKey(type);
     }
 
+    /**
+     * A property of the language itself goes before a standard one of the same name.
+     */
     public @Nullable CodeStyleProperty<?> findByExternalName(String name) {
-        for (CodeStylePropertyGroup group : myGroups) {
+        for (CodeStylePropertyGroup group : myGroups.reversed()) {
             for (CodeStyleProperty<?> property : group.getProperties()) {
                 if (property.getExternalName().equals(name)) {
                     return property;

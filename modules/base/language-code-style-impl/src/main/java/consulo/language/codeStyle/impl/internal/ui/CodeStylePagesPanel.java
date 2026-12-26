@@ -124,10 +124,38 @@ public class CodeStylePagesPanel implements PseudoComponent {
     @RequiredUIAccess
     private Component createPage(CodeStylePage page, @Nullable CodeStylePreview preview) {
         VerticalLayout sections = VerticalLayout.create(Space.LARGE);
+        FormBuilder form = null;
         for (CodeStylePage.Section section : page.getSections()) {
-            Component component = createSection(section);
-            LocalizeValue title = section.getTitle();
-            sections.add(title.isEmpty() ? component : LabeledLayout.create(title, component));
+            List<CodeStylePage.Row> rows = section.getRows();
+            CodeStylePage.Row leading = getLeadingRow(section);
+            if (leading != null) {
+                // sections which are only one field follow each other in one form
+                if (form == null) {
+                    form = FormBuilder.create();
+                }
+                addToForm(form, leading);
+                if (rows.size() == 1) {
+                    continue;
+                }
+            }
+            if (form != null) {
+                sections.add(form.build());
+                form = null;
+            }
+
+            if (leading != null) {
+                Component others = createRows(rows.subList(1, rows.size()));
+                others.paddingBuilder().leftSet(Space.X_LARGE).apply();
+                sections.add(others);
+            }
+            else {
+                Component component = createRows(rows);
+                LocalizeValue title = section.getTitle();
+                sections.add(title.isEmpty() ? component : LabeledLayout.create(title, component));
+            }
+        }
+        if (form != null) {
+            sections.add(form.build());
         }
         sections.paddingBuilder().allSet(Space.LARGE).apply();
 
@@ -143,23 +171,43 @@ public class CodeStylePagesPanel implements PseudoComponent {
     }
 
     /**
+     * @return the choice the section is named after, the other rows belong to it
+     */
+    private static CodeStylePage.@Nullable Row getLeadingRow(CodeStylePage.Section section) {
+        if (section.getRows().isEmpty()) {
+            return null;
+        }
+        CodeStylePage.Row first = section.getRows().getFirst();
+        return first.property().getKind() == CodeStyleProperty.Kind.CHOICE && first.title().equals(section.getTitle()) ? first : null;
+    }
+
+    @RequiredUIAccess
+    private void addToForm(FormBuilder form, CodeStylePage.Row row) {
+        CodeStylePropertyField<?> field = CodeStylePropertyField.create(row.property(), row.title(), this::update);
+        if (field != null) {
+            myFields.add(field);
+            form.addLabeled(withColon(row.title()), field.getComponent());
+        }
+    }
+
+    /**
      * Check boxes first, below them a form with one column of labels.
      */
     @RequiredUIAccess
-    private Component createSection(CodeStylePage.Section section) {
+    private Component createRows(List<CodeStylePage.Row> rows) {
         VerticalLayout checkBoxes = VerticalLayout.create(Space.MEDIUM);
         FormBuilder form = FormBuilder.create();
         boolean hasCheckBoxes = false;
         boolean hasForm = false;
-        for (CodeStylePage.Row row : section.getRows()) {
-            CodeStylePropertyField<?> field = CodeStylePropertyField.create(row.property(), this::update);
-            if (field == null) {
-                continue;
-            }
+        for (CodeStylePage.Row row : rows) {
+            if (row.property().getKind() == CodeStyleProperty.Kind.BOOLEAN) {
+                CodeStylePropertyField<?> field = CodeStylePropertyField.create(row.property(), row.title(), this::update);
+                if (field == null) {
+                    continue;
+                }
 
-            myFields.add(field);
-            Component component = field.getComponent();
-            if (field.getProperty().getKind() == CodeStyleProperty.Kind.BOOLEAN) {
+                myFields.add(field);
+                Component component = field.getComponent();
                 if (row.level() > 0) {
                     component.paddingBuilder().leftSet(Space.X_LARGE).apply();
                 }
@@ -167,7 +215,7 @@ public class CodeStylePagesPanel implements PseudoComponent {
                 hasCheckBoxes = true;
             }
             else {
-                form.addLabeled(withColon(field.getProperty().getTitle()), component);
+                addToForm(form, row);
                 hasForm = true;
             }
         }
