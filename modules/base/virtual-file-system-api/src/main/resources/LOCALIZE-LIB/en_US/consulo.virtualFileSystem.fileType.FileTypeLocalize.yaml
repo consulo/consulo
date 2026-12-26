@@ -28,6 +28,12 @@ filetype.edit.existing.title:
     text: Edit File Type
 filetype.edit.new.title:
     text: New File Type
+filetype.ignored.pattern.prompt:
+    text: 'Enter ignore pattern (''*'' and ''?'' allowed):'
+filetype.ignored.pattern.title:
+    text: Ignore Pattern
+filetype.ignored.patterns.group:
+    text: Ignored Files and Folders
 filetype.plaintext.description:
     text: Text files
 filetype.registered.pattern.add.button:
@@ -46,6 +52,8 @@ filetype.settings.no.patterns:
     text: No registered file patterns
 filetype.settings.title:
     text: File Types
+filetype.template.data.language.label:
+    text: 'Template data language:'
 filetypes.recognized.add.button:
     text: A&dd...
 filetypes.recognized.edit.button:
