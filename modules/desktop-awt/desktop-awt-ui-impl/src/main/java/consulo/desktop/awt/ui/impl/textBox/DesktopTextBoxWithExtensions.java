@@ -219,6 +219,12 @@ public class DesktopTextBoxWithExtensions {
             toAWTComponent().setColumns(columns);
         }
 
+        @RequiredUIAccess
+        @Override
+        public void replaceSelection(String text) {
+            toAWTComponent().replaceSelection(text);
+        }
+
         @Override
         public void selectAll() {
             toAWTComponent().selectAll();

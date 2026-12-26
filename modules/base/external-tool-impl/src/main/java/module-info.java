@@ -8,9 +8,7 @@ module consulo.external.tool.impl {
     requires consulo.ide.api;
     requires consulo.version.control.system.api;
 
-    // TODO remove in future
-    requires miglayout;
-    requires java.desktop;
+    requires consulo.file.chooser.api;
 
     opens consulo.externalTool.impl.internal to consulo.util.xml.serializer;
 }

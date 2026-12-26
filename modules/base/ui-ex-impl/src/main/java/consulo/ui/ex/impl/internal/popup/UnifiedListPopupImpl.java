@@ -298,7 +298,10 @@ public class UnifiedListPopupImpl extends UnifiedPopupImpl implements ListPopup 
             }
 
             presentation.withIcon(step.getIconFor(value));
-            presentation.append(TextWithMnemonic.parse(step.getTextFor(value)).getText());
+            // a text without mnemonics is shown as it is - an underscore is part of a name there
+            String text = step.getTextFor(value);
+            boolean mayContainMnemonic = value instanceof ActionPopupItem || step.isMnemonicsNavigationEnabled();
+            presentation.append(mayContainMnemonic ? TextWithMnemonic.parse(text).getText() : text);
 
             if (value instanceof ShortcutProvider shortcutProvider) {
                 ShortcutSet shortcutSet = shortcutProvider.getShortcut();

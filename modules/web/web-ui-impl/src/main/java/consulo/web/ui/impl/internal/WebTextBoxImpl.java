@@ -147,6 +147,16 @@ public class WebTextBoxImpl extends VaadinComponentDelegate<WebTextBoxImpl.Vaadi
         }
     }
 
+    @RequiredUIAccess
+    @Override
+    public void replaceSelection(String text) {
+        getVaadinComponent().getElement().executeJs(
+            "const t = this.inputElement; if (t) { t.setRangeText($0, t.selectionStart, t.selectionEnd, 'end'); "
+                + "t.dispatchEvent(new Event('input', { bubbles: true })); }",
+            text
+        );
+    }
+
     @Override
     @RequiredUIAccess
     public void selectAll() {

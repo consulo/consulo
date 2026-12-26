@@ -152,6 +152,12 @@ public class DesktopTextBoxWithHistoryImpl extends DocumentSwingValidator<String
 
     @RequiredUIAccess
     @Override
+    public void replaceSelection(String text) {
+        toAWTComponent().getTextEditor().replaceSelection(text);
+    }
+
+    @RequiredUIAccess
+    @Override
     public void selectAll() {
         toAWTComponent().selectText();
     }

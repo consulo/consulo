@@ -152,6 +152,17 @@ public class DesktopQtTextBoxImpl extends QtComponentDelegate<QLineEdit> impleme
             + myComponent.textMargins().right() + 8);
     }
 
+    @RequiredUIAccess
+    @Override
+    public void replaceSelection(String text) {
+        if (myComponent != null) {
+            myComponent.insert(text);
+        }
+        else {
+            TextBox.super.replaceSelection(text);
+        }
+    }
+
     @Override
     public void selectAll() {
         if (myComponent != null) {

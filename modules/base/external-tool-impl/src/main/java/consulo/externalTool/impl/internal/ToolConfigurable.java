@@ -17,71 +17,73 @@
 package consulo.externalTool.impl.internal;
 
 import consulo.annotation.component.ExtensionImpl;
-import consulo.configurable.*;
+import consulo.configurable.ApplicationConfigurable;
+import consulo.configurable.Configurable;
+import consulo.configurable.ConfigurationException;
+import consulo.configurable.SearchableConfigurable;
+import consulo.configurable.StandardConfigurableIds;
 import consulo.disposer.Disposable;
-
 import consulo.externalTool.impl.internal.localize.ExternalToolLocalize;
 import consulo.localize.LocalizeValue;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.Component;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
 import org.jspecify.annotations.Nullable;
-
-import java.io.IOException;
 
 @ExtensionImpl
 public class ToolConfigurable implements SearchableConfigurable, Configurable.NoScroll, Configurable.NoMargin, ApplicationConfigurable {
-  private BaseToolsPanel myPanel;
+    private @Nullable ToolsPanel myPanel;
 
-  @Override
-  public @Nullable String getParentId() {
-    return StandardConfigurableIds.EXECUTION_GROUP;
-  }
-
-  
-  @Override
-  public LocalizeValue getDisplayName() {
-    return ExternalToolLocalize.toolsSettingsTitle();
-  }
-
-  @Override
-  public Component createUIComponent(Disposable parentDisposable) {
-    myPanel = new ToolsPanel();
-    return TargetAWT.wrap(myPanel);
-  }
-
-  @Override
-  public void apply() throws ConfigurationException {
-    try {
-      myPanel.apply();
+    @Override
+    public String getId() {
+        return "preferences.externalTools";
     }
-    catch (IOException e) {
-      throw new ConfigurationException(e.getMessage());
+
+    @Override
+    public @Nullable String getParentId() {
+        return StandardConfigurableIds.EXECUTION_GROUP;
     }
-  }
 
-  @Override
-  public boolean isModified() {
-    return myPanel.isModified();
-  }
+    @Override
+    public LocalizeValue getDisplayName() {
+        return ExternalToolLocalize.toolsSettingsTitle();
+    }
 
-  @Override
-  public void reset() {
-    myPanel.reset();
-  }
+    @RequiredUIAccess
+    @Override
+    public Component createUIComponent(Disposable parentDisposable) {
+        ToolsPanel panel = new ToolsPanel();
+        myPanel = panel;
+        return panel.getComponent();
+    }
 
-  @Override
-  public void disposeUIResources() {
-    myPanel = null;
-  }
+    @RequiredUIAccess
+    @Override
+    public boolean isModified() {
+        ToolsPanel panel = myPanel;
+        return panel != null && panel.isModified();
+    }
 
-  @Override
-  
-  public String getId() {
-    return "preferences.externalTools";
-  }
+    @RequiredUIAccess
+    @Override
+    public void apply() throws ConfigurationException {
+        ToolsPanel panel = myPanel;
+        if (panel != null) {
+            panel.apply();
+        }
+    }
 
-  @Override
-  public @Nullable Runnable enableSearch(String option) {
-    return null;
-  }
+    @RequiredUIAccess
+    @Override
+    public void reset() {
+        ToolsPanel panel = myPanel;
+        if (panel != null) {
+            panel.reset();
+        }
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void disposeUIResources() {
+        myPanel = null;
+    }
 }

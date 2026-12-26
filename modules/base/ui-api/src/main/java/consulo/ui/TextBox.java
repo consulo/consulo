@@ -16,6 +16,7 @@
 package consulo.ui;
 
 import consulo.localize.LocalizeValue;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.internal.UIInternal;
 import org.jspecify.annotations.Nullable;
 
@@ -59,6 +60,15 @@ public interface TextBox extends ValueComponent<String>, HasValidator<String>, H
     }
 
     default void moveCaretTo(int index) {
+    }
+
+    /**
+     * Puts the text in place of the selection, or at the caret when nothing is selected, as if it was typed.
+     */
+    @RequiredUIAccess
+    default void replaceSelection(String text) {
+        String value = getValue();
+        setValue(value == null ? text : value + text);
     }
 
     void setEditable(boolean editable);

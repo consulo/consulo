@@ -264,6 +264,18 @@ public class DesktopQtTextBoxWithHistoryImpl extends QtComponentDelegate<QComboB
 
     @RequiredUIAccess
     @Override
+    public void replaceSelection(String text) {
+        QLineEdit lineEdit = lineEdit();
+        if (lineEdit != null) {
+            lineEdit.insert(text);
+        }
+        else {
+            TextBoxWithHistory.super.replaceSelection(text);
+        }
+    }
+
+    @RequiredUIAccess
+    @Override
     public void selectAll() {
         QLineEdit lineEdit = lineEdit();
         if (lineEdit != null) {
