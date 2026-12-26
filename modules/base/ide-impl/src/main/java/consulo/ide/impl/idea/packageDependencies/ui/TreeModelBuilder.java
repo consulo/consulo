@@ -252,11 +252,7 @@ public class TreeModelBuilder {
         myTotalFileCount++;
         ProgressIndicator indicator = ProgressManager.getInstance().getProgressIndicator();
         if (indicator != null) {
-            ((PanelProgressIndicator) indicator).update(
-                AnalysisScopeLocalize.packageDependenciesBuildProgressText().get(),
-                true,
-                0
-            );
+            FileTreeModelBuilder.update(indicator, true, -1);
         }
     }
 
@@ -288,11 +284,7 @@ public class TreeModelBuilder {
     private @Nullable PackageDependenciesNode buildFileNode(VirtualFile file, @Nullable PackageDependenciesNode parent) {
         ProgressIndicator indicator = ProgressManager.getInstance().getProgressIndicator();
         if (indicator != null) {
-            ((PanelProgressIndicator) indicator).update(
-                AnalysisScopeLocalize.packageDependenciesBuildProgressText().get(),
-                false,
-                ((double) myScannedFileCount++) / myTotalFileCount
-            );
+            FileTreeModelBuilder.update(indicator, false, ((double) myScannedFileCount++) / myTotalFileCount);
         }
 
         boolean isMarked = myMarker != null && myMarker.isMarked(file);

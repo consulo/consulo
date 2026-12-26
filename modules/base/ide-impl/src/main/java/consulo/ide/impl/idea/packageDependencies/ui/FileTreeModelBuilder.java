@@ -195,7 +195,7 @@ public class FileTreeModelBuilder {
         }
     }
 
-    private static void update(ProgressIndicator indicator, boolean indeterminate, double fraction) {
+    static void update(ProgressIndicator indicator, boolean indeterminate, double fraction) {
         if (indicator instanceof PanelProgressIndicator panelProgressIndicator) {
             panelProgressIndicator.update(
                 AnalysisScopeLocalize.packageDependenciesBuildProgressText().get(),

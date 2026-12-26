@@ -17,14 +17,23 @@ package consulo.ide.impl.idea.ide.util.scopeChooser;
 
 import consulo.content.scope.NamedScope;
 import consulo.content.scope.PackageSet;
+import consulo.disposer.Disposable;
+import consulo.ide.localize.IdeLocalize;
 import consulo.language.editor.packageDependency.DependencyValidationManager;
 import consulo.language.editor.wolfAnalyzer.ProblemScopeHolder;
 import consulo.logging.Logger;
 import consulo.project.Project;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.Component;
 import consulo.ui.ex.awt.ComponentWithBrowseButton;
-import consulo.ui.ex.awt.DialogWrapper;
 import consulo.ui.ex.awt.JBComboBoxTableCellEditorComponent;
 import consulo.ui.ex.awt.ListCellRendererWrapper;
+import consulo.ui.ex.awtUnsafe.TargetAWT;
+import consulo.ui.ex.dialog.DialogDescriptor;
+import consulo.ui.ex.dialog.DialogService;
+import consulo.ui.UIAccess;
+import consulo.ui.util.FormBuilder;
+import consulo.ui.WidthAndHeight;
 import org.jspecify.annotations.Nullable;
 
 import javax.swing.*;
@@ -65,22 +74,7 @@ public class PackageSetChooserCombo extends ComponentWithBrowseButton<JComponent
             scope = (NamedScope)((JBComboBoxTableCellEditorComponent)component).getEditorValue();
           }
           if (scope instanceof NamedScope.UnnamedScope) {
-            @SuppressWarnings({"MismatchedQueryAndUpdateOfCollection"}) Map<String, PackageSet> unnamedScopes = DependencyValidationManager.getInstance(myProject).getUnnamedScopes();
-            EditUnnamedScopesDialog dlg = new EditUnnamedScopesDialog(scope);
-            dlg.show();
-            if (dlg.isOK()) {
-              PackageSet packageSet = scope.getValue();
-              LOG.assertTrue(packageSet != null);
-              unnamedScopes.remove(packageSet.getText());
-              PackageSet editedScope = dlg.getScope();
-              if (editedScope != null) {
-                unnamedScopes.put(editedScope.getText(), editedScope);
-              }
-              rebuild();
-              if (editedScope != null) {
-                selectScope(editedScope.getText());
-              }
-            }
+            editUnnamedScope(scope);
           }
           else {
             EditScopesDialog dlg = EditScopesDialog.showDialog(myProject, scope.getName(), true);
@@ -175,30 +169,57 @@ public class PackageSetChooserCombo extends ComponentWithBrowseButton<JComponent
     }
   }
 
-  private class EditUnnamedScopesDialog extends DialogWrapper {
-    private PackageSet myScope;
-    private final ScopeEditorPanel myPanel;
+  @RequiredUIAccess
+  private void editUnnamedScope(NamedScope scope) {
+    EditUnnamedScopeDialogDescriptor descriptor = new EditUnnamedScopeDialogDescriptor(myProject, scope.getValue());
+    myProject.getApplication().getInstance(DialogService.class)
+      .build(TargetAWT.wrap(this), descriptor)
+      .showAsync()
+      .whenCompleteAsync((value, error) -> {
+        if (error != null) {
+          return;
+        }
 
-    public EditUnnamedScopesDialog(NamedScope scope) {
-      super(PackageSetChooserCombo.this, false);
-      myScope = scope.getValue();
-      myPanel = new ScopeEditorPanel(myProject, DependencyValidationManager.getInstance(myProject));
-      init();
-      myPanel.reset(myScope, null);
+        Map<String, PackageSet> unnamedScopes = DependencyValidationManager.getInstance(myProject).getUnnamedScopes();
+        PackageSet packageSet = scope.getValue();
+        LOG.assertTrue(packageSet != null);
+        unnamedScopes.remove(packageSet.getText());
+        PackageSet editedScope = descriptor.getScope();
+        if (editedScope != null) {
+          unnamedScopes.put(editedScope.getText(), editedScope);
+        }
+        rebuild();
+        if (editedScope != null) {
+          selectScope(editedScope.getText());
+        }
+      }, UIAccess.current());
+  }
+
+  private static class EditUnnamedScopeDialogDescriptor extends DialogDescriptor {
+    private final Project myProject;
+    private @Nullable PackageSet myScope;
+
+    private EditUnnamedScopeDialogDescriptor(Project project, @Nullable PackageSet scope) {
+      super(IdeLocalize.scopesDisplayName());
+      myProject = project;
+      myScope = scope;
     }
 
     @Override
-    protected @Nullable JComponent createCenterPanel() {
-      return myPanel.getPanel();
+    public WidthAndHeight getInitialSize() {
+      return WidthAndHeight.ofPixel(700, 500);
     }
 
+    @RequiredUIAccess
     @Override
-    protected void doOKAction() {
-      myScope = myPanel.getCurrentScope();
-      super.doOKAction();
+    public Component createCenterComponent(Disposable uiDisposable) {
+      ScopeEditorPanel panel = new ScopeEditorPanel(myProject, DependencyValidationManager.getInstance(myProject), uiDisposable);
+      panel.setScope(myScope);
+      panel.setScopeListener(scope -> myScope = scope);
+      return panel.createComponent(FormBuilder.create());
     }
 
-    public PackageSet getScope() {
+    private @Nullable PackageSet getScope() {
       return myScope;
     }
   }

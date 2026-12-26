@@ -16,7 +16,13 @@
 package consulo.ide.impl.idea.ide.util.scopeChooser;
 
 import consulo.annotation.component.ExtensionImpl;
-import consulo.configurable.*;
+import consulo.configurable.Configurable;
+import consulo.configurable.ConfigurationException;
+import consulo.configurable.MasterDetailsConfigurable;
+import consulo.configurable.ProjectConfigurable;
+import consulo.configurable.SearchableConfigurable;
+import consulo.configurable.StandardConfigurableIds;
+import consulo.configurable.UnifiedMasterDetailsComponent;
 import consulo.content.internal.scope.CustomScopesProvider;
 import consulo.content.scope.NamedScope;
 import consulo.content.scope.NamedScopesHolder;
@@ -28,352 +34,65 @@ import consulo.language.editor.packageDependency.DependencyValidationManager;
 import consulo.language.editor.scope.NamedScopeManager;
 import consulo.localize.LocalizeValue;
 import consulo.platform.base.icon.PlatformIconGroup;
+import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
 import consulo.project.localize.ProjectLocalize;
+import consulo.ui.InputBoxBuilder;
+import consulo.ui.InputProblem;
+import consulo.ui.TextItemPresentation;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.event.details.KeyCode;
-import consulo.ui.event.details.KeyStroke;
-import consulo.ui.event.details.ModifiedInputDetails.Modifier;
-import consulo.ui.ex.InputValidator;
-import consulo.ui.ex.action.*;
-import consulo.ui.ex.awt.*;
-import consulo.ui.ex.awt.speedSearch.TreeSpeedSearch;
-import consulo.ui.ex.awt.tree.TreeUtil;
+import consulo.ui.ex.action.ActionGroup;
+import consulo.ui.ex.action.AnAction;
+import consulo.ui.ex.action.AnActionEvent;
+import consulo.ui.ex.action.AnActionWithSyncUpdate;
+import consulo.ui.ex.action.CommonShortcuts;
+import consulo.ui.ex.action.DumbAwareAction;
+import consulo.ui.ex.awt.MasterDetailsState;
+import consulo.ui.ex.awt.MasterDetailsStateService;
+import consulo.ui.ex.localize.UILocalize;
+import consulo.ui.ex.popup.JBPopupFactory;
 import consulo.ui.image.Image;
-import consulo.util.lang.Comparing;
+import consulo.util.lang.StringUtil;
 import consulo.util.xml.serializer.annotation.AbstractCollection;
 import consulo.util.xml.serializer.annotation.Tag;
-import org.jspecify.annotations.Nullable;
 import jakarta.inject.Inject;
-import jakarta.inject.Provider;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.tree.DefaultMutableTreeNode;
-import javax.swing.tree.DefaultTreeModel;
-import javax.swing.tree.TreePath;
-import java.awt.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
-import java.util.*;
+import java.util.Set;
 
 /**
+ * The scopes of a project, the ones of the user and the ones shared with the project, in one list which keeps its order.
+ *
  * @author anna
  * @since 2006-07-01
  */
 @ExtensionImpl
-public class ScopeChooserConfigurable extends MasterDetailsComponent implements SearchableConfigurable, Configurable.NoMargin, ProjectConfigurable {
+public class ScopeChooserConfigurable extends UnifiedMasterDetailsComponent
+    implements SearchableConfigurable, ProjectConfigurable, Configurable.NoMargin, Configurable.NoScroll {
+
     public static final String SCOPE_CHOOSER_CONFIGURABLE_UI_KEY = "ScopeChooserConfigurable.UI";
     public static final String PROJECT_SCOPES = "project.scopes";
+
+    private final Project myProject;
     private final NamedScopesHolder myLocalScopesManager;
     private final NamedScopesHolder mySharedScopesManager;
 
-    private final Project myProject;
+    private List<String> myStoredOrder = List.of();
+    private @Nullable String myNameToSelect;
 
     @Inject
-    public ScopeChooserConfigurable(Project project, Provider<MasterDetailsStateService> masterDetailsStateService) {
-        super(masterDetailsStateService, new ScopeChooserConfigurableState());
+    public ScopeChooserConfigurable(Project project) {
+        myProject = project;
         myLocalScopesManager = NamedScopeManager.getInstance(project);
         mySharedScopesManager = DependencyValidationManager.getInstance(project);
-        myProject = project;
-
-        initTree();
     }
 
     @Override
-    protected String getComponentStateKey() {
-        return SCOPE_CHOOSER_CONFIGURABLE_UI_KEY;
-    }
-
-    @Override
-    protected Dimension getPanelPreferredSize() {
-        return new Dimension(-1, -1);
-    }
-
-    @Override
-    protected List<AnAction> createActions(boolean fromPopup) {
-        List<AnAction> result = new ArrayList<>();
-        result.add(new MyAddAction(fromPopup));
-        result.add(new MyDeleteAction(forAll(o -> {
-            if (o instanceof MyNode) {
-                Object editableObject = ((MyNode) o).getConfigurable().getEditableObject();
-                return editableObject instanceof NamedScope;
-            }
-            return false;
-        })));
-        result.add(new MyCopyAction());
-        result.add(new MySaveAsAction());
-        result.add(new MyMoveAction(ExecutionLocalize.moveUpActionName(), PlatformIconGroup.actionsMoveup(), -1));
-        result.add(new MyMoveAction(ExecutionLocalize.moveDownActionName(), PlatformIconGroup.actionsMovedown(), 1));
-        return result;
-    }
-
-    @RequiredUIAccess
-    @Override
-    public void reset() {
-        reloadTree();
-        super.reset();
-    }
-
-    @Override
-    @RequiredUIAccess
-    public void apply() throws ConfigurationException {
-        Set<MyNode> roots = new HashSet<>();
-        roots.add(myRoot);
-        checkApply(
-            roots,
-            ProjectLocalize.renameMessagePrefixScope().get(),
-            ProjectLocalize.renameScopeTitle().get()
-        );
-        super.apply();
-        processScopes();
-
-        loadStateOrder();
-    }
-
-    @Override
-    protected void checkApply(Set<MyNode> rootNodes, String prefix, String title) throws ConfigurationException {
-        super.checkApply(rootNodes, prefix, title);
-        Set<String> predefinedScopes = new HashSet<>();
-        for (CustomScopesProvider scopesProvider : myProject.getExtensionList(CustomScopesProvider.class)) {
-            scopesProvider.acceptScopes(namedScope -> predefinedScopes.add(namedScope.getName()));
-        }
-        for (MyNode rootNode : rootNodes) {
-            for (int i = 0; i < rootNode.getChildCount(); i++) {
-                MyNode node = (MyNode) rootNode.getChildAt(i);
-                MasterDetailsConfigurable scopeConfigurable = node.getConfigurable();
-                String name = scopeConfigurable.getDisplayName().get();
-                if (predefinedScopes.contains(name)) {
-                    selectNodeInTree(node);
-                    throw new ConfigurationException(
-                        "Scope name equals to predefined one",
-                        ProjectLocalize.renameScopeTitle().get()
-                    );
-                }
-            }
-        }
-    }
-
-    public ScopeChooserConfigurableState getScopesState() {
-        return (ScopeChooserConfigurableState) myState;
-    }
-
-    @Override
-    @RequiredUIAccess
-    public boolean isModified() {
-        List<String> order = getScopesState().myOrder;
-        if (myRoot.getChildCount() != order.size()) {
-            return true;
-        }
-        for (int i = 0; i < myRoot.getChildCount(); i++) {
-            MyNode node = (MyNode) myRoot.getChildAt(i);
-            ScopeConfigurable scopeConfigurable = (ScopeConfigurable) node.getConfigurable();
-            NamedScope namedScope = scopeConfigurable.getEditableObject();
-            if (order.size() <= i) {
-                return true;
-            }
-            String name = order.get(i);
-            if (!Comparing.strEqual(name, namedScope.getName())) {
-                return true;
-            }
-            if (isInitialized(scopeConfigurable)) {
-                NamedScopesHolder holder = scopeConfigurable.getHolder();
-                NamedScope scope = holder.getScope(name);
-                if (scope == null) {
-                    return true;
-                }
-                if (scopeConfigurable.isModified()) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private void processScopes() {
-        List<NamedScope> localScopes = new ArrayList<>();
-        List<NamedScope> sharedScopes = new ArrayList<>();
-        for (int i = 0; i < myRoot.getChildCount(); i++) {
-            MyNode node = (MyNode) myRoot.getChildAt(i);
-            ScopeConfigurable scopeConfigurable = (ScopeConfigurable) node.getConfigurable();
-            NamedScope namedScope = scopeConfigurable.getScope();
-            if (scopeConfigurable.getHolder() == myLocalScopesManager) {
-                localScopes.add(namedScope);
-            }
-            else {
-                sharedScopes.add(namedScope);
-            }
-        }
-        myLocalScopesManager.setScopes(localScopes.toArray(new NamedScope[localScopes.size()]));
-        mySharedScopesManager.setScopes(sharedScopes.toArray(new NamedScope[sharedScopes.size()]));
-    }
-
-    @RequiredUIAccess
-    private void reloadTree() {
-        myRoot.removeAllChildren();
-        loadScopes(mySharedScopesManager);
-        loadScopes(myLocalScopesManager);
-
-        if (isModified()) {
-            loadStateOrder();
-        }
-
-        List<String> order = getScopesState().myOrder;
-        TreeUtil.sort(myRoot, (o1, o2) -> {
-            int idx1 = order.indexOf(((MyNode) o1).getDisplayName());
-            int idx2 = order.indexOf(((MyNode) o2).getDisplayName());
-            return idx1 - idx2;
-        });
-    }
-
-    private void loadStateOrder() {
-        List<String> order = getScopesState().myOrder;
-        order.clear();
-        for (int i = 0; i < myRoot.getChildCount(); i++) {
-            order.add(((MyNode) myRoot.getChildAt(i)).getDisplayName().get());
-        }
-    }
-
-    private void loadScopes(NamedScopesHolder holder) {
-        NamedScope[] scopes = holder.getScopes();
-        for (NamedScope scope : scopes) {
-            if (isPredefinedScope(scope)) {
-                continue;
-            }
-            myRoot.add(new MyNode(new ScopeConfigurable(scope, holder == mySharedScopesManager, myProject, TREE_UPDATER)));
-        }
-    }
-
-    private boolean isPredefinedScope(NamedScope scope) {
-        return getPredefinedScopes(myProject).contains(scope);
-    }
-
-    private static Collection<NamedScope> getPredefinedScopes(Project project) {
-        Collection<NamedScope> result = new ArrayList<>();
-        result.addAll(NamedScopeManager.getInstance(project).getPredefinedScopes());
-        result.addAll(DependencyValidationManager.getInstance(project).getPredefinedScopes());
-        return result;
-    }
-
-    @Override
-    protected void initTree() {
-        myTree.getSelectionModel().addTreeSelectionListener(e -> {
-            TreePath path = e.getOldLeadSelectionPath();
-            if (path != null) {
-                MyNode node = (MyNode) path.getLastPathComponent();
-                MasterDetailsConfigurable namedConfigurable = node.getConfigurable();
-                if (namedConfigurable instanceof ScopeConfigurable) {
-                    ((ScopeConfigurable) namedConfigurable).cancelCurrentProgress();
-                }
-            }
-        });
-        super.initTree();
-        myTree.setShowsRootHandles(false);
-        new TreeSpeedSearch(myTree, treePath -> ((MyNode) treePath.getLastPathComponent()).getDisplayName().get(), true);
-
-        myTree.getEmptyText().setText(IdeLocalize.scopesNoScoped());
-    }
-
-    @Override
-    protected void processRemovedItems() {
-        //do nothing
-    }
-
-    @Override
-    protected boolean wasObjectStored(Object editableObject) {
-        if (editableObject instanceof NamedScope) {
-            NamedScope scope = (NamedScope) editableObject;
-            String scopeName = scope.getName();
-            return myLocalScopesManager.getScope(scopeName) != null || mySharedScopesManager.getScope(scopeName) != null;
-        }
-        return false;
-    }
-
-    
-    @Override
-    public LocalizeValue getDisplayName() {
-        return IdeLocalize.scopesDisplayName();
-    }
-
-    @RequiredUIAccess
-    @Override
-    protected void updateSelection(@Nullable MasterDetailsConfigurable configurable) {
-        super.updateSelection(configurable);
-        if (configurable instanceof ScopeConfigurable scopeConfigurable) {
-            scopeConfigurable.restoreCanceledProgress();
-        }
-    }
-
-    @Override
-    protected @Nullable String getEmptySelectionString() {
-        return "Select a scope to view or edit its details here";
-    }
-
-    private String createUniqueName() {
-        String str = InspectionLocalize.inspectionProfileUnnamed().get();
-        HashSet<String> treeScopes = new HashSet<>();
-        obtainCurrentScopes(treeScopes);
-        if (!treeScopes.contains(str)) {
-            return str;
-        }
-        int i = 1;
-        while (true) {
-            if (!treeScopes.contains(str + i)) {
-                return str + i;
-            }
-            i++;
-        }
-    }
-
-    private void obtainCurrentScopes(HashSet<String> scopes) {
-        for (int i = 0; i < myRoot.getChildCount(); i++) {
-            MyNode node = (MyNode) myRoot.getChildAt(i);
-            NamedScope scope = (NamedScope) node.getConfigurable().getEditableObject();
-            scopes.add(scope.getName());
-        }
-    }
-
-    private void addNewScope(NamedScope scope, boolean isLocal) {
-        MyNode nodeToAdd = new MyNode(new ScopeConfigurable(scope, !isLocal, myProject, TREE_UPDATER));
-        myRoot.add(nodeToAdd);
-        ((DefaultTreeModel) myTree.getModel()).reload(myRoot);
-        selectNodeInTree(nodeToAdd);
-    }
-
-    @RequiredUIAccess
-    private void createScope(final boolean isLocal, LocalizeValue title, PackageSet set) {
-        String newName = Messages.showInputDialog(
-            myTree,
-            IdeLocalize.addScopeNameLabel().get(),
-            title.get(),
-            UIUtil.getInformationIcon(),
-            createUniqueName(),
-            new InputValidator() {
-                @RequiredUIAccess
-                @Override
-                public boolean checkInput(String inputString) {
-                    NamedScopesHolder holder = isLocal ? myLocalScopesManager : mySharedScopesManager;
-                    for (NamedScope scope : holder.getPredefinedScopes()) {
-                        if (Comparing.strEqual(scope.getName(), inputString.trim())) {
-                            return false;
-                        }
-                    }
-                    return inputString.trim().length() > 0;
-                }
-
-                @RequiredUIAccess
-                @Override
-                public boolean canClose(String inputString) {
-                    return checkInput(inputString);
-                }
-            }
-        );
-        if (newName != null) {
-            NamedScope scope = new NamedScope(newName, set);
-            addNewScope(scope, isLocal);
-        }
-    }
-
-    @Override
-    
     public String getId() {
         return PROJECT_SCOPES;
     }
@@ -384,189 +103,365 @@ public class ScopeChooserConfigurable extends MasterDetailsComponent implements 
     }
 
     @Override
-    public @Nullable Runnable enableSearch(String option) {
-        return null;
+    public LocalizeValue getDisplayName() {
+        return IdeLocalize.scopesDisplayName();
     }
 
-    private class MyAddAction extends ActionGroup implements ActionGroupWithPreselection, AnActionWithSyncUpdate {
-        private AnAction[] myChildren;
-        private final boolean myFromPopup;
+    @Override
+    protected LocalizeValue getEmptySelectionText() {
+        return IdeLocalize.scopesSelectScopeText();
+    }
 
-        public MyAddAction(boolean fromPopup) {
-            super(IdeLocalize.addScopePopupTitle(), true);
-            myFromPopup = fromPopup;
-            Presentation presentation = getTemplatePresentation();
-            presentation.setIcon(PlatformIconGroup.generalAdd());
-            setShortcutSet(CommonShortcuts.INSERT);
+    @Override
+    protected String getValueText(Object value) {
+        return ((ScopeDraft) value).getName();
+    }
+
+    @Override
+    protected void renderValue(Object value, TextItemPresentation presentation) {
+        ScopeDraft draft = (ScopeDraft) value;
+        presentation.withIcon(getHolder(draft).getIcon());
+        presentation.append(draft.getName());
+    }
+
+    private NamedScopesHolder getHolder(ScopeDraft draft) {
+        return draft.isShared() ? mySharedScopesManager : myLocalScopesManager;
+    }
+
+    @RequiredUIAccess
+    @Override
+    protected MasterDetailsConfigurable<?> createConfigurable(Object value) {
+        return new ScopeConfigurable(myProject, (ScopeDraft) value, this::getHolder, () -> {
+            refreshValue(value);
+            updateActions();
+        });
+    }
+
+    private List<ScopeDraft> getDrafts() {
+        List<ScopeDraft> drafts = new ArrayList<>();
+        for (Object value : getChildren(null)) {
+            drafts.add((ScopeDraft) value);
+        }
+        return drafts;
+    }
+
+    private List<String> getNames() {
+        List<String> names = new ArrayList<>();
+        for (ScopeDraft draft : getDrafts()) {
+            names.add(draft.getName());
+        }
+        return names;
+    }
+
+    private @Nullable ScopeDraft getSelectedDraft() {
+        return (ScopeDraft) getSelectedValue();
+    }
+
+    /**
+     * The selected scope, as it is edited.
+     */
+    public @Nullable NamedScope getSelectedScope() {
+        ScopeDraft draft = getSelectedDraft();
+        return draft == null ? null : draft.toScope();
+    }
+
+    /**
+     * Selects the scope, at once or when the page is loaded.
+     */
+    @RequiredUIAccess
+    public void selectScope(String name) {
+        myNameToSelect = name;
+        selectScopeByName();
+    }
+
+    @RequiredUIAccess
+    private void selectScopeByName() {
+        String name = myNameToSelect;
+        Object value = name == null || getTree() == null ? null : findValue(draft -> getValueText(draft).equals(name));
+        if (value != null) {
+            myNameToSelect = null;
+            refreshTree(value);
+        }
+    }
+
+    @RequiredUIAccess
+    @Override
+    protected void loadTree() {
+        List<ScopeDraft> drafts = new ArrayList<>();
+        collectScopes(mySharedScopesManager, true, drafts);
+        collectScopes(myLocalScopesManager, false, drafts);
+
+        List<String> order = getState().myOrder;
+        drafts.sort(Comparator.comparingInt(draft -> {
+            int index = order.indexOf(draft.getName());
+            return index < 0 ? Integer.MAX_VALUE : index;
+        }));
+
+        for (ScopeDraft draft : drafts) {
+            addValue(null, draft);
+        }
+        myStoredOrder = getNames();
+    }
+
+    private static void collectScopes(NamedScopesHolder holder, boolean shared, List<ScopeDraft> drafts) {
+        List<NamedScope> predefinedScopes = holder.getPredefinedScopes();
+        for (NamedScope scope : holder.getScopes()) {
+            if (!predefinedScopes.contains(scope)) {
+                drafts.add(new ScopeDraft(scope, shared));
+            }
+        }
+    }
+
+    private ScopeChooserConfigurableState getState() {
+        MasterDetailsState state = MasterDetailsStateService.getInstance(myProject)
+            .getComponentState(SCOPE_CHOOSER_CONFIGURABLE_UI_KEY, ScopeChooserConfigurableState.class);
+        return state instanceof ScopeChooserConfigurableState scopesState ? scopesState : new ScopeChooserConfigurableState();
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void reset() {
+        super.reset();
+        selectScopeByName();
+    }
+
+    @RequiredUIAccess
+    @Override
+    public boolean isModified() {
+        // an added, removed, moved or renamed scope is a change of the names
+        if (!myStoredOrder.equals(getNames())) {
+            return true;
+        }
+        for (ScopeDraft draft : getDrafts()) {
+            if (draft.isModified()) {
+                return true;
+            }
+        }
+        return super.isModified();
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void apply() throws ConfigurationException {
+        checkNames();
+
+        super.apply();
+
+        List<NamedScope> localScopes = new ArrayList<>();
+        List<NamedScope> sharedScopes = new ArrayList<>();
+        for (ScopeDraft draft : getDrafts()) {
+            (draft.isShared() ? sharedScopes : localScopes).add(draft.apply());
+        }
+        myLocalScopesManager.setScopes(localScopes.toArray(NamedScope[]::new));
+        mySharedScopesManager.setScopes(sharedScopes.toArray(NamedScope[]::new));
+
+        myStoredOrder = getNames();
+        ScopeChooserConfigurableState state = getState();
+        state.myOrder = new ArrayList<>(myStoredOrder);
+        MasterDetailsStateService.getInstance(myProject).setComponentState(SCOPE_CHOOSER_CONFIGURABLE_UI_KEY, state);
+    }
+
+    @RequiredUIAccess
+    private void checkNames() throws ConfigurationException {
+        Set<String> predefinedNames = new HashSet<>();
+        myProject.getExtensionPoint(CustomScopesProvider.class)
+            .forEach(provider -> provider.acceptScopes(scope -> predefinedNames.add(scope.getScopeId())));
+
+        Set<String> names = new HashSet<>();
+        for (ScopeDraft draft : getDrafts()) {
+            String name = draft.getName();
+            LocalizeValue error = LocalizeValue.empty();
+            if (StringUtil.isEmptyOrSpaces(name)) {
+                error = UILocalize.masterDetailErrEmptyName();
+            }
+            else if (!names.add(name)) {
+                error = CommonLocalize.smthAlreadyExistErrorMessage(ProjectLocalize.renameMessagePrefixScope(), name);
+            }
+            else if (predefinedNames.contains(name)) {
+                error = IdeLocalize.scopeNameEqualsToPredefinedError();
+            }
+
+            if (error.isNotEmpty()) {
+                select(draft);
+                throw new ConfigurationException(error, ProjectLocalize.renameScopeTitle());
+            }
+        }
+    }
+
+    @Override
+    protected List<AnAction> createActions() {
+        return List.of(
+            new AddScopeAction(),
+            new RemoveScopeAction(),
+            new CopyScopeAction(),
+            new SaveAsAction(),
+            new MoveAction(ExecutionLocalize.moveUpActionName(), PlatformIconGroup.actionsMoveup(), -1),
+            new MoveAction(ExecutionLocalize.moveDownActionName(), PlatformIconGroup.actionsMovedown(), 1)
+        );
+    }
+
+    private String createUniqueName() {
+        List<String> names = getNames();
+        String unnamed = InspectionLocalize.inspectionProfileUnnamed().get();
+        String name = unnamed;
+        for (int i = 1; names.contains(name); i++) {
+            name = unnamed + i;
+        }
+        return name;
+    }
+
+    @RequiredUIAccess
+    private void addScope(String name, @Nullable PackageSet packageSet, boolean shared) {
+        ScopeDraft draft = new ScopeDraft(new NamedScope(name, packageSet), shared);
+        addValue(null, draft);
+        refreshTree(draft);
+    }
+
+    @RequiredUIAccess
+    private void createScope(LocalizeValue title, @Nullable PackageSet packageSet, boolean shared) {
+        NamedScopesHolder holder = shared ? mySharedScopesManager : myLocalScopesManager;
+        InputBoxBuilder.text()
+            .title(title)
+            .text(IdeLocalize.addScopeNameLabel())
+            .value(createUniqueName())
+            .validator(name -> {
+                if (StringUtil.isEmptyOrSpaces(name)) {
+                    return InputProblem.error(LocalizeValue.empty());
+                }
+                if (holder.getPredefinedScope(name.trim()) != null) {
+                    return InputProblem.error(IdeLocalize.scopeNameEqualsToPredefinedError());
+                }
+                return null;
+            })
+            .showAsync(getTree())
+            .whenCompleteAsync((name, error) -> {
+                if (error == null && !StringUtil.isEmptyOrSpaces(name) && getTree() != null) {
+                    addScope(name.trim(), packageSet, shared);
+                }
+            }, UIAccess.current());
+    }
+
+    private class AddScopeAction extends DumbAwareAction {
+        private AddScopeAction() {
+            super(IdeLocalize.addScopePopupTitle(), LocalizeValue.empty(), PlatformIconGroup.generalAdd());
+            setShortcutSet(CommonShortcuts.getInsert());
         }
 
-        @Override
         @RequiredUIAccess
-        public void update(AnActionEvent e) {
-            if (myFromPopup) {
-                setPopup(false);
-            }
-        }
-
         @Override
-        
-        public AnAction[] getChildren(@Nullable AnActionEvent e) {
-            if (myChildren == null) {
-                myChildren = new AnAction[2];
-                myChildren[0] = new AnAction(
-                    IdeLocalize.addLocalScopeActionText(),
-                    IdeLocalize.addLocalScopeActionText(),
-                    myLocalScopesManager.getIcon()
-                ) {
-                    @RequiredUIAccess
-                    @Override
-                    public void actionPerformed(AnActionEvent e) {
-                        createScope(true, IdeLocalize.addScopeDialogTitle(), null);
-                    }
-                };
-                myChildren[1] = new AnAction(
-                    IdeLocalize.addSharedScopeActionText(),
-                    IdeLocalize.addSharedScopeActionText(),
-                    mySharedScopesManager.getIcon()
-                ) {
-                    @RequiredUIAccess
-                    @Override
-                    public void actionPerformed(AnActionEvent e) {
-                        createScope(false, IdeLocalize.addScopeDialogTitle(), null);
-                    }
-                };
-            }
-            if (myFromPopup) {
-                AnAction action = myChildren[getDefaultIndex()];
-                action.getTemplatePresentation().setIcon(PlatformIconGroup.generalAdd());
-                return new AnAction[]{action};
-            }
-            return myChildren;
-        }
+        public void actionPerformed(AnActionEvent e) {
+            ActionGroup group = ActionGroup.newImmutableBuilder()
+                .add(new CreateScopeAction(IdeLocalize.addLocalScopeActionText(), myLocalScopesManager.getIcon(), false))
+                .add(new CreateScopeAction(IdeLocalize.addSharedScopeActionText(), mySharedScopesManager.getIcon(), true))
+                .build();
 
-        @Override
-        public ActionGroup getActionGroup() {
-            return this;
-        }
-
-        @Override
-        public int getDefaultIndex() {
-            TreePath selectionPath = myTree.getSelectionPath();
-            if (selectionPath != null) {
-                MyNode node = (MyNode) selectionPath.getLastPathComponent();
-                Object editableObject = node.getConfigurable().getEditableObject();
-                if (editableObject instanceof NamedScope) {
-                    editableObject = ((MyNode) node.getParent()).getConfigurable().getEditableObject();
-                }
-                if (editableObject instanceof NamedScopeManager) {
-                    return 0;
-                }
-                else if (editableObject instanceof DependencyValidationManager) {
-                    return 1;
-                }
-            }
-            return 0;
+            JBPopupFactory.getInstance().createActionGroupPopup(
+                IdeLocalize.addScopePopupTitle().get(),
+                group,
+                e.getDataContext(),
+                JBPopupFactory.ActionSelectionAid.SPEEDSEARCH,
+                false
+            ).showUnderneathOf(e);
         }
     }
 
-    private class MyMoveAction extends LegacyAnAction {
+    private class CreateScopeAction extends DumbAwareAction {
+        private final boolean myShared;
+
+        private CreateScopeAction(LocalizeValue text, Image icon, boolean shared) {
+            super(text, LocalizeValue.empty(), icon);
+            myShared = shared;
+        }
+
+        @RequiredUIAccess
+        @Override
+        public void actionPerformed(AnActionEvent e) {
+            createScope(IdeLocalize.addScopeDialogTitle(), null, myShared);
+        }
+    }
+
+    private class RemoveScopeAction extends DumbAwareAction implements AnActionWithSyncUpdate {
+        private RemoveScopeAction() {
+            super(CommonLocalize.buttonDelete(), LocalizeValue.empty(), PlatformIconGroup.generalRemove());
+            setShortcutSet(CommonShortcuts.getDelete());
+        }
+
+        @RequiredUIAccess
+        @Override
+        public void actionPerformed(AnActionEvent e) {
+            removeSelected();
+        }
+
+        @Override
+        public void update(AnActionEvent e) {
+            e.getPresentation().setEnabled(getSelectedValue() != null);
+        }
+    }
+
+    private class CopyScopeAction extends DumbAwareAction implements AnActionWithSyncUpdate {
+        private CopyScopeAction() {
+            super(ExecutionLocalize.copyConfigurationActionName(), LocalizeValue.empty(), PlatformIconGroup.actionsCopy());
+            setShortcutSet(CommonShortcuts.getDuplicate());
+        }
+
+        @RequiredUIAccess
+        @Override
+        public void actionPerformed(AnActionEvent e) {
+            ScopeDraft draft = getSelectedDraft();
+            if (draft != null) {
+                PackageSet packageSet = draft.getPackageSet();
+                addScope(createUniqueName(), packageSet == null ? null : packageSet.createCopy(), draft.isShared());
+            }
+        }
+
+        @Override
+        public void update(AnActionEvent e) {
+            e.getPresentation().setEnabled(getSelectedValue() != null);
+        }
+    }
+
+    private class SaveAsAction extends DumbAwareAction implements AnActionWithSyncUpdate {
+        private SaveAsAction() {
+            super(ExecutionLocalize.actionNameSaveAsConfiguration(), LocalizeValue.empty(), PlatformIconGroup.actionsMenu_saveall());
+        }
+
+        @RequiredUIAccess
+        @Override
+        public void actionPerformed(AnActionEvent e) {
+            ScopeDraft draft = getSelectedDraft();
+            PackageSet packageSet = draft == null ? null : draft.getPackageSet();
+            if (packageSet != null) {
+                LocalizeValue title = draft.isShared()
+                    ? IdeLocalize.scopesSaveDialogTitleShared()
+                    : IdeLocalize.scopesSaveDialogTitleLocal();
+                createScope(title, packageSet.createCopy(), draft.isShared());
+            }
+        }
+
+        @Override
+        public void update(AnActionEvent e) {
+            ScopeDraft draft = getSelectedDraft();
+            e.getPresentation().setEnabled(draft != null && draft.getPackageSet() != null);
+        }
+    }
+
+    private class MoveAction extends DumbAwareAction implements AnActionWithSyncUpdate {
         private final int myDirection;
 
-        protected MyMoveAction(LocalizeValue text, Image icon, int direction) {
-            super(text, text, icon);
+        private MoveAction(LocalizeValue text, Image icon, int direction) {
+            super(text, LocalizeValue.empty(), icon);
             myDirection = direction;
         }
 
-        @Override
         @RequiredUIAccess
+        @Override
         public void actionPerformed(AnActionEvent e) {
-            TreeUtil.moveSelectedRow(myTree, myDirection);
+            moveSelected(myDirection);
         }
 
         @Override
-        @RequiredUIAccess
         public void update(AnActionEvent e) {
-            Presentation presentation = e.getPresentation();
-            presentation.setEnabled(false);
-            TreePath selectionPath = myTree.getSelectionPath();
-            if (selectionPath != null) {
-                DefaultMutableTreeNode treeNode = (DefaultMutableTreeNode) selectionPath.getLastPathComponent();
-                if (treeNode.getUserObject() instanceof ScopeConfigurable) {
-                    if (myDirection < 0) {
-                        presentation.setEnabled(treeNode.getPreviousSibling() != null);
-                    }
-                    else {
-                        presentation.setEnabled(treeNode.getNextSibling() != null);
-                    }
-                }
-            }
-        }
-    }
-
-    private class MyCopyAction extends LegacyAnAction {
-        public MyCopyAction() {
-            super(
-                ExecutionLocalize.copyConfigurationActionName(),
-                ExecutionLocalize.copyConfigurationActionName(),
-                PlatformIconGroup.actionsCopy()
-            );
-            registerCustomShortcutSet(new CustomShortcutSet(KeyStroke.pressed(KeyCode.D, Modifier.CTRL)), myTree);
-        }
-
-        @Override
-        @RequiredUIAccess
-        public void actionPerformed(AnActionEvent e) {
-            NamedScope scope = (NamedScope) getSelectedObject();
-            if (scope != null) {
-                NamedScope newScope = scope.createCopy();
-                ScopeConfigurable configurable =
-                    (ScopeConfigurable) ((MyNode) myTree.getSelectionPath().getLastPathComponent()).getConfigurable();
-                addNewScope(new NamedScope(createUniqueName(), newScope.getValue()), configurable.getHolder() == myLocalScopesManager);
-            }
-        }
-
-        @Override
-        @RequiredUIAccess
-        public void update(AnActionEvent e) {
-            e.getPresentation().setEnabled(getSelectedObject() instanceof NamedScope);
-        }
-    }
-
-    private class MySaveAsAction extends LegacyAnAction {
-        public MySaveAsAction() {
-            super(
-                ExecutionLocalize.actionNameSaveAsConfiguration(),
-                ExecutionLocalize.actionNameSaveAsConfiguration(),
-                PlatformIconGroup.actionsMenu_saveall()
-            );
-        }
-
-        @Override
-        @RequiredUIAccess
-        public void actionPerformed(AnActionEvent e) {
-            TreePath selectionPath = myTree.getSelectionPath();
-            if (selectionPath != null) {
-                MyNode node = (MyNode) selectionPath.getLastPathComponent();
-                MasterDetailsConfigurable configurable = node.getConfigurable();
-                if (configurable instanceof ScopeConfigurable) {
-                    ScopeConfigurable scopeConfigurable = (ScopeConfigurable) configurable;
-                    PackageSet set = scopeConfigurable.getEditableObject().getValue();
-                    if (set != null) {
-                        if (scopeConfigurable.getHolder() == mySharedScopesManager) {
-                            createScope(false, IdeLocalize.scopesSaveDialogTitleShared(), set.createCopy());
-                        }
-                        else {
-                            createScope(true, IdeLocalize.scopesSaveDialogTitleLocal(), set.createCopy());
-                        }
-                    }
-                }
-            }
-        }
-
-        @Override
-        @RequiredUIAccess
-        public void update(AnActionEvent e) {
-            e.getPresentation().setEnabled(getSelectedObject() instanceof NamedScope);
+            e.getPresentation().setEnabled(canMoveSelected(myDirection));
         }
     }
 

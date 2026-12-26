@@ -25,7 +25,6 @@ import consulo.project.ui.view.ProjectViewPane;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.LegacyDumbAwareAction;
-import consulo.ui.ex.awt.MasterDetailsStateService;
 
 /**
  * @author anna
@@ -44,10 +43,9 @@ public class EditScopesAction extends LegacyDumbAwareAction {
         Project project = e.getRequiredData(Project.KEY);
         String scopeName = ProjectView.getInstance(project).getCurrentProjectViewPane().getSubId();
         LOG.assertTrue(scopeName != null);
-        ScopeChooserConfigurable scopeChooserConfigurable =
-            new ScopeChooserConfigurable(project, () -> MasterDetailsStateService.getInstance(project));
+        ScopeChooserConfigurable scopeChooserConfigurable = new ScopeChooserConfigurable(project);
         ShowSettingsUtil.getInstance()
-            .editConfigurable(project, scopeChooserConfigurable, () -> scopeChooserConfigurable.selectNodeInTree(scopeName));
+            .editConfigurable(project, scopeChooserConfigurable, () -> scopeChooserConfigurable.selectScope(scopeName));
     }
 
     @Override

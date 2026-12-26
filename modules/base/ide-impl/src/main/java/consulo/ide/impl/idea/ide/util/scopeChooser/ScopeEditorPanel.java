@@ -15,336 +15,508 @@
  */
 package consulo.ide.impl.idea.ide.util.scopeChooser;
 
-import consulo.annotation.access.RequiredReadAction;
-import consulo.application.Application;
+import consulo.application.ReadAction;
+import consulo.application.progress.EmptyProgressIndicator;
+import consulo.application.progress.ProgressIndicator;
 import consulo.application.progress.ProgressManager;
 import consulo.application.util.concurrent.AppExecutorUtil;
 import consulo.component.ProcessCanceledException;
-import consulo.configurable.ConfigurationException;
-import consulo.content.scope.*;
-import consulo.execution.ui.awt.RawCommandLineEditor;
+import consulo.content.scope.ComplementPackageSet;
+import consulo.content.scope.InvalidPackageSet;
+import consulo.content.scope.NamedScopesHolder;
+import consulo.content.scope.PackageSet;
+import consulo.content.scope.PackageSetFactory;
+import consulo.dataContext.DataContext;
+import consulo.disposer.Disposable;
+import consulo.disposer.Disposer;
 import consulo.ide.impl.idea.packageDependencies.DependencyUISettings;
-import consulo.ide.impl.idea.packageDependencies.ui.*;
-import consulo.platform.base.icon.PlatformIconGroup;
-import consulo.ui.ex.awt.tree.SmartExpander;
+import consulo.ide.impl.idea.packageDependencies.ui.FileTreeModelBuilder;
+import consulo.ide.impl.idea.packageDependencies.ui.Marker;
+import consulo.ide.impl.idea.packageDependencies.ui.PackageDependenciesNode;
+import consulo.ide.impl.idea.packageDependencies.ui.PatternDialectProvider;
 import consulo.ide.impl.psi.search.scope.packageSet.IntersectionPackageSet;
 import consulo.ide.impl.psi.search.scope.packageSet.UnionPackageSet;
-import consulo.localize.LocalizeValue;
-import consulo.module.Module;
-import consulo.module.ModuleManager;
 import consulo.ide.localize.IdeLocalize;
+import consulo.localize.LocalizeValue;
+import consulo.logging.Logger;
+import consulo.module.ModuleManager;
+import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.Project;
-import consulo.ui.UIAccessScheduler;
+import consulo.ui.Button;
+import consulo.ui.Component;
+import consulo.ui.Label;
+import consulo.ui.Space;
+import consulo.ui.TextAttribute;
+import consulo.ui.TextBoxWithExpandAction;
+import consulo.ui.TextItemPresentation;
+import consulo.ui.Tree;
+import consulo.ui.TreeModel;
+import consulo.ui.TreeNode;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.DarculaColors;
-import consulo.ui.ex.JBColor;
-import consulo.ui.ex.SimpleTextAttributes;
-import consulo.ui.ex.action.*;
-import consulo.ui.ex.awt.PopupHandler;
-import consulo.ui.ex.awt.ScrollPaneFactory;
-import consulo.ui.ex.awt.UIUtil;
-import consulo.ui.ex.awt.VerticalFlowLayout;
-import consulo.ui.ex.awt.action.ComboBoxAction;
-import consulo.ui.ex.awt.speedSearch.TreeSpeedSearch;
-import consulo.ui.ex.awt.tree.ColoredTreeCellRenderer;
-import consulo.ui.ex.awt.tree.Tree;
-import consulo.ui.ex.awt.tree.TreeUtil;
-import consulo.ui.ex.awt.update.UiNotifyConnector;
-import consulo.ui.ex.update.Activatable;
-import consulo.util.lang.Comparing;
+import consulo.ui.color.ColorValue;
+import consulo.ui.color.RGBColor;
+import consulo.ui.event.ContextMenuEvent;
+import consulo.ui.ex.action.ActionGroup;
+import consulo.ui.ex.action.ActionManager;
+import consulo.ui.ex.action.ActionPlaces;
+import consulo.ui.ex.action.ActionPopupMenu;
+import consulo.ui.ex.action.ActionToolbar;
+import consulo.ui.ex.action.ActionToolbarFactory;
+import consulo.ui.ex.action.AnAction;
+import consulo.ui.ex.action.AnActionEvent;
+import consulo.ui.ex.action.ComboBoxAction;
+import consulo.ui.ex.action.DumbAwareAction;
+import consulo.ui.ex.action.ToggleAction;
+import consulo.ui.ex.tree.ApplicationTreeExecutorFactory;
+import consulo.ui.layout.DockLayout;
+import consulo.ui.layout.HorizontalLayout;
+import consulo.ui.layout.ScrollableLayout;
+import consulo.ui.layout.VerticalLayout;
+import consulo.ui.style.ComponentColors;
+import consulo.ui.util.FormBuilder;
+import consulo.ui.util.LightDarkColorValue;
 import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.event.TreeExpansionEvent;
-import javax.swing.event.TreeSelectionEvent;
-import javax.swing.event.TreeWillExpandListener;
-import javax.swing.tree.ExpandVetoException;
-import javax.swing.tree.TreePath;
-import java.awt.*;
-import java.awt.event.FocusEvent;
-import java.awt.event.FocusListener;
 import java.util.ArrayList;
-import java.util.concurrent.CompletableFuture;
+import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
-public class ScopeEditorPanel {
-    private JPanel myButtonsPanel;
-    private RawCommandLineEditor myPatternField;
-    private JPanel myTreeToolbar;
-    private final Tree myPackageTree;
-    private JPanel myPanel;
-    private JPanel myTreePanel;
-    private JLabel myMatchingCountLabel;
-    private JPanel myLegendPanel;
+/**
+ * Edits the pattern of a scope, by hand or by including and excluding the nodes of the project tree, which shows what the pattern covers.
+ */
+class ScopeEditorPanel {
+    private static final Logger LOG = Logger.getInstance(ScopeEditorPanel.class);
+
+    private static final int UPDATE_DELAY = 300;
+
+    private static final String UNION = "||";
+
+    private static final ColorValue WHOLE_INCLUDED =
+        new LightDarkColorValue(new RGBColor(10, 119, 0), new RGBColor(0xA5, 0xC2, 0x5C));
+    private static final ColorValue PARTIAL_INCLUDED =
+        new LightDarkColorValue(new RGBColor(0, 50, 160), new RGBColor(0x58, 0x9D, 0xF6));
+
+    /**
+     * A node of the project tree. The nodes are made anew for every change of the pattern, and are the same for the tree when they are at
+     * the same place of it - so the tree stays opened as it was.
+     */
+    private record Item(PackageDependenciesNode node, @Nullable Item parent) {
+        @Override
+        public boolean equals(@Nullable Object o) {
+            return this == o
+                || o instanceof Item that
+                && node.getClass() == that.node.getClass()
+                && node.toString().equals(that.node.toString())
+                && Objects.equals(parent, that.parent);
+        }
+
+        @Override
+        public int hashCode() {
+            return node.toString().hashCode();
+        }
+    }
+
+    private class ItemTreeModel implements TreeModel<Item> {
+        @Override
+        public void buildChildren(Function<Item, TreeNode<Item>> nodeFactory, @Nullable Item parentValue) {
+            PackageDependenciesNode parent = parentValue == null ? myRoot : parentValue.node();
+            if (parent == null) {
+                return;
+            }
+
+            parent.sortChildren();
+            for (int i = 0; i < parent.getChildCount(); i++) {
+                PackageDependenciesNode child = (PackageDependenciesNode) parent.getChildAt(i);
+                TreeNode<Item> node = nodeFactory.apply(new Item(child, parentValue));
+                node.setLeaf(child.getChildCount() == 0);
+                node.setRenderer(ScopeEditorPanel::render);
+            }
+        }
+    }
 
     private final Project myProject;
-    private final TreeExpansionMonitor myTreeExpansionMonitor;
-    private final Marker myTreeMarker;
-    private PackageSet myCurrentScope = null;
-    private boolean myIsInUpdate = false;
-    private String myErrorMessage;
-    private Future<?> myUpdateAlarm = CompletableFuture.completedFuture(null);
-
-    private JLabel myCaretPositionLabel;
-    private int myCaretPosition = 0;
-    private boolean myTextChanged = false;
-    private JPanel myMatchingCountPanel;
-    private JPanel myPositionPanel;
-    private JLabel myRecursivelyIncluded;
-    private JLabel myPartiallyIncluded;
-    private PanelProgressIndicator myCurrentProgress;
     private NamedScopesHolder myHolder;
 
-    public ScopeEditorPanel(Project project, NamedScopesHolder holder) {
+    private final TextBoxWithExpandAction myPatternBox;
+    private final Label myStatusLabel;
+    private final Tree<Item> myTree;
+    private final Button myIncludeButton;
+    private final Button myIncludeRecursivelyButton;
+    private final Button myExcludeButton;
+    private final Button myExcludeRecursivelyButton;
+    private final HorizontalLayout myLegendLayout;
+    private final DockLayout myTreeLayout;
+
+    private @Nullable PackageSet myCurrentScope;
+    private LocalizeValue myErrorMessage = LocalizeValue.empty();
+
+    private @RequiredUIAccess Consumer<@Nullable PackageSet> myScopeListener = scope -> {
+    };
+
+    private volatile @Nullable PackageDependenciesNode myRoot;
+
+    private boolean myDisposed;
+    private int myUpdateStamp;
+    private @Nullable Future<?> myUpdateFuture;
+    private @Nullable ProgressIndicator myUpdateIndicator;
+
+    @RequiredUIAccess
+    ScopeEditorPanel(Project project, NamedScopesHolder holder, Disposable parentDisposable) {
         myProject = project;
         myHolder = holder;
 
-        myPackageTree = new Tree(new RootNode(project));
+        myPatternBox = TextBoxWithExpandAction.create(
+            PlatformIconGroup.actionsShow(),
+            IdeLocalize.labelScopePattern().map(text -> text.replace("&", "").replace(":", "")).get(),
+            ScopeEditorPanel::splitPattern,
+            patterns -> StringUtil.join(patterns, UNION)
+        );
+        myPatternBox.addValueListener(event -> onPatternChanged());
 
-        myButtonsPanel.add(createActionsPanel());
+        myStatusLabel = Label.create(LocalizeValue.empty());
 
-        myTreePanel.setLayout(new BorderLayout());
-        myTreePanel.add(ScrollPaneFactory.createScrollPane(myPackageTree), BorderLayout.CENTER);
-
-        myTreeToolbar.setLayout(new BorderLayout());
-        myTreeToolbar.add(createTreeToolbar(), BorderLayout.WEST);
-
-        myTreeExpansionMonitor = PackageTreeExpansionMonitor.install(myPackageTree, myProject);
-
-        myTreeMarker = file -> myCurrentScope != null && myCurrentScope.contains(file, project, myHolder);
-
-        myPatternField.setDialogCaption("Pattern");
-        myPatternField.addValueListener(event -> onTextChange());
-
-        //myPatternField.getTextField().addCaretListener(new CaretListener() {
-        //  @Override
-        //  public void caretUpdate(CaretEvent e) {
-        //    myCaretPosition = e.getDot();
-        //    updateCaretPositionText();
-        //  }
-        //});
-
-        myPatternField.getTextField().addFocusListener(new FocusListener() {
-            @Override
-            public void focusGained(FocusEvent e) {
-                if (myErrorMessage != null) {
-                    myPositionPanel.setVisible(true);
-                    myPanel.revalidate();
-                }
-            }
-
-            @Override
-            public void focusLost(FocusEvent e) {
-                myPositionPanel.setVisible(false);
-                myPanel.revalidate();
-            }
+        myTree = Tree.create(
+            new ItemTreeModel(),
+            project.getApplication().getInstance(ApplicationTreeExecutorFactory.class).forBackgroundThreadWithReadAction(parentDisposable)
+        );
+        myTree.setAllowMultipleSelect(true);
+        myTree.setSpeedSearchConverter(node -> {
+            Item item = node.getValue();
+            return item == null ? "" : item.node().toString();
         });
+        myTree.addSelectListener(event -> updateButtons());
+        myTree.addContextMenuListener(this::showContextMenu);
+        Disposer.register(parentDisposable, myTree.destroyHook());
 
-        initTree(myPackageTree);
-        new UiNotifyConnector(myPanel, new Activatable() {
-            @Override
-            public void showNotify() {
-            }
+        myIncludeButton = Button.create(IdeLocalize.buttonInclude(), event -> includeSelected(false));
+        myIncludeRecursivelyButton = Button.create(IdeLocalize.buttonIncludeRecursively(), event -> includeSelected(true));
+        myExcludeButton = Button.create(IdeLocalize.buttonExclude(), event -> excludeSelected(false));
+        myExcludeRecursivelyButton = Button.create(IdeLocalize.buttonExcludeRecursively(), event -> excludeSelected(true));
 
-            @Override
-            public void hideNotify() {
-                cancelCurrentProgress();
-            }
+        VerticalLayout buttonsLayout = VerticalLayout.create();
+        buttonsLayout.add(myIncludeButton);
+        buttonsLayout.add(myIncludeRecursivelyButton);
+        buttonsLayout.add(myExcludeButton);
+        buttonsLayout.add(myExcludeRecursivelyButton);
+
+        DockLayout toolbarLayout = DockLayout.create();
+        toolbarLayout.left(createToolbar());
+        toolbarLayout.right(myStatusLabel);
+
+
+        Label recursivelyIncludedLabel = Label.create(IdeLocalize.scopeEditorLegendRecursivelyIncludedLabel());
+        recursivelyIncludedLabel.setForegroundColor(WHOLE_INCLUDED);
+        Label partlyIncludedLabel = Label.create(IdeLocalize.scopeEditorLegendPartlyIncludedLabel());
+        partlyIncludedLabel.setForegroundColor(PARTIAL_INCLUDED);
+
+        myLegendLayout = HorizontalLayout.create(Space.LARGE);
+        myLegendLayout.add(recursivelyIncludedLabel);
+        myLegendLayout.add(partlyIncludedLabel);
+
+        myTreeLayout = DockLayout.create(Space.MEDIUM);
+        myTreeLayout.top(toolbarLayout);
+        myTreeLayout.center(ScrollableLayout.create(myTree));
+        myTreeLayout.right(buttonsLayout);
+        myTreeLayout.bottom(myLegendLayout);
+
+        updateButtons();
+        updateLegend();
+
+        Disposer.register(parentDisposable, () -> {
+            myDisposed = true;
+            cancelUpdate();
+            FileTreeModelBuilder.clearCaches(project);
         });
-        myPartiallyIncluded.setBackground(MyTreeCellRenderer.PARTIAL_INCLUDED);
-        myRecursivelyIncluded.setBackground(MyTreeCellRenderer.WHOLE_INCLUDED);
     }
 
-    private void updateCaretPositionText() {
-        if (myErrorMessage != null) {
-            myCaretPositionLabel.setText(IdeLocalize.labelScopeEditorCaretPosition(myCaretPosition + 1).get());
-        }
-        else {
-            myCaretPositionLabel.setText("");
-        }
-        myPositionPanel.setVisible(myErrorMessage != null);
-        myCaretPositionLabel.setVisible(myErrorMessage != null);
-        myPanel.revalidate();
+    /**
+     * @param form the rows above the pattern, which becomes the last one
+     */
+    @RequiredUIAccess
+    Component createComponent(FormBuilder form) {
+        form.addLabeled(IdeLocalize.labelScopePattern(), myPatternBox);
+
+        DockLayout root = DockLayout.create(Space.MEDIUM);
+        root.top(form.build());
+        root.center(myTreeLayout);
+        return root;
     }
 
-    public JPanel getPanel() {
-        return myPanel;
+    /**
+     * Called for every edit of the scope, but not for {@link #setScope(PackageSet)}.
+     */
+    void setScopeListener(@RequiredUIAccess Consumer<@Nullable PackageSet> scopeListener) {
+        myScopeListener = scopeListener;
     }
 
-    public JPanel getTreePanel() {
-        JPanel panel = new JPanel(new BorderLayout());
-        panel.add(myTreePanel, BorderLayout.CENTER);
-        panel.add(myLegendPanel, BorderLayout.SOUTH);
-        return panel;
+    @Nullable PackageSet getScope() {
+        return myCurrentScope;
     }
 
-    public JPanel getTreeToolbar() {
-        return myTreeToolbar;
+    @RequiredUIAccess
+    void setScope(@Nullable PackageSet scope) {
+        myCurrentScope = scope;
+        myErrorMessage = LocalizeValue.empty();
+        myPatternBox.setValue(scope == null ? "" : scope.getText(), false);
+        updateTree(0);
     }
 
-    private void onTextChange() {
-        if (!myIsInUpdate) {
-            myUpdateAlarm.cancel(false);
-            myTextChanged = true;
-            String text = myPatternField.getText();
-            myCurrentScope = new InvalidPackageSet(text);
+    /**
+     * The holder the names of other scopes in the pattern are looked for in.
+     */
+    @RequiredUIAccess
+    void setHolder(NamedScopesHolder holder) {
+        myHolder = holder;
+        updateTree(UPDATE_DELAY);
+    }
+
+    private static List<String> splitPattern(@Nullable String pattern) {
+        return StringUtil.isEmpty(pattern) ? List.of() : StringUtil.split(pattern, UNION);
+    }
+
+    @RequiredUIAccess
+    private void onPatternChanged() {
+        String text = StringUtil.notNullize(myPatternBox.getValue());
+        myErrorMessage = LocalizeValue.empty();
+
+        PackageSet scope = new InvalidPackageSet(text);
+        if (!StringUtil.isEmpty(text)) {
             try {
-                if (!StringUtil.isEmpty(text)) {
-                    myCurrentScope = PackageSetFactory.getInstance().compile(text);
-                }
-                myErrorMessage = null;
+                scope = PackageSetFactory.getInstance().compile(text);
             }
             catch (Exception e) {
-                myErrorMessage = e.getMessage();
-                showErrorMessage();
-            }
-            rebuild(false);
-        }
-        else if (!invalidScopeInside(myCurrentScope)) {
-            myErrorMessage = null;
-        }
-    }
-
-    private static boolean invalidScopeInside(PackageSet currentScope) {
-        if (currentScope instanceof InvalidPackageSet) {
-            return true;
-        }
-        if (currentScope instanceof UnionPackageSet unionPackageSet) {
-            if (invalidScopeInside(unionPackageSet.getFirstSet()) || invalidScopeInside(unionPackageSet.getSecondSet())) {
-                return true;
+                LOG.debug(e);
+                myErrorMessage = LocalizeValue.of(StringUtil.capitalize(StringUtil.notNullize(e.getMessage())));
+                showStatus(myErrorMessage, true);
             }
         }
-        if (currentScope instanceof IntersectionPackageSet intersectionPackageSet) {
-            if (invalidScopeInside(intersectionPackageSet.getFirstSet()) || invalidScopeInside(intersectionPackageSet.getSecondSet())) {
-                return true;
-            }
+        scopeChanged(scope);
+    }
+
+    @RequiredUIAccess
+    private void scopeChanged(@Nullable PackageSet scope) {
+        myCurrentScope = scope;
+        myScopeListener.accept(scope);
+        updateTree(UPDATE_DELAY);
+    }
+
+    @RequiredUIAccess
+    private void showStatus(LocalizeValue text, boolean error) {
+        myStatusLabel.setText(text);
+        myStatusLabel.setForegroundColor(error ? ComponentColors.ERROR_FOREGROUND : ComponentColors.TEXT_FOREGROUND);
+    }
+
+    // region tree
+
+    private static void render(Item item, TextItemPresentation presentation) {
+        PackageDependenciesNode node = item.node();
+        presentation.withIcon(node.getIcon());
+
+        LocalizeValue text = LocalizeValue.of(node.toString());
+        if (node.hasMarked() && !DependencyUISettings.getInstance().UI_FILTER_LEGALS) {
+            presentation.append(text, new TextAttribute(TextAttribute.STYLE_PLAIN, node.hasUnmarked() ? PARTIAL_INCLUDED : WHOLE_INCLUDED));
         }
-        return currentScope instanceof ComplementPackageSet complementPackageSet
-            && invalidScopeInside(complementPackageSet.getComplementarySet());
-    }
-
-    private void showErrorMessage() {
-        myMatchingCountLabel.setText(StringUtil.capitalize(myErrorMessage));
-        myMatchingCountLabel.setForeground(JBColor.red);
-        myMatchingCountLabel.setToolTipText(myErrorMessage);
-    }
-
-    private JComponent createActionsPanel() {
-        JButton include = new JButton(IdeLocalize.buttonInclude().get());
-        JButton includeRec = new JButton(IdeLocalize.buttonIncludeRecursively().get());
-        JButton exclude = new JButton(IdeLocalize.buttonExclude().get());
-        JButton excludeRec = new JButton(IdeLocalize.buttonExcludeRecursively().get());
-        myPackageTree.getSelectionModel().addTreeSelectionListener(e -> {
-            boolean recursiveEnabled = isButtonEnabled(true, e.getPaths(), e);
-            includeRec.setEnabled(recursiveEnabled);
-            excludeRec.setEnabled(recursiveEnabled);
-
-            boolean nonRecursiveEnabled = isButtonEnabled(false, e.getPaths(), e);
-            include.setEnabled(nonRecursiveEnabled);
-            exclude.setEnabled(nonRecursiveEnabled);
-        });
-
-        JPanel buttonsPanel = new JPanel(new VerticalFlowLayout());
-        buttonsPanel.add(include);
-        buttonsPanel.add(includeRec);
-        buttonsPanel.add(exclude);
-        buttonsPanel.add(excludeRec);
-
-        include.addActionListener(e -> includeSelected(false));
-        includeRec.addActionListener(e -> includeSelected(true));
-        exclude.addActionListener(e -> excludeSelected(false));
-        excludeRec.addActionListener(e -> excludeSelected(true));
-
-        return buttonsPanel;
-    }
-
-    static boolean isButtonEnabled(boolean rec, TreePath[] paths, TreeSelectionEvent e) {
-        if (paths != null) {
-            for (TreePath path : paths) {
-                if (!e.isAddedPath(path)) {
-                    continue;
-                }
-                PackageDependenciesNode node = (PackageDependenciesNode)path.getLastPathComponent();
-                if (PatternDialectProvider.findById(DependencyUISettings.getInstance().getScopeType())
-                    .createPackageSet(node, rec) != null) {
-                    return true;
-                }
-            }
+        else {
+            presentation.append(text);
         }
-        return false;
-    }
 
-    boolean isButtonEnabled(boolean rec) {
-        TreePath[] paths = myPackageTree.getSelectionPaths();
-        if (paths != null) {
-            for (TreePath path : paths) {
-                PackageDependenciesNode node = (PackageDependenciesNode)path.getLastPathComponent();
-                if (PatternDialectProvider.findById(DependencyUISettings.getInstance().getScopeType())
-                    .createPackageSet(node, rec) != null) {
-                    return true;
-                }
-            }
+        String comment = node.getComment();
+        if (!StringUtil.isEmpty(comment)) {
+            presentation.append(LocalizeValue.of(" (" + comment + ")"), TextAttribute.GRAYED);
         }
-        return false;
     }
 
-    private void excludeSelected(boolean recurse) {
-        ArrayList<PackageSet> selected = getSelectedSets(recurse);
-        if (selected == null || selected.isEmpty()) {
+    private static @Nullable PatternDialectProvider getDialectProvider() {
+        return PatternDialectProvider.findById(DependencyUISettings.getInstance().getScopeType());
+    }
+
+    private void cancelUpdate() {
+        Future<?> future = myUpdateFuture;
+        if (future != null) {
+            future.cancel(false);
+        }
+        ProgressIndicator indicator = myUpdateIndicator;
+        if (indicator != null) {
+            indicator.cancel();
+        }
+        myUpdateFuture = null;
+        myUpdateIndicator = null;
+    }
+
+    /**
+     * Builds the tree for the current scope in background, dropping the one which is being built.
+     */
+    @RequiredUIAccess
+    private void updateTree(int delay) {
+        cancelUpdate();
+        if (myDisposed) {
             return;
         }
-        for (PackageSet set : selected) {
-            if (myCurrentScope == null) {
-                myCurrentScope = new ComplementPackageSet(set);
-            }
-            else if (myCurrentScope instanceof InvalidPackageSet) {
-                myCurrentScope = StringUtil.isEmpty(myCurrentScope.getText())
-                    ? new ComplementPackageSet(set)
-                    : new IntersectionPackageSet(myCurrentScope, new ComplementPackageSet(set));
-            }
-            else {
-                boolean[] append = {true};
-                PackageSet simplifiedScope = processComplementaryScope(myCurrentScope, set, false, append);
-                if (!append[0]) {
-                    myCurrentScope = simplifiedScope;
+
+        UIAccess uiAccess = UIAccess.current();
+        int stamp = ++myUpdateStamp;
+        PackageSet scope = myCurrentScope;
+        NamedScopesHolder holder = myHolder;
+        Marker marker = file -> scope != null && scope.contains(file, myProject, holder);
+        ProgressIndicator indicator = new EmptyProgressIndicator();
+        myUpdateIndicator = indicator;
+        myUpdateFuture = AppExecutorUtil.getAppScheduledExecutorService().schedule(
+            () -> buildTree(marker, indicator, model -> uiAccess.give(() -> {
+                if (!myDisposed && stamp == myUpdateStamp) {
+                    treeBuilt(model);
                 }
-                else {
-                    myCurrentScope = simplifiedScope != null ? new IntersectionPackageSet(
-                        simplifiedScope,
-                        new ComplementPackageSet(set)
-                    ) : new ComplementPackageSet(set);
-                }
-            }
-        }
-        rebuild(true);
+            })),
+            delay,
+            TimeUnit.MILLISECONDS
+        );
     }
 
-    private void includeSelected(boolean recurse) {
-        ArrayList<PackageSet> selected = getSelectedSets(recurse);
-        if (selected == null || selected.isEmpty()) {
+    private void buildTree(
+        Marker marker,
+        ProgressIndicator indicator,
+        Consumer<consulo.ide.impl.idea.packageDependencies.ui.TreeModel> consumer
+    ) {
+        try {
+            ProgressManager.getInstance().runProcess(
+                () -> ReadAction.run(() -> {
+                    PatternDialectProvider provider = getDialectProvider();
+                    if (provider != null && !myProject.isDisposed()) {
+                        consumer.accept(provider.createTreeModel(myProject, marker));
+                    }
+                }),
+                indicator
+            );
+        }
+        catch (ProcessCanceledException ignored) {
+            // a newer scope is on the way, or the page is closed
+        }
+        catch (Throwable e) {
+            LOG.error(e);
+        }
+    }
+
+    @RequiredUIAccess
+    private void treeBuilt(consulo.ide.impl.idea.packageDependencies.ui.TreeModel model) {
+        myUpdateFuture = null;
+        myUpdateIndicator = null;
+
+        if (myErrorMessage.isEmpty()) {
+            showStatus(IdeLocalize.labelScopeContainsFiles(model.getMarkedFileCount(), model.getTotalFileCount()), false);
+        }
+
+        myRoot = (PackageDependenciesNode) model.getRoot();
+        myTree.refreshAll().whenCompleteAsync((ignored, error) -> {
+            if (!myDisposed) {
+                updateButtons();
+            }
+        }, UIAccess.current());
+    }
+
+    // endregion
+
+    // region including and excluding
+
+    @RequiredUIAccess
+    private List<PackageSet> getSelectedSets(boolean recursively) {
+        PatternDialectProvider provider = getDialectProvider();
+        if (provider == null) {
+            return List.of();
+        }
+
+        List<PackageSet> result = new ArrayList<>();
+        for (TreeNode<Item> treeNode : myTree.getSelectedNodes()) {
+            Item item = treeNode.getValue();
+            PackageSet set = item == null ? null : provider.createPackageSet(item.node(), recursively);
+            if (set != null) {
+                result.add(set);
+            }
+        }
+        return result;
+    }
+
+    @RequiredUIAccess
+    private void updateButtons() {
+        boolean canInclude = !getSelectedSets(false).isEmpty();
+        myIncludeButton.setEnabled(canInclude);
+        myExcludeButton.setEnabled(canInclude);
+
+        boolean canIncludeRecursively = !getSelectedSets(true).isEmpty();
+        myIncludeRecursivelyButton.setEnabled(canIncludeRecursively);
+        myExcludeRecursivelyButton.setEnabled(canIncludeRecursively);
+    }
+
+    @RequiredUIAccess
+    private void includeSelected(boolean recursively) {
+        changeScope(getSelectedSets(recursively), ScopeEditorPanel::include);
+    }
+
+    @RequiredUIAccess
+    private void excludeSelected(boolean recursively) {
+        changeScope(getSelectedSets(recursively), ScopeEditorPanel::exclude);
+    }
+
+    private interface ScopeChange {
+        @Nullable PackageSet apply(@Nullable PackageSet current, PackageSet set);
+    }
+
+    @RequiredUIAccess
+    private void changeScope(List<PackageSet> sets, ScopeChange change) {
+        if (sets.isEmpty()) {
             return;
         }
-        for (PackageSet set : selected) {
-            if (myCurrentScope == null) {
-                myCurrentScope = set;
-            }
-            else if (myCurrentScope instanceof InvalidPackageSet) {
-                myCurrentScope = StringUtil.isEmpty(myCurrentScope.getText()) ? set : new UnionPackageSet(myCurrentScope, set);
-            }
-            else {
-                boolean[] append = {true};
-                PackageSet simplifiedScope = processComplementaryScope(myCurrentScope, set, true, append);
-                if (!append[0]) {
-                    myCurrentScope = simplifiedScope;
-                }
-                else {
-                    myCurrentScope = simplifiedScope != null ? new UnionPackageSet(simplifiedScope, set) : set;
-                }
-            }
+
+        PackageSet scope = myCurrentScope;
+        for (PackageSet set : sets) {
+            scope = change.apply(scope, set);
         }
-        rebuild(true);
+
+        myErrorMessage = LocalizeValue.empty();
+        myPatternBox.setValue(scope == null ? "" : scope.getText(), false);
+        scopeChanged(scope);
+    }
+
+    static @Nullable PackageSet include(@Nullable PackageSet current, PackageSet set) {
+        if (isEmpty(current)) {
+            return set;
+        }
+        if (current instanceof InvalidPackageSet) {
+            return new UnionPackageSet(current, set);
+        }
+
+        boolean[] append = {true};
+        PackageSet simplified = processComplementaryScope(current, set, true, append);
+        if (!append[0]) {
+            return simplified;
+        }
+        return simplified == null ? set : new UnionPackageSet(simplified, set);
+    }
+
+    static @Nullable PackageSet exclude(@Nullable PackageSet current, PackageSet set) {
+        if (isEmpty(current)) {
+            return new ComplementPackageSet(set);
+        }
+        if (current instanceof InvalidPackageSet) {
+            return new IntersectionPackageSet(current, new ComplementPackageSet(set));
+        }
+
+        boolean[] append = {true};
+        PackageSet simplified = processComplementaryScope(current, set, false, append);
+        if (!append[0]) {
+            return simplified;
+        }
+        return simplified == null
+            ? new ComplementPackageSet(set)
+            : new IntersectionPackageSet(simplified, new ComplementPackageSet(set));
+    }
+
+    private static boolean isEmpty(@Nullable PackageSet set) {
+        return set == null || set instanceof InvalidPackageSet && StringUtil.isEmpty(set.getText());
     }
 
     static @Nullable PackageSet processComplementaryScope(
@@ -354,14 +526,15 @@ public class ScopeEditorPanel {
         boolean[] append
     ) {
         String text = added.getText();
-        if (current instanceof ComplementPackageSet complementPackageSet &&
-            Comparing.strEqual(complementPackageSet.getComplementarySet().getText(), text)) {
+        if (current instanceof ComplementPackageSet complementPackageSet
+            && Objects.equals(complementPackageSet.getComplementarySet().getText(), text)) {
             if (checkComplementSet) {
                 append[0] = false;
             }
             return null;
         }
-        if (Comparing.strEqual(current.getText(), text)) {
+
+        if (Objects.equals(current.getText(), text)) {
             if (!checkComplementSet) {
                 append[0] = false;
             }
@@ -395,367 +568,127 @@ public class ScopeEditorPanel {
         return current;
     }
 
-    private @Nullable ArrayList<PackageSet> getSelectedSets(boolean recursively) {
-        int[] rows = myPackageTree.getSelectionRows();
-        if (rows == null) {
-            return null;
-        }
-        ArrayList<PackageSet> result = new ArrayList<>();
-        for (int row : rows) {
-            PackageDependenciesNode node = (PackageDependenciesNode)myPackageTree.getPathForRow(row).getLastPathComponent();
-            PackageSet set = PatternDialectProvider.findById(DependencyUISettings.getInstance().getScopeType())
-                .createPackageSet(node, recursively);
-            if (set != null) {
-                result.add(set);
-            }
-        }
-        return result;
+    // endregion
+
+    // region actions
+
+    @RequiredUIAccess
+    private void updateLegend() {
+        boolean visible = !DependencyUISettings.getInstance().UI_FILTER_LEGALS;
+        myLegendLayout.setVisible(visible);
     }
 
-    @RequiredReadAction
-    private JComponent createTreeToolbar() {
-        DefaultActionGroup group = new DefaultActionGroup();
-        Runnable update = () -> rebuild(true);
+    @RequiredUIAccess
+    private Component createToolbar() {
+        Runnable update = () -> updateTree(0);
+
+        ActionGroup.Builder group = ActionGroup.newImmutableBuilder();
         group.add(new FlattenPackagesAction(update));
-        PatternDialectProvider[] dialectProviders = PatternDialectProvider.EP_NAME.getExtensions();
-        for (PatternDialectProvider provider : dialectProviders) {
+        List<PatternDialectProvider> providers = myProject.getApplication().getExtensionList(PatternDialectProvider.class);
+        for (PatternDialectProvider provider : providers) {
             for (AnAction action : provider.createActions(myProject, update)) {
                 group.add(action);
             }
         }
         group.add(new ShowFilesAction(update));
-        Module[] modules = ModuleManager.getInstance(myProject).getModules();
-        if (modules.length > 1) {
+        if (ModuleManager.getInstance(myProject).getModules().length > 1) {
             group.add(new ShowModulesAction(update));
             group.add(new ShowModuleGroupsAction(update));
         }
-        group.add(new FilterLegalsAction(update));
-
-        if (dialectProviders.length > 1) {
-            group.add(new ChooseScopeTypeAction(update));
+        group.add(new ShowIncludedOnlyAction());
+        if (providers.size() > 1) {
+            group.add(new ChooseScopeTypeAction());
         }
 
-        ActionToolbar toolbar = ActionManager.getInstance().createActionToolbar(ActionPlaces.UNKNOWN, group, true);
-        toolbar.setTargetComponent(myPackageTree);
-        return toolbar.getComponent();
+        ActionToolbar toolbar = ActionToolbarFactory.getInstance()
+            .createActionToolbar(ActionPlaces.UNKNOWN, group.build(), ActionToolbar.Style.HORIZONTAL);
+        toolbar.setTargetUIComponent(myTree);
+        return toolbar.getUIComponent();
     }
 
-    private void rebuild(boolean updateText, @Nullable Runnable runnable, boolean requestFocus, int delayMillis) {
-        myUpdateAlarm.cancel(false);
-        Runnable request = () -> Application.get().executeOnPooledThread((Runnable)() -> {
-            if (updateText) {
-                String text = myCurrentScope != null ? myCurrentScope.getText() : null;
-                SwingUtilities.invokeLater(() -> {
-                    try {
-                        myIsInUpdate = true;
-                        myPatternField.setText(text);
-                    }
-                    finally {
-                        myIsInUpdate = false;
-                    }
-                });
-            }
+    @RequiredUIAccess
+    private void showContextMenu(ContextMenuEvent event) {
+        ActionGroup group = ActionGroup.newImmutableBuilder()
+            .add(new ChangeScopeAction(IdeLocalize.buttonInclude(), myIncludeButton, () -> includeSelected(false)))
+            .add(new ChangeScopeAction(IdeLocalize.buttonIncludeRecursively(), myIncludeRecursivelyButton, () -> includeSelected(true)))
+            .add(new ChangeScopeAction(IdeLocalize.buttonExclude(), myExcludeButton, () -> excludeSelected(false)))
+            .add(new ChangeScopeAction(IdeLocalize.buttonExcludeRecursively(), myExcludeRecursivelyButton, () -> excludeSelected(true)))
+            .build();
 
-            try {
-                if (!myProject.isDisposed()) {
-                    updateTreeModel(requestFocus);
-                }
-            }
-            catch (ProcessCanceledException e) {
-                return;
-            }
-            if (runnable != null) {
-                runnable.run();
-            }
-        });
-        myUpdateAlarm = AppExecutorUtil.getAppScheduledExecutorService().schedule(request, delayMillis, TimeUnit.MILLISECONDS);
+        ActionPopupMenu menu = ActionManager.getInstance().createActionPopupMenu(ActionPlaces.UNKNOWN, group);
+        menu.setTargetComponent(myTree);
+        menu.show(event.getComponent(), event.getInputDetails().getX(), event.getInputDetails().getY());
     }
 
-    private void rebuild(boolean updateText) {
-        rebuild(updateText, null, true, 300);
-    }
+    /**
+     * Does the same as a button of the panel, and is enabled with it.
+     */
+    private static class ChangeScopeAction extends DumbAwareAction {
+        private final @RequiredUIAccess Runnable myAction;
 
-    public void setHolder(NamedScopesHolder holder) {
-        myHolder = holder;
-    }
-
-    private void initTree(Tree tree) {
-        tree.setCellRenderer(new MyTreeCellRenderer());
-        tree.setRootVisible(false);
-        tree.setShowsRootHandles(true);
-        tree.setLineStyleAngled();
-
-        TreeUtil.installActions(tree);
-        SmartExpander.installOn(tree);
-        new TreeSpeedSearch(tree);
-        tree.addTreeWillExpandListener(new TreeWillExpandListener() {
-            @Override
-            public void treeWillExpand(TreeExpansionEvent event) throws ExpandVetoException {
-                ((PackageDependenciesNode)event.getPath().getLastPathComponent()).sortChildren();
-            }
-
-            @Override
-            public void treeWillCollapse(TreeExpansionEvent event) throws ExpandVetoException {
-            }
-        });
-
-        PopupHandler.installUnknownPopupHandler(tree, createTreePopupActions(), ActionManager.getInstance());
-    }
-
-    private ActionGroup createTreePopupActions() {
-        DefaultActionGroup actionGroup = new DefaultActionGroup();
-        actionGroup.add(new AnAction(IdeLocalize.buttonInclude()) {
-            @Override
-            @RequiredUIAccess
-            public void actionPerformed(AnActionEvent e) {
-                includeSelected(false);
-            }
-        });
-        actionGroup.add(new LegacyAnAction(IdeLocalize.buttonIncludeRecursively()) {
-            @Override
-            @RequiredUIAccess
-            public void actionPerformed(AnActionEvent e) {
-                includeSelected(true);
-            }
-
-            @Override
-            @RequiredUIAccess
-            public void update(AnActionEvent e) {
-                e.getPresentation().setEnabled(isButtonEnabled(true));
-            }
-        });
-
-        actionGroup.add(new AnAction(IdeLocalize.buttonExclude()) {
-            @Override
-            @RequiredUIAccess
-            public void actionPerformed(AnActionEvent e) {
-                excludeSelected(false);
-            }
-        });
-        actionGroup.add(new LegacyAnAction(IdeLocalize.buttonExcludeRecursively()) {
-            @Override
-            @RequiredUIAccess
-            public void actionPerformed(AnActionEvent e) {
-                excludeSelected(true);
-            }
-
-            @Override
-            @RequiredUIAccess
-            public void update(AnActionEvent e) {
-                e.getPresentation().setEnabled(isButtonEnabled(true));
-            }
-        });
-
-        return actionGroup;
-    }
-
-    private void updateTreeModel(boolean requestFocus) throws ProcessCanceledException {
-        if (!myProject.getUIAccess().isValid()) {
-            throw new ProcessCanceledException();
-        }
-        PanelProgressIndicator progress = createProgressIndicator(requestFocus);
-        progress.setBordersVisible(false);
-        myCurrentProgress = progress;
-        Runnable updateModel = () -> {
-            ProcessCanceledException[] ex = new ProcessCanceledException[1];
-            myProject.getApplication().runReadAction(() -> {
-                if (myProject.isDisposed()) {
-                    return;
-                }
-                try {
-                    myTreeExpansionMonitor.freeze();
-                    TreeModel model = PatternDialectProvider.findById(DependencyUISettings.getInstance().getScopeType())
-                        .createTreeModel(myProject, myTreeMarker);
-                    ((PackageDependenciesNode)model.getRoot()).sortChildren();
-                    if (myErrorMessage == null) {
-                        myMatchingCountLabel.setText(
-                            IdeLocalize.labelScopeContainsFiles(model.getMarkedFileCount(), model.getTotalFileCount()).get()
-                        );
-                        myMatchingCountLabel.setForeground(new JLabel().getForeground());
-                    }
-                    else {
-                        showErrorMessage();
-                    }
-
-                    SwingUtilities.invokeLater(() -> { //not under progress
-                        myPackageTree.setModel(model);
-                        myTreeExpansionMonitor.restore();
-                    });
-                }
-                catch (ProcessCanceledException e) {
-                    ex[0] = e;
-                }
-                finally {
-                    myCurrentProgress = null;
-                    //update label
-                    setToComponent(myMatchingCountLabel, requestFocus);
-                }
-            });
-            if (ex[0] != null) {
-                throw ex[0];
-            }
-        };
-        ProgressManager.getInstance().runProcess(updateModel, progress);
-    }
-
-    protected PanelProgressIndicator createProgressIndicator(boolean requestFocus) {
-        return new MyPanelProgressIndicator(myProject.getUIAccess().getScheduler(), requestFocus);
-    }
-
-    public void cancelCurrentProgress() {
-        if (myCurrentProgress != null && myCurrentProgress.isRunning()) {
-            myCurrentProgress.cancel();
-        }
-    }
-
-    public void apply() throws ConfigurationException {
-    }
-
-    public PackageSet getCurrentScope() {
-        return myCurrentScope;
-    }
-
-    public String getPatternText() {
-        return myPatternField.getText();
-    }
-
-    public void reset(PackageSet packageSet, @Nullable Runnable runnable) {
-        myCurrentScope = packageSet;
-        myPatternField.setText(myCurrentScope == null ? "" : myCurrentScope.getText());
-        rebuild(false, runnable, false, 0);
-    }
-
-    private void setToComponent(JComponent cmp, boolean requestFocus) {
-        myMatchingCountPanel.removeAll();
-        myMatchingCountPanel.add(cmp, BorderLayout.CENTER);
-        myMatchingCountPanel.revalidate();
-        myMatchingCountPanel.repaint();
-        if (requestFocus) {
-            SwingUtilities.invokeLater(() -> myPatternField.getTextField().requestFocusInWindow());
-        }
-    }
-
-    public void restoreCanceledProgress() {
-        if (myIsInUpdate) {
-            rebuild(false);
-        }
-    }
-
-    public void clearCaches() {
-        FileTreeModelBuilder.clearCaches(myProject);
-    }
-
-    private static class MyTreeCellRenderer extends ColoredTreeCellRenderer {
-        private static final Color WHOLE_INCLUDED = new JBColor(new Color(10, 119, 0), new Color(0xA5C25C));
-        private static final Color PARTIAL_INCLUDED = new JBColor(new Color(0, 50, 160), DarculaColors.BLUE);
-
-        @Override
-        public void customizeCellRenderer(
-            JTree tree,
-            Object value,
-            boolean selected,
-            boolean expanded,
-            boolean leaf,
-            int row,
-            boolean hasFocus
-        ) {
-            if (value instanceof PackageDependenciesNode node) {
-                setIcon(node.getIcon());
-
-                setForeground(selected && hasFocus ? UIUtil.getTreeSelectionForeground(true) : UIUtil.getTreeForeground());
-                if (!(selected && hasFocus) && node.hasMarked() && !DependencyUISettings.getInstance().UI_FILTER_LEGALS) {
-                    setForeground(node.hasUnmarked() ? PARTIAL_INCLUDED : WHOLE_INCLUDED);
-                }
-                append(node.toString());
-                String locationString = node.getComment();
-                if (!StringUtil.isEmpty(locationString)) {
-                    append(" (" + locationString + ")", SimpleTextAttributes.GRAY_ATTRIBUTES);
-                }
-            }
-        }
-    }
-
-    private final class ChooseScopeTypeAction extends ComboBoxAction {
-        private final Runnable myUpdate;
-
-        public ChooseScopeTypeAction(Runnable update) {
-            myUpdate = update;
+        private ChangeScopeAction(LocalizeValue text, Button button, @RequiredUIAccess Runnable action) {
+            super(text);
+            myAction = action;
+            getTemplatePresentation().setEnabled(button.isEnabled());
         }
 
-        @Override
-        
-        public DefaultActionGroup createPopupActionGroup(JComponent component) {
-            DefaultActionGroup group = new DefaultActionGroup();
-            for (PatternDialectProvider provider : PatternDialectProvider.EP_NAME.getExtensionList()) {
-                group.add(new AnAction(provider.getDisplayName()) {
-                    @Override
-                    @RequiredUIAccess
-                    public void actionPerformed(AnActionEvent e) {
-                        DependencyUISettings.getInstance().setScopeType(provider.getId());
-                        myUpdate.run();
-                    }
-                });
-            }
-            return group;
-        }
-
-        @Override
         @RequiredUIAccess
-        public void update(AnActionEvent e) {
-            super.update(e);
-            PatternDialectProvider provider = PatternDialectProvider.findById(DependencyUISettings.getInstance().getScopeType());
-            e.getPresentation().setText(provider.getDisplayName());
-            e.getPresentation().setIcon(provider.getIcon());
+        @Override
+        public void actionPerformed(AnActionEvent e) {
+            myAction.run();
         }
     }
 
-    private final class FilterLegalsAction extends ToggleAction {
-        private final Runnable myUpdate;
-
-        public FilterLegalsAction(Runnable update) {
+    private class ShowIncludedOnlyAction extends ToggleAction {
+        private ShowIncludedOnlyAction() {
             super(
                 IdeLocalize.actionShowIncludedOnly(),
                 IdeLocalize.actionDescriptionShowIncludedOnly(),
                 PlatformIconGroup.generalFilter()
             );
-            myUpdate = update;
         }
 
         @Override
-        public boolean isSelected(AnActionEvent event) {
+        public boolean isSelected(AnActionEvent e) {
             return DependencyUISettings.getInstance().UI_FILTER_LEGALS;
         }
 
+        @RequiredUIAccess
         @Override
-        public void setSelected(AnActionEvent event, boolean flag) {
-            DependencyUISettings.getInstance().UI_FILTER_LEGALS = flag;
-            UIUtil.setEnabled(myLegendPanel, !flag, true);
-            myUpdate.run();
+        public void setSelected(AnActionEvent e, boolean state) {
+            DependencyUISettings.getInstance().UI_FILTER_LEGALS = state;
+            updateLegend();
+            updateTree(0);
         }
     }
 
-    protected class MyPanelProgressIndicator extends PanelProgressIndicator {
-        private final boolean myRequestFocus;
-
-        public MyPanelProgressIndicator(UIAccessScheduler uiAccessScheduler, boolean requestFocus) {
-            super(uiAccessScheduler, component -> setToComponent(component, requestFocus));
-            myRequestFocus = requestFocus;
+    private class ChooseScopeTypeAction extends ComboBoxAction {
+        @Override
+        protected ActionGroup createPopupActionGroup(DataContext context) {
+            ActionGroup.Builder group = ActionGroup.newImmutableBuilder();
+            myProject.getApplication().getExtensionPoint(PatternDialectProvider.class).forEach(provider -> group.add(
+                new DumbAwareAction(LocalizeValue.of(provider.getDisplayName()), LocalizeValue.empty(), provider.getIcon()) {
+                    @RequiredUIAccess
+                    @Override
+                    public void actionPerformed(AnActionEvent e) {
+                        DependencyUISettings.getInstance().setScopeType(provider.getId());
+                        updateTree(0);
+                    }
+                }
+            ));
+            return group.build();
         }
 
         @Override
-        public void stop() {
-            super.stop();
-            setToComponent(myMatchingCountLabel, myRequestFocus);
-        }
-
-        @Override
-        public LocalizeValue getText() { //just show non-blocking progress
-            return LocalizeValue.empty();
-        }
-
-        @Override
-        public LocalizeValue getText2() {
-            return LocalizeValue.empty();
+        public void update(AnActionEvent e) {
+            super.update(e);
+            PatternDialectProvider provider = getDialectProvider();
+            if (provider != null) {
+                e.getPresentation().setText(LocalizeValue.of(provider.getDisplayName()));
+                e.getPresentation().setIcon(provider.getIcon());
+            }
         }
     }
+
+    // endregion
 }

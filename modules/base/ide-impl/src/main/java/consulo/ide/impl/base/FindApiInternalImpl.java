@@ -45,7 +45,7 @@ public class FindApiInternalImpl implements FindApiInternal {
   public CompletableFuture<?> openScopeConfigurable(Project project, @Nullable String selection) {
     return myShowSettingsUtil.showAndSelect(project, ScopeChooserConfigurable.class, configurable -> {
       if (selection != null) {
-        configurable.selectNodeInTree(selection);
+        configurable.selectScope(selection);
       }
     }) ;
   }

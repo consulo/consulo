@@ -1865,6 +1865,8 @@ scope.hierarchy:
     text: Hierarchy of {0}
 scope.modified.files:
     text: Changed Files
+scope.name.equals.to.predefined.error:
+    text: Scope name equals to predefined one
 scope.unable.to.save.scope.message:
     text: Do you want to save scope as shared?
 scope.unable.to.save.scope.title:
@@ -1879,6 +1881,8 @@ scopes.save.dialog.title.local:
     text: Save as local scope
 scopes.save.dialog.title.shared:
     text: Save as shared scope
+scopes.select.scope.text:
+    text: Select a scope to view or edit its details here
 scripting.lib.add:
     text: '&Add...'
 scripting.lib.attach:

@@ -16,138 +16,133 @@
 
 package consulo.ide.impl.idea.ide.util.scopeChooser;
 
-import consulo.configurable.ConfigurationException;
-import consulo.content.scope.NamedScope;
+import consulo.configurable.MasterDetailsConfigurable;
 import consulo.content.scope.NamedScopesHolder;
-import consulo.content.scope.PackageSet;
-import consulo.ide.impl.idea.openapi.ui.NamedConfigurable;
-import consulo.language.editor.packageDependency.DependencyValidationManager;
-import consulo.language.editor.scope.NamedScopeManager;
+import consulo.disposer.Disposable;
 import consulo.ide.localize.IdeLocalize;
 import consulo.localize.LocalizeValue;
+import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
-import consulo.util.lang.Comparing;
+import consulo.ui.CheckBox;
+import consulo.ui.Component;
+import consulo.ui.Space;
+import consulo.ui.TextBox;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.image.Image;
+import consulo.ui.layout.DockLayout;
+import consulo.ui.util.FormBuilder;
+import consulo.util.lang.StringUtil;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.border.EmptyBorder;
-import java.awt.*;
+import java.util.function.Function;
 
 /**
+ * Details of one scope. The edits go to the draft at once, which the list of the scopes applies.
+ *
  * @author anna
  * @since 2006-07-01
  */
-public class ScopeConfigurable extends NamedConfigurable<NamedScope> {
-  private NamedScope myScope;
-  private ScopeEditorPanel myPanel;
-  private String myPackageSet;
-  private final JCheckBox mySharedCheckbox;
-  private boolean myShareScope = false;
-  private final Project myProject;
+class ScopeConfigurable implements MasterDetailsConfigurable<ScopeDraft> {
+    private final Project myProject;
+    private final ScopeDraft myDraft;
+    private final Function<ScopeDraft, NamedScopesHolder> myHolderProvider;
+    private final Runnable myUpdateTree;
 
-  public ScopeConfigurable(NamedScope scope, boolean shareScope, Project project, Runnable updateTree) {
-    super(true, updateTree);
-    myScope = scope;
-    myShareScope = shareScope;
-    myProject = project;
-    mySharedCheckbox = new JCheckBox(IdeLocalize.shareScopeCheckboxTitle().get(), shareScope);
-    myPanel = new ScopeEditorPanel(project, getHolder());
-    mySharedCheckbox.addActionListener(e -> myPanel.setHolder(getHolder()));
-  }
+    private @Nullable TextBox myNameBox;
+    private @Nullable Component myComponent;
 
-  @Override
-  public void setDisplayName(String name) {
-    if (Comparing.strEqual(myScope.getName(), name)){
-      return;
+    ScopeConfigurable(
+        Project project,
+        ScopeDraft draft,
+        Function<ScopeDraft, NamedScopesHolder> holderProvider,
+        Runnable updateTree
+    ) {
+        myProject = project;
+        myDraft = draft;
+        myHolderProvider = holderProvider;
+        myUpdateTree = updateTree;
     }
-    PackageSet packageSet = myScope.getValue();
-    myScope = new NamedScope(name, packageSet != null ? packageSet.createCopy() : null);
-  }
 
-  @Override
-  public NamedScope getEditableObject() {
-    return new NamedScope(myScope.getName(), myPanel.getCurrentScope());
-  }
-
-  @Override
-  public LocalizeValue getBannerSlogan() {
-    return IdeLocalize.scopeBannerText(myScope.getPresentableName());
-  }
-
-  @Override
-  public LocalizeValue getDisplayName() {
-    return myScope.getPresentableName();
-  }
-
-  public NamedScopesHolder getHolder() {
-    return getHolder(mySharedCheckbox.isSelected());
-  }
-
-  private NamedScopesHolder getHolder(boolean local) {
-    return local
-            ? DependencyValidationManager.getInstance(myProject)
-            : NamedScopeManager.getInstance(myProject);
-  }
-
-  @Override
-  public JComponent createOptionsPanel() {
-    JPanel wholePanel = new JPanel(new BorderLayout());
-    wholePanel.setBorder(new EmptyBorder(0, 8, 0, 8));
-    wholePanel.add(myPanel.getPanel(), BorderLayout.CENTER);
-    wholePanel.add(mySharedCheckbox, BorderLayout.SOUTH);
-    return wholePanel;
-  }
-
-  @Override
-  public boolean isModified() {
-    if (mySharedCheckbox.isSelected() != myShareScope) return true;
-    PackageSet currentScope = myPanel.getCurrentScope();
-    return !Comparing.strEqual(myPackageSet, currentScope != null ? currentScope.getText() : null);
-  }
-
-  @Override
-  public void apply() throws ConfigurationException {
-    try {
-      myPanel.apply();
-      PackageSet packageSet = myPanel.getCurrentScope();
-      myScope = new NamedScope(myScope.getName(), packageSet);
-      myPackageSet = packageSet != null ? packageSet.getText() : null;
-      myShareScope = mySharedCheckbox.isSelected();
+    @Override
+    public ScopeDraft getEditableObject() {
+        return myDraft;
     }
-    catch (ConfigurationException e) {
-      //was canceled - didn't change anything
+
+    @Override
+    public Image getIcon() {
+        return myHolderProvider.apply(myDraft).getIcon();
     }
-  }
 
-  @Override
-  public void reset() {
-    mySharedCheckbox.setSelected(myShareScope);
-    myPanel.reset(myScope.getValue(), null);
-    PackageSet packageSet = myScope.getValue();
-    myPackageSet = packageSet != null ? packageSet.getText() : null;
-  }
-
-  @Override
-  public void disposeUIResources() {
-    if (myPanel != null){
-      myPanel.cancelCurrentProgress();
-      myPanel.clearCaches();
-      myPanel = null;
+    @Override
+    public LocalizeValue getDisplayName() {
+        return LocalizeValue.of(myDraft.getName());
     }
-  }
 
-  public void cancelCurrentProgress(){
-    if (myPanel != null) { //not disposed
-      myPanel.cancelCurrentProgress();
+    @Override
+    public LocalizeValue getBannerSlogan() {
+        return IdeLocalize.scopeBannerText(myDraft.getName());
     }
-  }
 
-  public NamedScope getScope() {
-    return myScope;
-  }
-
-  public void restoreCanceledProgress() {
-    if (myPanel != null) {
-      myPanel.restoreCanceledProgress();
+    @RequiredUIAccess
+    @Override
+    public void updateName() {
+        TextBox nameBox = myNameBox;
+        if (nameBox != null) {
+            nameBox.setValue(myDraft.getName(), false);
+        }
     }
-  }
+
+    @RequiredUIAccess
+    @Override
+    public Component createUIComponent(Disposable parentDisposable) {
+        Component component = myComponent;
+        if (component != null) {
+            return component;
+        }
+
+        TextBox nameBox = TextBox.create(myDraft.getName());
+        nameBox.addValueListener(event -> {
+            myDraft.setName(StringUtil.notNullize(event.getValue()));
+            myUpdateTree.run();
+        });
+        myNameBox = nameBox;
+
+        ScopeEditorPanel panel = new ScopeEditorPanel(myProject, myHolderProvider.apply(myDraft), parentDisposable);
+        panel.setScope(myDraft.getPackageSet());
+        panel.setScopeListener(scope -> {
+            myDraft.setPackageSet(scope);
+            myUpdateTree.run();
+        });
+
+        CheckBox sharedBox = CheckBox.create(IdeLocalize.shareScopeCheckboxTitle(), myDraft.isShared());
+        sharedBox.addValueListener(event -> {
+            myDraft.setShared(sharedBox.getValueOrError());
+            panel.setHolder(myHolderProvider.apply(myDraft));
+            myUpdateTree.run();
+        });
+
+        DockLayout root = DockLayout.create(Space.LARGE);
+        root.center(panel.createComponent(FormBuilder.create().addLabeled(CommonLocalize.nameLabelText(), nameBox)));
+        root.bottom(sharedBox);
+        myComponent = root;
+        return root;
+    }
+
+    @RequiredUIAccess
+    @Override
+    public boolean isModified() {
+        return false;
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void apply() {
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void disposeUIResources() {
+        myNameBox = null;
+        myComponent = null;
+    }
 }

@@ -25,7 +25,6 @@ import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.InputValidator;
 import consulo.ui.ex.awt.DialogWrapper;
-import consulo.ui.ex.awt.MasterDetailsStateService;
 import consulo.ui.ex.awt.Messages;
 import consulo.ui.ex.awt.UIUtil;
 import org.jspecify.annotations.Nullable;
@@ -46,10 +45,7 @@ public class EditScopesDialog extends SingleConfigurableEditor {
     @Override
     @RequiredUIAccess
     protected void doOKAction() {
-        Object selectedObject = ((ScopeChooserConfigurable) getConfigurable()).getSelectedObject();
-        if (selectedObject instanceof NamedScope namedScope) {
-            mySelectedScope = namedScope;
-        }
+        mySelectedScope = ((ScopeChooserConfigurable) getConfigurable()).getSelectedScope();
         super.doOKAction();
         if (myCheckShared && mySelectedScope != null) {
             Project project = getProject();
@@ -103,10 +99,10 @@ public class EditScopesDialog extends SingleConfigurableEditor {
     @DeprecationInfo("Use ShowSettingsUtil")
     @RequiredUIAccess
     public static EditScopesDialog showDialog(Project project, @Nullable String scopeToSelect, boolean checkShared) {
-        ScopeChooserConfigurable configurable = new ScopeChooserConfigurable(project, () -> MasterDetailsStateService.getInstance(project));
+        ScopeChooserConfigurable configurable = new ScopeChooserConfigurable(project);
         EditScopesDialog dialog = new EditScopesDialog(project, configurable, checkShared);
         if (scopeToSelect != null) {
-            configurable.selectNodeInTree(scopeToSelect);
+            configurable.selectScope(scopeToSelect);
         }
         dialog.show();
         return dialog;
