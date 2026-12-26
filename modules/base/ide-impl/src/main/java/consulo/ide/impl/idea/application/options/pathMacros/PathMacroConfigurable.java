@@ -26,7 +26,6 @@ import consulo.project.impl.internal.ProjectStorageUtil;
 import consulo.project.internal.ProjectEx;
 import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -41,7 +40,7 @@ public class PathMacroConfigurable implements SearchableConfigurable, Configurab
   @Override
   public Component createUIComponent(Disposable parentDisposable) {
     myEditor = new PathMacroListEditor();
-    return TargetAWT.wrap(myEditor.getPanel());
+    return myEditor.getComponent();
   }
 
   @RequiredUIAccess

@@ -22,67 +22,75 @@ import consulo.ide.impl.idea.application.options.pathMacros.PathMacroListEditor;
 import consulo.localize.LocalizeValue;
 import consulo.project.localize.ProjectLocalize;
 import consulo.ui.Component;
-import consulo.ui.ex.awt.IdeBorderFactory;
-import consulo.ui.ex.awt.internal.laf.MultiLineLabelUI;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
+import consulo.ui.HtmlLabel;
+import consulo.ui.Space;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.layout.DockLayout;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.awt.*;
 import java.util.Collection;
 
 /**
  * @author Eugene Zhuravlev
  * @since 2004-12-04
  */
-public class UndefinedMacrosConfigurable implements Configurable{
-  private PathMacroListEditor myEditor;
-  private final String myText;
-  private final Collection<String> myUndefinedMacroNames;
+public class UndefinedMacrosConfigurable implements Configurable {
+    private final LocalizeValue myText;
+    private final Collection<String> myUndefinedMacroNames;
 
-  public UndefinedMacrosConfigurable(String text, Collection<String> undefinedMacroNames) {
-    myText = text;
-    myUndefinedMacroNames = undefinedMacroNames;
-  }
+    private @Nullable PathMacroListEditor myEditor;
 
-  @Override
-  public LocalizeValue getDisplayName() {
-    return ProjectLocalize.projectConfigurePathVariablesTitle();
-  }
+    public UndefinedMacrosConfigurable(LocalizeValue text, Collection<String> undefinedMacroNames) {
+        myText = text;
+        myUndefinedMacroNames = undefinedMacroNames;
+    }
 
-  @Override
-  public Component createUIComponent(Disposable parentDisposable) {
-    JPanel mainPanel = new JPanel(new BorderLayout());
-    // important: do not allow to remove or change macro name for already defined macros before project is loaded
-    myEditor = new PathMacroListEditor(myUndefinedMacroNames);
-    JComponent editorPanel = myEditor.getPanel();
+    @Override
+    public LocalizeValue getDisplayName() {
+        return ProjectLocalize.projectConfigurePathVariablesTitle();
+    }
 
-    mainPanel.add(editorPanel, BorderLayout.CENTER);
+    @RequiredUIAccess
+    @Override
+    public Component createUIComponent(Disposable parentDisposable) {
+        // important: do not allow to remove or change macro name for already defined macros before project is loaded
+        PathMacroListEditor editor = new PathMacroListEditor(myUndefinedMacroNames);
+        myEditor = editor;
 
-    JLabel textLabel = new JLabel(myText);
-    textLabel.setUI(new MultiLineLabelUI());
-    textLabel.setBorder(IdeBorderFactory.createEmptyBorder(6, 6, 6, 6));
-    mainPanel.add(textLabel, BorderLayout.NORTH);
+        DockLayout root = DockLayout.create(Space.LARGE);
+        root.top(HtmlLabel.create(myText.map(text -> text.replace("\n", "<br>"))));
+        root.center(editor.getComponent());
+        return root;
+    }
 
-    return TargetAWT.wrap(mainPanel);
-  }
+    @RequiredUIAccess
+    @Override
+    public boolean isModified() {
+        PathMacroListEditor editor = myEditor;
+        return editor != null && editor.isModified();
+    }
 
-  @Override
-  public boolean isModified() {
-    return myEditor.isModified();
-  }
+    @RequiredUIAccess
+    @Override
+    public void apply() throws ConfigurationException {
+        PathMacroListEditor editor = myEditor;
+        if (editor != null) {
+            editor.commit();
+        }
+    }
 
-  @Override
-  public void apply() throws ConfigurationException {
-    myEditor.commit();
-  }
+    @RequiredUIAccess
+    @Override
+    public void reset() {
+        PathMacroListEditor editor = myEditor;
+        if (editor != null) {
+            editor.reset();
+        }
+    }
 
-  @Override
-  public void reset() {
-    myEditor.reset();
-  }
-
-  @Override
-  public void disposeUIResources() {
-    myEditor = null;
-  }
+    @RequiredUIAccess
+    @Override
+    public void disposeUIResources() {
+        myEditor = null;
+    }
 }

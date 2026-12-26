@@ -994,6 +994,10 @@ label.font.size:
     text: 'Font size:'
 label.font.type:
     text: 'Font type:'
+label.ignored.path.variables:
+    text: 'Ignored variables:'
+label.ignored.path.variables.hint:
+    text: Use ; to separate ignored variables
 label.inherit.attributes:
     text: 'Inherit Attributes From:'
 label.inherit.attributes.from:

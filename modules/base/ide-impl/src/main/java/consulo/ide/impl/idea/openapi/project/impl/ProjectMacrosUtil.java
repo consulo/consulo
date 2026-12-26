@@ -49,7 +49,7 @@ public class ProjectMacrosUtil {
     if (application.isHeadlessEnvironment() || application.isUnitTestMode()) {
       throw new RuntimeException(text + ": " + StringUtil.join(undefinedMacros, ", "));
     }
-    UndefinedMacrosConfigurable configurable = new UndefinedMacrosConfigurable(text.get(), undefinedMacros);
+    UndefinedMacrosConfigurable configurable = new UndefinedMacrosConfigurable(text, undefinedMacros);
     SingleConfigurableEditor editor = new SingleConfigurableEditor(project, configurable);
     editor.show();
     return editor.isOK();

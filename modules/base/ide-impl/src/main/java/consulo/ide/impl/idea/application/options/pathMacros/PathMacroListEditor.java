@@ -15,208 +15,256 @@
  */
 package consulo.ide.impl.idea.application.options.pathMacros;
 
-import com.intellij.uiDesigner.core.GridConstraints;
-import com.intellij.uiDesigner.core.GridLayoutManager;
 import consulo.application.Application;
+import consulo.application.localize.ApplicationLocalize;
 import consulo.application.macro.PathMacros;
-import consulo.configurable.ConfigurationException;
 import consulo.localize.LocalizeValue;
+import consulo.ui.Component;
 import consulo.ui.Label;
+import consulo.ui.Space;
+import consulo.ui.Table;
+import consulo.ui.TextAttribute;
 import consulo.ui.TextBox;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.JBUI;
-import consulo.ui.ex.awt.ToolbarDecorator;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
-import consulo.ui.style.StandardColors;
+import consulo.ui.ex.action.AnActionEvent;
+import consulo.ui.ex.dialog.DialogService;
+import consulo.ui.ex.toolbar.AddAction;
+import consulo.ui.ex.toolbar.DownMoveAction;
+import consulo.ui.ex.toolbar.EditAction;
+import consulo.ui.ex.toolbar.RemoveAction;
+import consulo.ui.ex.toolbar.ToolbarDecoratorBuilderFactory;
+import consulo.ui.ex.toolbar.UpMoveAction;
+import consulo.ui.layout.DockLayout;
+import consulo.ui.model.FlatDataModel;
+import consulo.ui.model.MutableFlatDataModel;
+import consulo.ui.style.ComponentColors;
+import consulo.ui.util.FormBuilder;
 import consulo.util.lang.StringUtil;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.awt.*;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
-import java.util.StringTokenizer;
+import java.util.function.Consumer;
 
 /**
+ * The path variables of the user, and the names of the ones which are not reported when they are not defined.
+ *
  * @author dsl
  */
 public class PathMacroListEditor {
-    JPanel myPanel;
-    private TextBox myIgnoredVariables;
-    private JPanel myPathVariablesPanel;
-    private PathMacroTable myPathMacroTable;
+    private static final Comparator<PathVariable> COMPARATOR = Comparator.comparing(PathVariable::name);
+
+    private final PathMacros myPathMacros = PathMacros.getInstance();
+    private final Collection<String> myUndefinedNames;
+
+    private final MutableFlatDataModel<PathVariable> myVariables = FlatDataModel.of(List.of());
+    private final Table<PathVariable> myTable;
+    private final TextBox myIgnoredBox;
+    private final DockLayout myRootLayout;
 
     @RequiredUIAccess
     public PathMacroListEditor() {
-        this(null);
+        this(List.of());
     }
 
+    /**
+     * @param undefinedNames the names of the variables which are used, but not defined
+     */
     @RequiredUIAccess
-    public PathMacroListEditor(Collection<String> undefinedMacroNames) {
-        createUIComponents();
-        myPathMacroTable = undefinedMacroNames != null ? new PathMacroTable(undefinedMacroNames) : new PathMacroTable();
-        myPathVariablesPanel.add(
-            ToolbarDecorator.createDecorator(myPathMacroTable)
-                .setAddAction(button -> myPathMacroTable.addMacro())
-                .setRemoveAction(button -> myPathMacroTable.removeSelectedMacros())
-                .setEditAction(button -> myPathMacroTable.editMacro())
-                .disableUpDownActions()
-                .createPanel(),
-            BorderLayout.CENTER
+    public PathMacroListEditor(Collection<String> undefinedNames) {
+        myUndefinedNames = undefinedNames;
+
+        myTable = Table.create(myVariables);
+        myTable.setAllowMultipleSelect(true);
+        myTable.setSpeedSearchConverter(PathVariable::name);
+        myTable.addColumn(ApplicationLocalize.columnName(), variable -> variable)
+            .setRenderer((presentation, item) -> {
+                PathVariable variable = item.getValue();
+                if (variable != null) {
+                    presentation.append(
+                        LocalizeValue.of(variable.name()),
+                        variable.isDefined() ? TextAttribute.REGULAR : TextAttribute.ERROR
+                    );
+                }
+            });
+        myTable.addColumn(ApplicationLocalize.columnValue(), PathVariable::value);
+        myTable.addDoubleClickListener(event -> {
+            PathVariable selected = myTable.getSelectedItem();
+            if (selected != null) {
+                edit(selected);
+            }
+        });
+
+        myIgnoredBox = TextBox.create();
+        Label ignoredHint = Label.create(ApplicationLocalize.labelIgnoredPathVariablesHint());
+        ignoredHint.setForegroundColor(ComponentColors.DISABLED_TEXT);
+
+        myRootLayout = DockLayout.create(Space.LARGE);
+        myRootLayout.center(
+            ToolbarDecoratorBuilderFactory.getInstance()
+                .create(myTable)
+                .addOrReplaceAction(new AddVariableAction())
+                .addOrReplaceAction(new RemoveVariableAction())
+                .addOrReplaceAction(new EditVariableAction())
+                .disableAction(UpMoveAction.class)
+                .disableAction(DownMoveAction.class)
+                .build()
+        );
+        myRootLayout.bottom(
+            FormBuilder.create()
+                .addLabeled(ApplicationLocalize.labelIgnoredPathVariables(), myIgnoredBox)
+                .addLabeled(LocalizeValue.empty(), ignoredHint)
+                .build()
         );
 
-        fillIgnoredVariables();
+        reset();
     }
 
-    @RequiredUIAccess
-    private void fillIgnoredVariables() {
-        Collection<String> ignored = PathMacros.getInstance().getIgnoredMacroNames();
-        myIgnoredVariables.setValue(StringUtil.join(ignored, ";"));
+    public Component getComponent() {
+        return myRootLayout;
     }
 
-    private boolean isIgnoredModified() {
-        Collection<String> ignored = PathMacros.getInstance().getIgnoredMacroNames();
-        return !parseIgnoredVariables().equals(ignored);
+    private List<PathVariable> getStoredVariables() {
+        List<PathVariable> variables = new ArrayList<>();
+        for (String name : myPathMacros.getUserMacroNames()) {
+            variables.add(new PathVariable(name, StringUtil.notNullize(myPathMacros.getValue(name)).replace('/', File.separatorChar)));
+        }
+        for (String name : myUndefinedNames) {
+            variables.add(new PathVariable(name, ""));
+        }
+        variables.sort(COMPARATOR);
+        return variables;
     }
 
-    private Collection<String> parseIgnoredVariables() {
-        String s = myIgnoredVariables.getValue();
-        List<String> ignored = new ArrayList<>();
-        if (StringUtil.isNotEmpty(s)) {
-            StringTokenizer st = new StringTokenizer(s, ";");
-            while (st.hasMoreElements()) {
-                ignored.add(st.nextToken().trim());
+    private List<PathVariable> getVariables() {
+        List<PathVariable> variables = new ArrayList<>();
+        for (PathVariable variable : myVariables) {
+            variables.add(variable);
+        }
+        return variables;
+    }
+
+    private List<String> getIgnoredNames() {
+        List<String> names = new ArrayList<>();
+        for (String name : StringUtil.split(StringUtil.notNullize(myIgnoredBox.getValue()), ";")) {
+            String trimmed = name.trim();
+            if (!trimmed.isEmpty()) {
+                names.add(trimmed);
             }
         }
-        return ignored;
-    }
-
-    @RequiredUIAccess
-    public void commit() throws ConfigurationException {
-        Application.get().runWriteAction(() -> {
-            myPathMacroTable.commit();
-
-            Collection<String> ignored = parseIgnoredVariables();
-            PathMacros instance = PathMacros.getInstance();
-            instance.setIgnoredMacroNames(ignored);
-        });
-    }
-
-    public JComponent getPanel() {
-        return myPanel;
+        return names;
     }
 
     @RequiredUIAccess
     public void reset() {
-        myPathMacroTable.reset();
-        fillIgnoredVariables();
+        myVariables.replaceAll(getStoredVariables());
+        myIgnoredBox.setValue(StringUtil.join(myPathMacros.getIgnoredMacroNames(), ";"));
     }
 
     public boolean isModified() {
-        return myPathMacroTable.isModified() || isIgnoredModified();
+        return !getVariables().equals(getStoredVariables())
+            || !getIgnoredNames().equals(List.copyOf(myPathMacros.getIgnoredMacroNames()));
     }
 
-    private void createUIComponents() {
-        myPanel = new JPanel();
-        myPanel.setLayout(new GridLayoutManager(2, 1, JBUI.emptyInsets(), -1, -1));
-        myPathVariablesPanel = new JPanel();
-        myPathVariablesPanel.setLayout(new BorderLayout(0, 0));
-        myPanel.add(
-            myPathVariablesPanel,
-            new GridConstraints(
-                0,
-                0,
-                1,
-                1,
-                GridConstraints.ANCHOR_CENTER,
-                GridConstraints.FILL_BOTH,
-                GridConstraints.SIZEPOLICY_CAN_SHRINK | GridConstraints.SIZEPOLICY_WANT_GROW,
-                GridConstraints.SIZEPOLICY_CAN_SHRINK | GridConstraints.SIZEPOLICY_WANT_GROW,
-                null,
-                null,
-                null,
-                0,
-                false
-            )
-        );
-        JPanel panel1 = new JPanel();
-        panel1.setLayout(new GridLayoutManager(2, 2, JBUI.emptyInsets(), -1, 0));
-        myPanel.add(
-            panel1,
-            new GridConstraints(
-                1,
-                0,
-                1,
-                1,
-                GridConstraints.ANCHOR_CENTER,
-                GridConstraints.FILL_BOTH,
-                GridConstraints.SIZEPOLICY_CAN_SHRINK | GridConstraints.SIZEPOLICY_CAN_GROW,
-                GridConstraints.SIZEPOLICY_CAN_SHRINK | GridConstraints.SIZEPOLICY_CAN_GROW,
-                null,
-                null,
-                null,
-                0,
-                false
-            )
-        );
-        panel1.add(
-            TargetAWT.to(Label.create(LocalizeValue.localizeTODO("Ignored Variables:"))),
-            new GridConstraints(
-                0,
-                0,
-                1,
-                1,
-                GridConstraints.ANCHOR_WEST,
-                GridConstraints.FILL_NONE,
-                GridConstraints.SIZEPOLICY_FIXED,
-                GridConstraints.SIZEPOLICY_FIXED,
-                null,
-                null,
-                null,
-                0,
-                false
-            )
-        );
-        myIgnoredVariables = TextBox.create();
-        panel1.add(
-            TargetAWT.to(myIgnoredVariables),
-            new GridConstraints(
-                0,
-                1,
-                1,
-                1,
-                GridConstraints.ANCHOR_WEST,
-                GridConstraints.FILL_HORIZONTAL,
-                GridConstraints.SIZEPOLICY_WANT_GROW,
-                GridConstraints.SIZEPOLICY_FIXED,
-                null,
-                new Dimension(150, -1),
-                null,
-                0,
-                false
-            )
-        );
-        Label label = Label.create(LocalizeValue.localizeTODO("use ; to separate ignored variables"));
-        label.setForegroundColor(StandardColors.GRAY);
-//        label.setComponentStyle(UIUtil.ComponentStyle.SMALL);
+    @RequiredUIAccess
+    public void commit() {
+        List<PathVariable> variables = getVariables();
+        List<String> ignoredNames = getIgnoredNames();
+        Application.get().runWriteAction(() -> {
+            myPathMacros.removeAllMacros();
+            for (PathVariable variable : variables) {
+                if (variable.isDefined()) {
+                    String path = variable.value().replace(File.separatorChar, '/');
+                    myPathMacros.setMacro(variable.name(), StringUtil.trimEnd(path, "/"));
+                }
+            }
+            myPathMacros.setIgnoredMacroNames(ignoredNames);
+        });
+    }
 
-        panel1.add(
-            TargetAWT.to(label),
-            new GridConstraints(
-                1,
-                1,
-                1,
-                1,
-                GridConstraints.ANCHOR_NORTHWEST,
-                GridConstraints.FILL_NONE,
-                GridConstraints.SIZEPOLICY_FIXED,
-                GridConstraints.SIZEPOLICY_FIXED,
-                null,
-                null,
-                null,
-                1,
-                false
-            )
+    private boolean isNameUsed(String name, @Nullable PathVariable except) {
+        if (myPathMacros.getSystemMacroNames().contains(name)) {
+            return true;
+        }
+        for (PathVariable variable : myVariables) {
+            if (variable != except && variable.name().equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @RequiredUIAccess
+    private void showDialog(PathVariableDialogDescriptor descriptor, @RequiredUIAccess Consumer<PathVariable> consumer) {
+        Application.get().getInstance(DialogService.class)
+            .build(myTable, descriptor)
+            .showAsync()
+            .whenComplete((value, error) -> {
+                if (error == null) {
+                    consumer.accept(descriptor.getVariable());
+                }
+            });
+    }
+
+    @RequiredUIAccess
+    private void replaceAndSelect(List<PathVariable> variables, PathVariable toSelect) {
+        variables.sort(COMPARATOR);
+        myVariables.replaceAll(variables);
+        myTable.deselectAll();
+        myTable.select(toSelect);
+        myTable.scrollTo(toSelect);
+    }
+
+    @RequiredUIAccess
+    private void edit(PathVariable variable) {
+        showDialog(
+            new PathVariableDialogDescriptor(ApplicationLocalize.titleEditVariable(), variable, name -> isNameUsed(name, variable)),
+            edited -> {
+                List<PathVariable> variables = getVariables();
+                variables.remove(variable);
+                variables.add(edited);
+                replaceAndSelect(variables, edited);
+            }
         );
+    }
+
+    private class AddVariableAction extends AddAction<PathVariable> {
+        @RequiredUIAccess
+        @Override
+        protected void doAdd(AnActionEvent e) {
+            showDialog(
+                new PathVariableDialogDescriptor(
+                    ApplicationLocalize.titleAddVariable(),
+                    new PathVariable("", ""),
+                    name -> isNameUsed(name, null)
+                ),
+                added -> {
+                    List<PathVariable> variables = getVariables();
+                    variables.add(added);
+                    replaceAndSelect(variables, added);
+                }
+            );
+        }
+    }
+
+    private class RemoveVariableAction extends RemoveAction<PathVariable> {
+        @RequiredUIAccess
+        @Override
+        public void actionPerformed(AnActionEvent e) {
+            for (PathVariable variable : List.copyOf(getSelectedValues(e))) {
+                myVariables.remove(variable);
+            }
+        }
+    }
+
+    private class EditVariableAction extends EditAction<PathVariable> {
+        @RequiredUIAccess
+        @Override
+        protected void doEdit(PathVariable variable, AnActionEvent e) {
+            edit(variable);
+        }
     }
 }
