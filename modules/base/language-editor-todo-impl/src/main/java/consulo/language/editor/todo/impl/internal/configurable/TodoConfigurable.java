@@ -16,7 +16,12 @@
 package consulo.language.editor.todo.impl.internal.configurable;
 
 import consulo.annotation.component.ExtensionImpl;
-import consulo.configurable.*;
+import consulo.application.Application;
+import consulo.configurable.ApplicationConfigurable;
+import consulo.configurable.Configurable;
+import consulo.configurable.ConfigurationException;
+import consulo.configurable.SearchableConfigurable;
+import consulo.configurable.StandardConfigurableIds;
 import consulo.disposer.Disposable;
 import consulo.language.editor.todo.TodoAttributesUtil;
 import consulo.language.editor.todo.TodoConfiguration;
@@ -24,419 +29,367 @@ import consulo.language.editor.todo.TodoFilter;
 import consulo.language.editor.todo.impl.internal.localize.LanguageTodoLocalize;
 import consulo.language.psi.search.TodoPattern;
 import consulo.localize.LocalizeValue;
-import consulo.platform.base.icon.PlatformIconGroup;
+import consulo.ui.CheckBox;
+import consulo.ui.Component;
+import consulo.ui.ComponentItemRenderer;
+import consulo.ui.HorizontalAlignment;
+import consulo.ui.Table;
+import consulo.ui.TableItemEditor;
+import consulo.ui.TextAttribute;
+import consulo.ui.ValueComponent;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.JBColor;
-import consulo.ui.ex.awt.DialogWrapper;
-import consulo.ui.ex.awt.PanelWithButtons;
-import consulo.ui.ex.awt.ToolbarDecorator;
-import consulo.ui.ex.awt.UIUtil;
-import consulo.ui.ex.awt.event.DoubleClickListener;
-import consulo.ui.ex.awt.table.JBTable;
-import consulo.ui.ex.awt.util.TableUtil;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
-import consulo.ui.image.Image;
+import consulo.ui.ex.action.AnActionEvent;
+import consulo.ui.ex.dialog.DialogDescriptor;
+import consulo.ui.ex.dialog.DialogService;
+import consulo.ui.ex.toolbar.AddAction;
+import consulo.ui.ex.toolbar.DownMoveAction;
+import consulo.ui.ex.toolbar.EditAction;
+import consulo.ui.ex.toolbar.RemoveAction;
+import consulo.ui.ex.toolbar.ToolbarAction;
+import consulo.ui.ex.toolbar.ToolbarDecoratorBuilder;
+import consulo.ui.ex.toolbar.ToolbarDecoratorBuilderFactory;
+import consulo.ui.ex.toolbar.UpMoveAction;
+import consulo.ui.layout.LabeledLayout;
+import consulo.ui.layout.SplitLayoutPosition;
+import consulo.ui.layout.TwoComponentSplitLayout;
+import consulo.ui.model.FlatDataModel;
+import consulo.ui.model.MutableFlatDataModel;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.table.DefaultTableCellRenderer;
-import javax.swing.table.TableCellEditor;
-import javax.swing.table.TableColumn;
-import java.awt.*;
-import java.awt.event.MouseEvent;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 
 /**
  * @author Vladimir Kondratyev
  */
 @ExtensionImpl
 public class TodoConfigurable implements SearchableConfigurable, Configurable.NoScroll, ApplicationConfigurable {
-    /*
-     * UI resources
-     */
-    private JPanel myPanel;
-    private JBTable myPatternsTable;
-    private JBTable myFiltersTable;
-    private final List<TodoPattern> myPatterns;
-    private final PatternsTableModel myPatternsModel;
-    private final List<TodoFilter> myFilters;
-    private final FiltersTableModel myFiltersModel;
-
     /**
-     * Invoked by reflection
+     * A row of the patterns. An edit puts a new pattern into the row, since the filters hold the patterns by their value.
      */
-    public TodoConfigurable() {
-        myPatterns = new ArrayList<>();
-        myFilters = new ArrayList<>();
-        myFiltersModel = new FiltersTableModel(myFilters);
-        myPatternsModel = new PatternsTableModel(myPatterns);
+    private static final class PatternRow {
+        private TodoPattern myPattern;
+
+        private PatternRow(TodoPattern pattern) {
+            myPattern = pattern;
+        }
     }
 
-    private boolean arePatternsModified() {
-        TodoConfiguration todoConfiguration = TodoConfiguration.getInstance();
-        TodoPattern[] initialPatterns = todoConfiguration.getTodoPatterns();
-        if (initialPatterns.length != myPatterns.size()) {
-            return true;
+    private static final class FilterRow {
+        private TodoFilter myFilter;
+
+        private FilterRow(TodoFilter filter) {
+            myFilter = filter;
         }
-        for (TodoPattern initialPattern : initialPatterns) {
-            if (!myPatterns.contains(initialPattern)) {
-                return true;
+
+        private String getPatternsText() {
+            StringBuilder text = new StringBuilder();
+            for (Iterator<TodoPattern> iterator = myFilter.iterator(); iterator.hasNext(); ) {
+                if (!text.isEmpty()) {
+                    text.append(" | ");
+                }
+                text.append(iterator.next().getPatternString());
             }
+            return text.toString();
         }
-        return false;
     }
 
-    private boolean areFiltersModified() {
-        TodoConfiguration todoConfiguration = TodoConfiguration.getInstance();
-        TodoFilter[] initialFilters = todoConfiguration.getTodoFilters();
-        if (initialFilters.length != myFilters.size()) {
-            return true;
+    private static class UI {
+        private final MutableFlatDataModel<PatternRow> myPatterns = FlatDataModel.of(List.of());
+        private final Table<PatternRow> myPatternsTable;
+        private final MutableFlatDataModel<FilterRow> myFilters = FlatDataModel.of(List.of());
+        private final Table<FilterRow> myFiltersTable;
+        private final TwoComponentSplitLayout myRootLayout;
+
+        @RequiredUIAccess
+        private UI() {
+            myPatternsTable = createPatternsTable();
+            myFiltersTable = createFiltersTable();
+
+            myRootLayout = TwoComponentSplitLayout.create(SplitLayoutPosition.VERTICAL);
+            myRootLayout.setFirstComponent(LabeledLayout.create(
+                LanguageTodoLocalize.labelTodoPatterns(),
+                decorate(myPatternsTable, new AddPatternAction(), new RemovePatternAction(), new EditPatternAction())
+            ));
+            myRootLayout.setSecondComponent(LabeledLayout.create(
+                LanguageTodoLocalize.labelTodoFilters(),
+                decorate(myFiltersTable, new AddFilterAction(), new RemoveFilterAction(), new EditFilterAction())
+            ));
+            myRootLayout.setProportion(50);
         }
-        for (TodoFilter initialFilter : initialFilters) {
-            if (!myFilters.contains(initialFilter)) {
-                return true;
+
+        @SafeVarargs
+        @RequiredUIAccess
+        private static <E> Component decorate(Table<E> table, ToolbarAction<E>... actions) {
+            ToolbarDecoratorBuilder<E> builder = ToolbarDecoratorBuilderFactory.getInstance().create(table);
+            for (ToolbarAction<E> action : actions) {
+                builder.addOrReplaceAction(action);
             }
+            return builder.disableAction(UpMoveAction.class).disableAction(DownMoveAction.class).build();
         }
-        return false;
-    }
 
-    @Override
-    public boolean isModified() {
-        // This method is always invoked before close configuration dialog or leave "ToDo" page.
-        // So it's a good place to commit all changes.
-        stopEditing();
-        return arePatternsModified() || areFiltersModified();
-    }
-
-    @Override
-    public void apply() throws ConfigurationException {
-        stopEditing();
-        if (arePatternsModified()) {
-            TodoPattern[] patterns = myPatterns.toArray(new TodoPattern[myPatterns.size()]);
-            TodoConfiguration.getInstance().setTodoPatterns(patterns);
-        }
-        if (areFiltersModified()) {
-            TodoFilter[] filters = myFilters.toArray(new TodoFilter[myFilters.size()]);
-            TodoConfiguration.getInstance().setTodoFilters(filters);
-        }
-    }
-
-    @Override
-    public void disposeUIResources() {
-        myPanel = null;
-        myPatternsModel.removeTableModelListener(myPatternsTable);
-        myPatternsTable = null;
-
-        myFiltersModel.removeTableModelListener(myFiltersTable);
-        myFiltersTable = null;
-    }
-
-    @Override
-    public consulo.ui.Component createUIComponent(Disposable parentDisposable) {
-        // Panel with patterns
-        PanelWithButtons patternsPanel = new PanelWithButtons() {
-            {
-                initPanel();
-            }
-
-            @Override
-            protected String getLabelText() {
-                return LanguageTodoLocalize.labelTodoPatterns().get();
-            }
-
-            @Override
-            protected JComponent createMainComponent() {
-                // JTable with TodoPaterns
-                myPatternsTable = new JBTable(myPatternsModel);
-                myPatternsTable.getEmptyText().setText(LanguageTodoLocalize.textTodoNoPatterns());
-                myPatternsTable.getSelectionModel().setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-
-                // Column "Icon"
-                JComboBox<Image> todoTypeCombo = new JComboBox<>(new Image[]{
-                    PlatformIconGroup.generalTododefault(),
-                    PlatformIconGroup.generalTodoquestion(),
-                    PlatformIconGroup.generalTodoimportant()
+        @RequiredUIAccess
+        private Table<PatternRow> createPatternsTable() {
+            Table<PatternRow> table = Table.create(myPatterns);
+            table.setSpeedSearchConverter(row -> row.myPattern.getPatternString());
+            table.addColumn(LanguageTodoLocalize.columnTodoPatternsIcon(), row -> row.myPattern.getAttributes().getIcon())
+                .setWidth(60)
+                .setResizable(false)
+                .setHorizontalAlignment(HorizontalAlignment.CENTER)
+                .setRenderer((presentation, item) -> presentation.withIcon(item.getValue()));
+            table.addColumn(LanguageTodoLocalize.columnTodoPatternsCaseSensitive(), row -> row.myPattern.isCaseSensitive())
+                .setWidth(120)
+                .setResizable(false)
+                .setHorizontalAlignment(HorizontalAlignment.CENTER)
+                .setRenderer(ComponentItemRenderer.reusable(
+                    () -> CheckBox.create(LocalizeValue.empty()),
+                    (checkBox, item) -> checkBox.setValue(Boolean.TRUE.equals(item.getValue()))
+                ))
+                .setEditor(new CaseSensitiveEditor());
+            table.addColumn(LanguageTodoLocalize.columnTodoPatternsPattern(), row -> row.myPattern)
+                .setRenderer((presentation, item) -> {
+                    TodoPattern pattern = item.getValue();
+                    if (pattern != null) {
+                        // a pattern which is not a valid regular expression has no compiled one
+                        TextAttribute attribute = pattern.getPattern() == null ? TextAttribute.ERROR : TextAttribute.REGULAR;
+                        presentation.append(LocalizeValue.of(pattern.getPatternString()), attribute);
+                    }
                 });
-                todoTypeCombo.setRenderer(new TodoTypeListCellRenderer());
-                TableColumn typeColumn = myPatternsTable.getColumnModel().getColumn(0);
-                DefaultCellEditor todoTypeEditor = new DefaultCellEditor(todoTypeCombo);
-                todoTypeEditor.setClickCountToStart(1);
-                typeColumn.setCellEditor(todoTypeEditor);
-                TodoTypeTableCellRenderer todoTypeRenderer = new TodoTypeTableCellRenderer();
-                typeColumn.setCellRenderer(todoTypeRenderer);
-
-                int width = myPatternsTable.getFontMetrics(myPatternsTable.getFont()).stringWidth(myPatternsTable.getColumnName(0)) + 10;
-                typeColumn.setPreferredWidth(width);
-                typeColumn.setMaxWidth(width);
-                typeColumn.setMinWidth(width);
-
-                // Column "Case Sensitive"
-                TableColumn todoCaseSensitiveColumn = myPatternsTable.getColumnModel().getColumn(1);
-                width = myPatternsTable.getFontMetrics(myPatternsTable.getFont()).stringWidth(myPatternsTable.getColumnName(1)) + 10;
-                todoCaseSensitiveColumn.setPreferredWidth(width);
-                todoCaseSensitiveColumn.setMaxWidth(width);
-                todoCaseSensitiveColumn.setMinWidth(width);
-
-                // Column "Pattern"
-                TodoPatternTableCellRenderer todoPatternRenderer = new TodoPatternTableCellRenderer(myPatterns);
-                TableColumn patternColumn = myPatternsTable.getColumnModel().getColumn(2);
-                patternColumn.setCellRenderer(todoPatternRenderer);
-
-                ((DefaultCellEditor) myPatternsTable.getDefaultEditor(String.class)).setClickCountToStart(2);
-
-                JPanel panel = ToolbarDecorator.createDecorator(myPatternsTable)
-                    .setAddAction(button -> {
-                        stopEditing();
-                        TodoPattern pattern = new TodoPattern(TodoAttributesUtil.createDefault());
-                        PatternDialog dialog = new PatternDialog(myPanel, pattern);
-                        dialog.setTitle(LanguageTodoLocalize.titleAddTodoPattern());
-                        dialog.show();
-                        if (!dialog.isOK()) {
-                            return;
-                        }
-                        myPatterns.add(pattern);
-                        int index = myPatterns.size() - 1;
-                        myPatternsModel.fireTableRowsInserted(index, index);
-                        myPatternsTable.getSelectionModel().setSelectionInterval(index, index);
-                        myPatternsTable.scrollRectToVisible(myPatternsTable.getCellRect(index, 0, true));
-                    })
-                    .setEditAction(button -> editSelectedPattern())
-                    .setRemoveAction(button -> {
-                        stopEditing();
-                        int selectedIndex = myPatternsTable.getSelectedRow();
-                        if (selectedIndex < 0 || selectedIndex >= myPatternsModel.getRowCount()) {
-                            return;
-                        }
-                        TodoPattern patternToBeRemoved = myPatterns.get(selectedIndex);
-                        TableUtil.removeSelectedItems(myPatternsTable);
-                        for (int i = 0; i < myFilters.size(); i++) {
-                            TodoFilter filter = myFilters.get(i);
-                            if (filter.contains(patternToBeRemoved)) {
-                                filter.removeTodoPattern(patternToBeRemoved);
-                                myFiltersModel.fireTableRowsUpdated(i, i);
-                            }
-                        }
-                    })
-                    .disableUpDownActions()
-                    .createPanel();
-
-                return panel;
-            }
-
-            @Override
-            protected JButton[] createButtons() {
-                return new JButton[]{};
-            }
-        };
-
-        // double click in "Patterns" table should also start editing of selected pattern
-        new DoubleClickListener() {
-            @Override
-            protected boolean onDoubleClick(MouseEvent e) {
-                editSelectedPattern();
-                return true;
-            }
-        }.installOn(myPatternsTable);
-
-        // Panel with filters
-        PanelWithButtons filtersPanel = new PanelWithButtons() {
-            {
-                initPanel();
-            }
-
-            @Override
-            protected String getLabelText() {
-                return LanguageTodoLocalize.labelTodoFilters().get();
-            }
-
-            @Override
-            protected JComponent createMainComponent() {
-                myFiltersTable = new JBTable(myFiltersModel);
-                myFiltersTable.getEmptyText().setText(LanguageTodoLocalize.textTodoNoFilters());
-                myFiltersTable.getSelectionModel().setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-
-                // Column "Name"
-
-                TableColumn nameColumn = myFiltersTable.getColumnModel().getColumn(0);
-                int width = myPatternsTable.getColumnModel().getColumn(0).getPreferredWidth()/*typeColumn*/ +
-                    myPatternsTable.getColumnModel().getColumn(1).getPreferredWidth()/*todoCaseSensitiveColumn*/;
-                nameColumn.setPreferredWidth(width);
-                nameColumn.setMaxWidth(width);
-                nameColumn.setMinWidth(width);
-                nameColumn.setCellRenderer(new MyFilterNameTableCellRenderer());
-
-                JPanel panel = ToolbarDecorator.createDecorator(myFiltersTable)
-                    .setAddAction(button -> {
-                        stopEditing();
-                        TodoFilter filter = new TodoFilter();
-                        FilterDialog dialog = new FilterDialog(myPanel, filter, -1, myFilters, myPatterns);
-                        dialog.setTitle(LanguageTodoLocalize.titleAddTodoFilter());
-                        dialog.show();
-                        int exitCode = dialog.getExitCode();
-                        if (DialogWrapper.OK_EXIT_CODE == exitCode) {
-                            myFilters.add(filter);
-                            int index = myFilters.size() - 1;
-                            myFiltersModel.fireTableRowsInserted(index, index);
-                            myFiltersTable.getSelectionModel().setSelectionInterval(index, index);
-                            myFiltersTable.scrollRectToVisible(myFiltersTable.getCellRect(index, 0, true));
-                        }
-                    })
-                    .setEditAction(button -> editSelectedFilter())
-                    .setRemoveAction(button -> {
-                        stopEditing();
-                        TableUtil.removeSelectedItems(myFiltersTable);
-                    })
-                    .disableUpDownActions()
-                    .createPanel();
-
-                return panel;
-            }
-
-            @Override
-            protected JButton[] createButtons() {
-                return new JButton[]{};
-            }
-        };
-        // double click in "Filters" table should also start editing of selected filter
-        new DoubleClickListener() {
-            @Override
-            protected boolean onDoubleClick(MouseEvent e) {
-                editSelectedFilter();
-                return true;
-            }
-        }.installOn(myFiltersTable);
-
-        myPanel = new JPanel(new GridBagLayout());
-        myPanel.add(patternsPanel, new GridBagConstraints(0, 0, 1, 1, 1, 1, GridBagConstraints.NORTH, GridBagConstraints.BOTH,
-            new Insets(0, 0, 0, 0), 0, 0
-        ));
-        myPanel.add(filtersPanel, new GridBagConstraints(0, 1, 1, 1, 1, 1, GridBagConstraints.NORTH, GridBagConstraints.BOTH,
-            new Insets(0, 0, 0, 0), 0, 0
-        ));
-
-        return TargetAWT.wrap(myPanel);
-    }
-
-    @RequiredUIAccess
-    private void editSelectedPattern() {
-        stopEditing();
-        int selectedIndex = myPatternsTable.getSelectedRow();
-        if (selectedIndex < 0 || selectedIndex >= myPatternsModel.getRowCount()) {
-            return;
-        }
-        TodoPattern sourcePattern = myPatterns.get(selectedIndex);
-        TodoPattern pattern = sourcePattern.clone();
-        PatternDialog dialog = new PatternDialog(myPanel, pattern);
-        dialog.setTitle(LanguageTodoLocalize.titleEditTodoPattern());
-        dialog.show();
-        if (!dialog.isOK()) {
-            return;
-        }
-        myPatterns.set(selectedIndex, pattern);
-        myPatternsModel.fireTableRowsUpdated(selectedIndex, selectedIndex);
-        myPatternsTable.getSelectionModel().setSelectionInterval(selectedIndex, selectedIndex);
-        // Update model with patterns
-        for (int i = 0; i < myFilters.size(); i++) {
-            TodoFilter filter = myFilters.get(i);
-            if (filter.contains(sourcePattern)) {
-                filter.removeTodoPattern(sourcePattern);
-                filter.addTodoPattern(pattern);
-                myFiltersModel.fireTableRowsUpdated(i, i);
-            }
-        }
-    }
-
-    @RequiredUIAccess
-    private void editSelectedFilter() {
-        stopEditing();
-        int selectedIndex = myFiltersTable.getSelectedRow();
-        if (selectedIndex < 0 || selectedIndex >= myFiltersModel.getRowCount()) {
-            return;
-        }
-        TodoFilter sourceFilter = myFilters.get(selectedIndex);
-        TodoFilter filter = sourceFilter.clone();
-        FilterDialog dialog = new FilterDialog(myPanel, filter, selectedIndex, myFilters, myPatterns);
-        dialog.setTitle(LanguageTodoLocalize.titleEditTodoFilter());
-        dialog.show();
-        int exitCode = dialog.getExitCode();
-        if (DialogWrapper.OK_EXIT_CODE == exitCode) {
-            myFilters.set(selectedIndex, filter);
-            myFiltersModel.fireTableRowsUpdated(selectedIndex, selectedIndex);
-            myFiltersTable.getSelectionModel().setSelectionInterval(selectedIndex, selectedIndex);
-        }
-    }
-
-    private void stopEditing() {
-        if (myPatternsTable.isEditing()) {
-            TableCellEditor editor = myPatternsTable.getCellEditor();
-            if (editor != null) {
-                editor.stopCellEditing();
-            }
-        }
-        if (myFiltersTable.isEditing()) {
-            TableCellEditor editor = myFiltersTable.getCellEditor();
-            if (editor != null) {
-                editor.stopCellEditing();
-            }
-        }
-    }
-
-    
-    @Override
-    public LocalizeValue getDisplayName() {
-        return LanguageTodoLocalize.titleTodo();
-    }
-
-    @Override
-    @RequiredUIAccess
-    public void reset() {
-        // Patterns
-        myPatterns.clear();
-        TodoConfiguration todoConfiguration = TodoConfiguration.getInstance();
-        TodoPattern[] patterns = todoConfiguration.getTodoPatterns();
-        for (TodoPattern pattern : patterns) {
-            myPatterns.add(pattern.clone());
-        }
-        myPatternsModel.fireTableDataChanged();
-        // Filters
-        myFilters.clear();
-        TodoFilter[] filters = todoConfiguration.getTodoFilters();
-        for (TodoFilter filter : filters) {
-            myFilters.add(filter.clone());
-        }
-        myFiltersModel.fireTableDataChanged();
-    }
-
-    private final class MyFilterNameTableCellRenderer extends DefaultTableCellRenderer {
-        @Override
-        public Component getTableCellRendererComponent(
-            JTable table,
-            Object value,
-            boolean isSelected,
-            boolean hasFocus,
-            int row,
-            int column
-        ) {
-            super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
-            TodoFilter filter = myFilters.get(row);
-            if (isSelected) {
-                setForeground(UIUtil.getTableSelectionForeground());
-            }
-            else {
-                if (filter.isEmpty()) {
-                    setForeground(JBColor.RED);
+            table.addDoubleClickListener(event -> {
+                PatternRow row = table.getSelectedItem();
+                if (row != null) {
+                    editPattern(row);
                 }
-                else {
-                    setForeground(UIUtil.getTableForeground());
+            });
+            return table;
+        }
+
+        @RequiredUIAccess
+        private Table<FilterRow> createFiltersTable() {
+            Table<FilterRow> table = Table.create(myFilters);
+            table.setSpeedSearchConverter(row -> row.myFilter.getName());
+            table.addColumn(LanguageTodoLocalize.columnTodoFiltersName(), row -> row.myFilter)
+                .setWidth(180)
+                .setRenderer((presentation, item) -> {
+                    TodoFilter filter = item.getValue();
+                    if (filter != null) {
+                        TextAttribute attribute = filter.isEmpty() ? TextAttribute.ERROR : TextAttribute.REGULAR;
+                        presentation.append(LocalizeValue.of(filter.getName()), attribute);
+                    }
+                });
+            table.addColumn(LanguageTodoLocalize.columnTodoFilterPatterns(), FilterRow::getPatternsText);
+            table.addDoubleClickListener(event -> {
+                FilterRow row = table.getSelectedItem();
+                if (row != null) {
+                    editFilter(row);
+                }
+            });
+            return table;
+        }
+
+        private List<TodoPattern> getPatterns() {
+            List<TodoPattern> patterns = new ArrayList<>();
+            for (PatternRow row : myPatterns) {
+                patterns.add(row.myPattern);
+            }
+            return patterns;
+        }
+
+        private List<TodoFilter> getFilters() {
+            List<TodoFilter> filters = new ArrayList<>();
+            for (FilterRow row : myFilters) {
+                filters.add(row.myFilter);
+            }
+            return filters;
+        }
+
+        @RequiredUIAccess
+        private void reset(TodoConfiguration configuration) {
+            List<PatternRow> patterns = new ArrayList<>();
+            for (TodoPattern pattern : configuration.getTodoPatterns()) {
+                patterns.add(new PatternRow(pattern.clone()));
+            }
+            myPatterns.replaceAll(patterns);
+
+            List<FilterRow> filters = new ArrayList<>();
+            for (TodoFilter filter : configuration.getTodoFilters()) {
+                filters.add(new FilterRow(filter.clone()));
+            }
+            myFilters.replaceAll(filters);
+        }
+
+        @RequiredUIAccess
+        private void replacePattern(PatternRow row, TodoPattern newPattern) {
+            TodoPattern oldPattern = row.myPattern;
+            row.myPattern = newPattern;
+            myPatterns.update(row);
+
+            for (FilterRow filterRow : myFilters) {
+                TodoFilter filter = filterRow.myFilter;
+                if (filter.contains(oldPattern)) {
+                    filter.removeTodoPattern(oldPattern);
+                    if (!filter.contains(newPattern)) {
+                        filter.addTodoPattern(newPattern);
+                    }
+                    myFilters.update(filterRow);
                 }
             }
-            return this;
+        }
+
+        @RequiredUIAccess
+        private void showDialog(DialogDescriptor descriptor, @RequiredUIAccess Runnable onOk) {
+            Application.get().getInstance(DialogService.class)
+                .build(myRootLayout, descriptor)
+                .showAsync()
+                .whenComplete((value, error) -> {
+                    if (error == null) {
+                        onOk.run();
+                    }
+                });
+        }
+
+        @RequiredUIAccess
+        private void editPattern(PatternRow row) {
+            TodoPattern pattern = row.myPattern.clone();
+            showDialog(
+                new TodoPatternDialogDescriptor(LanguageTodoLocalize.titleEditTodoPattern(), pattern),
+                () -> replacePattern(row, pattern)
+            );
+        }
+
+        private Set<String> getFilterNames(@Nullable FilterRow except) {
+            Set<String> names = new HashSet<>();
+            for (FilterRow row : myFilters) {
+                if (row != except) {
+                    names.add(row.myFilter.getName());
+                }
+            }
+            return names;
+        }
+
+        @RequiredUIAccess
+        private void editFilter(FilterRow row) {
+            TodoFilter filter = row.myFilter.clone();
+            showDialog(
+                new TodoFilterDialogDescriptor(
+                    LanguageTodoLocalize.titleEditTodoFilter(),
+                    filter,
+                    getFilterNames(row),
+                    getPatterns()
+                ),
+                () -> {
+                    row.myFilter = filter;
+                    myFilters.update(row);
+                }
+            );
+        }
+
+        private class CaseSensitiveEditor implements TableItemEditor<PatternRow, Boolean> {
+            @RequiredUIAccess
+            @Override
+            public ValueComponent<Boolean> createComponent(PatternRow row) {
+                return CheckBox.create(LocalizeValue.empty(), row.myPattern.isCaseSensitive());
+            }
+
+            @RequiredUIAccess
+            @Override
+            public void commit(PatternRow row, @Nullable Boolean value) {
+                boolean caseSensitive = Boolean.TRUE.equals(value);
+                if (caseSensitive != row.myPattern.isCaseSensitive()) {
+                    TodoPattern pattern = row.myPattern.clone();
+                    pattern.setCaseSensitive(caseSensitive);
+                    replacePattern(row, pattern);
+                }
+            }
+        }
+
+        private class AddPatternAction extends AddAction<PatternRow> {
+            @RequiredUIAccess
+            @Override
+            protected void doAdd(AnActionEvent e) {
+                TodoPattern pattern = new TodoPattern(TodoAttributesUtil.createDefault());
+                showDialog(new TodoPatternDialogDescriptor(LanguageTodoLocalize.titleAddTodoPattern(), pattern), () -> {
+                    PatternRow row = new PatternRow(pattern);
+                    myPatterns.add(row);
+                    myPatternsTable.deselectAll();
+                    myPatternsTable.select(row);
+                    myPatternsTable.scrollTo(row);
+                });
+            }
+        }
+
+        private class RemovePatternAction extends RemoveAction<PatternRow> {
+            @RequiredUIAccess
+            @Override
+            protected void doRemove(PatternRow row, AnActionEvent e) {
+                myPatterns.remove(row);
+                if (getPatterns().contains(row.myPattern)) {
+                    return;
+                }
+                for (FilterRow filterRow : myFilters) {
+                    if (filterRow.myFilter.contains(row.myPattern)) {
+                        filterRow.myFilter.removeTodoPattern(row.myPattern);
+                        myFilters.update(filterRow);
+                    }
+                }
+            }
+        }
+
+        private class EditPatternAction extends EditAction<PatternRow> {
+            @RequiredUIAccess
+            @Override
+            protected void doEdit(PatternRow row, AnActionEvent e) {
+                editPattern(row);
+            }
+        }
+
+        private class AddFilterAction extends AddAction<FilterRow> {
+            @RequiredUIAccess
+            @Override
+            protected void doAdd(AnActionEvent e) {
+                TodoFilter filter = new TodoFilter();
+                showDialog(
+                    new TodoFilterDialogDescriptor(
+                        LanguageTodoLocalize.titleAddTodoFilter(),
+                        filter,
+                        getFilterNames(null),
+                        getPatterns()
+                    ),
+                    () -> {
+                        FilterRow row = new FilterRow(filter);
+                        myFilters.add(row);
+                        myFiltersTable.deselectAll();
+                        myFiltersTable.select(row);
+                        myFiltersTable.scrollTo(row);
+                    }
+                );
+            }
+        }
+
+        private class RemoveFilterAction extends RemoveAction<FilterRow> {
+            @RequiredUIAccess
+            @Override
+            protected void doRemove(FilterRow row, AnActionEvent e) {
+                myFilters.remove(row);
+            }
+        }
+
+        private class EditFilterAction extends EditAction<FilterRow> {
+            @RequiredUIAccess
+            @Override
+            protected void doEdit(FilterRow row, AnActionEvent e) {
+                editFilter(row);
+            }
         }
     }
 
+    private @Nullable UI myUI;
+
     @Override
-    
     public String getId() {
         return "preferences.toDoOptions";
     }
@@ -444,5 +397,67 @@ public class TodoConfigurable implements SearchableConfigurable, Configurable.No
     @Override
     public @Nullable String getParentId() {
         return StandardConfigurableIds.EDITOR_GROUP;
+    }
+
+    @Override
+    public LocalizeValue getDisplayName() {
+        return LanguageTodoLocalize.titleTodo();
+    }
+
+    @RequiredUIAccess
+    @Override
+    public Component createUIComponent(Disposable parentDisposable) {
+        UI ui = new UI();
+        myUI = ui;
+        return ui.myRootLayout;
+    }
+
+    private static boolean arePatternsModified(UI ui) {
+        return !ui.getPatterns().equals(Arrays.asList(TodoConfiguration.getInstance().getTodoPatterns()));
+    }
+
+    private static boolean areFiltersModified(UI ui) {
+        return !ui.getFilters().equals(Arrays.asList(TodoConfiguration.getInstance().getTodoFilters()));
+    }
+
+    @RequiredUIAccess
+    @Override
+    public boolean isModified() {
+        UI ui = myUI;
+        return ui != null && (arePatternsModified(ui) || areFiltersModified(ui));
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void apply() throws ConfigurationException {
+        UI ui = myUI;
+        if (ui == null) {
+            return;
+        }
+
+        // the page goes on editing its own copies
+        if (arePatternsModified(ui)) {
+            TodoConfiguration.getInstance()
+                .setTodoPatterns(ui.getPatterns().stream().map(TodoPattern::clone).toArray(TodoPattern[]::new));
+        }
+        if (areFiltersModified(ui)) {
+            TodoConfiguration.getInstance()
+                .setTodoFilters(ui.getFilters().stream().map(TodoFilter::clone).toArray(TodoFilter[]::new));
+        }
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void reset() {
+        UI ui = myUI;
+        if (ui != null) {
+            ui.reset(TodoConfiguration.getInstance());
+        }
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void disposeUIResources() {
+        myUI = null;
     }
 }

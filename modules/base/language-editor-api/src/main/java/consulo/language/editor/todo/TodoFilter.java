@@ -147,6 +147,9 @@ public class TodoFilter implements Cloneable {
     public void writeExternal(Element element, TodoPattern[] patterns) {
         element.setAttribute(ATTRIBUTE_NAME, myName);
         for (int i = 0; i < patterns.length; i++) {
+            if (!myTodoPatterns.contains(patterns[i])) {
+                continue;
+            }
             Element child = new Element(ELEMENT_PATTERN);
             child.setAttribute(ATTRIBUTE_INDEX, Integer.toString(i));
             element.addContent(child);
