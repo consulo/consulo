@@ -39,7 +39,8 @@ public class DesktopFlatDataModelWrapper<E> extends AbstractListModel<E> impleme
                 case ADDED -> fireIntervalAdded(this, from, to);
                 case REMOVED -> fireIntervalRemoved(this, from, to);
                 case UPDATED -> fireContentsChanged(this, from, to);
-                case RESET -> fireContentsChanged(this, -1, -1);
+                // -1 stands for a change of the selection, a combo box keeps its size then
+                case RESET -> fireContentsChanged(this, 0, Math.max(0, model.getSize() - 1));
             }
         });
     }
