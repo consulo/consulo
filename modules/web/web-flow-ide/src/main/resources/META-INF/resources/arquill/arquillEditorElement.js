@@ -3159,7 +3159,8 @@
                     x: Math.round(area.x),
                     y: Math.round(area.y),
                     width: Math.round(area.width),
-                    height: Math.round(area.height)
+                    height: Math.round(area.height),
+                    request: element.$arquillScrollRequest || 0
                 }
             }));
         };
@@ -3863,9 +3864,16 @@
                 scheduleOverlayRender();
             },
 
-            scrollToPixel: (x, y) => {
+            scrollToPixel: (x, y, request) => {
+                // every report from here on says it knows of this request, the ones before it are of a scroll which
+                // the server has left behind
+                element.$arquillScrollRequest = request;
                 textView.setTopPixel(Math.max(0, y));
                 textView.setHorizontalPixel(Math.max(0, x));
+
+                // a view which did not move tells nothing, and it goes no further than its text - the server would
+                // wait for the answer, or go on with a scroll which has never been there
+                fireViewport();
             },
 
             scrollToLine: (line, scrollType) => {

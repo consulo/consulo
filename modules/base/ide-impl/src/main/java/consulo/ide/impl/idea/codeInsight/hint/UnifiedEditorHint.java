@@ -26,12 +26,17 @@ import consulo.document.event.DocumentEvent;
 import consulo.document.event.DocumentListener;
 import consulo.language.editor.inject.EditorWindow;
 import consulo.localize.LocalizeValue;
+import consulo.platform.base.icon.PlatformIconGroup;
+import consulo.ui.HtmlLabel;
+import consulo.ui.Label;
 import consulo.ui.LightPopup;
 import consulo.ui.PopupOptions;
 import consulo.ui.PopupPosition;
-import consulo.ui.Toast;
-import consulo.ui.ToastStyle;
+import consulo.ui.PopupStyle;
+import consulo.ui.Space;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.image.Image;
+import consulo.ui.layout.DockLayout;
 import consulo.ui.util.TraverseUtil;
 
 import java.awt.Rectangle;
@@ -60,7 +65,7 @@ final class UnifiedEditorHint implements Disposable {
     UnifiedEditorHint(
         Editor editor,
         LocalizeValue html,
-        ToastStyle style,
+        PopupStyle style,
         PopupPosition position,
         @RequiredUIAccess Consumer<String> onLink,
         Consumer<UnifiedEditorHint> onHide
@@ -68,16 +73,25 @@ final class UnifiedEditorHint implements Disposable {
         myEditor = editor instanceof EditorWindow editorWindow ? editorWindow.getDelegate() : editor;
         myOnHide = onHide;
 
-        Toast toast = Toast.create();
-        toast.setHtmlText(html);
-        toast.addStyle(style);
-        toast.addHyperlinkListener(event -> {
+        HtmlLabel label = HtmlLabel.create(html);
+        label.addHyperlinkListener(event -> {
             hide();
             onLink.accept(event.getDescription());
         });
 
+        Label icon = Label.create();
+        icon.setImage(getIcon(style));
+        icon.paddingBuilder().rightSet(Space.MEDIUM).apply();
+
+        DockLayout content = DockLayout.create();
+        content.paddingBuilder().verticalSet(Space.MEDIUM).horizontalSet(Space.MEDIUM).apply();
+        content.left(icon);
+        content.center(label);
+
         myPopup = LightPopup.create(PopupOptions.builder().position(position).disableRequestFocus().build());
-        myPopup.setContent(toast);
+        myPopup.addStyle(style);
+        myPopup.addStyle(PopupStyle.GLASSY);
+        myPopup.setContent(content);
         myPopup.addCloseListener(event -> hide());
 
         myEditor.getCaretModel().addCaretListener(new CaretListener() {
@@ -102,9 +116,21 @@ final class UnifiedEditorHint implements Disposable {
         }, this);
     }
 
+    private static Image getIcon(PopupStyle style) {
+        return switch (style) {
+            case SUCCESS -> PlatformIconGroup.statusSuccess();
+            case WARNING -> PlatformIconGroup.generalBalloonwarning();
+            case ERROR -> PlatformIconGroup.generalBalloonerror();
+            default -> PlatformIconGroup.generalBallooninformation();
+        };
+    }
+
     @RequiredUIAccess
     void show() {
-        CaretPixelLocation location = myEditor instanceof CaretPixelLocationProvider provider ? provider.getCaretPixelLocation() : null;
+        // of the offset and not of the caret: a caret which has just moved may not be measured yet
+        CaretPixelLocation location = myEditor instanceof CaretPixelLocationProvider provider
+            ? provider.getOffsetPixelLocation(myEditor.getCaretModel().getOffset())
+            : null;
         if (location == null) {
             myPopup.showAt(myEditor.getContentUIComponent(), 0, 0, 0);
         }

@@ -34,7 +34,7 @@ import consulo.project.Project;
 import consulo.project.ProjectManager;
 import consulo.project.event.ProjectManagerListener;
 import consulo.ui.PopupPosition;
-import consulo.ui.ToastStyle;
+import consulo.ui.PopupStyle;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.RelativePoint;
@@ -827,7 +827,7 @@ public class HintManagerImpl implements HintManagerEx {
     @RequiredUIAccess
     public void showErrorHint(Editor editor, String text, short position) {
         if (UnifiedEditorHint.isUnifiedEditor(editor)) {
-            showUnifiedHint(editor, text, ToastStyle.ERROR, position);
+            showUnifiedHint(editor, text, PopupStyle.ERROR, position);
             return;
         }
 
@@ -861,7 +861,7 @@ public class HintManagerImpl implements HintManagerEx {
     }
 
     @RequiredUIAccess
-    private void showUnifiedHint(Editor editor, String html, ToastStyle style, @PositionFlags short position) {
+    private void showUnifiedHint(Editor editor, String html, PopupStyle style, @PositionFlags short position) {
         showUnifiedHint(editor, html, style, position, href -> {
         }, myUnifiedHints::remove);
     }
@@ -879,7 +879,7 @@ public class HintManagerImpl implements HintManagerEx {
         }
 
         UnifiedEditorHint unifiedHint =
-            showUnifiedHint(editor, label.getHtml(), ToastStyle.INFO, position, label::activateLink, shown -> {
+            showUnifiedHint(editor, label.getHtml(), PopupStyle.INFO, position, label::activateLink, shown -> {
                 myUnifiedHints.remove(shown);
                 hint.hide();
             });
@@ -902,7 +902,7 @@ public class HintManagerImpl implements HintManagerEx {
     private UnifiedEditorHint showUnifiedHint(
         Editor editor,
         String html,
-        ToastStyle style,
+        PopupStyle style,
         @PositionFlags short position,
         @RequiredUIAccess Consumer<String> onLink,
         Consumer<UnifiedEditorHint> onHide
@@ -957,7 +957,7 @@ public class HintManagerImpl implements HintManagerEx {
         int timeout
     ) {
         if (UnifiedEditorHint.isUnifiedEditor(editor)) {
-            showUnifiedHint(editor, hintText, ToastStyle.ERROR, constraint);
+            showUnifiedHint(editor, hintText, PopupStyle.ERROR, constraint);
             return;
         }
 

@@ -785,6 +785,7 @@ public class ArquillEditorElement extends Component implements HasSize {
         private final int myY;
         private final int myWidth;
         private final int myHeight;
+        private final int myScrollRequest;
 
         public ArquillViewportEvent(
             ArquillEditorElement source,
@@ -792,13 +793,15 @@ public class ArquillEditorElement extends Component implements HasSize {
             @EventData("event.detail.x") int x,
             @EventData("event.detail.y") int y,
             @EventData("event.detail.width") int width,
-            @EventData("event.detail.height") int height
+            @EventData("event.detail.height") int height,
+            @EventData("event.detail.request") int scrollRequest
         ) {
             super(source, fromClient);
             myX = x;
             myY = y;
             myWidth = width;
             myHeight = height;
+            myScrollRequest = scrollRequest;
         }
 
         public int getX() {
@@ -815,6 +818,13 @@ public class ArquillEditorElement extends Component implements HasSize {
 
         public int getHeight() {
             return myHeight;
+        }
+
+        /**
+         * @return the last scroll request the browser had done when it was sent, 0 if there was none
+         */
+        public int getScrollRequest() {
+            return myScrollRequest;
         }
     }
 
@@ -1380,8 +1390,11 @@ public class ArquillEditorElement extends Component implements HasSize {
         callApi("setMirrored($0)", mirrored);
     }
 
-    public void scrollToPixel(int x, int y) {
-        callApi("scrollToPixel($0, $1)", x, y);
+    /**
+     * @param request comes back with every {@link ArquillViewportEvent} the browser sends after it has scrolled
+     */
+    public void scrollToPixel(int x, int y, int request) {
+        callApi("scrollToPixel($0, $1, $2)", x, y, request);
     }
 
     public void scrollToLine(int line, String scrollType) {

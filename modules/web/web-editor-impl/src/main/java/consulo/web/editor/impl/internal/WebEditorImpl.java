@@ -245,6 +245,11 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
      * location, since the scroll this side knows of when the location arrives is not always the one it was measured at.
      */
     private volatile @Nullable Point2D myCaretLocationScroll;
+    private int myLastScrollRequest;
+    /**
+     * The last scroll the browser was asked for, 0 if there was none.
+     */
+    private volatile int myScrollRequest;
     private final List<Runnable> myCaretLocationListeners = new CopyOnWriteArrayList<>();
     private final List<EditorSelectionGestureListener> mySelectionGestureListeners = new CopyOnWriteArrayList<>();
 
@@ -494,6 +499,11 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
         });
 
         vaadin.addViewportListener(event -> {
+            if (event.getScrollRequest() < myScrollRequest) {
+                // sent before the browser has scrolled where it was told to, the answer to that is on its way
+                return;
+            }
+
             Rectangle visibleArea = new Rectangle(event.getX(), event.getY(), event.getWidth(), event.getHeight());
             Rectangle oldArea = myScrollingModel.getVisibleArea();
 
@@ -643,6 +653,9 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
         // a reattach builds the browser side editor again, so everything that is not part of its input has to
         // be pushed once more
         vaadin.addAttachListener(attachEvent -> {
+            // the browser side editor may be a fresh one, which knows of no request
+            myScrollRequest = 0;
+
             updateFont();
             updateColors();
             updateCaretVisible();
@@ -1442,7 +1455,10 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
      * everything again anyway.
      */
     void scrollToPixelOnClient(int x, int y) {
-        giveUI(() -> myEditorComponent.toVaadinComponent().scrollToPixel(x, y));
+        int request = ++myLastScrollRequest;
+        if (giveUI(() -> myEditorComponent.toVaadinComponent().scrollToPixel(x, y, request))) {
+            myScrollRequest = request;
+        }
     }
 
     void scrollToLineOnClient(int line, ScrollType scrollType) {
@@ -2327,6 +2343,15 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
 
         return myStyleWindowFirstLine > 0 && topLine - halfPage < myStyleWindowFirstLine
             || myStyleWindowLastLine < lastLine && bottomLine + halfPage > myStyleWindowLastLine;
+    }
+
+    /**
+     * How far the text can be scrolled down, a text which fits the view can't be at all.
+     */
+    int getMaximumScrollOffset(Rectangle visibleArea) {
+        return isVisibleAreaKnown(visibleArea)
+            ? Math.max(0, visualLineToY(getVisibleLineCount()) - visibleArea.height)
+            : Integer.MAX_VALUE;
     }
 
     private boolean isVisibleAreaKnown(Rectangle area) {

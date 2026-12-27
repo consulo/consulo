@@ -116,7 +116,7 @@ public class WebScrollingModelImpl extends CodeEditorScrollingModelBase implemen
   @Override
   public void scroll(int horizontalOffset, int verticalOffset) {
     int x = Math.max(0, horizontalOffset);
-    int y = Math.max(0, verticalOffset);
+    int y = Math.max(0, Math.min(verticalOffset, ((WebEditorImpl) myEditor).getMaximumScrollOffset(myVisibleArea)));
     ((WebEditorImpl) myEditor).scrollToPixelOnClient(x, y);
     setVisibleAreaFromClient(new Rectangle(x, y, myVisibleArea.width, myVisibleArea.height));
   }
