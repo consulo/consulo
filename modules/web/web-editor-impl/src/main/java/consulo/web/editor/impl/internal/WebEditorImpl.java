@@ -596,6 +596,8 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
                 // mirroring a rename into the closing tag above all, and those have to reach the browser
                 if (isEchoOfClientEdit(event)) {
                     myClientEdit = null;
+
+                    vaadin.invalidateStyleRanges();
                 }
                 else {
                     int start = event.getOffset();
@@ -814,6 +816,7 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
             String documentText = myDocument.getText();
 
             giveUI(() -> vaadin.setText(documentText));
+            scheduleUpdate();
             return;
         }
 

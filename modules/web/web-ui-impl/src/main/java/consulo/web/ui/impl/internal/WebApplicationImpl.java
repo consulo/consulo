@@ -105,7 +105,7 @@ public class WebApplicationImpl extends UnifiedApplication {
 
   @Override
   public void invokeLater(Runnable runnable, BooleanSupplier expired) {
-    giveLater(runnable);
+    giveLater(runnable, expired);
   }
 
   @Override
@@ -115,7 +115,15 @@ public class WebApplicationImpl extends UnifiedApplication {
 
   @Override
   public void invokeLater(Runnable runnable, consulo.ui.ModalityState state, BooleanSupplier expired) {
-    giveLater(runnable);
+    giveLater(runnable, expired);
+  }
+
+  private void giveLater(Runnable runnable, BooleanSupplier expired) {
+    giveLater(() -> {
+      if (!expired.getAsBoolean()) {
+        runnable.run();
+      }
+    });
   }
 
   private void giveLater(Runnable runnable) {

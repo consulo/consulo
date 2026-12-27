@@ -32,6 +32,8 @@ import org.jspecify.annotations.Nullable;
  * @since 2019-02-19
  */
 public class WebHorizontalLayoutImpl extends WebLayoutImpl<WebHorizontalLayoutImpl.Vaadin, StaticPosition> implements HorizontalLayout {
+    private static final String FULL_WIDTH = "100%";
+
     public class Vaadin extends com.vaadin.flow.component.orderedlayout.HorizontalLayout implements FromVaadinComponentWrapper {
         public Vaadin() {
             // a layout adds nothing on its own, only the gap the caller asked for
@@ -61,7 +63,13 @@ public class WebHorizontalLayoutImpl extends WebLayoutImpl<WebHorizontalLayoutIm
 
     @Override
     public HorizontalLayout add(Component component, StaticPosition constraint) {
-        toVaadinComponent().add(TargetVaadin.to(component));
+        com.vaadin.flow.component.Component vaadinComponent = TargetVaadin.to(component);
+        // a row inside of a row asks for the whole width as every row does, and its neighbours would be squeezed for it -
+        // it starts from the width of its content and takes only what is left
+        if (vaadinComponent instanceof Vaadin row && FULL_WIDTH.equals(row.getWidth())) {
+            row.getStyle().set("flex", "1 1 max-content");
+        }
+        toVaadinComponent().add(vaadinComponent);
         return this;
     }
 

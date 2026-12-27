@@ -837,7 +837,43 @@
             element.dispatchEvent(new CustomEvent('arquill-typed', { detail: { text: typed } }));
         }, { capture: true });
 
+        // the server colours the new text a moment later. until then what it sent for the old one stands with the text it was
+        // meant for, and the text which came in place of another has no colour - better than the colour of something else
+        const shiftStyleRanges = (start, removed, added) => {
+            const ranges = element.$arquillStyleRanges;
+            if (!ranges || !ranges.length) {
+                return;
+            }
+
+            const end = start + removed;
+            const delta = added - removed;
+            const shifted = [];
+            for (const range of ranges) {
+                if (range.end <= start) {
+                    shifted.push(range);
+                }
+                else if (range.start >= end) {
+                    shifted.push({ ...range, start: range.start + delta, end: range.end + delta });
+                }
+                else if (removed === 0) {
+                    shifted.push({ ...range, end: range.end + delta });
+                }
+                else {
+                    if (range.start < start) {
+                        shifted.push({ ...range, end: start });
+                    }
+                    if (range.end > end) {
+                        shifted.push({ ...range, start: start + added, end: range.end + delta });
+                    }
+                }
+            }
+            element.$arquillStyleRanges = shifted;
+            pushStyleRanges();
+        };
+
         baseModel.addEventListener('Changed', event => {
+            shiftStyleRanges(event.start, event.removedCharCount, event.addedCharCount);
+
             // any edit moves the pixels an offset lands on, so the rect the server holds is stale either way -
             // the next caret push has to measure and report again, suppressed edits included
             element.$arquillLastRectOffset = -1;

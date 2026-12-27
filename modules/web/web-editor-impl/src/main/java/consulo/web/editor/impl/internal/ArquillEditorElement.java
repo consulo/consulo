@@ -926,6 +926,8 @@ public class ArquillEditorElement extends Component implements HasSize {
     }
 
     public void setText(String text) {
+        invalidateStyleRanges();
+
         boolean installed = myTextInstalled && text.equals(myText);
         myTextInstalled = false;
         myText = text;
@@ -941,6 +943,7 @@ public class ArquillEditorElement extends Component implements HasSize {
      * Replaces {@code [start, end)} without resending the whole document.
      */
     public void replaceText(int start, int end, String text) {
+        invalidateStyleRanges();
         myTextInstalled = false;
         applyToCache(start, end, text);
 
@@ -949,6 +952,14 @@ public class ArquillEditorElement extends Component implements HasSize {
         }
 
         callApi("replaceText($0, $1, $2)", start, end, text);
+    }
+
+    /**
+     * The browser moves the ranges it holds along with every edit and drops those the edit replaced, so after a change of the
+     * text they have to go out again even when they are the same as before.
+     */
+    public void invalidateStyleRanges() {
+        invalidatePushed("styleRanges");
     }
 
     private void applyToCache(int start, int end, String text) {

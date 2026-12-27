@@ -209,6 +209,11 @@ abstract class WebEditorBoxBase<V extends com.vaadin.flow.component.Component & 
         finally {
             myFireListeners = true;
         }
+
+        // the colors go to the browser together with the text, otherwise it stands there without them until the next push
+        if (getEditor() instanceof WebEditorImpl editor) {
+            editor.update();
+        }
     }
 
     @Override
