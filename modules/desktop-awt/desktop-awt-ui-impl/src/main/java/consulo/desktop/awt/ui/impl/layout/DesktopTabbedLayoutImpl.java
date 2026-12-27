@@ -86,6 +86,8 @@ public class DesktopTabbedLayoutImpl extends SwingComponentDelegate<JTabbedPane>
     @Override
     protected JTabbedPane createComponent() {
         JTabbedPane pane = new MyTabbedPane(myTabPlacement);
+        // one line of tabs, as many lines would change their order with every selection
+        pane.setTabLayoutPolicy(JTabbedPane.SCROLL_TAB_LAYOUT);
         pane.addChangeListener(event -> {
             if (myMovingTab) {
                 return;
