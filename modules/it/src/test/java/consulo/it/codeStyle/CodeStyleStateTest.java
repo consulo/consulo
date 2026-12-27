@@ -196,6 +196,26 @@ public class CodeStyleStateTest {
         assertThat(state.xml).anyMatch(text -> text.contains("alwaysUsedImports"));
     }
 
+    /**
+     * HTML had its options there, a plugin takes them when it is loaded.
+     */
+    @Test
+    public void unknownGeneralOptionsAreKept() throws Exception {
+        CodeStyleSettings settings = new CodeStyleSettings();
+        settings.loadState(CodeStyleXml.readScheme(load("""
+            <value version="173">
+              <option name="RIGHT_MARGIN" value="100" />
+              <option name="OF_ANOTHER_VERSION" value="x" />
+            </value>
+            """)));
+        settings.setDefaultRightMargin(110);
+        assertThat(settings.clone().getState().general)
+            .containsOnly(Map.entry("RIGHT_MARGIN", "110"), Map.entry("OF_ANOTHER_VERSION", "x"));
+
+        settings.loadState(new CodeStyleSchemeState());
+        assertThat(settings.getState().general).as("those of the state before are gone").doesNotContainKey("OF_ANOTHER_VERSION");
+    }
+
     @Test
     public void unchangedSettingsGiveTheLoadedState() throws Exception {
         // an option which is the default is not needed, saving would leave it out

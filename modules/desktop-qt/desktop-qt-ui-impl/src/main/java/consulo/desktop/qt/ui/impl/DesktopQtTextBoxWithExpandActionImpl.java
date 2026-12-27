@@ -74,6 +74,25 @@ public class DesktopQtTextBoxWithExpandActionImpl extends DesktopQtTextBoxImpl
         myExpandAction.setToolTip(myDialogTitle);
         myExpandAction.setEnabled(isEditable());
         myExpandAction.triggered.connect(this::showExpandDialog);
+
+        showBeginning();
+    }
+
+    @Override
+    @RequiredUIAccess
+    public void setValue(String value, boolean fireListeners) {
+        super.setValue(value, fireListeners);
+
+        showBeginning();
+    }
+
+    /**
+     * A new text leaves the caret at its end, so of a long list only the last entries would be seen.
+     */
+    private void showBeginning() {
+        if (myComponent != null && !myComponent.hasFocus()) {
+            myComponent.setCursorPosition(0);
+        }
     }
 
     @Override

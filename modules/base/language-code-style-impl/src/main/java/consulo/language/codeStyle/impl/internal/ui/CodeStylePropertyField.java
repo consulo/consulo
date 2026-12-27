@@ -32,12 +32,14 @@ import consulo.ui.Hyperlink;
 import consulo.ui.IntBox;
 import consulo.ui.Label;
 import consulo.ui.TextBox;
+import consulo.ui.TextBoxWithExpandAction;
 import consulo.ui.ValueComponent;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.layout.DockLayout;
 import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
 
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -113,6 +115,7 @@ final class CodeStylePropertyField<T> {
                 onChange
             );
             case STRING, VALUE -> create(property, createTextBox(property), property::fromText, property::toText, onChange);
+            case LIST -> create(property, createListBox(property, row.title()), property::fromText, property::toText, onChange);
             case CHOICE -> createChoice(property, onChange);
         };
     }
@@ -132,6 +135,19 @@ final class CodeStylePropertyField<T> {
             textBox.setVisibleLength(INHERITED_TEXT_COLUMNS);
         }
         return textBox;
+    }
+
+    /**
+     * Shows the texts in one line, they can be opened as a list with a line for each.
+     */
+    @RequiredUIAccess
+    private static <T> TextBox createListBox(CodeStyleProperty<T> property, LocalizeValue title) {
+        return TextBoxWithExpandAction.create(
+            null,
+            title.get(),
+            text -> CodeStylePropertyField.<List<String>>cast(property.fromText(text)),
+            values -> property.toText(CodeStylePropertyField.<T>cast(values))
+        );
     }
 
     private static <T> Editor<T> ofField(CodeStyleField<T> field) {

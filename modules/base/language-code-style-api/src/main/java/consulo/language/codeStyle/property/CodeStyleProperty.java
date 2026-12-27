@@ -47,6 +47,7 @@ public final class CodeStyleProperty<T> {
         INTEGER,
         CHOICE,
         STRING,
+        LIST,
         VALUE
     }
 
@@ -65,6 +66,7 @@ public final class CodeStyleProperty<T> {
         private int myMax = Integer.MAX_VALUE;
         private String myExternalName;
         private @Nullable String myOldName;
+        private boolean myOldGeneral;
         private final Map<String, T> myOldTexts = new HashMap<>();
         private @Nullable Function<Element, @Nullable T> myOldXmlReader;
         private @Nullable CodeStyleProperty<T> myInherited;
@@ -141,6 +143,14 @@ public final class CodeStyleProperty<T> {
         }
 
         /**
+         * Older versions had the option among the general ones and not among the ones of the language.
+         */
+        public Builder<T> oldGeneral() {
+            myOldGeneral = true;
+            return this;
+        }
+
+        /**
          * What an option of another type stands for in the XML of older versions.
          */
         public Builder<T> oldText(String text, T value) {
@@ -204,6 +214,7 @@ public final class CodeStyleProperty<T> {
     private final int myMax;
     private final String myExternalName;
     private final @Nullable String myOldName;
+    private final boolean myOldGeneral;
     private final Map<String, T> myOldTexts;
     private final @Nullable Function<Element, @Nullable T> myOldXmlReader;
     private final @Nullable CodeStyleProperty<T> myInherited;
@@ -225,6 +236,7 @@ public final class CodeStyleProperty<T> {
         myMax = builder.myMax;
         myExternalName = builder.myExternalName;
         myOldName = builder.myOldName;
+        myOldGeneral = builder.myOldGeneral;
         myOldTexts = Map.copyOf(builder.myOldTexts);
         myOldXmlReader = builder.myOldXmlReader;
         myInherited = builder.myInherited;
@@ -283,6 +295,10 @@ public final class CodeStyleProperty<T> {
 
     public @Nullable String getOldName() {
         return myOldName;
+    }
+
+    public boolean isOldGeneral() {
+        return myOldGeneral;
     }
 
     public @Nullable CodeStyleProperty<T> getInherited() {

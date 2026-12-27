@@ -17,6 +17,7 @@ package consulo.language.codeStyle.property;
 
 import org.jspecify.annotations.Nullable;
 
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -87,6 +88,20 @@ public final class CodeStylePropertyGroup {
     }
 
     /**
+     * Several short texts, like the names of tags. They are saved with commas between them.
+     */
+    public CodeStyleProperty.Builder<List<String>> list(String name) {
+        return new CodeStyleProperty.Builder<>(
+            this,
+            name,
+            CodeStyleProperty.Kind.LIST,
+            List.of(),
+            CodeStylePropertyGroup::parseList,
+            values -> String.join(",", values)
+        );
+    }
+
+    /**
      * A property of an own type. The page of the settings has no field for it, it is only kept and saved.
      *
      * @param reader makes the value of a text, {@code null} if the text does not fit
@@ -126,6 +141,10 @@ public final class CodeStylePropertyGroup {
             throw new IllegalArgumentException("Property " + property.getName() + " is declared twice in " + myId);
         }
         myProperties = Collections.unmodifiableMap(properties);
+    }
+
+    private static List<String> parseList(String text) {
+        return Arrays.stream(text.split(",")).map(String::trim).filter(value -> !value.isEmpty()).toList();
     }
 
     private static @Nullable Boolean parseBoolean(String text) {

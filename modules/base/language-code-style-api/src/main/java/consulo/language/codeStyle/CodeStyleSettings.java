@@ -92,6 +92,11 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
 
     private UnknownElementWriter myUnknownElementWriter = UnknownElementWriter.EMPTY;
 
+    /**
+     * General options these settings have no place for: of another version, or of a language which has its own since.
+     */
+    private Map<String, String> myUnknownGeneral = Map.of();
+
     private final Object myValuesLock = new Object();
     // the languages described by LanguageCodeStyleProvider
     private final Map<Language, CodeStyleValues> myValues = new ConcurrentHashMap<>();
@@ -273,9 +278,35 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
             if (groupElement != null) {
                 state.setGroup(group.getId(), CodeStyleXml.readGroup(groupElement));
             }
+            takeOldGeneral(group, state);
         }
         myUnknownElementWriter = myUnknownElementWriter.without(groupIds);
         return state;
+    }
+
+    /**
+     * Moves what older versions kept among the general options to the group.
+     */
+    private void takeOldGeneral(CodeStylePropertyGroup group, CodeStyleSchemeState state) {
+        if (myUnknownGeneral.isEmpty()) {
+            return;
+        }
+
+        Map<String, String> general = new TreeMap<>(myUnknownGeneral);
+        Map<String, String> loaded = state.getGroup(group.getId());
+        Map<String, String> texts = loaded == null ? new TreeMap<>() : new TreeMap<>(loaded);
+        for (CodeStyleProperty<?> property : group.getProperties()) {
+            if (!property.isOldGeneral()) {
+                continue;
+            }
+            String oldName = property.getOldName();
+            String text = general.remove(oldName == null ? property.getName() : oldName);
+            if (text != null) {
+                texts.putIfAbsent(property.getName(), text);
+            }
+        }
+        myUnknownGeneral = general;
+        state.setGroup(group.getId(), texts);
     }
 
     /**
@@ -352,6 +383,13 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
         }
 
         CodeStyleSchemeState state = CodeStyleXml.readScheme(element);
+        if (!myUnknownGeneral.isEmpty()) {
+            Map<String, String> general = new TreeMap<>(myUnknownGeneral);
+            if (state.general != null) {
+                general.putAll(state.general);
+            }
+            state.general = general;
+        }
         for (CodeStyleDescription description : descriptions) {
             getValues(description).writeState(state);
             writeArrangement(description.getLanguage(), state);
@@ -368,7 +406,30 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
             catch (InvalidDataException e) {
                 LOG.error(e);
             }
+            myUnknownGeneral = findUnknownGeneral(state);
         }
+    }
+
+    private Map<String, String> findUnknownGeneral(CodeStyleSchemeState state) {
+        if (state.general == null) {
+            return Map.of();
+        }
+
+        Element known = new Element("temp");
+        try {
+            DefaultJDOMExternalizer.writeExternal(this, known);
+        }
+        catch (WriteExternalException e) {
+            LOG.error(e);
+            return Map.of();
+        }
+        mySoftMargins.serializeInto(known);
+
+        Map<String, String> unknown = new TreeMap<>(state.general);
+        for (Element option : known.getChildren()) {
+            unknown.remove(option.getAttributeValue("name"));
+        }
+        return unknown;
     }
 
     /**
@@ -533,6 +594,7 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
         myExcludedFiles.setDescriptors(from.getExcludedFiles().getDescriptors());
         copyCustomSettingsFrom(from);
         myUnknownElementWriter = from.myUnknownElementWriter;
+        myUnknownGeneral = from.myUnknownGeneral;
 
         synchronized (myValuesLock) {
             myValues.clear();
@@ -1015,123 +1077,6 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
 
 // endregion
 
-// region HTML formatting options (legacy)
-
-    /**
-     * @deprecated Use HtmlCodeStyleSettings
-     */
-    @Deprecated
-    public boolean HTML_KEEP_WHITESPACES;
-    /**
-     * @deprecated Use HtmlCodeStyleSettings
-     */
-    @Deprecated
-    public int HTML_ATTRIBUTE_WRAP = CommonCodeStyleSettings.WRAP_AS_NEEDED;
-    /**
-     * @deprecated Use HtmlCodeStyleSettings
-     */
-    @Deprecated
-    public int HTML_TEXT_WRAP = CommonCodeStyleSettings.WRAP_AS_NEEDED;
-    /**
-     * @deprecated Use HtmlCodeStyleSettings
-     */
-    @Deprecated
-    public boolean HTML_KEEP_LINE_BREAKS = true;
-    /**
-     * @deprecated Use HtmlCodeStyleSettings
-     */
-    @Deprecated
-    public boolean HTML_KEEP_LINE_BREAKS_IN_TEXT = true;
-    /**
-     * @deprecated Use HtmlCodeStyleSettings
-     */
-    @Deprecated
-    public int HTML_KEEP_BLANK_LINES = 2;
-    /**
-     * @deprecated Use HtmlCodeStyleSettings
-     */
-    @Deprecated
-    public boolean HTML_ALIGN_ATTRIBUTES = true;
-    /**
-     * @deprecated Use HtmlCodeStyleSettings
-     */
-    @Deprecated
-    public boolean HTML_ALIGN_TEXT;
-    /**
-     * @deprecated Use HtmlCodeStyleSettings
-     */
-    @Deprecated
-    public boolean HTML_SPACE_AROUND_EQUALITY_IN_ATTRINUTE;
-    /**
-     * @deprecated Use HtmlCodeStyleSettings
-     */
-    @Deprecated
-    public boolean HTML_SPACE_AFTER_TAG_NAME;
-    /**
-     * @deprecated Use HtmlCodeStyleSettings
-     */
-    @Deprecated
-    public boolean HTML_SPACE_INSIDE_EMPTY_TAG;
-    /**
-     * @deprecated Use HtmlCodeStyleSettings
-     */
-    @Deprecated
-    public String HTML_ELEMENTS_TO_INSERT_NEW_LINE_BEFORE = "body,div,p,form,h1,h2,h3";
-    /**
-     * @deprecated Use HtmlCodeStyleSettings
-     */
-    @Deprecated
-    public String HTML_ELEMENTS_TO_REMOVE_NEW_LINE_BEFORE = "br";
-    /**
-     * @deprecated Use HtmlCodeStyleSettings
-     */
-    @Deprecated
-    public String HTML_DO_NOT_INDENT_CHILDREN_OF = "html,body,thead,tbody,tfoot";
-    /**
-     * @deprecated Use HtmlCodeStyleSettings
-     */
-    @Deprecated
-    public int HTML_DO_NOT_ALIGN_CHILDREN_OF_MIN_LINES;
-    /**
-     * @deprecated Use HtmlCodeStyleSettings
-     */
-    @Deprecated
-    public String HTML_KEEP_WHITESPACES_INSIDE = "span,pre,textarea";
-    /**
-     * @deprecated Use HtmlCodeStyleSettings
-     */
-    @Deprecated
-    @SuppressWarnings("SpellCheckingInspection")
-    public String HTML_INLINE_ELEMENTS =
-        "a,abbr,acronym,b,basefont,bdo,big,br,cite,cite,code,dfn,em,font,i,img,input,kbd," +
-            "label,q,s,samp,select,span,strike,strong,sub,sup,textarea,tt,u,var";
-    /**
-     * @deprecated Use HtmlCodeStyleSettings
-     */
-    @Deprecated
-    public String HTML_DONT_ADD_BREAKS_IF_INLINE_CONTENT = "title,h1,h2,h3,h4,h5,h6,p";
-    /**
-     * @deprecated Use HtmlCodeStyleSettings
-     */
-    @Deprecated
-    public QuoteStyle HTML_QUOTE_STYLE = QuoteStyle.Double;
-    /**
-     * @deprecated Use HtmlCodeStyleSettings
-     */
-    @Deprecated
-    public boolean HTML_ENFORCE_QUOTES = false;
-    /**
-     * @deprecated Use HtmlCodeStyleSettings
-     */
-    @Deprecated
-    public HtmlTagNewLineStyle HTML_NEWLINE_BEFORE_FIRST_ATTRIBUTE = HtmlTagNewLineStyle.Never;
-    /**
-     * @deprecated Use HtmlCodeStyleSettings
-     */
-    @Deprecated
-    public HtmlTagNewLineStyle HTML_NEWLINE_AFTER_LAST_ATTRIBUTE = HtmlTagNewLineStyle.Never;
-
-// endregion
 
     @Deprecated
     public boolean JSP_PREFER_COMMA_SEPARATED_IMPORT_LIST;
@@ -1797,34 +1742,6 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
             }
         }
         return WRAP_WHEN_TYPING_REACHES_RIGHT_MARGIN;
-    }
-
-    public enum HtmlTagNewLineStyle {
-        Never("Never"),
-        WhenMultiline("When multiline");
-
-        public final String description;
-
-        HtmlTagNewLineStyle(String description) {
-            this.description = description;
-        }
-
-        @Override
-        public String toString() {
-            return description;
-        }
-    }
-
-    public enum QuoteStyle {
-        Single("'"),
-        Double("\""),
-        None("");
-
-        public final String quote;
-
-        QuoteStyle(String quote) {
-            this.quote = quote;
-        }
     }
 
     @Override
