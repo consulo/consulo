@@ -69,8 +69,9 @@ public class FormattingDocumentModelImpl implements FormattingDocumentModel {
             return new FormattingDocumentModelImpl(document, file);
         }
         else {
+            // nobody else sees this document, and samples are formatted outside of the UI thread
             DocumentFactory factory = DocumentFactory.getInstance();
-            return new FormattingDocumentModelImpl(factory.createDocument(file.getText(), false), file);
+            return new FormattingDocumentModelImpl(factory.createDocument(file.getText(), true), file);
         }
 
     }
