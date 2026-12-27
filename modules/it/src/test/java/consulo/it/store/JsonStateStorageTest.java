@@ -228,6 +228,18 @@ public class JsonStateStorageTest {
     }
 
     @Test
+    public void jsonFileWithoutAnyStateIsRemoved() throws IOException {
+        Files.writeString(myJsonFile, "{\"JsonOnly\":{\"options\":{\"MARGIN\":\"80\"}}}");
+        PathFileBasedStorage storage = newStorage();
+        JsonOnlyComponent component = load(storage);
+        component.myState.options.clear();
+
+        assertThat(save(storage, component)).isTrue();
+        assertThat(myJsonFile).doesNotExist();
+        assertThat(load(newStorage()).myState.options).isEmpty();
+    }
+
+    @Test
     public void stateIsRemovedFromDeprecatedStorage() throws IOException {
         Files.writeString(myXmlFile, OLD_XML);
         PathFileBasedStorage storage = newStorage();

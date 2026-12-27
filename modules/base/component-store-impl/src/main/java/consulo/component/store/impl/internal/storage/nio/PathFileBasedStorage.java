@@ -179,9 +179,8 @@ public class PathFileBasedStorage extends XmlElementStorage implements FileBased
 
             writeContent(myXmlFile, content, isUseXmlProlog() ? myLineSeparator : null, events);
 
-            if (content != null) {
-                writeContent(myJsonFile, null, null, events);
-            }
+            // also when there is not any state left
+            writeContent(myJsonFile, null, null, events);
         }
 
         @Override
