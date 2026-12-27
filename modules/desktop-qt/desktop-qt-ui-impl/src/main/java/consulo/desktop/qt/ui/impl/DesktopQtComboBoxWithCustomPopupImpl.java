@@ -19,6 +19,7 @@ import consulo.ui.ex.ComboBoxWithCustomPopup;
 import consulo.ui.model.FlatDataModel;
 import io.qt.core.Qt;
 import io.qt.gui.QMouseEvent;
+import io.qt.gui.QWheelEvent;
 import io.qt.widgets.QComboBox;
 import io.qt.widgets.QWidget;
 
@@ -34,6 +35,11 @@ public class DesktopQtComboBoxWithCustomPopupImpl<E> extends DesktopQtComboBoxIm
 
         @Override
         public void showPopup() {
+        }
+
+        @Override
+        protected void wheelEvent(QWheelEvent event) {
+            event.ignore();
         }
 
         /**

@@ -86,6 +86,9 @@ public class DesktopQtEditorWidget extends QAbstractScrollArea implements Deskto
     private final DesktopQtEditorLinkNavigation myLinkNavigation;
     private final QTimer myCaretBlinkTimer;
 
+    private int myTextHeight;
+    private int myRequiredTextHeight;
+
     private boolean myCaretBlinkOn = true;
     private boolean mySelecting;
     private boolean myDoubleClicked;
@@ -261,12 +264,42 @@ public class DesktopQtEditorWidget extends QAbstractScrollArea implements Deskto
      */
     @Override
     public QSize sizeHint() {
-        return new QSize(0, 0);
+        return new QSize(0, myTextHeight);
     }
 
     @Override
     public QSize minimumSizeHint() {
-        return new QSize(0, 0);
+        return new QSize(0, isInsideScrollArea() ? myTextHeight : Math.min(myTextHeight, myRequiredTextHeight));
+    }
+
+    /**
+     * Asks for the room of the whole text. What scrolls the editor together with its neighbours has to give all of it,
+     * without such a parent the editor can be made smaller and scrolls the text itself - otherwise a long text would push
+     * the window out of the screen.
+     *
+     * @param height         height of the whole text
+     * @param requiredHeight what is needed at least when nothing around the editor scrolls
+     */
+    void setTextHeight(int height, int requiredHeight) {
+        if (myTextHeight != height || myRequiredTextHeight != requiredHeight) {
+            myTextHeight = height;
+            myRequiredTextHeight = requiredHeight;
+            updateGeometry();
+        }
+    }
+
+    private boolean isInsideScrollArea() {
+        QWidget widget = this;
+        while (!widget.isWindow()) {
+            widget = widget.parentWidget();
+            if (widget == null) {
+                return false;
+            }
+            if (widget instanceof QAbstractScrollArea area && area.verticalScrollBarPolicy() != Qt.ScrollBarPolicy.ScrollBarAlwaysOff) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

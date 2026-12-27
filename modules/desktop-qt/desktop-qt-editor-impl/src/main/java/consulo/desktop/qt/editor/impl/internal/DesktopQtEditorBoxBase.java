@@ -43,6 +43,11 @@ import io.qt.widgets.QWidget;
 import org.jspecify.annotations.Nullable;
 
 abstract class DesktopQtEditorBoxBase<W extends QWidget & DesktopQtEditorHost> extends QtComponentDelegate<W> implements EditorBox {
+    /**
+     * How many lines a box of several lines shows at least, when nothing around it scrolls.
+     */
+    private static final int REQUIRED_LINES = 10;
+
     private boolean myInplace;
     protected final EditorBoxSupport mySupport;
 
@@ -132,7 +137,7 @@ abstract class DesktopQtEditorBoxBase<W extends QWidget & DesktopQtEditorHost> e
     }
 
     /**
-     * A box of several lines shows them all, with the horizontal scroll bar under them while they are wider than it.
+     * A box of several lines asks for the room of them all, with the horizontal scroll bar under them while they are wider than it.
      */
     private void fitContentHeight(W frame, DesktopQtEditorImpl editor, DesktopQtEditorWidget surface) {
         if (surface.isDisposed()) {
@@ -144,7 +149,7 @@ abstract class DesktopQtEditorBoxBase<W extends QWidget & DesktopQtEditorHost> e
         if (bar.maximum() > bar.minimum() && !fitsVisibleLength(frame, surface)) {
             height += bar.sizeHint().height();
         }
-        surface.setMinimumHeight(height);
+        surface.setTextHeight(height, REQUIRED_LINES * editor.getLineHeight() + surface.frameWidth() * 2);
     }
 
     /**

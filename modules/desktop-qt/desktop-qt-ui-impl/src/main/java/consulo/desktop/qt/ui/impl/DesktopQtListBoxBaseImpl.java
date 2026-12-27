@@ -54,6 +54,7 @@ import io.qt.gui.QPainter;
 import io.qt.gui.QPalette;
 import io.qt.widgets.QListWidget;
 import io.qt.widgets.QListWidgetItem;
+import io.qt.widgets.QScrollArea;
 import io.qt.widgets.QWidget;
 import org.jspecify.annotations.Nullable;
 
@@ -107,7 +108,7 @@ public abstract class DesktopQtListBoxBaseImpl<E> extends QtComponentDelegate<QL
      * A {@link QListWidget} answers a constant hint of its own - it is built to be given a size rather than to ask
      * for one - so a popup sized from it came out the same box whatever it held.
      */
-    private class QtListBox extends QListWidget {
+    private class QtListBox extends QListWidget implements DesktopQtRequestedRows {
         QtListBox(QWidget parent) {
             super(parent);
         }
@@ -142,7 +143,7 @@ public abstract class DesktopQtListBoxBaseImpl<E> extends QtComponentDelegate<QL
             int width = isPooled() ? pooledWidthHint(this) : sizeHintForColumn(0);
             int height = 0;
 
-            int visible = Math.min(rows, ourMaxVisibleRows);
+            int visible = Math.min(rows, myVisibleRowCount > 0 ? myVisibleRowCount : ourMaxVisibleRows);
             for (int i = 0; i < visible; i++) {
                 height += sizeHintForRow(i);
             }
@@ -158,6 +159,18 @@ public abstract class DesktopQtListBoxBaseImpl<E> extends QtComponentDelegate<QL
                 Math.min(width + margins.left() + margins.right() + frame, ourMaxWidth),
                 height + margins.top() + margins.bottom() + frame
             );
+        }
+
+        @Override
+        public QSize minimumSizeHint() {
+            QSize minimum = super.minimumSizeHint();
+            // who asked for a number of rows gets them, what holds the list would squeeze it to a few pixels otherwise
+            return hasRequestedRows() ? new QSize(minimum.width(), sizeHint().height()) : minimum;
+        }
+
+        @Override
+        public boolean hasRequestedRows() {
+            return myVisibleRowCount > 0 && count() > 0;
         }
 
         /**
@@ -250,6 +263,7 @@ public abstract class DesktopQtListBoxBaseImpl<E> extends QtComponentDelegate<QL
     private Predicate<E> mySeparatorPredicate = item -> false;
     private @Nullable Function<E, LocalizeValue> mySeparatorCaption;
 
+    private int myVisibleRowCount;
     private @Nullable Function<E, Length> myItemHeightGetter;
     private LocalizeValue myPlaceholder = LocalizeValue.empty();
     private @Nullable TransferHandler<E> myTransferHandler;
@@ -356,6 +370,10 @@ public abstract class DesktopQtListBoxBaseImpl<E> extends QtComponentDelegate<QL
                 destroyPool();
 
                 rebuildItems(component);
+            }
+
+            if (myVisibleRowCount > 0) {
+                updateRowsGeometry(component);
             }
 
             restoreSelection(component);
@@ -1075,6 +1093,27 @@ public abstract class DesktopQtListBoxBaseImpl<E> extends QtComponentDelegate<QL
     @Override
     public @Nullable String getSpeedSearchText() {
         return mySpeedSearch.getText();
+    }
+
+    @Override
+    public void setVisibleRowCount(int count) {
+        if (myVisibleRowCount == count) {
+            return;
+        }
+        myVisibleRowCount = count;
+        if (myComponent != null) {
+            updateRowsGeometry(myComponent);
+        }
+    }
+
+    private static void updateRowsGeometry(QListWidget component) {
+        component.updateGeometry();
+
+        // a scroll area takes its size from the list, and is not told that the list has another one
+        QWidget viewport = component.parentWidget();
+        if (viewport != null && viewport.parentWidget() instanceof QScrollArea scrollArea) {
+            scrollArea.updateGeometry();
+        }
     }
 
     @Override

@@ -24,6 +24,7 @@ import io.qt.core.Qt;
 import io.qt.gui.QFontMetrics;
 import io.qt.gui.QPaintEvent;
 import io.qt.gui.QResizeEvent;
+import io.qt.gui.QWheelEvent;
 import io.qt.gui.QPalette;
 import io.qt.widgets.QComboBox;
 import io.qt.widgets.QStyle;
@@ -45,6 +46,17 @@ public class DesktopQtComboBox extends QComboBox {
 
     public DesktopQtComboBox(QWidget parent) {
         super(parent);
+
+        // the wheel takes the focus otherwise
+        setFocusPolicy(Qt.FocusPolicy.StrongFocus);
+    }
+
+    /**
+     * The wheel scrolls the page the field stands in and never changes what the field holds.
+     */
+    @Override
+    protected void wheelEvent(QWheelEvent event) {
+        event.ignore();
     }
 
     public void setSuffixWidget(@Nullable QWidget suffix) {

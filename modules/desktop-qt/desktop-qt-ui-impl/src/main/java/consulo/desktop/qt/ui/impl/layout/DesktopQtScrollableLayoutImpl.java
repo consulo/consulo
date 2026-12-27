@@ -15,6 +15,7 @@
  */
 package consulo.desktop.qt.ui.impl.layout;
 
+import consulo.desktop.qt.ui.impl.DesktopQtRequestedRows;
 import consulo.desktop.qt.ui.impl.QtComponentDelegate;
 import consulo.ui.Component;
 import consulo.ui.Point2D;
@@ -103,12 +104,15 @@ public class DesktopQtScrollableLayoutImpl extends DesktopQtLayoutComponent<Layo
 
         @Override
         public QSize minimumSizeHint() {
-            if (!myClipping) {
-                return super.minimumSizeHint();
-            }
-
             QWidget content = widget();
             int frame = frameWidth() * 2;
+            if (!myClipping) {
+                QSize minimum = super.minimumSizeHint();
+                return content instanceof DesktopQtRequestedRows rows && rows.hasRequestedRows()
+                    ? new QSize(minimum.width(), content.minimumSizeHint().height() + frame)
+                    : minimum;
+            }
+
             return new QSize(frame, (content == null ? 0 : content.minimumSizeHint().height()) + frame);
         }
 

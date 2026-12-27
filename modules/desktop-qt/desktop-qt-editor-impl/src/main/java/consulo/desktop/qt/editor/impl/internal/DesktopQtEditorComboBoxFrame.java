@@ -22,6 +22,7 @@ import io.qt.gui.QColor;
 import io.qt.gui.QPaintEvent;
 import io.qt.gui.QPalette;
 import io.qt.gui.QResizeEvent;
+import io.qt.gui.QWheelEvent;
 import io.qt.widgets.QApplication;
 import io.qt.widgets.QComboBox;
 import io.qt.widgets.QHBoxLayout;
@@ -62,6 +63,14 @@ final class DesktopQtEditorComboBoxFrame extends QComboBox implements DesktopQtE
                 return false;
             }
         };
+    }
+
+    /**
+     * The wheel scrolls the page the field stands in and never changes what the field holds.
+     */
+    @Override
+    protected void wheelEvent(QWheelEvent event) {
+        event.ignore();
     }
 
     @Override

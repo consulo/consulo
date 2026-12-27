@@ -20,6 +20,8 @@ import consulo.localize.LocalizeValue;
 import consulo.ui.IntBox;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.event.ValueComponentEvent;
+import io.qt.core.Qt;
+import io.qt.gui.QWheelEvent;
 import io.qt.widgets.QSpinBox;
 import io.qt.widgets.QWidget;
 import org.jspecify.annotations.Nullable;
@@ -32,6 +34,23 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * @since 2026-08-16
  */
 public class DesktopQtIntBoxImpl extends QtComponentDelegate<QSpinBox> implements IntBox {
+    private static class QtSpinBox extends QSpinBox {
+        QtSpinBox(QWidget parent) {
+            super(parent);
+
+            // the wheel takes the focus otherwise
+            setFocusPolicy(Qt.FocusPolicy.StrongFocus);
+        }
+
+        /**
+         * The wheel scrolls the page the field stands in and never changes what the field holds.
+         */
+        @Override
+        protected void wheelEvent(QWheelEvent event) {
+            event.ignore();
+        }
+    }
+
     private final List<Validator<Integer>> myValidators = new CopyOnWriteArrayList<>();
 
     private int myValue;
@@ -47,7 +66,7 @@ public class DesktopQtIntBoxImpl extends QtComponentDelegate<QSpinBox> implement
 
     @Override
     protected QSpinBox createQt(QWidget parent) {
-        return new QSpinBox(parent);
+        return new QtSpinBox(parent);
     }
 
     @Override
