@@ -807,3 +807,12 @@ vaadin-select > .consulo-select-suffix {
   left: 0;
   right: 0;
 }
+
+/* the input of a check box is a clear plate over the box, some pixels larger than it so it is easier to hit. it sticks
+   out below the row, and a row which scrolls what does not fit then shows a scroll bar for nothing */
+vaadin-checkbox:not([theme~="toggle-button"]) > input[slot="input"]
+{
+  margin-top: 0;
+  margin-bottom: 0;
+  height: 100%;
+}

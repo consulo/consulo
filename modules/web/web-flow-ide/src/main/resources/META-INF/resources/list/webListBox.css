@@ -212,14 +212,19 @@ vaadin-list-box.web-list-box[placeholder]:not(:has(vaadin-item))::after
 {
   content: attr(placeholder);
   display: block;
+  /* the list lays its empty content out beside the text */
+  flex: 0 0 100%;
+  box-sizing: border-box;
   padding: 8px;
   text-align: center;
   color: var(--vaadin-text-color-secondary, #6b7280);
 }
 
+/* a scroll layout tells what it holds to be at least as tall as itself, in the style of the element - and it is as tall
+   as what it holds */
 vaadin-list-box.web-list-box:not(:has(vaadin-item)):not(vaadin-popover *)
 {
-  min-height: calc(8 * var(--consulo-list-row-height, 24px));
+  min-height: max(100%, calc(8 * var(--consulo-list-row-height, 24px))) !important;
 }
 
 .web-list-box-inline-row
