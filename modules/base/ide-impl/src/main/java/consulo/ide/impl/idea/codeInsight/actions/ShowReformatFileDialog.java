@@ -17,8 +17,9 @@ package consulo.ide.impl.idea.codeInsight.actions;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ActionImpl;
-import consulo.application.ReadAction;
+import consulo.application.concurrent.coroutine.ReadLock;
 import consulo.codeEditor.Editor;
+import consulo.codeEditor.EditorKeys;
 import consulo.language.codeStyle.FormattingModelBuilder;
 import consulo.language.codeStyle.impl.internal.service.CoreFormattingService;
 import consulo.language.codeStyle.impl.internal.service.FormattingServiceUtil;
@@ -27,14 +28,20 @@ import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiFile;
 import consulo.platform.base.localize.ActionLocalize;
 import consulo.project.Project;
+import consulo.ui.UIAccess;
+import consulo.ui.UIAction;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnActionEvent;
-import consulo.ui.ex.action.LegacyDumbAwareAction;
+import consulo.ui.ex.action.AnActionWithAsyncUpdate;
+import consulo.ui.ex.action.DumbAwareAction;
+import consulo.ui.ex.action.coroutine.ActionSafeReadLock;
 import consulo.ui.ex.dialog.DialogService;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.util.concurrent.coroutine.CoroutineScope;
 import jakarta.inject.Inject;
 
 @ActionImpl(id = "ShowReformatFileDialog")
-public class ShowReformatFileDialog extends LegacyDumbAwareAction {
+public class ShowReformatFileDialog extends DumbAwareAction implements AnActionWithAsyncUpdate {
     private final DialogService myDialogService;
 
     @Inject
@@ -44,15 +51,17 @@ public class ShowReformatFileDialog extends LegacyDumbAwareAction {
     }
 
     @Override
-    public void update(AnActionEvent e) {
-        Project project = e.getData(Project.KEY);
-        Editor editor = e.getData(Editor.KEY);
-        if (project == null || editor == null) {
-            e.getPresentation().setEnabled(false);
-            return;
-        }
+    public Coroutine<?, ?> updateAsync(AnActionEvent e) {
+        return ActionSafeReadLock.run(e, null, presentation -> {
+            Project project = e.getData(Project.KEY);
+            Editor editor = e.getData(EditorKeys.EDITOR_SNAPSHOT);
+            if (project == null || editor == null) {
+                presentation.setEnabled(false);
+                return;
+            }
 
-        e.getPresentation().setEnabled(ReadAction.compute(() -> canFormat(project, editor)));
+            presentation.setEnabled(canFormat(project, editor));
+        }).toCoroutine();
     }
 
     @RequiredReadAction
@@ -78,11 +87,19 @@ public class ShowReformatFileDialog extends LegacyDumbAwareAction {
         }
 
         boolean hasSelection = editor.getSelectionModel().hasSelection();
-        LayoutCodeDialogDescriptor descriptor = ReadAction.compute(() -> new LayoutCodeDialogDescriptor(file, hasSelection));
-        myDialogService.build(project, descriptor).showAsync().whenComplete((value, error) -> {
-            if (value != null && !editor.isDisposed()) {
-                new FileInEditorProcessor(file, editor, descriptor.saveOptions()).processCode();
-            }
-        });
+        ReadLock.apply((in) -> new LayoutCodeDialogDescriptor(file, hasSelection))
+            .toCoroutine()
+            .then(UIAction.apply((descriptor, continuation) -> {
+                UIAccess uiAccess = UIAccess.current();
+                myDialogService.build(project, descriptor)
+                    .showAsync()
+                    .whenCompleteAsync((value, error) -> {
+                        if (value != null && !editor.isDisposed()) {
+                            new FileInEditorProcessor(file, editor, descriptor.saveOptions()).processCode();
+                        }
+                    }, uiAccess);
+                return null;
+            }))
+            .runAsync(CoroutineScope.of(project.coroutineContext()), null);
     }
 }
