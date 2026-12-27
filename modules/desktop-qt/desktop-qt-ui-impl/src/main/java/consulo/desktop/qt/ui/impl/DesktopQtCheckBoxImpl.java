@@ -22,6 +22,7 @@ import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.event.ValueComponentEvent;
 import consulo.ui.event.details.ProgrammaticInputDetails;
 import consulo.ui.internal.SearchHighlightUtil;
+import io.qt.core.QSize;
 import io.qt.gui.QPaintEvent;
 import io.qt.widgets.QCheckBox;
 import io.qt.widgets.QStyle;
@@ -41,6 +42,20 @@ public class DesktopQtCheckBoxImpl extends QtComponentDelegate<QCheckBox> implem
     private class HighlightCheckBox extends QCheckBox {
         private HighlightCheckBox(QWidget parent) {
             super(parent);
+        }
+
+        /**
+         * The native button knows nothing of its contents margins, which hold the padding of the component.
+         */
+        @Override
+        protected void initStyleOption(QStyleOptionButton option) {
+            super.initStyleOption(option);
+            option.setRect(contentsRect());
+        }
+
+        @Override
+        public QSize sizeHint() {
+            return super.sizeHint().grownBy(contentsMargins());
         }
 
         @Override
