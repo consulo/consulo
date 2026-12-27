@@ -146,10 +146,21 @@ public class DefaultArrangementEntryMatcherSerializer {
     if (text != null && processInnerText) {
       text = StringUtil.unescapeStringCharacters(text);
       if (!StringUtil.isEmpty(text)) {
-        value = text;
+        Boolean booleanValue = parseBooleanValue(text);
+        value = booleanValue != null ? booleanValue : text;
       }
     }
     return new ArrangementAtomMatchCondition(token, value);
+  }
+
+  private static @Nullable Boolean parseBooleanValue(String text) {
+    if (StringUtil.equalsIgnoreCase(text, Boolean.TRUE.toString())) {
+      return true;
+    }
+    if (StringUtil.equalsIgnoreCase(text, Boolean.FALSE.toString())) {
+      return false;
+    }
+    return null;
   }
 
   private static class MySerializationVisitor implements ArrangementMatchConditionVisitor {
@@ -163,6 +174,9 @@ public class DefaultArrangementEntryMatcherSerializer {
       Element element = new Element(type.getId());
       if (StdArrangementTokenType.REG_EXP.is(type)) {
         element.setText(StringUtil.escapeStringCharacters(condition.getValue().toString()));
+      }
+      else if (condition.getValue() instanceof Boolean) {
+        element.setText(condition.getValue().toString());
       }
       register(element);
     }
