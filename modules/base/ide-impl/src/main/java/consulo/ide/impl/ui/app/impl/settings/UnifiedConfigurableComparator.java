@@ -36,7 +36,7 @@ public class UnifiedConfigurableComparator implements Comparator<TreeNode<Config
         int weight1 = getWeight(o1);
         int weight2 = getWeight(o2);
         if (weight1 != weight2) {
-            return weight2 - weight1;
+            return Integer.compare(weight2, weight1);
         }
 
         return o1.getValue().getDisplayName().compareTo(o2.getValue().getDisplayName());

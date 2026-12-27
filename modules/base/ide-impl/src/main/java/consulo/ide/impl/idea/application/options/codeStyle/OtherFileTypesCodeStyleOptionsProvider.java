@@ -18,6 +18,7 @@ package consulo.ide.impl.idea.application.options.codeStyle;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.localize.ApplicationLocalize;
 import consulo.configurable.Configurable;
+import consulo.configurable.internal.ConfigurableWeight;
 import consulo.language.codeStyle.CodeStyleSettings;
 import consulo.language.codeStyle.setting.CodeStyleSettingsProvider;
 import consulo.localize.LocalizeValue;
@@ -28,9 +29,7 @@ import consulo.localize.LocalizeValue;
  * @author Rustam Vishnyakov
  */
 @ExtensionImpl(order = "last")
-public class OtherFileTypesCodeStyleOptionsProvider extends CodeStyleSettingsProvider {
-
-  
+public class OtherFileTypesCodeStyleOptionsProvider extends CodeStyleSettingsProvider implements ConfigurableWeight {
   @Override
   public Configurable createSettingsPage(CodeStyleSettings settings, CodeStyleSettings clonedSettings) {
     return new OtherFileTypesCodeStyleConfigurable(settings, clonedSettings);
@@ -40,5 +39,13 @@ public class OtherFileTypesCodeStyleOptionsProvider extends CodeStyleSettingsPro
   @Override
   public LocalizeValue getConfigurableDisplayName() {
     return ApplicationLocalize.codeStyleOtherFileTypes();
+  }
+
+  /**
+   * Stays below the languages.
+   */
+  @Override
+  public int getConfigurableWeight() {
+    return -1;
   }
 }

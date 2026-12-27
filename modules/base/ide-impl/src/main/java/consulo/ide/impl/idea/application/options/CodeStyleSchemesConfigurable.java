@@ -19,6 +19,7 @@ import consulo.annotation.DeprecationInfo;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.codeEditor.EditorFactory;
 import consulo.configurable.*;
+import consulo.configurable.internal.ConfigurableWeight;
 import consulo.disposer.Disposable;
 import consulo.ide.impl.idea.application.options.codeStyle.CodeStyleMainPanel;
 import consulo.ide.impl.idea.application.options.codeStyle.CodeStyleSettingsPanelFactory;
@@ -515,7 +516,7 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
         }
     }
 
-    public class CodeStyleConfigurableWrapper implements SchemePanelConfigurable {
+    public class CodeStyleConfigurableWrapper implements SchemePanelConfigurable, ConfigurableWeight {
         private boolean myInitialResetInvoked;
         private CodeStyleMainPanel myPanel;
         private final CodeStyleSettingsBase myProvider;
@@ -531,6 +532,11 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
         @RequiredUIAccess
         public LocalizeValue getDisplayName() {
             return myProvider.getConfigurableDisplayName().orIfEmpty(() -> ensurePanel().getDisplayName());
+        }
+
+        @Override
+        public int getConfigurableWeight() {
+            return myProvider instanceof ConfigurableWeight weight ? weight.getConfigurableWeight() : 0;
         }
 
         @Override
