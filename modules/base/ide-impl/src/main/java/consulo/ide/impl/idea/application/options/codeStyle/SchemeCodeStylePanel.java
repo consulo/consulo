@@ -18,7 +18,7 @@ package consulo.ide.impl.idea.application.options.codeStyle;
 import consulo.configurable.ConfigurationException;
 import consulo.language.codeStyle.CodeStyleScheme;
 import consulo.language.codeStyle.CodeStyleSettings;
-import consulo.language.codeStyle.ui.setting.CodeStyleSchemesModel;
+import consulo.language.codeStyle.impl.internal.CodeStyleSchemesModelImpl;
 import consulo.language.codeStyle.ui.setting.CodeStyleSchemesModelListener;
 import consulo.localize.LocalizeValue;
 import consulo.ui.Component;
@@ -41,13 +41,13 @@ import java.util.Map;
  */
 public abstract class SchemeCodeStylePanel implements PseudoComponent {
     /**
-     * @param target the settings of the scheme. They may move to another scheme when a scheme which cannot be modified is applied
-     * @param edited a copy the fields change
+     * @param target the settings of the scheme
+     * @param edited a copy the fields change, all the pages have the same one
      */
     protected record EditedScheme(CodeStyleSettings target, CodeStyleSettings edited) {
     }
 
-    private final CodeStyleSchemesModel myModel;
+    private final CodeStyleSchemesModelImpl myModel;
     private final CodeStyleSchemesPanel mySchemesPanel;
     private final DockLayout myLayout = DockLayout.create();
 
@@ -55,7 +55,7 @@ public abstract class SchemeCodeStylePanel implements PseudoComponent {
     private @Nullable EditedScheme myShownScheme;
 
     @RequiredUIAccess
-    protected SchemeCodeStylePanel(CodeStyleSchemesModel model) {
+    protected SchemeCodeStylePanel(CodeStyleSchemesModelImpl model) {
         myModel = model;
         mySchemesPanel = new CodeStyleSchemesPanel(model);
     }
@@ -71,16 +71,14 @@ public abstract class SchemeCodeStylePanel implements PseudoComponent {
             @Override
             @RequiredUIAccess
             public void currentSchemeChanged(@Nullable Object source) {
-                if (source != mySchemesPanel) {
-                    mySchemesPanel.onSelectedSchemeChanged();
-                }
+                mySchemesPanel.update();
                 showSelectedScheme();
             }
 
             @Override
             @RequiredUIAccess
             public void schemeListChanged() {
-                mySchemesPanel.resetSchemesCombo();
+                mySchemesPanel.update();
             }
 
             @Override
@@ -90,7 +88,7 @@ public abstract class SchemeCodeStylePanel implements PseudoComponent {
             @Override
             @RequiredUIAccess
             public void usePerProjectSettingsOptionChanged() {
-                mySchemesPanel.usePerProjectSettingsOptionChanged();
+                mySchemesPanel.update();
             }
 
             @Override
@@ -101,7 +99,6 @@ public abstract class SchemeCodeStylePanel implements PseudoComponent {
             }
         });
 
-        mySchemesPanel.resetSchemesCombo();
         showSelectedScheme();
     }
 
@@ -151,17 +148,20 @@ public abstract class SchemeCodeStylePanel implements PseudoComponent {
             return;
         }
 
-        EditedScheme editedScheme = myEditedSchemes.computeIfAbsent(scheme, it -> {
-            CodeStyleSettings settings = it.getCodeStyleSettings();
-            return new EditedScheme(settings, settings.clone());
-        });
+        EditedScheme editedScheme = myEditedSchemes.computeIfAbsent(
+            scheme,
+            it -> new EditedScheme(it.getCodeStyleSettings(), myModel.getCloneSettings(it))
+        );
         saveShown();
         myShownScheme = editedScheme;
         show(editedScheme);
     }
 
+    /**
+     * Writes what is shown into the copy.
+     */
     @RequiredUIAccess
-    private void saveShown() {
+    public void saveShown() {
         if (myShownScheme != null) {
             saveShown(myShownScheme);
         }
@@ -174,13 +174,6 @@ public abstract class SchemeCodeStylePanel implements PseudoComponent {
     @RequiredUIAccess
     public boolean isModified() {
         return !getModified().isEmpty();
-    }
-
-    @RequiredUIAccess
-    public boolean isModified(CodeStyleScheme scheme) {
-        saveShown();
-        EditedScheme editedScheme = myEditedSchemes.get(scheme);
-        return editedScheme != null && isModified(editedScheme);
     }
 
     @RequiredUIAccess
@@ -207,24 +200,32 @@ public abstract class SchemeCodeStylePanel implements PseudoComponent {
 
     @RequiredUIAccess
     public void apply() {
-        // the settings of a scheme which cannot be modified already belong to its copy, which may be shown with the values from before
         for (EditedScheme editedScheme : getModified()) {
             apply(editedScheme);
         }
-        reset();
     }
 
     @RequiredUIAccess
     public void reset() {
-        myEditedSchemes.clear();
-        myShownScheme = null;
+        forgetSchemes();
         showSelectedScheme();
     }
 
     /**
-     * The next time the scheme is shown its current settings are taken.
+     * What is shown is not written anywhere anymore.
      */
-    public void forgetScheme(CodeStyleScheme scheme) {
-        myEditedSchemes.remove(scheme);
+    public void forgetSchemes() {
+        myEditedSchemes.clear();
+        myShownScheme = null;
+    }
+
+    /**
+     * The copy has other settings than the ones which are shown.
+     */
+    private void forgetScheme(CodeStyleScheme scheme) {
+        EditedScheme editedScheme = myEditedSchemes.remove(scheme);
+        if (editedScheme != null && editedScheme == myShownScheme) {
+            myShownScheme = null;
+        }
     }
 }

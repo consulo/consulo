@@ -1,3 +1,5 @@
+action.import.code.style.scheme:
+    text: Import {0}…
 action.stop:
     text: Stop
 arrangement.action.rule.add.description:
@@ -266,8 +268,6 @@ code.style.other.label:
     text: 'Text files and unsupported file types:'
 code.style.override.disable:
     text: Disable
-code.style.scheme.import.unnamed:
-    text: Unnamed
 code.style.value.inherited:
     text: "As ''{0}''"
 code.style.value.inherited.general:
@@ -322,8 +322,6 @@ group.spaces.within:
     text: Within
 html.project.uses.own.code.style:
     text: <html><body>The current project is configured to use its own code style.<br>Changes made to global code style settings will not affect formatting in the current project.<br>See Project Settings | Code Style.<br>Press \&quot;Edit Global Settings\&quot; button below if you still want to edit global settings.</body></html>
-import.scheme.shared:
-    text: Shared Scheme
 indent.status.bar.indent.tooltip:
     text: 'Indent:'
 indent.status.bar.spaces:
@@ -332,12 +330,8 @@ indent.status.bar.tab:
     text: Tab
 label.loading.page.please.wait:
     text: Loading...
-message.code.style.scheme.already.exists:
-    text: Code Style Scheme with name {0} already exists
 message.code.style.scheme.import.failure:
     text: '{0} import failed with error message: {1}'
-message.code.style.scheme.import.success:
-    text: '{0} settings were imported to {1} scheme.'
 section.general:
     text: General
 settings.code.style.default.general:
@@ -350,8 +344,6 @@ title.blank.lines:
     text: Blank Lines
 title.braces.placement:
     text: Braces Placement
-title.code.style.settings.import:
-    text: Code Style Settings Import
 title.edit.global.settings:
     text: Edit &Global Settings
 title.global.code.style:
@@ -360,8 +352,6 @@ title.global.code.style:
         Code Style
 title.import.scheme.chooser:
     text: Import Scheme
-title.import.scheme.from:
-    text: Import Scheme From
 title.keep.blank.lines:
     text: Keep Maximum Blank Lines
 title.minimum.blank.lines:
@@ -370,8 +360,6 @@ title.naming.comment.code:
     text: Comment Code
 title.place.on.new.line:
     text: Place on New Line
-title.save.code.style.scheme.as:
-    text: Save Code Style Scheme As
 title.settings:
     text: Settings
 wrapping.after.modifier.list:

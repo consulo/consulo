@@ -19,6 +19,7 @@ import consulo.configurable.Configurable;
 import consulo.configurable.ConfigurationException;
 import consulo.configurable.OptionsContainingConfigurable;
 import consulo.disposer.Disposable;
+import consulo.language.codeStyle.CodeStyleSettings;
 import consulo.language.codeStyle.ui.setting.CodeStyleAbstractConfigurable;
 import consulo.language.codeStyle.ui.setting.CodeStyleAbstractPanel;
 import consulo.language.codeStyle.ui.setting.CodeStyleSchemesModel;
@@ -88,6 +89,27 @@ public class NewCodeStyleSettingsPanel implements TabbedLanguageCodeStylePanel.T
     @RequiredUIAccess
     public void dispose() {
         myTab.disposeUIResources();
+    }
+
+    @RequiredUIAccess
+    public void saveTo(CodeStyleSettings settings) {
+        CodeStyleAbstractPanel panel = getSelectedPanel();
+        if (panel != null) {
+            try {
+                panel.apply(settings);
+            }
+            catch (ConfigurationException e) {
+                LOG.warn(e);
+            }
+        }
+    }
+
+    @RequiredUIAccess
+    public void resetFromClone() {
+        if (myTab instanceof CodeStyleAbstractConfigurable configurable) {
+            configurable.resetFromClone();
+            updatePreview();
+        }
     }
 
     @RequiredUIAccess

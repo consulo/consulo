@@ -228,6 +228,46 @@ row.remove:
     text: R&emove
 row.remove.without.mnemonic:
     text: Remove
+scheme.action.copy.to.ide:
+    text: Copy to IDE…
+scheme.action.copy.to.project:
+    text: Copy to Project…
+scheme.action.delete:
+    text: Delete…
+scheme.action.duplicate:
+    text: Duplicate…
+scheme.action.rename:
+    text: Rename…
+scheme.action.restore.defaults:
+    text: Restore Defaults…
+scheme.bar.actions:
+    text: Show Scheme Actions
+scheme.bar.label:
+    text: 'Scheme:'
+scheme.copy.name:
+    text: '{0} copy'
+scheme.copy.title:
+    text: Copy Scheme
+scheme.copy.to.project.confirm:
+    text: The settings of the project will be replaced by the ones of ''{0}''. Continue?
+scheme.copy.to.project.title:
+    text: Copy Scheme to Project
+scheme.delete.confirm:
+    text: Delete ''{0}''?
+scheme.delete.title:
+    text: Delete Scheme
+scheme.name.empty:
+    text: Enter a name
+scheme.name.in.use:
+    text: The name is already in use
+scheme.name.label:
+    text: 'Name:'
+scheme.rename.title:
+    text: Rename Scheme
+scheme.restore.confirm:
+    text: Restore the default settings of ''{0}''?
+scheme.restore.title:
+    text: Restore Defaults
 search.popup.search.for.label:
     text: 'Search for:'
 splitter.center.tooltip.text:

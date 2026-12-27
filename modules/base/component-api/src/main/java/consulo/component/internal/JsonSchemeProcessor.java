@@ -43,9 +43,9 @@ public abstract class JsonSchemeProcessor<T, E extends ExternalizableScheme, S> 
     public abstract @Nullable E readState(S state);
 
     /**
-     * @return what is written into the file of the scheme
+     * @return what is written into the file of the scheme, {@code null} if there is nothing to keep, its file is deleted then
      */
-    public abstract S writeState(E scheme);
+    public abstract @Nullable S writeState(E scheme);
 
     /**
      * Reads the state written as XML by an older version.

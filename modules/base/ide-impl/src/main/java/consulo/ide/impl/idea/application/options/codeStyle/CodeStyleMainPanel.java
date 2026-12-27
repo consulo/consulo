@@ -25,7 +25,7 @@ import consulo.language.Language;
 import consulo.language.codeStyle.CodeStyleScheme;
 import consulo.language.codeStyle.CodeStyleSchemes;
 import consulo.language.codeStyle.ui.setting.CodeStyleAbstractPanel;
-import consulo.language.codeStyle.ui.setting.CodeStyleSchemesModel;
+import consulo.language.codeStyle.impl.internal.CodeStyleSchemesModelImpl;
 import consulo.language.codeStyle.ui.setting.CodeStyleSchemesModelListener;
 import consulo.language.codeStyle.ui.setting.TabbedLanguageCodeStylePanel;
 import consulo.localize.LocalizeValue;
@@ -45,9 +45,10 @@ public class CodeStyleMainPanel extends JPanel implements TabbedLanguageCodeStyl
     private final CardLayout myLayout = new CardLayout();
     private final JPanel mySettingsPanel = new JPanel(myLayout);
 
-    private final Map<String, NewCodeStyleSettingsPanel> mySettingsPanels = new HashMap<>();
+    // names are not enough, another scheme may get the one of a deleted scheme
+    private final Map<CodeStyleScheme, NewCodeStyleSettingsPanel> mySettingsPanels = new HashMap<>();
 
-    private final CodeStyleSchemesModel myModel;
+    private final CodeStyleSchemesModelImpl myModel;
     private final CodeStyleSettingsPanelFactory myFactory;
     private final CodeStyleSchemesPanel mySchemesPanel;
     private boolean myIsDisposed = false;
@@ -69,7 +70,7 @@ public class CodeStyleMainPanel extends JPanel implements TabbedLanguageCodeStyl
     private final static String SELECTED_TAB = "settings.code.style.selected.tab";
 
     @RequiredUIAccess
-    public CodeStyleMainPanel(CodeStyleSchemesModel model, CodeStyleSettingsPanelFactory factory) {
+    public CodeStyleMainPanel(CodeStyleSchemesModelImpl model, CodeStyleSettingsPanelFactory factory) {
         super(new BorderLayout());
         myModel = model;
         myFactory = factory;
@@ -80,16 +81,14 @@ public class CodeStyleMainPanel extends JPanel implements TabbedLanguageCodeStyl
             @Override
             @RequiredUIAccess
             public void currentSchemeChanged(Object source) {
-                if (source != mySchemesPanel) {
-                    mySchemesPanel.onSelectedSchemeChanged();
-                }
+                mySchemesPanel.update();
                 onCurrentSchemeChanged();
             }
 
             @Override
             @RequiredUIAccess
             public void schemeListChanged() {
-                mySchemesPanel.resetSchemesCombo();
+                mySchemesPanel.update();
             }
 
             @Override
@@ -101,13 +100,16 @@ public class CodeStyleMainPanel extends JPanel implements TabbedLanguageCodeStyl
             @Override
             @RequiredUIAccess
             public void usePerProjectSettingsOptionChanged() {
-                mySchemesPanel.usePerProjectSettingsOptionChanged();
+                mySchemesPanel.update();
             }
 
             @Override
             @RequiredUIAccess
             public void schemeChanged(CodeStyleScheme scheme) {
-                ensurePanel(scheme).reset();
+                NewCodeStyleSettingsPanel panel = mySettingsPanels.get(scheme);
+                if (panel != null) {
+                    panel.resetFromClone();
+                }
             }
         });
 
@@ -123,8 +125,6 @@ public class CodeStyleMainPanel extends JPanel implements TabbedLanguageCodeStyl
         add(top, BorderLayout.NORTH);
         add(mySettingsPanel, BorderLayout.CENTER);
 
-        mySchemesPanel.resetSchemesCombo();
-        mySchemesPanel.onSelectedSchemeChanged();
         onCurrentSchemeChanged();
     }
 
@@ -144,9 +144,8 @@ public class CodeStyleMainPanel extends JPanel implements TabbedLanguageCodeStyl
         SwingUtilities.invokeLater(() -> {
             if (!myIsDisposed) {
                 ensureCurrentPanel().onSomethingChanged();
-                String schemeName = myModel.getSelectedScheme().getName();
                 updateSetFrom();
-                myLayout.show(mySettingsPanel, schemeName);
+                myLayout.show(mySettingsPanel, getCardName(myModel.getSelectedScheme()));
             }
         });
     }
@@ -199,16 +198,16 @@ public class CodeStyleMainPanel extends JPanel implements TabbedLanguageCodeStyl
         mySettingsPanels.clear();
     }
 
+    private static String getCardName(CodeStyleScheme scheme) {
+        return scheme.getName() + "#" + System.identityHashCode(scheme);
+    }
+
     /**
-     * Drops the panel of the scheme, the next time the scheme is shown a panel is created for its current settings.
+     * Writes what is shown into the copies of the schemes.
      */
     @RequiredUIAccess
-    public void forgetScheme(CodeStyleScheme scheme) {
-        NewCodeStyleSettingsPanel panel = mySettingsPanels.remove(scheme.getName());
-        if (panel != null) {
-            mySettingsPanel.remove(panel.getPanel(myUiDisposable));
-            panel.dispose();
-        }
+    public void saveShown() {
+        mySettingsPanels.forEach((scheme, panel) -> panel.saveTo(myModel.getCloneSettings(scheme)));
     }
 
     @RequiredUIAccess
@@ -241,8 +240,7 @@ public class CodeStyleMainPanel extends JPanel implements TabbedLanguageCodeStyl
 
     @RequiredUIAccess
     private NewCodeStyleSettingsPanel ensurePanel(CodeStyleScheme scheme) {
-        String name = scheme.getName();
-        if (!mySettingsPanels.containsKey(name)) {
+        if (!mySettingsPanels.containsKey(scheme)) {
             if (myUiDisposable == null) {
                 myUiDisposable = Disposable.newDisposable();
             }
@@ -260,11 +258,11 @@ public class CodeStyleMainPanel extends JPanel implements TabbedLanguageCodeStyl
                 }
             }
 
-            mySettingsPanels.put(name, panel);
-            mySettingsPanel.add(scheme.getName(), panelUI);
+            mySettingsPanels.put(scheme, panel);
+            mySettingsPanel.add(getCardName(scheme), panelUI);
         }
 
-        return mySettingsPanels.get(name);
+        return mySettingsPanels.get(scheme);
     }
 
     public LocalizeValue getDisplayName() {
@@ -279,16 +277,6 @@ public class CodeStyleMainPanel extends JPanel implements TabbedLanguageCodeStyl
             myUiDisposable.disposeWithTree();
             myUiDisposable = null;
         }
-    }
-
-    @RequiredUIAccess
-    @SuppressWarnings("SimplifiableIfStatement")
-    public boolean isModified(CodeStyleScheme scheme) {
-        if (!mySettingsPanels.containsKey(scheme.getName())) {
-            return false;
-        }
-
-        return mySettingsPanels.get(scheme.getName()).isModified();
     }
 
     

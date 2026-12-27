@@ -587,15 +587,20 @@ public class SchemeManagerImpl<T, E extends ExternalizableScheme> extends Abstra
     byte[] json;
     int newHash;
     if (myJsonProcessor != null) {
+      Object state = myJsonProcessor.writeState(scheme);
+      if (state == null) {
+        deleteFileOf(scheme);
+        return;
+      }
       element = null;
-      json = StateJsonBinder.serialize(myJsonProcessor.writeState(scheme));
+      json = StateJsonBinder.serialize(state);
       newHash = Arrays.hashCode(json);
     }
     else {
       Parent parent = myProcessor.writeScheme(scheme);
       element = parent == null || parent instanceof Element ? (Element)parent : ((Document)parent).detachRootElement();
       if (JDOMUtil.isEmpty(element)) {
-        ContainerUtil.addIfNotNull(myFilesToDelete, currentFileNameWithoutExtension);
+        deleteFileOf(scheme);
         return;
       }
       json = null;
@@ -670,6 +675,17 @@ public class SchemeManagerImpl<T, E extends ExternalizableScheme> extends Abstra
         }
       }
     }
+  }
+
+  /**
+   * The scheme stays, and is written again as soon as there is something to write.
+   */
+  private void deleteFileOf(E scheme) {
+    ExternalInfo externalInfo = scheme.getExternalInfo();
+    ContainerUtil.addIfNotNull(myFilesToDelete, externalInfo.getCurrentFileName());
+    externalInfo.setCurrentFileName(null);
+    externalInfo.setPreviouslySavedName(null);
+    externalInfo.setHash(0);
   }
 
   private void deleteOldXmlFile(String fileNameWithoutExtension, @Nullable VirtualFile dir, List<VFileEvent> events) {

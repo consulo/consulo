@@ -18,7 +18,7 @@ package consulo.ide.impl.idea.application.options.codeStyle;
 import consulo.language.codeStyle.CodeStyleConstraints;
 import consulo.language.codeStyle.CommonCodeStyleSettings.IndentOptions;
 import consulo.language.codeStyle.localize.CodeStyleLocalize;
-import consulo.language.codeStyle.ui.setting.CodeStyleSchemesModel;
+import consulo.language.codeStyle.impl.internal.CodeStyleSchemesModelImpl;
 import consulo.ui.CheckBox;
 import consulo.ui.IntBox;
 import consulo.ui.Label;
@@ -49,7 +49,7 @@ public class OtherFileTypesCodeStylePanel extends SchemeCodeStylePanel {
     private boolean myUpdating;
 
     @RequiredUIAccess
-    public OtherFileTypesCodeStylePanel(CodeStyleSchemesModel model) {
+    public OtherFileTypesCodeStylePanel(CodeStyleSchemesModelImpl model) {
         super(model);
 
         onChange(myUseTabBox, (options, value) -> {

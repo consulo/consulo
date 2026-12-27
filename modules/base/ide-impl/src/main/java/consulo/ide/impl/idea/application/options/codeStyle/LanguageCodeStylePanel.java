@@ -26,7 +26,7 @@ import consulo.language.codeStyle.arrangement.std.ArrangementStandardSettingsAwa
 import consulo.language.codeStyle.impl.internal.ui.CodeStylePagesPanel;
 import consulo.language.codeStyle.property.CodeStyleDescription;
 import consulo.language.codeStyle.property.CodeStyleValues;
-import consulo.language.codeStyle.ui.setting.CodeStyleSchemesModel;
+import consulo.language.codeStyle.impl.internal.CodeStyleSchemesModelImpl;
 import consulo.language.codeStyle.ui.setting.arrangement.ArrangementSettingsPanel;
 import consulo.localize.LocalizeValue;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -49,7 +49,7 @@ public class LanguageCodeStylePanel extends SchemeCodeStylePanel {
     private final @Nullable ArrangementSettingsPanel myArrangementPanel;
 
     @RequiredUIAccess
-    public LanguageCodeStylePanel(CodeStyleSchemesModel model, CodeStyleDescription description, Disposable uiDisposable) {
+    public LanguageCodeStylePanel(CodeStyleSchemesModelImpl model, CodeStyleDescription description, Disposable uiDisposable) {
         super(model);
         myDescription = description;
         myPagesPanel = new CodeStylePagesPanel(model.getProject(), description, uiDisposable);
@@ -108,7 +108,7 @@ public class LanguageCodeStylePanel extends SchemeCodeStylePanel {
      * The rules of the arrangement can only be edited on Swing yet.
      */
     @RequiredUIAccess
-    private static @Nullable ArrangementSettingsPanel createArrangementPanel(CodeStyleSchemesModel model, CodeStyleDescription description) {
+    private static @Nullable ArrangementSettingsPanel createArrangementPanel(CodeStyleSchemesModelImpl model, CodeStyleDescription description) {
         Language language = description.getLanguage();
         FileType fileType = language.getAssociatedFileType();
         if (fileType == null

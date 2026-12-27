@@ -29,9 +29,7 @@ import consulo.ide.impl.idea.application.options.codeStyle.NewCodeStyleSettingsP
 import consulo.ide.impl.idea.application.options.codeStyle.OtherFileTypesCodeStylePanel;
 import consulo.ide.impl.idea.application.options.codeStyle.SchemeCodeStylePanel;
 import consulo.language.codeStyle.CodeStyleScheme;
-import consulo.language.codeStyle.CodeStyleSettings;
 import consulo.language.codeStyle.CodeStyleSettingsManager;
-import consulo.language.codeStyle.impl.internal.CodeStyleSchemeImpl;
 import consulo.language.codeStyle.impl.internal.CodeStyleSchemesModelImpl;
 import consulo.language.codeStyle.localize.CodeStyleLocalize;
 import consulo.language.Language;
@@ -149,6 +147,12 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
 
     @RequiredUIAccess
     private void resetImpl() {
+        if (myPanels != null) {
+            for (SchemePanelConfigurable panel : myPanels) {
+                panel.forgetSchemes();
+            }
+        }
+
         if (myModel != null) {
             myModel.reset();
         }
@@ -211,33 +215,14 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
             try {
                 super.apply();
 
-                List<CodeStyleScheme> replacedSchemes = new ArrayList<>();
-                for (CodeStyleScheme scheme : new ArrayList<>(myModel.getSchemes())) {
-                    boolean isDefaultModified = CodeStyleSchemesModelImpl.cannotBeModified(scheme) && isSchemeModified(scheme);
-                    if (isDefaultModified) {
-                        CodeStyleScheme newScheme = myModel.createNewScheme(null, scheme);
-                        CodeStyleSettings settingsWillBeModified = scheme.getCodeStyleSettings();
-                        CodeStyleSettings notModifiedSettings = settingsWillBeModified.clone();
-                        // the panel writes into the settings it was created for, so these go to the new scheme
-                        ((CodeStyleSchemeImpl) scheme).setCodeStyleSettings(notModifiedSettings);
-                        ((CodeStyleSchemeImpl) newScheme).setCodeStyleSettings(settingsWillBeModified);
-                        replacedSchemes.add(scheme);
-                        myModel.addScheme(newScheme, false);
-
-                        if (myModel.getSelectedScheme() == scheme) {
-                            myModel.selectScheme(newScheme, this);
-                        }
-                    }
-                }
-
                 for (SchemePanelConfigurable panel : myPanels) {
                     panel.applyPanel();
-                    for (CodeStyleScheme scheme : replacedSchemes) {
-                        panel.forgetScheme(scheme);
-                    }
                 }
 
                 myModel.apply();
+                for (SchemePanelConfigurable panel : myPanels) {
+                    panel.resetPanel();
+                }
                 EditorFactory.getInstance().refreshAllEditors();
 
                 CodeStyleSettingsManager.getInstance(myProject).fireCodeStyleSettingsChanged(null);
@@ -276,13 +261,12 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
     }
 
     @RequiredUIAccess
-    private boolean isSchemeModified(CodeStyleScheme scheme) {
-        for (SchemePanelConfigurable panel : myPanels) {
-            if (panel.isPanelModified(scheme)) {
-                return true;
+    private void savePages() {
+        if (myPanels != null) {
+            for (SchemePanelConfigurable panel : myPanels) {
+                panel.savePanel();
             }
         }
-        return false;
     }
 
     @Override
@@ -349,6 +333,7 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
     private CodeStyleSchemesModelImpl ensureModel() {
         if (myModel == null) {
             myModel = new CodeStyleSchemesModelImpl(myProject);
+            myModel.setPagesSaver(this::savePages);
         }
         return myModel;
     }
@@ -411,11 +396,17 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
         @RequiredUIAccess
         boolean isPanelModified();
 
+        /**
+         * Writes what is shown into the copies of the schemes.
+         */
         @RequiredUIAccess
-        boolean isPanelModified(CodeStyleScheme scheme);
+        void savePanel();
 
-        @RequiredUIAccess
-        void forgetScheme(CodeStyleScheme scheme);
+        /**
+         * Everything which is shown is dropped, {@link #resetPanel()} follows.
+         */
+        default void forgetSchemes() {
+        }
     }
 
     /**
@@ -481,6 +472,13 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
         }
 
         @Override
+        public void forgetSchemes() {
+            if (myPanel != null) {
+                myPanel.forgetSchemes();
+            }
+        }
+
+        @Override
         @RequiredUIAccess
         public void resetPanel() {
             if (myPanel != null) {
@@ -512,15 +510,9 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
 
         @Override
         @RequiredUIAccess
-        public boolean isPanelModified(CodeStyleScheme scheme) {
-            return myPanel != null && myPanel.isModified(scheme);
-        }
-
-        @Override
-        @RequiredUIAccess
-        public void forgetScheme(CodeStyleScheme scheme) {
+        public void savePanel() {
             if (myPanel != null) {
-                myPanel.forgetScheme(scheme);
+                myPanel.saveShown();
             }
         }
     }
@@ -743,21 +735,15 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
 
         @Override
         @RequiredUIAccess
-        public boolean isPanelModified(CodeStyleScheme scheme) {
-            return myPanel != null && myPanel.isModified(scheme);
-        }
-
-        @Override
-        @RequiredUIAccess
         public boolean isPanelModified() {
             return myPanel != null && myPanel.isModified();
         }
 
         @Override
         @RequiredUIAccess
-        public void forgetScheme(CodeStyleScheme scheme) {
+        public void savePanel() {
             if (myPanel != null) {
-                myPanel.forgetScheme(scheme);
+                myPanel.saveShown();
             }
         }
 

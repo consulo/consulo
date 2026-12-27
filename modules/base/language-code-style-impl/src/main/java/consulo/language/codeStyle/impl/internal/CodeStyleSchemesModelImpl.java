@@ -24,6 +24,7 @@ import consulo.language.codeStyle.ui.setting.CodeStyleSchemesModel;
 import consulo.language.codeStyle.ui.setting.CodeStyleSchemesModelListener;
 import consulo.project.Project;
 import consulo.proxy.EventDispatcher;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.collection.ContainerUtil;
 import org.jspecify.annotations.Nullable;
 
@@ -35,6 +36,10 @@ public class CodeStyleSchemesModelImpl implements CodeStyleSchemesModel {
   private final CodeStyleSchemeImpl myProjectScheme;
   private final CodeStyleScheme myDefault;
   private final Map<CodeStyleScheme, CodeStyleSettings> mySettingsToClone = new HashMap<CodeStyleScheme, CodeStyleSettings>();
+  // their copies are applied as a whole, there is not a page for everything in them
+  private final Set<CodeStyleScheme> myReplacedSchemes = new HashSet<>();
+  private Runnable myPagesSaver = () -> {
+  };
 
   private final EventDispatcher<CodeStyleSchemesModelListener> myDispatcher = EventDispatcher.create(CodeStyleSchemesModelListener.class);
   private final Project myProject;
@@ -69,11 +74,26 @@ public class CodeStyleSchemesModelImpl implements CodeStyleSchemesModel {
   @Override
   public void removeScheme(CodeStyleScheme scheme) {
     mySchemes.remove(scheme);
+    boolean selected = myGlobalSelected == scheme;
+    if (selected) {
+      myGlobalSelected = myDefault;
+    }
     myDispatcher.getMulticaster().schemeListChanged();
-    if (myGlobalSelected == scheme) {
-      selectScheme(myDefault, this);
+    if (selected) {
+      myDispatcher.getMulticaster().currentSchemeChanged(this);
     }
   }
+
+  /**
+   * @param pagesSaver writes what the pages show into the copies of the schemes
+   */
+  public void setPagesSaver(@RequiredUIAccess Runnable pagesSaver) {
+    myPagesSaver = pagesSaver;
+  }
+
+  /**
+   * @return the copy the pages of the settings change. It is the same one until the settings are closed
+   */
 
   public CodeStyleSettings getCloneSettings(CodeStyleScheme scheme) {
     if (!mySettingsToClone.containsKey(scheme)) {
@@ -104,7 +124,6 @@ public class CodeStyleSchemesModelImpl implements CodeStyleSchemesModel {
     myUsePerProjectSettings = getProjectSettings().USE_PER_PROJECT_SETTINGS;
 
     CodeStyleScheme[] allSchemes = CodeStyleSchemes.getInstance().getSchemes();
-    mySettingsToClone.clear();
     mySchemes.clear();
     ContainerUtil.addAll(mySchemes, allSchemes);
     myGlobalSelected = CodeStyleSchemes.getInstance().findPreferredScheme(getProjectSettings().PREFERRED_PROJECT_CODE_STYLE);
@@ -113,10 +132,17 @@ public class CodeStyleSchemesModelImpl implements CodeStyleSchemesModel {
     if (perProjectSettings != null) {
       myProjectScheme.setCodeStyleSettings(perProjectSettings);
     }
+    updateClones();
 
     myDispatcher.getMulticaster().schemeListChanged();
     myDispatcher.getMulticaster().currentSchemeChanged(this);
 
+  }
+
+  private void updateClones() {
+    myReplacedSchemes.clear();
+    mySettingsToClone.keySet().removeIf(scheme -> scheme != myProjectScheme && !mySchemes.contains(scheme));
+    mySettingsToClone.forEach((scheme, clone) -> clone.copyFrom(scheme.getCodeStyleSettings()));
   }
 
   @Override
@@ -161,12 +187,21 @@ public class CodeStyleSchemesModelImpl implements CodeStyleSchemesModel {
         getSelectedScheme() != schemes.findPreferredScheme(getProjectSettings().PREFERRED_PROJECT_CODE_STYLE)) {
       return true;
     }
+    for (CodeStyleScheme scheme : myReplacedSchemes) {
+      if (!getCloneSettings(scheme).getState().hasSameSettings(scheme.getCodeStyleSettings().getState())) {
+        return true;
+      }
+    }
     Set<CodeStyleScheme> configuredSchemesSet = new HashSet<CodeStyleScheme>(getSchemes());
     Set<CodeStyleScheme> savedSchemesSet = new HashSet<CodeStyleScheme>(Arrays.asList(schemes.getSchemes()));
     return !configuredSchemesSet.equals(savedSchemesSet);
   }
 
   public void apply() {
+    for (CodeStyleScheme scheme : myReplacedSchemes) {
+      scheme.getCodeStyleSettings().copyFrom(getCloneSettings(scheme));
+    }
+
     CodeStyleSettingsManager projectSettingsManager = getProjectSettings();
     projectSettingsManager.USE_PER_PROJECT_SETTINGS = myUsePerProjectSettings;
     projectSettingsManager.PREFERRED_PROJECT_CODE_STYLE =
@@ -190,24 +225,14 @@ public class CodeStyleSchemesModelImpl implements CodeStyleSchemesModel {
 
     CodeStyleSchemes.getInstance().setCurrentScheme(myGlobalSelected);
 
-    // We want to avoid the situation when 'real code style' differs from the copy stored here (e.g. when 'real code style' changes
-    // are 'committed' by pressing 'Apply' button). So, we reset the copies here assuming that this method is called on 'Apply'
-    // button processing
-    mySettingsToClone.clear();
+    // the pages stay open after 'Apply'
+    updateClones();
 
     projectSettingsManager.notifyCodeStyleSettingsChanged();
   }
 
   static SchemeManager<CodeStyleScheme, CodeStyleSchemeImpl> getSchemesManager() {
     return ((CodeStyleSchemesImpl) CodeStyleSchemes.getInstance()).getSchemeManager();
-  }
-
-  public static boolean cannotBeModified(CodeStyleScheme currentScheme) {
-    return currentScheme.isDefault();
-  }
-
-  public static boolean cannotBeDeleted(CodeStyleScheme currentScheme) {
-    return currentScheme.isDefault();
   }
 
   @Override
@@ -227,14 +252,49 @@ public class CodeStyleSchemesModelImpl implements CodeStyleSchemesModel {
 
   @Override
   public void copyToProject(CodeStyleScheme selectedScheme) {
-    myProjectScheme.getCodeStyleSettings().copyFrom(selectedScheme.getCodeStyleSettings());
-    myDispatcher.getMulticaster().schemeChanged(myProjectScheme);
+    myPagesSaver.run();
+    replaceSettings(myProjectScheme, getCloneSettings(selectedScheme));
+  }
+
+  private void replaceSettings(CodeStyleScheme scheme, CodeStyleSettings settings) {
+    getCloneSettings(scheme).copyFrom(settings);
+    myReplacedSchemes.add(scheme);
+    myDispatcher.getMulticaster().schemeChanged(scheme);
+  }
+
+  /**
+   * As everything else it is only applied together with the settings.
+   */
+  public void restoreDefaults(CodeStyleScheme scheme) {
+    replaceSettings(scheme, CodeStyleSettings.getDefaults());
+  }
+
+  /**
+   * @return whether the scheme differs from the defaults, with the changes which are not applied yet
+   */
+  public boolean differsFromDefaults(CodeStyleScheme scheme) {
+    myPagesSaver.run();
+    return !getCloneSettings(scheme).getState().hasSameSettings(CodeStyleSettings.getDefaults().getState());
+  }
+
+  public CodeStyleScheme renameScheme(CodeStyleScheme scheme, String name) {
+    CodeStyleScheme newScheme = createNewScheme(name, scheme);
+    mySchemes.remove(scheme);
+    mySchemes.add(newScheme);
+    boolean selected = myGlobalSelected == scheme;
+    if (selected) {
+      myGlobalSelected = newScheme;
+    }
+    myDispatcher.getMulticaster().schemeListChanged();
+    if (selected) {
+      myDispatcher.getMulticaster().currentSchemeChanged(this);
+    }
+    return newScheme;
   }
 
   @Override
   public CodeStyleScheme exportProjectScheme(String name) {
     CodeStyleScheme newScheme = createNewScheme(name, myProjectScheme);
-    ((CodeStyleSchemeImpl)newScheme).setCodeStyleSettings(getCloneSettings(myProjectScheme));
     addScheme(newScheme, false);
 
     return newScheme;
@@ -264,7 +324,13 @@ public class CodeStyleSchemesModelImpl implements CodeStyleSchemesModel {
       }
     }
 
-    return new CodeStyleSchemeImpl(name, false, parentScheme);
+    CodeStyleSchemeImpl newScheme = new CodeStyleSchemeImpl(name, false, parentScheme);
+    if (parentScheme != null) {
+      // with the changes which are not applied yet
+      myPagesSaver.run();
+      newScheme.getCodeStyleSettings().copyFrom(getCloneSettings(parentScheme));
+    }
+    return newScheme;
   }
 
   private @Nullable CodeStyleScheme findSchemeByName(String name) {

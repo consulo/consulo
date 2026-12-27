@@ -39,8 +39,9 @@ public class CodeStyleSchemeImpl implements CodeStyleScheme, ExternalizableSchem
   public CodeStyleSchemeImpl(String name, @Nullable String parentSchemeName, CodeStyleSchemeState state, CodeStyleSchemes schemes) {
     myName = name;
     myState = state;
-    myIsDefault = false;
-    myParentSchemeName = parentSchemeName;
+    myIsDefault = CodeStyleScheme.DEFAULT_SCHEME_NAME.equals(name);
+    // the default scheme can be changed too, the state is what differs from the defaults
+    myParentSchemeName = CodeStyleScheme.DEFAULT_SCHEME_NAME.equals(parentSchemeName) ? null : parentSchemeName;
     mySchemes = schemes;
   }
 

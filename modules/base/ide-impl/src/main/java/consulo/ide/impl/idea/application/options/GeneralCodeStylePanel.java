@@ -26,7 +26,7 @@ import consulo.language.codeStyle.CodeStyleConstraints;
 import consulo.language.codeStyle.CodeStyleSettings;
 import consulo.language.codeStyle.localize.CodeStyleLocalize;
 import consulo.language.codeStyle.property.GeneralCodeStyle;
-import consulo.language.codeStyle.ui.setting.CodeStyleSchemesModel;
+import consulo.language.codeStyle.impl.internal.CodeStyleSchemesModelImpl;
 import consulo.language.codeStyle.ui.setting.GeneralCodeStyleOptionsProvider;
 import consulo.localize.LocalizeValue;
 import consulo.ui.CheckBox;
@@ -115,7 +115,7 @@ public class GeneralCodeStylePanel extends SchemeCodeStylePanel {
     private boolean myUpdating;
 
     @RequiredUIAccess
-    public GeneralCodeStylePanel(CodeStyleSchemesModel model, Disposable uiDisposable) {
+    public GeneralCodeStylePanel(CodeStyleSchemesModelImpl model, Disposable uiDisposable) {
         super(model);
 
         myLineSeparatorBox.setTextRenderer(lineBreak -> lineBreak == null ? LocalizeValue.empty() : lineBreak.getName());

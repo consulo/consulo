@@ -23,6 +23,7 @@ import consulo.component.persist.scheme.SchemeManagerFactory;
 import consulo.component.persist.scheme.SchemeManager;
 import consulo.language.codeStyle.CodeStyleScheme;
 import consulo.language.codeStyle.CodeStyleSchemes;
+import consulo.language.codeStyle.CodeStyleSettings;
 import consulo.language.codeStyle.internal.state.CodeStyleSchemeState;
 import consulo.language.codeStyle.internal.state.CodeStyleXml;
 import org.jdom.Element;
@@ -55,8 +56,9 @@ public abstract class CodeStyleSchemesImpl extends CodeStyleSchemes {
       }
 
       @Override
-      public CodeStyleSchemeState writeState(CodeStyleSchemeImpl scheme) {
-        return scheme.getState();
+      public @Nullable CodeStyleSchemeState writeState(CodeStyleSchemeImpl scheme) {
+        CodeStyleSchemeState state = scheme.getState();
+        return scheme.isDefault() && state.hasSameSettings(CodeStyleSettings.getDefaults().getState()) ? null : state;
       }
 
       @Override
@@ -65,13 +67,15 @@ public abstract class CodeStyleSchemesImpl extends CodeStyleSchemes {
       }
 
       @Override
-      public boolean shouldBeSaved(CodeStyleSchemeImpl scheme) {
-        return !scheme.isDefault();
+      public void initScheme(CodeStyleSchemeImpl scheme) {
+        scheme.init();
       }
 
       @Override
-      public void initScheme(CodeStyleSchemeImpl scheme) {
-        scheme.init();
+      public void onSchemeDeleted(CodeStyleSchemeImpl scheme) {
+        if (scheme.isDefault()) {
+          addDefaultScheme();
+        }
       }
 
       
@@ -84,8 +88,14 @@ public abstract class CodeStyleSchemesImpl extends CodeStyleSchemes {
     mySchemeManager = schemeManagerFactory.createSchemeManager(CODE_STYLES_DIR_PATH, processor, RoamingType.DEFAULT);
 
     init();
-    addScheme(new CodeStyleSchemeImpl(DEFAULT_SCHEME_NAME, true, null));
+    if (getDefaultScheme() == null) {
+      addDefaultScheme();
+    }
     setCurrentScheme(getDefaultScheme());
+  }
+
+  private void addDefaultScheme() {
+    addScheme(new CodeStyleSchemeImpl(DEFAULT_SCHEME_NAME, true, null));
   }
 
   @Override

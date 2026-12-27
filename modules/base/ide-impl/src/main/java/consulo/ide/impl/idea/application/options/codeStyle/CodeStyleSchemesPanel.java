@@ -16,24 +16,26 @@
  */
 package consulo.ide.impl.idea.application.options.codeStyle;
 
-import consulo.application.Application;
+import consulo.component.persist.scheme.SchemeImporter;
 import consulo.language.codeStyle.CodeStyleScheme;
 import consulo.language.codeStyle.CodeStyleSettings;
 import consulo.language.codeStyle.CodeStyleSettingsManager;
 import consulo.language.codeStyle.CodeStyleSettingsModifier;
 import consulo.language.codeStyle.impl.internal.CodeStyleSchemesModelImpl;
 import consulo.language.codeStyle.localize.CodeStyleLocalize;
-import consulo.language.codeStyle.ui.setting.CodeStyleSchemesModel;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
-import consulo.ui.*;
+import consulo.ui.Component;
+import consulo.ui.Hyperlink;
+import consulo.ui.Label;
+import consulo.ui.Space;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
+import consulo.ui.ex.action.AnAction;
+import consulo.ui.ex.action.DumbAwareAction;
+import consulo.ui.ex.impl.internal.scheme.SchemeBar;
 import consulo.ui.layout.HorizontalLayout;
-import consulo.ui.model.FlatDataModel;
-import consulo.ui.model.MutableFlatDataModel;
 import consulo.ui.style.ComponentColors;
-
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -41,57 +43,66 @@ import java.util.List;
 import java.util.function.Consumer;
 
 public class CodeStyleSchemesPanel {
-    private final CodeStyleSchemesModel myModel;
-
-    private boolean myIsReset = false;
-
-    private final HorizontalLayout myLayout;
-    private final ComboBox<CodeStyleScheme> mySchemeComboBox;
-    private final MutableFlatDataModel<CodeStyleScheme> mySchemeComboBoxModel;
+    private final CodeStyleSchemesModelImpl myModel;
+    private final SchemeBar<CodeStyleScheme> myBar;
     private final HorizontalLayout myOverrideNote;
 
     @RequiredUIAccess
-    public CodeStyleSchemesPanel(CodeStyleSchemesModel model) {
+    public CodeStyleSchemesPanel(CodeStyleSchemesModelImpl model) {
         myModel = model;
 
-        myLayout = HorizontalLayout.create();
-        myLayout.add(Label.create(LocalizeValue.localizeTODO("Scheme:")));
+        myBar = SchemeBar.<CodeStyleScheme>builder(
+                model::getAllSortedSchemes,
+                model::getSelectedScheme,
+                scheme -> LocalizeValue.of(scheme.getName()),
+                this::select
+            )
+            .builtIn(scheme -> !canBeRemoved(scheme))
+            .project(model::isProjectScheme, LocalizeValue.empty())
+            .replaceInProject(this::copyToProject)
+            .copyToIde((scheme, name) -> select(model.exportProjectScheme(name)))
+            .duplicate(scheme -> !model.isProjectScheme(scheme), (scheme, name) -> select(createScheme(name, scheme)))
+            .rename(this::canBeRemoved, model::renameScheme)
+            .reset(CodeStyleScheme::isDefault, model::differsFromDefaults, model::restoreDefaults)
+            .delete(this::canBeRemoved, model::removeScheme)
+            .otherActions(scheme -> createImportActions())
+            .build();
 
-        mySchemeComboBoxModel = FlatDataModel.of(List.of());
-        mySchemeComboBox = ComboBox.create(mySchemeComboBoxModel);
-        mySchemeComboBox.setRenderer((renderer, renderItem) -> {
-            var scheme = renderItem.getValue();
-            if (scheme == null) {
-                return;
-            }
-
-            if (scheme.isDefault() || myModel.isProjectScheme(scheme)) {
-                renderer.append(scheme.getName(), TextAttribute.REGULAR_BOLD);
-            }
-            else {
-                renderer.append(scheme.getName());
-            }
-        });
-        mySchemeComboBox.addValueListener(e -> {
-            if (!myIsReset) {
-                UIAccess.current().give(this::onCombo);
-            }
-        });
-        myLayout.add(mySchemeComboBox);
-        myLayout.paddingBuilder().verticalSet(Space.MEDIUM).horizontalSet(Space.LARGE).apply();
-
-        // the dialog is a swing one
-        if (Application.get().isSwingApplication()) {
-            Button manageButton = Button.create(LocalizeValue.localizeTODO("&Manage…"));
-            manageButton.addClickListener(event -> showManageSchemesDialog());
-
-            myLayout.add(manageButton);
-        }
+        HorizontalLayout layout = myBar.getComponent();
+        layout.paddingBuilder().verticalSet(Space.MEDIUM).horizontalSet(Space.LARGE).apply();
 
         myOverrideNote = HorizontalLayout.create();
         myOverrideNote.setVisible(false);
-        myLayout.add(myOverrideNote);
+        layout.add(myOverrideNote);
         updateOverrideNote();
+    }
+
+    private boolean canBeRemoved(CodeStyleScheme scheme) {
+        return !scheme.isDefault() && !myModel.isProjectScheme(scheme);
+    }
+
+    @RequiredUIAccess
+    private void copyToProject(CodeStyleScheme scheme) {
+        myModel.copyToProject(scheme);
+        myModel.setUsePerProjectSettings(true);
+    }
+
+    @RequiredUIAccess
+    private CodeStyleScheme createScheme(String name, CodeStyleScheme parent) {
+        CodeStyleScheme scheme = myModel.createNewScheme(name, parent);
+        myModel.addScheme(scheme, false);
+        return scheme;
+    }
+
+    private List<AnAction> createImportActions() {
+        List<AnAction> actions = new ArrayList<>();
+        for (SchemeImporter<CodeStyleScheme> importer : SchemeImporter.getExtensions(CodeStyleScheme.class)) {
+            actions.add(DumbAwareAction.create(
+                CodeStyleLocalize.actionImportCodeStyleScheme(importer.getName()),
+                event -> new CodeStyleSchemeImport(myModel, myBar, importer).chooseFile()
+            ));
+        }
+        return actions;
     }
 
     /**
@@ -132,84 +143,33 @@ public class CodeStyleSchemesPanel {
     private void disable(Consumer<CodeStyleSettings> disablingFunction) {
         CodeStyleScheme scheme = myModel.getSelectedScheme();
         disablingFunction.accept(scheme.getCodeStyleSettings());
-        if (myModel instanceof CodeStyleSchemesModelImpl model) {
-            // the pages which edit a copy would bring the old state back
-            disablingFunction.accept(model.getCloneSettings(scheme));
-        }
+        // the pages edit a copy and would bring the old state back
+        disablingFunction.accept(myModel.getCloneSettings(scheme));
         CodeStyleSettingsManager.getInstance(myModel.getProject()).notifyCodeStyleSettingsChanged();
         updateOverrideNote();
     }
 
-    private void onCombo() {
-        CodeStyleScheme selected = getSelectedScheme();
-        if (selected != null) {
-            if (myModel.isProjectScheme(selected)) {
-                myModel.setUsePerProjectSettings(true);
-            }
-            else {
-                myModel.selectScheme(selected, this);
-                myModel.setUsePerProjectSettings(false);
-            }
-        }
-    }
-
-    private @Nullable CodeStyleScheme getSelectedScheme() {
-        return mySchemeComboBox.getValue();
-    }
-
     @RequiredUIAccess
-    public void resetSchemesCombo() {
-        myIsReset = true;
-        try {
-            List<CodeStyleScheme> schemes = new ArrayList<>();
-            schemes.addAll(myModel.getAllSortedSchemes());
-            mySchemeComboBoxModel.replaceAll(schemes);
-
-            if (myModel.isUsePerProjectSettings()) {
-                mySchemeComboBox.setValue(myModel.getProjectScheme());
-            }
-            else {
-                mySchemeComboBox.setValue(myModel.getSelectedGlobalScheme());
-            }
-        }
-        finally {
-            myIsReset = false;
-        }
-    }
-
-    @RequiredUIAccess
-    public void onSelectedSchemeChanged() {
-        myIsReset = true;
-        try {
-            if (myModel.isUsePerProjectSettings()) {
-                mySchemeComboBox.setValue(myModel.getProjectScheme());
-            }
-            else {
-                mySchemeComboBox.setValue(myModel.getSelectedGlobalScheme());
-            }
-        }
-        finally {
-            myIsReset = false;
-        }
-    }
-
-    public Component getLayout() {
-        return myLayout;
-    }
-
-    @RequiredUIAccess
-    private void showManageSchemesDialog() {
-        ManageCodeStyleSchemesDialog manageSchemesDialog = new ManageCodeStyleSchemesDialog(TargetAWT.to(myLayout), myModel);
-        manageSchemesDialog.showAsync();
-    }
-
-    @RequiredUIAccess
-    public void usePerProjectSettingsOptionChanged() {
-        if (myModel.isProjectScheme(myModel.getSelectedScheme())) {
-            mySchemeComboBox.setValue(myModel.getProjectScheme());
+    private void select(CodeStyleScheme scheme) {
+        if (myModel.isProjectScheme(scheme)) {
+            myModel.setUsePerProjectSettings(true);
         }
         else {
-            mySchemeComboBox.setValue(myModel.getSelectedScheme());
+            myModel.selectScheme(scheme, this);
+            myModel.setUsePerProjectSettings(false);
         }
+    }
+
+    /**
+     * Shows the schemes of the model again.
+     */
+    @RequiredUIAccess
+    public void update() {
+        myBar.update();
+    }
+
+    @RequiredUIAccess
+    public Component getLayout() {
+        return myBar.getComponent();
     }
 }
