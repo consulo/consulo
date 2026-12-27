@@ -15,7 +15,9 @@
  */
 package consulo.ide.impl.idea.codeInsight.actions;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ActionImpl;
+import consulo.application.ReadAction;
 import consulo.codeEditor.Editor;
 import consulo.language.codeStyle.FormattingModelBuilder;
 import consulo.language.codeStyle.impl.internal.service.CoreFormattingService;
@@ -46,14 +48,18 @@ public class ShowReformatFileDialog extends LegacyDumbAwareAction {
             return;
         }
 
+        e.getPresentation().setEnabled(ReadAction.compute(() -> canFormat(project, editor)));
+    }
+
+    @RequiredReadAction
+    private static boolean canFormat(Project project, Editor editor) {
         PsiFile file = PsiDocumentManager.getInstance(project).getPsiFile(editor.getDocument());
         if (file == null || file.getVirtualFile() == null) {
-            e.getPresentation().setEnabled(false);
-            return;
+            return false;
         }
 
         FormattingService service = FormattingServiceUtil.findService(file, true, true);
-        e.getPresentation().setEnabled(!(service instanceof CoreFormattingService) || FormattingModelBuilder.forContext(file) != null);
+        return !(service instanceof CoreFormattingService) || FormattingModelBuilder.forContext(file) != null;
     }
 
     @Override
