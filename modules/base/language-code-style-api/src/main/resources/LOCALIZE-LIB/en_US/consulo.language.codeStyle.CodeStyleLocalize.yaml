@@ -179,7 +179,7 @@ checkbox.spaces.before.question:
 checkbox.spaces.before.semicolon:
     text: Before semicolon
 checkbox.spaces.bitwise.operators:
-    text: Bitwise operators (\&, |, ^)
+    text: Bitwise operators (&, |, ^)
 checkbox.spaces.catch.keyword:
     text: '''catch'' keyword'
 checkbox.spaces.catch.left.brace:
@@ -217,7 +217,7 @@ checkbox.spaces.if.left.brace:
 checkbox.spaces.if.parentheses:
     text: '''if'' parentheses'
 checkbox.spaces.logical.operators:
-    text: Logical operators (\&\&, ||)
+    text: Logical operators (&&, ||)
 checkbox.spaces.method.call.parentheses:
     text: Method call parentheses
 checkbox.spaces.method.declaration.parentheses:

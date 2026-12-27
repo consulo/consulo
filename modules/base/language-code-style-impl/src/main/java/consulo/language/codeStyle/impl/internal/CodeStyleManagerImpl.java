@@ -682,12 +682,7 @@ public class CodeStyleManagerImpl extends CodeStyleManager implements Formatting
     
     @RequiredReadAction
     public DocCommentSettings getDocCommentSettings(PsiFile file) {
-        Language language = file.getLanguage();
-        LanguageCodeStyleSettingsProvider settingsProvider = LanguageCodeStyleSettingsProvider.forLanguage(language);
-        if (settingsProvider != null) {
-            return settingsProvider.getDocCommentSettings(CodeStyle.getSettings(file));
-        }
-        return DocCommentSettings.DEFAULTS;
+        return LanguageCodeStyleSettingsProvider.getDocCommentSettings(CodeStyle.getSettings(file), file.getLanguage());
     }
 
     @Override

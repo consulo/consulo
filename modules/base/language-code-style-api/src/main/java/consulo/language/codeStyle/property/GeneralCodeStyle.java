@@ -15,6 +15,7 @@
  */
 package consulo.language.codeStyle.property;
 
+import consulo.application.localize.ApplicationLocalize;
 import consulo.language.codeStyle.CodeStyleConstraints;
 import consulo.language.codeStyle.localize.CodeStyleLocalize;
 import org.jspecify.annotations.Nullable;
@@ -46,14 +47,7 @@ public final class GeneralCodeStyle {
     /**
      * Columns of the vertical lines, sorted.
      */
-    public static final CodeStyleProperty<List<Integer>> VISUAL_GUIDES = GROUP.<List<Integer>>value(
-            "SOFT_MARGINS",
-            List.of(),
-            GeneralCodeStyle::parseColumns,
-            columns -> columns.stream().map(String::valueOf).collect(Collectors.joining(","))
-        )
-        .externalName("visual_guides")
-        .build();
+    public static final CodeStyleProperty<List<Integer>> VISUAL_GUIDES = visualGuides(GROUP).build();
 
     public static final CodeStyleProperty<Boolean> FORMATTER_TAGS_ENABLED = GROUP.bool("FORMATTER_TAGS_ENABLED").build();
 
@@ -73,6 +67,17 @@ public final class GeneralCodeStyle {
     public static final CodeStyleProperty<Boolean> FORMATTER_ENABLED = GROUP.bool("FORMATTER_ENABLED").defaultValue(true).build();
 
     private GeneralCodeStyle() {
+    }
+
+    static CodeStyleProperty.Builder<List<Integer>> visualGuides(CodeStylePropertyGroup group) {
+        return group.<List<Integer>>value(
+                "SOFT_MARGINS",
+                List.of(),
+                GeneralCodeStyle::parseColumns,
+                columns -> columns.stream().map(String::valueOf).collect(Collectors.joining(","))
+            )
+            .title(ApplicationLocalize.settingsCodeStyleVisualGuides())
+            .externalName("visual_guides");
     }
 
     private static @Nullable List<Integer> parseColumns(String text) {

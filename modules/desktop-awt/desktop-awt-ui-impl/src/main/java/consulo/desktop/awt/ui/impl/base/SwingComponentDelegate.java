@@ -109,9 +109,7 @@ public abstract class SwingComponentDelegate<T extends java.awt.Component> imple
     }
 
     protected static void updateTextForButton(AbstractButton button, LocalizeValue textValue, @Nullable String searchHighlight) {
-        String text = textValue.get();
-
-        TextWithMnemonic mnemonicInfo = TextWithMnemonic.parse(text);
+        TextWithMnemonic mnemonicInfo = TextWithMnemonic.parse(textValue.get());
 
         String highlighted = DesktopSearchHighlight.toHtml(mnemonicInfo.getText(), searchHighlight);
         if (highlighted != null) {
@@ -122,7 +120,7 @@ public abstract class SwingComponentDelegate<T extends java.awt.Component> imple
         }
 
         if (!mnemonicInfo.hasMnemonic()) {
-            button.setText(text);
+            button.setText(mnemonicInfo.getText());
 
             button.setMnemonic(0);
             button.setDisplayedMnemonicIndex(-1);

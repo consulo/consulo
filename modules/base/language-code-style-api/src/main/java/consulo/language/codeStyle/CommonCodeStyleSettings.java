@@ -109,6 +109,13 @@ public class CommonCodeStyleSettings {
         myArrangementSettings = settings;
     }
 
+    /**
+     * Only for {@link consulo.language.codeStyle.internal.property.CodeStyleBridge}.
+     */
+    public void setVisualGuides(List<Integer> columns) {
+        setSoftMargins(columns);
+    }
+
     public void setForceArrangeMenuAvailable(boolean value) {
         myForceArrangeMenuAvailable = value;
     }

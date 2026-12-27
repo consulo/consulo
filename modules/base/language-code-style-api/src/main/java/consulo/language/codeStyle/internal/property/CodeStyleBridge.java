@@ -257,7 +257,9 @@ public final class CodeStyleBridge {
 
         general(RIGHT_MARGIN, CodeStyleSettings::setDefaultRightMargin);
         general(WRAP_ON_TYPING, (settings, value) -> settings.WRAP_WHEN_TYPING_REACHES_RIGHT_MARGIN = value);
-        general(GeneralCodeStyle.VISUAL_GUIDES, CodeStyleSettings::setDefaultSoftMargins);
+        option(FORCE_REARRANGE_MODE, (settings, value) -> settings.FORCE_REARRANGE_MODE = value);
+
+        general(VISUAL_GUIDES, CodeStyleSettings::setDefaultSoftMargins);
         general(GeneralCodeStyle.FORMATTER_TAGS_ENABLED, (settings, value) -> settings.FORMATTER_TAGS_ENABLED = value);
         general(GeneralCodeStyle.FORMATTER_ON_TAG, (settings, value) -> settings.FORMATTER_ON_TAG = value);
         general(GeneralCodeStyle.FORMATTER_OFF_TAG, (settings, value) -> settings.FORMATTER_OFF_TAG = value);
@@ -300,6 +302,8 @@ public final class CodeStyleBridge {
         Integer rightMargin = values.getOwn(RIGHT_MARGIN);
         settings.RIGHT_MARGIN = rightMargin == null ? -1 : rightMargin;
         settings.WRAP_ON_TYPING = toWrapOnTyping(values.getOwn(WRAP_ON_TYPING)).intValue;
+        List<Integer> visualGuides = values.getOwn(VISUAL_GUIDES);
+        settings.setVisualGuides(visualGuides == null ? List.of() : visualGuides);
     }
 
     /**
@@ -320,6 +324,10 @@ public final class CodeStyleBridge {
         Boolean wrapOnTyping = layer.get(language, WRAP_ON_TYPING);
         if (wrapOnTyping != null) {
             settings.WRAP_ON_TYPING = toWrapOnTyping(wrapOnTyping).intValue;
+        }
+        List<Integer> visualGuides = layer.get(language, VISUAL_GUIDES);
+        if (visualGuides != null) {
+            settings.setVisualGuides(visualGuides);
         }
     }
 

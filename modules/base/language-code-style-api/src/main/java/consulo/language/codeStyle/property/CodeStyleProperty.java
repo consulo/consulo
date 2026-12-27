@@ -15,7 +15,9 @@
  */
 package consulo.language.codeStyle.property;
 
+import consulo.language.codeStyle.internal.state.CodeStyleXml;
 import consulo.localize.LocalizeValue;
+import org.jdom.Element;
 import org.jspecify.annotations.Nullable;
 
 import java.util.HashMap;
@@ -64,6 +66,7 @@ public final class CodeStyleProperty<T> {
         private String myExternalName;
         private @Nullable String myOldName;
         private final Map<String, T> myOldTexts = new HashMap<>();
+        private @Nullable Function<Element, @Nullable T> myOldXmlReader;
         private @Nullable CodeStyleProperty<T> myInherited;
         private @Nullable Predicate<CodeStyleValues> myCondition;
         private @Nullable T myValueWhenDisabled;
@@ -146,6 +149,16 @@ public final class CodeStyleProperty<T> {
         }
 
         /**
+         * How to read an option which had elements of its own in the XML of older versions.
+         *
+         * @param reader gets the element with the name of the option
+         */
+        public Builder<T> oldXml(Function<Element, @Nullable T> reader) {
+            myOldXmlReader = reader;
+            return this;
+        }
+
+        /**
          * As long as nothing is set the value is the one of the other property.
          */
         public Builder<T> inherits(CodeStyleProperty<T> property) {
@@ -192,6 +205,7 @@ public final class CodeStyleProperty<T> {
     private final String myExternalName;
     private final @Nullable String myOldName;
     private final Map<String, T> myOldTexts;
+    private final @Nullable Function<Element, @Nullable T> myOldXmlReader;
     private final @Nullable CodeStyleProperty<T> myInherited;
     private final @Nullable Predicate<CodeStyleValues> myCondition;
     private final @Nullable T myValueWhenDisabled;
@@ -212,6 +226,7 @@ public final class CodeStyleProperty<T> {
         myExternalName = builder.myExternalName;
         myOldName = builder.myOldName;
         myOldTexts = Map.copyOf(builder.myOldTexts);
+        myOldXmlReader = builder.myOldXmlReader;
         myInherited = builder.myInherited;
         myCondition = builder.myCondition;
         myValueWhenDisabled = builder.myValueWhenDisabled;
@@ -298,7 +313,14 @@ public final class CodeStyleProperty<T> {
      */
     public @Nullable T fromText(String text) {
         T value = myOldTexts.get(text);
-        return value == null ? myReader.apply(text) : value;
+        if (value != null) {
+            return value;
+        }
+        if (myOldXmlReader != null && text.startsWith("<")) {
+            Element element = CodeStyleXml.parse(text);
+            return element == null ? null : myOldXmlReader.apply(element);
+        }
+        return myReader.apply(text);
     }
 
     /**

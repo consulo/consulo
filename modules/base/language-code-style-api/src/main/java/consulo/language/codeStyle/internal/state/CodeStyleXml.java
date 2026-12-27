@@ -202,11 +202,25 @@ public final class CodeStyleXml {
 
         state.setLanguage(languageId, texts);
         if (arrangement != null) {
-            Map<String, String> arrangements = state.arrangements == null ? new TreeMap<>() : state.arrangements;
-            arrangements.put(languageId, arrangement);
-            state.arrangements = arrangements;
+            state.setArrangement(languageId, arrangement);
         }
         return true;
+    }
+
+    /**
+     * @return the options of a group. The text of one with elements of its own is its xml
+     */
+    public static Map<String, String> readGroup(Element element) {
+        Map<String, String> texts = new TreeMap<>();
+        for (Element child : element.getChildren()) {
+            if (!readOption(child, texts)) {
+                String name = OPTION.equals(child.getName()) ? child.getAttributeValue(NAME) : child.getName();
+                if (name != null) {
+                    texts.put(name, JDOMUtil.writeElement(child));
+                }
+            }
+        }
+        return texts;
     }
 
     private static @Nullable Map<String, String> readOptions(List<Element> elements) {
@@ -312,11 +326,19 @@ public final class CodeStyleXml {
     }
 
     private static void addXml(Element parent, String text) {
+        Element element = parse(text);
+        if (element != null) {
+            parent.addContent(element);
+        }
+    }
+
+    public static @Nullable Element parse(String text) {
         try {
-            parent.addContent(JDOMUtil.load(new StringReader(text)).detach());
+            return JDOMUtil.load(new StringReader(text)).detach();
         }
         catch (IOException | JDOMException e) {
             LOG.warn("Code style has a broken xml: " + text, e);
+            return null;
         }
     }
 

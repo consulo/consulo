@@ -47,11 +47,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ExtendWith(HeadlessApplicationExtension.class)
 public class StandardCodeStyleTest {
     /**
-     * Belongs to the arrangement, which has no properties yet.
-     */
-    private static final Set<String> NOT_DESCRIBED = Set.of("FORCE_REARRANGE_MODE");
-
-    /**
      * Inherited from the general settings, the old ones have a number for "not set".
      */
     private static final Set<String> INHERITED = Set.of("RIGHT_MARGIN", "WRAP_ON_TYPING");
@@ -158,8 +153,7 @@ public class StandardCodeStyleTest {
         List<Field> result = new ArrayList<>();
         for (Field field : settingsClass.getFields()) {
             if (!Modifier.isStatic(field.getModifiers())
-                && field.getAnnotation(Deprecated.class) == null
-                && !NOT_DESCRIBED.contains(field.getName())) {
+                && field.getAnnotation(Deprecated.class) == null) {
                 result.add(field);
             }
         }

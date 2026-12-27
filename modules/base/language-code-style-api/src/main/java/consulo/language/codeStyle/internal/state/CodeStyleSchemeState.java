@@ -101,6 +101,12 @@ public class CodeStyleSchemeState {
         groups = with(groups, groupId, texts);
     }
 
+    public void setArrangement(String languageId, String text) {
+        Map<String, String> result = arrangements == null ? new TreeMap<>() : new TreeMap<>(arrangements);
+        result.put(languageId, text);
+        arrangements = result;
+    }
+
     public void setFileTypeIndents(String extension, Map<String, String> texts) {
         fileTypeIndents = with(fileTypeIndents, extension, texts);
     }

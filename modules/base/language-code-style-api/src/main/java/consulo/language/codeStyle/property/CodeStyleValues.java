@@ -18,8 +18,11 @@ package consulo.language.codeStyle.property;
 import consulo.language.Language;
 import consulo.language.codeStyle.CodeStyleFileLayer;
 import consulo.language.codeStyle.CodeStyleSettings;
+import consulo.language.codeStyle.CommonCodeStyleSettings;
+import consulo.language.codeStyle.arrangement.ArrangementSettings;
 import consulo.language.codeStyle.internal.property.CodeStyleBridge;
 import consulo.language.codeStyle.internal.state.CodeStyleSchemeState;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 import java.util.HashMap;
@@ -54,6 +57,7 @@ public final class CodeStyleValues {
 
     // replaced as a whole on every change, a formatter may read it from another thread
     private volatile Map<CodeStyleProperty<?>, Object> myValues = Map.of();
+    private volatile Map<CodeStyleProperty<?>, Object> myOverrides = Map.of();
     // group -> name -> text of options which are not known or do not fit, written back as they were
     private volatile Map<String, Map<String, String>> myUnknown = Map.of();
 
@@ -65,6 +69,7 @@ public final class CodeStyleValues {
     public CodeStyleValues copy(CodeStyleSettings settings) {
         CodeStyleValues copy = new CodeStyleValues(settings, myDescription);
         copy.myValues = myValues;
+        copy.myOverrides = myOverrides;
         copy.myUnknown = myUnknown;
         return copy;
     }
@@ -75,6 +80,12 @@ public final class CodeStyleValues {
     public void copyFrom(CodeStyleValues values) {
         myUnknown = values.myUnknown;
         change(values.myValues);
+
+        ArrangementSettings arrangement = values.getArrangement();
+        CommonCodeStyleSettings settings = mySettings.findOwnCommonSettings(getLanguage());
+        if (arrangement != null && settings != null) {
+            settings.setArrangementSettings(arrangement.clone());
+        }
     }
 
     public CodeStyleSettings getSettings() {
@@ -117,6 +128,10 @@ public final class CodeStyleValues {
         if (fixed != null) {
             return fixed;
         }
+        T override = getOverride(property);
+        if (override != null) {
+            return override;
+        }
         T forFile = getForFile(property);
         if (forFile != null) {
             return forFile;
@@ -134,6 +149,12 @@ public final class CodeStyleValues {
             value = myDescription.getDefault(property);
         }
         return value != null ? value : getWhenNotOwn(property);
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> @Nullable T getOverride(CodeStyleProperty<T> property) {
+        // only override() puts a value, so it has the type of the property
+        return (T) myOverrides.get(property);
     }
 
     private <T> @Nullable T getForFile(CodeStyleProperty<T> property) {
@@ -159,6 +180,23 @@ public final class CodeStyleValues {
         Map<CodeStyleProperty<?>, Object> values = new HashMap<>(myValues);
         values.put(property, value);
         change(values);
+    }
+
+    /**
+     * Uses the value for a moment, also when the file tells another one. It is not a part of the scheme and never saved.
+     *
+     * @param value {@code null} to use the usual one again
+     */
+    public <T> void override(CodeStyleProperty<T> property, @Nullable T value) {
+        Map<CodeStyleProperty<?>, Object> overrides = new HashMap<>(myOverrides);
+        if (value == null) {
+            overrides.remove(property);
+        }
+        else {
+            overrides.put(property, value);
+        }
+        myOverrides = overrides;
+        CodeStyleBridge.apply(this);
     }
 
     public void reset(CodeStyleProperty<?> property) {
@@ -276,6 +314,11 @@ public final class CodeStyleValues {
         writeState(state);
         CodeStyleSchemeState otherState = new CodeStyleSchemeState();
         other.writeState(otherState);
-        return state.equals(otherState);
+        return state.equals(otherState) && Objects.equals(getArrangement(), other.getArrangement());
+    }
+
+    private @Nullable ArrangementSettings getArrangement() {
+        CommonCodeStyleSettings settings = mySettings.findOwnCommonSettings(getLanguage());
+        return settings == null ? null : settings.getArrangementSettings();
     }
 }

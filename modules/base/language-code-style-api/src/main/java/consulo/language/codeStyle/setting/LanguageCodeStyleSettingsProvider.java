@@ -8,6 +8,8 @@ import consulo.component.extension.ExtensionPointName;
 import consulo.configurable.Configurable;
 import consulo.language.Language;
 import consulo.language.codeStyle.*;
+import consulo.language.codeStyle.property.CodeStyleDescription;
+import consulo.language.codeStyle.property.CodeStyleValues;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiFileFactory;
 import consulo.localize.LocalizeValue;
@@ -265,6 +267,18 @@ public abstract class LanguageCodeStyleSettingsProvider implements CodeStyleSett
      */
     public DocCommentSettings getDocCommentSettings(CodeStyleSettings rootSettings) {
         return DocCommentSettings.DEFAULTS;
+    }
+
+    /**
+     * @return the options of the documentation comments of the language, however it describes its code style
+     */
+    public static DocCommentSettings getDocCommentSettings(CodeStyleSettings settings, Language language) {
+        if (CodeStyleDescription.forLanguage(language) != null) {
+            CodeStyleValues values = settings.getValues(language);
+            return values.getDescription().getDocCommentSettings(values);
+        }
+        LanguageCodeStyleSettingsProvider provider = forLanguage(language);
+        return provider == null ? DocCommentSettings.DEFAULTS : provider.getDocCommentSettings(settings);
     }
 
     public @Nullable CodeStyleBean createBean() {

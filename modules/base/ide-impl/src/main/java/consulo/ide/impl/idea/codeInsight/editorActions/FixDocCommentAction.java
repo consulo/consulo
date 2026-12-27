@@ -16,7 +16,6 @@ import consulo.language.Language;
 import consulo.language.codeStyle.CodeStyle;
 import consulo.language.codeStyle.CodeStyleManager;
 import consulo.language.codeStyle.CodeStyleSettings;
-import consulo.language.codeStyle.DocCommentSettings;
 import consulo.language.codeStyle.setting.LanguageCodeStyleSettingsProvider;
 import consulo.language.editor.FileModificationService;
 import consulo.language.editor.documentation.*;
@@ -238,11 +237,7 @@ public class FixDocCommentAction extends EditorAction {
     @RequiredReadAction
     private static void reformatCommentKeepingEmptyTags(PsiFile file, Project project, int start, int end) {
         CodeStyleSettings tempSettings = CodeStyle.getSettings(file).clone();
-        LanguageCodeStyleSettingsProvider langProvider = LanguageCodeStyleSettingsProvider.forLanguage(file.getLanguage());
-        if (langProvider != null) {
-            DocCommentSettings docCommentSettings = langProvider.getDocCommentSettings(tempSettings);
-            docCommentSettings.setRemoveEmptyTags(false);
-        }
+        LanguageCodeStyleSettingsProvider.getDocCommentSettings(tempSettings, file.getLanguage()).setRemoveEmptyTags(false);
         CodeStyleManager codeStyleManager = CodeStyleManager.getInstance(project);
         CodeStyle.doWithTemporarySettings(project, tempSettings, () -> codeStyleManager.reformatText(file, start, end));
     }

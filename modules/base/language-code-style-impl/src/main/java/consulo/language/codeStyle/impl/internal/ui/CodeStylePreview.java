@@ -148,6 +148,7 @@ public class CodeStylePreview implements Disposable {
         );
         // what is asked for the settings of the file while it is formatted gets these too
         file.putUserData(CodeStyleInternalKeys.OWN_SETTINGS, settings);
+        settings.getValues(language).getDescription().getSamplePreparation().accept(file);
         new CodeFormatterFacade(settings, language).processElement(file.getNode());
         return file.getText();
     }

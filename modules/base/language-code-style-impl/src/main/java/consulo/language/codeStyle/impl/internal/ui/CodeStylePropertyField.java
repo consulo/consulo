@@ -17,6 +17,8 @@ package consulo.language.codeStyle.impl.internal.ui;
 
 import consulo.language.codeStyle.localize.CodeStyleLocalize;
 import consulo.language.codeStyle.property.CodeStyleChoice;
+import consulo.language.codeStyle.property.CodeStyleField;
+import consulo.language.codeStyle.property.CodeStylePage;
 import consulo.language.codeStyle.property.CodeStyleProperty;
 import consulo.language.codeStyle.property.CodeStyleValues;
 import consulo.language.codeStyle.property.GeneralCodeStyle;
@@ -36,6 +38,7 @@ import consulo.ui.layout.DockLayout;
 import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
 
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -45,10 +48,20 @@ import java.util.function.Function;
  * @since 2026-12-26
  */
 final class CodeStylePropertyField<T> {
+    private static final int INHERITED_TEXT_COLUMNS = 10;
+
+    /**
+     * Shows a value and tells a changed one.
+     */
+    private interface Editor<T> {
+        Component getComponent();
+
+        @RequiredUIAccess
+        void setValue(T value);
+    }
+
     private final CodeStyleProperty<T> myProperty;
-    private final ValueComponent<Object> myValueComponent;
-    private final Function<Object, @Nullable T> myFromComponent;
-    private final Function<T, Object> myToComponent;
+    private final Editor<T> myEditor;
     private final Component myComponent;
     // both only for a property which inherits the value of another one
     private @Nullable Label myInheritedLabel;
@@ -60,68 +73,131 @@ final class CodeStylePropertyField<T> {
     @RequiredUIAccess
     private CodeStylePropertyField(
         CodeStyleProperty<T> property,
-        ValueComponent<Object> valueComponent,
-        Function<Object, @Nullable T> fromComponent,
-        Function<T, Object> toComponent,
+        Function<Consumer<T>, Editor<T>> editorFactory,
         Runnable onChange
     ) {
         myProperty = property;
-        myValueComponent = valueComponent;
-        myFromComponent = fromComponent;
-        myToComponent = toComponent;
-        myComponent = property.getInherited() == null ? valueComponent : createWithSource(property.getInherited(), onChange);
-
-        valueComponent.addValueListener(event -> {
-            T value = event.getValue() == null ? null : fromComponent.apply(event.getValue());
+        myEditor = editorFactory.apply(value -> {
             CodeStyleValues values = myValues;
-            if (myUpdating || values == null || value == null || value.equals(values.getEnabled(property))) {
-                return;
+            if (!myUpdating && values != null && !value.equals(values.getEnabled(property))) {
+                values.set(property, value);
+                onChange.run();
             }
-            values.set(property, value);
-            onChange.run();
         });
+        myComponent = property.getInherited() == null
+            ? myEditor.getComponent()
+            : createWithSource(property.getInherited(), onChange);
+    }
+
+    @RequiredUIAccess
+    static <T> CodeStylePropertyField<T> create(CodeStylePage.Row<T> row, Runnable onChange) {
+        CodeStyleProperty<T> property = row.property();
+        CodeStyleField.Factory<T> factory = row.field();
+        if (factory != null) {
+            return new CodeStylePropertyField<>(property, listener -> ofField(factory.create(listener)), onChange);
+        }
+
+        return switch (property.getKind()) {
+            case BOOLEAN -> create(
+                property,
+                CheckBox.create(plain(row.title())),
+                CodeStylePropertyField::<T>cast,
+                CodeStylePropertyField::<Boolean>cast,
+                onChange
+            );
+            case INTEGER -> create(
+                property,
+                IntBox.create().withRange(property.getMin(), property.getMax()),
+                CodeStylePropertyField::<T>cast,
+                CodeStylePropertyField::<Integer>cast,
+                onChange
+            );
+            case STRING, VALUE -> create(property, createTextBox(property), property::fromText, property::toText, onChange);
+            case CHOICE -> createChoice(property, onChange);
+        };
     }
 
     /**
-     * @return {@code null} if there is no field for the type of the property
+     * The title of a property is a plain text, {@code &} in it is an operator and not the mark of a mnemonic.
+     */
+    static LocalizeValue plain(LocalizeValue title) {
+        return title.map(text -> StringUtil.escapeMnemonics(text));
+    }
+
+    @RequiredUIAccess
+    private static TextBox createTextBox(CodeStyleProperty<?> property) {
+        TextBox textBox = TextBox.create();
+        if (property.getInherited() != null) {
+            // leaves room for the note where the value comes from
+            textBox.setVisibleLength(INHERITED_TEXT_COLUMNS);
+        }
+        return textBox;
+    }
+
+    private static <T> Editor<T> ofField(CodeStyleField<T> field) {
+        return new Editor<>() {
+            @Override
+            public Component getComponent() {
+                return field.getComponent();
+            }
+
+            @Override
+            @RequiredUIAccess
+            public void setValue(T value) {
+                field.setValue(value);
+            }
+        };
+    }
+
+    /**
+     * @param fromComponent {@code null} if what the user has typed is not a value yet
      */
     @RequiredUIAccess
-    static <T> @Nullable CodeStylePropertyField<T> create(CodeStyleProperty<T> property, LocalizeValue title, Runnable onChange) {
-        return switch (property.getKind()) {
-            case BOOLEAN -> new CodeStylePropertyField<>(
-                property,
-                cast(CheckBox.create(title)),
-                CodeStylePropertyField::cast,
-                value -> value,
-                onChange
-            );
-            case INTEGER -> new CodeStylePropertyField<>(
-                property,
-                cast(IntBox.create().withRange(property.getMin(), property.getMax())),
-                CodeStylePropertyField::cast,
-                value -> value,
-                onChange
-            );
-            case STRING -> new CodeStylePropertyField<>(
-                property,
-                cast(TextBox.create()),
-                CodeStylePropertyField::cast,
-                value -> value,
-                onChange
-            );
-            case CHOICE -> createChoice(property, onChange);
-            case VALUE -> null;
-        };
+    private static <T, V> CodeStylePropertyField<T> create(
+        CodeStyleProperty<T> property,
+        ValueComponent<V> component,
+        Function<V, @Nullable T> fromComponent,
+        Function<T, V> toComponent,
+        Runnable onChange
+    ) {
+        return new CodeStylePropertyField<>(
+            property,
+            listener -> {
+                component.addValueListener(event -> {
+                    T value = event.getValue() == null ? null : fromComponent.apply(event.getValue());
+                    if (value != null) {
+                        listener.accept(value);
+                    }
+                });
+                return new Editor<>() {
+                    @Override
+                    public Component getComponent() {
+                        return component;
+                    }
+
+                    @Override
+                    @RequiredUIAccess
+                    public void setValue(T value) {
+                        V current = component.getValue();
+                        // the text stays as the user types it when it has the same meaning
+                        if (current == null || !value.equals(fromComponent.apply(current))) {
+                            component.setValue(toComponent.apply(value), false);
+                        }
+                    }
+                };
+            },
+            onChange
+        );
     }
 
     @RequiredUIAccess
     private static <T> CodeStylePropertyField<T> createChoice(CodeStyleProperty<T> property, Runnable onChange) {
         ComboBox<CodeStyleChoice<T>> comboBox = ComboBox.create(property.getChoices());
         comboBox.setTextRenderer(choice -> choice == null ? LocalizeValue.empty() : choice.title());
-        return new CodeStylePropertyField<>(
+        return create(
             property,
-            cast(comboBox),
-            choice -> CodeStylePropertyField.<CodeStyleChoice<T>>cast(choice).value(),
+            comboBox,
+            CodeStyleChoice::value,
             value -> {
                 for (CodeStyleChoice<T> choice : property.getChoices()) {
                     if (choice.value().equals(value)) {
@@ -161,7 +237,7 @@ final class CodeStylePropertyField<T> {
         myResetLink = link;
 
         return DockLayout.create()
-            .center(myValueComponent)
+            .center(myEditor.getComponent())
             .right(DockLayout.create().left(label).right(link));
     }
 
@@ -183,18 +259,15 @@ final class CodeStylePropertyField<T> {
         T value = values.getEnabled(myProperty);
         myUpdating = true;
         try {
-            Object current = myValueComponent.getValue();
-            if (current == null || !value.equals(myFromComponent.apply(current))) {
-                myValueComponent.setValue(myToComponent.apply(value), false);
-            }
+            myEditor.setValue(value);
         }
         finally {
             myUpdating = false;
         }
 
         boolean enabled = values.isEnabled(myProperty);
-        myValueComponent.setEnabled(enabled);
-        myValueComponent.setToolTipText(enabled ? LocalizeValue.empty() : myProperty.getDisabledReason());
+        myEditor.getComponent().setEnabled(enabled);
+        myEditor.getComponent().setToolTipText(enabled ? LocalizeValue.empty() : myProperty.getDisabledReason());
 
         if (myInheritedLabel != null && myResetLink != null) {
             boolean set = values.isSet(myProperty);

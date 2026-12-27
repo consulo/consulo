@@ -16,6 +16,7 @@
 package consulo.language.codeStyle.property;
 
 import consulo.language.codeStyle.BraceStyle;
+import consulo.language.codeStyle.CommonCodeStyleSettings;
 import consulo.language.codeStyle.ForceBraces;
 import consulo.language.codeStyle.WrapType;
 import consulo.language.codeStyle.localize.CodeStyleLocalize;
@@ -79,6 +80,27 @@ public final class CodeStyleChoices {
         new CodeStyleChoice<>(ForceBraces.Never, "never", CodeStyleLocalize.wrappingForceBracesDoNotForce(), List.of("0")),
         new CodeStyleChoice<>(ForceBraces.IfMultiline, "if_multiline", CodeStyleLocalize.wrappingForceBracesWhenMultiline(), List.of("1")),
         new CodeStyleChoice<>(ForceBraces.Always, "always", CodeStyleLocalize.wrappingForceBracesAlways(), List.of("3"))
+    );
+
+    static final List<CodeStyleChoice<Integer>> FORCE_REARRANGE = List.of(
+        new CodeStyleChoice<>(
+            CommonCodeStyleSettings.REARRANGE_ACCORDIND_TO_DIALOG,
+            "0",
+            CodeStyleLocalize.arrangementSettingsAdditionalForceRearrangeAccordingToDialog(),
+            List.of()
+        ),
+        new CodeStyleChoice<>(
+            CommonCodeStyleSettings.REARRANGE_ALWAYS,
+            "1",
+            CodeStyleLocalize.arrangementSettingsAdditionalForceRearrangeAlways(),
+            List.of()
+        ),
+        new CodeStyleChoice<>(
+            CommonCodeStyleSettings.REARRANGE_NEVER,
+            "2",
+            CodeStyleLocalize.arrangementSettingsAdditionalForceRearrangeNever(),
+            List.of()
+        )
     );
 
     private CodeStyleChoices() {

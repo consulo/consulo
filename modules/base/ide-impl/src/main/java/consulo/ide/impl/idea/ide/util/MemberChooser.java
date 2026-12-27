@@ -23,8 +23,6 @@ import consulo.application.ui.NonFocusableSetting;
 import consulo.dataContext.DataSink;
 import consulo.dataContext.UiDataProvider;
 import consulo.ide.localize.IdeLocalize;
-import consulo.language.codeStyle.CodeStyleSettings;
-import consulo.language.codeStyle.CodeStyleSettingsManager;
 import consulo.language.editor.generation.*;
 import consulo.language.psi.PsiCompiledElement;
 import consulo.language.psi.PsiElement;
@@ -311,11 +309,17 @@ public class MemberChooser<T extends ClassMember> extends DialogWrapper implemen
         super.doHelpAction();
     }
 
+    /**
+     * @return whether "Insert @Override" is checked at first
+     */
+    protected boolean isInsertOverrideAnnotationSelected() {
+        return true;
+    }
+
     @RequiredUIAccess
     protected void customizeOptionsPanel() {
         if (myInsertOverrideAnnotationCheckbox != null && myIsInsertOverrideVisible) {
-            CodeStyleSettings styleSettings = CodeStyleSettingsManager.getInstance(myProject).getCurrentSettings();
-            myInsertOverrideAnnotationCheckbox.setValue(styleSettings.INSERT_OVERRIDE_ANNOTATION);
+            myInsertOverrideAnnotationCheckbox.setValue(isInsertOverrideAnnotationSelected());
         }
         if (myCopyJavadocCheckbox != null) {
             myCopyJavadocCheckbox.setValue(ApplicationPropertiesComponent.getInstance().isTrueValue(PROP_COPYJAVADOC));

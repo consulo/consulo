@@ -36,14 +36,15 @@ public final class CodeStylePage {
      *
      * @param title usually the one of the property
      * @param level 0, or 1 for a property which belongs to the one above it
+     * @param field {@code null} if the type of the property has one
      */
-    public record Row(CodeStyleProperty<?> property, LocalizeValue title, int level) {
+    public record Row<T>(CodeStyleProperty<T> property, LocalizeValue title, int level, CodeStyleField.@Nullable Factory<T> field) {
     }
 
     public static final class Section {
         private final CodeStylePage myPage;
         private final LocalizeValue myTitle;
-        private final List<Row> myRows = new ArrayList<>();
+        private final List<Row<?>> myRows = new ArrayList<>();
 
         private Section(CodeStylePage page, LocalizeValue title) {
             myPage = page;
@@ -58,7 +59,15 @@ public final class CodeStylePage {
          * Adds a property under another title, for a language which calls it otherwise.
          */
         public Section add(CodeStyleProperty<?> property, LocalizeValue title) {
-            myRows.add(new Row(property, title, 0));
+            myRows.add(new Row<>(property, title, 0, null));
+            return this;
+        }
+
+        /**
+         * Adds a property with a field of its own, which takes the whole width.
+         */
+        public <T> Section add(CodeStyleProperty<T> property, CodeStyleField.Factory<T> field) {
+            myRows.add(new Row<>(property, property.getTitle(), 0, field));
             return this;
         }
 
@@ -66,7 +75,7 @@ public final class CodeStylePage {
          * Adds a property which belongs to the one added before.
          */
         public Section child(CodeStyleProperty<?> property) {
-            myRows.add(new Row(property, property.getTitle(), 1));
+            myRows.add(new Row<>(property, property.getTitle(), 1, null));
             return this;
         }
 
@@ -78,7 +87,7 @@ public final class CodeStylePage {
             return myTitle;
         }
 
-        public List<Row> getRows() {
+        public List<Row<?>> getRows() {
             return Collections.unmodifiableList(myRows);
         }
     }

@@ -47,6 +47,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.io.StringReader;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -176,6 +178,65 @@ public class SandCodeStyleTest {
         again.loadState(state);
         assertThat(again).isEqualTo(settings);
         assertThat(again.getState()).isEqualTo(state);
+    }
+
+    /**
+     * Older versions have written lists as elements of their own.
+     */
+    @Test
+    public void optionWithElementsIsReadAsItsXml() throws Exception {
+        Element group = JDOMUtil.load(new StringReader("""
+            <SandCodeStyleSettings>
+              <option name="PLAIN" value="x" />
+              <option name="TABLE">
+                <value>
+                  <package name="com.example" />
+                </value>
+              </option>
+              <NAMES>
+                <NAME name="Dune" />
+              </NAMES>
+            </SandCodeStyleSettings>
+            """));
+        Map<String, String> values = CodeStyleXml.readGroup(group);
+        assertThat(values).containsOnlyKeys("PLAIN", "TABLE", "NAMES").containsEntry("PLAIN", "x");
+        assertThat(CodeStyleXml.parse(values.get("TABLE")).getChild("value").getChild("package").getAttributeValue("name"))
+            .isEqualTo("com.example");
+        assertThat(CodeStyleXml.parse(values.get("NAMES")).getChild("NAME").getAttributeValue("name")).isEqualTo("Dune");
+    }
+
+    /**
+     * Some code turns an option off for the time of a change, this must not get into the saved settings.
+     */
+    @Test
+    public void overriddenValueIsNotSaved() {
+        CodeStyleSettings settings = new CodeStyleSettings();
+        CodeStyleValues values = settings.getValues(SandLanguage.INSTANCE);
+        values.set(StandardCodeStyle.INDENT_SIZE, 2);
+        CodeStyleSchemeState state = settings.getState();
+
+        values.override(StandardCodeStyle.INDENT_SIZE, 7);
+        assertThat(values.get(StandardCodeStyle.INDENT_SIZE)).isEqualTo(7);
+        assertThat(settings.getState()).isEqualTo(state);
+        values.override(StandardCodeStyle.INDENT_SIZE, null);
+        assertThat(values.get(StandardCodeStyle.INDENT_SIZE)).isEqualTo(2);
+    }
+
+    /**
+     * From 50 changes on the formatter puts the document into the bulk mode, which is for the UI thread only when others see the document.
+     */
+    @Test
+    public void longSampleIsFormattedInBackground(CodeInsightTestFixture fixture) throws Exception {
+        Project project = fixture.getProject();
+        String sample = "class Dune:Desert{\"ridge\" \"slope\"}\n".repeat(60);
+        String result = CompletableFuture.supplyAsync(() -> ReadAction.compute(() -> CodeStylePreview.format(
+            project,
+            Sand2FileType.INSTANCE,
+            sample,
+            new CodeStyleSettings(),
+            SandLanguage.INSTANCE
+        ))).get(1, TimeUnit.MINUTES);
+        assertThat(result.split("class Dune : Desert \\{", -1)).hasSize(61);
     }
 
     /**

@@ -19,9 +19,12 @@ import consulo.application.localize.ApplicationLocalize;
 import consulo.language.codeStyle.BraceStyle;
 import consulo.language.codeStyle.CodeStyleConstraints;
 import consulo.language.codeStyle.CodeStyleDefaults;
+import consulo.language.codeStyle.CommonCodeStyleSettings;
 import consulo.language.codeStyle.ForceBraces;
 import consulo.language.codeStyle.WrapType;
 import consulo.language.codeStyle.localize.CodeStyleLocalize;
+
+import java.util.List;
 
 /**
  * Options many languages have. Every language has its own values of them.
@@ -613,6 +616,19 @@ public final class StandardCodeStyle {
         .externalName("max_line_length")
         .inherits(GeneralCodeStyle.RIGHT_MARGIN)
         .build();
+
+    public static final CodeStyleProperty<List<Integer>> VISUAL_GUIDES = GeneralCodeStyle.visualGuides(GROUP)
+        .section(CodeStyleLocalize.sectionGeneral())
+        .inherits(GeneralCodeStyle.VISUAL_GUIDES)
+        .build();
+
+    /**
+     * One of the {@code REARRANGE_*} of {@link CommonCodeStyleSettings}.
+     */
+    public static final CodeStyleProperty<Integer> FORCE_REARRANGE_MODE =
+        GROUP.choice("FORCE_REARRANGE_MODE", CodeStyleChoices.FORCE_REARRANGE)
+            .title(CodeStyleLocalize.arrangementSettingsAdditionalForceComboboxName())
+            .build();
 
     public static final CodeStyleProperty<Boolean> WRAP_ON_TYPING = GROUP.bool("WRAP_ON_TYPING")
         .title(CodeStyleLocalize.wrappingWrapOnTyping())

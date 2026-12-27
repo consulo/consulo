@@ -18,6 +18,9 @@ package consulo.language.codeStyle.property;
 import consulo.application.Application;
 import consulo.component.extension.ExtensionPointCacheKey;
 import consulo.language.Language;
+import consulo.language.codeStyle.DocCommentSettings;
+import consulo.language.codeStyle.internal.property.PropertyDocCommentSettings;
+import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
 import org.jspecify.annotations.Nullable;
 
@@ -29,6 +32,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * Everything the platform knows about the code style of a language, filled by {@link LanguageCodeStyleProvider#describe}.
@@ -67,6 +72,9 @@ public final class CodeStyleDescription {
     private final Map<CodeStyleProperty<?>, Object> myFixed = new HashMap<>();
     private final Map<CodeStylePageType, CodeStylePage> myPages = new LinkedHashMap<>();
     private String myExternalId;
+    private Function<CodeStyleValues, DocCommentSettings> myDocCommentSettings = values -> DocCommentSettings.DEFAULTS;
+    private Consumer<PsiFile> mySamplePreparation = file -> {
+    };
 
     public CodeStyleDescription(Language language) {
         myLanguage = language;
@@ -132,6 +140,28 @@ public final class CodeStyleDescription {
     }
 
     /**
+     * The options of the documentation comments, the actions of the platform ask them.
+     *
+     * @param keepEmptyTags one for every kind of tag
+     */
+    public CodeStyleDescription docComments(
+        CodeStyleProperty<Boolean> formattingEnabled,
+        CodeStyleProperty<Boolean> leadingAsterisk,
+        List<CodeStyleProperty<Boolean>> keepEmptyTags
+    ) {
+        myDocCommentSettings = values -> new PropertyDocCommentSettings(values, formattingEnabled, leadingAsterisk, keepEmptyTags);
+        return this;
+    }
+
+    /**
+     * Called with the file of a sample before it is formatted, to allow everything the language has in it.
+     */
+    public CodeStyleDescription prepareSample(Consumer<PsiFile> prepare) {
+        mySamplePreparation = prepare;
+        return this;
+    }
+
+    /**
      * Adds the page of the indents with the given properties, more can be added to the section which is returned.
      *
      * @see StandardIndents
@@ -162,6 +192,14 @@ public final class CodeStyleDescription {
 
     public String getExternalId() {
         return myExternalId;
+    }
+
+    public DocCommentSettings getDocCommentSettings(CodeStyleValues values) {
+        return myDocCommentSettings.apply(values);
+    }
+
+    public Consumer<PsiFile> getSamplePreparation() {
+        return mySamplePreparation;
     }
 
     public List<CodeStylePropertyGroup> getGroups() {

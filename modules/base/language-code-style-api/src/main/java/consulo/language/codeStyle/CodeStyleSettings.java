@@ -11,6 +11,9 @@ import consulo.document.Document;
 import consulo.document.FileDocumentManager;
 import consulo.document.util.TextRange;
 import consulo.language.Language;
+import consulo.language.codeStyle.arrangement.ArrangementSettings;
+import consulo.language.codeStyle.arrangement.ArrangementUtil;
+import consulo.language.codeStyle.arrangement.Rearranger;
 import consulo.language.codeStyle.internal.property.CodeStyleBridge;
 import consulo.language.codeStyle.internal.state.CodeStyleSchemeState;
 import consulo.language.codeStyle.internal.state.CodeStyleXml;
@@ -18,7 +21,6 @@ import consulo.language.codeStyle.property.CodeStyleDescription;
 import consulo.language.codeStyle.property.CodeStyleProperty;
 import consulo.language.codeStyle.property.CodeStylePropertyGroup;
 import consulo.language.codeStyle.property.CodeStyleValues;
-import consulo.language.codeStyle.property.GeneralCodeStyle;
 import consulo.language.codeStyle.property.LanguageCodeStyleProvider;
 import consulo.language.codeStyle.setting.CodeStyleSettingsProvider;
 import consulo.language.codeStyle.setting.FileTypeIndentOptionsProvider;
@@ -35,6 +37,7 @@ import consulo.project.Project;
 import consulo.ui.image.Image;
 import consulo.util.collection.ClassMap;
 import consulo.util.collection.JBIterable;
+import consulo.util.jdom.JDOMUtil;
 import consulo.util.lang.Comparing;
 import consulo.util.lang.StringUtil;
 import consulo.util.lang.reflect.ReflectionUtil;
@@ -244,7 +247,9 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
             if (values == null) {
                 values = new CodeStyleValues(this, description);
                 myValues.put(description.getLanguage(), values);
-                values.readState(takeUnknownState(description));
+                CodeStyleSchemeState state = takeUnknownState(description);
+                values.readState(state);
+                readArrangement(description.getLanguage(), state);
             }
             return values;
         }
@@ -260,16 +265,48 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
             element.addContent(languageElement.clone());
         }
 
+        CodeStyleSchemeState state = CodeStyleXml.readScheme(element);
         List<String> groupIds = new ArrayList<>();
         for (CodeStylePropertyGroup group : description.getGroups()) {
             groupIds.add(group.getId());
             Element groupElement = myUnknownElementWriter.get(group.getId());
             if (groupElement != null) {
-                element.addContent(groupElement.clone());
+                state.setGroup(group.getId(), CodeStyleXml.readGroup(groupElement));
             }
         }
         myUnknownElementWriter = myUnknownElementWriter.without(groupIds);
-        return CodeStyleXml.readScheme(element);
+        return state;
+    }
+
+    /**
+     * The rules of the arrangement have no property, they stay in the old settings.
+     */
+    private void readArrangement(Language language, CodeStyleSchemeState state) {
+        String text = state.arrangements == null ? null : state.arrangements.get(language.getID());
+        CommonCodeStyleSettings settings = findOwnCommonSettings(language);
+        Element element = text == null ? null : CodeStyleXml.parse(text);
+        if (element == null || settings == null || Rearranger.forLanguage(language) == null) {
+            return;
+        }
+
+        ArrangementSettings arrangement = ArrangementUtil.readExternal(element, language);
+        if (arrangement != null) {
+            settings.setArrangementSettings(arrangement);
+        }
+    }
+
+    private void writeArrangement(Language language, CodeStyleSchemeState state) {
+        CommonCodeStyleSettings settings = findOwnCommonSettings(language);
+        ArrangementSettings arrangement = settings == null ? null : settings.getArrangementSettings();
+        if (arrangement == null) {
+            return;
+        }
+
+        Element element = new Element("arrangement");
+        ArrangementUtil.writeExternal(element, arrangement, language);
+        if (!element.getChildren().isEmpty()) {
+            state.setArrangement(language.getID(), JDOMUtil.writeElement(element));
+        }
     }
 
     /**
@@ -317,6 +354,7 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
         CodeStyleSchemeState state = CodeStyleXml.readScheme(element);
         for (CodeStyleDescription description : descriptions) {
             getValues(description).writeState(state);
+            writeArrangement(description.getLanguage(), state);
         }
         return state;
     }
@@ -441,11 +479,6 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
         }
         CodeStyleBridge.applyGeneral(layer, settings);
         for (CommonCodeStyleSettings languageSettings : settings.myCommonSettingsManager.getAllSettings()) {
-            // they have no property of the language
-            List<Integer> visualGuides = layer.get(languageSettings.getLanguage(), GeneralCodeStyle.VISUAL_GUIDES);
-            if (visualGuides != null) {
-                languageSettings.setSoftMargins(visualGuides);
-            }
             // the values of a described language know the layer themselves
             if (!settings.myValues.containsKey(languageSettings.getLanguage())) {
                 CodeStyleBridge.apply(layer, languageSettings);
