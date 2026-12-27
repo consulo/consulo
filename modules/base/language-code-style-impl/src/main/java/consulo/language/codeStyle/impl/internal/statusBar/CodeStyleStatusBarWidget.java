@@ -3,7 +3,6 @@ package consulo.language.codeStyle.impl.internal.statusBar;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
-import consulo.application.ReadAction;
 import consulo.codeEditor.Editor;
 import consulo.dataContext.DataContext;
 import consulo.fileEditor.statusBar.EditorBasedStatusBarPopup;
@@ -155,11 +154,7 @@ public class CodeStyleStatusBarWidget extends EditorBasedStatusBarPopup implemen
 
     @Override
     protected void registerCustomListeners() {
-        Project project = getProject();
-        ReadAction.nonBlocking(() -> CodeStyleSettingsManager.getInstance(project))
-            .expireWith(project)
-            .finishOnUiThread(Application::getAnyModalityState, manager -> manager.addListener(this, this))
-            .submitDefault();
+        CodeStyleSettingsManager.getInstance(getProject()).addListener(this, this);
     }
 
     @Override
