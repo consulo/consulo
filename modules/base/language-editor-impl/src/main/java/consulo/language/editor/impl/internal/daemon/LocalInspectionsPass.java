@@ -42,7 +42,7 @@ import consulo.language.editor.impl.internal.highlight.HighlightInfoUpdaterImpl;
 import consulo.language.editor.impl.internal.highlight.ManagedHighlighterRecycler;
 import consulo.language.editor.impl.internal.highlight.ProgressableTextEditorHighlightingPass;
 import consulo.language.editor.impl.internal.highlight.UpdateHighlightersUtilImpl;
-import consulo.language.editor.impl.internal.inspection.InspectionProjectProfileManager;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.impl.internal.inspection.ProblemsHolderImpl;
 import consulo.language.editor.impl.internal.rawHighlight.HighlightInfoImpl;
 import consulo.language.editor.impl.internal.rawHighlight.SeverityRegistrarImpl;
@@ -127,7 +127,7 @@ public class LocalInspectionsPass extends ProgressableTextEditorHighlightingPass
             keymap == null ? "" : "(" + KeymapUtil.getShortcutsText(keymap.getShortcuts(IdeActions.ACTION_SHOW_ERROR_DESCRIPTION)) + ")";
 
         InspectionProfile profile =
-            consulo.language.editor.inspection.scheme.InspectionProjectProfileManager.getInstance(file.getProject()).getCurrentProfile();
+            InspectionProjectProfileManager.getInstance(file.getProject()).getCurrentProfile();
 
         Function<InspectionProfile, InspectionProfileWrapper> custom = file.getUserData(InspectionProfileWrapper.CUSTOMIZATION_KEY);
 

@@ -27,6 +27,7 @@ import consulo.document.Document;
 import consulo.document.util.TextRange;
 import consulo.ide.impl.idea.codeInsight.editorActions.EnterHandler;
 import consulo.ide.impl.idea.codeInsight.highlighting.HighlightUsagesHandler;
+import consulo.ide.impl.idea.codeInspection.ex.InspectionContextManager;
 import consulo.ide.impl.idea.ide.impl.ModuleStructureComponent;
 import consulo.ide.setting.ShowSettingsUtil;
 import consulo.language.Language;
@@ -34,6 +35,7 @@ import consulo.language.editor.gutter.LineMarkerInfo;
 import consulo.language.editor.highlight.HighlightManager;
 import consulo.language.editor.impl.internal.BaseLanguageEditorInternalHelper;
 import consulo.language.editor.impl.internal.inspection.setting.ProjectInspectionToolsConfigurable;
+import consulo.language.editor.inspection.GlobalInspectionContext;
 import consulo.language.psi.PsiElement;
 import consulo.module.Module;
 import consulo.project.Project;
@@ -64,6 +66,11 @@ import javax.swing.*;
 @Singleton
 @ServiceImpl
 public class LanguageEditorInternalHelperImpl extends BaseLanguageEditorInternalHelper {
+    @Override
+    public GlobalInspectionContext createGlobalInspectionContext(Project project) {
+        return InspectionContextManager.getInstance(project).createContext();
+    }
+
     @Override
     public void appendFragmentsForSpeedSearch(
         JComponent speedSearchEnabledComponent,

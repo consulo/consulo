@@ -18,81 +18,46 @@ package consulo.language.editor.inspection.scheme;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.application.Application;
-import consulo.application.SideEffectGuard;
 import consulo.component.persist.StoragePathMacros;
-import consulo.content.scope.NamedScope;
+import consulo.content.scope.NamedScopesHolder;
 import consulo.disposer.Disposable;
-import consulo.disposer.util.DisposerUtil;
 import consulo.language.editor.inspection.scheme.event.ProfileChangeAdapter;
-import consulo.language.editor.rawHighlight.SeverityProvider;
-import consulo.logging.Logger;
-import consulo.util.collection.Lists;
-import org.jdom.JDOMException;
-
-import java.io.IOException;
-import java.util.Collection;
-import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
+ * The profiles of the application.
+ *
  * @author anna
  * @since 2005-11-29
  */
 @ServiceAPI(ComponentScope.APPLICATION)
-public abstract class InspectionProfileManager extends ApplicationProfileManager implements SeverityProvider {
-  public static final String INSPECTION_DIR = "inspection";
-  public static final String FILE_SPEC = StoragePathMacros.ROOT_CONFIG + '/' + INSPECTION_DIR;
+public abstract class InspectionProfileManager implements BaseInspectionProfileManager {
+    public static final String INSPECTION_DIR = "inspection";
+    public static final String FILE_SPEC = StoragePathMacros.ROOT_CONFIG + '/' + INSPECTION_DIR;
 
-  private final List<ProfileChangeAdapter> myProfileChangeAdapters = Lists.newLockFreeCopyOnWriteList();
-
-  protected static final Logger LOG = Logger.getInstance(InspectionProfileManager.class);
-
-  @Deprecated
-  public static InspectionProfileManager getInstance() {
-    return Application.get().getInstance(InspectionProfileManager.class);
-  }
-
-  public InspectionProfileManager() {
-  }
-
-  
-  public abstract Collection<InspectionProfile> getProfiles();
-
-  @Override
-  public void addProfileChangeListener(ProfileChangeAdapter listener) {
-    myProfileChangeAdapters.add(listener);
-  }
-
-  @Override
-  public void addProfileChangeListener(ProfileChangeAdapter listener, Disposable parentDisposable) {
-    DisposerUtil.add(listener, myProfileChangeAdapters, parentDisposable);
-  }
-
-  @Override
-  public void removeProfileChangeListener(ProfileChangeAdapter listener) {
-    myProfileChangeAdapters.remove(listener);
-  }
-
-  @Override
-  public void fireProfileChanged(Profile profile) {
-    SideEffectGuard.checkSideEffectAllowed(SideEffectGuard.EffectType.SETTINGS);
-    if (profile instanceof ProfileEx) {
-      ((ProfileEx)profile).profileChanged();
+    @Deprecated
+    public static InspectionProfileManager getInstance() {
+        return Application.get().getInstance(InspectionProfileManager.class);
     }
-    for (ProfileChangeAdapter adapter : myProfileChangeAdapters) {
-      adapter.profileChanged(profile);
-    }
-  }
 
-  @Override
-  public void fireProfileChanged(Profile oldProfile, Profile profile, NamedScope scope) {
-    SideEffectGuard.checkSideEffectAllowed(SideEffectGuard.EffectType.SETTINGS);
-    for (ProfileChangeAdapter adapter : myProfileChangeAdapters) {
-      adapter.profileActivated(oldProfile, profile);
-    }
-  }
+    public abstract InspectionProfile createProfile();
 
-  @Override
-  public Profile getProfile(String name) {
-    return getProfile(name, true);
-  }
+    public abstract void addProfile(InspectionProfile profile);
+
+    public abstract InspectionProfile getRootProfile();
+
+    public abstract void setRootProfile(String rootProfile);
+
+    public abstract void addProfileChangeListener(ProfileChangeAdapter listener);
+
+    public abstract void addProfileChangeListener(ProfileChangeAdapter listener, Disposable parentDisposable);
+
+    public abstract void removeProfileChangeListener(ProfileChangeAdapter listener);
+
+    public abstract void fireProfileChanged(InspectionProfile profile);
+
+    @Override
+    public final @Nullable NamedScopesHolder getScopesManager() {
+        return null;
+    }
 }

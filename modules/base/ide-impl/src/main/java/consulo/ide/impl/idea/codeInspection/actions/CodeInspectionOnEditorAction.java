@@ -19,10 +19,9 @@ import consulo.annotation.component.ActionImpl;
 import consulo.dataContext.DataContext;
 import consulo.document.FileDocumentManager;
 import consulo.ide.impl.idea.codeInspection.ex.GlobalInspectionContextImpl;
-import consulo.ide.impl.idea.codeInspection.ex.InspectionManagerImpl;
-import consulo.language.editor.impl.internal.inspection.InspectionProjectProfileManager;
+import consulo.ide.impl.idea.codeInspection.ex.InspectionContextManager;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.DaemonCodeAnalyzer;
-import consulo.language.editor.inspection.scheme.InspectionManager;
 import consulo.language.editor.inspection.scheme.InspectionProfile;
 import consulo.language.editor.scope.AnalysisScope;
 import consulo.language.psi.PsiFile;
@@ -54,9 +53,8 @@ public class CodeInspectionOnEditorAction extends LegacyAnAction {
 
     protected static void analyze(Project project, PsiFile psiFile) {
         FileDocumentManager.getInstance().saveAllDocuments();
-        InspectionManagerImpl inspectionManagerEx = (InspectionManagerImpl) InspectionManager.getInstance(project);
         AnalysisScope scope = new AnalysisScope(psiFile);
-        GlobalInspectionContextImpl inspectionContext = inspectionManagerEx.createNewGlobalContext(false);
+        GlobalInspectionContextImpl inspectionContext = InspectionContextManager.getInstance(project).createContext();
         inspectionContext.setCurrentScope(scope);
         InspectionProfile inspectionProfile =
             InspectionProjectProfileManager.getInstance(project).getInspectionProfile();

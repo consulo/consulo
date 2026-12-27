@@ -16,6 +16,7 @@
 
 package consulo.language.editor.inspection.scheme;
 
+import consulo.component.util.pointer.Named;
 import consulo.annotation.DeprecationInfo;
 import consulo.colorScheme.TextAttributesKey;
 import consulo.content.scope.NamedScope;
@@ -35,7 +36,22 @@ import java.util.function.Consumer;
  * @author anna
  * @since 2004-12-07
  */
-public interface InspectionProfile extends Profile {
+public interface InspectionProfile extends Named, Comparable<InspectionProfile> {
+  @Override
+  String getName();
+
+  /**
+   * @return whether the profile is kept in the project and not in the settings of the application
+   */
+  boolean isProjectLevel();
+
+  BaseInspectionProfileManager getProfileManager();
+
+  @Override
+  default int compareTo(InspectionProfile profile) {
+    return getName().compareToIgnoreCase(profile.getName());
+  }
+
 
   HighlightDisplayLevel getErrorLevel(HighlightDisplayKey inspectionToolKey, PsiElement element);
 

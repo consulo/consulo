@@ -41,12 +41,12 @@ public class GlobalInspectionContextUtil {
         RefElement owner,
         InspectionTool tool,
         Tools tools,
-        ProfileManager profileManager
+        BaseInspectionProfileManager profileManager
     ) {
         return isToCheckFile(owner.getContainingFile(), tool, tools, profileManager) && !owner.isSuppressed(tool.getShortName());
     }
 
-    public static boolean isToCheckFile(PsiFile file, InspectionTool tool, Tools tools, ProfileManager profileManager) {
+    public static boolean isToCheckFile(PsiFile file, InspectionTool tool, Tools tools, BaseInspectionProfileManager profileManager) {
         if (tools != null && file != null) {
             for (ScopeToolState state : tools.getTools()) {
                 NamedScope namedScope = state.getScope(file.getProject());

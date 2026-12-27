@@ -22,7 +22,7 @@ import consulo.ide.impl.idea.codeInspection.ex.*;
 import consulo.language.editor.impl.inspection.ProblemDescriptorImpl;
 import consulo.language.editor.annotation.HighlightSeverity;
 import consulo.language.editor.impl.inspection.GlobalInspectionContextBase;
-import consulo.language.editor.impl.internal.inspection.InspectionProjectProfileManager;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.inspection.*;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.inspection.reference.*;

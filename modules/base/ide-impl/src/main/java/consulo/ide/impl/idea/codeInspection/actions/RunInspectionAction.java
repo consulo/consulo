@@ -19,15 +19,13 @@ import consulo.annotation.component.ActionImpl;
 import consulo.application.Application;
 import consulo.content.scope.SearchScope;
 import consulo.externalService.statistic.FeatureUsageTracker;
-import consulo.ide.impl.idea.codeInspection.ex.InspectionManagerImpl;
 import consulo.ide.impl.idea.ide.actions.GotoActionBase;
 import consulo.ide.impl.idea.ide.util.gotoByName.ChooseByNameFilter;
 import consulo.ide.impl.idea.ide.util.gotoByName.ChooseByNamePopup;
-import consulo.language.editor.impl.internal.inspection.InspectionProjectProfileManager;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.ide.localize.IdeLocalize;
 import consulo.language.InjectableLanguage;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
-import consulo.language.editor.inspection.scheme.InspectionManager;
 import consulo.language.editor.inspection.scheme.InspectionProfile;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
 import consulo.language.editor.scope.AnalysisScope;
@@ -108,7 +106,6 @@ public class RunInspectionAction extends GotoActionBase {
         PsiElement psiElement,
         PsiFile psiFile
     ) {
-        InspectionManagerImpl managerEx = (InspectionManagerImpl) InspectionManager.getInstance(project);
         final Module module = virtualFile != null ? ModuleUtilCore.findModuleForFile(virtualFile, project) : null;
 
         AnalysisScope analysisScope = null;
@@ -173,6 +170,6 @@ public class RunInspectionAction extends GotoActionBase {
             return;
         }
 
-        RunInspectionIntention.rerunInspection(toolWrapper, managerEx, scope, element);
+        RunInspectionIntention.rerunInspection(toolWrapper, project, scope, element);
     }
 }

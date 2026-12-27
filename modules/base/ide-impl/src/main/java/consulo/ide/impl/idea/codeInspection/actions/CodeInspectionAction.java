@@ -19,9 +19,10 @@ import consulo.application.Application;
 import consulo.annotation.component.ActionImpl;
 import consulo.document.FileDocumentManager;
 import consulo.ide.impl.idea.codeInspection.ex.GlobalInspectionContextImpl;
-import consulo.ide.impl.idea.codeInspection.ex.InspectionManagerImpl;
+import consulo.ide.impl.idea.codeInspection.ex.InspectionContextManager;
+import consulo.language.editor.impl.internal.inspection.InspectionManagerImpl;
 import consulo.ide.impl.idea.openapi.options.ex.SingleConfigurableEditor;
-import consulo.language.editor.impl.internal.inspection.InspectionProjectProfileManager;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.impl.internal.inspection.setting.IDEInspectionToolsConfigurable;
 import consulo.language.editor.impl.internal.inspection.setting.InspectionToolsConfigurable;
 import consulo.ide.localize.IdeLocalize;
@@ -93,7 +94,7 @@ public class CodeInspectionAction extends BaseAnalysisAction {
 
     private GlobalInspectionContextImpl getGlobalInspectionContext(Project project) {
         if (myGlobalInspectionContext == null) {
-            myGlobalInspectionContext = ((InspectionManagerImpl) InspectionManager.getInstance(project)).createNewGlobalContext(false);
+            myGlobalInspectionContext = InspectionContextManager.getInstance(project).createContext();
         }
         return myGlobalInspectionContext;
     }
@@ -191,8 +192,8 @@ public class CodeInspectionAction extends BaseAnalysisAction {
         profiles.setValue(selectedProfile);
     }
 
-    private static void fillModel(ProfileManager inspectionProfileManager, List<InspectionProfile> model) {
-        for (Profile profile : inspectionProfileManager.getProfiles()) {
+    private static void fillModel(BaseInspectionProfileManager inspectionProfileManager, List<InspectionProfile> model) {
+        for (InspectionProfile profile : inspectionProfileManager.getProfiles()) {
             model.add((InspectionProfile) profile);
         }
     }

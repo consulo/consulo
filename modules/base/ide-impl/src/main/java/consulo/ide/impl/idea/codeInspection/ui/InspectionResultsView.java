@@ -36,7 +36,7 @@ import consulo.ide.impl.idea.codeInspection.ui.actions.ExportHTMLAction;
 import consulo.ide.impl.idea.codeInspection.ui.actions.InspectionsOptionsToolbarAction;
 import consulo.ide.impl.idea.codeInspection.ui.actions.InvokeQuickFixAction;
 import consulo.ide.impl.idea.ide.OccurenceNavigatorSupport;
-import consulo.language.editor.impl.internal.inspection.InspectionProjectProfileManager;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.highlight.HighlightManager;
 import consulo.language.editor.impl.internal.inspection.scheme.InspectionProfileImpl;
 import consulo.language.editor.inspection.CommonProblemDescriptor;
@@ -855,7 +855,7 @@ public class InspectionResultsView extends JPanel implements Disposable, Occuren
             }
         }
         if (profiles.isEmpty()) {
-            return (InspectionProfile) profileManager.getProjectProfileImpl();
+            return (InspectionProfile) profileManager.getInspectionProfile();
         }
         return profiles.iterator().next();
     }

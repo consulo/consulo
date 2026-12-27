@@ -142,6 +142,8 @@ duplicate.property.value.problem.descriptor:
     text: 'Duplicate Property Value ''''{0}'''' #end With Keys:<br>'
 duplicate.property.value.progress.indicator.text:
     text: 'Processing duplicate property value: {0}'
+duplicates.found.problem.descriptor:
+    text: Found duplicated code in {0}
 edit.dependency.rules.family:
     text: Edit dependency rules
 edit.dependency.rules.text:
@@ -1096,6 +1098,8 @@ introduce.constant.across.the.project:
     text: Introduce Constant Across the Project
 lossy.encoding:
     text: Lossy encoding
+lossy.encoding.wrong.encoding:
+    text: File was loaded in the wrong encoding ''{0}''
 no.errors.found.in.this.file:
     text: No errors found in this file
 nothing.found:

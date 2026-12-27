@@ -19,7 +19,7 @@ import consulo.annotation.component.ExtensionImpl;
 import consulo.application.Application;
 import consulo.configurable.ProjectConfigurable;
 import consulo.configurable.StandardConfigurableIds;
-import consulo.language.editor.impl.internal.inspection.InspectionProjectProfileManager;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.impl.internal.inspection.scheme.InspectionProfileImpl;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.inspection.scheme.InspectionProfileManager;
@@ -37,9 +37,9 @@ public class ProjectInspectionToolsConfigurable extends InspectionToolsConfigura
     public ProjectInspectionToolsConfigurable(
         Application application,
         InspectionProfileManager profileManager,
-        consulo.language.editor.inspection.scheme.InspectionProjectProfileManager projectProfileManager
+        InspectionProjectProfileManager projectProfileManager
     ) {
-        super(application, (InspectionProjectProfileManager) projectProfileManager, profileManager);
+        super(application, projectProfileManager, profileManager);
     }
 
     @Override
@@ -54,7 +54,7 @@ public class ProjectInspectionToolsConfigurable extends InspectionToolsConfigura
 
     @Override
     protected InspectionProfileImpl getCurrentProfile() {
-        return (InspectionProfileImpl) myProjectProfileManager.getProjectProfileImpl();
+        return (InspectionProfileImpl) myProjectProfileManager.getInspectionProfile();
     }
 
     @Override

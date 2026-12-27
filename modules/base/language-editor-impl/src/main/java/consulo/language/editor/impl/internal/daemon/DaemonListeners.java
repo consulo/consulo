@@ -41,7 +41,7 @@ import consulo.language.editor.impl.internal.highlight.UpdateHighlightersUtilImp
 import consulo.language.editor.impl.internal.markup.ErrorStripeUpdateManager;
 import consulo.language.editor.impl.internal.rawHighlight.HighlightInfoImpl;
 import consulo.language.editor.impl.internal.rawHighlight.SeverityRegistrarChangeListener;
-import consulo.language.editor.inspection.scheme.Profile;
+import consulo.language.editor.inspection.scheme.InspectionProfile;
 import consulo.language.editor.inspection.scheme.event.ProfileChangeAdapter;
 import consulo.language.editor.internal.DaemonCodeAnalyzerInternal;
 import consulo.language.editor.internal.EditorTrackerListener;
@@ -548,12 +548,12 @@ public final class DaemonListeners implements Disposable {
 
     private class MyProfileChangeListener implements ProfileChangeAdapter {
         @Override
-        public void profileChanged(Profile profile) {
+        public void profileChanged(InspectionProfile profile) {
             stopDaemonAndRestartAllFiles("Profile changed");
         }
 
         @Override
-        public void profileActivated(Profile oldProfile, @Nullable Profile profile) {
+        public void profileActivated(InspectionProfile oldProfile, @Nullable InspectionProfile profile) {
             stopDaemonAndRestartAllFiles("Profile activated");
         }
     }

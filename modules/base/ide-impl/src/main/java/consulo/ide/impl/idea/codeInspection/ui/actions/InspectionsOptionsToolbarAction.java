@@ -5,7 +5,7 @@ import consulo.dataContext.DataContext;
 import consulo.ide.impl.idea.codeInspection.actions.RunInspectionIntention;
 import consulo.ide.impl.idea.codeInspection.ui.InspectionResultsView;
 import consulo.ide.impl.idea.codeInspection.ui.InspectionTree;
-import consulo.language.editor.impl.internal.inspection.InspectionProjectProfileManager;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.DaemonCodeAnalyzer;
 import consulo.language.editor.impl.internal.inspection.scheme.InspectionProfileImpl;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
@@ -167,7 +167,7 @@ public class InspectionsOptionsToolbarAction extends LegacyAnAction {
                             files.add(element);
                         }
                     }
-                    ModifiableModel model = ((InspectionProfileImpl) profileManager.getProjectProfileImpl()).getModifiableModel();
+                    ModifiableModel model = ((InspectionProfileImpl) profileManager.getInspectionProfile()).getModifiableModel();
                     for (PsiElement element : files) {
                         model.disableTool(myKey.toString(), element);
                     }

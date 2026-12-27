@@ -18,7 +18,7 @@ package consulo.ide.impl.idea.codeInspection.ex;
 import consulo.codeEditor.Editor;
 import consulo.component.util.Iconable;
 import consulo.language.editor.DaemonCodeAnalyzer;
-import consulo.language.editor.impl.internal.inspection.InspectionProjectProfileManager;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.inspection.LocalInspectionTool;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.inspection.scheme.InspectionProfile;

@@ -18,7 +18,7 @@ package consulo.ide.impl.idea.codeInspection.actions;
 import consulo.codeEditor.Editor;
 import consulo.language.editor.FileModificationService;
 import consulo.language.editor.impl.inspection.GlobalInspectionContextBase;
-import consulo.language.editor.impl.internal.inspection.InspectionProjectProfileManager;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.inspection.scheme.InspectionManager;
 import consulo.language.editor.inspection.scheme.InspectionProfile;
@@ -44,7 +44,7 @@ public abstract class CleanupIntention implements SyntheticIntentionAction, LowP
   public void invoke(Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
     if (!FileModificationService.getInstance().preparePsiElementForWrite(file)) return;
     InspectionManager managerEx = InspectionManager.getInstance(project);
-    GlobalInspectionContextBase globalContext = (GlobalInspectionContextBase)managerEx.createNewGlobalContext(false);
+    GlobalInspectionContextBase globalContext = (GlobalInspectionContextBase)managerEx.createNewGlobalContext();
     AnalysisScope scope = getScope(project, file);
     if (scope != null) {
       InspectionProfile profile = InspectionProjectProfileManager.getInstance(project).getInspectionProfile();

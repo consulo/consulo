@@ -30,7 +30,12 @@ import java.io.IOException;
  * @author anna
  * @since 2006-02-15
  */
-public interface ModifiableModel extends Profile {
+public interface ModifiableModel extends InspectionProfile {
+  void setName(String name);
+
+  void setProjectLevel(boolean isProjectLevel);
+
+  void setProfileManager(BaseInspectionProfileManager profileManager);
 
   InspectionProfile getParentProfile();
 
@@ -44,12 +49,6 @@ public interface ModifiableModel extends Profile {
 
   void setErrorLevel(HighlightDisplayKey key, HighlightDisplayLevel level, Project project);
 
-  HighlightDisplayLevel getErrorLevel(HighlightDisplayKey inspectionToolKey, PsiElement element);
-
-  boolean isToolEnabled(HighlightDisplayKey key);
-
-  boolean isToolEnabled(HighlightDisplayKey key, PsiElement element);
-
   void commit() throws IOException;
 
   boolean isChanged();
@@ -61,24 +60,6 @@ public interface ModifiableModel extends Profile {
   void resetToBase(Project project);
 
   void resetToEmpty(Project project);
-
-  /**
-   * @return {@link InspectionToolWrapper}
-   * @see #getUnwrappedTool(String, PsiElement)
-   */
-  InspectionToolWrapper getInspectionTool(String shortName, PsiElement element);
-
-  /**
-   * @return tool by shortName and scope
-   */
-  <T extends InspectionTool> T getUnwrappedTool(String shortName, PsiElement element);
-
-  /**
-   * @return nullable if tool by shortName not found
-   */
-  <S> @Nullable S getToolState(String shortName, PsiElement element);
-
-  InspectionToolWrapper[] getInspectionTools(PsiElement element);
 
   void copyFrom(InspectionProfile profile);
 

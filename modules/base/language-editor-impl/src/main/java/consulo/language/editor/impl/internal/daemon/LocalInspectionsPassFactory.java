@@ -28,7 +28,7 @@ import consulo.language.editor.impl.highlight.VisibleHighlightingPassFactory;
 import consulo.language.editor.impl.internal.daemon.FileStatusMapImpl;
 import consulo.language.editor.impl.internal.highlight.DefaultHighlightInfoProcessor;
 import consulo.language.editor.impl.internal.highlight.ProgressableTextEditorHighlightingPass;
-import consulo.language.editor.impl.internal.inspection.InspectionProjectProfileManager;
+import consulo.language.editor.impl.internal.inspection.InspectionProjectProfileManagerImpl;
 import consulo.language.editor.inspection.scheme.InspectionProfileWrapper;
 import consulo.language.editor.inspection.scheme.LocalInspectionToolWrapper;
 import consulo.language.psi.PsiFile;
@@ -60,7 +60,7 @@ public class LocalInspectionsPassFactory implements MainHighlightingPassFactory 
     @Override
     public @Nullable TextEditorHighlightingPass createHighlightingPass(PsiFile file, Editor editor) {
         TextRange textRange = calculateRangeToProcess(editor);
-        if (textRange == null || !InspectionProjectProfileManager.getInstance(file.getProject()).isProfileLoaded()) {
+        if (textRange == null || !InspectionProjectProfileManagerImpl.getInstanceImpl(file.getProject()).isProfileLoaded()) {
             return new ProgressableTextEditorHighlightingPass.EmptyPass(file.getProject(), editor.getDocument());
         }
         TextRange visibleRange = VisibleHighlightingPassFactory.calculateVisibleRange(editor);

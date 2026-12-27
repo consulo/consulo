@@ -17,15 +17,15 @@ package consulo.language.editor.inspection.scheme.event;
 
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.TopicAPI;
-import consulo.language.editor.inspection.scheme.Profile;
+import consulo.language.editor.inspection.scheme.InspectionProfile;
 
 import org.jspecify.annotations.Nullable;
 
 @TopicAPI(ComponentScope.PROJECT)
 public interface ProfileChangeAdapter {
-  default void profileChanged(@Nullable Profile profile) {
+  default void profileChanged(@Nullable InspectionProfile profile) {
   }
 
-  default void profileActivated(@Nullable Profile oldProfile, @Nullable Profile profile) {
+  default void profileActivated(@Nullable InspectionProfile oldProfile, @Nullable InspectionProfile profile) {
   }
 }

@@ -30,7 +30,6 @@ import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.inspection.reference.RefElement;
 import consulo.language.editor.inspection.reference.RefEntity;
-import consulo.language.editor.inspection.scheme.InspectionManager;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiElement;
@@ -284,9 +283,7 @@ public class QuickFixAction extends LegacyAnAction {
         Set<PsiElement> selectedElements,
         InspectionToolWrapper toolWrapper
     ) {
-        InspectionManagerImpl managerEx = (InspectionManagerImpl)InspectionManager.getInstance(project);
-        Set<GlobalInspectionContextImpl> runningContexts = managerEx.getRunningContexts();
-        for (GlobalInspectionContextImpl context : runningContexts) {
+        for (GlobalInspectionContextImpl context : InspectionContextManager.getInstance(project).getShownContexts()) {
             for (PsiElement element : selectedElements) {
                 context.ignoreElement(toolWrapper.getTool(), element);
             }

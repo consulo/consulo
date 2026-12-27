@@ -10,7 +10,7 @@ import consulo.codeEditor.Editor;
 import consulo.document.util.TextRange;
 import consulo.language.editor.impl.inspection.InspectionEngine;
 import consulo.language.editor.intention.QuickFixWrapper;
-import consulo.language.editor.impl.internal.inspection.InspectionProjectProfileManager;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.annotation.HighlightSeverity;
 import consulo.language.editor.highlight.HighlightingLevelManager;
 import consulo.language.editor.inspection.scheme.GlobalInspectionToolWrapper;

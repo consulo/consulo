@@ -169,6 +169,7 @@ public class GlobalInspectionContextImpl extends GlobalInspectionContextBase imp
         ContentManager contentManager = getContentManager();
         contentManager.addContent(myContent);
         contentManager.setSelectedContent(myContent);
+        InspectionContextManager.getInstance(getProject()).resultsShown(this);
 
         ToolWindowManager.getInstance(getProject()).getToolWindow(ToolWindowId.INSPECTION).activate(null);
     }
@@ -863,12 +864,12 @@ public class GlobalInspectionContextImpl extends GlobalInspectionContextBase imp
             contentManager.removeContent(myContent, true);
         }
         myView = null;
+        InspectionContextManager.getInstance(getProject()).resultsClosed(this);
         super.close(noSuspiciousCodeFound);
     }
 
     @Override
     public void cleanup() {
-        ((InspectionManagerImpl)InspectionManager.getInstance(getProject())).closeRunningContext(this);
         for (Tools tools : myTools.values()) {
             for (ScopeToolState state : tools.getTools()) {
                 InspectionToolWrapper toolWrapper = state.getTool();

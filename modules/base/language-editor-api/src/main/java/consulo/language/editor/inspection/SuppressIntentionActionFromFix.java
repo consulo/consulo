@@ -47,7 +47,10 @@ public class SuppressIntentionActionFromFix extends SuppressIntentionAction {
     PsiElement container = getContainer(element);
     boolean caretWasBeforeStatement = editor != null && container != null && editor.getCaretModel().getOffset() == container.getTextRange().getStartOffset();
     InspectionManager inspectionManager = InspectionManager.getInstance(project);
-    ProblemDescriptor descriptor = inspectionManager.createProblemDescriptor(element, element, "", ProblemHighlightType.GENERIC_ERROR_OR_WARNING, false);
+    ProblemDescriptor descriptor = inspectionManager.newProblemDescriptor(LocalizeValue.empty())
+      .range(element)
+      .highlightType(ProblemHighlightType.GENERIC_ERROR_OR_WARNING)
+      .create();
     myFix.applyFix(project, descriptor);
 
     if (caretWasBeforeStatement) {

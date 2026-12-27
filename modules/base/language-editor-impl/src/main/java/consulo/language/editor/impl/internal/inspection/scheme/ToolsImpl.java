@@ -189,8 +189,8 @@ public class ToolsImpl implements Tools {
 
   void readExternal(Element toolElement, InspectionProfile profile, Map<String, List<String>> dependencies) throws InvalidDataException {
     String levelName = toolElement.getAttributeValue(LEVEL_ATTRIBUTE);
-    ProfileManager profileManager = profile.getProfileManager();
-    SeverityRegistrar registrar = ((SeverityProvider)profileManager).getOwnSeverityRegistrar();
+    BaseInspectionProfileManager profileManager = profile.getProfileManager();
+    SeverityRegistrar registrar = profileManager.getOwnSeverityRegistrar();
     HighlightDisplayLevel level = levelName != null ? HighlightDisplayLevel.find(registrar.getSeverity(levelName)) : null;
     if (level == null || level == HighlightDisplayLevel.DO_NOT_SHOW) {//from old profiles
       level = HighlightDisplayLevel.WARNING;
@@ -203,11 +203,11 @@ public class ToolsImpl implements Tools {
     myDefaultState.setEnabled(enabledTool != null ? Boolean.parseBoolean(enabledTool) : isEnabled);
     InspectionToolWrapper toolWrapper = myDefaultState.getTool();
 
-    List scopeElements = toolElement.getChildren(ProfileEx.SCOPE);
+    List scopeElements = toolElement.getChildren("scope");
     List<String> scopeNames = new ArrayList<String>();
     for (Object sO : scopeElements) {
       Element scopeElement = (Element)sO;
-      String scopeName = scopeElement.getAttributeValue(ProfileEx.NAME);
+      String scopeName = scopeElement.getAttributeValue("name");
       if (scopeName == null) {
         continue;
       }

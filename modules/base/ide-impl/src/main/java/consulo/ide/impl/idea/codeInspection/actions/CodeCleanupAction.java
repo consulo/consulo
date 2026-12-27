@@ -24,7 +24,7 @@ import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.language.editor.inspection.scheme.InspectionProfileManager;
-import consulo.language.editor.impl.internal.inspection.InspectionProjectProfileManager;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.impl.internal.inspection.setting.IDEInspectionToolsConfigurable;
 
 public class CodeCleanupAction extends CodeInspectionAction {
@@ -44,7 +44,7 @@ public class CodeCleanupAction extends CodeInspectionAction {
         InspectionProfile profile =
             myExternalProfile != null ? myExternalProfile : InspectionProjectProfileManager.getInstance(project).getInspectionProfile();
         InspectionManager managerEx = InspectionManager.getInstance(project);
-        GlobalInspectionContextBase globalContext = (GlobalInspectionContextBase) managerEx.createNewGlobalContext(false);
+        GlobalInspectionContextBase globalContext = (GlobalInspectionContextBase) managerEx.createNewGlobalContext();
         globalContext.codeCleanup(project, scope, profile, getTemplatePresentation().getText(), null, false);
     }
 

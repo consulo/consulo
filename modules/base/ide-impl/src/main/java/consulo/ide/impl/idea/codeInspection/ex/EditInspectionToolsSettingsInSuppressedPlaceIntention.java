@@ -20,7 +20,7 @@ import consulo.annotation.access.RequiredReadAction;
 import consulo.application.util.HtmlChunk;
 import consulo.codeEditor.Editor;
 import consulo.document.util.TextRange;
-import consulo.language.editor.impl.internal.inspection.InspectionProjectProfileManager;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.impl.internal.inspection.scheme.InspectionProfileImpl;
 import consulo.language.editor.inspection.InspectionExtensionsFactory;
 import consulo.language.editor.inspection.localize.InspectionLocalize;

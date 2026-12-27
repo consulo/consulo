@@ -20,17 +20,18 @@ import consulo.annotation.component.ServiceAPI;
 import consulo.language.editor.internal.InspectionCacheService;
 import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.editor.rawHighlight.HighlightDisplayLevel;
-import consulo.language.editor.rawHighlight.SeverityProvider;
 import consulo.language.psi.PsiElement;
 import consulo.project.Project;
+import org.jspecify.annotations.Nullable;
 
 /**
+ * The profiles of a project and the choice of the one it uses.
+ *
  * @author VISTALL
  * @since 17-Feb-22
  */
 @ServiceAPI(ComponentScope.PROJECT)
-public interface InspectionProjectProfileManager extends SeverityProvider, ProjectProfileManager {
-    
+public interface InspectionProjectProfileManager extends BaseInspectionProfileManager {
     static InspectionProjectProfileManager getInstance(Project project) {
         return project.getInstance(InspectionProjectProfileManager.class);
     }
@@ -39,7 +40,16 @@ public interface InspectionProjectProfileManager extends SeverityProvider, Proje
         return getInspectionProfile();
     }
 
+    Project getProject();
+
     InspectionProfile getInspectionProfile();
+
+    /**
+     * @return the name of the profile chosen for the project, {@code null} if the project uses the one of the application
+     */
+    @Nullable String getProjectProfile();
+
+    void setProjectProfile(@Nullable String projectProfile);
 
     public static boolean isInformationLevel(String shortName, PsiElement element) {
         HighlightDisplayKey key = InspectionCacheService.getInstance().get().find(shortName);

@@ -75,7 +75,7 @@ public class CleanupInspectionIntention implements IntentionAction, HighPriority
         List<ProblemDescriptor> descriptions = ProgressManager.getInstance().runProcess(
             () -> {
                 InspectionManager inspectionManager = InspectionManager.getInstance(project);
-                return InspectionEngine.runInspectionOnFile(file, myToolWrapper, inspectionManager.createNewGlobalContext(false));
+                return InspectionEngine.runInspectionOnFile(file, myToolWrapper, inspectionManager.createNewGlobalContext());
             },
             new EmptyProgressIndicator()
         );

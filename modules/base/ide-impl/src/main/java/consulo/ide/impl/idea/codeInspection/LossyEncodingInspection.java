@@ -145,13 +145,12 @@ public class LossyEncodingInspection extends LocalInspectionTool {
             return true;
         }
         if (!isGoodCharset(virtualFile, charset)) {
-            descriptors.add(manager.createProblemDescriptor(
-                file,
-                "File was loaded in the wrong encoding: '" + charset + "'",
-                RELOAD_ENCODING_FIX,
-                ProblemHighlightType.GENERIC_ERROR,
-                isOnTheFly
-            ));
+            descriptors.add(manager.newProblemDescriptor(InspectionLocalize.lossyEncodingWrongEncoding(charset))
+                .range(file)
+                .highlightType(ProblemHighlightType.GENERIC_ERROR)
+                .onTheFly(isOnTheFly)
+                .withFix(RELOAD_ENCODING_FIX)
+                .create());
             return false;
         }
         return true;
@@ -208,14 +207,12 @@ public class LossyEncodingInspection extends LocalInspectionTool {
                 if (start != -1) {
                     TextRange range = new TextRange(start, i);
                     LocalizeValue message = InspectionLocalize.unsupportedCharacterForTheCharset(charset);
-                    ProblemDescriptor descriptor = manager.createProblemDescriptor(
-                        file,
-                        range,
-                        message.get(),
-                        ProblemHighlightType.GENERIC_ERROR_OR_WARNING,
-                        isOnTheFly,
-                        CHANGE_ENCODING_FIX
-                    );
+                    ProblemDescriptor descriptor = manager.newProblemDescriptor(message)
+                        .range(file, range)
+                        .highlightType(ProblemHighlightType.GENERIC_ERROR_OR_WARNING)
+                        .onTheFly(isOnTheFly)
+                        .withFix(CHANGE_ENCODING_FIX)
+                        .create();
                     descriptors.add(descriptor);
                     start = -1;
                     //do not report too many errors

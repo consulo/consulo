@@ -4,7 +4,7 @@ import consulo.annotation.access.RequiredReadAction;
 import consulo.application.util.HtmlChunk;
 import consulo.codeEditor.Editor;
 import consulo.component.util.Iconable;
-import consulo.language.editor.impl.internal.inspection.InspectionProjectProfileManager;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
 import consulo.language.editor.intention.SyntheticIntentionAction;

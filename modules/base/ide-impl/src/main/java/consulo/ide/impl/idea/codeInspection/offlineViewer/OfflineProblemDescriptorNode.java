@@ -32,6 +32,7 @@ import consulo.language.editor.intention.IntentionAction;
 import consulo.language.editor.util.CollectHighlightsUtil;
 import consulo.language.file.FileViewProvider;
 import consulo.language.psi.*;
+import consulo.localize.LocalizeValue;
 import consulo.virtualFileSystem.status.FileStatus;
 import org.jspecify.annotations.Nullable;
 
@@ -136,19 +137,17 @@ public class OfflineProblemDescriptorNode extends ProblemDescriptionNode {
             if (psiElement == null) {
                 return null;
             }
-            ProblemDescriptor descriptor = inspectionManager.createProblemDescriptor(psiElement, offlineProblemDescriptor.getDescription(),
-                (LocalQuickFix) null,
-                ProblemHighlightType.GENERIC_ERROR_OR_WARNING, false
-            );
+            ProblemDescriptor descriptor = inspectionManager.newProblemDescriptor(LocalizeValue.of(offlineProblemDescriptor.getDescription()))
+                .range(psiElement)
+                .highlightType(ProblemHighlightType.GENERIC_ERROR_OR_WARNING)
+                .create();
             LocalQuickFix[] quickFixes = getFixes(descriptor, hints);
             if (quickFixes != null) {
-                descriptor = inspectionManager.createProblemDescriptor(
-                    psiElement,
-                    offlineProblemDescriptor.getDescription(),
-                    false,
-                    quickFixes,
-                    ProblemHighlightType.GENERIC_ERROR_OR_WARNING
-                );
+                descriptor = inspectionManager.newProblemDescriptor(LocalizeValue.of(offlineProblemDescriptor.getDescription()))
+                    .range(psiElement)
+                    .highlightType(ProblemHighlightType.GENERIC_ERROR_OR_WARNING)
+                    .withFixes(quickFixes)
+                    .create();
             }
             setUserObject(descriptor);
             return descriptor;

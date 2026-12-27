@@ -4,17 +4,22 @@ import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
 import consulo.application.ReadAction;
 import consulo.ide.impl.idea.codeInspection.ex.GlobalInspectionContextImpl;
-import consulo.ide.impl.idea.codeInspection.ex.InspectionManagerImpl;
+import consulo.ide.impl.idea.codeInspection.ex.InspectionContextManager;
 import consulo.ide.impl.idea.codeInspection.ui.InspectionTreeNode;
 import consulo.ide.impl.idea.codeInspection.ui.ProblemDescriptionNode;
 import consulo.ide.impl.idea.codeInspection.ui.RefElementNode;
+import consulo.language.Language;
 import consulo.language.editor.inspection.CommonProblemDescriptor;
+import consulo.language.editor.inspection.CustomSuppressableInspectionTool;
+import consulo.language.editor.inspection.InspectionSuppressor;
+import consulo.language.editor.inspection.InspectionTool;
+import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.SuppressIntentionActionFromFix;
+import consulo.language.editor.inspection.SuppressQuickFix;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.inspection.reference.RefElement;
 import consulo.language.editor.inspection.reference.RefEntity;
-import consulo.language.editor.inspection.scheme.InspectionManager;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
 import consulo.language.editor.intention.SuppressIntentionAction;
 import consulo.language.psi.PsiDocumentManager;
@@ -32,12 +37,17 @@ import consulo.ui.ex.action.LegacyAnAction;
 import consulo.ui.ex.action.CompactActionGroup;
 import consulo.ui.ex.awt.tree.TreeUtil;
 import consulo.undoRedo.CommandProcessor;
+import consulo.util.collection.ContainerUtil;
 import consulo.util.lang.Pair;
 import org.jspecify.annotations.Nullable;
 
 import javax.swing.tree.TreeNode;
 import javax.swing.tree.TreePath;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -46,7 +56,6 @@ import java.util.Set;
  */
 public class SuppressActionWrapper extends ActionGroup implements CompactActionGroup, AnActionWithSyncUpdate {
     private final Project myProject;
-    private final InspectionManagerImpl myManager;
     private final Set<InspectionTreeNode> myNodesToSuppress = new HashSet<>();
     private final InspectionToolWrapper myToolWrapper;
     private static final Logger LOG = Logger.getInstance(SuppressActionWrapper.class);
@@ -58,7 +67,6 @@ public class SuppressActionWrapper extends ActionGroup implements CompactActionG
     ) {
         super(InspectionLocalize.suppressInspectionProblem(), false);
         myProject = project;
-        myManager = (InspectionManagerImpl)InspectionManager.getInstance(myProject);
         for (TreePath path : paths) {
             Object node = path.getLastPathComponent();
             if (!(node instanceof TreeNode)) {
@@ -78,8 +86,8 @@ public class SuppressActionWrapper extends ActionGroup implements CompactActionG
     @Override
     
     public SuppressTreeAction[] getChildren(@Nullable AnActionEvent e) {
-        SuppressIntentionAction[] suppressActions = InspectionManagerImpl.getSuppressActions(myToolWrapper);
-        if (suppressActions == null || suppressActions.length == 0) {
+        SuppressIntentionAction[] suppressActions = getSuppressActions(myToolWrapper);
+        if (suppressActions.length == 0) {
             return new SuppressTreeAction[0];
         }
         SuppressTreeAction[] actions = new SuppressTreeAction[suppressActions.length];
@@ -88,6 +96,28 @@ public class SuppressActionWrapper extends ActionGroup implements CompactActionG
             actions[i] = new SuppressTreeAction(suppressAction);
         }
         return actions;
+    }
+
+    private static SuppressIntentionAction[] getSuppressActions(InspectionToolWrapper toolWrapper) {
+        InspectionTool tool = toolWrapper.getTool();
+        if (tool instanceof CustomSuppressableInspectionTool customSuppressableInspectionTool) {
+            SuppressIntentionAction[] actions = customSuppressableInspectionTool.getSuppressActions(null);
+            return actions == null ? SuppressIntentionAction.EMPTY_ARRAY : actions;
+        }
+        List<LocalQuickFix> actions = new ArrayList<>(Arrays.asList(tool.getBatchSuppressActions(null)));
+        if (actions.isEmpty()) {
+            Language language = toolWrapper.getLanguage();
+            if (language != null) {
+                for (InspectionSuppressor suppressor : InspectionSuppressor.forLanguage(language)) {
+                    Collections.addAll(actions, suppressor.getSuppressActions(null, tool.getShortName()));
+                }
+            }
+        }
+        return ContainerUtil.map2Array(
+            actions,
+            SuppressIntentionAction.class,
+            fix -> SuppressIntentionActionFromFix.convertBatchToSuppressIntentionAction((SuppressQuickFix) fix)
+        );
     }
 
     @RequiredUIAccess
@@ -115,8 +145,7 @@ public class SuppressActionWrapper extends ActionGroup implements CompactActionG
                     action.invoke(myProject, null, element);
                 }
                 if (startModificationCount != tracker.getModificationCount()) {
-                    Set<GlobalInspectionContextImpl> globalInspectionContexts = myManager.getRunningContexts();
-                    for (GlobalInspectionContextImpl context : globalInspectionContexts) {
+                    for (GlobalInspectionContextImpl context : InspectionContextManager.getInstance(myProject).getShownContexts()) {
                         context.ignoreElement(myToolWrapper.getTool(), container);
                         if (descriptor != null) {
                             context.getPresentation(myToolWrapper).ignoreCurrentElementProblem(refEntity, descriptor);
@@ -133,7 +162,7 @@ public class SuppressActionWrapper extends ActionGroup implements CompactActionG
 
     @Override
     public void update(AnActionEvent e) {
-        e.getPresentation().setEnabled(InspectionManagerImpl.getSuppressActions(myToolWrapper) != null);
+        e.getPresentation().setEnabled(getSuppressActions(myToolWrapper).length > 0);
     }
 
     @RequiredReadAction
@@ -191,8 +220,7 @@ public class SuppressActionWrapper extends ActionGroup implements CompactActionG
                             break;
                         }
                     }
-                    Set<GlobalInspectionContextImpl> globalInspectionContexts = myManager.getRunningContexts();
-                    for (GlobalInspectionContextImpl context : globalInspectionContexts) {
+                    for (GlobalInspectionContextImpl context : InspectionContextManager.getInstance(myProject).getShownContexts()) {
                         context.refreshViews();
                     }
                     CommandProcessor.getInstance().markCurrentCommandAsGlobal(myProject);

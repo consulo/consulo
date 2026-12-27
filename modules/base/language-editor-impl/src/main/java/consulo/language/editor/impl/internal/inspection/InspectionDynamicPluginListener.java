@@ -24,7 +24,7 @@ import consulo.language.editor.DaemonCodeAnalyzer;
 import consulo.language.editor.impl.internal.inspection.scheme.InspectionProfileImpl;
 import consulo.language.editor.inspection.scheme.InspectionProfileManager;
 import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
-import consulo.language.editor.inspection.scheme.Profile;
+import consulo.language.editor.inspection.scheme.InspectionProfile;
 import consulo.project.Project;
 import consulo.project.ProjectManager;
 import org.jspecify.annotations.Nullable;
@@ -57,7 +57,7 @@ public class InspectionDynamicPluginListener implements DynamicPluginListener {
         }
 
         InspectionProfileManager applicationManager = InspectionProfileManager.getInstance();
-        for (Profile profile : applicationManager.getProfiles()) {
+        for (InspectionProfile profile : applicationManager.getProfiles()) {
             if (profile instanceof InspectionProfileImpl profileImpl) {
                 applicationManager.fireProfileChanged(profileImpl);
             }
@@ -71,7 +71,7 @@ public class InspectionDynamicPluginListener implements DynamicPluginListener {
     }
 
     private static void forEachProfile(BiConsumer<InspectionProfileImpl, @Nullable Project> action) {
-        for (Profile profile : InspectionProfileManager.getInstance().getProfiles()) {
+        for (InspectionProfile profile : InspectionProfileManager.getInstance().getProfiles()) {
             if (profile instanceof InspectionProfileImpl profileImpl) {
                 action.accept(profileImpl, null);
             }
@@ -82,7 +82,7 @@ public class InspectionDynamicPluginListener implements DynamicPluginListener {
                 continue;
             }
 
-            for (Profile profile : InspectionProjectProfileManager.getInstance(project).getProfiles()) {
+            for (InspectionProfile profile : InspectionProjectProfileManager.getInstance(project).getProfiles()) {
                 if (profile instanceof InspectionProfileImpl profileImpl) {
                     action.accept(profileImpl, project);
                 }

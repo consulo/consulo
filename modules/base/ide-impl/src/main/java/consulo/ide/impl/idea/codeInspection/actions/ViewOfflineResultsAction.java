@@ -24,20 +24,18 @@ import consulo.fileChooser.FileChooserDescriptor;
 import consulo.ide.impl.idea.analysis.PerformAnalysisInBackgroundOption;
 import consulo.ide.impl.idea.codeInspection.InspectionApplication;
 import consulo.ide.impl.idea.codeInspection.ex.GlobalInspectionContextImpl;
-import consulo.ide.impl.idea.codeInspection.ex.InspectionManagerImpl;
+import consulo.ide.impl.idea.codeInspection.ex.InspectionContextManager;
 import consulo.ide.impl.idea.codeInspection.offline.OfflineProblemDescriptor;
 import consulo.ide.impl.idea.codeInspection.offlineViewer.OfflineInspectionRVContentProvider;
 import consulo.ide.impl.idea.codeInspection.offlineViewer.OfflineViewParseUtil;
 import consulo.ide.impl.idea.codeInspection.ui.InspectionResultsView;
 import consulo.language.editor.impl.inspection.reference.RefManagerImpl;
-import consulo.language.editor.impl.internal.inspection.InspectionProjectProfileManager;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.impl.internal.inspection.scheme.InspectionProfileImpl;
 import consulo.language.editor.impl.internal.inspection.scheme.InspectionToolRegistrar;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
-import consulo.language.editor.inspection.scheme.InspectionManager;
 import consulo.language.editor.inspection.scheme.InspectionProfile;
 import consulo.language.editor.inspection.scheme.InspectionProfileManager;
-import consulo.language.editor.inspection.scheme.Profile;
 import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.editor.rawHighlight.HighlightDisplayLevel;
 import consulo.language.editor.scope.AnalysisScope;
@@ -170,7 +168,7 @@ public class ViewOfflineResultsAction extends LegacyDumbAwareAction {
         final Map<String, Map<String, Set<OfflineProblemDescriptor>>> resMap,
         String title
     ) {
-        Profile profile;
+        InspectionProfile profile;
         if (profileName != null) {
             profile = InspectionProjectProfileManager.getInstance(project).getProfile(profileName, false);
             if (profile == null) {
@@ -224,8 +222,7 @@ public class ViewOfflineResultsAction extends LegacyDumbAwareAction {
         String title
     ) {
         AnalysisScope scope = new AnalysisScope(project);
-        InspectionManagerImpl managerEx = (InspectionManagerImpl) InspectionManager.getInstance(project);
-        GlobalInspectionContextImpl context = managerEx.createNewGlobalContext(false);
+        GlobalInspectionContextImpl context = InspectionContextManager.getInstance(project).createContext();
         context.setExternalProfile(inspectionProfile);
         context.setCurrentScope(scope);
         context.initializeTools(new ArrayList<>(), new ArrayList<>(), new ArrayList<>());

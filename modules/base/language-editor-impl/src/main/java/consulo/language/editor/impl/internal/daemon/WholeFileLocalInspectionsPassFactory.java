@@ -30,7 +30,7 @@ import consulo.language.editor.inspection.scheme.LocalInspectionToolWrapper;
 import consulo.language.editor.impl.internal.highlight.DefaultHighlightInfoProcessor;
 import consulo.language.editor.inspection.scheme.InspectionManager;
 import consulo.language.editor.inspection.scheme.InspectionProfileWrapper;
-import consulo.language.editor.inspection.scheme.Profile;
+import consulo.language.editor.inspection.scheme.InspectionProfile;
 import consulo.language.editor.inspection.scheme.event.ProfileChangeAdapter;
 import consulo.language.editor.localize.DaemonLocalize;
 import consulo.language.psi.PsiElement;
@@ -62,12 +62,12 @@ public class WholeFileLocalInspectionsPassFactory implements TextEditorHighlight
 
         myProject.getMessageBus().connect().subscribe(ProfileChangeAdapter.class, new ProfileChangeAdapter() {
             @Override
-            public void profileChanged(@Nullable Profile profile) {
+            public void profileChanged(@Nullable InspectionProfile profile) {
                 myFileToolsCache.clear();
             }
 
             @Override
-            public void profileActivated(@Nullable Profile oldProfile, @Nullable Profile profile) {
+            public void profileActivated(@Nullable InspectionProfile oldProfile, @Nullable InspectionProfile profile) {
                 myFileToolsCache.clear();
             }
         });

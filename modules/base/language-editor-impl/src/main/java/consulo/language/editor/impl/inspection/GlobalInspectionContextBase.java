@@ -138,7 +138,7 @@ public class GlobalInspectionContextBase extends UserDataHolderBase implements G
         InspectionManager managerEx = InspectionManager.getInstance(myProject);
         String currentProfile = managerEx.getCurrentProfile();
         InspectionProjectProfileManager inspectionProfileManager = InspectionProjectProfileManager.getInstance(myProject);
-        Profile profile = inspectionProfileManager.getProfile(currentProfile, false);
+        InspectionProfile profile = inspectionProfileManager.getProfile(currentProfile, false);
         if (profile == null) {
             profile = InspectionProfileManager.getInstance().getProfile(currentProfile);
             if (profile != null) {
@@ -434,7 +434,7 @@ public class GlobalInspectionContextBase extends UserDataHolderBase implements G
 
     public static void codeCleanup(Project project, AnalysisScope scope, @Nullable Runnable runnable) {
         GlobalInspectionContextBase globalContext =
-            (GlobalInspectionContextBase)InspectionManager.getInstance(project).createNewGlobalContext(false);
+            (GlobalInspectionContextBase)InspectionManager.getInstance(project).createNewGlobalContext();
         InspectionProfile profile = InspectionProjectProfileManager.getInstance(project).getInspectionProfile();
         globalContext.codeCleanup(project, scope, profile, null, runnable, false);
     }
@@ -458,7 +458,7 @@ public class GlobalInspectionContextBase extends UserDataHolderBase implements G
                 return;
             }
             GlobalInspectionContextBase globalContext =
-                (GlobalInspectionContextBase)InspectionManager.getInstance(project).createNewGlobalContext(false);
+                (GlobalInspectionContextBase)InspectionManager.getInstance(project).createNewGlobalContext();
             InspectionProfile profile = InspectionProjectProfileManager.getInstance(project).getInspectionProfile();
             AnalysisScope analysisScope =
                 new AnalysisScope(new LocalSearchScope(psiElements.toArray(new PsiElement[psiElements.size()])), project);

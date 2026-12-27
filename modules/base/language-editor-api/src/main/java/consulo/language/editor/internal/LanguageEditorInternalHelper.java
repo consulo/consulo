@@ -31,6 +31,7 @@ import consulo.language.Language;
 import consulo.language.editor.annotation.Annotation;
 import consulo.language.editor.annotation.Annotator;
 import consulo.language.editor.gutter.LineMarkerInfo;
+import consulo.language.editor.inspection.GlobalInspectionContext;
 import consulo.language.editor.rawHighlight.HighlightInfo;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
@@ -71,6 +72,11 @@ public interface LanguageEditorInternalHelper {
         int endOffset,
         List<? extends TextRange> enabledRanges
     );
+
+    /**
+     * The context a run of inspections has, with the view of its results where the frontend has one.
+     */
+    GlobalInspectionContext createGlobalInspectionContext(Project project);
 
     default void appendFragmentsForSpeedSearch(
         JComponent speedSearchEnabledComponent,

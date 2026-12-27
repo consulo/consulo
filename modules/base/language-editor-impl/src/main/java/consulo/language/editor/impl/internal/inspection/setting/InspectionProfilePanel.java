@@ -22,7 +22,7 @@ import consulo.colorScheme.TextAttributesKey;
 import consulo.configurable.ConfigurationException;
 import consulo.disposer.Disposable;
 import consulo.language.editor.annotation.HighlightSeverity;
-import consulo.language.editor.impl.internal.inspection.InspectionProjectProfileManager;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.impl.internal.inspection.scheme.InspectionProfileImpl;
 import consulo.language.editor.impl.internal.inspection.scheme.ToolsImpl;
 import consulo.language.editor.impl.internal.rawHighlight.SeverityRegistrarImpl;
@@ -33,7 +33,7 @@ import consulo.language.editor.inspection.scheme.InspectionProfileManager;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
 import consulo.language.editor.inspection.scheme.LocalInspectionToolWrapper;
 import consulo.language.editor.inspection.scheme.ModifiableModel;
-import consulo.language.editor.inspection.scheme.ProfileManager;
+import consulo.language.editor.inspection.scheme.BaseInspectionProfileManager;
 import consulo.language.editor.internal.inspection.ScopeToolState;
 import consulo.language.editor.rawHighlight.HighlightDisplayLevel;
 import consulo.language.editor.rawHighlight.HighlightInfoTypeImpl;
@@ -915,7 +915,7 @@ public class InspectionProfilePanel implements Disposable {
             selectedProfile.getProfileManager().updateProfile(selectedProfile);
         }
 
-        ProfileManager profileManager = myShareProfile ? myProjectProfileManager : InspectionProfileManager.getInstance();
+        BaseInspectionProfileManager profileManager = myShareProfile ? myProjectProfileManager : InspectionProfileManager.getInstance();
         selectedProfile.setProjectLevel(myShareProfile);
         if (selectedProfile.getProfileManager() != profileManager) {
             if (selectedProfile.getProfileManager().getProfile(selectedProfile.getName(), false) != null) {
@@ -939,7 +939,7 @@ public class InspectionProfilePanel implements Disposable {
         }
     }
 
-    private static void copyUsedSeveritiesIfUndefined(InspectionProfileImpl selectedProfile, ProfileManager profileManager) {
+    private static void copyUsedSeveritiesIfUndefined(InspectionProfileImpl selectedProfile, BaseInspectionProfileManager profileManager) {
         SeverityRegistrarImpl registrar = (SeverityRegistrarImpl) ((SeverityProvider) profileManager).getSeverityRegistrar();
         Set<HighlightSeverity> severities = selectedProfile.getUsedSeverities();
         for (Iterator<HighlightSeverity> iterator = severities.iterator(); iterator.hasNext(); ) {

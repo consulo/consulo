@@ -17,12 +17,15 @@ package consulo.language.editor.impl.internal.inspection;
 
 import consulo.annotation.component.ServiceImpl;
 import consulo.application.Application;
+import consulo.application.SideEffectGuard;
 import consulo.application.impl.internal.IdeaModalityState;
 import consulo.colorScheme.TextAttributesKey;
 import consulo.component.persist.*;
 import consulo.component.persist.scheme.BaseSchemeProcessor;
 import consulo.component.persist.scheme.SchemeManager;
 import consulo.component.persist.scheme.SchemeManagerFactory;
+import consulo.disposer.Disposable;
+import consulo.disposer.util.DisposerUtil;
 import consulo.language.editor.annotation.HighlightSeverity;
 import consulo.language.editor.impl.internal.inspection.scheme.InspectionProfileConvertor;
 import consulo.language.editor.impl.internal.inspection.scheme.InspectionProfileImpl;
@@ -32,7 +35,7 @@ import consulo.language.editor.inspection.InspectionsBundle;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.inspection.scheme.InspectionProfile;
 import consulo.language.editor.inspection.scheme.InspectionProfileManager;
-import consulo.language.editor.inspection.scheme.Profile;
+import consulo.language.editor.inspection.scheme.event.ProfileChangeAdapter;
 import consulo.language.editor.internal.InspectionCacheService;
 import consulo.language.editor.rawHighlight.HighlightDisplayLevel;
 import consulo.language.editor.rawHighlight.HighlightInfoType;
@@ -44,18 +47,20 @@ import consulo.project.ProjectManager;
 import consulo.ui.ex.awt.Messages;
 import consulo.ui.image.Image;
 import consulo.util.collection.ArrayUtil;
+import consulo.util.collection.Lists;
 import consulo.util.lang.Comparing;
 import consulo.util.xml.serializer.InvalidDataException;
 import consulo.util.xml.serializer.WriteExternalException;
-import org.jspecify.annotations.Nullable;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import org.jdom.Element;
 import org.jdom.JDOMException;
+import org.jspecify.annotations.Nullable;
 
 import java.io.File;
 import java.io.IOException;
 import java.util.Collection;
+import java.util.List;
 
 @Singleton
 @State(
@@ -67,10 +72,13 @@ import java.util.Collection;
     additionalExportFile = InspectionProfileManager.FILE_SPEC
 )
 @ServiceImpl
-public class InspectionProfileManagerImpl extends InspectionProfileManager implements SeverityProvider, PersistentStateComponent<Element> {
+public class InspectionProfileManagerImpl extends InspectionProfileManager implements PersistentStateComponent<Element> {
+    private static final String PROFILE_NAME = "profile_name";
+
     private final InspectionCacheService myCacheService;
     private final SchemeManager<InspectionProfile, InspectionProfileImpl> mySchemeManager;
     private final SeverityRegistrarImpl mySeverityRegistrar;
+    private final List<ProfileChangeAdapter> myProfileChangeListeners = Lists.newLockFreeCopyOnWriteList();
 
     protected static final Logger LOG = Logger.getInstance(InspectionProfileManagerImpl.class);
 
@@ -93,7 +101,7 @@ public class InspectionProfileManagerImpl extends InspectionProfileManager imple
                 @Override
                 public InspectionProfileImpl readScheme(Element element) {
                     InspectionProfileImpl profile = new InspectionProfileImpl(
-                        InspectionProfileLoadUtil.getProfileName(element),
+                        element.getAttributeValue(PROFILE_NAME, "unnamed"),
                         InspectionToolRegistrar.fromService(myCacheService),
                         InspectionProfileManagerImpl.this
                     );
@@ -122,7 +130,7 @@ public class InspectionProfileManagerImpl extends InspectionProfileManager imple
                 @Override
                 public Element writeScheme(InspectionProfileImpl scheme) {
                     Element root = new Element("inspections");
-                    root.setAttribute("profile_name", scheme.getName());
+                    root.setAttribute(PROFILE_NAME, scheme.getName());
                     scheme.serializeInto(root, false);
                     return root;
                 }
@@ -139,9 +147,9 @@ public class InspectionProfileManagerImpl extends InspectionProfileManager imple
 
                 @Override
                 public void onCurrentSchemeChanged(InspectionProfileImpl oldCurrentScheme) {
-                    Profile current = mySchemeManager.getCurrentScheme();
+                    InspectionProfile current = mySchemeManager.getCurrentScheme();
                     if (current != null) {
-                        fireProfileChanged(oldCurrentScheme, current, null);
+                        fireProfileActivated(oldCurrentScheme, current);
                     }
                 }
 
@@ -198,14 +206,14 @@ public class InspectionProfileManagerImpl extends InspectionProfileManager imple
     }
 
     @Override
-    public void updateProfile(Profile profile) {
-        mySchemeManager.addNewScheme((InspectionProfile)profile, true);
+    public void updateProfile(InspectionProfile profile) {
+        mySchemeManager.addNewScheme(profile, true);
         updateProfileImpl(profile);
     }
 
-    private static void updateProfileImpl(Profile profile) {
+    private static void updateProfileImpl(InspectionProfile profile) {
         for (Project project : ProjectManager.getInstance().getOpenProjects()) {
-            InspectionProjectProfileManager.getInstance(project).initProfileWrapper(profile);
+            InspectionProjectProfileManagerImpl.getInstanceImpl(project).initProfileWrapper(profile);
         }
     }
 
@@ -248,22 +256,22 @@ public class InspectionProfileManagerImpl extends InspectionProfileManager imple
     }
 
     @Override
-    public Profile createProfile() {
+    public InspectionProfile createProfile() {
         return createSampleProfile();
     }
 
     @Override
     public void setRootProfile(String rootProfile) {
-        Profile current = mySchemeManager.getCurrentScheme();
+        InspectionProfile current = mySchemeManager.getCurrentScheme();
         if (current != null && !Comparing.strEqual(rootProfile, current.getName())) {
-            fireProfileChanged(current, getProfile(rootProfile), null);
+            fireProfileActivated(current, getProfile(rootProfile));
         }
         mySchemeManager.setCurrentSchemeName(rootProfile);
     }
 
     @Override
-    public Profile getProfile(String name, boolean returnRootProfileIfNamedIsAbsent) {
-        Profile found = mySchemeManager.findSchemeByName(name);
+    public InspectionProfile getProfile(String name, boolean returnRootProfileIfNamedIsAbsent) {
+        InspectionProfile found = mySchemeManager.findSchemeByName(name);
         if (found != null) {
             return found;
         }
@@ -276,8 +284,8 @@ public class InspectionProfileManagerImpl extends InspectionProfileManager imple
 
     
     @Override
-    public Profile getRootProfile() {
-        Profile current = mySchemeManager.getCurrentScheme();
+    public InspectionProfile getRootProfile() {
+        InspectionProfile current = mySchemeManager.getCurrentScheme();
         if (current != null) {
             return current;
         }
@@ -297,8 +305,8 @@ public class InspectionProfileManagerImpl extends InspectionProfileManager imple
     }
 
     @Override
-    public void addProfile(Profile profile) {
-        mySchemeManager.addNewScheme((InspectionProfile)profile, true);
+    public void addProfile(InspectionProfile profile) {
+        mySchemeManager.addNewScheme(profile, true);
     }
 
     @Override
@@ -307,7 +315,35 @@ public class InspectionProfileManagerImpl extends InspectionProfileManager imple
     }
 
     @Override
-    public Profile getProfile(String name) {
-        return getProfile(name, true);
+    public void addProfileChangeListener(ProfileChangeAdapter listener) {
+        myProfileChangeListeners.add(listener);
+    }
+
+    @Override
+    public void addProfileChangeListener(ProfileChangeAdapter listener, Disposable parentDisposable) {
+        DisposerUtil.add(listener, myProfileChangeListeners, parentDisposable);
+    }
+
+    @Override
+    public void removeProfileChangeListener(ProfileChangeAdapter listener) {
+        myProfileChangeListeners.remove(listener);
+    }
+
+    @Override
+    public void fireProfileChanged(InspectionProfile profile) {
+        SideEffectGuard.checkSideEffectAllowed(SideEffectGuard.EffectType.SETTINGS);
+        if (profile instanceof InspectionProfileImpl profileImpl) {
+            profileImpl.profileChanged();
+        }
+        for (ProfileChangeAdapter listener : myProfileChangeListeners) {
+            listener.profileChanged(profile);
+        }
+    }
+
+    private void fireProfileActivated(InspectionProfile oldProfile, InspectionProfile profile) {
+        SideEffectGuard.checkSideEffectAllowed(SideEffectGuard.EffectType.SETTINGS);
+        for (ProfileChangeAdapter listener : myProfileChangeListeners) {
+            listener.profileActivated(oldProfile, profile);
+        }
     }
 }

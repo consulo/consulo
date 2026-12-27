@@ -33,12 +33,14 @@ import consulo.language.editor.inspection.LocalInspectionTool;
 import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.ProblemHighlightType;
+import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.inspection.scheme.InspectionManager;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.scope.GlobalSearchScope;
 import consulo.language.psi.stub.FileBasedIndex;
 import consulo.language.psi.stub.ILightStubFileElementType;
+import consulo.localize.LocalizeValue;
 import consulo.module.content.ProjectRootManager;
 import consulo.project.Project;
 import consulo.project.content.GeneratedSourcesFilter;
@@ -101,7 +103,7 @@ public abstract class DuplicatesInspectionBase extends LocalInspectionTool {
       if (path == null) {
         path = file.getPath();
       }
-      String message = "Found duplicated code in " + path;
+      LocalizeValue message = InspectionLocalize.duplicatesFoundProblemDescriptor(path);
 
       PsiElement targetElement = processor.reportedPsi.get(offset);
       TextRange rangeInElement = entry.getValue();
@@ -121,9 +123,14 @@ public abstract class DuplicatesInspectionBase extends LocalInspectionTool {
         if (!isOnTheFly) extractMethodFix = null;
       }
 
-      ProblemDescriptor descriptor = manager
-        .createProblemDescriptor(targetElement, rangeInElement, message, ProblemHighlightType.GENERIC_ERROR_OR_WARNING, isOnTheFly, fix,
-                                 viewAllDupesFix, extractMethodFix);
+      ProblemDescriptor descriptor = manager.newProblemDescriptor(message)
+        .range(targetElement, rangeInElement)
+        .highlightType(ProblemHighlightType.GENERIC_ERROR_OR_WARNING)
+        .onTheFly(isOnTheFly)
+        .withOptionalFix(fix)
+        .withOptionalFix(viewAllDupesFix)
+        .withOptionalFix(extractMethodFix)
+        .create();
       descriptors.add(descriptor);
     }
 

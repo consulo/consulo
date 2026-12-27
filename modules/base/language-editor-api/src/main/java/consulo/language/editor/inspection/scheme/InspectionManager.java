@@ -341,7 +341,7 @@ public abstract class InspectionManager {
             .create();
     }
 
-    public abstract GlobalInspectionContext createNewGlobalContext(boolean reuse);
+    public abstract GlobalInspectionContext createNewGlobalContext();
 
     public abstract String getCurrentProfile();
 }

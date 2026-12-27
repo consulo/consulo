@@ -17,7 +17,6 @@ package consulo.language.editor.impl.internal;
 
 import consulo.codeEditor.DocumentMarkupModel;
 import consulo.codeEditor.Editor;
-import consulo.codeEditor.markup.MarkupModel;
 import consulo.codeEditor.markup.MarkupModelEx;
 import consulo.colorScheme.EditorColorsScheme;
 import consulo.document.Document;
@@ -32,6 +31,8 @@ import consulo.language.editor.impl.internal.highlight.AnnotationHolderImpl;
 import consulo.language.editor.impl.highlight.HighlightingSession;
 import consulo.language.editor.impl.internal.highlight.BackgroundUpdateHighlightersUtilImpl;
 import consulo.language.editor.impl.internal.highlight.HighlightingSessionImpl;
+import consulo.language.editor.impl.inspection.GlobalInspectionContextBase;
+import consulo.language.editor.inspection.GlobalInspectionContext;
 import consulo.language.editor.internal.DaemonProgressIndicator;
 import consulo.language.editor.internal.DaemonCodeAnalyzerInternal;
 import consulo.language.editor.internal.LanguageEditorInternalHelper;
@@ -57,6 +58,11 @@ import java.util.List;
  * @since 2026-12-02
  */
 public class BaseLanguageEditorInternalHelper implements LanguageEditorInternalHelper {
+    @Override
+    public GlobalInspectionContext createGlobalInspectionContext(Project project) {
+        return new GlobalInspectionContextBase(project);
+    }
+
     @Override
     @RequiredUIAccess
     public void doWrapLongLinesIfNecessary(

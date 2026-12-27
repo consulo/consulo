@@ -21,7 +21,6 @@ import consulo.language.editor.annotation.ProblemGroup;
 import consulo.language.editor.inspection.scheme.InspectionManager;
 import consulo.language.editor.rawHighlight.HighlightInfo;
 import consulo.language.psi.PsiElement;
-import consulo.util.lang.StringUtil;
 
 import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
@@ -54,8 +53,11 @@ public class GlobalInspectionUtil {
       }
     });
 
-    ProblemDescriptor descriptor = manager.createProblemDescriptor(elt, range, createInspectionMessage(info.getDescription().get()), ProblemHighlightType.from(info.getType()), false,
-                                                                   fixes.isEmpty() ? null : fixes.toArray(new LocalQuickFix[fixes.size()]));
+    ProblemDescriptor descriptor = manager.newProblemDescriptor(info.getDescription().map(GlobalInspectionUtil::createInspectionMessage))
+      .range(elt, range)
+      .highlightType(ProblemHighlightType.from(info.getType()))
+      .withFixes(fixes)
+      .create();
     descriptor.setProblemGroup(problemGroup);
     problemDescriptionsProcessor.addProblemElement(GlobalInspectionContextUtil.retrieveRefElement(elt, globalContext), descriptor);
   }

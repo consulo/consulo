@@ -32,7 +32,6 @@ import consulo.language.editor.inspection.scheme.*;
 import consulo.language.editor.internal.inspection.ScopeToolState;
 import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.editor.rawHighlight.HighlightDisplayLevel;
-import consulo.language.editor.rawHighlight.SeverityProvider;
 import consulo.language.psi.PsiElement;
 import consulo.logging.Logger;
 import consulo.project.Project;
@@ -42,8 +41,10 @@ import consulo.util.interner.Interner;
 import consulo.util.jdom.interner.JDOMInterner;
 import consulo.util.lang.Comparing;
 import consulo.util.xml.serializer.InvalidDataException;
+import consulo.util.xml.serializer.SmartSerializer;
 import consulo.util.xml.serializer.WriteExternalException;
 import consulo.util.xml.serializer.annotation.Attribute;
+import consulo.util.xml.serializer.annotation.OptionTag;
 import consulo.util.xml.serializer.annotation.Tag;
 import consulo.util.xml.serializer.annotation.Transient;
 import org.jdom.Element;
@@ -58,13 +59,30 @@ import java.util.function.Supplier;
 /**
  * @author max
  */
-public class InspectionProfileImpl extends ProfileEx implements ModifiableModel, InspectionProfile, ExternalizableScheme {
+public class InspectionProfileImpl implements ModifiableModel, ExternalizableScheme {
     public static final String INSPECTION_TOOL_TAG = "inspection_tool";
     public static final String CLASS_TAG = "class";
     private static final Logger LOG = Logger.getInstance(InspectionProfileImpl.class);
     private static final String VALID_VERSION = "1.0";
     private static final String VERSION_TAG = "version";
     private static final String USED_LEVELS = "used_levels";
+    // elements of old versions
+    private static final String SCOPES = "scopes";
+    private static final String SCOPE = "scope";
+    private static final String PROFILE = "profile";
+    private static final String NAME = "name";
+
+    private final SmartSerializer mySerializer = SmartSerializer.skipEmptySerializer();
+    private String myName;
+    /**
+     * Not used, old versions wrote it.
+     */
+    @SuppressWarnings("unused")
+    @OptionTag("myLocal")
+    private boolean myLocal;
+    private BaseInspectionProfileManager myProfileManager;
+    private boolean myProjectLevel;
+
     private final Supplier<Collection<InspectionToolWrapper<?>>> myRegistrar;
     
     private final Map<String, Element> myUninstalledInspectionsSettings;
@@ -82,8 +100,7 @@ public class InspectionProfileImpl extends ProfileEx implements ModifiableModel,
     private volatile boolean myInitialized;
 
     public InspectionProfileImpl(InspectionProfileImpl inspectionProfile) {
-        super(inspectionProfile.getName());
-
+        myName = inspectionProfile.getName();
         myRegistrar = inspectionProfile.myRegistrar;
         myUninstalledInspectionsSettings = new LinkedHashMap<>(inspectionProfile.myUninstalledInspectionsSettings);
 
@@ -97,15 +114,15 @@ public class InspectionProfileImpl extends ProfileEx implements ModifiableModel,
 
     public InspectionProfileImpl(String profileName,
                                  Supplier<Collection<InspectionToolWrapper<?>>> registrar,
-                                 ProfileManager profileManager) {
+                                 BaseInspectionProfileManager profileManager) {
         this(profileName, registrar, profileManager, true);
     }
 
     public InspectionProfileImpl(String profileName,
                                  Supplier<Collection<InspectionToolWrapper<?>>> registrar,
-                                 ProfileManager profileManager,
+                                 BaseInspectionProfileManager profileManager,
                                  boolean withDefault) {
-        super(profileName);
+        myName = profileName;
         myRegistrar = registrar;
         myBaseProfile = withDefault ? getDefaultProfile(registrar, profileManager) : null;
         setProfileManager(profileManager);
@@ -140,8 +157,41 @@ public class InspectionProfileImpl extends ProfileEx implements ModifiableModel,
         return inspectionTool;
     }
 
-    public static InspectionProfileImpl getDefaultProfile(Supplier<Collection<InspectionToolWrapper<?>>> registrar, ProfileManager profileManager) {
+    public static InspectionProfileImpl getDefaultProfile(Supplier<Collection<InspectionToolWrapper<?>>> registrar, BaseInspectionProfileManager profileManager) {
         return new InspectionProfileImpl("Default", registrar, profileManager, false);
+    }
+
+    @Override
+    @OptionTag("myName")
+    public String getName() {
+        return myName;
+    }
+
+    @Override
+    public void setName(String name) {
+        myName = name;
+    }
+
+    @Override
+    @Transient
+    public boolean isProjectLevel() {
+        return myProjectLevel;
+    }
+
+    @Override
+    public void setProjectLevel(boolean isProjectLevel) {
+        myProjectLevel = isProjectLevel;
+    }
+
+    @Override
+    @Transient
+    public BaseInspectionProfileManager getProfileManager() {
+        return myProfileManager;
+    }
+
+    @Override
+    public void setProfileManager(BaseInspectionProfileManager profileManager) {
+        myProfileManager = profileManager;
     }
 
     @Override
@@ -208,16 +258,15 @@ public class InspectionProfileImpl extends ProfileEx implements ModifiableModel,
         Project project = element == null ? null : element.getProject();
         ToolsImpl tools = getTools(inspectionToolKey.toString(), project);
         HighlightDisplayLevel level = tools != null ? tools.getLevel(element) : HighlightDisplayLevel.WARNING;
-        if (!((SeverityProvider) getProfileManager()).getOwnSeverityRegistrar().isSeverityValid(level.getSeverity().getName())) {
+        if (!getProfileManager().getOwnSeverityRegistrar().isSeverityValid(level.getSeverity().getName())) {
             level = HighlightDisplayLevel.WARNING;
             setErrorLevel(inspectionToolKey, level, project);
         }
         return level;
     }
 
-    @Override
     public void readExternal(Element element) throws InvalidDataException {
-        super.readExternal(element);
+        mySerializer.readExternal(this, element);
 
         if (!Application.get().isUnitTestMode() || myBaseProfile == null) {
             // todo remove this strange side effect
@@ -231,7 +280,7 @@ public class InspectionProfileImpl extends ProfileEx implements ModifiableModel,
         Element highlightElement = element.getChild(USED_LEVELS);
         if (highlightElement != null) {
             // from old profiles
-            ((SeverityRegistrarImpl) ((SeverityProvider) getProfileManager()).getOwnSeverityRegistrar()).readExternal(highlightElement);
+            ((SeverityRegistrarImpl) getProfileManager().getOwnSeverityRegistrar()).readExternal(highlightElement);
         }
 
         Interner<String> interner = Interner.createStringInterner();
@@ -254,12 +303,15 @@ public class InspectionProfileImpl extends ProfileEx implements ModifiableModel,
         return result;
     }
 
-    @Override
+    public void writeExternal(Element element) {
+        serializeInto(element, true);
+    }
+
     public void serializeInto(Element element, boolean preserveCompatibility) {
         // must be first - compatibility
         element.setAttribute(VERSION_TAG, VALID_VERSION);
 
-        super.serializeInto(element, preserveCompatibility);
+        mySerializer.writeExternal(this, element, preserveCompatibility);
 
         synchronized (myExternalInfo) {
             if (!myInitialized) {
@@ -576,9 +628,17 @@ public class InspectionProfileImpl extends ProfileEx implements ModifiableModel,
 
     @Override
     public void copyFrom(InspectionProfile profile) {
-        super.copyFrom(profile);
+        InspectionProfileImpl source = (InspectionProfileImpl) profile;
+        try {
+            Element config = new Element("config");
+            source.writeExternal(config);
+            readExternal(config);
+        }
+        catch (InvalidDataException e) {
+            LOG.error(e);
+        }
 
-        myBaseProfile = ((InspectionProfileImpl) profile).myBaseProfile;
+        myBaseProfile = source.myBaseProfile;
     }
 
     /**
@@ -808,17 +868,16 @@ public class InspectionProfileImpl extends ProfileEx implements ModifiableModel,
         myDescription = description;
     }
 
-    @Override
     public void convert(Element element, Project project) {
         initInspectionTools(project);
-        Element scopes = element.getChild(DefaultProjectProfileManager.SCOPES);
+        Element scopes = element.getChild(SCOPES);
         if (scopes == null) {
             return;
         }
         List children = scopes.getChildren(SCOPE);
         for (Object s : children) {
             Element scopeElement = (Element) s;
-            String profile = scopeElement.getAttributeValue(DefaultProjectProfileManager.PROFILE);
+            String profile = scopeElement.getAttributeValue(PROFILE);
             if (profile != null) {
                 InspectionProfileImpl inspectionProfile = (InspectionProfileImpl) getProfileManager().getProfile(profile);
                 if (inspectionProfile != null) {
@@ -935,7 +994,6 @@ public class InspectionProfileImpl extends ProfileEx implements ModifiableModel,
         return myDisplayLevelMap;
     }
 
-    @Override
     public void profileChanged() {
         myDisplayLevelMap = null;
     }
@@ -994,6 +1052,11 @@ public class InspectionProfileImpl extends ProfileEx implements ModifiableModel,
     @Override
     public boolean equals(@Nullable Object o) {
         return o == this
-            || super.equals(o) && o instanceof InspectionProfileImpl that && getProfileManager() == that.getProfileManager();
+            || o instanceof InspectionProfileImpl that && myName.equals(that.myName) && getProfileManager() == that.getProfileManager();
+    }
+
+    @Override
+    public int hashCode() {
+        return myName.hashCode();
     }
 }

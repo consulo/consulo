@@ -16,7 +16,7 @@
 package consulo.language.editor.impl.internal.inspection.setting;
 
 import consulo.application.Application;
-import consulo.language.editor.impl.internal.inspection.InspectionProjectProfileManager;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.impl.internal.inspection.scheme.InspectionProfileImpl;
 import consulo.language.editor.inspection.scheme.InspectionProfileManager;
 

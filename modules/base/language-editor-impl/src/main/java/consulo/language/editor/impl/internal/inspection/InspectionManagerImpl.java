@@ -16,32 +16,36 @@
 package consulo.language.editor.impl.internal.inspection;
 
 import consulo.annotation.access.RequiredReadAction;
-import consulo.application.Application;
+import consulo.annotation.component.ServiceImpl;
 import consulo.language.editor.inspection.*;
 import consulo.language.editor.inspection.scheme.InspectionManager;
 import consulo.language.editor.inspection.scheme.InspectionProfileManager;
 import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
+import consulo.language.editor.internal.LanguageEditorInternalHelper;
 import consulo.language.psi.*;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.module.Module;
 import consulo.project.Project;
+import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 
-public abstract class InspectionManagerBase extends InspectionManager {
-    private static final Logger LOG = Logger.getInstance(InspectionManagerBase.class);
-
-
+@Singleton
+@ServiceImpl
+public class InspectionManagerImpl extends InspectionManager {
+    private static final Logger LOG = Logger.getInstance(InspectionManagerImpl.class);
 
     private final Project myProject;
-    protected String myCurrentProfileName;
+    private @Nullable String myCurrentProfileName;
 
-    public InspectionManagerBase(Project project) {
+    @Inject
+    public InspectionManagerImpl(Project project) {
         myProject = project;
     }
 
-    
     @Override
     @RequiredReadAction
     public List<ProblemDescriptor> runLocalToolLocaly(LocalInspectionTool tool, PsiFile file, Object state) {
@@ -66,13 +70,11 @@ public abstract class InspectionManagerBase extends InspectionManager {
         return holder.getResults();
     }
 
-    
     @Override
     public ProblemsHolder createProblemsHolder(PsiFile file, boolean onTheFly) {
         return new ProblemsHolderImpl(this, file, onTheFly);
     }
 
-    
     @Override
     public Project getProject() {
         return myProject;
@@ -84,7 +86,6 @@ public abstract class InspectionManagerBase extends InspectionManager {
     }
 
     @Override
-    
     public CommonProblemDescriptor createProblemDescriptor(String descriptionTemplate, QuickFix... fixes) {
         return new CommonProblemDescriptorBase(fixes, LocalizeValue.of(descriptionTemplate));
     }
@@ -108,5 +109,17 @@ public abstract class InspectionManagerBase extends InspectionManager {
             }
         }
         return myCurrentProfileName;
+    }
+
+    /**
+     * The profile chosen for the inspections the user runs by hand.
+     */
+    public void setProfile(String name) {
+        myCurrentProfileName = name;
+    }
+
+    @Override
+    public GlobalInspectionContext createNewGlobalContext() {
+        return LanguageEditorInternalHelper.getInstance().createGlobalInspectionContext(myProject);
     }
 }

@@ -17,10 +17,9 @@ package consulo.ide.impl.idea.codeInspection.actions;
 
 import consulo.codeEditor.Editor;
 import consulo.ide.impl.idea.codeInspection.ex.GlobalInspectionContextImpl;
-import consulo.ide.impl.idea.codeInspection.ex.InspectionManagerImpl;
+import consulo.ide.impl.idea.codeInspection.ex.InspectionContextManager;
 import consulo.language.editor.impl.internal.inspection.scheme.InspectionProfileImpl;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
-import consulo.language.editor.inspection.scheme.InspectionManager;
 import consulo.language.editor.inspection.scheme.InspectionProfileManager;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
 import consulo.language.editor.inspection.scheme.LocalInspectionToolWrapper;
@@ -74,7 +73,6 @@ public class RunInspectionIntention implements IntentionAction, HighPriorityActi
 
   @Override
   public void invoke(Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
-    InspectionManagerImpl managerEx = (InspectionManagerImpl)InspectionManager.getInstance(project);
     Module module = ModuleUtilCore.findModuleForPsiElement(file);
     AnalysisScope analysisScope = new AnalysisScope(file);
     VirtualFile virtualFile = file.getVirtualFile();
@@ -95,7 +93,7 @@ public class RunInspectionIntention implements IntentionAction, HighPriorityActi
     analysisScope = dlg.getScope(uiOptions, analysisScope, project, module);
     rerunInspection(
       LocalInspectionToolWrapper.findTool2RunInBatch(project, file, myShortName),
-      managerEx,
+      project,
       analysisScope,
       file
     );
@@ -103,33 +101,33 @@ public class RunInspectionIntention implements IntentionAction, HighPriorityActi
 
   public static void rerunInspection(
     InspectionToolWrapper toolWrapper,
-    InspectionManagerImpl managerEx,
+    Project project,
     AnalysisScope scope,
     PsiElement psiElement
   ) {
-    GlobalInspectionContextImpl inspectionContext = createContext(toolWrapper, managerEx, psiElement);
+    GlobalInspectionContextImpl inspectionContext = createContext(toolWrapper, project, psiElement);
     inspectionContext.doInspections(scope);
   }
 
   public static GlobalInspectionContextImpl createContext(
     InspectionToolWrapper toolWrapper,
-    InspectionManagerImpl managerEx,
+    Project project,
     PsiElement psiElement
   ) {
     InspectionProfileImpl rootProfile =
       (InspectionProfileImpl)InspectionProfileManager.getInstance().getRootProfile();
     LinkedHashSet<InspectionToolWrapper> allWrappers = new LinkedHashSet<>();
     allWrappers.add(toolWrapper);
-    rootProfile.collectDependentInspections(toolWrapper, allWrappers, managerEx.getProject());
+    rootProfile.collectDependentInspections(toolWrapper, allWrappers, project);
     InspectionToolWrapper[] toolWrappers = allWrappers.toArray(new InspectionToolWrapper[allWrappers.size()]);
     InspectionProfileImpl model =
-      InspectionProfileImpl.createSimple(toolWrapper.getDisplayName().get(), managerEx.getProject(), toolWrappers);
+      InspectionProfileImpl.createSimple(toolWrapper.getDisplayName().get(), project, toolWrappers);
     try {
       Element element = new Element("toCopy");
       for (InspectionToolWrapper wrapper : toolWrappers) {
         wrapper.writeExternal(element);
         InspectionToolWrapper tw = psiElement == null
-          ? model.getInspectionTool(wrapper.getShortName(), managerEx.getProject())
+          ? model.getInspectionTool(wrapper.getShortName(), project)
           : model.getInspectionTool(wrapper.getShortName(), psiElement);
         tw.readExternal(element);
       }
@@ -137,7 +135,7 @@ public class RunInspectionIntention implements IntentionAction, HighPriorityActi
     catch (WriteExternalException | InvalidDataException ignored) {
     }
     model.setEditable(toolWrapper.getDisplayName().get());
-    GlobalInspectionContextImpl inspectionContext = managerEx.createNewGlobalContext(false);
+    GlobalInspectionContextImpl inspectionContext = InspectionContextManager.getInstance(project).createContext();
     inspectionContext.setExternalProfile(model);
     return inspectionContext;
   }

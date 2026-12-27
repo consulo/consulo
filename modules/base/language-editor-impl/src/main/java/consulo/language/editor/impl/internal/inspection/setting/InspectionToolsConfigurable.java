@@ -29,7 +29,7 @@ import consulo.fileChooser.FileChooserDescriptor;
 import consulo.fileChooser.FileChooserDescriptorFactory;
 import consulo.language.Language;
 import consulo.language.editor.annotation.HighlightSeverity;
-import consulo.language.editor.impl.internal.inspection.InspectionProjectProfileManager;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.impl.internal.inspection.scheme.InspectionProfileImpl;
 import consulo.language.editor.impl.internal.inspection.scheme.InspectionToolRegistrar;
 import consulo.language.editor.impl.internal.rawHighlight.SeverityRegistrarImpl;
@@ -38,8 +38,7 @@ import consulo.language.editor.inspection.scheme.InspectionProfile;
 import consulo.language.editor.inspection.scheme.InspectionProfileManager;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
 import consulo.language.editor.inspection.scheme.ModifiableModel;
-import consulo.language.editor.inspection.scheme.Profile;
-import consulo.language.editor.inspection.scheme.ProfileManager;
+import consulo.language.editor.inspection.scheme.BaseInspectionProfileManager;
 import consulo.language.editor.rawHighlight.HighlightInfoTypeImpl;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
@@ -105,7 +104,7 @@ public abstract class InspectionToolsConfigurable implements SearchableConfigura
     private @Nullable DockLayout myContent;
     private @Nullable DockLayout myRoot;
 
-    private @Nullable Profile myPendingProfile;
+    private @Nullable InspectionProfile myPendingProfile;
     private @Nullable String myPendingTool;
 
     protected InspectionToolsConfigurable(
@@ -276,7 +275,7 @@ public abstract class InspectionToolsConfigurable implements SearchableConfigura
     }
 
     @RequiredUIAccess
-    public void selectProfile(Profile profile) {
+    public void selectProfile(InspectionProfile profile) {
         InspectionProfilePanel panel = findPanel(profile);
         if (panel != null) {
             select(panel);
@@ -310,7 +309,7 @@ public abstract class InspectionToolsConfigurable implements SearchableConfigura
         return panel == null ? null : panel.getSelectedProfile();
     }
 
-    protected void deleteProfile(Profile profile) {
+    protected void deleteProfile(InspectionProfile profile) {
         String name = profile.getName();
         if (profile.getProfileManager() == myProfileManager) {
             if (myProfileManager.getProfile(name, false) != null) {
@@ -327,10 +326,10 @@ public abstract class InspectionToolsConfigurable implements SearchableConfigura
 
     protected Collection<InspectionProfile> getProfiles() {
         Collection<InspectionProfile> result = new ArrayList<>();
-        for (Profile profile : new TreeSet<>(myProfileManager.getProfiles())) {
+        for (InspectionProfile profile : new TreeSet<>(myProfileManager.getProfiles())) {
             result.add((InspectionProfile) profile);
         }
-        for (Profile profile : myProjectProfileManager.getProfiles()) {
+        for (InspectionProfile profile : myProjectProfileManager.getProfiles()) {
             result.add((InspectionProfile) profile);
         }
         return result;
@@ -345,7 +344,7 @@ public abstract class InspectionToolsConfigurable implements SearchableConfigura
             myPanels.add(createPanel(modifiableProfile, profile.getName()));
         }
 
-        Profile toSelect = myPendingProfile != null ? myPendingProfile : getCurrentProfile();
+        InspectionProfile toSelect = myPendingProfile != null ? myPendingProfile : getCurrentProfile();
         myPendingProfile = null;
 
         InspectionProfilePanel panel = findPanel(toSelect);
@@ -425,7 +424,7 @@ public abstract class InspectionToolsConfigurable implements SearchableConfigura
         return mySelectedPanel;
     }
 
-    private @Nullable InspectionProfilePanel findPanel(Profile profile) {
+    private @Nullable InspectionProfilePanel findPanel(InspectionProfile profile) {
         for (InspectionProfilePanel panel : myPanels) {
             if (!myDeletedPanels.contains(panel) && Comparing.equal(panel.getSelectedProfile(), profile)) {
                 return panel;
@@ -463,7 +462,7 @@ public abstract class InspectionToolsConfigurable implements SearchableConfigura
     @RequiredUIAccess
     private void copy(InspectionProfilePanel panel, String profileName, boolean shared) {
         InspectionProfileImpl selectedProfile = panel.getSelectedProfile();
-        ProfileManager profileManager = selectedProfile.getProfileManager();
+        BaseInspectionProfileManager profileManager = selectedProfile.getProfileManager();
         InspectionProfileImpl inspectionProfile =
             new InspectionProfileImpl(profileName, InspectionToolRegistrar.fromApplication(myApplication), profileManager);
         inspectionProfile.copyFrom(selectedProfile);
