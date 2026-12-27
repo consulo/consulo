@@ -166,7 +166,8 @@ public class CodeStylePagesPanel implements PseudoComponent {
         }
 
         return TwoComponentSplitLayout.create(SplitLayoutPosition.HORIZONTAL)
-            .withProportion(50)
+            // the longest check boxes beside the column of labels need a bit more than a half
+            .withProportion(55)
             .withFirstComponent(options)
             .withSecondComponent(preview.getComponent());
     }
