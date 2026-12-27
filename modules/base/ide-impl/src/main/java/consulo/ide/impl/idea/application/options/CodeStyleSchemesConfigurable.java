@@ -17,6 +17,7 @@ package consulo.ide.impl.idea.application.options;
 
 import consulo.annotation.DeprecationInfo;
 import consulo.annotation.component.ExtensionImpl;
+import consulo.application.localize.ApplicationLocalize;
 import consulo.codeEditor.EditorFactory;
 import consulo.configurable.*;
 import consulo.configurable.internal.ConfigurableWeight;
@@ -25,6 +26,8 @@ import consulo.ide.impl.idea.application.options.codeStyle.CodeStyleMainPanel;
 import consulo.ide.impl.idea.application.options.codeStyle.CodeStyleSettingsPanelFactory;
 import consulo.ide.impl.idea.application.options.codeStyle.LanguageCodeStylePanel;
 import consulo.ide.impl.idea.application.options.codeStyle.NewCodeStyleSettingsPanel;
+import consulo.ide.impl.idea.application.options.codeStyle.OtherFileTypesCodeStylePanel;
+import consulo.ide.impl.idea.application.options.codeStyle.SchemeCodeStylePanel;
 import consulo.language.codeStyle.CodeStyleScheme;
 import consulo.language.codeStyle.CodeStyleSettings;
 import consulo.language.codeStyle.CodeStyleSettingsManager;
@@ -52,14 +55,14 @@ import java.util.Set;
 
 @ExtensionImpl
 public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.Abstract
-    implements OptionsContainingConfigurable, Configurable.NoMargin, ProjectConfigurable {
+    implements OptionsContainingConfigurable, ProjectConfigurable, Configurable.NoScroll, Configurable.NoMargin {
 
     public static final String CONFIGURABLE_ID = "preferences.sourceCode";
 
     private CodeStyleSchemesModelImpl myModel;
     private List<SchemePanelConfigurable> myPanels;
 
-    private CodeStyleConfigurableWrapper myRootConfigurable;
+    private SchemePanelConfigurable myRootConfigurable;
 
     private boolean myResetCompleted = false;
     private boolean myInitResetInvoked = false;
@@ -201,6 +204,10 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
     @RequiredUIAccess
     public void apply() throws ConfigurationException {
         if (!myApplyCompleted) {
+            for (SchemePanelConfigurable panel : myPanels) {
+                panel.checkPanel();
+            }
+
             try {
                 super.apply();
 
@@ -284,20 +291,14 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
 
         List<Configurable> result = new ArrayList<>();
 
-        myProject.getApplication().getExtensionPoint(CodeStyleSettingsProvider.class).forEach(provider -> {
-            boolean isGeneral = provider instanceof GeneralCodeStyleSettingsProvider;
+        myRootConfigurable = new GeneralConfigurable();
+        myPanels.add(myRootConfigurable);
 
+        myProject.getApplication().getExtensionPoint(CodeStyleSettingsProvider.class).forEach(provider -> {
             if (provider.hasSettingsPage()) {
                 CodeStyleConfigurableWrapper wrapper = buildWrapper(provider);
-
                 myPanels.add(wrapper);
-
-                if (!isGeneral) {
-                    result.add(wrapper);
-                }
-                else {
-                    myRootConfigurable = wrapper;
-                }
+                result.add(wrapper);
             }
         });
 
@@ -323,6 +324,10 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
                 result.add(configurable);
             }
         }
+
+        OtherFileTypesConfigurable otherFileTypes = new OtherFileTypesConfigurable();
+        myPanels.add(otherFileTypes);
+        result.add(otherFileTypes);
         return result.toArray(new Configurable[result.size()]);
     }
 
@@ -386,7 +391,17 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
     /**
      * A page which edits the schemes of the model.
      */
-    private interface SchemePanelConfigurable extends SearchableConfigurable, NoScroll, NoMargin, OptionsContainingConfigurable {
+    interface SchemePanelConfigurable extends SearchableConfigurable, NoScroll, NoMargin, OptionsContainingConfigurable {
+        /**
+         * The page has to be shown already.
+         */
+        @RequiredUIAccess
+        void selectTab(LocalizeValue tabName);
+
+        @RequiredUIAccess
+        default void checkPanel() throws ConfigurationException {
+        }
+
         @RequiredUIAccess
         void resetPanel();
 
@@ -404,34 +419,30 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
     }
 
     /**
-     * The page of a language described by its properties.
+     * A page on the unified ui.
      */
-    private class DescribedLanguageConfigurable implements SchemePanelConfigurable {
-        private final CodeStyleDescription myDescription;
+    private abstract class PageConfigurable implements SchemePanelConfigurable {
         private boolean myInitialResetInvoked;
-        private @Nullable LanguageCodeStylePanel myPanel;
+        private @Nullable SchemeCodeStylePanel myPanel;
 
-        private DescribedLanguageConfigurable(CodeStyleDescription description) {
-            myDescription = description;
-        }
-
-        @Override
-        public LocalizeValue getDisplayName() {
-            return myDescription.getLanguage().getDisplayName();
-        }
-
-        @Override
-        public String getId() {
-            return CONFIGURABLE_ID + "." + myDescription.getLanguage().getID();
-        }
+        @RequiredUIAccess
+        protected abstract SchemeCodeStylePanel createPanel(CodeStyleSchemesModelImpl model, Disposable uiDisposable);
 
         @Override
         @RequiredUIAccess
         public Component createUIComponent(Disposable uiDisposable) {
             if (myPanel == null) {
-                myPanel = new LanguageCodeStylePanel(ensureModel(), myDescription, uiDisposable);
+                myPanel = createPanel(ensureModel(), uiDisposable);
             }
             return myPanel.getComponent();
+        }
+
+        @Override
+        @RequiredUIAccess
+        public void selectTab(LocalizeValue tabName) {
+            if (myPanel != null) {
+                myPanel.selectTab(tabName);
+            }
         }
 
         @Override
@@ -479,6 +490,14 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
 
         @Override
         @RequiredUIAccess
+        public void checkPanel() throws ConfigurationException {
+            if (myPanel != null) {
+                myPanel.check();
+            }
+        }
+
+        @Override
+        @RequiredUIAccess
         public void applyPanel() {
             if (myPanel != null) {
                 myPanel.apply();
@@ -486,20 +505,120 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
         }
 
         @Override
+        @RequiredUIAccess
         public boolean isPanelModified() {
             return myPanel != null && myPanel.isModified();
         }
 
         @Override
+        @RequiredUIAccess
         public boolean isPanelModified(CodeStyleScheme scheme) {
             return myPanel != null && myPanel.isModified(scheme);
         }
 
         @Override
+        @RequiredUIAccess
         public void forgetScheme(CodeStyleScheme scheme) {
             if (myPanel != null) {
                 myPanel.forgetScheme(scheme);
             }
+        }
+    }
+
+    /**
+     * What does not belong to a language, it is the page of the whole group.
+     */
+    private class GeneralConfigurable extends PageConfigurable {
+        @Override
+        public LocalizeValue getDisplayName() {
+            return ApplicationLocalize.titleGeneral();
+        }
+
+        @Override
+        public String getId() {
+            return CONFIGURABLE_ID + ".general";
+        }
+
+        @Override
+        @RequiredUIAccess
+        protected SchemeCodeStylePanel createPanel(CodeStyleSchemesModelImpl model, Disposable uiDisposable) {
+            return new GeneralCodeStylePanel(model, uiDisposable);
+        }
+
+        @Override
+        public Set<String> processListOptions() {
+            return Set.of(
+                ApplicationLocalize.comboboxLineSeparatorForNewFiles().get(),
+                ApplicationLocalize.editboxRightMarginColumns().get(),
+                CodeStyleLocalize.wrappingWrapOnTyping().get(),
+                ApplicationLocalize.settingsCodeStyleVisualGuides().get(),
+                ApplicationLocalize.settingsCodeStyleGeneralAutodetectIndents().get(),
+                ApplicationLocalize.settingsCodeStyleGeneralExcludedFiles().get(),
+                ApplicationLocalize.settingsCodeStyleGeneralEnableFormatterTags().get()
+            );
+        }
+    }
+
+    /**
+     * Stays below the languages.
+     */
+    private class OtherFileTypesConfigurable extends PageConfigurable implements ConfigurableWeight {
+        @Override
+        public LocalizeValue getDisplayName() {
+            return ApplicationLocalize.codeStyleOtherFileTypes();
+        }
+
+        @Override
+        public String getId() {
+            return CONFIGURABLE_ID + ".other";
+        }
+
+        @Override
+        public int getConfigurableWeight() {
+            return -1;
+        }
+
+        @Override
+        @RequiredUIAccess
+        protected SchemeCodeStylePanel createPanel(CodeStyleSchemesModelImpl model, Disposable uiDisposable) {
+            return new OtherFileTypesCodeStylePanel(model);
+        }
+
+        @Override
+        public Set<String> processListOptions() {
+            return Set.of(
+                CodeStyleLocalize.checkboxIndentUseTabCharacter().get(),
+                CodeStyleLocalize.checkboxIndentSmartTabs().get(),
+                CodeStyleLocalize.editboxIndentTabSize().get(),
+                CodeStyleLocalize.editboxIndentIndent().get()
+            );
+        }
+    }
+
+    /**
+     * The page of a language described by its properties.
+     */
+    private class DescribedLanguageConfigurable extends PageConfigurable {
+        private final CodeStyleDescription myDescription;
+
+        private DescribedLanguageConfigurable(CodeStyleDescription description) {
+            myDescription = description;
+        }
+
+        @Override
+        public LocalizeValue getDisplayName() {
+            return myDescription.getLanguage().getDisplayName();
+        }
+
+        @Override
+        public String getId() {
+            return CONFIGURABLE_ID + "." + myDescription.getLanguage().getID();
+        }
+
+        @Override
+        @RequiredUIAccess
+        protected SchemeCodeStylePanel createPanel(CodeStyleSchemesModelImpl model, Disposable uiDisposable) {
+            return new LanguageCodeStylePanel(model, myDescription, uiDisposable);
         }
 
         @Override
@@ -516,7 +635,7 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
         }
     }
 
-    public class CodeStyleConfigurableWrapper implements SchemePanelConfigurable, ConfigurableWeight {
+    private class CodeStyleConfigurableWrapper implements SchemePanelConfigurable {
         private boolean myInitialResetInvoked;
         private CodeStyleMainPanel myPanel;
         private final CodeStyleSettingsBase myProvider;
@@ -532,11 +651,6 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
         @RequiredUIAccess
         public LocalizeValue getDisplayName() {
             return myProvider.getConfigurableDisplayName().orIfEmpty(() -> ensurePanel().getDisplayName());
-        }
-
-        @Override
-        public int getConfigurableWeight() {
-            return myProvider instanceof ConfigurableWeight weight ? weight.getConfigurableWeight() : 0;
         }
 
         @Override
@@ -620,18 +734,11 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
             }
         }
 
+        @Override
         @RequiredUIAccess
         public void selectTab(LocalizeValue tabName) {
             assert myPanel != null;
             myPanel.showTabOnCurrentPanel(tabName.get());
-        }
-
-        @Deprecated
-        @DeprecationInfo("Use variant with LocalizeValue")
-        @RequiredUIAccess
-        public void selectTab(String tab) {
-            assert myPanel != null;
-            myPanel.showTabOnCurrentPanel(tab);
         }
 
         @Override

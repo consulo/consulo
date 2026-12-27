@@ -1168,6 +1168,8 @@ settings.code.style.general.indents.detection:
     text: Indents Detection
 settings.code.style.general.visual.guides.hint:
     text: Specify one guide (80) or several (80, 120)
+settings.code.style.general.visual.guides.invalid:
+    text: 'Visual guides are columns from 0 to {0}, with commas between them'
 settings.code.style.visual.guides:
     text: Visual guides
 settings.default.value.prefix:

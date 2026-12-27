@@ -92,6 +92,18 @@ public class CodeStylePagesPanel implements PseudoComponent {
     }
 
     /**
+     * Does nothing if there is no such tab.
+     */
+    @RequiredUIAccess
+    public void selectTab(LocalizeValue title) {
+        myTabs.forEachTab((tab, component) -> {
+            if (tab.getTitle().get().equals(title.get())) {
+                tab.select();
+            }
+        });
+    }
+
+    /**
      * @param values what the fields show and change
      */
     @RequiredUIAccess

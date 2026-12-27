@@ -18,7 +18,6 @@ package consulo.ide.impl.idea.application.options;
 import consulo.annotation.component.ServiceImpl;
 import consulo.application.localize.ApplicationLocalize;
 import consulo.configurable.SearchableConfigurable;
-import consulo.ide.impl.idea.application.options.codeStyle.OtherFileTypesCodeStyleConfigurable;
 import consulo.ide.setting.ShowSettingsUtil;
 import consulo.language.codeStyle.ui.internal.CodeStyleSettingsNavigator;
 import consulo.localize.LocalizeValue;
@@ -47,11 +46,11 @@ public class CodeStyleSettingsNavigatorImpl implements CodeStyleSettingsNavigato
         CodeStyleSchemesConfigurable topConfigurable = new CodeStyleSchemesConfigurable(project);
         SearchableConfigurable found = topConfigurable.findSubConfigurable(languageName);
         if (found == null) {
-            found = topConfigurable.findSubConfigurable(OtherFileTypesCodeStyleConfigurable.getDisplayNameText());
+            found = topConfigurable.findSubConfigurable(ApplicationLocalize.codeStyleOtherFileTypes());
         }
 
-        if (found instanceof CodeStyleSchemesConfigurable.CodeStyleConfigurableWrapper wrapper) {
-            myShowSettingsUtil.editConfigurable(project, wrapper, () -> wrapper.selectTab(ApplicationLocalize.titleTabsAndIndents()));
+        if (found instanceof CodeStyleSchemesConfigurable.SchemePanelConfigurable page) {
+            myShowSettingsUtil.editConfigurable(project, page, () -> page.selectTab(ApplicationLocalize.titleTabsAndIndents()));
         }
     }
 }
