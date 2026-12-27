@@ -132,8 +132,6 @@ button.remove:
     text: R&emove
 button.remove.r:
     text: '&Remove'
-button.save.as:
-    text: Save As...
 checkbox.add.unambiguous.imports.on.the.fly:
     text: Add unambiguous imports on the fly
 checkbox.after.description:
@@ -736,12 +734,8 @@ dialog.message.caches.will.be.invalidated:
     text: Remove caches and indexes for all projects. New caches will be built when you reopen the projects.
 dialog.message.command.not.finished.yet:
     text: '{0} is not finished yet.'
-dialog.message.delete.color.scheme:
-    text: 'Delete the color scheme "{0}"?'
 dialog.message.the.following.items:
     text: 'Optional:'
-dialog.title.delete.color.scheme:
-    text: Delete Color Scheme
 dialog.title.invalidate.caches:
     text: Invalidate Caches
 dialog.title.invalidate.caches.and.restart:
@@ -840,12 +834,8 @@ editorsearch.noselection:
     text: No selection
 editorsearch.toomuch:
     text: '{0}+'
-error.a.scheme.with.this.name.already.exists.or.was.deleted.without.applying.the.changes:
-    text: A scheme with this name already exists or was deleted without applying the changes
 error.does.not.appear.to.be.installation.home:
     text: '{0} does not appear to be {1} config folder or installation home'
-error.illegal.scheme.name:
-    text: Illegal scheme name
 error.invalid.config.folder:
     text: Unable to import settings. ''{0}'' doesn''t appear to be valid {1} config folder.
 error.invalid.installation.home:
@@ -864,12 +854,8 @@ error.plugins.should.not.have.cyclic.dependencies:
     text: |-
         Plugins should not have cyclic dependencies:
         {0}
-error.readonly.scheme.cannot.be.modified:
-    text: Read-only scheme cannot be modified. Please do "Save As..." first.
 error.required.plugin.not.installed:
     text: 'Plugin "{0}" was not loaded: required plugin "{1}" not installed.'
-error.scheme.must.have.a.name:
-    text: Scheme must have a name
 error.selected.current.installation.home:
     text: |-
         You have selected current {0} installation home.
@@ -1194,8 +1180,6 @@ title.blank.lines:
     text: Blank Lines
 title.braces.placement:
     text: Braces Placement
-title.cannot.modify.readonly.scheme:
-    text: Cannot Modify Read-Only Scheme
 title.choose.code.style.scheme:
     text: Choose Code Style Scheme
 title.code.completion:
@@ -1288,8 +1272,6 @@ title.remove.line.breaks.before.tags:
     text: Remove Line Breaks Before Tags
 title.save.code.style.scheme.as:
     text: Save Code Style Scheme As
-title.save.color.scheme.as:
-    text: Save Color Scheme As
 title.scope.based:
     text: Scope Based
 title.select.font:

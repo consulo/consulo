@@ -39,13 +39,6 @@ public interface OptionsPanel {
     @RequiredUIAccess
     void applyChangesToScheme();
 
-    /**
-     * Shows the values of the scheme again, when a change was not accepted.
-     */
-    @RequiredUIAccess
-    default void discardChanges() {
-    }
-
     @RequiredUIAccess
     void selectOption(String typeToSelect);
 

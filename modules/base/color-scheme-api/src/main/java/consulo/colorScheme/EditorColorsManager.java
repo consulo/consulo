@@ -39,6 +39,10 @@ public sealed interface EditorColorsManager permits EditorColorsManagerInternal 
 
     EditorColorsScheme[] getAllSchemes();
 
+    /**
+     * @return the bundled schemes as they come, nothing can be changed in them. Everything else, a scheme found by the name of a bundled
+     * one too, is about their editable copies
+     */
     Map<String, EditorColorsScheme> getBundledSchemes();
 
     void setGlobalScheme(EditorColorsScheme scheme);
@@ -51,6 +55,9 @@ public sealed interface EditorColorsManager permits EditorColorsManagerInternal 
 
     EditorColorsScheme getScheme(String schemeName);
 
+    /**
+     * @return whether it is a bundled scheme, with changes or without them. Such a scheme can't be deleted
+     */
     boolean isDefaultScheme(EditorColorsScheme scheme);
 
     /**

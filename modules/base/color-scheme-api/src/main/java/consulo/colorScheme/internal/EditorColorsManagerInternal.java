@@ -17,6 +17,7 @@ package consulo.colorScheme.internal;
 
 import consulo.colorScheme.EditorColorsManager;
 import consulo.colorScheme.EditorColorsScheme;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author VISTALL
@@ -24,4 +25,14 @@ import consulo.colorScheme.EditorColorsScheme;
  */
 public non-sealed interface EditorColorsManagerInternal extends EditorColorsManager {
     void setGlobalSchemeNoRefreshUI(EditorColorsScheme scheme);
+
+    /**
+     * @return a scheme with the settings the bundled one of the same name comes with, {@code null} if there is not a bundled one
+     */
+    @Nullable EditorColorsScheme createBundledCopy(String name);
+
+    /**
+     * @return whether the scheme does not have the settings of the bundled one of the same name
+     */
+    boolean differsFromBundled(EditorColorsScheme scheme);
 }

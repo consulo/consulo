@@ -209,14 +209,7 @@ public class FontOptions implements OptionsPanel {
             myEditorFontSizeField.setValue(fontPreferences.getSize(fontPreferences.getFontFamily()), false);
             myEnableLigaturesCheckbox.setValue(fontPreferences.useLigatures(), false);
 
-            boolean canModify = !ColorAndFontOptions.isReadOnly(getCurrentScheme());
-            myPrimaryCombo.setEnabled(canModify);
-            mySecondaryCombo.setEnabled(isThereSecondaryFont && canModify);
-            myOnlyMonospacedCheckBox.setEnabled(canModify);
-            myLineSpacingField.setEnabled(canModify);
-            myEditorFontSizeField.setEnabled(canModify);
-            myUseSecondaryFontCheckbox.setEnabled(canModify);
-            myEnableLigaturesCheckbox.setEnabled(canModify);
+            mySecondaryCombo.setEnabled(isThereSecondaryFont);
         }
         finally {
             myIsInSchemeChange = false;
@@ -254,9 +247,7 @@ public class FontOptions implements OptionsPanel {
 
     @RequiredUIAccess
     protected void fireFontChanged() {
-        if (!ColorAndFontOptions.isReadOnly(getCurrentScheme())) {
-            myDispatcher.getMulticaster().fontChanged();
-        }
+        myDispatcher.getMulticaster().fontChanged();
     }
 
     @Override

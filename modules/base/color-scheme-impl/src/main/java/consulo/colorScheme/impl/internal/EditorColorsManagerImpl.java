@@ -21,7 +21,6 @@ import consulo.colorScheme.*;
 import consulo.colorScheme.event.EditorColorsListener;
 import consulo.colorScheme.internal.EditorColorsManagerInternal;
 import consulo.colorScheme.internal.FontPreferencesManager;
-import consulo.colorScheme.internal.ReadOnlyColorsScheme;
 import consulo.component.persist.*;
 import consulo.component.persist.scheme.BaseSchemeProcessor;
 import consulo.component.persist.scheme.SchemeManager;
@@ -66,6 +65,7 @@ public class EditorColorsManagerImpl implements EditorColorsManagerInternal, Per
     private final SchemeManager<EditorColorsScheme, EditorColorsSchemeImpl> mySchemeManager;
     private final FontPreferencesManager myFontPreferencesManager;
     private State myState = new State();
+    // they stay as they are, the scheme manager has an editable copy of each one with the same name
     private final Map<String, EditorColorsScheme> myDefaultColorsSchemes = new LinkedHashMap<>();
 
     @Inject
@@ -82,7 +82,11 @@ public class EditorColorsManagerImpl implements EditorColorsManagerInternal, Per
                 }
 
                 @Override
-                public Element writeScheme(EditorColorsSchemeImpl scheme) {
+                public @Nullable Element writeScheme(EditorColorsSchemeImpl scheme) {
+                    if (myDefaultColorsSchemes.containsKey(scheme.getName()) && !differsFromBundled(scheme)) {
+                        return null;
+                    }
+
                     Element root = new Element(SCHEME_NODE_NAME);
                     try {
                         scheme.writeExternal(root);
@@ -96,8 +100,11 @@ public class EditorColorsManagerImpl implements EditorColorsManagerInternal, Per
 
 
                 @Override
-                public State getState(EditorColorsSchemeImpl scheme) {
-                    return scheme instanceof ReadOnlyColorsScheme ? State.NON_PERSISTENT : State.POSSIBLY_CHANGED;
+                public void onSchemeDeleted(EditorColorsSchemeImpl scheme) {
+                    EditorColorsScheme copy = createBundledCopy(scheme.getName());
+                    if (copy != null) {
+                        mySchemeManager.addNewScheme(copy, true);
+                    }
                 }
 
                 @Override
@@ -123,8 +130,6 @@ public class EditorColorsManagerImpl implements EditorColorsManagerInternal, Per
                 }
             }, RoamingType.DEFAULT);
 
-        addDefaultSchemes();
-
         // Load default schemes from providers
         application.getExtensionPoint(BundledColorSchemeProvider.class).forEachExtensionSafe(provider -> {
             for (String colorSchemeFile : provider.getColorSchemeFiles()) {
@@ -138,7 +143,7 @@ public class EditorColorsManagerImpl implements EditorColorsManagerInternal, Per
                     defaultColorsScheme.readExternal(element);
 
                     myDefaultColorsSchemes.put(defaultColorsScheme.getName(), defaultColorsScheme);
-                    return defaultColorsScheme;
+                    return defaultColorsScheme.createEditableCopy();
                 });
             }
         });
@@ -146,7 +151,7 @@ public class EditorColorsManagerImpl implements EditorColorsManagerInternal, Per
         mySchemeManager.loadSchemes();
 
         application.getExtensionPoint(EditorColorSchemeExtender.class).forEachExtensionSafe(it -> {
-            EditorColorsScheme editorColorsScheme = mySchemeManager.findSchemeByName(it.getColorSchemeId());
+            EditorColorsScheme editorColorsScheme = myDefaultColorsSchemes.get(it.getColorSchemeId());
             Class<? extends EditorColorSchemeExtender> providerClass = it.getClass();
             PluginId pluginId = PluginManager.getPlugin(providerClass).getPluginId();
 
@@ -223,7 +228,7 @@ public class EditorColorsManagerImpl implements EditorColorsManagerInternal, Per
 
     @Override
     public void addColorsScheme(EditorColorsScheme scheme) {
-        if (!isDefaultScheme(scheme) && !StringUtil.isEmpty(scheme.getName())) {
+        if (!StringUtil.isEmpty(scheme.getName())) {
             mySchemeManager.addNewScheme(scheme, true);
         }
     }
@@ -241,9 +246,21 @@ public class EditorColorsManagerImpl implements EditorColorsManagerInternal, Per
     }
 
     private void addDefaultSchemes() {
-        for (EditorColorsScheme defaultScheme : myDefaultColorsSchemes.values()) {
-            mySchemeManager.addNewScheme(defaultScheme, true);
+        for (String name : myDefaultColorsSchemes.keySet()) {
+            mySchemeManager.addNewScheme(createBundledCopy(name), true);
         }
+    }
+
+    @Override
+    public @Nullable EditorColorsScheme createBundledCopy(String name) {
+        return myDefaultColorsSchemes.get(name) instanceof DefaultColorsScheme scheme ? scheme.createEditableCopy() : null;
+    }
+
+    @Override
+    public boolean differsFromBundled(EditorColorsScheme scheme) {
+        return !(myDefaultColorsSchemes.get(scheme.getName()) instanceof DefaultColorsScheme bundledScheme)
+            || !(scheme instanceof EditorColorsSchemeImpl editableScheme)
+            || editableScheme.differsFrom(bundledScheme);
     }
 
 
@@ -348,7 +365,7 @@ public class EditorColorsManagerImpl implements EditorColorsManagerInternal, Per
 
     @Override
     public boolean isDefaultScheme(EditorColorsScheme scheme) {
-        return scheme instanceof DefaultColorsScheme;
+        return myDefaultColorsSchemes.containsKey(scheme.getName());
     }
 
     @TestOnly

@@ -23,10 +23,9 @@ import consulo.bookmark.BookmarkManager;
 import consulo.bookmark.internal.BookmarkManagerInternal;
 import consulo.codeEditor.EditorFactory;
 import consulo.colorScheme.*;
-import consulo.colorScheme.impl.internal.DefaultColorsScheme;
 import consulo.colorScheme.impl.internal.EditorColorsSchemeImpl;
 import consulo.colorScheme.internal.FontPreferencesManager;
-import consulo.colorScheme.internal.ReadOnlyColorsScheme;
+import consulo.colorScheme.internal.EditorColorsManagerInternal;
 import consulo.colorScheme.setting.AttributesDescriptor;
 import consulo.colorScheme.setting.ColorAndFontDescriptors;
 import consulo.colorScheme.setting.ColorAndFontDescriptorsProvider;
@@ -62,6 +61,7 @@ import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.color.ColorValue;
 import consulo.ui.image.Image;
+import consulo.ui.style.StyleManager;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.HashingStrategy;
@@ -257,8 +257,35 @@ public class ColorAndFontOptions extends SearchableConfigurable.Parent.Abstract 
         return mySelectedScheme.getDescriptors();
     }
 
-    public static boolean isReadOnly(EditorColorsScheme scheme) {
-        return ((MyColorScheme) scheme).isReadOnly();
+    public boolean isBundled(String name) {
+        return EditorColorsManager.getInstance().getBundledSchemes().containsKey(name);
+    }
+
+    /**
+     * @return whether the scheme is not as it comes, with the changes which are not applied yet
+     */
+    public boolean differsFromBundled(String name) {
+        MyColorScheme scheme = getScheme(name);
+        return scheme.isModified()
+            || ((EditorColorsManagerInternal) EditorColorsManager.getInstance()).differsFromBundled(scheme.getOriginalScheme());
+    }
+
+    @RequiredUIAccess
+    public void restoreBundled(String name) {
+        EditorColorsManagerInternal colorsManager = (EditorColorsManagerInternal) EditorColorsManager.getInstance();
+        EditorColorsScheme copy = colorsManager.createBundledCopy(name);
+        if (copy == null) {
+            return;
+        }
+
+        if (copy instanceof ExternalizableScheme restored && getScheme(name).getOriginalScheme() instanceof ExternalizableScheme changed) {
+            // for the file to be deleted
+            restored.getExternalInfo().copy(changed.getExternalInfo());
+        }
+        addScheme(copy);
+        mySomeSchemesDeleted = true;
+        selectScheme(name);
+        resetSchemesCombo(null);
     }
 
     
@@ -267,10 +294,10 @@ public class ColorAndFontOptions extends SearchableConfigurable.Parent.Abstract 
         Collections.sort(
             schemes,
             (o1, o2) -> {
-                if (isReadOnly(o1) && !isReadOnly(o2)) {
+                if (isBundled(o1.getName()) && !isBundled(o2.getName())) {
                     return -1;
                 }
-                if (!isReadOnly(o1) && isReadOnly(o2)) {
+                if (!isBundled(o1.getName()) && isBundled(o2.getName())) {
                     return 1;
                 }
 
@@ -303,31 +330,39 @@ public class ColorAndFontOptions extends SearchableConfigurable.Parent.Abstract 
         scheme.apply(clone);
 
         clone.setName(name);
-        MyColorScheme newScheme = new MyColorScheme(clone, EditorColorsManager.getInstance(), Application.get().getInstance(FontPreferencesManager.class));
-        initScheme(newScheme);
-
-        newScheme.setIsNew();
-
-        mySchemes.put(name, newScheme);
-        selectScheme(newScheme.getName());
+        addScheme(clone).setIsNew();
+        selectScheme(name);
         resetSchemesCombo(null);
+    }
+
+    private MyColorScheme addScheme(EditorColorsScheme scheme) {
+        MyColorScheme editedScheme =
+            new MyColorScheme(scheme, EditorColorsManager.getInstance(), Application.get().getInstance(FontPreferencesManager.class));
+        initScheme(editedScheme);
+        mySchemes.put(scheme.getName(), editedScheme);
+        return editedScheme;
+    }
+
+    @RequiredUIAccess
+    public void renameScheme(String name, String newName) {
+        selectScheme(name);
+        saveSchemeAs(newName);
+        removeScheme(name);
     }
 
     @RequiredUIAccess
     public void addImportedScheme(EditorColorsScheme imported) {
-        MyColorScheme newScheme = new MyColorScheme(imported, EditorColorsManager.getInstance(), Application.get().getInstance(FontPreferencesManager.class));
-        initScheme(newScheme);
-
-        mySchemes.put(imported.getName(), newScheme);
-        selectScheme(newScheme.getName());
+        addScheme(imported);
+        selectScheme(imported.getName());
         resetSchemesCombo(null);
     }
 
     @RequiredUIAccess
     public void removeScheme(String name) {
         if (mySelectedScheme.getName().equals(name)) {
-            //noinspection HardCodedStringLiteral
-            selectScheme("Default");
+            selectScheme(
+                StyleManager.get().getCurrentStyle().isDark() ? EditorColorsScheme.DARCULA_SCHEME_NAME : EditorColorsScheme.DEFAULT_SCHEME_NAME
+            );
         }
 
         boolean deletedNewlyCreated = false;
@@ -354,10 +389,8 @@ public class ColorAndFontOptions extends SearchableConfigurable.Parent.Abstract 
 
             myColorsManager.removeAllSchemes();
             for (MyColorScheme scheme : mySchemes.values()) {
-                if (!scheme.isDefault()) {
-                    scheme.apply();
-                    myColorsManager.addColorsScheme(scheme.getOriginalScheme());
-                }
+                scheme.apply();
+                myColorsManager.addColorsScheme(scheme.getOriginalScheme());
             }
 
             EditorColorsScheme originalScheme = mySelectedScheme.getOriginalScheme();
@@ -572,9 +605,7 @@ public class ColorAndFontOptions extends SearchableConfigurable.Parent.Abstract 
 
         mySchemes = new HashMap<>();
         for (EditorColorsScheme allScheme : allSchemes) {
-            MyColorScheme schemeDelegate = new MyColorScheme(allScheme, colorsManager, Application.get().getInstance(FontPreferencesManager.class));
-            initScheme(schemeDelegate);
-            mySchemes.put(schemeDelegate.getName(), schemeDelegate);
+            addScheme(allScheme);
         }
 
         mySelectedScheme = mySchemes.get(EditorColorsManager.getInstance().getGlobalScheme().getName());
@@ -843,14 +874,6 @@ public class ColorAndFontOptions extends SearchableConfigurable.Parent.Abstract 
             myApplyCompleted = false;
             myRootSchemesPanel = null;
         }
-    }
-
-    public boolean currentSchemeIsReadOnly() {
-        return isReadOnly(mySelectedScheme);
-    }
-
-    public boolean currentSchemeIsShared() {
-        return false;
     }
 
     private static class SchemeTextAttributesDescription extends TextAttributesDescription {
@@ -1149,14 +1172,6 @@ public class ColorAndFontOptions extends SearchableConfigurable.Parent.Abstract 
             return myDescriptors;
         }
 
-        public boolean isDefault() {
-            return myParentScheme instanceof DefaultColorsScheme;
-        }
-
-        public boolean isReadOnly() {
-            return myParentScheme instanceof ReadOnlyColorsScheme;
-        }
-
         public boolean isModified() {
             if (isFontModified() || isConsoleFontModified()) {
                 return true;
@@ -1202,7 +1217,10 @@ public class ColorAndFontOptions extends SearchableConfigurable.Parent.Abstract 
             scheme.setConsoleLineSpacing(getConsoleLineSpacing());
 
             for (EditorSchemeAttributeDescriptor descriptor : myDescriptors) {
-                descriptor.apply(scheme);
+                // the rest stays as it is, also for the case that it follows something which is changed
+                if (descriptor.isModified()) {
+                    descriptor.apply(scheme);
+                }
             }
         }
 

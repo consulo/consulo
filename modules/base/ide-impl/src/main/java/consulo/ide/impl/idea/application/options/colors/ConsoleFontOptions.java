@@ -26,15 +26,13 @@ import consulo.ui.layout.HorizontalLayout;
  * @author anna
  */
 public class ConsoleFontOptions extends FontOptions {
-    private final Button myCopyButton;
-
     @RequiredUIAccess
     public ConsoleFontOptions(ColorAndFontOptions options) {
         super(options);
 
-        myCopyButton = Button.create(ApplicationLocalize.actionApplyEditorFontSettings(), event -> copyEditorFont());
+        Button copyButton = Button.create(ApplicationLocalize.actionApplyEditorFontSettings(), event -> copyEditorFont());
         HorizontalLayout buttonLayout = HorizontalLayout.create();
-        buttonLayout.add(myCopyButton);
+        buttonLayout.add(copyButton);
         addComponent(buttonLayout);
     }
 
@@ -47,13 +45,6 @@ public class ConsoleFontOptions extends FontOptions {
         scheme.setConsoleLineSpacing(scheme.getLineSpacing());
         updateOptionsList();
         fireFontChanged();
-    }
-
-    @Override
-    @RequiredUIAccess
-    public void updateOptionsList() {
-        super.updateOptionsList();
-        myCopyButton.setEnabled(!ColorAndFontOptions.isReadOnly(getCurrentScheme()));
     }
 
     @Override

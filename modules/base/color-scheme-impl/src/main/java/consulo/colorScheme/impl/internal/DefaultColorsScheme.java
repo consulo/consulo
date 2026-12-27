@@ -57,6 +57,16 @@ public class DefaultColorsScheme extends AbstractColorsScheme implements ReadOnl
     }
 
     @Override
+    protected @Nullable TextAttributesKey findDefiningKey(TextAttributesKey key) {
+        for (TextAttributesKey each = key; each != null; each = each.getFallbackAttributeKey()) {
+            if (isDefinedHere(each)) {
+                return each;
+            }
+        }
+        return myParentScheme instanceof AbstractColorsScheme parentScheme ? parentScheme.findDefiningKey(key) : null;
+    }
+
+    @Override
     public @Nullable ColorValue getColor(EditorColorKey key) {
         if (key == null) {
             return null;
@@ -106,6 +116,16 @@ public class DefaultColorsScheme extends AbstractColorsScheme implements ReadOnl
 
     @Override
     public void setFont(EditorFontType key, Font font) {
+    }
+
+    /**
+     * @return a scheme with the same name and nothing of its own yet
+     */
+    public EditorColorsSchemeImpl createEditableCopy() {
+        EditorColorsSchemeImpl copy = new EditorColorsSchemeImpl(this, myEditorColorsManager, myFontPreferencesManager);
+        copyFontsTo(copy);
+        copy.setName(myName);
+        return copy;
     }
 
     @Override

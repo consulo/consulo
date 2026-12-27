@@ -147,15 +147,6 @@ public class OptionsPanelImpl implements OptionsPanel {
 
     @Override
     @RequiredUIAccess
-    public void discardChanges() {
-        ColorAndFontDescription descriptor = myOptionsTree.getSelectedDescriptor();
-        if (descriptor != null) {
-            myOptionsPanel.reset(descriptor);
-        }
-    }
-
-    @Override
-    @RequiredUIAccess
     public void selectOption(String attributeType) {
         myOptionsTree.selectOptionByType(attributeType);
     }

@@ -24,8 +24,10 @@ import consulo.colorScheme.internal.FontPreferencesManager;
 import consulo.component.persist.scheme.ExternalInfo;
 import consulo.component.persist.scheme.ExternalizableScheme;
 import consulo.ui.color.ColorValue;
-
+import consulo.util.jdom.JDOMUtil;
+import org.jdom.Element;
 import org.jspecify.annotations.Nullable;
+
 import java.util.Objects;
 
 /**
@@ -57,18 +59,49 @@ public class EditorColorsSchemeImpl extends AbstractColorsScheme implements Exte
   @Override
   public TextAttributes getAttributes(@Nullable TextAttributesKey key) {
     if (key != null) {
-      TextAttributesKey fallbackKey = key.getFallbackAttributeKey();
-      TextAttributes attributes = myAttributesMap.get(key);
-      if (fallbackKey == null) {
-        if (attributes != null) return attributes;
+      if (isDefinedHere(key)) {
+        return myAttributesMap.get(key);
       }
-      else {
-        if (attributes != null && !attributes.isFallbackEnabled()) return attributes;
-        attributes = getFallbackAttributes(fallbackKey);
-        if (attributes != null) return attributes;
+      TextAttributesKey fallbackKey = key.getFallbackAttributeKey();
+      if (fallbackKey != null && !isTakenFromParent(key)) {
+        TextAttributes attributes = getAttributes(fallbackKey);
+        if (attributes != null) {
+          return attributes;
+        }
       }
     }
     return myParentScheme.getAttributes(key);
+  }
+
+  /**
+   * @return whether the parent scheme has a value for the key itself, a fallback which is defined here does not matter then
+   */
+  private boolean isTakenFromParent(TextAttributesKey key) {
+    return !myAttributesMap.containsKey(key)
+      && (!(myParentScheme instanceof AbstractColorsScheme parentScheme) || parentScheme.findDefiningKey(key) == key);
+  }
+
+  @Override
+  protected @Nullable TextAttributesKey findDefiningKey(TextAttributesKey key) {
+    if (isDefinedHere(key) || isTakenFromParent(key)) {
+      return key;
+    }
+    TextAttributesKey fallbackKey = key.getFallbackAttributeKey();
+    return fallbackKey == null ? null : findDefiningKey(fallbackKey);
+  }
+
+  /**
+   * @return whether something is changed in comparison with the parent scheme
+   */
+  public boolean differsFrom(DefaultColorsScheme scheme) {
+    if (myParentScheme != scheme) {
+      return true;
+    }
+    Element own = new Element("scheme");
+    Element original = new Element("scheme");
+    writeExternal(own);
+    scheme.createEditableCopy().writeExternal(original);
+    return !JDOMUtil.areElementsEqual(own, original);
   }
 
   @Override

@@ -65,13 +65,8 @@ public class NewColorAndFontPanel {
             @Override
             @RequiredUIAccess
             public void settingsChanged() {
-                if (mySchemesPanel.checkCanModifyScheme()) {
-                    myOptionsPanel.applyChangesToScheme();
-                    myPreviewPanel.updateView();
-                }
-                else {
-                    myOptionsPanel.discardChanges();
-                }
+                myOptionsPanel.applyChangesToScheme();
+                myPreviewPanel.updateView();
             }
 
             @Override

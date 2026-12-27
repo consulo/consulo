@@ -78,6 +78,10 @@ public abstract class AbstractColorsScheme implements EditorColorsScheme {
     private static final String VERSION_ATTR = "version";
     private static final String DEFAULT_SCHEME_ATTR = "default_scheme";
     private static final String PARENT_SCHEME_ATTR = "parent_scheme";
+    /**
+     * Instead of a value: the key follows its fallback again, although the parent scheme has a value for it.
+     */
+    private static final String BASE_ATTRIBUTES_ATTR = "baseAttributes";
     private static final String OPTION_ELEMENT = "option";
     private static final String COLORS_ELEMENT = "colors";
     private static final String ATTRIBUTES_ELEMENT = "attributes";
@@ -130,6 +134,14 @@ public abstract class AbstractColorsScheme implements EditorColorsScheme {
     public abstract EditorColorsScheme clone();
 
     public void copyTo(AbstractColorsScheme newScheme) {
+        copyFontsTo(newScheme);
+
+        newScheme.myAttributesMap = new HashMap<>(myAttributesMap);
+        newScheme.myColorsMap = new HashMap<>(myColorsMap);
+        newScheme.myVersion = myVersion;
+    }
+
+    protected final void copyFontsTo(AbstractColorsScheme newScheme) {
         myFontPreferences.copyTo(newScheme.myFontPreferences);
         newScheme.myLineSpacing = myLineSpacing;
         newScheme.myQuickDocFontSize = myQuickDocFontSize;
@@ -141,10 +153,6 @@ public abstract class AbstractColorsScheme implements EditorColorsScheme {
             Font font = myFonts.get(type);
             newScheme.setFont(type, font);
         }
-
-        newScheme.myAttributesMap = new HashMap<>(myAttributesMap);
-        newScheme.myColorsMap = new HashMap<>(myColorsMap);
-        newScheme.myVersion = myVersion;
     }
 
     @Override
@@ -355,8 +363,13 @@ public abstract class AbstractColorsScheme implements EditorColorsScheme {
     protected void readAttributes(Element childNode) {
         for (Element e : childNode.getChildren(OPTION_ELEMENT)) {
             TextAttributesKey name = TextAttributesKey.find(e.getAttributeValue(NAME_ATTR));
-            TextAttributes attr = new TextAttributes(e.getChild(VALUE_ELEMENT));
-            myAttributesMap.put(name, attr);
+            Element value = e.getChild(VALUE_ELEMENT);
+            if (value != null) {
+                myAttributesMap.put(name, new TextAttributes(value));
+            }
+            else if (e.getAttributeValue(BASE_ATTRIBUTES_ATTR) != null) {
+                myAttributesMap.put(name, new TextAttributes());
+            }
         }
     }
 
@@ -601,8 +614,16 @@ public abstract class AbstractColorsScheme implements EditorColorsScheme {
         }
     }
 
-    private static boolean haveToWrite(TextAttributesKey key, TextAttributes value, TextAttributes defaultAttribute) {
-        return !(key.getFallbackAttributeKey() != null && value.isFallbackEnabled()) && !value.equals(defaultAttribute);
+    private boolean haveToWrite(TextAttributesKey key, TextAttributes value, @Nullable TextAttributes defaultAttribute) {
+        if (key.getFallbackAttributeKey() == null) {
+            return !value.equals(defaultAttribute);
+        }
+        if (value.isFallbackEnabled()) {
+            return false;
+        }
+        // the parent has it from a fallback, which may be changed here
+        boolean inheritedByParent = myParentScheme instanceof AbstractColorsScheme parentScheme && parentScheme.findDefiningKey(key) != key;
+        return inheritedByParent || !value.equals(defaultAttribute);
     }
 
     private void writeAttributes(Element attrElements) throws WriteExternalException {
@@ -612,6 +633,17 @@ public abstract class AbstractColorsScheme implements EditorColorsScheme {
         for (TextAttributesKey key : list) {
             TextAttributes defaultAttr = myParentScheme != null ? myParentScheme.getAttributes(key) : new TextAttributes();
             TextAttributes value = myAttributesMap.get(key);
+            TextAttributesKey fallbackKey = key.getFallbackAttributeKey();
+            if (fallbackKey != null
+                && value.isFallbackEnabled()
+                && myParentScheme instanceof AbstractColorsScheme parentScheme
+                && parentScheme.findDefiningKey(key) == key) {
+                Element element = new Element(OPTION_ELEMENT);
+                element.setAttribute(NAME_ATTR, key.getExternalName());
+                element.setAttribute(BASE_ATTRIBUTES_ATTR, fallbackKey.getExternalName());
+                attrElements.addContent(element);
+                continue;
+            }
             if (!haveToWrite(key, value, defaultAttr)) {
                 continue;
             }
@@ -745,6 +777,19 @@ public abstract class AbstractColorsScheme implements EditorColorsScheme {
         }
         return getFallbackAttributes(fallbackKey.getFallbackAttributeKey());
     }
+
+    /**
+     * @return whether the scheme has a value for the key, and does not only say that the key follows its fallback
+     */
+    protected final boolean isDefinedHere(TextAttributesKey key) {
+        TextAttributes attributes = myAttributesMap.get(key);
+        return attributes != null && (key.getFallbackAttributeKey() == null || !attributes.isFallbackEnabled());
+    }
+
+    /**
+     * @return the key itself or the one of its fallbacks whose attributes are used for the key, {@code null} if there are none
+     */
+    protected abstract @Nullable TextAttributesKey findDefiningKey(TextAttributesKey key);
 
     /**
      * @return the closest scheme, from this one up, which defines the color of the key itself. That color may be {@code null}.
