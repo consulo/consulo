@@ -52,14 +52,19 @@ import org.jdom.JDOMException;
 
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 
 /**
  * @author VISTALL
@@ -166,7 +171,7 @@ public class PathDirectoryBasedStorage extends StateStorageBase<DirectoryStorage
             Map.Entry<String, byte[]> entry = iterator.next();
             Element state;
             try {
-                state = mySplitter.readJson(component, entry.getValue(), StateJsonSerializerImpl.INSTANCE);
+                state = mySplitter.readJson(component, expandPaths(entry.getValue()), StateJsonSerializerImpl.INSTANCE);
             }
             catch (Throwable e) {
                 LOG.error("Unable to read " + myDir.resolve(entry.getKey()), e);
@@ -186,6 +191,42 @@ public class PathDirectoryBasedStorage extends StateStorageBase<DirectoryStorage
 
             data.setState(componentName, entry.getKey(), state);
             iterator.remove();
+        }
+    }
+
+    /**
+     * Value by value: a path is not escaped when it is put into the text of the file.
+     */
+    private byte[] expandPaths(byte[] json) {
+        TrackingPathMacroSubstitutor substitutor = myPathMacroSubstitutor;
+        if (substitutor == null) {
+            return json;
+        }
+        try {
+            return StateJsonBinder.substituteStrings(
+                json,
+                text -> substitutePaths(text, substitutor::expandPath, substitutor::expandPaths)
+            );
+        }
+        catch (IOException e) {
+            // the splitter tells that it cannot be read
+            return json;
+        }
+    }
+
+    private static String substitutePaths(String text, UnaryOperator<String> textOperator, Consumer<Element> elementOperator) {
+        if (!text.startsWith("<")) {
+            return textOperator.apply(text);
+        }
+        // a part of the state may be xml, a path is a whole value in it
+        try {
+            Element element = JDOMUtil.load(new StringReader(text));
+            Element substituted = element.clone();
+            elementOperator.accept(substituted);
+            return JDOMUtil.areElementsEqual(element, substituted) ? text : JDOMUtil.writeElement(substituted);
+        }
+        catch (IOException | JDOMException e) {
+            return text;
         }
     }
 
@@ -220,7 +261,13 @@ public class PathDirectoryBasedStorage extends StateStorageBase<DirectoryStorage
                     }
                     catch (IOException e) {
                         LOG.info("Unable to load state", e);
+                        data.addUnreadableFile(fileName);
                     }
+                    return;
+                }
+
+                if (Files.exists(dir.resolve(getJsonFileName(fileName)))) {
+                    // left there after somebody else wrote the new one, which counts then
                     return;
                 }
 
@@ -252,12 +299,20 @@ public class PathDirectoryBasedStorage extends StateStorageBase<DirectoryStorage
                 }
                 catch (IOException | JDOMException e) {
                     LOG.info("Unable to load state", e);
+                    data.addUnreadableFile(fileName);
                 }
             });
         }
         catch (IOException e) {
             throw new StateStorageException(e);
         }
+    }
+
+    /**
+     * @param fileName with the extension of an xml file
+     */
+    private static String getJsonFileName(String fileName) {
+        return fileName.substring(0, fileName.length() - DirectoryStorageData.DEFAULT_EXT.length()) + StorageFormat.JSON_EXTENSION;
     }
 
     public static boolean isStorageFile(Path path) {
@@ -321,10 +376,15 @@ public class PathDirectoryBasedStorage extends StateStorageBase<DirectoryStorage
                 doSetState(componentName, null, null);
             }
             else {
-                for (Pair<Element, String> pair : storage.mySplitter.splitState(compositeState)) {
-                    String fileName = pair.second;
+                List<Pair<Element, String>> subStates = storage.mySplitter.splitState(compositeState);
+                Set<String> usedFileNames = new HashSet<>();
+                for (Pair<Element, String> pair : subStates) {
+                    usedFileNames.add(pair.second);
+                }
+                for (Pair<Element, String> pair : subStates) {
+                    String fileName = getReadableFileName(pair.second, usedFileNames);
                     String jsonFileName = StringUtil.endsWithIgnoreCase(fileName, DirectoryStorageData.DEFAULT_EXT)
-                        ? fileName.substring(0, fileName.length() - DirectoryStorageData.DEFAULT_EXT.length()) + StorageFormat.JSON_EXTENSION
+                        ? getJsonFileName(fileName)
                         : null;
                     byte[] json = jsonFileName == null ? null : writeJson(component, componentName, pair.first);
                     if (json != null) {
@@ -348,6 +408,26 @@ public class PathDirectoryBasedStorage extends StateStorageBase<DirectoryStorage
             }
         }
 
+        /**
+         * @return another name if there is a file which could not be read, it is not overwritten
+         */
+        private String getReadableFileName(String fileName, Set<String> usedFileNames) {
+            if (!StringUtil.endsWithIgnoreCase(fileName, DirectoryStorageData.DEFAULT_EXT) || isReadable(fileName)) {
+                return fileName;
+            }
+            String name = fileName.substring(0, fileName.length() - DirectoryStorageData.DEFAULT_EXT.length());
+            for (int i = 2; ; i++) {
+                String otherFileName = name + i + DirectoryStorageData.DEFAULT_EXT;
+                if (isReadable(otherFileName) && usedFileNames.add(otherFileName)) {
+                    return otherFileName;
+                }
+            }
+        }
+
+        private boolean isReadable(String fileName) {
+            return !originalStorageData.isUnreadable(fileName) && !originalStorageData.isUnreadable(getJsonFileName(fileName));
+        }
+
         private byte @Nullable [] writeJson(Object component, String componentName, Element subState) {
             Element collapsed = subState.clone();
             if (storage.myPathMacroSubstitutor != null) {
@@ -356,6 +436,14 @@ public class PathDirectoryBasedStorage extends StateStorageBase<DirectoryStorage
 
             try {
                 byte[] json = storage.mySplitter.writeJson(component, collapsed, StateJsonSerializerImpl.INSTANCE);
+                TrackingPathMacroSubstitutor substitutor = storage.myPathMacroSubstitutor;
+                if (json != null && substitutor != null) {
+                    // the element may have had the json in one piece
+                    json = StateJsonBinder.substituteStrings(
+                        json,
+                        text -> substitutePaths(text, substitutor::collapsePath, substitutor::collapsePaths)
+                    );
+                }
                 return json == null ? null : StateJsonBinder.prettyPrint(json);
             }
             catch (Throwable e) {
@@ -404,8 +492,13 @@ public class PathDirectoryBasedStorage extends StateStorageBase<DirectoryStorage
                 throw new StateStorageException(e);
             }
 
-            if (!dirtyFileNames.isEmpty()) {
-                saveStates(dir);
+            boolean saved = dirtyFileNames.isEmpty() || saveStates(dir);
+            if (saved) {
+                addReplacedFiles(dir);
+            }
+            else {
+                // one of them may be all there is of what could not be written, the next save tries again
+                removedFileNames.clear();
             }
             if (Files.exists(dir) && !removedFileNames.isEmpty()) {
                 try {
@@ -416,10 +509,29 @@ public class PathDirectoryBasedStorage extends StateStorageBase<DirectoryStorage
                 }
             }
 
-            storage.myStorageData = copiedStorageData;
+            if (saved) {
+                storage.myStorageData = copiedStorageData;
+            }
 
             if (storage.myCollectVfsEvents) {
                 collectVfsEvents(events);
+            }
+        }
+
+        /**
+         * An old file which was left beside a json one goes with it, else it would count again.
+         */
+        private void addReplacedFiles(Path dir) {
+            Set<String> changedFileNames = new HashSet<>(dirtyFileNames);
+            changedFileNames.addAll(removedFileNames);
+            for (String fileName : changedFileNames) {
+                if (StringUtil.endsWithIgnoreCase(fileName, StorageFormat.JSON_EXTENSION)) {
+                    String oldFileName = fileName.substring(0, fileName.length() - StorageFormat.JSON_EXTENSION.length())
+                        + DirectoryStorageData.DEFAULT_EXT;
+                    if (!dirtyFileNames.contains(oldFileName) && Files.exists(dir.resolve(oldFileName))) {
+                        removedFileNames.add(oldFileName);
+                    }
+                }
             }
         }
 
@@ -460,8 +572,12 @@ public class PathDirectoryBasedStorage extends StateStorageBase<DirectoryStorage
             }
         }
 
-        private void saveStates(Path dir) {
+        /**
+         * @return {@code false} if one of the files could not be written
+         */
+        private boolean saveStates(Path dir) {
             Element storeElement = new Element(StorageData.COMPONENT);
+            AtomicBoolean saved = new AtomicBoolean(true);
 
             for (String componentName : copiedStorageData.getComponentNames()) {
                 copiedStorageData.processComponent(componentName, (fileName, state) -> {
@@ -476,6 +592,7 @@ public class PathDirectoryBasedStorage extends StateStorageBase<DirectoryStorage
                             PathStorageUtil.writeFile(dir.resolve(fileName), json, null);
                         }
                         catch (IOException e) {
+                            saved.set(false);
                             LOG.error(e);
                         }
                         return;
@@ -496,6 +613,7 @@ public class PathDirectoryBasedStorage extends StateStorageBase<DirectoryStorage
                         PathStorageUtil.writeFile(childFile, byteOut, null);
                     }
                     catch (IOException e) {
+                        saved.set(false);
                         LOG.error(e);
                     }
                     finally {
@@ -503,6 +621,7 @@ public class PathDirectoryBasedStorage extends StateStorageBase<DirectoryStorage
                     }
                 });
             }
+            return saved.get();
         }
 
         private void deleteFiles(Path dir) throws IOException {

@@ -45,4 +45,9 @@ public interface StateJsonSerializer {
     @Nullable Object readTree(byte[] content) throws IOException;
 
     byte[] writeTree(@Nullable Object tree) throws IOException;
+
+    /**
+     * @return the same content as it is written into files
+     */
+    byte[] prettyPrint(byte[] content) throws IOException;
 }

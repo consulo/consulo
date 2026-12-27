@@ -92,11 +92,9 @@ public abstract class BaseToolManager<T extends Tool> {
         return mySchemeManager.getAllSchemes();
     }
 
+    @SuppressWarnings("unchecked")
     public void setTools(ToolsGroup[] tools) {
-        mySchemeManager.clearAllSchemes();
-        for (ToolsGroup newGroup : tools) {
-            mySchemeManager.addNewScheme(newGroup, true);
-        }
+        mySchemeManager.setSchemes(List.of((ToolsGroup<T>[]) tools));
 
         registerActions(myActionManager.get());
     }

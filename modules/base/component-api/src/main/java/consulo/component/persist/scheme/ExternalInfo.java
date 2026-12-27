@@ -21,6 +21,7 @@ public final class ExternalInfo {
   // we keep it to detect rename
   private @Nullable String myPreviouslySavedName = null;
   private @Nullable String myCurrentFileName = null;
+  private @Nullable String myCurrentFileExtension = null;
 
   private int myContentHash;
 
@@ -56,15 +57,37 @@ public final class ExternalInfo {
     myCurrentFileName = currentFileName;
   }
 
+  /**
+   * @return extension of the file with its dot, a file of an older version has another one than a new file
+   */
+  public @Nullable String getCurrentFileExtension() {
+    return myCurrentFileExtension;
+  }
+
+  public void setCurrentFileExtension(@Nullable String currentFileExtension) {
+    myCurrentFileExtension = currentFileExtension;
+  }
+
   public void copy(ExternalInfo externalInfo) {
     myCurrentFileName = externalInfo.myCurrentFileName;
+    myCurrentFileExtension = externalInfo.myCurrentFileExtension;
+  }
+
+  /**
+   * The scheme is not in a file any more, the next save writes it.
+   */
+  public void forgetFile() {
+    myCurrentFileName = null;
+    myCurrentFileExtension = null;
+    myPreviouslySavedName = null;
+    myContentHash = 0;
   }
 
   public @Nullable String getPreviouslySavedName() {
     return myPreviouslySavedName;
   }
 
-  public void setPreviouslySavedName(String previouslySavedName) {
+  public void setPreviouslySavedName(@Nullable String previouslySavedName) {
     myPreviouslySavedName = previouslySavedName;
   }
 

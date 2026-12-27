@@ -18,21 +18,21 @@ package consulo.language.editor.impl.internal.inspection;
 import consulo.annotation.component.ServiceImpl;
 import consulo.application.Application;
 import consulo.application.SideEffectGuard;
-import consulo.application.impl.internal.IdeaModalityState;
 import consulo.colorScheme.TextAttributesKey;
+import consulo.component.internal.JsonSchemeProcessor;
+import consulo.component.internal.JsonStateComponent;
 import consulo.component.persist.*;
-import consulo.component.persist.scheme.BaseSchemeProcessor;
 import consulo.component.persist.scheme.SchemeManager;
 import consulo.component.persist.scheme.SchemeManagerFactory;
 import consulo.disposer.Disposable;
 import consulo.disposer.util.DisposerUtil;
 import consulo.language.editor.annotation.HighlightSeverity;
-import consulo.language.editor.impl.internal.inspection.scheme.InspectionProfileConvertor;
 import consulo.language.editor.impl.internal.inspection.scheme.InspectionProfileImpl;
 import consulo.language.editor.impl.internal.inspection.scheme.InspectionToolRegistrar;
+import consulo.language.editor.impl.internal.inspection.state.InspectionProfileState;
+import consulo.language.editor.impl.internal.inspection.state.InspectionXml;
+import consulo.language.editor.impl.internal.inspection.state.SeveritiesState;
 import consulo.language.editor.impl.internal.rawHighlight.SeverityRegistrarImpl;
-import consulo.language.editor.inspection.InspectionsBundle;
-import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.inspection.scheme.InspectionProfile;
 import consulo.language.editor.inspection.scheme.InspectionProfileManager;
 import consulo.language.editor.inspection.scheme.event.ProfileChangeAdapter;
@@ -40,25 +40,18 @@ import consulo.language.editor.internal.InspectionCacheService;
 import consulo.language.editor.rawHighlight.HighlightDisplayLevel;
 import consulo.language.editor.rawHighlight.HighlightInfoType;
 import consulo.language.editor.rawHighlight.SeveritiesProvider;
-import consulo.language.editor.rawHighlight.SeverityProvider;
 import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.project.ProjectManager;
-import consulo.ui.ex.awt.Messages;
 import consulo.ui.image.Image;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.Lists;
 import consulo.util.lang.Comparing;
-import consulo.util.xml.serializer.InvalidDataException;
-import consulo.util.xml.serializer.WriteExternalException;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import org.jdom.Element;
-import org.jdom.JDOMException;
-import org.jspecify.annotations.Nullable;
+import org.jetbrains.annotations.TestOnly;
 
-import java.io.File;
-import java.io.IOException;
 import java.util.Collection;
 import java.util.List;
 
@@ -72,9 +65,7 @@ import java.util.List;
     additionalExportFile = InspectionProfileManager.FILE_SPEC
 )
 @ServiceImpl
-public class InspectionProfileManagerImpl extends InspectionProfileManager implements PersistentStateComponent<Element> {
-    private static final String PROFILE_NAME = "profile_name";
-
+public class InspectionProfileManagerImpl extends InspectionProfileManager implements JsonStateComponent<SeveritiesState> {
     private final InspectionCacheService myCacheService;
     private final SchemeManager<InspectionProfile, InspectionProfileImpl> mySchemeManager;
     private final SeverityRegistrarImpl mySeverityRegistrar;
@@ -96,43 +87,35 @@ public class InspectionProfileManagerImpl extends InspectionProfileManager imple
         registerProvidedSeverities();
 
         mySchemeManager =
-            schemeManagerFactory.createSchemeManager(FILE_SPEC, new BaseSchemeProcessor<InspectionProfile, InspectionProfileImpl>() {
-                
+            schemeManagerFactory.createSchemeManager(FILE_SPEC, new JsonSchemeProcessor<InspectionProfile, InspectionProfileImpl, InspectionProfileState>() {
                 @Override
-                public InspectionProfileImpl readScheme(Element element) {
-                    InspectionProfileImpl profile = new InspectionProfileImpl(
-                        element.getAttributeValue(PROFILE_NAME, "unnamed"),
-                        InspectionToolRegistrar.fromService(myCacheService),
-                        InspectionProfileManagerImpl.this
-                    );
-                    try {
-                        profile.readExternal(element);
-                    }
-                    catch (Exception e) {
-                        LOG.error(e);
-                        Application.get().invokeLater(
-                            () -> Messages.showErrorDialog(
-                                InspectionsBundle.message("inspection.error.loading.message", 0, profile.getName()),
-                                InspectionLocalize.inspectionErrorsOccurredDialogTitle().get()
-                            ),
-                            IdeaModalityState.nonModal()
-                        );
-                    }
+                public Class<InspectionProfileState> getStateClass() {
+                    return InspectionProfileState.class;
+                }
+
+                @Override
+                public InspectionProfileState readXmlState(Element element) {
+                    return InspectionXml.readProfile(element);
+                }
+
+                @Override
+                public InspectionProfileImpl readState(InspectionProfileState state) {
+                    InspectionProfileImpl profile = createSampleProfile();
+                    profile.readState(state);
                     return profile;
                 }
 
-                
                 @Override
-                public State getState(InspectionProfileImpl scheme) {
-                    return scheme.isProjectLevel() ? State.NON_PERSISTENT : (scheme.wasInitialized() ? State.POSSIBLY_CHANGED : State.UNCHANGED);
+                public InspectionProfileState writeState(InspectionProfileImpl scheme) {
+                    return scheme.writeState();
                 }
 
                 @Override
-                public Element writeScheme(InspectionProfileImpl scheme) {
-                    Element root = new Element("inspections");
-                    root.setAttribute(PROFILE_NAME, scheme.getName());
-                    scheme.serializeInto(root, false);
-                    return root;
+                public State getState(InspectionProfileImpl scheme) {
+                    if (scheme.isProjectLevel()) {
+                        return State.NON_PERSISTENT;
+                    }
+                    return scheme.wasInitialized() ? State.POSSIBLY_CHANGED : State.UNCHANGED;
                 }
 
                 @Override
@@ -230,29 +213,20 @@ public class InspectionProfileManagerImpl extends InspectionProfileManager imple
     }
 
     @Override
-    public @Nullable Element getState() {
-        Element state = new Element("state");
-        try {
-            mySeverityRegistrar.writeExternal(state);
-        }
-        catch (WriteExternalException e) {
-            throw new RuntimeException(e);
-        }
+    public SeveritiesState getState() {
+        SeveritiesState state = new SeveritiesState();
+        mySeverityRegistrar.writeState(state);
         return state;
     }
 
     @Override
-    public void loadState(Element state) {
-        try {
-            mySeverityRegistrar.readExternal(state);
-        }
-        catch (InvalidDataException e) {
-            throw new RuntimeException(e);
-        }
+    public void loadState(SeveritiesState state) {
+        mySeverityRegistrar.readState(state);
     }
 
-    public InspectionProfileConvertor getConverter() {
-        return new InspectionProfileConvertor(this);
+    @Override
+    public SeveritiesState readXmlState(Element element) {
+        return InspectionXml.readSeverities(element, new SeveritiesState());
     }
 
     @Override
@@ -345,5 +319,10 @@ public class InspectionProfileManagerImpl extends InspectionProfileManager imple
         for (ProfileChangeAdapter listener : myProfileChangeListeners) {
             listener.profileActivated(oldProfile, profile);
         }
+    }
+
+    @TestOnly
+    public SchemeManager<InspectionProfile, InspectionProfileImpl> getSchemeManager() {
+        return mySchemeManager;
     }
 }

@@ -1152,7 +1152,7 @@ public abstract class FileTypeManagerImpl extends FileTypeManagerEx implements P
         myDefaultTypes.clear();
         myUnresolvedMappings.clear();
         myRemovedMappingTracker.clear();
-        mySchemeManager.clearAllSchemes();
+        mySchemeManager.setSchemes(List.of());
     }
 
     @Override

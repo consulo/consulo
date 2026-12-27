@@ -64,8 +64,8 @@ public class PathStorageUtil {
     }
 
     public static void writeFile(Path file, byte[] content, @Nullable LineSeparator lineSeparatorIfPrependXmlProlog) throws IOException {
+        boolean existed = Files.exists(file);
         try {
-
             try (OutputStream out = Files.newOutputStream(file)) {
                 if (lineSeparatorIfPrependXmlProlog != null) {
                     out.write(StorageUtil.XML_PROLOG);
@@ -76,6 +76,18 @@ public class PathStorageUtil {
         }
         catch (AccessDeniedException e) {
             throw new ReadOnlyModificationException(file);
+        }
+        catch (IOException e) {
+            if (!existed) {
+                // a part of a new file would hide the old one it was to replace
+                try {
+                    Files.deleteIfExists(file);
+                }
+                catch (IOException deleteException) {
+                    e.addSuppressed(deleteException);
+                }
+            }
+            throw e;
         }
     }
 }

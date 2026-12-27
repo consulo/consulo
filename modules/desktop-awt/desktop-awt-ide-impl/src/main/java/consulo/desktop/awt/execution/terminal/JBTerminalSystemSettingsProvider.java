@@ -57,7 +57,6 @@ import consulo.ui.ex.awt.JBUI;
 import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.ui.ex.keymap.KeymapManager;
 import consulo.ui.font.FontManager;
-import org.jdom.Element;
 import org.jspecify.annotations.Nullable;
 
 import javax.swing.*;
@@ -434,10 +433,6 @@ public class JBTerminalSystemSettingsProvider extends DefaultSettingsProvider {
         @Override
         public @Nullable MyColorSchemeDelegate clone() {
             return null;
-        }
-
-        @Override
-        public void readExternal(Element element) {
         }
 
         public void updateGlobalScheme(EditorColorsScheme scheme) {

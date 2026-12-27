@@ -952,6 +952,8 @@ inspection.settings.import:
     text: Import…
 inspection.settings.import.description:
     text: Choose profile file
+inspection.settings.import.not.a.profile:
+    text: File ''{0}'' is not an inspection profile
 inspection.settings.import.overwrite:
     text: Profile with name ''{0}'' already exists. Do you want to overwrite it?
 inspection.settings.import.undefined.severities:

@@ -16,22 +16,19 @@
 package consulo.language.editor.impl.internal.rawHighlight;
 
 import consulo.colorScheme.TextAttributes;
+import consulo.colorScheme.TextAttributesKey;
+import consulo.colorScheme.internal.TextAttributesState;
 import consulo.component.messagebus.MessageBus;
 import consulo.language.editor.annotation.HighlightSeverity;
+import consulo.language.editor.impl.internal.inspection.state.SeveritiesState;
+import consulo.language.editor.impl.internal.inspection.state.SeverityState;
 import consulo.language.editor.rawHighlight.*;
 import consulo.project.Project;
 import consulo.ui.color.ColorValue;
-import consulo.ui.color.RGBColor;
 import consulo.ui.image.Image;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.primitive.objects.ObjectIntMap;
 import consulo.util.collection.primitive.objects.ObjectMaps;
-import consulo.util.xml.serializer.InvalidDataException;
-import consulo.util.xml.serializer.JDOMExternalizable;
-import consulo.util.xml.serializer.JDOMExternalizableStringList;
-import consulo.util.xml.serializer.WriteExternalException;
-import org.jdom.Element;
-
 import org.jspecify.annotations.Nullable;
 
 import java.lang.invoke.MethodHandles;
@@ -43,17 +40,15 @@ import java.util.concurrent.ConcurrentHashMap;
  * @author anna
  * @since 2006-02-24
  */
-public class SeverityRegistrarImpl implements JDOMExternalizable, Comparator<HighlightSeverity>, SeverityRegistrar {
-    private static final String INFO_TAG = "info";
-    private static final String COLOR_ATTRIBUTE = "color";
-
+public class SeverityRegistrarImpl implements SeverityRegistrar {
     private final Map<String, SeverityBasedTextAttributes> myMap = new ConcurrentHashMap<>();
     private final Map<String, ColorValue> myRendererColors = new ConcurrentHashMap<>();
     
     private final MessageBus myMessageBus;
 
     private volatile ObjectIntMap<HighlightSeverity> myOrderMap;
-    private JDOMExternalizableStringList myReadOrder;
+    private volatile @Nullable List<String> myReadOrder;
+    private @Nullable List<SeverityState> myReadSeverities;
 
     private static final Map<String, HighlightInfoType> STANDARD_SEVERITIES = new ConcurrentHashMap<>();
 
@@ -124,89 +119,97 @@ public class SeverityRegistrarImpl implements JDOMExternalizable, Comparator<Hig
         return null;
     }
 
-    @Override
-    public void readExternal(Element element) throws InvalidDataException {
+    public void readState(SeveritiesState state) {
         myMap.clear();
         myRendererColors.clear();
-        List children = element.getChildren(INFO_TAG);
-        for (Object child : children) {
-            Element infoElement = (Element)child;
-
-            SeverityBasedTextAttributes highlightInfo = new SeverityBasedTextAttributes(infoElement);
-
-            ColorValue color = null;
-            String colorStr = infoElement.getAttributeValue(COLOR_ATTRIBUTE);
-            if (colorStr != null) {
-                color = RGBColor.fromRGBValue(Integer.parseInt(colorStr, 16));
-            }
-            registerSeverity(highlightInfo, color);
-        }
-        myReadOrder = new JDOMExternalizableStringList();
-        myReadOrder.readExternal(element);
-        List<HighlightSeverity> read = new ArrayList<>(myReadOrder.size());
-        List<HighlightSeverity> knownSeverities = getDefaultOrder();
-        for (String name : myReadOrder) {
-            HighlightSeverity severity = getSeverity(name);
-            if (severity == null || !knownSeverities.contains(severity)) {
-                continue;
-            }
-            read.add(severity);
-        }
-        ObjectIntMap<HighlightSeverity> orderMap = fromList(read);
-        if (orderMap.isEmpty()) {
-            orderMap = fromList(knownSeverities);
-        }
-        else {
-            //enforce include all known
-            List<HighlightSeverity> list = getOrderAsList(orderMap);
-            for (int i = 0; i < knownSeverities.size(); i++) {
-                HighlightSeverity stdSeverity = knownSeverities.get(i);
-                if (!list.contains(stdSeverity)) {
-                    for (int oIdx = 0; oIdx < list.size(); oIdx++) {
-                        HighlightSeverity orderSeverity = list.get(oIdx);
-                        HighlightInfoType type = STANDARD_SEVERITIES.get(orderSeverity.getName());
-                        if (type != null && knownSeverities.indexOf(type.getSeverity(null)) > i) {
-                            list.add(oIdx, stdSeverity);
-                            myReadOrder = null;
-                            break;
-                        }
-                    }
+        if (state.severities != null) {
+            for (SeverityState severity : state.severities) {
+                if (severity.name == null || severity.value == null) {
+                    continue;
                 }
+                registerSeverity(new SeverityBasedTextAttributes(severity), TextAttributesState.toColor(severity.color));
             }
-            orderMap = fromList(list);
         }
-        myOrderMap = orderMap;
+        myReadSeverities = state.severities;
+        myReadOrder = state.severityOrder;
+        myOrderMap = createOrder();
         severitiesChanged();
     }
 
-    @Override
-    public void writeExternal(Element element) throws WriteExternalException {
-        List<HighlightSeverity> list = getOrderAsList(getOrderMap());
-        for (HighlightSeverity severity : list) {
-            Element info = new Element(INFO_TAG);
-            String severityName = severity.getName();
-            SeverityBasedTextAttributes infoType = getAttributesBySeverity(severity);
-            if (infoType != null) {
-                infoType.writeExternal(info);
-                ColorValue color = myRendererColors.get(severityName);
-                if (color != null) {
-                    info.setAttribute(COLOR_ATTRIBUTE, Integer.toString(RGBColor.toRGBValue(color.toRGB()) & 0xFFFFFF, 16));
-                }
-                element.addContent(info);
-            }
+    /**
+     * @return the order which was read, with the severities it does not have at their default place
+     */
+    private ObjectIntMap<HighlightSeverity> createOrder() {
+        List<HighlightSeverity> knownSeverities = getDefaultOrder();
+        List<String> readOrder = myReadOrder;
+        if (readOrder == null) {
+            return fromList(knownSeverities);
         }
 
-        if (myReadOrder != null && !myReadOrder.isEmpty()) {
-            myReadOrder.writeExternal(element);
-        }
-        else if (!getDefaultOrder().equals(list)) {
-            JDOMExternalizableStringList ext = new JDOMExternalizableStringList(Collections.nCopies(getOrderMap().size(), ""));
-            for (ObjectIntMap.Entry<HighlightSeverity> entry : getOrderMap().entrySet()) {
-                HighlightSeverity orderSeverity = entry.getKey();
-                int oIdx = entry.getValue();
-                ext.set(oIdx, orderSeverity.getName());
+        List<HighlightSeverity> order = new ArrayList<>();
+        for (String name : readOrder) {
+            HighlightSeverity severity = getSeverity(name);
+            if (severity != null && knownSeverities.contains(severity) && !order.contains(severity)) {
+                order.add(severity);
             }
-            ext.writeExternal(element);
+        }
+        if (order.isEmpty()) {
+            return fromList(knownSeverities);
+        }
+
+        for (int i = 0; i < knownSeverities.size(); i++) {
+            HighlightSeverity severity = knownSeverities.get(i);
+            if (!order.contains(severity)) {
+                order.add(findIndex(order, knownSeverities, i), severity);
+            }
+        }
+        return fromList(order);
+    }
+
+    /**
+     * @return the index of the first standard severity which comes after the known one, or the end
+     */
+    private static int findIndex(List<HighlightSeverity> order, List<HighlightSeverity> knownSeverities, int knownIndex) {
+        for (int i = 0; i < order.size(); i++) {
+            HighlightInfoType type = STANDARD_SEVERITIES.get(order.get(i).getName());
+            if (type != null && knownSeverities.indexOf(type.getSeverity(null)) > knownIndex) {
+                return i;
+            }
+        }
+        return order.size();
+    }
+
+    /**
+     * @param state gets the severities
+     */
+    public void writeState(SeveritiesState state) {
+        List<HighlightSeverity> order = getOrderAsList(getOrderMap());
+        List<SeverityState> severities = new ArrayList<>();
+        for (HighlightSeverity severity : order) {
+            SeverityBasedTextAttributes attributes = getAttributesBySeverity(severity);
+            if (attributes != null) {
+                severities.add(attributes.writeState(myRendererColors.get(severity.getName())));
+            }
+        }
+        List<SeverityState> readSeverities = myReadSeverities;
+        // the order of the list means nothing
+        boolean unchanged = readSeverities != null
+            && readSeverities.size() == severities.size()
+            && new HashSet<>(readSeverities).equals(new HashSet<>(severities));
+        if (unchanged) {
+            state.severities = readSeverities;
+        }
+        else {
+            state.severities = severities.isEmpty() ? null : severities;
+        }
+
+        List<String> readOrder = myReadOrder;
+        if (readOrder != null) {
+            // may have severities of a plugin which is not installed
+            state.severityOrder = readOrder;
+        }
+        else {
+            state.severityOrder = getDefaultOrder().equals(order) ? null : ContainerUtil.map(order, HighlightSeverity::getName);
         }
     }
 
@@ -297,7 +300,7 @@ public class SeverityRegistrarImpl implements JDOMExternalizable, Comparator<Hig
         ObjectIntMap<HighlightSeverity> defaultOrder = null;
         while ((orderMap = myOrderMap) == null) {
             if (defaultOrder == null) {
-                defaultOrder = fromList(getDefaultOrder());
+                defaultOrder = createOrder();
             }
             boolean replaced = ORDER_MAP_UPDATER.compareAndSet(this, null, defaultOrder);
             if (replaced) {
@@ -368,9 +371,14 @@ public class SeverityRegistrarImpl implements JDOMExternalizable, Comparator<Hig
         private final TextAttributes myAttributes;
         private final HighlightInfoTypeImpl myType;
 
-        //read external
-        public SeverityBasedTextAttributes(Element element) throws InvalidDataException {
-            this(new TextAttributes(element), new HighlightInfoTypeImpl(element));
+        private SeverityBasedTextAttributes(SeverityState state) {
+            this(
+                state.attributes == null ? new TextAttributes() : state.attributes.toAttributes(),
+                new HighlightInfoTypeImpl(
+                    new HighlightSeverity(Objects.requireNonNull(state.name), Objects.requireNonNull(state.value)),
+                    TextAttributesKey.find(state.key == null ? state.name : state.key)
+                )
+            );
         }
 
         public SeverityBasedTextAttributes(TextAttributes attributes, HighlightInfoTypeImpl type) {
@@ -386,9 +394,16 @@ public class SeverityRegistrarImpl implements JDOMExternalizable, Comparator<Hig
             return myType;
         }
 
-        private void writeExternal(Element element) throws WriteExternalException {
-            myAttributes.writeExternal(element);
-            myType.writeExternal(element);
+        private SeverityState writeState(@Nullable ColorValue color) {
+            SeverityState state = new SeverityState();
+            HighlightSeverity severity = getSeverity();
+            state.name = severity.getName();
+            state.value = severity.myVal;
+            String key = myType.getAttributesKey().getExternalName();
+            state.key = key.equals(state.name) ? null : key;
+            state.color = TextAttributesState.toText(color);
+            state.attributes = TextAttributesState.of(myAttributes);
+            return state;
         }
 
         public HighlightSeverity getSeverity() {

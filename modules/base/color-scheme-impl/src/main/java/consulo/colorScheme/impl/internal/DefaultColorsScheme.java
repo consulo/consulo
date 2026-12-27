@@ -23,6 +23,8 @@ import consulo.ui.font.Font;
 import org.jdom.Element;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Map;
+
 /**
  * @author Yura Cangea
  */
@@ -94,12 +96,21 @@ public class DefaultColorsScheme extends AbstractColorsScheme implements ReadOnl
         return defaultColor != null || fallbackColorKey == null ? defaultColor : fallbackColorKey.getDefaultColorValue();
     }
 
-    @Override
-    public void readExternal(Element parentNode) {
-        super.readExternal(parentNode);
-        myName = parentNode.getAttributeValue(NAME_ATTR);
+    /**
+     * @param bundledSchemes the schemes which are read already, by their names
+     */
+    public static DefaultColorsScheme read(
+        Element element,
+        Map<String, EditorColorsScheme> bundledSchemes,
+        EditorColorsManager editorColorsManager,
+        FontPreferencesManager fontPreferencesManager
+    ) {
+        ColorSchemeState state = ColorSchemeXml.read(element);
+        DefaultColorsScheme scheme = new DefaultColorsScheme(editorColorsManager, fontPreferencesManager);
+        scheme.readState(state, ColorSchemeXml.isRoot(element) ? null : (AbstractColorsScheme) bundledSchemes.get(state.parent));
+        scheme.myName = state.name;
+        return scheme;
     }
-
 
     @Override
     public String getName() {

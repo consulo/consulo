@@ -29,7 +29,10 @@ public abstract class SchemeManager<T, E extends ExternalizableScheme> {
 
     public abstract void addNewScheme(T scheme, boolean replaceExisting);
 
-    public abstract void clearAllSchemes();
+    /**
+     * @param schemes all there are from now on, the files of the others are deleted by the next save
+     */
+    public abstract void setSchemes(Collection<? extends T> schemes);
 
     public abstract List<T> getAllSchemes();
 

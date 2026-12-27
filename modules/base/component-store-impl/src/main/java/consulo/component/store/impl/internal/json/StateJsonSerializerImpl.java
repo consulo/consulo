@@ -61,4 +61,9 @@ public final class StateJsonSerializerImpl implements StateJsonSerializer {
     public byte[] writeTree(@Nullable Object tree) throws IOException {
         return StateJsonBinder.writeTree(tree);
     }
+
+    @Override
+    public byte[] prettyPrint(byte[] content) throws IOException {
+        return StateJsonBinder.prettyPrint(content);
+    }
 }

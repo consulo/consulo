@@ -20,7 +20,6 @@ import consulo.component.util.pointer.Named;
 import consulo.ui.color.ColorValue;
 import consulo.ui.font.Font;
 import org.jspecify.annotations.Nullable;
-import org.jdom.Element;
 
 public interface EditorColorsScheme extends Cloneable, TextAttributesScheme, Named {
     String DEFAULT_SCHEME_NAME = "Default";
@@ -109,6 +108,4 @@ public interface EditorColorsScheme extends Cloneable, TextAttributesScheme, Nam
     float getConsoleLineSpacing();
 
     void setConsoleLineSpacing(float lineSpacing);
-
-    void readExternal(Element parentNode);
 }

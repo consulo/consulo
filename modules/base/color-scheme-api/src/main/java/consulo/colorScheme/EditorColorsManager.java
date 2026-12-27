@@ -22,6 +22,7 @@ import consulo.colorScheme.event.EditorColorsListener;
 import consulo.colorScheme.internal.EditorColorsManagerInternal;
 import consulo.disposer.Disposable;
 
+import java.util.Collection;
 import java.util.Map;
 
 @ServiceAPI(ComponentScope.APPLICATION)
@@ -35,7 +36,10 @@ public sealed interface EditorColorsManager permits EditorColorsManagerInternal 
 
     void addColorsScheme(EditorColorsScheme scheme);
 
-    void removeAllSchemes();
+    /**
+     * @param schemes all there are from now on, the bundled ones stay in any case
+     */
+    void setSchemes(Collection<? extends EditorColorsScheme> schemes);
 
     EditorColorsScheme[] getAllSchemes();
 

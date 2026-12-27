@@ -93,7 +93,7 @@ public class EditableBundledSchemeTest {
         assertThat(scheme.getAttributes(WITH_VALUE)).isEqualTo(foreground(RED));
         assertThat(scheme.differsFrom(bundled)).isTrue();
 
-        assertThat(attributesOf(scheme, "IT_WITH_VALUE").getAttributeValue("baseAttributes")).isEqualTo("IT_BASE");
+        assertThat(scheme.writeState().attributes.get("IT_WITH_VALUE").inherit).isEqualTo("IT_BASE");
     }
 
     @Test
@@ -104,7 +104,7 @@ public class EditableBundledSchemeTest {
         scheme.setAttributes(BASE, foreground(RED));
 
         assertThat(scheme.getAttributes(WITHOUT_VALUE)).isEqualTo(old);
-        assertThat(attributesOf(scheme, "IT_WITHOUT_VALUE")).isNotNull();
+        assertThat(scheme.writeState().attributes).containsKey("IT_WITHOUT_VALUE");
     }
 
     /**
@@ -114,13 +114,9 @@ public class EditableBundledSchemeTest {
     public void changesAreReadBack(EditorColorsManager manager, FontPreferencesManager fonts) {
         EditorColorsScheme changed = ((EditorColorsManagerInternal) manager).createBundledCopy(EditorColorsScheme.DARCULA_SCHEME_NAME);
         changed.setAttributes(DefaultLanguageHighlighterColors.KEYWORD, foreground(RED));
-        Element element = new Element("scheme");
-        ((EditorColorsSchemeImpl) changed).writeExternal(element);
-
-        EditorColorsSchemeImpl read = new EditorColorsSchemeImpl(null, manager, fonts);
-        read.readExternal(element);
+        EditorColorsSchemeImpl read = EditorColorsSchemeImpl.read(((EditorColorsSchemeImpl) changed).writeState(), manager, fonts);
         assertThat(read.getName()).isEqualTo(EditorColorsScheme.DARCULA_SCHEME_NAME);
-        assertThat(read.getAttributes(DefaultLanguageHighlighterColors.KEYWORD)).isEqualTo(foreground(RED));
+        assertThat(read.getAttributes(DefaultLanguageHighlighterColors.KEYWORD).getForegroundColor()).isEqualTo(RED);
         assertThat(((EditorColorsManagerInternal) manager).differsFromBundled(read)).isTrue();
 
         read.setAttributes(
@@ -135,22 +131,10 @@ public class EditableBundledSchemeTest {
         element.setAttribute("name", "IT bundled");
         element.setAttribute("version", "124");
         element.setAttribute("parent_scheme", EditorColorsScheme.DEFAULT_SCHEME_NAME);
-        DefaultColorsScheme scheme = new DefaultColorsScheme(manager, fonts);
-        scheme.readExternal(element);
+        DefaultColorsScheme scheme = DefaultColorsScheme.read(element, manager.getBundledSchemes(), manager, fonts);
         assertThat(scheme.setTextAttributesIfNew(BASE, foreground(new RGBColor(0, 255, 0)))).isTrue();
         assertThat(scheme.setTextAttributesIfNew(WITH_VALUE, foreground(BLUE))).isTrue();
         return scheme;
-    }
-
-    private static Element attributesOf(EditorColorsSchemeImpl scheme, String key) {
-        Element element = new Element("scheme");
-        scheme.writeExternal(element);
-        for (Element option : element.getChild("attributes").getChildren()) {
-            if (key.equals(option.getAttributeValue("name"))) {
-                return option;
-            }
-        }
-        return null;
     }
 
     private static TextAttributes foreground(RGBColor color) {

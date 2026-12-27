@@ -15,6 +15,7 @@
  */
 package consulo.sandboxPlugin.lang.inspection;
 
+import com.dslplatform.json.CompiledJson;
 import consulo.configurable.ConfigurableBuilder;
 import consulo.configurable.ConfigurableBuilderState;
 import consulo.configurable.UnnamedConfigurable;
@@ -31,6 +32,7 @@ import org.jspecify.annotations.Nullable;
  * @author VISTALL
  * @since 04/03/2023
  */
+@CompiledJson
 public class SandLocalInspectionState implements InspectionToolState<SandLocalInspectionState> {
   private static class ConfigurableState implements ConfigurableBuilderState {
     public CheckBox myClassCheckBox;

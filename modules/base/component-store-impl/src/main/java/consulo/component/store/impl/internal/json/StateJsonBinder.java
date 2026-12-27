@@ -16,7 +16,9 @@
 package consulo.component.store.impl.internal.json;
 
 import com.dslplatform.json.CompiledJson;
+import com.dslplatform.json.ConfigurationException;
 import com.dslplatform.json.DslJson;
+import com.dslplatform.json.JsonReader;
 import com.dslplatform.json.JsonWriter;
 import com.dslplatform.json.PrettifyOutputStream;
 import com.dslplatform.json.runtime.ArrayAnalyzer;
@@ -30,6 +32,7 @@ import consulo.util.io.UnsyncByteArrayOutputStream;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
+import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -127,6 +130,34 @@ public final class StateJsonBinder {
         catch (IOException e) {
             return false;
         }
+    }
+
+    /**
+     * @return a hash which is the same for {@link #isSameState the same states}
+     */
+    public static int hash(byte[] content) throws IOException {
+        // not the hash of the tree: a map adds the ones of its entries, and two changes may cancel each other out
+        UnsyncByteArrayOutputStream out = new UnsyncByteArrayOutputStream();
+        ourEnvelopeBinder.serialize(sortKeys(readTree(content)), out);
+        return Arrays.hashCode(out.toByteArray());
+    }
+
+    private static @Nullable Object sortKeys(@Nullable Object node) {
+        if (node instanceof Map<?, ?> map) {
+            Map<String, Object> result = new TreeMap<>();
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                result.put(String.valueOf(entry.getKey()), sortKeys(entry.getValue()));
+            }
+            return result;
+        }
+        if (node instanceof List<?> list) {
+            List<Object> result = new ArrayList<>(list.size());
+            for (Object item : list) {
+                result.add(sortKeys(item));
+            }
+            return result;
+        }
+        return node;
     }
 
     private static byte[] skipDefaultValues(Class<?> stateClass, byte[] content) throws IOException {
@@ -308,7 +339,58 @@ public final class StateJsonBinder {
     }
 
     private static DslJson<Object> create(ClassLoader classLoader) {
-        return new DslJson<>(defaultSettings().includeServiceLoader(classLoader));
+        LateConverters lateConverters = new LateConverters();
+        DslJson<Object> binder = new DslJson<>(StateJsonBinder.<Object>defaultSettings()
+            .resolveReader(lateConverters::createReader)
+            .resolveWriter(lateConverters::createWriter)
+            .includeServiceLoader(classLoader));
+        lateConverters.myRegistering = false;
+        return binder;
+    }
+
+    /**
+     * The converter of a state looks for the ones of the records in it when it is registered, and their order is a random one. A
+     * record which is not registered yet gets a converter which asks for the real one when it is used.
+     */
+    private static final class LateConverters {
+        private boolean myRegistering = true;
+
+        private JsonReader.@Nullable ReadObject<?> createReader(Type type, DslJson<?> binder) {
+            if (!isStateClass(type)) {
+                return null;
+            }
+            return new JsonReader.ReadObject<>() {
+                @Override
+                public @Nullable Object read(JsonReader reader) throws IOException {
+                    JsonReader.ReadObject<?> registered = binder.tryFindReader(type);
+                    if (registered == null || registered == this) {
+                        throw new ConfigurationException("No reader is registered for " + type);
+                    }
+                    return registered.read(reader);
+                }
+            };
+        }
+
+        private JsonWriter.@Nullable WriteObject<?> createWriter(Type type, DslJson<?> binder) {
+            if (!isStateClass(type)) {
+                return null;
+            }
+            return new JsonWriter.WriteObject<>() {
+                @Override
+                @SuppressWarnings("unchecked")
+                public void write(JsonWriter writer, @Nullable Object value) {
+                    JsonWriter.WriteObject<Object> registered = (JsonWriter.WriteObject<Object>) binder.tryFindWriter(type);
+                    if (registered == null || registered == this) {
+                        throw new ConfigurationException("No writer is registered for " + type);
+                    }
+                    registered.write(writer, value);
+                }
+            };
+        }
+
+        private boolean isStateClass(Type type) {
+            return myRegistering && type instanceof Class<?> stateClass && stateClass.isAnnotationPresent(CompiledJson.class);
+        }
     }
 
     private static <T> DslJson.Settings<T> defaultSettings() {

@@ -34,6 +34,7 @@ import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.util.collection.MultiMap;
 import consulo.util.collection.SmartList;
+import consulo.util.collection.ContainerUtil;
 import consulo.util.lang.StringUtil;
 import consulo.util.xml.serializer.Converter;
 import consulo.util.xml.serializer.InvalidDataException;
@@ -738,15 +739,13 @@ public class TemplateSettingsImpl implements PersistentStateComponent<TemplateSe
         for (TemplateImpl template : myDefaultTemplates.values()) {
             myState.deletedKeys.add(TemplateKey.keyOf(template));
         }
-        mySchemeManager.clearAllSchemes();
+        List<TemplateGroup> groups = ContainerUtil.filter(newGroups, group -> !group.isEmpty());
+        mySchemeManager.setSchemes(groups);
         myMaxKeyLength = 0;
-        for (TemplateGroup group : newGroups) {
-            if (!group.isEmpty()) {
-                mySchemeManager.addNewScheme(group, true);
-                for (TemplateImpl template : group.getElements()) {
-                    clearPreviouslyRegistered(template);
-                    addTemplateImpl(template);
-                }
+        for (TemplateGroup group : groups) {
+            for (TemplateImpl template : group.getElements()) {
+                clearPreviouslyRegistered(template);
+                addTemplateImpl(template);
             }
         }
     }

@@ -18,11 +18,14 @@ package consulo.component.store.impl.internal.storage;
 import consulo.component.persist.StateSplitterEx;
 import consulo.logging.Logger;
 import consulo.util.jdom.JDOMUtil;
+import consulo.util.collection.ContainerUtil;
+import consulo.util.io.FileUtil;
 import org.jdom.Element;
 
 import org.jspecify.annotations.Nullable;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -39,15 +42,21 @@ public class DirectoryStorageData extends StorageDataBase {
 
   private final Map<String, byte[]> myUnresolvedJson;
 
+  private final Set<String> myUnreadableFiles;
+
   private @Nullable String myJsonComponentName;
 
   public DirectoryStorageData() {
-    this(new HashMap<>(), new LinkedHashMap<>(), null);
+    this(new HashMap<>(), new LinkedHashMap<>(), new HashSet<>(), null);
   }
 
-  private DirectoryStorageData(Map<String, StateMap> states, Map<String, byte[]> unresolvedJson, @Nullable String jsonComponentName) {
+  private DirectoryStorageData(Map<String, StateMap> states,
+                               Map<String, byte[]> unresolvedJson,
+                               Set<String> unreadableFiles,
+                               @Nullable String jsonComponentName) {
     myStates = states;
     myUnresolvedJson = unresolvedJson;
+    myUnreadableFiles = unreadableFiles;
     myJsonComponentName = jsonComponentName;
   }
 
@@ -60,6 +69,24 @@ public class DirectoryStorageData extends StorageDataBase {
 
   public Map<String, byte[]> getUnresolvedJson() {
     return myUnresolvedJson;
+  }
+
+  /**
+   * A file which is broken, by the marks of a merge conflict for example.
+   */
+  public void addUnreadableFile(String fileName) {
+    myUnreadableFiles.add(fileName);
+  }
+
+  /**
+   * @return whether there is something in the file which would be lost if it were written
+   */
+  public boolean isUnreadable(String fileName) {
+    return containsFile(myUnreadableFiles, fileName) || containsFile(myUnresolvedJson.keySet(), fileName);
+  }
+
+  private static boolean containsFile(Set<String> fileNames, String fileName) {
+    return ContainerUtil.exists(fileNames, name -> FileUtil.PATH_HASHING_STRATEGY.equals(name, fileName));
   }
 
   public @Nullable String getJsonComponentName() {
@@ -81,7 +108,7 @@ public class DirectoryStorageData extends StorageDataBase {
   }
 
   public boolean isEmpty() {
-    return myStates.isEmpty() && myUnresolvedJson.isEmpty();
+    return myStates.isEmpty() && myUnresolvedJson.isEmpty() && myUnreadableFiles.isEmpty();
   }
 
   public static @Nullable DirectoryStorageData setStateAndCloneIfNeed(String componentName,
@@ -199,12 +226,13 @@ public class DirectoryStorageData extends StorageDataBase {
 
   @Override
   protected DirectoryStorageData clone() {
-    return new DirectoryStorageData(new HashMap<>(myStates), new LinkedHashMap<>(myUnresolvedJson), myJsonComponentName);
+    return new DirectoryStorageData(new HashMap<>(myStates), new LinkedHashMap<>(myUnresolvedJson), new HashSet<>(myUnreadableFiles), myJsonComponentName);
   }
 
   public void clear() {
     myStates.clear();
     myUnresolvedJson.clear();
+    myUnreadableFiles.clear();
   }
 
   @Override

@@ -54,7 +54,6 @@ import java.util.Map;
 public class TogglePresentationModeAction extends LegacyDumbAwareAction {
     private static final Map<Object, Object> ourSavedValues = new LinkedHashMap<>();
     private static float ourSavedScaleFactor = JBUI.scale(1f);
-    private static int ourSavedConsoleFontSize;
 
     public TogglePresentationModeAction() {
         super(ActionLocalize.actionTogglepresentationmodeText(), ActionLocalize.actionTogglepresentationmodeDescription());
@@ -119,13 +118,6 @@ public class TogglePresentationModeAction extends LegacyDumbAwareAction {
     private static void tweakEditorAndFireUpdateUI(UISettings settings, boolean inPresentation) {
         EditorColorsScheme globalScheme = EditorColorsManager.getInstance().getGlobalScheme();
         int fontSize = inPresentation ? settings.PRESENTATION_MODE_FONT_SIZE : globalScheme.getEditorFontSize();
-        if (inPresentation) {
-            ourSavedConsoleFontSize = globalScheme.getConsoleFontSize();
-            globalScheme.setConsoleFontSize(fontSize);
-        }
-        else {
-            globalScheme.setConsoleFontSize(ourSavedConsoleFontSize);
-        }
         for (Editor editor : EditorFactory.getInstance().getAllEditors()) {
             if (editor instanceof EditorEx editorEx) {
                 editorEx.setFontSize(fontSize);

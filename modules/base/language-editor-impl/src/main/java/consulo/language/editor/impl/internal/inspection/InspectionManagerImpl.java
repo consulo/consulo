@@ -19,7 +19,6 @@ import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ServiceImpl;
 import consulo.language.editor.inspection.*;
 import consulo.language.editor.inspection.scheme.InspectionManager;
-import consulo.language.editor.inspection.scheme.InspectionProfileManager;
 import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.internal.LanguageEditorInternalHelper;
 import consulo.language.psi.*;
@@ -102,11 +101,7 @@ public class InspectionManagerImpl extends InspectionManager {
     @Override
     public String getCurrentProfile() {
         if (myCurrentProfileName == null) {
-            InspectionProjectProfileManager profileManager = InspectionProjectProfileManager.getInstance(getProject());
-            myCurrentProfileName = profileManager.getProjectProfile();
-            if (myCurrentProfileName == null) {
-                myCurrentProfileName = InspectionProfileManager.getInstance().getRootProfile().getName();
-            }
+            myCurrentProfileName = InspectionProjectProfileManager.getInstance(getProject()).getInspectionProfile().getName();
         }
         return myCurrentProfileName;
     }

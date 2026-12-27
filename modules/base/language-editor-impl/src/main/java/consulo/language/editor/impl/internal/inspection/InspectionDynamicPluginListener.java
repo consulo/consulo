@@ -29,6 +29,9 @@ import consulo.project.Project;
 import consulo.project.ProjectManager;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
 import java.util.function.BiConsumer;
 
 /**
@@ -43,7 +46,16 @@ public class InspectionDynamicPluginListener implements DynamicPluginListener {
     @Override
     public void beforePluginUnload(PluginDescriptor pluginDescriptor) {
         ClassLoader classLoader = pluginDescriptor.getPluginClassLoader();
-        forEachProfile((profile, project) -> profile.removePluginTools(classLoader));
+        Set<InspectionProfileImpl> baseProfiles = Collections.newSetFromMap(new IdentityHashMap<>());
+        forEachProfile((profile, project) -> {
+            profile.removePluginTools(classLoader);
+            for (InspectionProfileImpl base = profile.getBaseProfile(); base != null; base = base.getBaseProfile()) {
+                baseProfiles.add(base);
+            }
+        });
+        for (InspectionProfileImpl baseProfile : baseProfiles) {
+            baseProfile.removePluginTools(classLoader);
+        }
     }
 
     @Override

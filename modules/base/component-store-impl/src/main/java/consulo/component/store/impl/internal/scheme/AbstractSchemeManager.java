@@ -19,6 +19,7 @@ import consulo.component.persist.scheme.ExternalizableScheme;
 import consulo.component.persist.scheme.SchemeManager;
 import consulo.component.util.text.UniqueNameGenerator;
 import consulo.logging.Logger;
+import consulo.util.collection.Lists;
 
 import org.jspecify.annotations.Nullable;
 import java.util.*;
@@ -26,7 +27,8 @@ import java.util.*;
 public abstract class AbstractSchemeManager<T, E extends ExternalizableScheme> extends SchemeManager<T, E> {
   private static final Logger LOG = Logger.getInstance(AbstractSchemeManager.class);
 
-  protected final List<T> mySchemes = new ArrayList<>();
+  // read by a save, by highlighting, while the user changes them
+  protected final List<T> mySchemes = Lists.newLockFreeCopyOnWriteList();
   private volatile T myCurrentScheme;
   private String myCurrentSchemeName;
 
@@ -44,7 +46,10 @@ public abstract class AbstractSchemeManager<T, E extends ExternalizableScheme> e
       mySchemes.add(scheme);
     }
     else if (replaceExisting || !(scheme instanceof ExternalizableScheme)) {
-      mySchemes.set(toReplace, scheme);
+      T replaced = mySchemes.set(toReplace, scheme);
+      if (replaced != scheme) {
+        schemeReplaced(replaced, scheme);
+      }
     }
     else {
       //noinspection unchecked
@@ -75,11 +80,27 @@ public abstract class AbstractSchemeManager<T, E extends ExternalizableScheme> e
   }
 
   @Override
-  public void clearAllSchemes() {
-    for (T myScheme : mySchemes) {
-      schemeDeleted(myScheme);
+  public void setSchemes(Collection<? extends T> schemes) {
+    // not cleared: a save which runs now must not find a moment without the schemes, it would delete their files
+    Map<String, T> schemesByName = new LinkedHashMap<>();
+    for (T scheme : schemes) {
+      schemesByName.put(getName(scheme), scheme);
     }
-    mySchemes.clear();
+    for (T scheme : schemesByName.values()) {
+      addNewScheme(scheme, true);
+    }
+    for (T scheme : List.copyOf(mySchemes)) {
+      if (!schemesByName.containsKey(getName(scheme))) {
+        removeScheme(scheme);
+      }
+    }
+
+    if (mySchemes.size() == schemesByName.size()) {
+      int index = 0;
+      for (T scheme : schemesByName.values()) {
+        mySchemes.set(index++, scheme);
+      }
+    }
   }
 
   @Override
@@ -115,8 +136,9 @@ public abstract class AbstractSchemeManager<T, E extends ExternalizableScheme> e
     for (int i = 0, n = mySchemes.size(); i < n; i++) {
       T s = mySchemes.get(i);
       if (getName(scheme).equals(getName(s))) {
-        schemeDeleted(s);
+        // in this order: a save which runs now looks if the scheme is still there
         mySchemes.remove(i);
+        schemeDeleted(s);
         break;
       }
     }
@@ -126,6 +148,12 @@ public abstract class AbstractSchemeManager<T, E extends ExternalizableScheme> e
     if (myCurrentScheme == scheme) {
       myCurrentScheme = null;
     }
+  }
+
+  /**
+   * Another scheme with the same name took the place of the replaced one.
+   */
+  protected void schemeReplaced(T replaced, T scheme) {
   }
 
   @Override

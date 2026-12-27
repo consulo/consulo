@@ -910,7 +910,9 @@ public class InspectionProfilePanel implements Disposable {
 
         ModifiableModel selectedProfile = mySelectedProfile;
         if (!Comparing.equal(myCurrentProfileName, selectedProfile.getName())) {
-            selectedProfile.getProfileManager().deleteProfile(selectedProfile.getName());
+            if (isRegistered(selectedProfile)) {
+                selectedProfile.getProfileManager().deleteProfile(selectedProfile.getName());
+            }
             selectedProfile.setName(myCurrentProfileName);
             selectedProfile.getProfileManager().updateProfile(selectedProfile);
         }
@@ -918,7 +920,7 @@ public class InspectionProfilePanel implements Disposable {
         BaseInspectionProfileManager profileManager = myShareProfile ? myProjectProfileManager : InspectionProfileManager.getInstance();
         selectedProfile.setProjectLevel(myShareProfile);
         if (selectedProfile.getProfileManager() != profileManager) {
-            if (selectedProfile.getProfileManager().getProfile(selectedProfile.getName(), false) != null) {
+            if (isRegistered(selectedProfile)) {
                 selectedProfile.getProfileManager().deleteProfile(selectedProfile.getName());
             }
             copyUsedSeveritiesIfUndefined(mySelectedProfile, profileManager);
@@ -937,6 +939,14 @@ public class InspectionProfilePanel implements Disposable {
             mySelectedProfile = (InspectionProfileImpl) parentProfile.getModifiableModel();
             mySelectedProfile.setModified(false);
         }
+    }
+
+    /**
+     * @return whether the profile with the name of the model is the one the model was made of, not another one with the same name
+     */
+    private static boolean isRegistered(ModifiableModel model) {
+        InspectionProfile registered = model.getProfileManager().getProfile(model.getName(), false);
+        return registered != null && (registered == model.getParentProfile() || registered == model);
     }
 
     private static void copyUsedSeveritiesIfUndefined(InspectionProfileImpl selectedProfile, BaseInspectionProfileManager profileManager) {

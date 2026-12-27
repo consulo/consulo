@@ -20,16 +20,12 @@ import consulo.colorScheme.*;
 import consulo.colorScheme.internal.FontPreferences;
 import consulo.colorScheme.internal.FontPreferencesManager;
 import consulo.colorScheme.internal.ModifiableFontPreferences;
-import consulo.platform.Platform;
+import consulo.colorScheme.internal.TextAttributesState;
 import consulo.ui.color.ColorValue;
-import consulo.ui.color.RGBColor;
 import consulo.ui.ex.awt.JBUI;
 import consulo.ui.font.Font;
 import consulo.ui.font.FontManager;
 import consulo.ui.style.StandardColors;
-import consulo.util.lang.Comparing;
-import consulo.util.xml.serializer.WriteExternalException;
-import org.jdom.Element;
 import org.jspecify.annotations.Nullable;
 
 import java.util.*;
@@ -39,8 +35,6 @@ import java.util.List;
  * @author Yura Cangea
  */
 public abstract class AbstractColorsScheme implements EditorColorsScheme {
-    private static final int CURR_VERSION = 124;
-
     private static final FontSize DEFAULT_FONT_SIZE = FontSize.SMALL;
 
     protected EditorColorsScheme myParentScheme;
@@ -56,44 +50,22 @@ public abstract class AbstractColorsScheme implements EditorColorsScheme {
 
     private final ModifiableFontPreferences myConsoleFontPreferences;
 
-    private final ValueElementReader myValueReader = new TextAttributesReader();
     private String myFallbackFontName;
     private String mySchemeName;
 
     private float myConsoleLineSpacing = -1;
 
-    // version influences XML format and triggers migration
-    private int myVersion = CURR_VERSION;
+    protected Map<EditorColorKey, ColorValue> myColorsMap = Collections.synchronizedMap(new HashMap<>());
+    protected Map<TextAttributesKey, TextAttributes> myAttributesMap = Collections.synchronizedMap(new HashMap<>());
 
-    protected Map<EditorColorKey, ColorValue> myColorsMap = new HashMap<>();
-    protected Map<TextAttributesKey, TextAttributes> myAttributesMap = new HashMap<>();
-
-    private static final String EDITOR_FONT = "font";
-    private static final String CONSOLE_FONT = "console-font";
-    private static final String EDITOR_FONT_NAME = "EDITOR_FONT_NAME";
-    private static final String CONSOLE_FONT_NAME = "CONSOLE_FONT_NAME";
-    private ColorValue myDeprecatedBackgroundColor = null;
-    private static final String SCHEME_ELEMENT = "scheme";
-    public static final String NAME_ATTR = "name";
-    private static final String VERSION_ATTR = "version";
-    private static final String DEFAULT_SCHEME_ATTR = "default_scheme";
-    private static final String PARENT_SCHEME_ATTR = "parent_scheme";
     /**
-     * Instead of a value: the key follows its fallback again, although the parent scheme has a value for it.
+     * Name of the parent scheme as it was read, there may be no scheme with it.
      */
-    private static final String BASE_ATTRIBUTES_ATTR = "baseAttributes";
-    private static final String OPTION_ELEMENT = "option";
-    private static final String COLORS_ELEMENT = "colors";
-    private static final String ATTRIBUTES_ELEMENT = "attributes";
-    private static final String VALUE_ELEMENT = "value";
-    private static final String BACKGROUND_COLOR_NAME = "BACKGROUND";
-    private static final String LINE_SPACING = "LINE_SPACING";
-    private static final String CONSOLE_LINE_SPACING = "CONSOLE_LINE_SPACING";
-    private static final String EDITOR_FONT_SIZE = "EDITOR_FONT_SIZE";
-    private static final String CONSOLE_FONT_SIZE = "CONSOLE_FONT_SIZE";
-    private static final String EDITOR_LIGATURES = "EDITOR_LIGATURES";
-    private static final String CONSOLE_LIGATURES = "CONSOLE_LIGATURES";
-    private static final String EDITOR_QUICK_JAVADOC_FONT_SIZE = "EDITOR_QUICK_DOC_FONT_SIZE";
+    private @Nullable String myParentName;
+    /**
+     * Keys which follow another one here, though the parent scheme has a value for them -> the name of that other key.
+     */
+    private Map<TextAttributesKey, String> myInheritedKeys = new HashMap<>();
 
     protected AbstractColorsScheme(@Nullable EditorColorsScheme parentScheme,
                                    EditorColorsManager editorColorsManager,
@@ -136,9 +108,12 @@ public abstract class AbstractColorsScheme implements EditorColorsScheme {
     public void copyTo(AbstractColorsScheme newScheme) {
         copyFontsTo(newScheme);
 
-        newScheme.myAttributesMap = new HashMap<>(myAttributesMap);
-        newScheme.myColorsMap = new HashMap<>(myColorsMap);
-        newScheme.myVersion = myVersion;
+        newScheme.myAttributesMap = Collections.synchronizedMap(new HashMap<>(myAttributesMap));
+        newScheme.myColorsMap = Collections.synchronizedMap(new HashMap<>(myColorsMap));
+        newScheme.myInheritedKeys = new HashMap<>(myInheritedKeys);
+        if (newScheme.myParentScheme == myParentScheme) {
+            newScheme.myParentName = myParentName;
+        }
     }
 
     protected final void copyFontsTo(AbstractColorsScheme newScheme) {
@@ -288,419 +263,165 @@ public abstract class AbstractColorsScheme implements EditorColorsScheme {
         return getName();
     }
 
-    @Override
-    public void readExternal(Element parentNode) {
-        if (SCHEME_ELEMENT.equals(parentNode.getName())) {
-            readScheme(parentNode);
+    /**
+     * @param parentScheme what the state has not is taken from it
+     */
+    protected final void readState(ColorSchemeState state, @Nullable AbstractColorsScheme parentScheme) {
+        setName(state.name);
+        myParentScheme = parentScheme;
+        myParentName = state.parent;
+        if (parentScheme != null) {
+            parentScheme.copyFontsTo(this);
         }
-        else {
-            for (Element element : parentNode.getChildren(SCHEME_ELEMENT)) {
-                readScheme(element);
+
+        FontState editorFont = state.editorFont;
+        if (editorFont != null) {
+            readFont(editorFont, myFontPreferences);
+            if (editorFont.lineSpacing != null) {
+                myLineSpacing = editorFont.lineSpacing;
             }
         }
-        initFonts();
-        myVersion = CURR_VERSION;
-    }
-
-    private void readScheme(Element node) {
-        myDeprecatedBackgroundColor = null;
-        if (!SCHEME_ELEMENT.equals(node.getName())) {
-            return;
+        FontState consoleFont = state.consoleFont;
+        if (consoleFont != null) {
+            readFont(consoleFont, myConsoleFontPreferences);
+            if (consoleFont.lineSpacing != null) {
+                myConsoleLineSpacing = consoleFont.lineSpacing;
+            }
         }
-
-        setName(node.getAttributeValue(NAME_ATTR));
-        int readVersion = Integer.parseInt(node.getAttributeValue(VERSION_ATTR, "0"));
-        if (readVersion > CURR_VERSION) {
-            throw new IllegalStateException("Unsupported color scheme version: " + readVersion);
-        }
-
-        myVersion = readVersion;
-        String isDefaultScheme = node.getAttributeValue(DEFAULT_SCHEME_ATTR);
-        if (isDefaultScheme == null || !Boolean.parseBoolean(isDefaultScheme)) {
-            String defaultAttributeValue = node.getAttributeValue(PARENT_SCHEME_ATTR, DEFAULT_SCHEME_NAME);
-            myParentScheme = myEditorColorsManager.getBundledSchemes().get(defaultAttributeValue);
-        }
-
-        for (Element childNode : node.getChildren()) {
-            String childName = childNode.getName();
-            switch (childName) {
-                case OPTION_ELEMENT:
-                    readSettings(childNode);
-                    break;
-                case EDITOR_FONT:
-                    readFontSettings(childNode, myFontPreferences);
-                    break;
-                case CONSOLE_FONT:
-                    readFontSettings(childNode, myConsoleFontPreferences);
-                    break;
-                case COLORS_ELEMENT:
-                    readColors(childNode);
-                    break;
-                case ATTRIBUTES_ELEMENT:
-                    readAttributes(childNode);
-                    break;
+        if (state.quickDocSize != null) {
+            for (FontSize size : FontSize.values()) {
+                if (size.name().equals(state.quickDocSize)) {
+                    myQuickDocFontSize = size;
+                }
             }
         }
 
-        if (myDeprecatedBackgroundColor != null) {
-            TextAttributes textAttributes = myAttributesMap.get(StandardTextAttributesKeys.TEXT);
-            if (textAttributes == null) {
-                textAttributes = new TextAttributes(StandardColors.BLACK, myDeprecatedBackgroundColor, null, EffectType.BOXED, Font.PLAIN);
-                myAttributesMap.put(StandardTextAttributesKeys.TEXT, textAttributes);
-            }
-            else {
-                textAttributes.setBackgroundColor(myDeprecatedBackgroundColor);
-            }
+        if (state.colors != null) {
+            // not by setColor(): it skips a value which is the same now, by a fallback for example
+            state.colors.forEach((name, color) -> myColorsMap.put(EditorColorKey.find(name), TextAttributesState.toColor(color)));
         }
-
-        if (myConsoleFontPreferences.getEffectiveFontFamilies().isEmpty()) {
-            myFontPreferences.copyTo(myConsoleFontPreferences);
+        if (state.attributes != null) {
+            state.attributes.forEach((name, attributes) -> {
+                TextAttributesKey key = TextAttributesKey.find(name);
+                myAttributesMap.put(key, attributes.toAttributes());
+                if (attributes.inherit != null) {
+                    myInheritedKeys.put(key, attributes.inherit);
+                }
+            });
         }
-
         initFonts();
     }
 
-    protected void readAttributes(Element childNode) {
-        for (Element e : childNode.getChildren(OPTION_ELEMENT)) {
-            TextAttributesKey name = TextAttributesKey.find(e.getAttributeValue(NAME_ATTR));
-            Element value = e.getChild(VALUE_ELEMENT);
-            if (value != null) {
-                myAttributesMap.put(name, new TextAttributes(value));
+    private static void readFont(FontState state, ModifiableFontPreferences preferences) {
+        if (state.families != null) {
+            preferences.clear();
+            for (FontState.Family family : state.families) {
+                if (family.size() == null) {
+                    preferences.addFontFamily(family.name());
+                }
+                else {
+                    preferences.register(family.name(), family.size());
+                }
             }
-            else if (e.getAttributeValue(BASE_ATTRIBUTES_ATTR) != null) {
-                myAttributesMap.put(name, new TextAttributes());
-            }
+        }
+        if (state.ligatures != null) {
+            preferences.setUseLigatures(state.ligatures);
         }
     }
 
-    private void readColors(Element childNode) {
-        for (Element colorElement : childNode.getChildren(OPTION_ELEMENT)) {
-            ColorValue valueColor = readColor(colorElement);
-            if (valueColor == null) {
-                continue;
-            }
-
-            String colorName = colorElement.getAttributeValue(NAME_ATTR);
-            if (BACKGROUND_COLOR_NAME.equals(colorName)) {
-                // This setting has been deprecated to usages of HighlighterColors.TEXT attributes.
-                myDeprecatedBackgroundColor = valueColor;
-            }
-
-            EditorColorKey name = EditorColorKey.find(colorName);
-            myColorsMap.put(name, valueColor);
-        }
+    /**
+     * @return what is different from the parent scheme
+     */
+    public final ColorSchemeState writeState() {
+        AbstractColorsScheme parentScheme = (AbstractColorsScheme) Objects.requireNonNull(myParentScheme);
+        ColorSchemeState state = new ColorSchemeState();
+        state.name = getName();
+        // the bundled scheme may be of a plugin which is not installed
+        state.parent = Objects.requireNonNullElse(myParentName, parentScheme.getName());
+        state.editorFont = writeFont(
+            myFontPreferences,
+            parentScheme.myFontPreferences,
+            getLineSpacing() == parentScheme.getLineSpacing() ? null : getLineSpacing()
+        );
+        // without a value of its own it is the one of the editor
+        float inheritedConsoleLineSpacing =
+            parentScheme.myConsoleLineSpacing == -1 ? getLineSpacing() : parentScheme.getConsoleLineSpacing();
+        state.consoleFont = writeFont(
+            myConsoleFontPreferences,
+            parentScheme.myConsoleFontPreferences,
+            getConsoleLineSpacing() == inheritedConsoleLineSpacing ? null : getConsoleLineSpacing()
+        );
+        state.quickDocSize = myQuickDocFontSize == parentScheme.myQuickDocFontSize ? null : myQuickDocFontSize.name();
+        state.colors = writeColors(parentScheme);
+        state.attributes = writeAttributes(parentScheme);
+        return state;
     }
 
-    private static @Nullable ColorValue readColor(Element colorElement) {
-        String value = getValue(colorElement);
-        ColorValue valueColor = null;
-        if (value != null && value.trim().length() > 0) {
-            try {
-                valueColor = RGBColor.fromRGBValue(Integer.parseInt(value, 16));
-            }
-            catch (NumberFormatException ignored) {
-            }
-        }
-        return valueColor;
+    private static @Nullable FontState writeFont(FontPreferences preferences, FontPreferences parentPreferences, @Nullable Float lineSpacing) {
+        FontState state = new FontState();
+        List<FontState.Family> families = getFamilies(preferences);
+        state.families = families.equals(getFamilies(parentPreferences)) ? null : families;
+        state.lineSpacing = lineSpacing;
+        state.ligatures = preferences.useLigatures() == parentPreferences.useLigatures() ? null : preferences.useLigatures();
+        return state.isEmpty() ? null : state;
     }
 
-    private void readSettings(Element childNode) {
-        String name = childNode.getAttributeValue(NAME_ATTR);
-        switch (name) {
-            case LINE_SPACING: {
-                Float value = myValueReader.read(Float.class, childNode);
-                if (value != null) {
-                    myLineSpacing = value;
-                }
-                break;
-            }
-            case EDITOR_FONT_SIZE: {
-                Integer value = myValueReader.read(Integer.class, childNode);
-                if (value != null) {
-                    setEditorFontSize(value);
-                }
-                break;
-            }
-            case EDITOR_FONT_NAME: {
-                String value = myValueReader.read(String.class, childNode);
-                if (value != null) {
-                    setEditorFontName(value);
-                }
-                break;
-            }
-            case CONSOLE_LINE_SPACING: {
-                Float value = myValueReader.read(Float.class, childNode);
-                if (value != null) {
-                    setConsoleLineSpacing(value);
-                }
-                break;
-            }
-            case CONSOLE_FONT_SIZE: {
-                Integer value = myValueReader.read(Integer.class, childNode);
-                if (value != null) {
-                    setConsoleFontSize(value);
-                }
-                break;
-            }
-            case CONSOLE_FONT_NAME: {
-                String value = myValueReader.read(String.class, childNode);
-                if (value != null) {
-                    setConsoleFontName(value);
-                }
-                break;
-            }
-            case EDITOR_QUICK_JAVADOC_FONT_SIZE: {
-                FontSize value = myValueReader.read(FontSize.class, childNode);
-                if (value != null) {
-                    myQuickDocFontSize = value;
-                }
-                break;
-            }
-            case EDITOR_LIGATURES: {
-                Boolean value = myValueReader.read(Boolean.class, childNode);
-                if (value != null) {
-                    myFontPreferences.setUseLigatures(value);
-                }
-                break;
-            }
-            case CONSOLE_LIGATURES: {
-                Boolean value = myValueReader.read(Boolean.class, childNode);
-                if (value != null) {
-                    myConsoleFontPreferences.setUseLigatures(value);
-                }
-                break;
-            }
+    /**
+     * The real ones: a font which is missing here is there on another computer.
+     */
+    private static List<FontState.Family> getFamilies(FontPreferences preferences) {
+        List<FontState.Family> families = new ArrayList<>();
+        for (String family : preferences.getRealFontFamilies()) {
+            families.add(new FontState.Family(family, preferences.hasSize(family) ? preferences.getSize(family) : null));
         }
+        return families;
     }
 
-    private static void readFontSettings(Element element, ModifiableFontPreferences preferences) {
-        List children = element.getChildren(OPTION_ELEMENT);
-        String fontFamily = null;
-        int size = -1;
-        for (Object child : children) {
-            Element e = (Element) child;
-            if (EDITOR_FONT_NAME.equals(e.getAttributeValue(NAME_ATTR))) {
-                fontFamily = getValue(e);
-            }
-            else if (EDITOR_FONT_SIZE.equals(e.getAttributeValue(NAME_ATTR))) {
-                try {
-                    size = Integer.parseInt(getValue(e));
-                }
-                catch (NumberFormatException ex) {
-                    // ignore
-                }
-            }
-        }
-        if (fontFamily != null && size > 1) {
-            preferences.register(fontFamily, size);
-        }
-        else if (fontFamily != null) {
-            preferences.addFontFamily(fontFamily);
-        }
-    }
-
-    private static String getValue(Element e) {
-        String value = e.getAttributeValue(Platform.current().os().fileNamePrefix());
-        return value == null ? e.getAttributeValue(VALUE_ELEMENT) : value;
-    }
-
-    public void writeExternal(Element parentNode) throws WriteExternalException {
-        parentNode.setAttribute(NAME_ATTR, getName());
-        parentNode.setAttribute(VERSION_ATTR, Integer.toString(myVersion));
-
-        if (myParentScheme != null) {
-            parentNode.setAttribute(PARENT_SCHEME_ATTR, myParentScheme.getName());
-        }
-
-        Element element = new Element(OPTION_ELEMENT);
-        element.setAttribute(NAME_ATTR, LINE_SPACING);
-        element.setAttribute(VALUE_ELEMENT, String.valueOf(getLineSpacing()));
-        parentNode.addContent(element);
-
-        // IJ has used a 'single customizable font' mode for ages. That's why we want to support that format now, when it's possible
-        // to specify fonts sequence (see getFontPreferences()), there are big chances that many clients still will use a single font.
-        // That's why we want to use old format when zero or one font is selected and 'extended' format otherwise.
-        boolean useOldFontFormat = myFontPreferences.getEffectiveFontFamilies().size() <= 1;
-        if (useOldFontFormat) {
-            element = new Element(OPTION_ELEMENT);
-            element.setAttribute(NAME_ATTR, EDITOR_FONT_SIZE);
-            element.setAttribute(VALUE_ELEMENT, String.valueOf(getEditorFontSizeInternal()));
-            parentNode.addContent(element);
-        }
-        else {
-            writeFontPreferences(EDITOR_FONT, parentNode, myFontPreferences);
-        }
-
-        writeLigaturesPreferences(parentNode, myFontPreferences, EDITOR_LIGATURES);
-
-        if (!myFontPreferences.equals(myConsoleFontPreferences)) {
-            if (myConsoleFontPreferences.getEffectiveFontFamilies().size() <= 1) {
-                element = new Element(OPTION_ELEMENT);
-                element.setAttribute(NAME_ATTR, CONSOLE_FONT_NAME);
-                element.setAttribute(VALUE_ELEMENT, getConsoleFontName());
-                parentNode.addContent(element);
-
-                if (getConsoleFontSizeInternal() != getEditorFontSizeInternal()) {
-                    element = new Element(OPTION_ELEMENT);
-                    element.setAttribute(NAME_ATTR, CONSOLE_FONT_SIZE);
-                    element.setAttribute(VALUE_ELEMENT, Integer.toString(getConsoleFontSizeInternal()));
-                    parentNode.addContent(element);
-                }
-            }
-            else {
-                writeFontPreferences(CONSOLE_FONT, parentNode, myConsoleFontPreferences);
-            }
-            writeLigaturesPreferences(parentNode, myConsoleFontPreferences, CONSOLE_LIGATURES);
-        }
-
-        if (getConsoleLineSpacing() != getLineSpacing()) {
-            element = new Element(OPTION_ELEMENT);
-            element.setAttribute(NAME_ATTR, CONSOLE_LINE_SPACING);
-            element.setAttribute(VALUE_ELEMENT, Float.toString(getConsoleLineSpacing()));
-            parentNode.addContent(element);
-        }
-
-        if (DEFAULT_FONT_SIZE != getQuickDocFontSize()) {
-            element = new Element(OPTION_ELEMENT);
-            element.setAttribute(NAME_ATTR, EDITOR_QUICK_JAVADOC_FONT_SIZE);
-            element.setAttribute(VALUE_ELEMENT, getQuickDocFontSize().toString());
-            parentNode.addContent(element);
-        }
-
-        if (useOldFontFormat) {
-            element = new Element(OPTION_ELEMENT);
-            element.setAttribute(NAME_ATTR, EDITOR_FONT_NAME);
-            element.setAttribute(VALUE_ELEMENT, getEditorFontName());
-            parentNode.addContent(element);
-        }
-
-        Element colorElements = new Element(COLORS_ELEMENT);
-        Element attrElements = new Element(ATTRIBUTES_ELEMENT);
-
-        writeColors(colorElements);
-        writeAttributes(attrElements);
-
-        if (colorElements.getChildren().size() > 0) {
-            parentNode.addContent(colorElements);
-        }
-        if (attrElements.getChildren().size() > 0) {
-            parentNode.addContent(attrElements);
-        }
-    }
-
-    private static void writeLigaturesPreferences(Element parentNode, FontPreferences preferences, String optionName) {
-        if (preferences.useLigatures()) {
-            Element element = new Element(OPTION_ELEMENT);
-            element.setAttribute(NAME_ATTR, optionName);
-            element.setAttribute(VALUE_ELEMENT, String.valueOf(true));
-            parentNode.addContent(element);
-        }
-    }
-
-    private static void writeFontPreferences(String key, Element parent, FontPreferences preferences) {
-        for (String fontFamily : preferences.getRealFontFamilies()) {
-            Element element = new Element(key);
-            Element e = new Element(OPTION_ELEMENT);
-            e.setAttribute(NAME_ATTR, EDITOR_FONT_NAME);
-            e.setAttribute(VALUE_ELEMENT, fontFamily);
-            element.addContent(e);
-
-            e = new Element(OPTION_ELEMENT);
-            e.setAttribute(NAME_ATTR, EDITOR_FONT_SIZE);
-            e.setAttribute(VALUE_ELEMENT, String.valueOf(preferences.getSize(fontFamily)));
-            element.addContent(e);
-
-            parent.addContent(element);
-        }
-    }
-
-    private boolean haveToWrite(TextAttributesKey key, TextAttributes value, @Nullable TextAttributes defaultAttribute) {
-        if (key.getFallbackAttributeKey() == null) {
-            return !value.equals(defaultAttribute);
-        }
-        if (value.isFallbackEnabled()) {
-            return false;
-        }
-        // the parent has it from a fallback, which may be changed here
-        boolean inheritedByParent = myParentScheme instanceof AbstractColorsScheme parentScheme && parentScheme.findDefiningKey(key) != key;
-        return inheritedByParent || !value.equals(defaultAttribute);
-    }
-
-    private void writeAttributes(Element attrElements) throws WriteExternalException {
-        List<TextAttributesKey> list = new ArrayList<>(myAttributesMap.keySet());
-        Collections.sort(list);
-
-        for (TextAttributesKey key : list) {
-            TextAttributes defaultAttr = myParentScheme != null ? myParentScheme.getAttributes(key) : new TextAttributes();
-            TextAttributes value = myAttributesMap.get(key);
+    private @Nullable Map<String, TextAttributesState> writeAttributes(AbstractColorsScheme parentScheme) {
+        Map<String, TextAttributesState> result = new TreeMap<>();
+        myAttributesMap.forEach((key, attributes) -> {
             TextAttributesKey fallbackKey = key.getFallbackAttributeKey();
-            if (fallbackKey != null
-                && value.isFallbackEnabled()
-                && myParentScheme instanceof AbstractColorsScheme parentScheme
-                && parentScheme.findDefiningKey(key) == key) {
-                Element element = new Element(OPTION_ELEMENT);
-                element.setAttribute(NAME_ATTR, key.getExternalName());
-                element.setAttribute(BASE_ATTRIBUTES_ATTR, fallbackKey.getExternalName());
-                attrElements.addContent(element);
-                continue;
+            if (attributes.isFallbackEnabled()) {
+                // of a plugin which is not installed: only the state knows its fallback
+                String inheritedKey = myInheritedKeys.get(key);
+                if (inheritedKey == null && fallbackKey != null && parentScheme.findDefiningKey(key) == key) {
+                    inheritedKey = fallbackKey.getExternalName();
+                }
+                if (inheritedKey != null) {
+                    result.put(key.getExternalName(), TextAttributesState.inherit(inheritedKey));
+                    return;
+                }
+                if (fallbackKey != null) {
+                    return;
+                }
             }
-            if (!haveToWrite(key, value, defaultAttr)) {
-                continue;
+
+            TextAttributesState state = TextAttributesState.of(attributes);
+            TextAttributes parentAttributes = parentScheme.getAttributes(key);
+            // the parent has it from a fallback, which may be changed here
+            boolean inheritedByParent = fallbackKey != null && parentScheme.findDefiningKey(key) != key;
+            if (inheritedByParent || parentAttributes == null || !state.equals(TextAttributesState.of(parentAttributes))) {
+                result.put(key.getExternalName(), state);
             }
-            Element element = new Element(OPTION_ELEMENT);
-            element.setAttribute(NAME_ATTR, key.getExternalName());
-            Element valueElement = new Element(VALUE_ELEMENT);
-            value.writeExternal(valueElement);
-            element.addContent(valueElement);
-            attrElements.addContent(element);
-        }
+        });
+        return result.isEmpty() ? null : result;
     }
 
-    protected ColorValue getOwnColor(EditorColorKey key) {
+    private @Nullable Map<String, String> writeColors(AbstractColorsScheme parentScheme) {
+        Map<String, String> result = new TreeMap<>();
+        myColorsMap.forEach((key, color) -> {
+            String text = TextAttributesState.toText(color);
+            AbstractColorsScheme definingScheme = parentScheme.findSchemeDefiningColor(key);
+            if (definingScheme == null || !Objects.equals(TextAttributesState.toText(definingScheme.getOwnColor(key)), text)) {
+                result.put(key.getExternalName(), text == null ? "" : text);
+            }
+        });
+        return result.isEmpty() ? null : result;
+    }
+
+    protected @Nullable ColorValue getOwnColor(EditorColorKey key) {
         return myColorsMap.get(key);
     }
-
-    private void writeColors(Element colorElements) {
-        List<EditorColorKey> list = new ArrayList<>(myColorsMap.keySet());
-        Collections.sort(list);
-
-        for (EditorColorKey key : list) {
-            if (haveToWrite(key)) {
-                ColorValue value = myColorsMap.get(key);
-                if (value == null) {
-                    continue;
-                }
-
-                Element element = new Element(OPTION_ELEMENT);
-                element.setAttribute(NAME_ATTR, key.getExternalName());
-
-                int color = RGBColor.toRGBValue(value.toRGB());
-
-                element.setAttribute(VALUE_ELEMENT, Integer.toString(color, 16));
-
-                colorElements.addContent(element);
-            }
-        }
-    }
-
-    private boolean haveToWrite(EditorColorKey key) {
-        ColorValue value = myColorsMap.get(key);
-        if (myParentScheme != null) {
-            if (myParentScheme instanceof AbstractColorsScheme) {
-                if (Comparing.equal(((AbstractColorsScheme) myParentScheme).getOwnColor(key), value) && ((AbstractColorsScheme) myParentScheme).myColorsMap.containsKey(key)) {
-                    return false;
-                }
-            }
-            else {
-                if (Comparing.equal((myParentScheme).getColor(key), value)) {
-                    return false;
-                }
-            }
-        }
-        return true;
-
-    }
-
 
     @Override
     public FontPreferences getConsoleFontPreferences() {

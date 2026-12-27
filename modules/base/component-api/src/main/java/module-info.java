@@ -49,6 +49,7 @@ module consulo.component.api {
     exports consulo.component.internal to
         consulo.application.api,
         consulo.application.impl,
+        consulo.color.scheme.impl,
         consulo.component.impl,
         consulo.component.store.api,
         consulo.component.store.impl,
@@ -64,6 +65,7 @@ module consulo.component.api {
         consulo.it,
         consulo.language.code.style.api,
         consulo.language.code.style.impl,
+        consulo.language.editor.impl,
         consulo.module.impl,
         consulo.project.impl,
         consulo.test.impl,

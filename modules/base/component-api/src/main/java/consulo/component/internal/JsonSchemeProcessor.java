@@ -22,11 +22,13 @@ import org.jdom.Element;
 import org.jdom.Parent;
 import org.jspecify.annotations.Nullable;
 
+import java.util.List;
+
 /**
  * Schemes kept in {@code .json} files. The class of the state is annotated by {@link com.dslplatform.json.CompiledJson}.
  * <p>
- * An {@code .xml} file of an older version is read by {@link #readXmlState} and stays as it is until its scheme changes, then
- * it is replaced by a {@code .json} one.
+ * A file of an older version, see {@link #getOldExtensions}, is read by {@link #readXmlState} and stays as it is until its scheme
+ * changes, then it is replaced by a {@code .json} one.
  *
  * @param <S> the state of a scheme
  * @author VISTALL
@@ -36,6 +38,13 @@ public abstract class JsonSchemeProcessor<T, E extends ExternalizableScheme, S> 
     public static final String JSON_EXTENSION = ".json";
 
     public abstract Class<S> getStateClass();
+
+    /**
+     * @return the extensions of the files older versions wrote, the newer one first
+     */
+    public List<String> getOldExtensions() {
+        return List.of(".xml");
+    }
 
     /**
      * @return the scheme, {@code null} if the state is not one

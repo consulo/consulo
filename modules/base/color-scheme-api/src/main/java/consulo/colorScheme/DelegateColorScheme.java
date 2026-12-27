@@ -19,7 +19,6 @@ import consulo.colorScheme.internal.FontPreferences;
 import consulo.ui.color.ColorValue;
 import consulo.ui.font.Font;
 import org.jspecify.annotations.Nullable;
-import org.jdom.Element;
 
 /**
  * @author spLeaner
@@ -147,10 +146,6 @@ public abstract class DelegateColorScheme implements EditorColorsScheme {
     @Override
     public void setUseLigatures(boolean useLigatures) {
         myDelegate.setUseLigatures(useLigatures);
-    }
-
-    @Override
-    public void readExternal(Element element) {
     }
 
     @Override

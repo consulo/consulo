@@ -387,11 +387,12 @@ public class ColorAndFontOptions extends SearchableConfigurable.Parent.Abstract 
         try {
             EditorColorsManager myColorsManager = EditorColorsManager.getInstance();
 
-            myColorsManager.removeAllSchemes();
+            List<EditorColorsScheme> schemes = new ArrayList<>();
             for (MyColorScheme scheme : mySchemes.values()) {
                 scheme.apply();
-                myColorsManager.addColorsScheme(scheme.getOriginalScheme());
+                schemes.add(scheme.getOriginalScheme());
             }
+            myColorsManager.setSchemes(schemes);
 
             EditorColorsScheme originalScheme = mySelectedScheme.getOriginalScheme();
             myColorsManager.setGlobalScheme(originalScheme);

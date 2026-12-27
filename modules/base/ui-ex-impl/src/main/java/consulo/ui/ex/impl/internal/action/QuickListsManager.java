@@ -38,6 +38,7 @@ import org.jdom.Element;
 import java.net.URL;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 @Singleton
@@ -128,11 +129,8 @@ public class QuickListsManager {
     }
 
     public void setQuickLists(QuickListImpl[] quickLists) {
-        mySchemeManager.clearAllSchemes();
+        mySchemeManager.setSchemes(List.of(quickLists));
         unregisterActions();
-        for (QuickListImpl quickList : quickLists) {
-            mySchemeManager.addNewScheme(quickList, true);
-        }
         registerActions();
     }
 

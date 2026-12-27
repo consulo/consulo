@@ -24,10 +24,9 @@ import consulo.colorScheme.internal.FontPreferencesManager;
 import consulo.component.persist.scheme.ExternalInfo;
 import consulo.component.persist.scheme.ExternalizableScheme;
 import consulo.ui.color.ColorValue;
-import consulo.util.jdom.JDOMUtil;
-import org.jdom.Element;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -35,6 +34,10 @@ import java.util.Objects;
  */
 public class EditorColorsSchemeImpl extends AbstractColorsScheme implements ExternalizableScheme {
   private final ExternalInfo myExternalInfo = new ExternalInfo();
+  /**
+   * The scheme as it was read, till it is written for the first time.
+   */
+  private volatile @Nullable ColorSchemeState myReadState;
 
   public EditorColorsSchemeImpl(EditorColorsScheme parentScheme,
                                 EditorColorsManager editorColorsManager,
@@ -91,17 +94,45 @@ public class EditorColorsSchemeImpl extends AbstractColorsScheme implements Exte
   }
 
   /**
+   * @return a scheme as it was saved
+   */
+  public static EditorColorsSchemeImpl read(ColorSchemeState state,
+                                     EditorColorsManager editorColorsManager,
+                                     FontPreferencesManager fontPreferencesManager) {
+    EditorColorsSchemeImpl scheme = new EditorColorsSchemeImpl(null, editorColorsManager, fontPreferencesManager);
+    Map<String, EditorColorsScheme> bundledSchemes = editorColorsManager.getBundledSchemes();
+    EditorColorsScheme parentScheme = state.parent == null ? null : bundledSchemes.get(state.parent);
+    if (parentScheme == null) {
+      parentScheme = bundledSchemes.get(DEFAULT_SCHEME_NAME);
+    }
+    scheme.readState(state, (AbstractColorsScheme)parentScheme);
+    return scheme;
+  }
+
+  /**
    * @return whether something is changed in comparison with the parent scheme
    */
   public boolean differsFrom(DefaultColorsScheme scheme) {
-    if (myParentScheme != scheme) {
-      return true;
-    }
-    Element own = new Element("scheme");
-    Element original = new Element("scheme");
-    writeExternal(own);
-    scheme.createEditableCopy().writeExternal(original);
-    return !JDOMUtil.areElementsEqual(own, original);
+    return myParentScheme != scheme || !writeState().equals(scheme.createEditableCopy().writeState());
+  }
+
+  /**
+   * What would be written for the scheme now is not a change.
+   */
+  void markRead() {
+    myReadState = writeState();
+  }
+
+  /**
+   * From now on it is the content of the file which counts.
+   */
+  void forgetReadState() {
+    myReadState = null;
+  }
+
+  boolean isUnchangedSinceRead() {
+    ColorSchemeState readState = myReadState;
+    return readState != null && readState.equals(writeState());
   }
 
   @Override

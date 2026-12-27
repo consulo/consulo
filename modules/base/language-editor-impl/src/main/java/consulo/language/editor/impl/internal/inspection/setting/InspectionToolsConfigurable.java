@@ -19,6 +19,7 @@ import consulo.application.Application;
 import consulo.codeEditor.CodeInsightColors;
 import consulo.colorScheme.TextAttributes;
 import consulo.colorScheme.TextAttributesKey;
+import consulo.component.persist.StateJsonSerializer;
 import consulo.configurable.Configurable;
 import consulo.configurable.ConfigurationException;
 import consulo.configurable.SearchableConfigurable;
@@ -29,16 +30,20 @@ import consulo.fileChooser.FileChooserDescriptor;
 import consulo.fileChooser.FileChooserDescriptorFactory;
 import consulo.language.Language;
 import consulo.language.editor.annotation.HighlightSeverity;
-import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.impl.internal.inspection.scheme.InspectionProfileImpl;
 import consulo.language.editor.impl.internal.inspection.scheme.InspectionToolRegistrar;
+import consulo.language.editor.impl.internal.inspection.state.InspectionProfileState;
+import consulo.language.editor.impl.internal.inspection.state.InspectionScopeState;
+import consulo.language.editor.impl.internal.inspection.state.InspectionToolSettingsState;
+import consulo.language.editor.impl.internal.inspection.state.InspectionXml;
 import consulo.language.editor.impl.internal.rawHighlight.SeverityRegistrarImpl;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
+import consulo.language.editor.inspection.scheme.BaseInspectionProfileManager;
 import consulo.language.editor.inspection.scheme.InspectionProfile;
 import consulo.language.editor.inspection.scheme.InspectionProfileManager;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
 import consulo.language.editor.inspection.scheme.ModifiableModel;
-import consulo.language.editor.inspection.scheme.BaseInspectionProfileManager;
 import consulo.language.editor.rawHighlight.HighlightInfoTypeImpl;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
@@ -58,18 +63,15 @@ import consulo.util.io.FileUtil;
 import consulo.util.jdom.JDOMUtil;
 import consulo.util.lang.Comparing;
 import consulo.util.lang.StringUtil;
-import consulo.util.lang.SystemProperties;
-import consulo.util.xml.serializer.InvalidDataException;
-import consulo.util.xml.serializer.WriteExternalException;
 import consulo.virtualFileSystem.VirtualFile;
-import org.jdom.Document;
-import org.jdom.Element;
 import org.jdom.JDOMException;
 import org.jspecify.annotations.Nullable;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -232,12 +234,14 @@ public abstract class InspectionToolsConfigurable implements SearchableConfigura
             return;
         }
 
+        // first of all: another one may have got the name of a deleted one
+        for (InspectionProfilePanel panel : myDeletedPanels) {
+            deleteProfile(panel.getSelectedProfile());
+        }
+
         InspectionProfilePanel selectedPanel = getSelectedPanel();
         for (InspectionProfilePanel panel : myPanels) {
-            if (myDeletedPanels.contains(panel)) {
-                deleteProfile(panel.getSelectedProfile());
-            }
-            else {
+            if (!myDeletedPanels.contains(panel)) {
                 panel.apply();
                 if (panel == selectedPanel) {
                     applyRootProfile(panel.getCurrentProfileName(), panel.isProfileShared());
@@ -310,17 +314,11 @@ public abstract class InspectionToolsConfigurable implements SearchableConfigura
     }
 
     protected void deleteProfile(InspectionProfile profile) {
+        BaseInspectionProfileManager profileManager = ((InspectionProfileImpl) profile).getProfileManager();
         String name = profile.getName();
-        if (profile.getProfileManager() == myProfileManager) {
-            if (myProfileManager.getProfile(name, false) != null) {
-                myProfileManager.deleteProfile(name);
-            }
-            return;
-        }
-        if (profile.getProfileManager() == myProjectProfileManager) {
-            if (myProjectProfileManager.getProfile(name, false) != null) {
-                myProjectProfileManager.deleteProfile(name);
-            }
+        // an imported one may have the name of another one, but is in no manager yet
+        if (profileManager.getProfile(name, false) == ((InspectionProfileImpl) profile).getParentProfile()) {
+            profileManager.deleteProfile(name);
         }
     }
 
@@ -536,7 +534,7 @@ public abstract class InspectionToolsConfigurable implements SearchableConfigura
             }
 
             InspectionProfileImpl profile = panel.getSelectedProfile();
-            String filePath = FileUtil.toSystemDependentName(file.getPath()) + File.separator + FileUtil.sanitizeFileName(profile.getName()) + ".xml";
+            String filePath = FileUtil.toSystemDependentName(file.getPath()) + File.separator + FileUtil.sanitizeFileName(profile.getName()) + ".json";
             if (new File(filePath).isFile()) {
                 MessageBoxes.okCancel()
                     .asWarning()
@@ -554,13 +552,12 @@ public abstract class InspectionToolsConfigurable implements SearchableConfigura
         }, uiAccess);
     }
 
-    private static void writeProfile(InspectionProfileImpl profile, String filePath) {
-        Element element = new Element("inspections");
+    private void writeProfile(InspectionProfileImpl profile, String filePath) {
         try {
-            profile.writeExternal(element);
-            JDOMUtil.writeDocument(new Document(element), filePath, SystemProperties.getLineSeparator());
+            StateJsonSerializer serializer = myApplication.getInstance(StateJsonSerializer.class);
+            Files.write(Path.of(filePath), serializer.prettyPrint(serializer.serialize(profile.writeState())));
         }
-        catch (WriteExternalException | IOException e) {
+        catch (IOException e) {
             LOG.error(e);
         }
     }
@@ -568,7 +565,7 @@ public abstract class InspectionToolsConfigurable implements SearchableConfigura
     @RequiredUIAccess
     private void doImport() {
         FileChooserDescriptor descriptor = new FileChooserDescriptor(true, false, false, false, false, false)
-            .withFileFilter(file -> "xml".equals(file.getExtension()))
+            .withFileFilter(file -> "json".equals(file.getExtension()) || "xml".equals(file.getExtension()))
             .withDescription(InspectionLocalize.inspectionSettingsImportDescription());
 
         UIAccess uiAccess = UIAccess.current();
@@ -581,24 +578,31 @@ public abstract class InspectionToolsConfigurable implements SearchableConfigura
 
     @RequiredUIAccess
     private void importProfile(VirtualFile file, UIAccess uiAccess) {
-        Element rootElement;
-        try (InputStream stream = file.getInputStream()) {
-            rootElement = JDOMUtil.loadDocument(stream).getRootElement();
+        InspectionProfileState state;
+        try {
+            byte[] content = file.contentsToByteArray();
+            state = "json".equals(file.getExtension())
+                ? myApplication.getInstance(StateJsonSerializer.class).deserialize(InspectionProfileState.class, content)
+                : InspectionXml.readProfile(JDOMUtil.load(new ByteArrayInputStream(content)));
         }
-        catch (IOException | JDOMException e) {
-            LOG.error(e);
+        catch (IOException | JDOMException | RuntimeException e) {
+            LOG.warn(e);
+            state = null;
+        }
+        if (state == null || state.name == null) {
+            MessageBoxes.okError(InspectionLocalize.inspectionSettingsImportNotAProfile(file.getName())).showAsync(myRoot);
             return;
         }
 
-        if (Comparing.strEqual(rootElement.getName(), "component")) {
-            rootElement = rootElement.getChildren().get(0);
-        }
-
         Set<String> levels = new LinkedHashSet<>();
-        for (Element inspectElement : rootElement.getChildren("inspection_tool")) {
-            levels.add(inspectElement.getAttributeValue("level"));
-            for (Element scope : inspectElement.getChildren("scope")) {
-                levels.add(scope.getAttributeValue("level"));
+        if (state.tools != null) {
+            for (InspectionToolSettingsState tool : state.tools.values()) {
+                levels.add(tool.level);
+                if (tool.scopes != null) {
+                    for (InspectionScopeState scope : tool.scopes) {
+                        levels.add(scope.level);
+                    }
+                }
             }
         }
         levels.remove(null);
@@ -609,9 +613,9 @@ public abstract class InspectionToolsConfigurable implements SearchableConfigura
             }
         }
 
-        Element profileElement = rootElement;
+        InspectionProfileState profileState = state;
         if (levels.isEmpty()) {
-            readProfile(profileElement, uiAccess);
+            readProfile(profileState, uiAccess);
             return;
         }
 
@@ -630,21 +634,15 @@ public abstract class InspectionToolsConfigurable implements SearchableConfigura
                         );
                     }
                 }
-                readProfile(profileElement, uiAccess);
+                readProfile(profileState, uiAccess);
             }, uiAccess);
     }
 
     @RequiredUIAccess
-    private void readProfile(Element rootElement, UIAccess uiAccess) {
+    private void readProfile(InspectionProfileState state, UIAccess uiAccess) {
         InspectionProfileImpl profile =
             new InspectionProfileImpl("TempProfile", InspectionToolRegistrar.fromApplication(myApplication), myProfileManager);
-        try {
-            profile.readExternal(rootElement);
-        }
-        catch (InvalidDataException e) {
-            LOG.error(e);
-            return;
-        }
+        profile.readState(state);
         profile.setProjectLevel(false);
         profile.initInspectionTools(getProject());
 

@@ -1,5 +1,6 @@
 package consulo.language.spellchecker.editor.impl.inspection;
 
+import com.dslplatform.json.CompiledJson;
 import consulo.configurable.ConfigurableBuilder;
 import consulo.configurable.UnnamedConfigurable;
 import consulo.language.editor.inspection.InspectionToolState;
@@ -11,6 +12,7 @@ import org.jspecify.annotations.Nullable;
  * @author VISTALL
  * @since 2023-03-11
  */
+@CompiledJson
 public class SpellCheckingInspectionState implements InspectionToolState<SpellCheckingInspectionState> {
     public boolean processCode = true;
     public boolean processLiterals = true;

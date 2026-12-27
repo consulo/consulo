@@ -15,7 +15,6 @@
  */
 package consulo.language.editor.impl.internal.inspection.scheme;
 
-import consulo.application.Application;
 import consulo.application.SideEffectGuard;
 import consulo.colorScheme.TextAttributesKey;
 import consulo.component.persist.scheme.ExternalInfo;
@@ -26,7 +25,8 @@ import consulo.component.util.graph.GraphGenerator;
 import consulo.component.util.graph.InboundSemiGraph;
 import consulo.content.scope.NamedScope;
 import consulo.language.editor.annotation.HighlightSeverity;
-import consulo.language.editor.impl.internal.rawHighlight.SeverityRegistrarImpl;
+import consulo.language.editor.impl.internal.inspection.state.InspectionProfileState;
+import consulo.language.editor.impl.internal.inspection.state.InspectionToolSettingsState;
 import consulo.language.editor.inspection.InspectionTool;
 import consulo.language.editor.inspection.scheme.*;
 import consulo.language.editor.internal.inspection.ScopeToolState;
@@ -37,21 +37,16 @@ import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.ContainerUtil;
-import consulo.util.interner.Interner;
-import consulo.util.jdom.interner.JDOMInterner;
 import consulo.util.lang.Comparing;
+import consulo.util.lang.StringUtil;
 import consulo.util.xml.serializer.InvalidDataException;
-import consulo.util.xml.serializer.SmartSerializer;
 import consulo.util.xml.serializer.WriteExternalException;
-import consulo.util.xml.serializer.annotation.Attribute;
-import consulo.util.xml.serializer.annotation.OptionTag;
-import consulo.util.xml.serializer.annotation.Tag;
-import consulo.util.xml.serializer.annotation.Transient;
 import org.jdom.Element;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -60,42 +55,41 @@ import java.util.function.Supplier;
  * @author max
  */
 public class InspectionProfileImpl implements ModifiableModel, ExternalizableScheme {
-    public static final String INSPECTION_TOOL_TAG = "inspection_tool";
-    public static final String CLASS_TAG = "class";
     private static final Logger LOG = Logger.getInstance(InspectionProfileImpl.class);
-    private static final String VALID_VERSION = "1.0";
-    private static final String VERSION_TAG = "version";
-    private static final String USED_LEVELS = "used_levels";
-    // elements of old versions
-    private static final String SCOPES = "scopes";
-    private static final String SCOPE = "scope";
-    private static final String PROFILE = "profile";
-    private static final String NAME = "name";
 
-    private final SmartSerializer mySerializer = SmartSerializer.skipEmptySerializer();
-    private String myName;
     /**
-     * Not used, old versions wrote it.
+     * @param read     settings of an inspection as they were in the file, {@code null} if it was not there
+     * @param written  as they would be written right after they were read
+     * @param complete whether all of what was in the file is known here
      */
-    @SuppressWarnings("unused")
-    @OptionTag("myLocal")
-    private boolean myLocal;
+    private record ReadSettings(@Nullable InspectionToolSettingsState read, InspectionToolSettingsState written, boolean complete) {
+    }
+
+    private String myName;
     private BaseInspectionProfileManager myProfileManager;
     private boolean myProjectLevel;
 
     private final Supplier<Collection<InspectionToolWrapper<?>>> myRegistrar;
     
-    private final Map<String, Element> myUninstalledInspectionsSettings;
+    /**
+     * Settings of the inspections which are not installed, or of all till the profile is used. They are never changed.
+     */
+    private final Map<String, InspectionToolSettingsState> myUninstalledInspectionsSettings;
+    /**
+     * By the short name of the inspection.
+     */
+    private Map<String, ReadSettings> myReadSettings = new HashMap<>();
+    private @Nullable InspectionProfileState myReadState;
     private final ExternalInfo myExternalInfo = new ExternalInfo();
     protected InspectionProfileImpl mySource;
     private Map<String, ToolsImpl> myTools = new HashMap<>();
-    private Map<String, Boolean> myDisplayLevelMap;
-    @Attribute("is_locked")
+    private volatile @Nullable Map<String, Boolean> myDisplayLevelMap;
+    private final AtomicInteger myChangeCount = new AtomicInteger();
     private boolean myLockedProfile;
     private InspectionProfileImpl myBaseProfile = null;
     private String myEnabledTool = null;
     private String[] myScopesOrder;
-    private String myDescription;
+    private @Nullable String myDescription;
     private boolean myModified;
     private volatile boolean myInitialized;
 
@@ -162,7 +156,6 @@ public class InspectionProfileImpl implements ModifiableModel, ExternalizableSch
     }
 
     @Override
-    @OptionTag("myName")
     public String getName() {
         return myName;
     }
@@ -173,7 +166,6 @@ public class InspectionProfileImpl implements ModifiableModel, ExternalizableSch
     }
 
     @Override
-    @Transient
     public boolean isProjectLevel() {
         return myProjectLevel;
     }
@@ -184,13 +176,16 @@ public class InspectionProfileImpl implements ModifiableModel, ExternalizableSch
     }
 
     @Override
-    @Transient
     public BaseInspectionProfileManager getProfileManager() {
         return myProfileManager;
     }
 
     @Override
     public void setProfileManager(BaseInspectionProfileManager profileManager) {
+        if (myProfileManager != null && myProfileManager != profileManager) {
+            // it has no file at its new place
+            myExternalInfo.forgetFile();
+        }
         myProfileManager = profileManager;
     }
 
@@ -241,7 +236,7 @@ public class InspectionProfileImpl implements ModifiableModel, ExternalizableSch
         initInspectionTools(project);
 
         copyToolsConfigurations(myBaseProfile, project);
-        myDisplayLevelMap = null;
+        profileChanged();
     }
 
     @Override
@@ -265,30 +260,21 @@ public class InspectionProfileImpl implements ModifiableModel, ExternalizableSch
         return level;
     }
 
-    public void readExternal(Element element) throws InvalidDataException {
-        mySerializer.readExternal(this, element);
-
-        if (!Application.get().isUnitTestMode() || myBaseProfile == null) {
-            // todo remove this strange side effect
+    /**
+     * The inspections get their settings when the profile is used for the first time: they may be not there yet.
+     */
+    public void readState(InspectionProfileState state) {
+        myName = Objects.requireNonNullElse(state.name, myName);
+        myDescription = state.description;
+        myLockedProfile = state.locked;
+        if (myBaseProfile == null) {
             myBaseProfile = getDefaultProfile(myRegistrar, myProfileManager);
         }
-        String version = element.getAttributeValue(VERSION_TAG);
-        if (version == null || !version.equals(VALID_VERSION)) {
-            element = InspectionProfileConvertor.convertToNewFormat(element, this);
-        }
-
-        Element highlightElement = element.getChild(USED_LEVELS);
-        if (highlightElement != null) {
-            // from old profiles
-            ((SeverityRegistrarImpl) getProfileManager().getOwnSeverityRegistrar()).readExternal(highlightElement);
-        }
-
-        Interner<String> interner = Interner.createStringInterner();
-        for (Element toolElement : element.getChildren(INSPECTION_TOOL_TAG)) {
-            // make clone to avoid retaining memory via o.parent pointers
-            toolElement = toolElement.clone();
-            JDOMInterner.internStringsInElement(toolElement, interner);
-            myUninstalledInspectionsSettings.put(toolElement.getAttributeValue(CLASS_TAG), toolElement);
+        myReadState = state;
+        myReadSettings.clear();
+        myUninstalledInspectionsSettings.clear();
+        if (state.tools != null) {
+            myUninstalledInspectionsSettings.putAll(state.tools);
         }
     }
 
@@ -303,59 +289,68 @@ public class InspectionProfileImpl implements ModifiableModel, ExternalizableSch
         return result;
     }
 
-    public void writeExternal(Element element) {
-        serializeInto(element, true);
-    }
+    /**
+     * @return the state which was read if nothing is changed since: a file of an older version, or one somebody else wrote, says the
+     * same in another way
+     */
+    public InspectionProfileState writeState() {
+        InspectionProfileState state = new InspectionProfileState();
+        state.name = myName;
+        state.description = StringUtil.isEmptyOrSpaces(myDescription) ? null : myDescription;
+        state.locked = myLockedProfile;
 
-    public void serializeInto(Element element, boolean preserveCompatibility) {
-        // must be first - compatibility
-        element.setAttribute(VERSION_TAG, VALID_VERSION);
-
-        mySerializer.writeExternal(this, element, preserveCompatibility);
-
+        Map<String, InspectionToolSettingsState> tools = new TreeMap<>();
+        InspectionProfileState readState = myReadState;
+        boolean changed = readState == null
+            || !Objects.equals(readState.name, state.name)
+            || !Objects.equals(readState.description, state.description)
+            || readState.locked != state.locked;
         synchronized (myExternalInfo) {
+            Map<String, InspectionToolSettingsState> readTools = readState == null || readState.tools == null ? Map.of() : readState.tools;
             if (!myInitialized) {
-                for (Element el : myUninstalledInspectionsSettings.values()) {
-                    element.addContent(el.clone());
-                }
-                return;
+                tools.putAll(myUninstalledInspectionsSettings);
+                changed |= !tools.equals(readTools);
             }
-        }
-
-        Map<String, Boolean> diffMap = getDisplayLevelMap();
-        if (diffMap != null) {
-
-            diffMap = new TreeMap<>(diffMap);
-            for (String toolName : myUninstalledInspectionsSettings.keySet()) {
-                diffMap.put(toolName, false);
-            }
-
-            for (String toolName : diffMap.keySet()) {
-                if (!myLockedProfile && diffMap.get(toolName)) {
-                    continue;
-                }
-
-                Element toolElement = myUninstalledInspectionsSettings.get(toolName);
-                if (toolElement == null) {
-                    ToolsImpl toolList = myTools.get(toolName);
-                    LOG.assertTrue(toolList != null);
-                    Element inspectionElement = new Element(INSPECTION_TOOL_TAG);
-                    inspectionElement.setAttribute(CLASS_TAG, toolName);
-                    try {
-                        toolList.writeExternal(inspectionElement);
-                    }
-                    catch (WriteExternalException e) {
-                        LOG.error(e);
+            else if (myBaseProfile != null) {
+                for (Map.Entry<String, Boolean> entry : Objects.requireNonNull(getDisplayLevelMap()).entrySet()) {
+                    String toolName = entry.getKey();
+                    ReadSettings readSettings = myReadSettings.get(toolName);
+                    InspectionToolSettingsState readTool = readTools.get(toolName);
+                    boolean toWrite = myLockedProfile || !entry.getValue();
+                    if (!toWrite && readSettings == null) {
+                        changed |= readTool != null;
                         continue;
                     }
-
-                    element.addContent(inspectionElement);
+                    InspectionToolSettingsState settings = myTools.get(toolName).writeState();
+                    boolean unchanged = readSettings != null && readSettings.written().equals(settings);
+                    if (unchanged && !readSettings.complete()) {
+                        // with what is not known here
+                        settings = readSettings.read();
+                        toWrite = settings != null;
+                    }
+                    if (toWrite) {
+                        tools.put(toolName, settings);
+                    }
+                    // the state which was read is older than the settings if the plugin of the inspection was loaded after it
+                    if (!unchanged || !Objects.equals(readSettings.read(), readTool)) {
+                        changed |= !Objects.equals(toWrite ? settings : null, readTool);
+                    }
                 }
-                else {
-                    element.addContent(toolElement.clone());
+                for (Map.Entry<String, InspectionToolSettingsState> entry : myUninstalledInspectionsSettings.entrySet()) {
+                    tools.put(entry.getKey(), entry.getValue());
+                    changed |= !entry.getValue().equals(readTools.get(entry.getKey()));
+                }
+                for (String toolName : readTools.keySet()) {
+                    // it had other settings in the file, but the default ones when its plugin was unloaded
+                    changed |= !myTools.containsKey(toolName) && !myUninstalledInspectionsSettings.containsKey(toolName);
                 }
             }
         }
+        if (!changed) {
+            return Objects.requireNonNull(readState);
+        }
+        state.tools = tools.isEmpty() ? null : tools;
+        return state;
     }
 
     public void collectDependentInspections(InspectionToolWrapper toolWrapper,
@@ -475,7 +470,6 @@ public class InspectionProfileImpl implements ModifiableModel, ExternalizableSch
     }
 
     @Override
-    @Transient
     public boolean isProfileLocked() {
         return myLockedProfile;
     }
@@ -545,6 +539,17 @@ public class InspectionProfileImpl implements ModifiableModel, ExternalizableSch
         }
     }
 
+    private void readSettings(ToolsImpl tools, @Nullable InspectionToolSettingsState settings) {
+        if (settings != null) {
+            boolean complete = tools.readState(settings, myProfileManager);
+            myReadSettings.put(tools.getShortName(), new ReadSettings(settings, tools.writeState(), complete));
+        }
+        else if (myLockedProfile) {
+            // it was installed after the profile was locked, that it is off now is not a change
+            myReadSettings.put(tools.getShortName(), new ReadSettings(null, tools.writeState(), true));
+        }
+    }
+
     private boolean initialize(@Nullable Project project) {
         if (myBaseProfile != null) {
             myBaseProfile.initInspectionTools(project);
@@ -559,15 +564,14 @@ public class InspectionProfileImpl implements ModifiableModel, ExternalizableSch
             HighlightDisplayLevel level = myBaseProfile != null ? myBaseProfile.getErrorLevel(highlightDisplayKey, project) : toolWrapper.getDefaultLevel();
             boolean enabled = myBaseProfile != null ? myBaseProfile.isToolEnabled(highlightDisplayKey) : toolWrapper.isEnabledByDefault();
             ToolsImpl toolsList = new ToolsImpl(toolWrapper, level, !myLockedProfile && enabled, enabled);
-            Element element = myUninstalledInspectionsSettings.remove(shortName);
-            try {
-                if (element != null) {
-                    toolsList.readExternal(element, this, dependencies);
-                }
+            InspectionToolSettingsState settings = myUninstalledInspectionsSettings.remove(shortName);
+            if (settings != null) {
+                ToolsImpl.collectScopeOrder(settings, dependencies);
             }
-            catch (InvalidDataException e) {
-                LOG.error("Can't read settings for " + toolWrapper, e);
+            if (mySource == null) {
+                readSettings(toolsList, settings);
             }
+            // else the inspections are the ones of the source, their settings are copied below
             myTools.put(toolWrapper.getShortName(), toolsList);
         }
 
@@ -591,11 +595,11 @@ public class InspectionProfileImpl implements ModifiableModel, ExternalizableSch
 
         if (mySource != null) {
             copyToolsConfigurations(mySource, project);
+            myReadSettings = new HashMap<>(mySource.myReadSettings);
         }
         return true;
     }
 
-    @Transient
     public @Nullable String[] getScopesOrder() {
         return myScopesOrder;
     }
@@ -629,14 +633,7 @@ public class InspectionProfileImpl implements ModifiableModel, ExternalizableSch
     @Override
     public void copyFrom(InspectionProfile profile) {
         InspectionProfileImpl source = (InspectionProfileImpl) profile;
-        try {
-            Element config = new Element("config");
-            source.writeExternal(config);
-            readExternal(config);
-        }
-        catch (InvalidDataException e) {
-            LOG.error(e);
-        }
+        readState(source.writeState());
 
         myBaseProfile = source.myBaseProfile;
     }
@@ -669,25 +666,20 @@ public class InspectionProfileImpl implements ModifiableModel, ExternalizableSch
                     ? myBaseProfile.isToolEnabled(key)
                     : toolWrapper.isEnabledByDefault();
                 ToolsImpl toolsList = new ToolsImpl(toolWrapper, level, !myLockedProfile && enabled, enabled);
-                Element element = myUninstalledInspectionsSettings.remove(shortName);
-                if (element != null) {
-                    try {
-                        toolsList.readExternal(element, this, new HashMap<>());
-                    }
-                    catch (InvalidDataException e) {
-                        LOG.error("Can't read settings for " + toolWrapper, e);
-                    }
-                }
+                InspectionToolSettingsState settings = myUninstalledInspectionsSettings.remove(shortName);
+                readSettings(toolsList, settings);
                 tools.put(shortName, toolsList);
             }
             myTools = tools;
-            myDisplayLevelMap = null;
+            profileChanged();
         }
     }
 
     /**
      * Tools of a plugin unloaded at runtime leave the profile, their changed settings are kept as uninstalled ones,
      * so they are saved and come back with the plugin.
+     * <p>
+     * The base profile keeps its tools: other profiles have the same one and are compared with it. It is asked after all of them.
      */
     public void removePluginTools(ClassLoader classLoader) {
         synchronized (myExternalInfo) {
@@ -701,35 +693,38 @@ public class InspectionProfileImpl implements ModifiableModel, ExternalizableSch
                     }
 
                     String shortName = toolList.getShortName();
-                    if (displayLevelMap != null && (myLockedProfile || !displayLevelMap.getOrDefault(shortName, true))) {
-                        Element element = new Element(INSPECTION_TOOL_TAG);
-                        element.setAttribute(CLASS_TAG, shortName);
-                        try {
-                            toolList.writeExternal(element);
-                            myUninstalledInspectionsSettings.put(shortName, element);
+                    ReadSettings readSettings = myReadSettings.remove(shortName);
+                    InspectionToolSettingsState settings = toolList.writeState();
+                    if (readSettings != null && readSettings.written().equals(settings)) {
+                        if (readSettings.read() != null) {
+                            myUninstalledInspectionsSettings.put(shortName, readSettings.read());
                         }
-                        catch (WriteExternalException e) {
-                            LOG.error(e);
-                        }
+                    }
+                    else if (displayLevelMap != null && (myLockedProfile || !displayLevelMap.getOrDefault(shortName, true))) {
+                        myUninstalledInspectionsSettings.put(shortName, settings);
                     }
                     return true;
                 });
                 if (changed) {
                     myTools = tools;
-                    myDisplayLevelMap = null;
+                    profileChanged();
                 }
             }
         }
+    }
 
-        if (myBaseProfile != null) {
-            myBaseProfile.removePluginTools(classLoader);
-        }
+    public @Nullable InspectionProfileImpl getBaseProfile() {
+        return myBaseProfile;
     }
 
     private void copyToolsConfigurations(InspectionProfileImpl profile, @Nullable Project project) {
         try {
             for (ToolsImpl toolList : profile.myTools.values()) {
                 ToolsImpl tools = myTools.get(toolList.getShortName());
+                if (tools == null) {
+                    // its plugin was loaded after this model was made
+                    continue;
+                }
                 ScopeToolState defaultState = toolList.getDefaultState();
                 tools.setDefaultState(copyToolSettings(defaultState.getTool()), defaultState.isEnabled(), defaultState.getLevel());
                 tools.removeAllScopes();
@@ -849,9 +844,24 @@ public class InspectionProfileImpl implements ModifiableModel, ExternalizableSch
         setDescription(inspectionProfile.getDescription());
         setProjectLevel(inspectionProfile.isProjectLevel());
         myLockedProfile = inspectionProfile.myLockedProfile;
-        myDisplayLevelMap = inspectionProfile.myDisplayLevelMap;
         myBaseProfile = inspectionProfile.myBaseProfile;
-        myTools = inspectionProfile.myTools;
+        if (inspectionProfile.wasInitialized()) {
+            // else nobody asked for its inspections, so they are not changed
+            initInspectionTools(null);
+            synchronized (myExternalInfo) {
+                // plugins may have been loaded and unloaded since the model was made
+                Map<String, ToolsImpl> tools = new HashMap<>(inspectionProfile.myTools);
+                tools.keySet().retainAll(myTools.keySet());
+                myTools.forEach((name, current) -> tools.merge(
+                    name,
+                    current,
+                    (edited, reloaded) ->
+                        edited.getTool().getTool().getClass() == reloaded.getTool().getTool().getClass() ? edited : reloaded
+                ));
+                myTools = tools;
+            }
+            profileChanged();
+        }
         myProfileManager = inspectionProfile.getProfileManager();
 
         myExternalInfo.copy(inspectionProfile.getExternalInfo());
@@ -859,70 +869,12 @@ public class InspectionProfileImpl implements ModifiableModel, ExternalizableSch
         InspectionProfileManager.getInstance().fireProfileChanged(inspectionProfile);
     }
 
-    @Tag
-    public String getDescription() {
+    public @Nullable String getDescription() {
         return myDescription;
     }
 
-    public void setDescription(String description) {
+    public void setDescription(@Nullable String description) {
         myDescription = description;
-    }
-
-    public void convert(Element element, Project project) {
-        initInspectionTools(project);
-        Element scopes = element.getChild(SCOPES);
-        if (scopes == null) {
-            return;
-        }
-        List children = scopes.getChildren(SCOPE);
-        for (Object s : children) {
-            Element scopeElement = (Element) s;
-            String profile = scopeElement.getAttributeValue(PROFILE);
-            if (profile != null) {
-                InspectionProfileImpl inspectionProfile = (InspectionProfileImpl) getProfileManager().getProfile(profile);
-                if (inspectionProfile != null) {
-                    NamedScope scope = getProfileManager().getScopesManager().getScope(scopeElement.getAttributeValue(NAME));
-                    if (scope != null) {
-                        for (InspectionToolWrapper toolWrapper : inspectionProfile.getInspectionTools(null)) {
-                            HighlightDisplayKey key = toolWrapper.getHighlightDisplayKey();
-                            try {
-                                InspectionToolWrapper toolWrapperCopy = copyToolSettings(toolWrapper);
-                                HighlightDisplayLevel errorLevel = inspectionProfile.getErrorLevel(key, null, project);
-                                getTools(toolWrapper.getShortName(), project).addTool(scope,
-                                    toolWrapperCopy,
-                                    inspectionProfile.isToolEnabled(key),
-                                    errorLevel);
-                            }
-                            catch (Exception e) {
-                                LOG.error(e);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        reduceConvertedScopes();
-    }
-
-    private void reduceConvertedScopes() {
-        for (ToolsImpl tools : myTools.values()) {
-            ScopeToolState toolState = tools.getDefaultState();
-            List<ScopeToolState> nonDefaultTools = tools.getNonDefaultTools();
-            if (nonDefaultTools != null) {
-                boolean equal = true;
-                boolean isEnabled = toolState.isEnabled();
-                for (ScopeToolState state : nonDefaultTools) {
-                    isEnabled |= state.isEnabled();
-                    if (!state.equalTo(toolState)) {
-                        equal = false;
-                    }
-                }
-                tools.setEnabled(isEnabled);
-                if (equal) {
-                    tools.removeAllScopes();
-                }
-            }
-        }
     }
 
     @Override
@@ -984,22 +936,27 @@ public class InspectionProfileImpl implements ModifiableModel, ExternalizableSch
         if (myBaseProfile == null) {
             return null;
         }
-        if (myDisplayLevelMap == null) {
+        Map<String, Boolean> displayLevelMap = myDisplayLevelMap;
+        if (displayLevelMap == null) {
             initInspectionTools(null);
-            myDisplayLevelMap = new TreeMap<>();
+            int changeCount = myChangeCount.get();
+            displayLevelMap = new TreeMap<>();
             for (String toolId : myTools.keySet()) {
-                myDisplayLevelMap.put(toolId, toolSettingsAreEqual(toolId, myBaseProfile, this));
+                displayLevelMap.put(toolId, toolSettingsAreEqual(toolId, myBaseProfile, this));
+            }
+            if (changeCount == myChangeCount.get()) {
+                myDisplayLevelMap = displayLevelMap;
             }
         }
-        return myDisplayLevelMap;
+        return displayLevelMap;
     }
 
     public void profileChanged() {
+        myChangeCount.incrementAndGet();
         myDisplayLevelMap = null;
     }
 
     @Override
-    @Transient
     public HighlightDisplayLevel getErrorLevel(HighlightDisplayKey key, NamedScope scope, Project project) {
         ToolsImpl tools = getTools(key.toString(), project);
         return tools != null ? tools.getLevel(scope, project) : HighlightDisplayLevel.WARNING;

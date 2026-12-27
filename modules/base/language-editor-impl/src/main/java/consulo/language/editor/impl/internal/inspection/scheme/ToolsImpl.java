@@ -20,36 +20,33 @@ import consulo.content.internal.scope.AllScopeHolder;
 import consulo.content.scope.NamedScope;
 import consulo.content.scope.NamedScopesHolder;
 import consulo.content.scope.PackageSet;
+import consulo.language.editor.impl.internal.inspection.state.InspectionScopeState;
+import consulo.language.editor.impl.internal.inspection.state.InspectionToolOptions;
+import consulo.language.editor.impl.internal.inspection.state.InspectionToolOptionsState;
+import consulo.language.editor.impl.internal.inspection.state.InspectionToolSettingsState;
 import consulo.language.editor.inspection.scheme.*;
 import consulo.language.editor.internal.inspection.ScopeToolState;
 import consulo.language.editor.packageDependency.DependencyValidationManager;
 import consulo.language.editor.rawHighlight.HighlightDisplayLevel;
-import consulo.language.editor.rawHighlight.SeverityProvider;
 import consulo.language.editor.rawHighlight.SeverityRegistrar;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.project.Project;
 import consulo.util.lang.Comparing;
-import consulo.util.xml.serializer.InvalidDataException;
-import consulo.util.xml.serializer.WriteExternalException;
-import org.jdom.Element;
 import org.jetbrains.annotations.TestOnly;
-
 import org.jspecify.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * @author anna
  * @since 2009-04-15
  */
 public class ToolsImpl implements Tools {
-  public static final String ENABLED_BY_DEFAULT_ATTRIBUTE = "enabled_by_default";
-  public static final String ENABLED_ATTRIBUTE = "enabled";
-  public static final String LEVEL_ATTRIBUTE = "level";
-
   private final String myShortName;
   private final ScopeToolState myDefaultState;
   private List<ScopeToolState> myTools;
@@ -164,98 +161,91 @@ public class ToolsImpl implements Tools {
     return result;
   }
 
-  public void writeExternal(Element inspectionElement) throws WriteExternalException {
+  public InspectionToolSettingsState writeState() {
+    InspectionToolSettingsState state = new InspectionToolSettingsState();
+    write(myDefaultState, state);
+    state.enabled = myEnabled;
+    state.enabledByDefault = myDefaultState.isEnabled() == myEnabled ? null : myDefaultState.isEnabled();
     if (myTools != null) {
-      for (ScopeToolState state : myTools) {
-        Element scopeElement = new Element("scope");
-        scopeElement.setAttribute("name", state.getScopeId());
-        scopeElement.setAttribute(LEVEL_ATTRIBUTE, state.getLevel().getName());
-        scopeElement.setAttribute(ENABLED_ATTRIBUTE, Boolean.toString(state.isEnabled()));
-        InspectionToolWrapper toolWrapper = state.getTool();
-        if (toolWrapper.isInitialized()) {
-          toolWrapper.writeExternal(scopeElement);
-        }
-        inspectionElement.addContent(scopeElement);
+      state.scopes = new ArrayList<>();
+      for (ScopeToolState scope : myTools) {
+        InspectionScopeState scopeState = new InspectionScopeState();
+        scopeState.name = scope.getScopeId();
+        write(scope, scopeState);
+        state.scopes.add(scopeState);
       }
     }
-    inspectionElement.setAttribute(ENABLED_ATTRIBUTE, Boolean.toString(isEnabled()));
-    inspectionElement.setAttribute(LEVEL_ATTRIBUTE, getLevel().getName());
-    inspectionElement.setAttribute(ENABLED_BY_DEFAULT_ATTRIBUTE, Boolean.toString(myDefaultState.isEnabled()));
-    InspectionToolWrapper toolWrapper = myDefaultState.getTool();
-    if (toolWrapper.isInitialized()) {
-      toolWrapper.writeExternal(inspectionElement);
-    }
+    return state;
   }
 
-  void readExternal(Element toolElement, InspectionProfile profile, Map<String, List<String>> dependencies) throws InvalidDataException {
-    String levelName = toolElement.getAttributeValue(LEVEL_ATTRIBUTE);
-    BaseInspectionProfileManager profileManager = profile.getProfileManager();
+  private static void write(ScopeToolState scope, InspectionToolOptionsState state) {
+    state.enabled = scope.isEnabled();
+    state.level = scope.getLevel().getName();
+    InspectionToolOptions.write(scope.getTool(), state);
+  }
+
+  /**
+   * @return {@code false} if something of the state is not known here, a level of a plugin which is not installed for example
+   */
+  boolean readState(InspectionToolSettingsState state, BaseInspectionProfileManager profileManager) {
     SeverityRegistrar registrar = profileManager.getOwnSeverityRegistrar();
-    HighlightDisplayLevel level = levelName != null ? HighlightDisplayLevel.find(registrar.getSeverity(levelName)) : null;
+    HighlightDisplayLevel level = findLevel(state.level, registrar);
+    boolean complete = level != null || state.level == null;
     if (level == null || level == HighlightDisplayLevel.DO_NOT_SHOW) {//from old profiles
       level = HighlightDisplayLevel.WARNING;
     }
+    boolean enabled = Boolean.TRUE.equals(state.enabled);
     myDefaultState.setLevel(level);
-    String enabled = toolElement.getAttributeValue(ENABLED_ATTRIBUTE);
-    boolean isEnabled = enabled != null && Boolean.parseBoolean(enabled);
+    myDefaultState.setEnabled(state.enabledByDefault == null ? enabled : state.enabledByDefault);
 
-    String enabledTool = toolElement.getAttributeValue(ENABLED_BY_DEFAULT_ATTRIBUTE);
-    myDefaultState.setEnabled(enabledTool != null ? Boolean.parseBoolean(enabledTool) : isEnabled);
-    InspectionToolWrapper toolWrapper = myDefaultState.getTool();
-
-    List scopeElements = toolElement.getChildren("scope");
-    List<String> scopeNames = new ArrayList<String>();
-    for (Object sO : scopeElements) {
-      Element scopeElement = (Element)sO;
-      String scopeName = scopeElement.getAttributeValue("name");
-      if (scopeName == null) {
-        continue;
-      }
+    if (state.scopes != null) {
       NamedScopesHolder scopesHolder = profileManager.getScopesManager();
-      NamedScope namedScope = null;
-      if (scopesHolder != null) {
-        namedScope = scopesHolder.getScope(scopeName);
+      for (InspectionScopeState scopeState : state.scopes) {
+        String scopeName = scopeState.name;
+        if (scopeName == null) {
+          continue;
+        }
+        InspectionToolWrapper tool = myDefaultState.getTool().createCopy();
+        complete &= InspectionToolOptions.read(tool, scopeState);
+        HighlightDisplayLevel readLevel = findLevel(scopeState.level, registrar);
+        complete &= readLevel != null || scopeState.level == null;
+        HighlightDisplayLevel scopeLevel = Objects.requireNonNullElse(readLevel, level);
+        boolean enabledInScope = Boolean.TRUE.equals(scopeState.enabled);
+        NamedScope scope = scopesHolder == null ? null : scopesHolder.getScope(scopeName);
+        if (scope != null) {
+          addTool(scope, tool, enabledInScope, scopeLevel);
+        }
+        else {
+          addTool(scopeName, tool, enabledInScope, scopeLevel);
+        }
       }
-      String errorLevel = scopeElement.getAttributeValue(LEVEL_ATTRIBUTE);
-      String enabledInScope = scopeElement.getAttributeValue(ENABLED_ATTRIBUTE);
-      InspectionToolWrapper copyToolWrapper = toolWrapper.createCopy();
-      // check if unknown children exists
-      if (scopeElement.getAttributes().size() > 3 || !scopeElement.getChildren().isEmpty()) {
-        copyToolWrapper.readExternal(scopeElement);
-      }
-      HighlightDisplayLevel scopeLevel = errorLevel != null ?
-        HighlightDisplayLevel.find(registrar.getSeverity(errorLevel)) : null;
-      if (scopeLevel == null) {
-        scopeLevel = level;
-      }
-      if (namedScope != null) {
-        addTool(namedScope, copyToolWrapper, enabledInScope != null && Boolean.parseBoolean(enabledInScope), scopeLevel);
-      }
-      else {
-        addTool(scopeName, copyToolWrapper, enabledInScope != null && Boolean.parseBoolean(enabledInScope), scopeLevel);
-      }
-
-      scopeNames.add(scopeName);
     }
 
+    complete &= InspectionToolOptions.read(myDefaultState.getTool(), state);
+    myEnabled = enabled;
+    return complete;
+  }
+
+  private static @Nullable HighlightDisplayLevel findLevel(@Nullable String name, SeverityRegistrar registrar) {
+    return name == null ? null : HighlightDisplayLevel.find(registrar.getSeverity(name));
+  }
+
+  /**
+   * @param dependencies gets for every scope the ones which come after it
+   */
+  static void collectScopeOrder(InspectionToolSettingsState state, Map<String, List<String>> dependencies) {
+    if (state.scopes == null) {
+      return;
+    }
+    List<String> scopeNames = new ArrayList<>();
+    for (InspectionScopeState scope : state.scopes) {
+      if (scope.name != null) {
+        scopeNames.add(scope.name);
+      }
+    }
     for (int i = 0; i < scopeNames.size(); i++) {
-      String scopeName = scopeNames.get(i);
-      List<String> order = dependencies.get(scopeName);
-      if (order == null) {
-        order = new ArrayList<>();
-        dependencies.put(scopeName, order);
-      }
-      for (int j = i + 1; j < scopeNames.size(); j++) {
-        order.add(scopeNames.get(j));
-      }
+      dependencies.computeIfAbsent(scopeNames.get(i), name -> new ArrayList<>()).addAll(scopeNames.subList(i + 1, scopeNames.size()));
     }
-
-    // check if unknown children exists
-    if (toolElement.getAttributes().size() > 4 || toolElement.getChildren().size() > scopeElements.size()) {
-      toolWrapper.readExternal(toolElement);
-    }
-
-    myEnabled = isEnabled;
   }
 
   @Override
