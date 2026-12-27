@@ -80,7 +80,7 @@ class UIWindowOverRouterLayout extends UserDataHolderBase implements Window, Toa
     private WebToastStack toastStack() {
         WebToastStack stack = myToastStack;
         if (stack == null) {
-            stack = myToastStack = new WebToastStack(myRouterLayout);
+            stack = myToastStack = new WebToastStack(myRouterLayout, false);
         }
         return stack;
     }

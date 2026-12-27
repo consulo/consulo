@@ -343,7 +343,7 @@ public class WebWindowImpl extends VaadinComponentDelegate<WebWindowImpl.Vaadin>
     private WebToastStack toastStack() {
         WebToastStack stack = myToastStack;
         if (stack == null) {
-            stack = myToastStack = new WebToastStack(getVaadinComponent());
+            stack = myToastStack = new WebToastStack(getVaadinComponent(), true);
         }
         return stack;
     }
