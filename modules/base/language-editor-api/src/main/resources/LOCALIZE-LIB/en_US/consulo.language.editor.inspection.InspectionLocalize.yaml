@@ -914,10 +914,6 @@ inspection.settings.add.description:
     text: Add Description…
 inspection.settings.advanced:
     text: Advanced Settings
-inspection.settings.application.profile.exists:
-    text: An application-level profile with the same name already exists.
-inspection.settings.copy.name:
-    text: '{0} (copy)'
 inspection.settings.description.text:
     text: 'Enter description:'
 inspection.settings.description.title:
@@ -958,14 +954,8 @@ inspection.settings.import.overwrite:
     text: Profile with name ''{0}'' already exists. Do you want to overwrite it?
 inspection.settings.import.undefined.severities:
     text: 'Undefined severities detected: {0}. Do you want to create them?'
-inspection.settings.manage:
-    text: Manage
 inspection.settings.multiple.selected:
     text: Multiple inspections are selected. You can edit them as a single inspection.
-inspection.settings.name.empty:
-    text: Name must not be empty
-inspection.settings.name.in.use:
-    text: Name is already in use. Please choose a unique name.
 inspection.settings.no.description:
     text: Can't find inspection description.
 inspection.settings.options.title:
@@ -976,12 +966,6 @@ inspection.settings.profile.shared:
     text: Project
 inspection.settings.project.display.name:
     text: Code Inspections
-inspection.settings.rename:
-    text: Rename…
-inspection.settings.rename.text:
-    text: 'Enter name:'
-inspection.settings.rename.title:
-    text: Rename Profile
 inspection.settings.reset.to.empty:
     text: Reset to Empty
 inspection.settings.restore.defaults:
@@ -1002,10 +986,6 @@ inspection.settings.severity.label:
     text: 'Severity:'
 inspection.settings.severity.mixed:
     text: Mixed
-inspection.settings.share.to.team:
-    text: Share to Team Members
-inspection.settings.shared.profile.exists:
-    text: A shared profile with the same name already exists.
 inspection.severity:
     text: 'Se&verity:'
 inspection.surround.if.family:

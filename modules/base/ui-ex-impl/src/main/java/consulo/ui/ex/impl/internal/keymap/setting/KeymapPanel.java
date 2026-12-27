@@ -30,7 +30,6 @@ import consulo.logging.Logger;
 import consulo.platform.Platform;
 import consulo.platform.PlatformOperatingSystem;
 import consulo.platform.base.icon.PlatformIconGroup;
-import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
 import consulo.ui.*;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -51,6 +50,7 @@ import consulo.ui.ex.impl.internal.keymap.ShortcutRestrictions;
 import consulo.ui.ex.impl.internal.keymap.SystemShortcuts;
 import consulo.ui.ex.internal.ActionToolbarsHolder;
 import consulo.ui.ex.internal.KeyMapSetting;
+import consulo.ui.ex.impl.internal.scheme.SchemeBar;
 import consulo.ui.ex.keymap.Keymap;
 import consulo.ui.ex.keymap.KeymapManager;
 import consulo.ui.ex.keymap.localize.KeyMapLocalize;
@@ -60,8 +60,6 @@ import consulo.ui.ex.popup.ListPopup;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.HorizontalLayout;
 import consulo.ui.layout.VerticalLayout;
-import consulo.ui.model.FlatDataModel;
-import consulo.ui.model.MutableFlatDataModel;
 import consulo.ui.style.ComponentColors;
 import consulo.util.lang.StringUtil;
 import consulo.util.lang.ThreeState;
@@ -94,14 +92,11 @@ public class KeymapPanel implements SearchableConfigurable, Configurable.NoScrol
     private class UI {
         private final Disposable myDisposable;
 
-        private final MutableFlatDataModel<KeymapItem> myKeymaps = FlatDataModel.of(List.of());
-        private final ComboBox<KeymapItem> myKeymapBox = ComboBox.create(myKeymaps);
-        private final Label myBaseKeymapLabel = Label.create();
+        private final List<KeymapItem> myKeymaps = new ArrayList<>();
+        private @Nullable KeymapItem mySelectedKeymap;
 
-        private final Button myCopyButton;
-        private final Button myRenameButton;
-        private final Button myResetButton;
-        private final Button myDeleteButton;
+        private final SchemeBar<KeymapItem> myKeymapBar;
+        private final Label myBaseKeymapLabel = Label.create();
 
         private final TriStateCheckBox myUseUnicodeShortcutsBox;
         private final CheckBox myDoublePressShortcutsBox;
@@ -118,13 +113,29 @@ public class KeymapPanel implements SearchableConfigurable, Configurable.NoScrol
         private UI(Disposable disposable) {
             myDisposable = disposable;
 
-            myKeymapBox.setTextRenderer(item -> item == null ? LocalizeValue.empty() : getPresentableName(item.myKeymap));
-            myKeymapBox.addValueListener(event -> keymapSelected());
-
-            myCopyButton = Button.create(KeyMapLocalize.copyKeymapButton(), event -> copyKeymap());
-            myRenameButton = Button.create(KeyMapLocalize.renameKeymapButton(), event -> renameKeymap());
-            myResetButton = Button.create(CommonLocalize.buttonReset(), event -> resetKeymap());
-            myDeleteButton = Button.create(KeyMapLocalize.deleteKeymapButton(), event -> deleteKeymap());
+            myKeymapBar = SchemeBar.<KeymapItem>builder(
+                    () -> myKeymaps,
+                    () -> mySelectedKeymap,
+                    item -> getPresentableName(item.myKeymap),
+                    item -> select(this, item)
+                )
+                .label(KeyMapLocalize.keymapsBorderFactoryTitle())
+                .builtIn(item -> !item.myKeymap.canModify())
+                .duplicate(item -> true, (item, name) -> copyKeymap(this, item, name))
+                .rename(item -> item.myKeymap.canModify(), (item, name) -> {
+                    item.myKeymap.setName(name);
+                    select(this, item);
+                })
+                .reset(
+                    item -> item.myKeymap.canModify() && item.myKeymap.getParent() != null,
+                    item -> item.myKeymap.getOwnActionIds().length > 0,
+                    item -> {
+                        item.myKeymap.clearOwnActionsIds();
+                        updateSelectedKeymap();
+                    }
+                )
+                .delete(item -> item.myKeymap.canModify(), item -> deleteKeymap(this, item))
+                .build();
 
             myUseUnicodeShortcutsBox = TriStateCheckBox.create(KeyMapLocalize.useUnicodeCharactersInShortcuts());
             myDoublePressShortcutsBox = CheckBox.create(KeyMapLocalize.enableDoublePressHandler());
@@ -140,18 +151,8 @@ public class KeymapPanel implements SearchableConfigurable, Configurable.NoScrol
 
             myBaseKeymapLabel.setForegroundColor(ComponentColors.INFO_FOREGROUND);
 
-            Label keymapLabel = Label.create(KeyMapLocalize.keymapsBorderFactoryTitle());
-            keymapLabel.setTarget(myKeymapBox);
-
-            HorizontalLayout keymapRow = HorizontalLayout.create(Space.MEDIUM);
-            keymapRow.add(keymapLabel);
-            keymapRow.add(myKeymapBox);
-            keymapRow.add(myCopyButton);
-            keymapRow.add(myRenameButton);
-            keymapRow.add(myResetButton);
-            keymapRow.add(myDeleteButton);
+            HorizontalLayout keymapRow = myKeymapBar.getComponent();
             keymapRow.add(myBaseKeymapLabel);
-
             keymapRow.paddingBuilder().bottomSet(Space.MEDIUM).apply();
 
             VerticalLayout bottomLayout = VerticalLayout.create();
@@ -369,7 +370,7 @@ public class KeymapPanel implements SearchableConfigurable, Configurable.NoScrol
             return List.of();
         }
 
-        List<KeymapImpl> result = new ArrayList<>(ui.myKeymaps.getSize());
+        List<KeymapImpl> result = new ArrayList<>(ui.myKeymaps.size());
         for (KeymapItem item : ui.myKeymaps) {
             result.add(item.myKeymap);
         }
@@ -378,15 +379,15 @@ public class KeymapPanel implements SearchableConfigurable, Configurable.NoScrol
 
     private @Nullable KeymapImpl getSelectedKeymap() {
         UI ui = myUI;
-        KeymapItem item = ui == null ? null : ui.myKeymapBox.getValue();
+        KeymapItem item = ui == null ? null : ui.mySelectedKeymap;
         return item == null ? null : item.myKeymap;
     }
 
     @RequiredUIAccess
-    private void keymapSelected() {
-        if (getSelectedKeymap() != null) {
-            updateSelectedKeymap();
-        }
+    private void select(UI ui, KeymapItem item) {
+        ui.mySelectedKeymap = item;
+        ui.myKeymapBar.update();
+        updateSelectedKeymap();
     }
 
     /**
@@ -403,10 +404,6 @@ public class KeymapPanel implements SearchableConfigurable, Configurable.NoScrol
         boolean modifiable = keymap != null && keymap.canModify();
         Keymap parent = modifiable ? keymap.getParent() : null;
 
-        ui.myCopyButton.setEnabled(keymap != null);
-        ui.myRenameButton.setEnabled(modifiable);
-        ui.myDeleteButton.setEnabled(modifiable);
-        ui.myResetButton.setEnabled(parent != null && keymap.getOwnActionIds().length > 0);
         ui.myBaseKeymapLabel.setText(
             parent == null ? LocalizeValue.empty() : KeyMapLocalize.basedOnKeymapLabel(getPresentableName(parent))
         );
@@ -428,69 +425,24 @@ public class KeymapPanel implements SearchableConfigurable, Configurable.NoScrol
     }
 
     @RequiredUIAccess
-    private @Nullable KeymapImpl copyKeymap() {
-        UI ui = myUI;
-        KeymapItem selected = ui == null ? null : ui.myKeymapBox.getValue();
-        if (selected == null) {
-            return null;
-        }
-
+    private KeymapImpl copyKeymap(UI ui, KeymapItem selected, String name) {
         KeymapImpl copy = selected.myKeymap.deriveKeymap();
-        copy.setName(createCopyName(selected.myKeymap));
+        copy.setName(name);
         copy.setCanModify(true);
 
         KeymapItem item = new KeymapItem(copy);
-        ui.myKeymaps.add(item, ui.myKeymaps.indexOf(selected) + 1);
-        ui.myKeymapBox.setValue(item, false);
-        updateSelectedKeymap();
+        ui.myKeymaps.add(ui.myKeymaps.indexOf(selected) + 1, item);
+        select(ui, item);
         return copy;
     }
 
     @RequiredUIAccess
-    private void renameKeymap() {
-        UI ui = myUI;
-        KeymapItem selected = ui == null ? null : ui.myKeymapBox.getValue();
-        if (selected == null || !selected.myKeymap.canModify()) {
-            return;
+    private void deleteKeymap(UI ui, KeymapItem item) {
+        KeymapItem toSelect = findItemToFallBackTo(ui, item.myKeymap);
+        ui.myKeymaps.remove(item);
+        if (toSelect != null) {
+            select(ui, toSelect);
         }
-
-        InputBoxBuilder.text()
-            .title(KeyMapLocalize.renameKeymapDialogTitle())
-            .text(KeyMapLocalize.renameKeymapDialogMessage())
-            .value(StringUtil.notNullize(selected.myKeymap.getName()))
-            .showAsync(ui.myRootLayout)
-            .whenCompleteAsync((name, error) -> {
-                if (error == null && myUI == ui && !StringUtil.isEmptyOrSpaces(name)) {
-                    selected.myKeymap.setName(name);
-                    ui.myKeymaps.update(selected);
-                    ui.myKeymapBox.setValue(selected, false);
-                }
-            }, UIAccess.current());
-    }
-
-    @RequiredUIAccess
-    private void deleteKeymap() {
-        UI ui = myUI;
-        KeymapItem selected = ui == null ? null : ui.myKeymapBox.getValue();
-        if (selected == null || !selected.myKeymap.canModify()) {
-            return;
-        }
-
-        MessageBoxes.yesNo()
-            .asWarning()
-            .title(KeyMapLocalize.deleteKeymapDialogTitle())
-            .text(KeyMapLocalize.deleteKeymapDialogMessage())
-            .showAsync(ui.myRootLayout)
-            .whenCompleteAsync((confirmed, error) -> {
-                if (myUI != ui || !Boolean.TRUE.equals(confirmed)) {
-                    return;
-                }
-
-                KeymapItem toSelect = findItemToFallBackTo(ui, selected.myKeymap);
-                ui.myKeymaps.remove(selected);
-                ui.myKeymapBox.setValue(toSelect, false);
-                updateSelectedKeymap();
-            }, UIAccess.current());
     }
 
     /**
@@ -513,15 +465,6 @@ public class KeymapPanel implements SearchableConfigurable, Configurable.NoScrol
             }
         }
         return result;
-    }
-
-    @RequiredUIAccess
-    private void resetKeymap() {
-        KeymapImpl keymap = getSelectedKeymap();
-        if (keymap != null) {
-            keymap.clearOwnActionsIds();
-            updateSelectedKeymap();
-        }
     }
 
     private static <T extends Shortcut> @Nullable T findFirst(Shortcut[] shortcuts, Class<T> type) {
@@ -730,7 +673,11 @@ public class KeymapPanel implements SearchableConfigurable, Configurable.NoScrol
     @RequiredUIAccess
     private @Nullable KeymapImpl getModifiableKeymap() {
         KeymapImpl keymap = getSelectedKeymap();
-        return keymap == null || keymap.canModify() ? keymap : copyKeymap();
+        UI ui = myUI;
+        KeymapItem selected = ui == null ? null : ui.mySelectedKeymap;
+        return selected == null || selected.myKeymap.canModify()
+            ? keymap
+            : copyKeymap(ui, selected, createCopyName(selected.myKeymap));
     }
 
     @Override
@@ -802,9 +749,9 @@ public class KeymapPanel implements SearchableConfigurable, Configurable.NoScrol
             items.add(new KeymapItem(keymap));
         }
 
-        ui.myKeymaps.replaceAll(items);
-        ui.myKeymapBox.setValue(active == null ? items.get(0) : active, false);
-        updateSelectedKeymap();
+        ui.myKeymaps.clear();
+        ui.myKeymaps.addAll(items);
+        select(ui, active == null ? items.get(0) : active);
     }
 
     @RequiredUIAccess

@@ -22,7 +22,6 @@ import consulo.colorScheme.TextAttributesKey;
 import consulo.configurable.Configurable;
 import consulo.configurable.ConfigurationException;
 import consulo.configurable.SearchableConfigurable;
-import consulo.dataContext.DataManager;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.fileChooser.FileChooser;
@@ -44,31 +43,18 @@ import consulo.language.editor.inspection.scheme.ProfileManager;
 import consulo.language.editor.rawHighlight.HighlightInfoTypeImpl;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
-import consulo.platform.base.icon.PlatformIconGroup;
-import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
-import consulo.ui.Button;
-import consulo.ui.ButtonStyle;
-import consulo.ui.ComboBox;
 import consulo.ui.Component;
 import consulo.ui.InputBoxBuilder;
-import consulo.ui.InputProblem;
 import consulo.ui.Label;
 import consulo.ui.MessageBoxes;
 import consulo.ui.Space;
-import consulo.ui.TextAttribute;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.event.ClickEvent;
-import consulo.ui.ex.action.ActionGroup;
-import consulo.ui.ex.action.AnActionEvent;
+import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.action.DumbAwareAction;
-import consulo.ui.ex.action.ToggleAction;
-import consulo.ui.ex.popup.JBPopupFactory;
+import consulo.ui.ex.impl.internal.scheme.SchemeBar;
 import consulo.ui.layout.DockLayout;
-import consulo.ui.layout.HorizontalLayout;
-import consulo.ui.model.FlatDataModel;
-import consulo.ui.model.MutableFlatDataModel;
 import consulo.util.io.FileUtil;
 import consulo.util.jdom.JDOMUtil;
 import consulo.util.lang.Comparing;
@@ -113,8 +99,8 @@ public abstract class InspectionToolsConfigurable implements SearchableConfigura
     private final Set<Language> myFilterLanguages = new LinkedHashSet<>();
 
     private @Nullable Disposable myUIDisposable;
-    private @Nullable MutableFlatDataModel<InspectionProfilePanel> myProfilesModel;
-    private @Nullable ComboBox<InspectionProfilePanel> myProfiles;
+    private @Nullable SchemeBar<InspectionProfilePanel> myProfilesBar;
+    private @Nullable InspectionProfilePanel mySelectedPanel;
     private @Nullable Label myDescriptionLabel;
     private @Nullable DockLayout myContent;
     private @Nullable DockLayout myRoot;
@@ -176,40 +162,31 @@ public abstract class InspectionToolsConfigurable implements SearchableConfigura
         Disposer.register(parentDisposable, uiDisposable);
         myUIDisposable = uiDisposable;
 
-        MutableFlatDataModel<InspectionProfilePanel> profilesModel = FlatDataModel.of(List.of());
-        myProfilesModel = profilesModel;
-
-        ComboBox<InspectionProfilePanel> profiles = ComboBox.create(profilesModel);
-        profiles.setRenderer((presentation, item) -> {
-            InspectionProfilePanel panel = item.getValue();
-            if (panel == null) {
-                return;
-            }
-            presentation.append(LocalizeValue.of(panel.getCurrentProfileName()), panel.isProfileShared() ? TextAttribute.REGULAR_BOLD : TextAttribute.REGULAR);
-            if (panel.isProfileShared()) {
-                presentation.append(LocalizeValue.of(" "), TextAttribute.GRAYED);
-                presentation.append(InspectionLocalize.inspectionSettingsProfileShared(), TextAttribute.GRAYED);
-            }
-        });
-        profiles.addValueListener(event -> onProfileChosen(event.getValue()));
-        myProfiles = profiles;
-
-        Button manage = Button.create(LocalizeValue.empty());
-        manage.setIcon(PlatformIconGroup.generalGearplain());
-        manage.addStyle(ButtonStyle.INPLACE);
-        manage.setToolTipText(InspectionLocalize.inspectionSettingsManage());
-        manage.addClickListener(this::showManagePopup);
-        profiles.setSuffixComponent(manage);
-
-        HorizontalLayout profileRow = HorizontalLayout.create(Space.SMALL);
-        profileRow.add(Label.create(InspectionLocalize.inspectionSettingsProfileLabel()));
-        profileRow.add(profiles);
+        SchemeBar<InspectionProfilePanel> profilesBar = SchemeBar.<InspectionProfilePanel>builder(
+                this::getShownPanels,
+                this::getSelectedPanel,
+                panel -> LocalizeValue.of(panel.getCurrentProfileName()),
+                this::select
+            )
+            .label(InspectionLocalize.inspectionSettingsProfileLabel())
+            .project(InspectionProfilePanel::isProfileShared, InspectionLocalize.inspectionSettingsProfileShared())
+            .copyToProject((panel, name) -> copy(panel, name, true))
+            .copyToIde((panel, name) -> copy(panel, name, false))
+            .duplicate(panel -> true, (panel, name) -> copy(panel, name, panel.isProfileShared()))
+            .rename(panel -> !panel.getSelectedProfile().isProfileLocked(), (panel, name) -> {
+                panel.setCurrentProfileName(name);
+                select(panel);
+            })
+            .delete(this::isDeleteEnabled, this::delete)
+            .otherActions(this::createOtherActions)
+            .build();
+        myProfilesBar = profilesBar;
 
         Label descriptionLabel = Label.create();
         myDescriptionLabel = descriptionLabel;
 
         DockLayout header = DockLayout.create(Space.MEDIUM);
-        header.left(profileRow);
+        header.left(profilesBar.getComponent());
         header.center(descriptionLabel);
         header.paddingBuilder().leftSet(Space.MEDIUM).rightSet(Space.MEDIUM).topSet(Space.MEDIUM).apply();
 
@@ -291,8 +268,8 @@ public abstract class InspectionToolsConfigurable implements SearchableConfigura
         }
 
         myUIDisposable = null;
-        myProfilesModel = null;
-        myProfiles = null;
+        myProfilesBar = null;
+        mySelectedPanel = null;
         myDescriptionLabel = null;
         myContent = null;
         myRoot = null;
@@ -301,9 +278,8 @@ public abstract class InspectionToolsConfigurable implements SearchableConfigura
     @RequiredUIAccess
     public void selectProfile(Profile profile) {
         InspectionProfilePanel panel = findPanel(profile);
-        ComboBox<InspectionProfilePanel> profiles = myProfiles;
-        if (panel != null && profiles != null) {
-            profiles.setValue(panel);
+        if (panel != null) {
+            select(panel);
         }
         else {
             myPendingProfile = profile;
@@ -369,9 +345,6 @@ public abstract class InspectionToolsConfigurable implements SearchableConfigura
             myPanels.add(createPanel(modifiableProfile, profile.getName()));
         }
 
-        MutableFlatDataModel<InspectionProfilePanel> profilesModel = Objects.requireNonNull(myProfilesModel);
-        profilesModel.replaceAll(new ArrayList<>(myPanels));
-
         Profile toSelect = myPendingProfile != null ? myPendingProfile : getCurrentProfile();
         myPendingProfile = null;
 
@@ -380,11 +353,7 @@ public abstract class InspectionToolsConfigurable implements SearchableConfigura
             panel = myPanels.get(0);
         }
 
-        ComboBox<InspectionProfilePanel> profiles = Objects.requireNonNull(myProfiles);
-        if (panel != null && profiles.getValue() != panel) {
-            profiles.setValue(panel);
-        }
-        onProfileChosen(panel);
+        select(panel);
     }
 
     @RequiredUIAccess
@@ -394,11 +363,21 @@ public abstract class InspectionToolsConfigurable implements SearchableConfigura
         }
         myPanels.clear();
         myDeletedPanels.clear();
+        mySelectedPanel = null;
 
         DockLayout content = myContent;
         if (content != null) {
             content.removeAll();
         }
+    }
+
+    @RequiredUIAccess
+    private void select(@Nullable InspectionProfilePanel panel) {
+        mySelectedPanel = panel;
+        if (myProfilesBar != null) {
+            myProfilesBar.update();
+        }
+        onProfileChosen(panel);
     }
 
     @RequiredUIAccess
@@ -443,8 +422,7 @@ public abstract class InspectionToolsConfigurable implements SearchableConfigura
     }
 
     private @Nullable InspectionProfilePanel getSelectedPanel() {
-        ComboBox<InspectionProfilePanel> profiles = myProfiles;
-        return profiles == null ? null : profiles.getValue();
+        return mySelectedPanel;
     }
 
     private @Nullable InspectionProfilePanel findPanel(Profile profile) {
@@ -456,126 +434,35 @@ public abstract class InspectionToolsConfigurable implements SearchableConfigura
         return null;
     }
 
-    private boolean hasName(String name, boolean shared) {
-        for (InspectionProfilePanel panel : myPanels) {
-            if (!myDeletedPanels.contains(panel) && name.equals(panel.getCurrentProfileName()) && shared == panel.isProfileShared()) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     @RequiredUIAccess
-    private void addProfile(InspectionProfileImpl model) {
-        InspectionProfilePanel panel = createPanel(model, model.getName());
+    private void addPanel(InspectionProfilePanel panel) {
         myPanels.add(panel);
-        refreshProfiles();
-        Objects.requireNonNull(myProfiles).setValue(panel);
+        select(panel);
     }
 
-    @RequiredUIAccess
-    private void refreshProfiles() {
-        MutableFlatDataModel<InspectionProfilePanel> profilesModel = myProfilesModel;
-        ComboBox<InspectionProfilePanel> profiles = myProfiles;
-        if (profilesModel == null || profiles == null) {
-            return;
-        }
-
-        InspectionProfilePanel selected = profiles.getValue();
-        List<InspectionProfilePanel> visible = new ArrayList<>();
-        for (InspectionProfilePanel panel : myPanels) {
-            if (!myDeletedPanels.contains(panel)) {
-                visible.add(panel);
-            }
-        }
-        profilesModel.replaceAll(visible);
-        if (selected != null && visible.contains(selected)) {
-            profiles.setValue(selected);
-        }
-        else if (!visible.isEmpty()) {
-            profiles.setValue(visible.get(0));
-        }
+    private List<InspectionProfilePanel> getShownPanels() {
+        List<InspectionProfilePanel> result = new ArrayList<>(myPanels);
+        result.removeAll(myDeletedPanels);
+        return result;
     }
 
-    @RequiredUIAccess
-    private void showManagePopup(ClickEvent event) {
-        InspectionProfilePanel panel = getSelectedPanel();
-        DockLayout root = myRoot;
-        if (panel == null || root == null) {
-            return;
-        }
-
-        ActionGroup.Builder group = ActionGroup.newImmutableBuilder();
-        group.add(new ToggleAction(InspectionLocalize.inspectionSettingsShareToTeam()) {
-            @Override
-            public boolean isSelected(AnActionEvent e) {
-                return panel.isProfileShared();
-            }
-
-            @RequiredUIAccess
-            @Override
-            public void setSelected(AnActionEvent e, boolean state) {
-                setShareToTeamMembers(panel, state);
-            }
-
-            @Override
-            public boolean isDumbAware() {
-                return true;
-            }
-        });
-        group.addSeparator();
-        group.add(DumbAwareAction.create(CommonLocalize.buttonCopy(), e -> copy(panel)));
-        if (!panel.getSelectedProfile().isProfileLocked()) {
-            group.add(DumbAwareAction.create(InspectionLocalize.inspectionSettingsRename(), e -> rename(panel)));
-        }
-        if (isDeleteEnabled(panel)) {
-            group.add(DumbAwareAction.create(CommonLocalize.buttonDelete(), e -> delete(panel)));
-        }
+    private List<AnAction> createOtherActions(InspectionProfilePanel panel) {
         boolean hasDescription = !StringUtil.isEmpty(panel.getSelectedProfile().getDescription());
-        group.add(DumbAwareAction.create(
-            hasDescription ? InspectionLocalize.inspectionSettingsEditDescription() : InspectionLocalize.inspectionSettingsAddDescription(),
-            e -> editDescription(panel)
-        ));
-        group.add(DumbAwareAction.create(InspectionLocalize.inspectionSettingsExport(), e -> export(panel)));
-        group.addSeparator();
-        group.add(DumbAwareAction.create(InspectionLocalize.inspectionSettingsImport(), e -> doImport()));
-
-        JBPopupFactory.getInstance().createActionGroupPopup(
-            null,
-            group.build(),
-            DataManager.getInstance().getDataContext(event.getComponent()),
-            JBPopupFactory.ActionSelectionAid.SPEEDSEARCH,
-            false
-        ).showBy(event);
+        return List.of(
+            DumbAwareAction.create(
+                hasDescription
+                    ? InspectionLocalize.inspectionSettingsEditDescription()
+                    : InspectionLocalize.inspectionSettingsAddDescription(),
+                e -> editDescription(panel)
+            ),
+            DumbAwareAction.create(InspectionLocalize.inspectionSettingsExport(), e -> export(panel)),
+            DumbAwareAction.create(InspectionLocalize.inspectionSettingsImport(), e -> doImport())
+        );
     }
 
     @RequiredUIAccess
-    private void setShareToTeamMembers(InspectionProfilePanel selectedPanel, boolean shared) {
-        String name = selectedPanel.getCurrentProfileName();
-        for (InspectionProfilePanel panel : myPanels) {
-            if (panel != selectedPanel && !myDeletedPanels.contains(panel) && Comparing.equal(panel.getCurrentProfileName(), name)) {
-                if (panel.isProfileShared() == shared) {
-                    MessageBoxes.okError(shared ? InspectionLocalize.inspectionSettingsSharedProfileExists() : InspectionLocalize.inspectionSettingsApplicationProfileExists())
-                        .title(InspectionLocalize.inspectionSettingsIdeDisplayName())
-                        .showAsync(myRoot);
-                    return;
-                }
-            }
-        }
-
-        selectedPanel.setProfileShared(shared);
-        refreshProfiles();
-    }
-
-    @RequiredUIAccess
-    private void copy(InspectionProfilePanel panel) {
+    private void copy(InspectionProfilePanel panel, String profileName, boolean shared) {
         InspectionProfileImpl selectedProfile = panel.getSelectedProfile();
-        String profileName = selectedProfile.getName();
-        do {
-            profileName = InspectionLocalize.inspectionSettingsCopyName(profileName).get();
-        }
-        while (hasName(profileName, panel.isProfileShared()));
-
         ProfileManager profileManager = selectedProfile.getProfileManager();
         InspectionProfileImpl inspectionProfile =
             new InspectionProfileImpl(profileName, InspectionToolRegistrar.fromApplication(myApplication), profileManager);
@@ -587,63 +474,34 @@ public abstract class InspectionToolsConfigurable implements SearchableConfigura
         InspectionProfileImpl modifiableModel = (InspectionProfileImpl) inspectionProfile.getModifiableModel();
         modifiableModel.setModified(true);
         modifiableModel.setProjectLevel(false);
-        addProfile(modifiableModel);
-
-        InspectionProfilePanel copyPanel = Objects.requireNonNull(getSelectedPanel());
-        rename(copyPanel);
+        InspectionProfilePanel copyPanel = createPanel(modifiableModel, profileName);
+        copyPanel.setProfileShared(shared);
+        addPanel(copyPanel);
     }
 
-    @RequiredUIAccess
-    private void rename(InspectionProfilePanel panel) {
-        String initialName = panel.getCurrentProfileName();
-        UIAccess uiAccess = UIAccess.current();
-        InputBoxBuilder.text()
-            .title(InspectionLocalize.inspectionSettingsRenameTitle())
-            .text(InspectionLocalize.inspectionSettingsRenameText())
-            .value(initialName)
-            .validator(value -> {
-                String name = StringUtil.notNullize(value).trim();
-                if (name.isEmpty()) {
-                    return InputProblem.error(InspectionLocalize.inspectionSettingsNameEmpty());
-                }
-                if (!name.equals(initialName) && hasName(name, panel.isProfileShared())) {
-                    return InputProblem.error(InspectionLocalize.inspectionSettingsNameInUse());
-                }
-                return null;
-            })
-            .showAsync(myRoot)
-            .whenCompleteAsync((value, error) -> {
-                if (value == null) {
-                    return;
-                }
-                String name = value.trim();
-                if (!name.isEmpty() && !name.equals(initialName)) {
-                    panel.setCurrentProfileName(name);
-                    refreshProfiles();
-                }
-            }, uiAccess);
-    }
-
+    /**
+     * The last profile of its kind stays, unless it is a copy which is not saved yet.
+     */
     private boolean isDeleteEnabled(InspectionProfilePanel selectedPanel) {
-        boolean selectedIsProject = selectedPanel.getSelectedProfile().getProfileManager() == myProjectProfileManager;
-
-        boolean projectProfileFound = false;
-        boolean ideProfileFound = false;
-        for (InspectionProfilePanel panel : myPanels) {
-            if (panel == selectedPanel || myDeletedPanels.contains(panel)) {
-                continue;
-            }
-            boolean isProjectProfile = panel.getSelectedProfile().getProfileManager() == myProjectProfileManager;
-            projectProfileFound |= isProjectProfile;
-            ideProfileFound |= !isProjectProfile;
+        boolean shared = selectedPanel.isProfileShared();
+        if (shared && selectedPanel.getSelectedProfile().getProfileManager() != myProjectProfileManager) {
+            return true;
         }
-        return selectedIsProject ? projectProfileFound : ideProfileFound;
+
+        for (InspectionProfilePanel panel : getShownPanels()) {
+            if (panel != selectedPanel && panel.isProfileShared() == shared) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @RequiredUIAccess
     private void delete(InspectionProfilePanel panel) {
+        List<InspectionProfilePanel> panels = getShownPanels();
+        int index = panels.indexOf(panel);
         myDeletedPanels.add(panel);
-        refreshProfiles();
+        select(panels.get(index == 0 ? 1 : index - 1));
     }
 
     @RequiredUIAccess
@@ -811,6 +669,6 @@ public abstract class InspectionToolsConfigurable implements SearchableConfigura
     private void addImportedProfile(InspectionProfileImpl profile) {
         ModifiableModel model = profile.getModifiableModel();
         model.setModified(true);
-        addProfile((InspectionProfileImpl) model);
+        addPanel(createPanel((InspectionProfileImpl) model, model.getName()));
     }
 }

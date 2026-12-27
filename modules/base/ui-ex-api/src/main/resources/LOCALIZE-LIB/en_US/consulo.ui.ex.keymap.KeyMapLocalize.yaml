@@ -68,8 +68,6 @@ conflict.shortcut.dialog.title:
     text: Warning
 conflicts.ide.border.factory.title:
     text: Conflicts
-copy.keymap.button:
-    text: '&Copy'
 custom.icon.validation.message:
     text: Icon is too big to appear in menu
 debugger.actions.group.title:
@@ -96,12 +94,6 @@ default.icons.remove.text:
     text: Remove
 default.icons.unknown.text:
     text: Default icon
-delete.keymap.button:
-    text: De&lete
-delete.keymap.dialog.message:
-    text: Do you want to delete the keymap?
-delete.keymap.dialog.title:
-    text: Warning
 dialog.conflicts.text:
     text: 'Already assigned to:'
 dialog.mouse.pad.default.text:
@@ -264,12 +256,6 @@ remove.shortcut.action.text:
     text: Remove {0}
 remove.shortcut.button:
     text: '&Remove'
-rename.keymap.button:
-    text: '&Rename...'
-rename.keymap.dialog.message:
-    text: 'New name of the keymap:'
-rename.keymap.dialog.title:
-    text: Rename Keymap
 second.stroke.panel.title:
     text: Second Stroke
 shortcut.in.group.text:
