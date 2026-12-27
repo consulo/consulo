@@ -30,13 +30,17 @@ import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.LegacyDumbAwareAction;
+import consulo.ui.ex.dialog.DialogService;
+import jakarta.inject.Inject;
 
 @ActionImpl(id = "ShowReformatFileDialog")
 public class ShowReformatFileDialog extends LegacyDumbAwareAction {
-    private static final String HELP_ID = "editing.codeReformatting";
+    private final DialogService myDialogService;
 
-    public ShowReformatFileDialog() {
+    @Inject
+    public ShowReformatFileDialog(DialogService dialogService) {
         super(ActionLocalize.actionShowreformatfiledialogText());
+        myDialogService = dialogService;
     }
 
     @Override
@@ -74,11 +78,11 @@ public class ShowReformatFileDialog extends LegacyDumbAwareAction {
         }
 
         boolean hasSelection = editor.getSelectionModel().hasSelection();
-        LayoutCodeDialog dialog = new LayoutCodeDialog(project, file, hasSelection, HELP_ID);
-        dialog.show();
-
-        if (dialog.isOK()) {
-            new FileInEditorProcessor(file, editor, dialog.getRunOptions()).processCode();
-        }
+        LayoutCodeDialogDescriptor descriptor = ReadAction.compute(() -> new LayoutCodeDialogDescriptor(file, hasSelection));
+        myDialogService.build(project, descriptor).showAsync().whenComplete((value, error) -> {
+            if (value != null && !editor.isDisposed()) {
+                new FileInEditorProcessor(file, editor, descriptor.saveOptions()).processCode();
+            }
+        });
     }
 }

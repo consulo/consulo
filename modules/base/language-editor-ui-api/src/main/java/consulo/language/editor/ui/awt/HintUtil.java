@@ -19,11 +19,13 @@ import consulo.ui.ex.awt.internal.IdeTooltipManager;
 import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.ui.image.Image;
 import consulo.util.lang.ref.SimpleReference;
+import consulo.util.lang.xml.XmlStringUtil;
 import org.jspecify.annotations.Nullable;
 
 import javax.swing.*;
 import javax.swing.border.Border;
 import javax.swing.border.CompoundBorder;
+import javax.swing.event.HyperlinkEvent;
 import javax.swing.event.HyperlinkListener;
 import java.awt.*;
 import java.awt.event.MouseListener;
@@ -239,6 +241,7 @@ public class HintUtil {
         private JEditorPane myPane;
         private SimpleColoredComponent myColored;
         private JLabel myIcon;
+        private String myHtml = "";
 
         private HintLabel() {
             setLayout(new BorderLayout());
@@ -251,6 +254,22 @@ public class HintUtil {
 
         public JEditorPane getPane() {
             return myPane;
+        }
+
+        /**
+         * @return what the label was given to show, with HTML markup. For the frontends which can't show the label itself
+         */
+        public String getHtml() {
+            return myHtml;
+        }
+
+        /**
+         * Tells the listeners of the label about a click on a link of {@link #getHtml()}, wherever the text is shown.
+         */
+        public void activateLink(String href) {
+            if (myPane != null) {
+                myPane.fireHyperlinkUpdate(new HyperlinkEvent(myPane, HyperlinkEvent.EventType.ACTIVATED, null, href));
+            }
         }
 
         @Override
@@ -273,6 +292,7 @@ public class HintUtil {
             clearText();
 
             myColored = colored;
+            myHtml = XmlStringUtil.escapeText(colored.getCharSequence(false));
             add(myColored, BorderLayout.CENTER);
 
             setOpaque(true);
@@ -287,6 +307,7 @@ public class HintUtil {
 
             if (s != null) {
                 myPane = IdeTooltipManager.getInstance().initEditorPane(s, hintHint, null);
+                myHtml = s;
                 add(myPane, BorderLayout.CENTER);
             }
 
@@ -298,6 +319,8 @@ public class HintUtil {
         }
 
         private void clearText() {
+            myHtml = "";
+
             if (myPane != null) {
                 remove(myPane);
                 myPane = null;

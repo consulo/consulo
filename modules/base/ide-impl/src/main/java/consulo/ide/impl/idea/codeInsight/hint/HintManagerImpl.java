@@ -33,6 +33,7 @@ import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.project.ProjectManager;
 import consulo.project.event.ProjectManagerListener;
+import consulo.ui.PopupPosition;
 import consulo.ui.ToastStyle;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -70,6 +71,7 @@ import java.awt.event.*;
 import java.util.ArrayList;
 import java.util.EventObject;
 import java.util.List;
+import java.util.function.Consumer;
 
 @Singleton
 @ServiceImpl
@@ -90,6 +92,10 @@ public class HintManagerImpl implements HintManagerEx {
 
     private final List<HintInfo> myHintsStack = new ArrayList<>();
     private final List<UnifiedEditorHint> myUnifiedHints = new ArrayList<>();
+    /**
+     * The hint whose text is shown by one of {@link #myUnifiedHints}, it is not visible itself.
+     */
+    private @Nullable LightweightHintImpl myUnifiedHintSource;
     private Editor myLastEditor;
     private final Alarm myHideAlarm = new Alarm();
     private boolean myRequestFocusForNextHint;
@@ -217,7 +223,7 @@ public class HintManagerImpl implements HintManagerEx {
     public boolean performCurrentQuestionAction() {
         UIAccess.assertIsUIThread();
         if (myQuestionAction != null && myQuestionHint != null) {
-            if (myQuestionHint.isVisible()) {
+            if (myQuestionHint.isVisible() || myQuestionHint == myUnifiedHintSource) {
                 if (LOG.isDebugEnabled()) {
                     LOG.debug("performing an action:" + myQuestionAction);
                 }
@@ -311,6 +317,11 @@ public class HintManagerImpl implements HintManagerEx {
     ) {
         UIAccess.assertIsUIThread();
         editor.getScrollingModel().scrollToCaret(ScrollType.MAKE_VISIBLE);
+        if (UnifiedEditorHint.isUnifiedEditor(editor)) {
+            showUnifiedHint((LightweightHintImpl) hint, editor, constraint);
+            return;
+        }
+
         editor.getScrollingModel().runActionOnScrollingFinished(() -> {
             LogicalPosition pos = editor.getCaretModel().getLogicalPosition();
             @SuppressWarnings("RequiredXAction")
@@ -347,6 +358,11 @@ public class HintManagerImpl implements HintManagerEx {
         boolean reviveOnEditorChange,
         @PositionFlags short position
     ) {
+        if (UnifiedEditorHint.isUnifiedEditor(editor)) {
+            showUnifiedHint((LightweightHintImpl) hint, editor, position);
+            return;
+        }
+
         HintHint hintHint = createHintHint(editor, p, hint, position).setShowImmediately(true);
         showEditorHint(hint, editor, p, flags, timeout, reviveOnEditorChange, hintHint);
     }
@@ -363,6 +379,11 @@ public class HintManagerImpl implements HintManagerEx {
         HintHint hintInfo
     ) {
         UIAccess.assertIsUIThread();
+        if (UnifiedEditorHint.isUnifiedEditor(editor)) {
+            showUnifiedHint((LightweightHintImpl) hint, editor, ABOVE);
+            return;
+        }
+
         myHideAlarm.cancelAllRequests();
 
         LightweightHintImpl impl = (LightweightHintImpl) hint;
@@ -806,7 +827,7 @@ public class HintManagerImpl implements HintManagerEx {
     @RequiredUIAccess
     public void showErrorHint(Editor editor, String text, short position) {
         if (UnifiedEditorHint.isUnifiedEditor(editor)) {
-            showUnifiedHint(editor, text, ToastStyle.ERROR);
+            showUnifiedHint(editor, text, ToastStyle.ERROR, position);
             return;
         }
 
@@ -835,22 +856,64 @@ public class HintManagerImpl implements HintManagerEx {
         @Nullable HyperlinkListener listener,
         @PositionFlags short position
     ) {
-        if (UnifiedEditorHint.isUnifiedEditor(editor)) {
-            showUnifiedHint(editor, text, ToastStyle.INFO);
-            return;
-        }
-
         JComponent label = HintUtil.createInformationLabel(text, listener, null, null);
         showInformationHint(editor, label, position);
     }
 
     @RequiredUIAccess
-    private void showUnifiedHint(Editor editor, String text, ToastStyle style) {
+    private void showUnifiedHint(Editor editor, String html, ToastStyle style, @PositionFlags short position) {
+        showUnifiedHint(editor, html, style, position, href -> {
+        }, myUnifiedHints::remove);
+    }
+
+    /**
+     * Shows the text of the hint. Another component can't be shown in such an editor, the hint is hidden at once then:
+     * its listeners may hold something until it is.
+     */
+    @RequiredUIAccess
+    private void showUnifiedHint(LightweightHintImpl hint, Editor editor, @PositionFlags short position) {
+        if (!(hint.getComponent() instanceof HintUtil.HintLabel label) || label.getHtml().isEmpty()) {
+            LOG.debug("No unified form of the hint: ", hint.getComponent());
+            hint.hide();
+            return;
+        }
+
+        UnifiedEditorHint unifiedHint =
+            showUnifiedHint(editor, label.getHtml(), ToastStyle.INFO, position, label::activateLink, shown -> {
+                myUnifiedHints.remove(shown);
+                hint.hide();
+            });
+        myUnifiedHintSource = hint;
+        hint.addHintListener(new HintListener() {
+            @Override
+            public void hintHidden(EventObject event) {
+                hint.removeHintListener(this);
+                if (myUnifiedHintSource == hint) {
+                    myUnifiedHintSource = null;
+                }
+                myUnifiedHints.remove(unifiedHint);
+                //noinspection RequiredXAction
+                unifiedHint.close();
+            }
+        });
+    }
+
+    @RequiredUIAccess
+    private UnifiedEditorHint showUnifiedHint(
+        Editor editor,
+        String html,
+        ToastStyle style,
+        @PositionFlags short position,
+        @RequiredUIAccess Consumer<String> onLink,
+        Consumer<UnifiedEditorHint> onHide
+    ) {
         hideUnifiedHints();
 
-        UnifiedEditorHint hint = new UnifiedEditorHint(editor, LocalizeValue.of(text), style, myUnifiedHints::remove);
+        PopupPosition popupPosition = position == UNDER || position == RIGHT_UNDER ? PopupPosition.BOTTOM : PopupPosition.TOP;
+        UnifiedEditorHint hint = new UnifiedEditorHint(editor, LocalizeValue.of(html), style, popupPosition, onLink, onHide);
         myUnifiedHints.add(hint);
         hint.show();
+        return hint;
     }
 
     @RequiredUIAccess
@@ -893,6 +956,11 @@ public class HintManagerImpl implements HintManagerEx {
         int flags,
         int timeout
     ) {
+        if (UnifiedEditorHint.isUnifiedEditor(editor)) {
+            showUnifiedHint(editor, hintText, ToastStyle.ERROR, constraint);
+            return;
+        }
+
         JComponent label = HintUtil.createErrorLabel(hintText);
         LightweightHint hint = Application.get().getInstance(LightweightHintFactory.class).create(label);
         VisualPosition pos1 = editor.offsetToVisualPosition(offset1);
@@ -917,7 +985,8 @@ public class HintManagerImpl implements HintManagerEx {
             JEditorPane pane = hintLabel.getPane();
             if (pane != null) {
                 pane.addHyperlinkListener(e -> {
-                    if (e.getEventType() == HyperlinkEvent.EventType.ACTIVATED && "action".equals(e.getDescription()) && hint.isVisible()) {
+                    if (e.getEventType() == HyperlinkEvent.EventType.ACTIVATED && "action".equals(e.getDescription())
+                        && (hint.isVisible() || UnifiedEditorHint.isUnifiedEditor(editor))) {
                         boolean execute = action.execute();
 
                         if (execute) {

@@ -52,16 +52,31 @@ final class UnifiedEditorHint implements Disposable {
         return editor.getComponent().getRootPane() == null && TraverseUtil.getWindowAncestor(editor.getContentUIComponent()) != null;
     }
 
+    /**
+     * @param html   the text, a label of a hint takes HTML as well
+     * @param onLink gets the {@code href} of a clicked link
+     */
     @RequiredUIAccess
-    UnifiedEditorHint(Editor editor, LocalizeValue text, ToastStyle style, Consumer<UnifiedEditorHint> onHide) {
+    UnifiedEditorHint(
+        Editor editor,
+        LocalizeValue html,
+        ToastStyle style,
+        PopupPosition position,
+        @RequiredUIAccess Consumer<String> onLink,
+        Consumer<UnifiedEditorHint> onHide
+    ) {
         myEditor = editor instanceof EditorWindow editorWindow ? editorWindow.getDelegate() : editor;
         myOnHide = onHide;
 
         Toast toast = Toast.create();
-        toast.setText(text);
+        toast.setHtmlText(html);
         toast.addStyle(style);
+        toast.addHyperlinkListener(event -> {
+            hide();
+            onLink.accept(event.getDescription());
+        });
 
-        myPopup = LightPopup.create(PopupOptions.builder().position(PopupPosition.TOP).disableRequestFocus().build());
+        myPopup = LightPopup.create(PopupOptions.builder().position(position).disableRequestFocus().build());
         myPopup.setContent(toast);
         myPopup.addCloseListener(event -> hide());
 
@@ -104,14 +119,26 @@ final class UnifiedEditorHint implements Disposable {
 
     @RequiredUIAccess
     void hide() {
+        if (close()) {
+            myOnHide.accept(this);
+        }
+    }
+
+    /**
+     * Hides the hint without telling about it.
+     *
+     * @return {@code false} if it is hidden already
+     */
+    @RequiredUIAccess
+    boolean close() {
         if (myHidden) {
-            return;
+            return false;
         }
         myHidden = true;
 
         Disposer.dispose(this);
         myPopup.close();
-        myOnHide.accept(this);
+        return true;
     }
 
     @Override

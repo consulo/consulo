@@ -19,8 +19,6 @@ import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.impl.EditorSettingsExternalizable;
-import consulo.dataContext.DataContext;
-import consulo.dataContext.DataManager;
 import consulo.document.Document;
 import consulo.ide.impl.idea.codeInsight.hint.HintManagerImpl;
 import consulo.language.codeStyle.CodeStyleSettingsManager;
@@ -160,9 +158,7 @@ class FileInEditorProcessor {
                     @RequiredUIAccess
                     protected void hyperlinkActivated(HyperlinkEvent e) {
                         AnAction action = ActionManager.getInstance().getAction("ShowReformatFileDialog");
-                        DataManager manager = DataManager.getInstance();
-                        DataContext context = manager.getDataContext(myEditor.getContentComponent());
-                        action.actionPerformed(AnActionEvent.createFromAnAction(action, null, "", context));
+                        action.actionPerformed(AnActionEvent.createFromAnAction(action, null, "", myEditor.getDataContext()));
                     }
                 };
                 showHint(myEditor, message, hyperlinkListener);
@@ -250,7 +246,7 @@ class FileInEditorProcessor {
         String color = ColorUtil.toHex(JBColor.gray);
 
         builder.append("<span style='color:#").append(color).append("'>")
-            .append("<a href=''>Show</a> reformat dialog: ").append(shortcutText).append("</span>")
+            .append("<a href='dialog'>Show</a> reformat dialog: ").append(shortcutText).append("</span>")
             .append("</html>");
 
         return LocalizeValue.localizeTODO(builder.toString());

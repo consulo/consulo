@@ -931,18 +931,34 @@ reformat.directory.dialog.filters:
     text: Filters
 reformat.directory.dialog.options:
     text: Options
+reformat.file.dialog.optional:
+    text: Optional
+reformat.file.dialog.scope:
+    text: Scope
+reformat.file.dialog.title:
+    text: 'Reformat File: {0}'
 reformat.option.all.files.in.directory:
     text: '&All files in directory {0}'
 reformat.option.include.subdirectories:
     text: '&Include subdirectories'
+reformat.option.no.changes:
+    text: File was not changed since last revision
+reformat.option.no.selection:
+    text: No text selected in editor
+reformat.option.no.vcs:
+    text: File not under VCS root
 reformat.option.optimize.imports:
     text: '&Optimize imports'
+reformat.option.rearrange.code:
+    text: 'Rearra&nge code'
 reformat.option.rearrange.entries:
     text: '&Rearrange entries'
 reformat.option.selected.text:
     text: '&Selected text'
 reformat.option.vcs.changed.region:
     text: Only &VCS changed text
+reformat.option.whole.file:
+    text: '&Whole file'
 reformat.progress.common.text:
     text: Reformatting code...
 reformat.progress.file.with.known.name.text:
