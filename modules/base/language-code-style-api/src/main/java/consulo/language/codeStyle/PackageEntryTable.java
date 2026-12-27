@@ -103,12 +103,16 @@ public class PackageEntryTable implements JDOMExternalizable, Cloneable {
             if ("package".equals(name)) {
                 String packageName = child.getAttributeValue("name");
                 boolean isStatic = Boolean.parseBoolean(child.getAttributeValue("static"));
+                boolean isModule = Boolean.parseBoolean(child.getAttributeValue("module"));
                 boolean withSubpackages = Boolean.parseBoolean(child.getAttributeValue("withSubpackages"));
                 if (packageName == null) {
                     throw new InvalidDataException();
                 }
                 PackageEntry entry;
-                if (packageName.length() == 0) {
+                if (packageName.isEmpty() && isModule) {
+                    entry = PackageEntry.ALL_MODULE_IMPORTS;
+                }
+                else if (packageName.isEmpty()) {
                     entry = isStatic ? PackageEntry.ALL_OTHER_STATIC_IMPORTS_ENTRY : PackageEntry.ALL_OTHER_IMPORTS_ENTRY;
                 }
                 else {
@@ -133,12 +137,12 @@ public class PackageEntryTable implements JDOMExternalizable, Cloneable {
                 Element element = new Element("package");
                 parentNode.addContent(element);
                 String packageName = entry.getPackageName();
-                element.setAttribute(
-                    "name",
-                    entry == PackageEntry.ALL_OTHER_IMPORTS_ENTRY || entry == PackageEntry.ALL_OTHER_STATIC_IMPORTS_ENTRY ? "" : packageName
-                );
+                element.setAttribute("name", entry.isSpecial() ? "" : packageName);
                 element.setAttribute("withSubpackages", entry.isWithSubpackages() ? "true" : "false");
                 element.setAttribute("static", entry.isStatic() ? "true" : "false");
+                if (entry == PackageEntry.ALL_MODULE_IMPORTS) {
+                    element.setAttribute("module", "true");
+                }
             }
         }
     }

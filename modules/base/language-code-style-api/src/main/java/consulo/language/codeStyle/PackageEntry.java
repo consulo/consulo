@@ -95,8 +95,21 @@ public class PackageEntry {
         }
     };
 
+    /**
+     * The imports of whole modules. They are of no package, so it matches none.
+     */
+    public static final PackageEntry ALL_MODULE_IMPORTS = new PackageEntry(false, "<all module imports>", true) {
+        @Override
+        public boolean matchesPackageName(String packageName) {
+            return false;
+        }
+    };
+
     public boolean isSpecial() {
-        return this == BLANK_LINE_ENTRY || this == ALL_OTHER_IMPORTS_ENTRY || this == ALL_OTHER_STATIC_IMPORTS_ENTRY;
+        return this == BLANK_LINE_ENTRY
+            || this == ALL_OTHER_IMPORTS_ENTRY
+            || this == ALL_OTHER_STATIC_IMPORTS_ENTRY
+            || this == ALL_MODULE_IMPORTS;
     }
 
     public boolean isBetterMatchForPackageThan(@Nullable PackageEntry entry, String packageName, boolean isStatic) {
