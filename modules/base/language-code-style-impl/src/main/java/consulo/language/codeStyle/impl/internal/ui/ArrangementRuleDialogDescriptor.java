@@ -86,6 +86,7 @@ final class ArrangementRuleDialogDescriptor extends DialogDescriptor {
         private final List<ArrangementSettingsToken> myTokens;
         private final MutableFlatDataModel<ArrangementSettingsToken> myShownTokens = FlatDataModel.of(List.of());
         private final Table<ArrangementSettingsToken> myTable = Table.create(myShownTokens);
+        private Map<ArrangementSettingsToken, Match> myShownMatches = Map.of();
 
         @RequiredUIAccess
         private TokenTable(LocalizeValue title, List<ArrangementSettingsToken> tokens) {
@@ -136,11 +137,14 @@ final class ArrangementRuleDialogDescriptor extends DialogDescriptor {
             }
             if (tokens.equals(shownTokens)) {
                 // the choice of one token can take back the one of another
-                tokens.forEach(myShownTokens::update);
+                tokens.stream()
+                    .filter(token -> getMatch(token) != myShownMatches.getOrDefault(token, Match.ANY))
+                    .forEach(myShownTokens::update);
             }
             else {
                 myShownTokens.replaceAll(tokens);
             }
+            myShownMatches = Map.copyOf(myMatches);
         }
     }
 
@@ -245,7 +249,8 @@ final class ArrangementRuleDialogDescriptor extends DialogDescriptor {
                 TextBox textBox = TextBox.create(myTexts.getOrDefault(token, ""));
                 textBox.addValueListener(event -> {
                     myTexts.put(token, StringUtil.notNullize(textBox.getValue()));
-                    update();
+                    // the rows are left alone, new ones would take the focus of the field
+                    updateProblem();
                 });
                 form.addLabeled(title, textBox);
                 continue;
@@ -337,7 +342,11 @@ final class ArrangementRuleDialogDescriptor extends DialogDescriptor {
             }
         }
         myTables.forEach(TokenTable::show);
+        updateProblem();
+    }
 
+    @RequiredUIAccess
+    private void updateProblem() {
         LocalizeValue problem = LocalizeValue.empty();
         for (String text : myTexts.values()) {
             try {

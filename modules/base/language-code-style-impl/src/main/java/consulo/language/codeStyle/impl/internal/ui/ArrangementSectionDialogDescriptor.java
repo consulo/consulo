@@ -21,6 +21,7 @@ import consulo.localize.LocalizeValue;
 import consulo.ui.ComboBox;
 import consulo.ui.Component;
 import consulo.ui.TextBox;
+import consulo.ui.WidthAndHeight;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.dialog.DialogDescriptor;
 import consulo.ui.util.FormBuilder;
@@ -46,6 +47,11 @@ final class ArrangementSectionDialogDescriptor extends DialogDescriptor {
             : CodeStyleLocalize.arrangementRuleSectionStart());
         myKindBox.setValue(section.start(), false);
         myCommentBox = TextBox.create(section.comment());
+    }
+
+    @Override
+    public WidthAndHeight getInitialSize() {
+        return WidthAndHeight.ofFont(35, 11);
     }
 
     @RequiredUIAccess
