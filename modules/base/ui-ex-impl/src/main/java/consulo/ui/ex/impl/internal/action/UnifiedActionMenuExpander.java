@@ -177,7 +177,7 @@ public final class UnifiedActionMenuExpander {
                     .thenCompose(groupChildren -> {
                         result.add(new MenuNode(
                             action,
-                            presentation.getTextValue(),
+                            ActionImplUtil.getTextWithMnemonic(presentation),
                             presentation.getIcon(),
                             presentation.getDisabledIcon(),
                             presentation.isEnabled(),
@@ -230,7 +230,7 @@ public final class UnifiedActionMenuExpander {
 
         return new MenuNode(
             action,
-            presentation.getTextValue(),
+            ActionImplUtil.getTextWithMnemonic(presentation),
             presentation.getIcon(),
             presentation.getDisabledIcon(),
             presentation.isEnabled(),

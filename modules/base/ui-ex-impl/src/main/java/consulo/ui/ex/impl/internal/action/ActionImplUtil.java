@@ -358,6 +358,15 @@ public class ActionImplUtil {
         return Platform.current().os().isMac() ? mouse.withMeta() : mouse.withCtrl();
     }
 
+    /**
+     * @return the text for a component which reads a mnemonic from it. When the text has none, as a name given by the user,
+     * its '_' and '&' are escaped.
+     */
+    public static LocalizeValue getTextWithMnemonic(Presentation presentation) {
+        LocalizeValue text = presentation.getTextValue();
+        return presentation.isDisabledMnemonic() ? text.map(value -> StringUtil.escapeMnemonics(value)) : text;
+    }
+
     public static @Nullable ToolTip createToolTip(Presentation presentation, Supplier<LocalizeValue> defaultShortcut) {
         LocalizeValue textValue = presentation.getTextValue();
         LocalizeValue descriptionValue = presentation.getDescription();

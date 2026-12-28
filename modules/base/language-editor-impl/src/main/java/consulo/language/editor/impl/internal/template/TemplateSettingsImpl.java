@@ -192,13 +192,17 @@ public class TemplateSettingsImpl implements PersistentStateComponent<TemplateSe
             new BaseSchemeProcessor<TemplateGroup, TemplateGroup>() {
                 @Override
                 public @Nullable TemplateGroup readScheme(Document schemeContent) throws InvalidDataException {
-                    return readTemplateFile(
+                    TemplateGroup group = readTemplateFile(
                         schemeContent,
                         schemeContent.getRootElement().getAttributeValue("group"),
                         false,
                         false,
                         getClass().getClassLoader()
                     );
+                    if (group != null) {
+                        addDefaults(group);
+                    }
+                    return group;
                 }
 
                 @Override
@@ -267,9 +271,68 @@ public class TemplateSettingsImpl implements PersistentStateComponent<TemplateSe
         return (TemplateSettingsImpl) TemplateSettings.getInstance();
     }
 
+    /**
+     * A file has only what differs from the defaults. At the start they are not known yet and are added when they are loaded,
+     * but a file can also be changed from outside later.
+     */
+    private void addDefaults(TemplateGroup group) {
+        if (myDefaultTemplates.isEmpty()) {
+            return;
+        }
+
+        Set<TemplateKey> keys = new HashSet<>();
+        Set<String> ids = new HashSet<>();
+        for (TemplateImpl template : group.getElements()) {
+            keys.add(TemplateKey.keyOf(template));
+            ids.add(template.getId());
+            TemplateImpl defaultTemplate = getDefaultTemplate(template);
+            if (defaultTemplate != null) {
+                template.getTemplateContext().setDefaultContext(defaultTemplate.getTemplateContext());
+            }
+        }
+
+        // the group itself may still be there as it was before
+        for (TemplateGroup other : mySchemeManager.getAllSchemes()) {
+            if (!other.getName().equals(group.getName())) {
+                for (TemplateImpl template : other.getElements()) {
+                    ids.add(template.getId());
+                }
+            }
+        }
+
+        for (Map.Entry<TemplateKey, TemplateImpl> entry : myDefaultTemplates.entrySet()) {
+            TemplateKey key = entry.getKey();
+            String id = entry.getValue().getId();
+            if (group.getName().equals(key.groupName)
+                && !keys.contains(key)
+                && !myState.deletedKeys.contains(key)
+                && (id == null || !ids.contains(id))) {
+                group.addElement(entry.getValue().copy());
+            }
+        }
+    }
+
     private boolean differsFromDefault(TemplateImpl t) {
         TemplateImpl def = getDefaultTemplate(t);
-        return def == null || !t.equals(def) || !t.contextsEqual(def);
+        return def == null || !t.contentEquals(def) || !t.contextsEqual(def) || isIdOfOther(def.getId(), t);
+    }
+
+    /**
+     * A shipped template is not created again when its id is known, so with a renamed one in the settings the own template
+     * which took its place must be stored, even when it looks like the shipped one. Called while saving, not on the UI
+     * thread, so the groups are asked and not the map of the templates.
+     */
+    private boolean isIdOfOther(@Nullable String id, TemplateImpl t) {
+        if (id != null) {
+            for (TemplateGroup group : mySchemeManager.getAllSchemes()) {
+                for (TemplateImpl template : group.getElements()) {
+                    if (id.equals(template.getId()) && !TemplateKey.keyOf(template).equals(TemplateKey.keyOf(t))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     public @Nullable TemplateImpl getDefaultTemplate(TemplateImpl t) {
@@ -491,6 +554,9 @@ public class TemplateSettingsImpl implements PersistentStateComponent<TemplateSe
                             });
                         }
 
+                        // the template itself is changed by the user, so what it was at the start is kept apart
+                        myDefaultTemplates.put(TemplateKey.keyOf(template), template.copy());
+
                         TemplateImpl existing = getTemplate(template.getKey(), template.getGroupName());
                         boolean defaultTemplateModified = myState.deletedKeys.contains(TemplateKey.keyOf(template))
                             || myTemplatesById.containsKey(template.getId())
@@ -502,6 +568,13 @@ public class TemplateSettingsImpl implements PersistentStateComponent<TemplateSe
 
                         if (existing != null) {
                             existing.getTemplateContext().setDefaultContext(template.getTemplateContext());
+
+                            // changed templates were stored without an id once
+                            String id = template.getId();
+                            if (existing.getId() == null && id != null && !myTemplatesById.containsKey(id)) {
+                                existing.setId(id);
+                                addTemplateById(existing);
+                            }
                         }
                     }
                 });
@@ -542,8 +615,6 @@ public class TemplateSettingsImpl implements PersistentStateComponent<TemplateSe
         for (LiveTemplateContributorBuilder.Variable variable : builder.getVariables()) {
             template.addVariable(variable.name(), variable.expression(), variable.defaultValue(), variable.alwaysStopAt());
         }
-
-        myDefaultTemplates.put(TemplateKey.keyOf(template), template);
 
         return template;
     }
@@ -735,10 +806,9 @@ public class TemplateSettingsImpl implements PersistentStateComponent<TemplateSe
 
     public void setTemplates(List<TemplateGroup> newGroups) {
         myTemplates.clear();
-        myState.deletedKeys.clear();
-        for (TemplateImpl template : myDefaultTemplates.values()) {
-            myState.deletedKeys.add(TemplateKey.keyOf(template));
-        }
+        // the deleted templates of the plugins which are not loaded stay deleted
+        myState.deletedKeys.removeIf(key -> key.groupName == null || myDefaultTemplates.containsKey(key));
+        myState.deletedKeys.addAll(myDefaultTemplates.keySet());
         List<TemplateGroup> groups = ContainerUtil.filter(newGroups, group -> !group.isEmpty());
         mySchemeManager.setSchemes(groups);
         myMaxKeyLength = 0;
@@ -746,8 +816,17 @@ public class TemplateSettingsImpl implements PersistentStateComponent<TemplateSe
             for (TemplateImpl template : group.getElements()) {
                 clearPreviouslyRegistered(template);
                 addTemplateImpl(template);
+
+                String id = template.getId();
+                if (id != null) {
+                    myTemplatesById.put(id, template);
+                }
             }
         }
+    }
+
+    public Collection<TemplateImpl> getDefaultTemplates() {
+        return Collections.unmodifiableCollection(myDefaultTemplates.values());
     }
 
     public SchemeManager<TemplateGroup, TemplateGroup> getSchemeManager() {

@@ -29,11 +29,13 @@ import org.jspecify.annotations.Nullable;
 import javax.swing.*;
 import javax.swing.event.PopupMenuEvent;
 import javax.swing.event.PopupMenuListener;
+import javax.swing.plaf.basic.ComboPopup;
 import javax.swing.table.TableCellEditor;
 import javax.swing.table.TableCellRenderer;
 import java.awt.*;
 
 import java.util.Comparator;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 
@@ -296,7 +298,19 @@ public class DesktopTableColumnImpl<Item, Value> extends ColumnInfo<Item, Value>
                     myValueComponent.addValueListener(event -> stopCellEditing());
                 }
                 else if (awtComponent instanceof JComboBox<?> comboBox) {
-                    stopWithPopup(comboBox);
+                    // the text of an editable one is typed on after something was chosen
+                    if (!comboBox.isEditable()) {
+                        stopWithPopup(comboBox);
+                    }
+                    else {
+                        commitWithPopup(comboBox, table);
+                        if (comboBox.getEditor().getEditorComponent() instanceof JTextField textField) {
+                            textField.addActionListener(event -> {
+                                chooseHighlighted(comboBox);
+                                stopCellEditing();
+                            });
+                        }
+                    }
                 }
                 // a text field commits on enter, as the text field of DefaultCellEditor does
                 else if (awtComponent instanceof JTextField textField) {
@@ -341,6 +355,57 @@ public class DesktopTableColumnImpl<Item, Value> extends ColumnInfo<Item, Value>
                         });
                     }
                 });
+            }
+
+            /**
+             * What was chosen in the popup is applied at once, but the editor stays open.
+             */
+            private void commitWithPopup(JComboBox<?> comboBox, JTable table) {
+                comboBox.addPopupMenuListener(new PopupMenuListener() {
+                    private boolean myCanceled;
+                    private @Nullable Value myOldValue;
+
+                    @Override
+                    public void popupMenuWillBecomeVisible(PopupMenuEvent e) {
+                        myCanceled = false;
+                        myOldValue = myValueComponent.getValue();
+                    }
+
+                    @Override
+                    public void popupMenuCanceled(PopupMenuEvent e) {
+                        myCanceled = true;
+                    }
+
+                    @Override
+                    public void popupMenuWillBecomeInvisible(PopupMenuEvent e) {
+                        // it is told before the value is set, and before the cancel
+                        SwingUtilities.invokeLater(() -> {
+                            Value value = myValueComponent.getValue();
+                            if (!myCanceled && isEditorOf(table) && !Objects.equals(myOldValue, value)) {
+                                DesktopTableColumnImpl.this.setValue(item, value);
+                            }
+                        });
+                    }
+                });
+            }
+
+            /**
+             * In a table the arrow keys only move the selection of the open popup, the text is not changed by them.
+             */
+            private void chooseHighlighted(JComboBox<?> comboBox) {
+                if (!comboBox.isPopupVisible() || !(comboBox instanceof consulo.ui.ex.awt.ComboBox<?> box)) {
+                    return;
+                }
+
+                ComboPopup popup = box.getPopup();
+                Object highlighted = popup == null ? null : popup.getList().getSelectedValue();
+                if (highlighted != null && !highlighted.equals(comboBox.getSelectedItem())) {
+                    comboBox.setSelectedItem(highlighted);
+                }
+            }
+
+            private boolean isEditorOf(JTable table) {
+                return table.getCellEditor() == this;
             }
 
             @Override

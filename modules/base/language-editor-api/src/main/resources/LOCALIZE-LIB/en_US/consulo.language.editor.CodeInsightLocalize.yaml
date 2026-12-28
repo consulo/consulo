@@ -10,6 +10,10 @@ action.show.dependencies.on.target.on.scope.text:
     text: Analyze Dependencies of Module ''{0}'' on {1}
 action.show.dependencies.on.target.text:
     text: Analyze Dependencies on Specified Target
+action.templates.restore.defaults:
+    text: Restore Defaults
+action.templates.restore.deleted.defaults:
+    text: Restore Deleted Defaults
 action.text.disable.live.template:
     text: Disable ''{0}'' template
 action.text.disable.postfix.template:
@@ -152,6 +156,8 @@ dialog.edit.template.checkbox.xml:
     text: '&XML'
 dialog.edit.template.checkbox.xsl.text:
     text: XSL Text
+dialog.edit.template.context.dialog.title:
+    text: Applicable Contexts
 dialog.edit.template.context.other:
     text: Other
 dialog.edit.template.context.title:
@@ -180,8 +186,6 @@ dialog.edit.template.no.applicable.contexts:
     text: No applicable contexts.
 dialog.edit.template.no.applicable.contexts.yet:
     text: No applicable contexts yet.
-dialog.edit.template.options.title:
-    text: Options
 dialog.edit.template.shortcut.default:
     text: Default ({0})
 dialog.edit.template.template.text.title:
@@ -1079,10 +1083,16 @@ templates.dialog.table.column.description:
     text: Description
 templates.export.display.name:
     text: Live templates
+templates.group.name.empty:
+    text: Enter a name
+templates.group.name.in.use:
+    text: A group with this name already exists
 templates.no.defined:
     text: No templates defined in this context
 templates.no.defined.with.prefix:
     text: No templates starting with ''{0}'' defined in this context
+templates.no.selection:
+    text: Select a template to edit it
 templates.select.template.chooser.title:
     text: Select Template
 templates.settings.page.title:

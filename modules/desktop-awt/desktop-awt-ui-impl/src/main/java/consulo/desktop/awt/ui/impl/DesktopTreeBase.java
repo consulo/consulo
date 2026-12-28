@@ -97,6 +97,7 @@ public abstract class DesktopTreeBase<E, T extends java.awt.Component> extends S
     private boolean myUnstableHeight;
     private @Nullable TreeModelListener myUniformItemHeightListener;
     private @Nullable Function<TreeNode<E>, String> mySpeedSearchConverter;
+    private boolean mySpeedSearchInClosedNodes;
     private boolean myAllowMultipleSelect;
 
     protected DesktopTreeBase(@Nullable E rootValue, TreeModel<E> model, TreeExecutor executor) {
@@ -604,6 +605,11 @@ public abstract class DesktopTreeBase<E, T extends java.awt.Component> extends S
     }
 
     @Override
+    public void setSpeedSearchInClosedNodes(boolean value) {
+        mySpeedSearchInClosedNodes = value;
+    }
+
+    @Override
     public void setSpeedSearchConverter(@Nullable Function<TreeNode<E>, String> converter) {
         mySpeedSearchConverter = converter;
 
@@ -627,7 +633,7 @@ public abstract class DesktopTreeBase<E, T extends java.awt.Component> extends S
             return;
         }
 
-        TreeSpeedSearch.installOn(tree, false, path -> {
+        TreeSpeedSearch.installOn(tree, mySpeedSearchInClosedNodes, path -> {
             TreeNode<E> node = nodeOf(path);
             return node == null ? "" : converter.apply(node);
         });

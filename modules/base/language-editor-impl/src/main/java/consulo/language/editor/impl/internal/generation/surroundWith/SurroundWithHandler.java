@@ -12,7 +12,7 @@ import consulo.document.Document;
 import consulo.document.FileDocumentManager;
 import consulo.document.util.DocumentUtil;
 import consulo.document.util.TextRange;
-import consulo.language.editor.impl.internal.template.LiveTemplatesConfigurable;
+import consulo.language.editor.impl.internal.template.setting.LiveTemplatesConfigurable;
 import consulo.language.editor.impl.internal.template.SurroundWithTemplateHandler;
 import consulo.language.Language;
 import consulo.language.editor.action.CodeInsightActionHandler;

@@ -71,6 +71,14 @@ public interface Table<Item> extends Component, HasFocus, HasSpeedSearch<Item>, 
     @RequiredUIAccess
     void deselectAll();
 
+    /**
+     * Applies and closes the open cell editor, if any. To be called before the rows are changed, as the text in the
+     * editor is lost with its row. Nothing to do where a cell applies its value while it is edited.
+     */
+    @RequiredUIAccess
+    default void stopEditing() {
+    }
+
     void setShowHeader(boolean show);
 
     /**

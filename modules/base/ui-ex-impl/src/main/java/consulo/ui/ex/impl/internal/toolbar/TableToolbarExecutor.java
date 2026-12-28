@@ -117,6 +117,7 @@ public class TableToolbarExecutor<E> implements ToolbarExecutor<E> {
             return;
         }
 
+        myTable.stopEditing();
         int index = getMinSelectionIndex();
 
         // the selection is read once - removing a row moves the ones after it, so asking the table again
@@ -162,6 +163,7 @@ public class TableToolbarExecutor<E> implements ToolbarExecutor<E> {
 
     @RequiredUIAccess
     private void move(int delta) {
+        myTable.stopEditing();
         MutableFlatDataModel<E> model = model();
         E value = myTable.getSelectedItem();
         if (model == null || value == null) {

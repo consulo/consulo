@@ -87,6 +87,7 @@ public class DesktopQtTreeImpl<E> extends QtComponentDelegate<QTreeWidget>
     private @Nullable QTreeWidgetItem myDropExpandItem;
     private int myDropExpandGeneration;
     private final DesktopQtSpeedSearch<TreeNode<E>> mySpeedSearch;
+    private boolean mySpeedSearchInClosedNodes;
     private @Nullable Function<TreeNode<E>, Length> myItemHeightGetter;
 
     private final Disposable myDestroyHook = Disposable.newDisposable("Tree");
@@ -109,7 +110,7 @@ public class DesktopQtTreeImpl<E> extends QtComponentDelegate<QTreeWidget>
         myController = new TreeController<>(this, rootValue, model, executor, new Binding());
         Disposer.register(myDestroyHook, myController);
 
-        mySpeedSearch = new DesktopQtSpeedSearch<>(true, this::visibleNodes, myController::getSelected, this::selectFound);
+        mySpeedSearch = new DesktopQtSpeedSearch<>(true, this::searchedNodes, myController::getSelected, this::selectFound);
         updateUniformRowHeights();
     }
 
@@ -311,11 +312,21 @@ public class DesktopQtTreeImpl<E> extends QtComponentDelegate<QTreeWidget>
         myController.bind();
     }
 
-    private List<TreeNode<E>> visibleNodes() {
-        return List.copyOf(myController.getVisibleNodes(value -> false));
+    private List<TreeNode<E>> searchedNodes() {
+        return List.copyOf(mySpeedSearchInClosedNodes ? myController.getBuiltNodes() : myController.getVisibleNodes(value -> false));
     }
 
     private void selectFound(TreeNode<E> node) {
+        if (mySpeedSearchInClosedNodes) {
+            // opens the parents
+            myController.select(node).thenRun(() -> selectItem(node));
+        }
+        else {
+            selectItem(node);
+        }
+    }
+
+    private void selectItem(TreeNode<E> node) {
         QTreeWidget tree = myComponent;
         QTreeWidgetItem item = node instanceof TreeNodeImpl<E> impl ? liveItem(impl) : null;
         if (tree != null && !tree.isDisposed() && item != null) {
@@ -1037,6 +1048,11 @@ public class DesktopQtTreeImpl<E> extends QtComponentDelegate<QTreeWidget>
                 item.setExpanded(true);
             }
         });
+    }
+
+    @Override
+    public void setSpeedSearchInClosedNodes(boolean value) {
+        mySpeedSearchInClosedNodes = value;
     }
 
     @Override

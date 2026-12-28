@@ -30,6 +30,7 @@ import consulo.ui.UIAccess;
 import consulo.ui.event.ComponentEvent;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.*;
+import consulo.ui.ex.impl.internal.action.ActionImplUtil;
 import consulo.ui.ex.impl.internal.action.ActionRunnerAsync;
 import consulo.ui.ex.impl.internal.action.ActionUpdater;
 import consulo.ui.ex.impl.internal.action.MenuItemPresentationFactory;
@@ -248,7 +249,7 @@ public class WebIdeMenuBar {
             if (action instanceof ActionGroup && !Boolean.TRUE.equals(presentation.getClientProperty(PERFORM_ONLY))) {
                 result.add(new MenuNode(
                     action,
-                    presentation.getTextValue(),
+                    ActionImplUtil.getTextWithMnemonic(presentation),
                     presentation.getIcon(),
                     presentation.getDisabledIcon(),
                     presentation.isEnabled(),
@@ -263,7 +264,7 @@ public class WebIdeMenuBar {
 
             result.add(new MenuNode(
                 action,
-                presentation.getTextValue(),
+                ActionImplUtil.getTextWithMnemonic(presentation),
                 presentation.getIcon(),
                 presentation.getDisabledIcon(),
                 presentation.isEnabled(),

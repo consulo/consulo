@@ -19,7 +19,6 @@ import consulo.annotation.access.RequiredWriteAction;
 import consulo.annotation.component.ServiceImpl;
 import consulo.codeEditor.Editor;
 import consulo.colorScheme.TextAttributesKey;
-import consulo.configurable.Configurable;
 import consulo.configurable.UnnamedConfigurable;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
@@ -56,6 +55,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import javax.swing.*;
 
@@ -133,12 +133,12 @@ public class LanguageEditorInternalHelperImpl extends BaseLanguageEditorInternal
 
     @Override
     @RequiredUIAccess
-    public CompletableFuture<Void> editConfigurable(
-        Project project,
-        Configurable configurable,
-        @RequiredUIAccess Runnable advancedInitialization
+    public <T extends UnnamedConfigurable> CompletableFuture<Void> showAndSelect(
+        @Nullable Project project,
+        Class<T> toSelect,
+        @RequiredUIAccess Consumer<T> afterSelect
     ) {
-        return ShowSettingsUtil.getInstance().editConfigurable(project, configurable, advancedInitialization);
+        return ShowSettingsUtil.getInstance().showAndSelect(project, toSelect, afterSelect);
     }
 
     @Override

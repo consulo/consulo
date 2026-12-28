@@ -830,6 +830,24 @@ public final class TreeController<E> implements Disposable {
         }
     }
 
+    /**
+     * @return the nodes which are built, those below the closed ones too
+     */
+    public List<TreeNodeImpl<E>> getBuiltNodes() {
+        List<TreeNodeImpl<E>> built = new ArrayList<>();
+        collectBuilt(myRoot, built);
+        return built;
+    }
+
+    private void collectBuilt(TreeNodeImpl<E> node, List<TreeNodeImpl<E>> built) {
+        for (TreeNodeImpl<E> child : node.myChildren) {
+            if (!child.myRemoved) {
+                built.add(child);
+                collectBuilt(child, built);
+            }
+        }
+    }
+
     public CompletableFuture<?> select(TreeNode<E> handle) {
         TreeNodeImpl<E> node = toNode(handle);
         if (node == null || node == myRoot) {

@@ -147,6 +147,7 @@ public class WebTreeImpl<NODE> extends VaadinComponentDelegate<WebTreeImpl<NODE>
     private final TreeController<NODE> myController;
 
     private final WebSpeedSearch<TreeNode<NODE>> mySpeedSearch;
+    private boolean mySpeedSearchInClosedNodes;
 
     private @Nullable TreeNodeImpl<NODE> myKeyboardAnchor;
 
@@ -729,7 +730,7 @@ public class WebTreeImpl<NODE> extends VaadinComponentDelegate<WebTreeImpl<NODE>
 
         installSelectionListener();
 
-        mySpeedSearch = new WebSpeedSearch<>(vaadin.getElement(), true, this::navigableNodes, myController::getSelected, this::moveLead);
+        mySpeedSearch = new WebSpeedSearch<>(vaadin.getElement(), true, this::searchedNodes, myController::getSelected, this::selectFound);
 
         WebGridNavigation.install(vaadin, WebGridNavigation.TREE_KEYS, this::navigate);
 
@@ -960,6 +961,31 @@ public class WebTreeImpl<NODE> extends VaadinComponentDelegate<WebTreeImpl<NODE>
 
     private List<TreeNode<NODE>> navigableNodes() {
         return List.copyOf(myController.getVisibleNodes(value -> !isNavigable(value)));
+    }
+
+    private List<TreeNode<NODE>> searchedNodes() {
+        if (!mySpeedSearchInClosedNodes) {
+            return navigableNodes();
+        }
+
+        List<TreeNode<NODE>> nodes = new ArrayList<>();
+        for (TreeNodeImpl<NODE> node : myController.getBuiltNodes()) {
+            if (isNavigable(node.getValue())) {
+                nodes.add(node);
+            }
+        }
+        return nodes;
+    }
+
+    @RequiredUIAccess
+    private void selectFound(TreeNode<NODE> node) {
+        if (mySpeedSearchInClosedNodes) {
+            // opens the parents
+            myController.select(node).thenRun(() -> moveLead(node));
+        }
+        else {
+            moveLead(node);
+        }
     }
 
     @RequiredUIAccess
@@ -1224,6 +1250,11 @@ public class WebTreeImpl<NODE> extends VaadinComponentDelegate<WebTreeImpl<NODE>
         }
 
         getVaadinComponent().getDataProvider().refreshAll();
+    }
+
+    @Override
+    public void setSpeedSearchInClosedNodes(boolean value) {
+        mySpeedSearchInClosedNodes = value;
     }
 
     @Override

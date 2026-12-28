@@ -75,6 +75,14 @@ public interface Tree<E> extends Component, HasFocus, HasDestroyHook, HasTransfe
     }
 
     /**
+     * Lets the speed search find the nodes below the closed ones too, their parents are opened then. Only the nodes
+     * which are built already are searched, see {@link TreeModel#isNeedBuildChildrenBeforeOpen}. To be called before
+     * the tree is shown.
+     */
+    default void setSpeedSearchInClosedNodes(boolean value) {
+    }
+
+    /**
      * Opens the node, building its children first when they were not built yet.
      *
      * @return a future which is done once the node is open

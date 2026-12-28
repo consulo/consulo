@@ -22,7 +22,6 @@ import consulo.application.Application;
 import consulo.codeEditor.Editor;
 import consulo.colorScheme.EditorColorsScheme;
 import consulo.colorScheme.TextAttributesKey;
-import consulo.configurable.Configurable;
 import consulo.configurable.UnnamedConfigurable;
 import consulo.disposer.Disposable;
 import consulo.document.Document;
@@ -49,6 +48,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import javax.swing.*;
 
@@ -150,10 +150,10 @@ public interface LanguageEditorInternalHelper {
     }
 
     @RequiredUIAccess
-    default CompletableFuture<Void> editConfigurable(
-        Project project,
-        Configurable configurable,
-        @RequiredUIAccess Runnable advancedInitialization
+    default <T extends UnnamedConfigurable> CompletableFuture<Void> showAndSelect(
+        @Nullable Project project,
+        Class<T> toSelect,
+        @RequiredUIAccess Consumer<T> afterSelect
     ) {
         return CompletableFuture.completedFuture(null);
     }

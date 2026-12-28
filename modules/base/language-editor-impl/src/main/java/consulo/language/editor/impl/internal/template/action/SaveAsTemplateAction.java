@@ -23,16 +23,16 @@ import consulo.codeEditor.EditorKeys;
 import consulo.document.Document;
 import consulo.document.RangeMarker;
 import consulo.document.util.TextRange;
-import consulo.language.editor.impl.internal.template.LiveTemplatesConfigurable;
-import consulo.language.editor.impl.internal.template.TemplateListPanel;
 import consulo.language.editor.completion.OffsetKey;
 import consulo.language.editor.impl.internal.completion.CompletionUtil;
 import consulo.language.editor.impl.internal.completion.OffsetsInFile;
 import consulo.language.editor.impl.internal.template.TemplateImpl;
 import consulo.language.editor.impl.internal.template.TemplateManagerImpl;
 import consulo.language.editor.impl.internal.template.TemplateSettingsImpl;
+import consulo.language.editor.impl.internal.template.setting.LiveTemplatesConfigurable;
 import consulo.language.editor.internal.LanguageEditorInternalHelper;
 import consulo.language.editor.internal.action.LanguageEditorActions;
+import consulo.language.editor.localize.CodeInsightLocalize;
 import consulo.language.editor.template.TemplateManager;
 import consulo.language.editor.template.context.TemplateActionContext;
 import consulo.language.editor.template.context.TemplateContextType;
@@ -149,7 +149,7 @@ public class SaveAsTemplateAction extends AnAction implements AnActionWithSyncUp
             });
 
         TemplateImpl template = new TemplateImpl(
-            TemplateListPanel.ABBREVIATION.get(),
+            CodeInsightLocalize.livetemplateAbbreviationPlaceholder().get(),
             document.getText(),
             TemplateSettingsImpl.USER_GROUP_NAME
         );
@@ -172,9 +172,8 @@ public class SaveAsTemplateAction extends AnAction implements AnActionWithSyncUp
             contextType -> template.getTemplateContext().setEnabled(contextType, applicable.contains(contextType))
         );
 
-        LiveTemplatesConfigurable configurable = new LiveTemplatesConfigurable();
         LanguageEditorInternalHelper.getInstance()
-            .editConfigurable(project, configurable, () -> configurable.getTemplateListPanel().addTemplate(template));
+            .showAndSelect(project, LiveTemplatesConfigurable.class, configurable -> configurable.addTemplate(template));
     }
 
     @Override

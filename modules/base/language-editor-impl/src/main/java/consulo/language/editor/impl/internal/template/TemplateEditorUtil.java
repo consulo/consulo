@@ -34,33 +34,14 @@ import consulo.language.lexer.Lexer;
 import consulo.language.lexer.MergingLexerAdapter;
 import consulo.project.Project;
 import consulo.virtualFileSystem.VirtualFile;
-import org.jspecify.annotations.Nullable;
-
-import java.util.Map;
 
 public class TemplateEditorUtil {
     private TemplateEditorUtil() {
     }
 
     public static Editor createEditor(boolean isReadOnly, CharSequence text) {
-        return createEditor(isReadOnly, text, null);
-    }
-
-    public static Editor createEditor(boolean isReadOnly, CharSequence text, @Nullable Map<TemplateContextType, Boolean> context) {
         Project project = DataManager.getInstance().getDataContext().getData(Project.KEY);
-        return createEditor(isReadOnly, createDocument(text, context, project), project);
-    }
-
-    private static Document createDocument(CharSequence text, @Nullable Map<TemplateContextType, Boolean> context, Project project) {
-        if (context != null) {
-            for (Map.Entry<TemplateContextType, Boolean> entry : context.entrySet()) {
-                if (entry.getValue()) {
-                    return entry.getKey().createDocument(text, project);
-                }
-            }
-        }
-
-        return EditorFactory.getInstance().createDocument(text);
+        return createEditor(isReadOnly, EditorFactory.getInstance().createDocument(text), project);
     }
 
     private static Editor createEditor(boolean isReadOnly, Document document, Project project) {

@@ -21,6 +21,7 @@ import consulo.language.editor.completion.lookup.Lookup;
 import consulo.language.editor.completion.lookup.LookupActionProvider;
 import consulo.language.editor.completion.lookup.LookupElement;
 import consulo.language.editor.completion.lookup.LookupElementAction;
+import consulo.language.editor.impl.internal.template.setting.LiveTemplatesConfigurable;
 import consulo.language.editor.internal.LanguageEditorInternalHelper;
 import consulo.language.editor.localize.CodeInsightLocalize;
 import consulo.language.editor.template.Template;
@@ -57,11 +58,10 @@ public class LiveTemplateLookupActionProvider implements LookupActionProvider {
                             return;
                         }
 
-                        LiveTemplatesConfigurable configurable = new LiveTemplatesConfigurable();
-                        LanguageEditorInternalHelper.getInstance().editConfigurable(
+                        LanguageEditorInternalHelper.getInstance().showAndSelect(
                             project,
-                            configurable,
-                            () -> configurable.getTemplateListPanel().editTemplate((TemplateImpl) template)
+                            LiveTemplatesConfigurable.class,
+                            configurable -> configurable.editTemplate(template.getGroupName(), template.getKey())
                         );
                     });
                     return Result.HIDE_LOOKUP;

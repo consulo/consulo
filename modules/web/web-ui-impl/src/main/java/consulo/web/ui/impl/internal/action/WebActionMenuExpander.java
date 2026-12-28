@@ -25,6 +25,7 @@ import consulo.ui.UIAccess;
 import consulo.ui.event.ComponentEvent;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.*;
+import consulo.ui.ex.impl.internal.action.ActionImplUtil;
 import consulo.ui.ex.impl.internal.action.ActionRunnerAsync;
 import consulo.ui.ex.impl.internal.action.ActionUpdater;
 import consulo.ui.ex.impl.internal.action.MenuItemPresentationFactory;
@@ -154,7 +155,7 @@ public final class WebActionMenuExpander {
                     .thenCompose(groupChildren -> {
                         result.add(new MenuNode(
                             action,
-                            presentation.getTextValue(),
+                            ActionImplUtil.getTextWithMnemonic(presentation),
                             presentation.getIcon(),
                             presentation.getDisabledIcon(),
                             presentation.isEnabled(),
@@ -193,7 +194,7 @@ public final class WebActionMenuExpander {
 
         return new MenuNode(
             action,
-            presentation.getTextValue(),
+            ActionImplUtil.getTextWithMnemonic(presentation),
             presentation.getIcon(),
             presentation.getDisabledIcon(),
             presentation.isEnabled(),

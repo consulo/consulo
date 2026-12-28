@@ -44,8 +44,18 @@ public class TemplateContext {
                 Application.get().getExtensionPoint(TemplateContextType.class).forEach(contextType -> {
                     String context = contextType.getContextId();
                     Boolean myStateInContext = myContextStates.get(context);
-                    if (myStateInContext != null && differsFromDefault(defaultContext, context, myStateInContext)) {
-                        result.put(contextType, myStateInContext);
+                    if (myStateInContext != null) {
+                        if (differsFromDefault(defaultContext, contextType, myStateInContext)) {
+                            result.put(contextType, myStateInContext);
+                        }
+                    }
+                    else if (defaultContext != null) {
+                        // the default would set its own state when the template is loaded
+                        Boolean defaultState = defaultContext.isEnabledBare(contextType);
+                        boolean enabled = isEnabledByBase(contextType);
+                        if (defaultState != null && defaultState != enabled) {
+                            result.put(contextType, enabled);
+                        }
                     }
                 });
             }
@@ -53,21 +63,45 @@ public class TemplateContext {
         return result;
     }
 
-    private static boolean differsFromDefault(@Nullable TemplateContext defaultContext, String context, boolean myStateInContext) {
-        Boolean defaultStateInContext = defaultContext == null ? null : defaultContext.myContextStates.get(context);
-        return defaultStateInContext == null || myStateInContext != defaultStateInContext;
+    /**
+     * @return the states of the contexts whose plugins are not loaded, they are kept until the plugins are back
+     */
+    private Map<String, Boolean> getUnknownStates() {
+        Map<String, Boolean> unknown;
+        synchronized (myContextStates) {
+            unknown = new LinkedHashMap<>(myContextStates);
+        }
+        Application.get().getExtensionPoint(TemplateContextType.class).forEach(contextType -> unknown.remove(contextType.getContextId()));
+        return unknown;
+    }
+
+    /**
+     * @return whether nothing has to be written for this context when the default is known
+     */
+    public boolean isSameAsDefault(TemplateContext defaultContext) {
+        return getDifference(defaultContext).isEmpty() && getUnknownStates().isEmpty();
+    }
+
+    private boolean differsFromDefault(@Nullable TemplateContext defaultContext, TemplateContextType contextType, boolean myStateInContext) {
+        if (defaultContext == null) {
+            return true;
+        }
+        Boolean defaultStateInContext = defaultContext.isEnabledBare(contextType);
+        // a state which would be inherited anyway says nothing new
+        return myStateInContext != (defaultStateInContext == null ? isEnabledByBase(contextType) : defaultStateInContext);
+    }
+
+    private boolean isEnabledByBase(TemplateContextType contextType) {
+        TemplateContextType baseContextType = contextType.getBaseContextType();
+        return baseContextType != null && !(baseContextType instanceof EverywhereContextType) && isEnabled(baseContextType);
     }
 
     public boolean isEnabled(TemplateContextType contextType) {
         Boolean storedValue = isEnabledBare(contextType);
-        if (storedValue == null) {
-            TemplateContextType baseContextType = contextType.getBaseContextType();
-            return baseContextType != null && !(baseContextType instanceof EverywhereContextType) && isEnabled(baseContextType);
-        }
-        return storedValue;
+        return storedValue == null ? isEnabledByBase(contextType) : storedValue;
     }
 
-    private Boolean isEnabledBare(TemplateContextType contextType) {
+    private @Nullable Boolean isEnabledBare(TemplateContextType contextType) {
         synchronized (myContextStates) {
             return myContextStates.get(contextType.getContextId());
         }
@@ -100,12 +134,15 @@ public class TemplateContext {
     }
 
     public void writeTemplateContext(Element element, @Nullable TemplateContext defaultContext) throws WriteExternalException {
-        Map<TemplateContextType, Boolean> diff = getDifference(defaultContext);
-        for (TemplateContextType type : diff.keySet()) {
+        Map<String, Boolean> states = new LinkedHashMap<>();
+        getDifference(defaultContext).forEach((type, state) -> states.put(type.getContextId(), state));
+        states.putAll(getUnknownStates());
+
+        states.forEach((id, state) -> {
             Element optionElement = new Element("option");
-            optionElement.setAttribute("name", type.getContextId());
-            optionElement.setAttribute("value", diff.get(type).toString());
+            optionElement.setAttribute("name", id);
+            optionElement.setAttribute("value", state.toString());
             element.addContent(optionElement);
-        }
+        });
     }
 }

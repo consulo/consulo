@@ -46,6 +46,7 @@ import consulo.ui.model.LazyFlatDataModel;
 import org.jspecify.annotations.Nullable;
 
 import javax.swing.*;
+import javax.swing.table.TableCellEditor;
 import java.awt.KeyboardFocusManager;
 import java.awt.Point;
 import java.awt.Rectangle;
@@ -480,6 +481,15 @@ class DesktopTableImpl<Item> extends SwingComponentDelegate<TableView<Item>> imp
     @Override
     public void deselectAll() {
         toAWTComponent().clearSelection();
+    }
+
+    @Override
+    @RequiredUIAccess
+    public void stopEditing() {
+        TableCellEditor editor = toAWTComponent().getCellEditor();
+        if (editor != null) {
+            editor.stopCellEditing();
+        }
     }
 
     @Override

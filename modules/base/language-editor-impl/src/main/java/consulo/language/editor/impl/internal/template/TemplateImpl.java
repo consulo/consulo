@@ -438,19 +438,39 @@ public class TemplateImpl implements Template, SchemeElement {
     }
 
     public boolean contextsEqual(TemplateImpl defaultTemplate) {
-        return getTemplateContext().getDifference(defaultTemplate.getTemplateContext()).isEmpty();
+        return getTemplateContext().isSameAsDefault(defaultTemplate.getTemplateContext());
     }
 
-    public void applyOptions(Map<TemplateOptionalProcessor, Boolean> context) {
-        for (Map.Entry<TemplateOptionalProcessor, Boolean> entry : context.entrySet()) {
-            entry.getKey().setEnabled(this, entry.getValue());
-        }
+    /**
+     * Compares everything the user can change except the contexts. Unlike {@link #equals}, templates with the same id may differ.
+     */
+    public boolean contentEquals(TemplateImpl that) {
+        return myIsToReformat == that.myIsToReformat
+            && myShortcutChar == that.myShortcutChar
+            && isDeactivated == that.isDeactivated
+            && Objects.equals(myGroupName, that.myGroupName)
+            && Objects.equals(myKey, that.myKey)
+            && StringUtil.notNullize(myDescription).equals(StringUtil.notNullize(that.myDescription))
+            && Objects.equals(getString(), that.getString())
+            && myOptions.equals(that.myOptions)
+            && variablesEqual(myVariables, that.myVariables);
     }
 
-    public void applyContext(Map<TemplateContextType, Boolean> context) {
-        for (Map.Entry<TemplateContextType, Boolean> entry : context.entrySet()) {
-            getTemplateContext().setEnabled(entry.getKey(), entry.getValue());
+    private static boolean variablesEqual(List<Variable> variables, List<Variable> thatVariables) {
+        if (variables.size() != thatVariables.size()) {
+            return false;
         }
+        for (int i = 0; i < variables.size(); i++) {
+            Variable variable = variables.get(i);
+            Variable that = thatVariables.get(i);
+            if (!variable.getName().equals(that.getName())
+                || variable.isAlwaysStopAt() != that.isAlwaysStopAt()
+                || !StringUtil.notNullize(variable.getExpressionString()).equals(StringUtil.notNullize(that.getExpressionString()))
+                || !StringUtil.notNullize(variable.getDefaultValueString()).equals(StringUtil.notNullize(that.getDefaultValueString()))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public boolean skipOnStart(int i) {

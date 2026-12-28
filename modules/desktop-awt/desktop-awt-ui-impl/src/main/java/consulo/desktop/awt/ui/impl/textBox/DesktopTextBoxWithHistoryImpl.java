@@ -55,7 +55,20 @@ public class DesktopTextBoxWithHistoryImpl extends DocumentSwingValidator<String
                 return;
             }
 
-            super.setPopupVisible(visible);
+            if (visible) {
+                // the text is not the selected item of the combo, which would replace the text when the popup is opened
+                myKeepEditorText = true;
+                try {
+                    getModel().setSelectedItem(getText());
+                    super.setPopupVisible(true);
+                }
+                finally {
+                    myKeepEditorText = false;
+                }
+            }
+            else {
+                super.setPopupVisible(false);
+            }
         }
 
         @Override
