@@ -27,7 +27,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -84,7 +83,7 @@ class CodeStyleCachedValueProvider implements CachedValueProvider<CodeStyleSetti
         CodeStyleSettings settings = myComputation.getCurrResult();
         if (settings != null) {
             logCached(getReferencedPsi(), settings);
-            return new Result<>(settings, getDependencies(settings, myComputation));
+            return new Result<>(settings, getDependencies(myComputation));
         }
         return null;
     }
@@ -93,10 +92,15 @@ class CodeStyleCachedValueProvider implements CachedValueProvider<CodeStyleSetti
         myComputation.cancel();
     }
 
-    Object[] getDependencies(CodeStyleSettings settings, AsyncComputation computation) {
+    Object[] getDependencies(AsyncComputation computation) {
         // the ones of the modifiers count also when nothing was changed, a file which was missing may appear
-        List<Object> dependencies = new ArrayList<>(computation.myDependencies);
-        dependencies.add(computation.mySettingsManager.getModificationTracker());
+        List<Object> dependencies = new ArrayList<>();
+        Dependencies computed = computation.myDependencies;
+        for (Dependency dependency : computed.list()) {
+            dependencies.add(dependency.tracker());
+        }
+        // the cache looks at the trackers only from now on, this one knows what was changed during the computation
+        dependencies.add(computed);
         dependencies.add(computation.getTracker());
         return ArrayUtil.toObjectArray(dependencies);
     }
@@ -113,27 +117,72 @@ class CodeStyleCachedValueProvider implements CachedValueProvider<CodeStyleSetti
     }
 
     /**
+     * @param stamp the modification count the result was computed with
+     */
+    private record Dependency(ModificationTracker tracker, long stamp) {
+        static Dependency of(ModificationTracker tracker) {
+            return new Dependency(tracker, tracker.getModificationCount());
+        }
+
+        boolean isChanged() {
+            return tracker.getModificationCount() != stamp;
+        }
+    }
+
+    private record Dependencies(List<Dependency> list) implements ModificationTracker {
+        boolean isChanged() {
+            for (Dependency dependency : list) {
+                if (dependency.isChanged()) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /**
+         * @return a negative value, which is never up to date, as soon as something is changed
+         */
+        @Override
+        public long getModificationCount() {
+            return isChanged() ? -1 : 0;
+        }
+    }
+
+    /**
      * Always contains some result which can be obtained by {@code getCurrResult()} method. Listeners are notified after
      * the computation is finished and {@code getCurrResult()} contains a stable computed value.
      */
     private final class AsyncComputation {
-        private final AtomicBoolean myIsActive = new AtomicBoolean();
+        // for the three fields below
+        private final Object myStateLock = new Object();
+        // from the start of a computation until everybody is told about its result, which happens later on the ui thread
+        private boolean myIsActive;
+        // number of the last started computation, only that one tells about the result
+        private int myLastRun;
+        private List<Runnable> myScheduledRunnables = new ArrayList<>();
         private volatile CodeStyleSettings myCurrResult;
-        private volatile List<ModificationTracker> myDependencies;
+        private volatile Dependencies myDependencies;
+        // the result is being computed, or will be in background
+        private volatile boolean myIsRunning;
+        // the last computation was cancelled, the result is the one before it
+        private volatile boolean myIsCancelled;
         // started in background and not done yet
         private volatile boolean myIsPending;
         private final CodeStyleSettingsManager mySettingsManager;
         private final SimpleModificationTracker myTracker = new SimpleModificationTracker();
         private final Project myProject;
         private CancellablePromise<Void> myPromise;
-        private final List<Runnable> myScheduledRunnables = new ArrayList<>();
 
         private AsyncComputation() {
             myProject = getReferencedPsi().getProject();
             mySettingsManager = CodeStyleSettingsManager.getInstance(myProject);
             //noinspection deprecation
             myCurrResult = mySettingsManager.getCurrentSettings();
-            myDependencies = List.of(myCurrResult.getModificationTracker());
+            myDependencies = new Dependencies(getSettingsDependencies(myCurrResult));
+        }
+
+        private List<Dependency> getSettingsDependencies(CodeStyleSettings settings) {
+            return List.of(Dependency.of(settings.getModificationTracker()), Dependency.of(mySettingsManager.getModificationTracker()));
         }
 
         /**
@@ -145,18 +194,32 @@ class CodeStyleCachedValueProvider implements CachedValueProvider<CodeStyleSetti
             }
         }
 
-        private void start() {
+        private void start(int run) {
+            myIsCancelled = false;
+            myIsRunning = true;
             if (isRunOnBackground()) {
                 myIsPending = true;
                 myPromise = ReadAction.nonBlocking(this::computeSettings)
                     .expireWith(myProject)
                     .expireWhen(() -> myFileRef.get() == null)
-                    .finishOnUiThread(Application::getNoneModalityState, val -> notifyCachedValueComputed())
+                    .finishOnUiThread(Application::getNoneModalityState, val -> notifyCachedValueComputed(run))
                     .submit(ourExecutorService);
             }
             else {
-                ReadAction.run(this::computeSettings);
-                notifyOnEdt();
+                boolean finished = false;
+                try {
+                    ReadAction.run(this::computeSettings);
+                    finished = true;
+                }
+                finally {
+                    if (!finished) {
+                        // the next one who asks starts again, and somebody may still wait for the computation before this one
+                        myIsCancelled = true;
+                        myIsRunning = false;
+                        notifyLater(run);
+                    }
+                }
+                notifyOnEdt(run);
             }
         }
 
@@ -172,12 +235,13 @@ class CodeStyleCachedValueProvider implements CachedValueProvider<CodeStyleSetti
         }
 
         private void schedule(Runnable runnable) {
-            if (myIsActive.get()) {
-                myScheduledRunnables.add(runnable);
+            synchronized (myStateLock) {
+                if (myIsActive) {
+                    myScheduledRunnables.add(runnable);
+                    return;
+                }
             }
-            else {
-                runnable.run();
-            }
+            runnable.run();
         }
 
         private boolean isRunOnBackground() {
@@ -186,14 +250,19 @@ class CodeStyleCachedValueProvider implements CachedValueProvider<CodeStyleSetti
                 && application.isDispatchThread() && !application.isWriteAccessAllowed();
         }
 
-        private void notifyOnEdt() {
+        private void notifyOnEdt(int run) {
             Application application = Application.get();
             if (application.isDispatchThread() && !application.isWriteAccessAllowed()) {
-                notifyCachedValueComputed();
+                notifyCachedValueComputed(run);
             }
             else {
-                application.invokeLater(this::notifyCachedValueComputed, application.getAnyModalityState());
+                notifyLater(run);
             }
+        }
+
+        private void notifyLater(int run) {
+            Application application = Application.get();
+            application.invokeLater(() -> notifyCachedValueComputed(run), application.getAnyModalityState());
         }
 
         @RequiredReadAction
@@ -202,6 +271,7 @@ class CodeStyleCachedValueProvider implements CachedValueProvider<CodeStyleSetti
             if (file == null) {
                 LOG.warn("PSI file has expired, cancelling computation");
                 cancel();
+                myIsRunning = false;
                 return;
             }
             try {
@@ -210,17 +280,17 @@ class CodeStyleCachedValueProvider implements CachedValueProvider<CodeStyleSetti
                     LOG.debug("Computation started for " + file.getName());
                 }
                 @SuppressWarnings("deprecation") CodeStyleSettings currSettings = mySettingsManager.getCurrentSettings();
-                List<ModificationTracker> dependencies = new ArrayList<>();
-                dependencies.add(currSettings.getModificationTracker());
+                List<Dependency> dependencies = new ArrayList<>(getSettingsDependencies(currSettings));
                 if (currSettings != mySettingsManager.getTemporarySettings()) {
                     CodeStyleFileLayer layer = createLayer(currSettings, file, dependencies);
                     if (layer != null) {
                         currSettings = currSettings.withFileLayer(layer);
                     }
                 }
-                myDependencies = dependencies;
+                myDependencies = new Dependencies(dependencies);
                 myCurrResult = currSettings;
                 myIsPending = false;
+                myIsRunning = false;
                 myTracker.incModificationCount();
                 if (LOG.isDebugEnabled()) {
                     LOG.debug("Computation ended for " + file.getName());
@@ -235,7 +305,7 @@ class CodeStyleCachedValueProvider implements CachedValueProvider<CodeStyleSetti
         private static @Nullable CodeStyleFileLayer createLayer(
             CodeStyleSettings settings,
             PsiFile file,
-            List<ModificationTracker> dependencies
+            List<Dependency> dependencies
         ) {
             return file.getProject()
                 .getApplication()
@@ -243,15 +313,28 @@ class CodeStyleCachedValueProvider implements CachedValueProvider<CodeStyleSetti
                 .computeSafeIfAny(modifier -> {
                     CodeStyleFileLayer layer = new CodeStyleFileLayer(modifier);
                     modifier.modifySettings(layer, settings, file);
-                    dependencies.addAll(layer.getDependencies());
+                    for (ModificationTracker dependency : layer.getDependencies()) {
+                        dependencies.add(Dependency.of(dependency));
+                    }
                     return layer.isEmpty() ? null : layer;
                 });
         }
 
+        /**
+         * While the computation is active its result is given without a new one. But the ui thread may need long to end it, and what the
+         * result depends on may be changed meanwhile. The old result must not be given then, it would be cached as an up to date one.
+         */
         public @Nullable CodeStyleSettings getCurrResult() {
-            if (myIsActive.compareAndSet(false, true)) {
-                start();
+            boolean outdated = !myIsRunning && (myIsCancelled || myDependencies.isChanged());
+            int run;
+            synchronized (myStateLock) {
+                if (myIsActive && !outdated) {
+                    return myCurrResult;
+                }
+                myIsActive = true;
+                run = ++myLastRun;
             }
+            start(run);
             return myCurrResult;
         }
 
@@ -259,22 +342,40 @@ class CodeStyleCachedValueProvider implements CachedValueProvider<CodeStyleSetti
             return myTracker;
         }
 
-        void reset() {
-            myScheduledRunnables.clear();
-            myIsActive.set(false);
+        private void reset(int run) {
+            List<Runnable> runnables;
+            synchronized (myStateLock) {
+                if (run != myLastRun) {
+                    return;
+                }
+                myIsActive = false;
+                runnables = takeScheduledRunnables();
+            }
+            runnables.forEach(Runnable::run);
         }
 
-        private void notifyCachedValueComputed() {
-            for (Runnable runnable : myScheduledRunnables) {
-                runnable.run();
+        private List<Runnable> takeScheduledRunnables() {
+            List<Runnable> runnables = myScheduledRunnables;
+            myScheduledRunnables = new ArrayList<>();
+            return runnables;
+        }
+
+        private void notifyCachedValueComputed(int run) {
+            List<Runnable> runnables;
+            synchronized (myStateLock) {
+                if (run != myLastRun) {
+                    return;
+                }
+                runnables = takeScheduledRunnables();
             }
+            runnables.forEach(Runnable::run);
             if (!myProject.isDisposed()) {
                 ObjectUtil.consumeIfNotNull(myFileRef.get(), file -> {
                     CodeStyleSettingsManager settingsManager = CodeStyleSettingsManager.getInstance(myProject);
                     settingsManager.fireCodeStyleSettingsChanged(file);
                 });
             }
-            myComputation.reset();
+            reset(run);
         }
     }
 

@@ -18,6 +18,7 @@ package consulo.it.codeStyle;
 import consulo.application.ReadAction;
 import consulo.application.WriteAction;
 import consulo.application.internal.TransferredWriteActionService;
+import consulo.component.ProcessCanceledException;
 import consulo.document.Document;
 import consulo.it.CodeInsightTestFixture;
 import consulo.it.HeadlessProjectExtension;
@@ -25,8 +26,10 @@ import consulo.it.internal.HeadlessCodeStyleModifier;
 import consulo.language.codeStyle.CodeStyle;
 import consulo.language.codeStyle.CodeStyleManager;
 import consulo.language.codeStyle.CodeStyleSettings;
+import consulo.language.codeStyle.CodeStyleSettingsManager;
 import consulo.language.codeStyle.CommonCodeStyleSettings;
 import consulo.language.codeStyle.WrapType;
+import consulo.language.codeStyle.internal.CodeStyleCachingService;
 import consulo.language.codeStyle.property.CodeStyleValues;
 import consulo.language.codeStyle.property.StandardCodeStyle;
 import consulo.language.plain.PlainTextLanguage;
@@ -40,7 +43,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * A code style which is changed or generated for a single file.
@@ -137,6 +146,123 @@ public class FileCodeStyleTest {
 
         HeadlessCodeStyleModifier.setFiller(null);
         assertThat(getSettings(file)).isSameAs(projectSettings);
+    }
+
+    /**
+     * A computation ends on the ui thread. A change which comes before that must not be lost.
+     */
+    @Test
+    public void madeAnewWhileTheUiThreadIsBusy(CodeInsightTestFixture fixture) throws Exception {
+        PsiFile file = addFile(fixture, HeadlessCodeStyleModifier.PREFIX, ".sand", "class A{}");
+        CodeStyleSettings projectSettings = CodeStyle.getSettings(fixture.getProject());
+        CodeStyleCachingService cachingService = CodeStyleCachingService.getInstance(fixture.getProject());
+
+        CountDownLatch free = new CountDownLatch(1);
+        CompletableFuture<?> uiTask = blockUiThread(fixture, free);
+        AtomicInteger told = new AtomicInteger();
+        try {
+            generate(5);
+            CodeStyleSettings first = getSettings(file);
+            assertGenerated(first, 5);
+            assertThat(getSettings(file)).as("kept as long as nothing changes").isSameAs(first);
+            cachingService.scheduleWhenSettingsComputed(file, told::incrementAndGet);
+
+            generate(6);
+            assertGenerated(getSettings(file), 6);
+            assertThat(told).as("the ui thread has not told yet").hasValue(0);
+
+            HeadlessCodeStyleModifier.setFiller(null);
+            assertThat(getSettings(file)).isSameAs(projectSettings);
+        }
+        finally {
+            free.countDown();
+        }
+
+        awaitUiThread(fixture, uiTask);
+        assertThat(told).as("told once").hasValue(1);
+        assertThat(getSettings(file)).isSameAs(projectSettings);
+    }
+
+    /**
+     * A cancelled computation is started again, and those who wait for the one before it are still told.
+     */
+    @Test
+    public void cancelledComputation(CodeInsightTestFixture fixture) throws Exception {
+        PsiFile file = addFile(fixture, HeadlessCodeStyleModifier.PREFIX, ".sand", "class A{}");
+        AtomicInteger events = new AtomicInteger();
+        AtomicInteger told = new AtomicInteger();
+        CodeStyleSettingsManager.getInstance(fixture.getProject()).addListener(event -> {
+            if (file.equals(event.getPsiFile())) {
+                events.incrementAndGet();
+            }
+        }, fixture.getProject());
+
+        CountDownLatch free = new CountDownLatch(1);
+        CompletableFuture<?> uiTask = blockUiThread(fixture, free);
+        try {
+            generate(5);
+            assertGenerated(getSettings(file), 5);
+            CodeStyleCachingService.getInstance(fixture.getProject()).scheduleWhenSettingsComputed(file, told::incrementAndGet);
+
+            HeadlessCodeStyleModifier.setFiller(layer -> {
+                throw new ProcessCanceledException();
+            });
+            assertThatThrownBy(() -> getSettings(file)).isInstanceOf(ProcessCanceledException.class);
+            assertThatThrownBy(() -> getSettings(file)).as("not cached").isInstanceOf(ProcessCanceledException.class);
+            assertThat(told).as("only the ui thread tells").hasValue(0);
+            generate(6);
+        }
+        finally {
+            free.countDown();
+        }
+
+        awaitUiThread(fixture, uiTask);
+        assertThat(told).hasValue(1);
+        assertThat(events.get()).isPositive();
+        assertGenerated(getSettings(file), 6);
+    }
+
+    /**
+     * The settings may be changed without a write action, so also while the ones of a file are computed.
+     */
+    @Test
+    public void settingsAreChangedDuringTheComputation(CodeInsightTestFixture fixture) throws Exception {
+        PsiFile file = addFile(fixture, HeadlessCodeStyleModifier.PREFIX, ".sand", "class A{}");
+        AtomicInteger runs = new AtomicInteger();
+        HeadlessCodeStyleModifier.setFiller(layer -> {
+            boolean first = runs.incrementAndGet() == 1;
+            layer.set(StandardCodeStyle.INDENT_SIZE, first ? 3 : 7);
+            if (first) {
+                CodeStyleSettingsManager.getInstance(fixture.getProject()).updateSettingsTracker();
+            }
+        });
+
+        getSettings(file);
+        assertThat(getIndentSize(file)).isEqualTo(7);
+    }
+
+    private static CompletableFuture<?> blockUiThread(CodeInsightTestFixture fixture, CountDownLatch free) throws Exception {
+        CountDownLatch blocked = new CountDownLatch(1);
+        CompletableFuture<?> uiTask = fixture.getProject().getUIAccess().giveAsync(() -> {
+            blocked.countDown();
+            try {
+                free.await();
+            }
+            catch (InterruptedException e) {
+                throw new RuntimeException(e);
+            }
+        });
+        assertThat(blocked.await(30, TimeUnit.SECONDS)).isTrue();
+        return uiTask;
+    }
+
+    /**
+     * Waits also for everything which was put into the queue while the thread was blocked.
+     */
+    private static void awaitUiThread(CodeInsightTestFixture fixture, CompletableFuture<?> uiTask) throws Exception {
+        uiTask.get(30, TimeUnit.SECONDS);
+        fixture.getProject().getUIAccess().giveAsync(() -> {
+        }).get(30, TimeUnit.SECONDS);
     }
 
     /**
