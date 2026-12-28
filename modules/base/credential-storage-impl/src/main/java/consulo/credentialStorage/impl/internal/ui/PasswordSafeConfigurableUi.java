@@ -31,8 +31,6 @@ import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.DefaultActionGroup;
 import consulo.ui.ex.action.DumbAwareAction;
 import consulo.ui.ex.action.LegacyDumbAwareAction;
-import consulo.ui.ex.awt.MessageDialogBuilder;
-import consulo.ui.ex.awt.UIExAWTDataKey;
 import consulo.ui.image.Image;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.LabeledLayout;
@@ -92,6 +90,7 @@ public class PasswordSafeConfigurableUi {
     private final RadioGroup<ProviderType> myProviderGroup = RadioGroup.create();
 
     private @Nullable VerticalLayout myKeePassPanel;
+    private @Nullable Component myComponent;
 
     public PasswordSafeConfigurableUi(PasswordSafeSettings settings) {
         this.settings = settings;
@@ -229,6 +228,7 @@ public class PasswordSafeConfigurableUi {
 
         LabeledLayout labeledLayout = LabeledLayout.create(CredentialStorageLocalize.passwordsafeconfigurableSavePassword(), buttonsLayout);
 
+        myComponent = labeledLayout;
         return labeledLayout;
     }
 
@@ -302,7 +302,7 @@ public class PasswordSafeConfigurableUi {
         if (providerType == ProviderType.KEEPASS) {
             KeePassFileManager mgr = createKeePassFileManager();
             if (mgr != null) {
-                mgr.setCustomMainPasswordIfNeeded(getDefaultDbFile());
+                mgr.setCustomMainPasswordIfNeeded(getDefaultDbFile(), myComponent);
             }
         }
 
@@ -325,9 +325,8 @@ public class PasswordSafeConfigurableUi {
 
         settings.setKeepassDb(newDbFile.toString());
 
+        KeePassFileManager manager = createKeePassFileManager(newDbFile);
         try {
-            KeePassFileManager manager =
-                new KeePassFileManager(newDbFile, KeePassCredentialStore.getDefaultMainPasswordFile(), getEncryptionSpec(), secureRandom);
             manager.useExisting();
         }
         catch (IncorrectMainPasswordException e) {
@@ -381,7 +380,17 @@ public class PasswordSafeConfigurableUi {
         if (newDb == null) {
             return null;
         }
-        return new KeePassFileManager(newDb, KeePassCredentialStore.getDefaultMainPasswordFile(), getEncryptionSpec(), secureRandom);
+        return createKeePassFileManager(newDb);
+    }
+
+    private KeePassFileManager createKeePassFileManager(Path dbFile) {
+        return new KeePassFileManager(
+            dbFile,
+            KeePassCredentialStore.getDefaultMainPasswordFile(),
+            getEncryptionSpec(),
+            secureRandom,
+            PasswordSafeConfigurableUi::closeCurrentStore
+        );
     }
 
     private EncryptionSpec getEncryptionSpec() {
@@ -408,17 +417,24 @@ public class PasswordSafeConfigurableUi {
         @Override
         @RequiredUIAccess
         public void actionPerformed(AnActionEvent event) {
-            boolean confirmed = MessageDialogBuilder.yesNo(
-                    CredentialStorageLocalize.passwordsafeconfigurableClearPasswords().get(),
-                    CredentialStorageLocalize.passwordsafeconfigurableAreYouSure().get()
-                )
-                .yesText(CredentialStorageLocalize.passwordsafeconfigurableRemovePasswords().get())
-                .project(event.getData(Project.KEY))
-                .isYes();
-            if (!confirmed) {
-                return;
-            }
+            MessageBoxBuilder.<Boolean>create()
+                .asQuestion()
+                .title(CredentialStorageLocalize.passwordsafeconfigurableClearPasswords())
+                .text(CredentialStorageLocalize.passwordsafeconfigurableAreYouSure())
+                .button(MessageButtonRole.YES, CredentialStorageLocalize.passwordsafeconfigurableRemovePasswords(), Boolean.TRUE)
+                .button(MessageButtonRole.CANCEL, Boolean.FALSE)
+                .asDefaultButton()
+                .asExitButton()
+                .showAsync(myComponent)
+                .whenComplete((confirmed, error) -> {
+                    if (Boolean.TRUE.equals(confirmed)) {
+                        clearPasswords();
+                    }
+                });
+        }
 
+        @RequiredUIAccess
+        private void clearPasswords() {
             closeCurrentStore();
 
             SharedLogger.LOG.info("Passwords cleared", new Error());
@@ -449,24 +465,19 @@ public class PasswordSafeConfigurableUi {
             FileChooserDescriptor descriptor = FileChooserDescriptorFactory.createSingleFileNoJarsDescriptor();
             descriptor.withFileFilter(file -> "kdbx".equals(file.getExtension()));
 
-            Project project = e.getData(Project.KEY);
-
-            UIAccess uiAccess = UIAccess.current();
-
             FileChooserFactory.getInstance().newBuilder(descriptor)
-                .project(project)
-                .parent(e.getData(UIExAWTDataKey.CONTEXT_COMPONENT))
+                .project(e.getData(Project.KEY))
                 .showSingle()
-                .whenComplete((path, error) -> {
+                .whenCompleteAsync((path, error) -> {
                     if (error != null) {
                         return;
                     }
 
                     KeePassFileManager keePassFileManager = createKeePassFileManager();
                     if (keePassFileManager != null) {
-                        keePassFileManager.importDatabase(path, e, uiAccess);
+                        keePassFileManager.importDatabase(path, myComponent);
                     }
-                });
+                }, UIAccess.current());
         }
     }
 
@@ -489,7 +500,7 @@ public class PasswordSafeConfigurableUi {
             }
 
             mgr.askAndSetMainKey(
-                event,
+                myComponent,
                 LocalizeValue.empty(),
                 () -> getTemplatePresentation().setText(CredentialStorageLocalize.settingsPasswordChangeMasterPassword())
             );

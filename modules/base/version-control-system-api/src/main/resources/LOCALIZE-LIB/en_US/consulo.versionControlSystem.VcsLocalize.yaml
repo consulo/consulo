@@ -794,8 +794,20 @@ diff.unknown.path.title:
     text: Unknown diff
 directory.mapping.add.title:
     text: Add VCS Directory Mapping
-directory.mapping.remove.title:
+directory.mapping.choose.description:
+    text: Select the directory to map to a VCS
+directory.mapping.choose.title:
+    text: Select Directory
+directory.mapping.directory:
+    text: 'Directory:'
+directory.mapping.edit.title:
     text: Edit VCS Directory Mapping
+directory.mapping.invalid.options:
+    text: 'Invalid VCS options: {0}'
+directory.mapping.project:
+    text: Project
+directory.mapping.vcs:
+    text: 'VCS:'
 dropdown.link.amend:
     text: last commit
 edit.changelist.description:
@@ -998,12 +1010,26 @@ issue.link.delete.title:
     text: Delete Issue Navigation Link
 issue.link.edit.title:
     text: Edit Issue Navigation Link
+issue.link.example.issue:
+    text: 'Example issue ID:'
+issue.link.example.link:
+    text: 'Example issue link:'
+issue.link.example.no.match:
+    text: The example does not match the pattern
+issue.link.hint:
+    text: $0 is the issue ID, $1 the first group of the pattern
+issue.link.invalid:
+    text: 'The pattern or the link is wrong: {0}'
 issue.link.issue.column:
     text: Issue
+issue.link.issue.pattern:
+    text: 'Issue ID (regular expression):'
 issue.link.link.column:
     text: Link
 issue.link.no.patterns:
     text: No patterns configured
+issue.link.replacement:
+    text: 'Issue link (replacement expression):'
 label.after.creation.:
     text: 'When files are created with IDEA:'
 label.after.deletion.group:

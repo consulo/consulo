@@ -25,11 +25,11 @@ import consulo.ui.ex.dialog.DialogDescriptor;
 import consulo.ui.ex.dialog.DialogValue;
 import consulo.ui.layout.VerticalLayout;
 import consulo.ui.util.LabeledBuilder;
+import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
 
 import java.nio.charset.StandardCharsets;
 import java.util.function.Function;
-import consulo.ui.MessageBoxes;
 
 /**
  * @author VISTALL
@@ -39,7 +39,7 @@ public class SetMainPasswordDialogDescriptor extends DialogDescriptor {
     public record NewMasterPasswordResult(byte[] password) implements DialogValue {
     }
 
-    private PasswordBox myPasswordBox;
+    private final PasswordBox myPasswordBox = PasswordBox.create();
     private final Function<byte[], LocalizeValue> myOkHandler;
     private final LocalizeValue myTopNote;
 
@@ -65,13 +65,19 @@ public class SetMainPasswordDialogDescriptor extends DialogDescriptor {
 
     @Override
     public DialogValue getOkValue() {
-        return new NewMasterPasswordResult(myPasswordBox.getValueOrError().getBytes(StandardCharsets.UTF_8));
+        return new NewMasterPasswordResult(StringUtil.notNullize(myPasswordBox.getValue()).getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Override
+    public boolean doUpdateOkButtonState() {
+        return !StringUtil.isEmpty(myPasswordBox.getValue());
     }
 
     @Override
     @RequiredUIAccess
     public Component createCenterComponent(Disposable uiDisposable) {
-        myPasswordBox = PasswordBox.create();
+        myPasswordBox.addValueListener(event -> updateOkButtonState());
+
         VerticalLayout layout = VerticalLayout.create();
         if (myTopNote.isNotEmpty()) {
             layout.add(Label.create(myTopNote));

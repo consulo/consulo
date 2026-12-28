@@ -79,7 +79,8 @@ public class OptionsEditorFilter {
             ConfigurableHit hits = myIndex.getConfigurables(
                 myConfigurables.get(),
                 change == OptionsEditorFilterChange.CHANGE,
-                myFiltered,
+                // another text can be found where the last one was not
+                change == OptionsEditorFilterChange.INSERT ? myFiltered : null,
                 text,
                 myProject
             );

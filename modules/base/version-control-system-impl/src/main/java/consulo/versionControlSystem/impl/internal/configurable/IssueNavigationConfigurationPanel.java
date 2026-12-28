@@ -30,7 +30,7 @@ import consulo.ui.Label;
 import consulo.ui.Table;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.*;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
+import consulo.ui.ex.dialog.DialogService;
 import consulo.ui.image.Image;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.ScrollableLayout;
@@ -42,9 +42,10 @@ import consulo.versionControlSystem.IssueNavigationLinkProvider;
 import consulo.versionControlSystem.localize.VcsLocalize;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.function.Consumer;
 
 /**
  * @author yole
@@ -69,12 +70,7 @@ public class IssueNavigationConfigurationPanel implements SearchableConfigurable
         @RequiredUIAccess
         @Override
         public void actionPerformed(AnActionEvent e) {
-            IssueLinkConfigurationDialog dialog = new IssueLinkConfigurationDialog(myProject);
-            dialog.setTitle(VcsLocalize.issueLinkAddTitle());
-            dialog.show();
-            if (dialog.isOK()) {
-                addLink(dialog.getLink());
-            }
+            showDialog(new IssueLinkDialogDescriptor(VcsLocalize.issueLinkAddTitle(), null), IssueNavigationConfigurationPanel.this::addLink);
         }
     }
 
@@ -91,12 +87,25 @@ public class IssueNavigationConfigurationPanel implements SearchableConfigurable
         public void actionPerformed(AnActionEvent e) {
             // the provider hands the link back off whatever thread it finished on, so the row is added
             // through the project's ui access rather than straight from the callback
-            myProvider.ask((JComponent)TargetAWT.to(myComponent)).whenComplete((link, throwable) -> {
+            myProvider.ask(Objects.requireNonNull(myComponent)).whenComplete((link, throwable) -> {
                 if (link != null) {
                     myProject.getUIAccess().give(() -> addLink(link));
                 }
             });
         }
+    }
+
+    @RequiredUIAccess
+    private void showDialog(IssueLinkDialogDescriptor descriptor, @RequiredUIAccess Consumer<IssueNavigationLink> consumer) {
+        myProject.getApplication()
+            .getInstance(DialogService.class)
+            .build(Objects.requireNonNull(myComponent), descriptor)
+            .showAsync()
+            .whenComplete((value, error) -> {
+                if (error == null) {
+                    consumer.accept(descriptor.getLink());
+                }
+            });
     }
 
     @RequiredUIAccess
@@ -218,19 +227,14 @@ public class IssueNavigationConfigurationPanel implements SearchableConfigurable
                 return;
             }
 
-            IssueLinkConfigurationDialog dialog = new IssueLinkConfigurationDialog(myProject);
-            dialog.setTitle(VcsLocalize.issueLinkEditTitle());
-            dialog.setLink(link);
-            dialog.show();
-            if (dialog.isOK()) {
-                IssueNavigationLink editedLink = dialog.getLink();
+            showDialog(new IssueLinkDialogDescriptor(VcsLocalize.issueLinkEditTitle(), link), editedLink -> {
                 link.setIssueRegexp(editedLink.getIssueRegexp());
                 link.setLinkRegexp(editedLink.getLinkRegexp());
 
                 if (myModel != null) {
                     myModel.update(link);
                 }
-            }
+            });
         }
 
         @RequiredUIAccess

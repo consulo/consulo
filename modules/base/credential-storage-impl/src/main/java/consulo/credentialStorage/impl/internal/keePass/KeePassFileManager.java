@@ -2,9 +2,7 @@ package consulo.credentialStorage.impl.internal.keePass;
 
 import consulo.application.Application;
 import consulo.application.ApplicationManager;
-import consulo.credentialStorage.impl.internal.CredentialStoreUiService;
 import consulo.credentialStorage.impl.internal.encrypt.EncryptionSpec;
-import consulo.credentialStorage.impl.internal.encrypt.EncryptionUtil;
 import consulo.credentialStorage.impl.internal.kdbx.IncorrectMainPasswordException;
 import consulo.credentialStorage.impl.internal.kdbx.Kdbx;
 import consulo.credentialStorage.impl.internal.kdbx.KdbxPassword;
@@ -12,41 +10,51 @@ import consulo.credentialStorage.impl.internal.kdbx.KeePassDatabase;
 import consulo.credentialStorage.localize.CredentialStorageLocalize;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
-import consulo.ui.UIAccess;
-import consulo.ui.ex.action.AnActionEvent;
-import consulo.ui.ex.awt.Messages;
-import consulo.ui.ex.awt.UIExAWTDataKey;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
+import consulo.ui.Component;
+import consulo.ui.MessageBoxes;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.dialog.Dialog;
+import consulo.ui.ex.dialog.DialogDescriptor;
 import consulo.ui.ex.dialog.DialogService;
 import consulo.ui.ex.dialog.DialogValue;
+import org.jspecify.annotations.Nullable;
 
-import java.awt.*;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.SecureRandom;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
 public class KeePassFileManager {
 
     private static final Logger LOG = Logger.getInstance(KeePassFileManager.class);
-    private static final String MAIN_KEY_FILE_NAME = "keepass.key"; // Adjust if needed
 
     private final Path file;
     private final EncryptionSpec mainKeyEncryptionSpec;
     private final Supplier<SecureRandom> secureRandomSupplier;
     private final MainKeyFileStorage mainKeyFileStorage;
+    private final Runnable closeCurrentStore;
 
-    public KeePassFileManager(Path file, Path mainKeyFile, EncryptionSpec mainKeyEncryptionSpec, Supplier<SecureRandom> secureRandomSupplier) {
+    /**
+     * @param closeCurrentStore saves and forgets the store which is in use, called right before its files are replaced: one
+     *                          which was opened while a dialog was shown would write its passwords over the new ones
+     */
+    public KeePassFileManager(
+        Path file,
+        Path mainKeyFile,
+        EncryptionSpec mainKeyEncryptionSpec,
+        Supplier<SecureRandom> secureRandomSupplier,
+        Runnable closeCurrentStore
+    ) {
         this.file = file;
         this.mainKeyEncryptionSpec = mainKeyEncryptionSpec;
         this.secureRandomSupplier = secureRandomSupplier;
         this.mainKeyFileStorage = new MainKeyFileStorage(mainKeyFile);
+        this.closeCurrentStore = closeCurrentStore;
     }
 
     public void clear() {
@@ -77,186 +85,208 @@ public class KeePassFileManager {
         }
     }
 
-    public void importDatabase(Path fromFile, AnActionEvent event, UIAccess uiAccess) {
+    /**
+     * Replaces the database with the one of the file, after asking for its password when it is not known.
+     */
+    @RequiredUIAccess
+    public void importDatabase(Path fromFile, @Nullable Component parent) {
         if (file.equals(fromFile)) {
             return;
         }
         try {
-            doImportOrUseExisting(fromFile, event);
-        }
-        catch (IncorrectMainPasswordException e) {
-            throw e;
+            byte[] mainPassword = findMainPassword(fromFile);
+            if (mainPassword != null) {
+                useDatabase(fromFile, mainPassword);
+            }
+            else {
+                requestDatabasePassword(fromFile, parent);
+            }
         }
         catch (Exception e) {
             LOG.warn(e);
-            Component contextComponent = event != null ? event.getData(UIExAWTDataKey.CONTEXT_COMPONENT) : null;
-
-            uiAccess.give(() -> {
-                if (contextComponent != null) {
-                    Messages.showErrorDialog(
-                        contextComponent,
-                        CredentialStorageLocalize.keePassDialogTitleCannotImport().get(),
-                        CredentialStorageLocalize.keePassDialogMessage().get()
-                    );
-                }
-                else {
-                    Messages.showErrorDialog(
-                        CredentialStorageLocalize.keePassDialogTitleCannotImport().get(),
-                        CredentialStorageLocalize.keePassDialogMessage().get()
-                    );
-                }
-            });
+            showImportError(parent);
         }
     }
 
     /**
-     * Throws IncorrectMainPasswordException if the user cancels the main password dialog.
+     * Asks for the password of an existing database and uses it from now on.
      */
-    public void useExisting() throws IncorrectMainPasswordException {
-        try {
-            if (Files.exists(file)) {
-                if (!doImportOrUseExisting(file, null)) {
-                    throw new IncorrectMainPasswordException();
+    @RequiredUIAccess
+    private void requestDatabasePassword(Path databaseFile, @Nullable Component parent) {
+        requestMainPassword(
+            CredentialStorageLocalize.keePassDialogRequestMainTitle(),
+            LocalizeValue.empty(),
+            parent,
+            value -> {
+                try {
+                    Kdbx.loadKdbx(databaseFile, new KdbxPassword(value));
+                    useDatabase(databaseFile, value);
+                    return LocalizeValue.empty();
                 }
+                catch (IncorrectMainPasswordException e) {
+                    return CredentialStorageLocalize.dialogMessageMainPasswordNotCorrect();
+                }
+                catch (Exception e) {
+                    LOG.warn(e);
+                    return CredentialStorageLocalize.keePassDialogMessage();
+                }
+            },
+            () -> {
             }
-            else {
-                var mainKey = KeePassCredentialStore.generateRandomMainKey(mainKeyEncryptionSpec, secureRandomSupplier.get());
-                KeePassCredentialStore.saveDatabase(file, new KeePassDatabase(), mainKey, mainKeyFileStorage, secureRandomSupplier.get());
+        );
+    }
+
+    @RequiredUIAccess
+    private static void showImportError(@Nullable Component parent) {
+        MessageBoxes.okError(CredentialStorageLocalize.keePassDialogMessage())
+            .title(CredentialStorageLocalize.keePassDialogTitleCannotImport())
+            .showAsync(parent);
+    }
+
+    /**
+     * @throws IncorrectMainPasswordException when the database exists, but its password is not known
+     */
+    public void useExisting() throws IncorrectMainPasswordException, IOException {
+        if (Files.exists(file)) {
+            byte[] mainPassword = findMainPassword(file);
+            if (mainPassword == null) {
+                throw new IncorrectMainPasswordException();
             }
+            useDatabase(file, mainPassword);
         }
-        catch (IncorrectMainPasswordException e) {
-            throw e;
-        }
-        catch (Exception e) {
-            // Wrap or rethrow as needed
-            throw new RuntimeException(e);
+        else {
+            // only one key is stored: the database which was used until now opens with it too
+            byte[] mainPassword = mainKeyFileStorage.load();
+            MainKey mainKey = mainPassword == null
+                ? KeePassCredentialStore.generateRandomMainKey(mainKeyEncryptionSpec, secureRandomSupplier.get())
+                : createMainKey(mainPassword, mainKeyFileStorage.isAutoGenerated());
+            KeePassCredentialStore.saveDatabase(file, new KeePassDatabase(), mainKey, mainKeyFileStorage, secureRandomSupplier.get());
         }
     }
 
-    private boolean doImportOrUseExisting(Path sourceFile, AnActionEvent event) throws Exception {
-        Component contextComponent = event != null ? event.getData(UIExAWTDataKey.CONTEXT_COMPONENT) : null;
-        Path possibleMainKeyFile = sourceFile.getParent().resolve(MAIN_KEY_FILE_NAME);
-        MainKeyFileStorage possibleStorage = new MainKeyFileStorage(possibleMainKeyFile);
-        byte[] loadedMainPassword = possibleStorage.load();
-        AtomicReference<byte[]> mainPasswordRef = new AtomicReference<>(loadedMainPassword);
-
-        if (loadedMainPassword != null) {
+    /**
+     * @return the password stored next to the database, or the one stored last, null when none of them opens it
+     */
+    private byte @Nullable [] findMainPassword(Path databaseFile) throws IOException {
+        for (MainKeyFileStorage storage : List.of(
+            new MainKeyFileStorage(databaseFile.resolveSibling(KeePassCredentialStore.MAIN_KEY_FILE_NAME)),
+            mainKeyFileStorage
+        )) {
+            byte[] mainPassword = storage.load();
+            if (mainPassword == null) {
+                continue;
+            }
             try {
-                Kdbx.loadKdbx(sourceFile, new KdbxPassword(loadedMainPassword));
+                Kdbx.loadKdbx(databaseFile, new KdbxPassword(mainPassword));
+                return mainPassword;
             }
             catch (IncorrectMainPasswordException e) {
-                LOG.warn("On import \"" + sourceFile + "\" found existing main key file \"" + possibleMainKeyFile + "\" but key is not correct");
-                mainPasswordRef.set(null);
+                LOG.warn("The stored main key does not open \"" + databaseFile + "\"");
             }
         }
-
-        // TODO !
-//        if (mainPasswordRef.get() == null && !requestMainPassword(
-//            CredentialStorageLocalize.keePassDialogRequestMainTitle(),
-//            null,
-//            contextComponent,
-//            value -> {
-//                try {
-//                    try {
-//                        Kdbx.loadKdbx(sourceFile, new KdbxPassword(value));
-//                    }
-//                    catch (IOException e) {
-//                        throw new RuntimeException(e);
-//                    }
-//                    mainPasswordRef.set(value);
-//                    return null;
-//                }
-//                catch (IncorrectMainPasswordException ex) {
-//                    return CredentialStorageLocalize.dialogMessageMainPasswordNotCorrect();
-//                }
-//            }
-//        )) {
-//            return false;
-//        }
-
-        if (!sourceFile.equals(this.file)) {
-            Files.copy(sourceFile, this.file, StandardCopyOption.REPLACE_EXISTING);
-        }
-        mainKeyFileStorage.save(createMainKey(mainPasswordRef.get(), false));
-        return true;
+        return null;
     }
 
-    public void askAndSetMainKey(AnActionEvent event, LocalizeValue topNote, Runnable onPasswordSet) {
-        Component contextComponent = event != null ? event.getData(UIExAWTDataKey.CONTEXT_COMPONENT) : null;
-        KeePassDatabase db;
+    private void useDatabase(Path databaseFile, byte[] mainPassword) throws IOException {
+        closeCurrentStore.run();
+        if (!databaseFile.equals(file)) {
+            Files.copy(databaseFile, file, StandardCopyOption.REPLACE_EXISTING);
+        }
+        mainKeyFileStorage.save(createMainKey(mainPassword, false));
+    }
+
+    @RequiredUIAccess
+    public void askAndSetMainKey(@Nullable Component parent, LocalizeValue topNote, Runnable onPasswordSet) {
         try {
-            if (Files.exists(file)) {
-                byte[] loaded = mainKeyFileStorage.load();
-                if (loaded == null) {
-                    throw new IncorrectMainPasswordException(true);
-                }
-                try {
-                    db = Kdbx.loadKdbx(file, new KdbxPassword(loaded));
-                }
-                catch (IOException e) {
-                    throw new RuntimeException(e);
-                }
-            }
-            else {
-                db = new KeePassDatabase();
-            }
+            loadDatabase();
         }
         catch (IncorrectMainPasswordException e) {
+            requestCurrentAndNewPassword(parent, onPasswordSet);
             return;
-            //TODO return requestCurrentAndNewKeys(contextComponent);
+        }
+        catch (Exception e) {
+            LOG.warn(e);
+            showImportError(parent);
+            return;
         }
 
         requestMainPassword(
             CredentialStorageLocalize.keePassDialogTitleSetMainPassword(),
             topNote,
-            contextComponent,
+            parent,
             value -> {
-                KeePassCredentialStore.saveDatabase(file, db, createMainKey(value, false), mainKeyFileStorage, secureRandomSupplier.get());
-                return LocalizeValue.empty();
+                try {
+                    // again, passwords can be stored while the dialog is shown
+                    closeCurrentStore.run();
+                    KeePassDatabase db = loadDatabase();
+                    KeePassCredentialStore.saveDatabase(file, db, createMainKey(value, false), mainKeyFileStorage, secureRandomSupplier.get());
+                    return LocalizeValue.empty();
+                }
+                catch (Exception e) {
+                    LOG.warn(e);
+                    return CredentialStorageLocalize.keePassDialogMessage();
+                }
             },
             onPasswordSet
         );
     }
 
-    protected boolean requestCurrentAndNewKeys(Component contextComponent) {
-        return CredentialStoreUiService.getInstance().showChangeMainPasswordDialog(contextComponent, this::doSetNewMainPassword);
+    private KeePassDatabase loadDatabase() throws IOException {
+        if (!Files.exists(file)) {
+            return new KeePassDatabase();
+        }
+        byte[] mainPassword = mainKeyFileStorage.load();
+        if (mainPassword == null) {
+            throw new IncorrectMainPasswordException(true);
+        }
+        return Kdbx.loadKdbx(file, new KdbxPassword(mainPassword));
     }
 
-    protected boolean doSetNewMainPassword(char[] current, char[] newPassword) {
-        byte[] currentBytes = EncryptionUtil.toByteArrayAndClear(current);
-        KeePassDatabase db;
+    @RequiredUIAccess
+    private void requestCurrentAndNewPassword(@Nullable Component parent, Runnable onPasswordSet) {
+        showDialog(parent, new ChangeMainPasswordDialogDescriptor(this::changeMainPassword)).whenComplete((value, error) -> {
+            if (error == null) {
+                onPasswordSet.run();
+            }
+        });
+    }
+
+    private LocalizeValue changeMainPassword(byte[] current, byte[] newPassword) {
         try {
-            db = Kdbx.loadKdbx(file, KdbxPassword.createAndClear(currentBytes));
+            closeCurrentStore.run();
+            KeePassDatabase db = Kdbx.loadKdbx(file, KdbxPassword.createAndClear(current));
+            KeePassCredentialStore.saveDatabase(file, db, createMainKey(newPassword, false), mainKeyFileStorage, secureRandomSupplier.get());
+            return LocalizeValue.empty();
         }
-        catch (IOException e) {
-            throw new RuntimeException(e);
+        catch (IncorrectMainPasswordException e) {
+            return CredentialStorageLocalize.keePassValidationInfoCurrentPasswordIncorrect();
         }
-        byte[] newBytes = EncryptionUtil.toByteArrayAndClear(newPassword);
-        KeePassCredentialStore.saveDatabase(file, db, createMainKey(newBytes, false), mainKeyFileStorage, secureRandomSupplier.get());
-        return false;
+        catch (Exception e) {
+            LOG.warn(e);
+            return CredentialStorageLocalize.keePassDialogMessage();
+        }
+    }
+
+    @RequiredUIAccess
+    private static CompletableFuture<DialogValue> showDialog(@Nullable Component parent, DialogDescriptor descriptor) {
+        DialogService dialogService = Application.get().getInstance(DialogService.class);
+        Dialog dialog = parent == null ? dialogService.build(descriptor) : dialogService.build(parent, descriptor);
+        return dialog.showAsync();
     }
 
     private MainKey createMainKey(byte[] value, boolean isAutoGenerated) {
         return new MainKey(value, isAutoGenerated, mainKeyEncryptionSpec);
     }
 
-    protected void requestMainPassword(LocalizeValue title,
-                                       LocalizeValue topNote,
-                                       Component contextComponent,
-                                       Function<byte[], LocalizeValue> okHandler,
-                                       Runnable onChanged) {
-        DialogService dialogService = Application.get().getInstance(DialogService.class);
-
-        Dialog dialog;
-        if (contextComponent == null) {
-            dialog = dialogService.build(new SetMainPasswordDialogDescriptor(title, okHandler, topNote));
-        }
-        else {
-            dialog = dialogService.build(TargetAWT.wrap(contextComponent), new SetMainPasswordDialogDescriptor(title, okHandler, topNote));
-        }
-
-        CompletableFuture<DialogValue> future = dialog.showAsync();
-        future.whenComplete((dialogValue, throwable) -> {
+    @RequiredUIAccess
+    private static void requestMainPassword(
+        LocalizeValue title,
+        LocalizeValue topNote,
+        @Nullable Component parent,
+        Function<byte[], LocalizeValue> okHandler,
+        Runnable onChanged
+    ) {
+        showDialog(parent, new SetMainPasswordDialogDescriptor(title, okHandler, topNote)).whenComplete((dialogValue, throwable) -> {
             if (dialogValue instanceof SetMainPasswordDialogDescriptor.NewMasterPasswordResult) {
                 onChanged.run();
             }
@@ -271,14 +301,15 @@ public class KeePassFileManager {
         mainKeyFileStorage.save(createMainKey(existing, mainKeyFileStorage.isAutoGenerated()));
     }
 
-    public void setCustomMainPasswordIfNeeded(Path defaultDbFile) {
+    @RequiredUIAccess
+    public void setCustomMainPasswordIfNeeded(Path defaultDbFile, @Nullable Component parent) {
         if (file.equals(defaultDbFile)) {
             return;
         }
         if (!mainKeyFileStorage.isAutoGenerated()) {
             return;
         }
-        askAndSetMainKey(null, CredentialStorageLocalize.keePassTopNote(), () -> {
+        askAndSetMainKey(parent, CredentialStorageLocalize.keePassTopNote(), () -> {
         });
     }
 }

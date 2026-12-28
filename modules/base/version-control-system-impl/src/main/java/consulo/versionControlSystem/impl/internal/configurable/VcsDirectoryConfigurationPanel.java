@@ -30,6 +30,7 @@ import consulo.ui.ValueComponent;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.color.ColorValue;
 import consulo.ui.ex.action.AnActionEvent;
+import consulo.ui.ex.dialog.DialogService;
 import consulo.ui.ex.toolbar.AddAction;
 import consulo.ui.ex.toolbar.DownMoveAction;
 import consulo.ui.ex.toolbar.EditAction;
@@ -59,6 +60,7 @@ import org.jspecify.annotations.Nullable;
 import java.io.File;
 import java.util.List;
 import java.util.*;
+import java.util.function.Consumer;
 
 import static consulo.versionControlSystem.VcsConfiguration.getInstance;
 
@@ -82,6 +84,7 @@ public class VcsDirectoryConfigurationPanel {
     private final VcsUpdateInfoScopeFilterConfigurable myScopeFilterConfig;
 
     private final MutableFlatDataModel<MapInfo> myModel = FlatDataModel.of(List.of());
+    private @Nullable Component myComponent;
 
     private static class MapInfo {
         static final MapInfo SEPARATOR = new MapInfo(new VcsDirectoryMapping("SEPARATOR", "SEP"), Type.SEPARATOR);
@@ -179,6 +182,7 @@ public class VcsDirectoryConfigurationPanel {
         DockLayout root = DockLayout.create();
         root.center(decorated);
         root.bottom(bottom);
+        myComponent = root;
         return root;
     }
 
@@ -311,7 +315,6 @@ public class VcsDirectoryConfigurationPanel {
             }
 
             editMapping(value);
-            updateRootCheckers();
         }
 
     }
@@ -402,13 +405,21 @@ public class VcsDirectoryConfigurationPanel {
 
     @RequiredUIAccess
     private void addMapping() {
-        VcsMappingConfigurationDialog dialog =
-            new VcsMappingConfigurationDialog(myProject, VcsLocalize.directoryMappingAddTitle());
-        // due to wonderful UI designer bug
-        dialog.initProjectMessage();
-        if (dialog.showAndGet()) {
-            addMapping(dialog.getMapping());
-        }
+        showDialog(new VcsMappingDialogDescriptor(myProject, VcsLocalize.directoryMappingAddTitle(), null), this::addMapping);
+    }
+
+    @RequiredUIAccess
+    private void showDialog(VcsMappingDialogDescriptor descriptor, @RequiredUIAccess Consumer<VcsDirectoryMapping> consumer) {
+        myProject.getApplication()
+            .getInstance(DialogService.class)
+            .build(Objects.requireNonNull(myComponent), descriptor)
+            .showAsync()
+            .whenComplete((value, error) -> {
+                if (error == null) {
+                    consumer.accept(descriptor.getMapping());
+                    updateRootCheckers();
+                }
+            });
     }
 
     @RequiredUIAccess
@@ -457,20 +468,20 @@ public class VcsDirectoryConfigurationPanel {
 
     @RequiredUIAccess
     private void editMapping(MapInfo info) {
-        VcsMappingConfigurationDialog dialog =
-            new VcsMappingConfigurationDialog(myProject, VcsLocalize.directoryMappingRemoveTitle());
-        dialog.setMapping(info.mapping);
-        if (!dialog.showAndGet()) {
-            return;
-        }
+        showDialog(
+            new VcsMappingDialogDescriptor(myProject, VcsLocalize.directoryMappingEditTitle(), info.mapping),
+            mapping -> replaceMapping(info, mapping)
+        );
+    }
 
+    @RequiredUIAccess
+    private void replaceMapping(MapInfo info, VcsDirectoryMapping mapping) {
         List<MapInfo> items = currentItems();
         int index = items.indexOf(info);
         if (index < 0) {
             return;
         }
 
-        VcsDirectoryMapping mapping = dialog.getMapping();
         items.set(index, MapInfo.registered(mapping, isMappingValid(mapping)));
         items.sort(MapInfo.COMPARATOR);
         myModel.replaceAll(items);

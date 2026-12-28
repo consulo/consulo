@@ -18,10 +18,10 @@ package consulo.versionControlSystem;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ExtensionAPI;
 import consulo.localize.LocalizeValue;
+import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.image.Image;
 
-import javax.swing.*;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -38,5 +38,5 @@ public interface IssueNavigationLinkProvider {
 
     
     @RequiredUIAccess
-    CompletableFuture<IssueNavigationLink> ask(JComponent fromComponent);
+    CompletableFuture<IssueNavigationLink> ask(Component fromComponent);
 }
