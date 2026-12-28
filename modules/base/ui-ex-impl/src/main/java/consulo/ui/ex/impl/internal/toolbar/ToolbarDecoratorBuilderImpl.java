@@ -17,6 +17,7 @@ package consulo.ui.ex.impl.internal.toolbar;
 
 import consulo.dataContext.UiDataProvider;
 import consulo.ui.Component;
+import consulo.ui.ListBox;
 import consulo.ui.Tree;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.*;
@@ -269,7 +270,19 @@ public final class ToolbarDecoratorBuilderImpl<E> implements ToolbarDecoratorBui
             case RIGHT -> layout.right(toolbarComponent);
         }
 
+        // a table may have an editor in a cell, which needs these keys itself
+        if (myComponent instanceof ListBox<?>) {
+            registerShortcut(actions, myEditAction, CommonShortcuts.ENTER);
+            registerShortcut(actions, myRemoveAction, RemoveAction.SHORTCUTS);
+        }
+
         return layout;
+    }
+
+    private void registerShortcut(List<AnAction> actions, @Nullable ToolbarAction<E> action, ShortcutSet shortcutSet) {
+        if (action != null && actions.contains(action)) {
+            action.registerCustomShortcutSet(shortcutSet, myComponent);
+        }
     }
 
     private void add(List<AnAction> actions, @Nullable ToolbarAction<E> action) {

@@ -34,6 +34,11 @@ import org.jspecify.annotations.Nullable;
  */
 public class WebHtmlLabelImpl extends WebLabelBase<WebHtmlLabelImpl.Vaadin> implements HtmlLabel {
     public class Vaadin extends VaadinLabelComponentBase {
+        public Vaadin() {
+            // unlike a plain label, a longer text goes on in the next line
+            getStyle().set("white-space", "normal");
+        }
+
         /**
          * The markup is the content, so it replaces the text node the base would build.
          */

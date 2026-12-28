@@ -103,8 +103,18 @@ public class ListBoxToolbarExecutor<E> implements ToolbarExecutor<E> {
     public void remove() {
         MutableFlatDataModel<E> model = model();
         E value = myListBox.getValue();
-        if (model != null && value != null) {
-            model.remove(value);
+        if (model == null || value == null) {
+            return;
+        }
+
+        int index = model.indexOf(value);
+        model.remove(value);
+
+        // a neighbour takes the selection over, so the next one can be removed right away
+        int size = model.getSize();
+        if (index >= 0 && size > 0) {
+            myListBox.setValueByIndex(Math.min(index, size - 1));
+            myListBox.focus();
         }
     }
 

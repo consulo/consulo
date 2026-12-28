@@ -117,10 +117,20 @@ public class TableToolbarExecutor<E> implements ToolbarExecutor<E> {
             return;
         }
 
+        int index = getMinSelectionIndex();
+
         // the selection is read once - removing a row moves the ones after it, so asking the table again
         // between removals would walk off the rows still to go
         for (E item : List.copyOf(myTable.getSelectedItems())) {
             model.remove(item);
+        }
+
+        int size = model.getSize();
+        if (index >= 0 && size > 0) {
+            E neighbour = model.get(Math.min(index, size - 1));
+            myTable.deselectAll();
+            myTable.select(neighbour);
+            myTable.focus();
         }
     }
 

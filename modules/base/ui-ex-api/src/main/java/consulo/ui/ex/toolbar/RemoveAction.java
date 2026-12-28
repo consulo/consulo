@@ -19,12 +19,19 @@ import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.platform.base.localize.CommonLocalize;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnActionEvent;
+import consulo.ui.ex.action.CustomShortcutSet;
+import consulo.ui.ex.action.ShortcutSet;
 
 /**
  * @author VISTALL
  * @since 2026-08-07
  */
 public abstract non-sealed class RemoveAction<E> extends ToolbarAction<E> {
+    /**
+     * Backspace alone is not there, as it corrects the text of a speed search.
+     */
+    public static final ShortcutSet SHORTCUTS = CustomShortcutSet.fromString("DELETE", "meta BACK_SPACE");
+
     public RemoveAction() {
         super(CommonLocalize.buttonRemove(), PlatformIconGroup.generalRemove());
     }

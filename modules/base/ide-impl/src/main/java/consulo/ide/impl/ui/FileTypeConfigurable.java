@@ -224,6 +224,17 @@ public class FileTypeConfigurable implements SearchableConfigurable, Configurabl
             }
         }
 
+        /**
+         * @return the item which takes the selection over when the given one is removed, the next one or the previous one of the last
+         */
+        private static <T> @Nullable T getNeighbour(FlatDataModel<T> model, T item) {
+            int index = model.indexOf(item);
+            if (index < 0 || model.getSize() < 2) {
+                return null;
+            }
+            return model.get(index == model.getSize() - 1 ? index - 1 : index + 1);
+        }
+
         private Set<String> getIgnoredPatterns() {
             Set<String> patterns = new LinkedHashSet<>();
             for (String pattern : myIgnoredPatterns) {
@@ -402,12 +413,13 @@ public class FileTypeConfigurable implements SearchableConfigurable, Configurabl
             @RequiredUIAccess
             @Override
             protected void doRemove(FileType type, AnActionEvent e) {
+                FileType neighbour = getNeighbour(myFileTypes, type);
                 myEditedTypes.remove(type);
                 if (type instanceof UserFileType userFileType) {
                     myOriginalToEdited.remove(userFileType);
                 }
                 myEditedPatterns.removeAllAssociations(type);
-                updateFileTypes(null);
+                updateFileTypes(neighbour);
             }
         }
 
@@ -442,8 +454,9 @@ public class FileTypeConfigurable implements SearchableConfigurable, Configurabl
             protected void doRemove(String pattern, AnActionEvent e) {
                 FileType type = myFileTypesBox.getValue();
                 if (type != null) {
+                    String neighbour = getNeighbour(myPatterns, pattern);
                     myEditedPatterns.removeAssociation(FileTypeManager.parseFromString(pattern), type);
-                    updatePatterns(null);
+                    updatePatterns(neighbour);
                 }
             }
         }

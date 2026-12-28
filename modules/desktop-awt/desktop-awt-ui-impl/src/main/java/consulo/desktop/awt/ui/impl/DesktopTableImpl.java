@@ -317,9 +317,23 @@ class DesktopTableImpl<Item> extends SwingComponentDelegate<TableView<Item>> imp
 
         // a structure change drops the swing column state, so the per column spec is pushed back
         for (int i = 0; i < myColumns.size() && i < tableView.getColumnModel().getColumnCount(); i++) {
-            tableView.getColumnModel().getColumn(i).setResizable(myColumns.get(i).isResizable());
+            javax.swing.table.TableColumn swingColumn = tableView.getColumnModel().getColumn(i);
+            swingColumn.setHeaderValue(myColumns.get(i).getName());
+            swingColumn.setResizable(myColumns.get(i).isResizable());
         }
         tableView.updateColumnSizes();
+    }
+
+    /**
+     * A column is set up after it was added, and the swing table may be there already.
+     */
+    @RequiredUIAccess
+    private void updateColumns() {
+        if (isInitialized()) {
+            TableView<Item> tableView = toAWTComponent();
+            applyColumns(tableView);
+            tableView.repaint();
+        }
     }
 
     private void applyMultipleSelect(TableView<Item> tableView) {
@@ -426,10 +440,9 @@ class DesktopTableImpl<Item> extends SwingComponentDelegate<TableView<Item>> imp
     public <Value> TableColumn<Item, Value> addColumn(LocalizeValue header, Function<Item, Value> valueProvider) {
         DesktopTableColumnImpl<Item, Value> column = new DesktopTableColumnImpl<>(this::getRowBackground, header, valueProvider);
         myColumns.add(column);
+        column.setChangeListener(this::updateColumns);
 
-        if (isInitialized()) {
-            applyColumns(toAWTComponent());
-        }
+        updateColumns();
         return column;
     }
 

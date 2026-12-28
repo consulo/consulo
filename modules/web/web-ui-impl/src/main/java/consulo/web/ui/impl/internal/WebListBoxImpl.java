@@ -133,6 +133,32 @@ public class WebListBoxImpl<E> extends WebSingleListComponentBase<E, WebListBoxI
         return items;
     }
 
+    /**
+     * The vaadin list focuses its first row, while the keys of the user act on the selected one.
+     */
+    @Override
+    public void focus() {
+        super.focus();
+
+        E value = getValue();
+        int index = value == null ? -1 : myModel.indexOf(value);
+        if (index >= 0) {
+            toVaadinComponent().getElement().executeJs(
+                """
+                // the rows of a model which has just changed are known to the list after it has handled the change
+                requestAnimationFrame(() => {
+                    const item = this.items && this.items[$0];
+                    if (item && this.matches(':focus-within') && typeof this._focus === 'function') {
+                        this._focus($0);
+                        item.scrollIntoView({ block: 'nearest' });
+                    }
+                });
+                """,
+                index
+            );
+        }
+    }
+
     @RequiredUIAccess
     private void selectFound(E item) {
         setValue(item, true);
