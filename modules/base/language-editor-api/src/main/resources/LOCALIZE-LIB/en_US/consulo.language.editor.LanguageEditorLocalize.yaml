@@ -1,5 +1,19 @@
 inlay.hints.show.settings:
     text: Disable Hints for Method ''{0}''
+settings.code.vision.count.above:
+    text: 'Lenses above a declaration:'
+settings.code.vision.count.next.to:
+    text: 'Lenses next to a declaration:'
+settings.code.vision.default.position:
+    text: 'Default position:'
+settings.code.vision.position:
+    text: 'Position:'
+settings.code.vision.position.default:
+    text: Default
+settings.code.vision.position.right:
+    text: Right
+settings.code.vision.position.top:
+    text: Top
 settings.hints:
     text: Inlay Hints
 settings.hints.group.annotations:

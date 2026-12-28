@@ -28,11 +28,21 @@ import org.jspecify.annotations.Nullable;
  * @param attributesKey the scheme key the run is coloured with, {@code null} to inherit whatever the
  *                      frontend uses for hints
  * @param image         an image drawn ahead of the text, if the run carries one
+ * @param strikeout     whether the text is struck through, as that of a hint which is turned off
  *
  * @author VISTALL
  * @since 2026-08-04
  */
-public record InlayContentSegment(String text, @Nullable TextAttributesKey attributesKey, @Nullable Image image) {
+public record InlayContentSegment(
+    String text,
+    @Nullable TextAttributesKey attributesKey,
+    @Nullable Image image,
+    boolean strikeout
+) {
+    public InlayContentSegment(String text, @Nullable TextAttributesKey attributesKey, @Nullable Image image) {
+        this(text, attributesKey, image, false);
+    }
+
     public static InlayContentSegment of(String text) {
         return new InlayContentSegment(text, null, null);
     }
@@ -43,5 +53,9 @@ public record InlayContentSegment(String text, @Nullable TextAttributesKey attri
 
     public static InlayContentSegment of(Image image) {
         return new InlayContentSegment("", null, image);
+    }
+
+    public InlayContentSegment withStrikeout() {
+        return new InlayContentSegment(text, attributesKey, image, true);
     }
 }

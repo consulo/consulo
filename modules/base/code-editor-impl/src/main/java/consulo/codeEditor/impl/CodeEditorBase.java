@@ -55,6 +55,7 @@ import kava.beans.PropertyChangeListener;
 import kava.beans.PropertyChangeSupport;
 import org.jspecify.annotations.Nullable;
 
+import javax.swing.JComponent;
 import java.awt.*;
 import java.awt.event.FocusEvent;
 import java.util.*;
@@ -1319,6 +1320,23 @@ public abstract class CodeEditorBase extends UserDataHolderBase implements RealE
         highlighter.setText(document.getImmutableCharSequence());
         CodeEditorInternalHelper.getInstance().rememberEditorHighlighterForCachesOptimization(document, highlighter);
         myHighlighter = highlighter;
+    }
+
+    /**
+     * Shows an inlay anew which looks different while its size stays the same.
+     */
+    protected void repaintInlay(Inlay<?> inlay) {
+        JComponent contentComponent = getContentComponent();
+        if (!contentComponent.isShowing()) {
+            return;
+        }
+        Rectangle bounds = inlay.getBounds();
+        if (bounds != null) {
+            if (inlay instanceof BlockInlayImpl) {
+                bounds.width = contentComponent.getWidth();
+            }
+            contentComponent.repaint(bounds);
+        }
     }
 
     @Override

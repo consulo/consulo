@@ -12,7 +12,6 @@ import consulo.ui.UIAccess;
 import consulo.util.dataholder.Key;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
 import java.awt.*;
 import java.util.Objects;
 
@@ -74,16 +73,7 @@ public abstract class InlayImpl<R extends EditorCustomElementRenderer, T extends
     @Override
     public void repaint() {
         if (isValid() && !myEditor.isDisposed() && !myEditor.getDocument().isInBulkUpdate()) {
-            JComponent contentComponent = myEditor.getContentComponent();
-            if (contentComponent.isShowing()) {
-                Rectangle bounds = getBounds();
-                if (bounds != null) {
-                    if (this instanceof BlockInlayImpl) {
-                        bounds.width = contentComponent.getWidth();
-                    }
-                    contentComponent.repaint(bounds);
-                }
-            }
+            myEditor.repaintInlay(this);
         }
     }
 

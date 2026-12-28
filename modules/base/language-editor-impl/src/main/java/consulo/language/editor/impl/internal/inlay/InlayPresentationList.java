@@ -283,7 +283,8 @@ public class InlayPresentationList implements DeclarativeHintViewWithMargins {
 
         List<InlayContentSegment> segments = new ArrayList<>(entries.length);
         for (InlayPresentationEntry entry : entries) {
-            segments.add(entry.toContentSegment(colorKey));
+            InlayContentSegment segment = entry.toContentSegment(colorKey);
+            segments.add(model.isDisabled() ? segment.withStrikeout() : segment);
         }
         return segments;
     }

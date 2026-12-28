@@ -1938,6 +1938,9 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
         if (!useEditorFontInInlays) {
             styleClass.append(" arquill-inlay-ui-font");
         }
+        if (segment.strikeout()) {
+            styleClass.append(" arquill-inlay-strikeout");
+        }
 
         if (imageHtml != null) {
             inlays.append(",\"image\":\"").append(escapeJson(imageHtml)).append('"');
@@ -2047,7 +2050,8 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
         @Nullable Image image,
         @Nullable Inlay<?> inlay,
         int contentIndex,
-        @Nullable String component
+        @Nullable String component,
+        boolean strikeout
     ) {
     }
 
@@ -2074,13 +2078,13 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
             boolean small = content.smallerFont();
 
             if (breakBefore) {
-                myBlock.add(new InlaySegment("", null, true, small, false, false, false, false, null, null, -1, null));
+                myBlock.add(new InlaySegment("", null, true, small, false, false, false, false, null, null, -1, null, false));
             }
 
             // the indent stands outside the hint - it is the code the hint lines up with, so it stays plain and is
             // measured in the editor font like the line below it
             if (!indent.isEmpty()) {
-                myBlock.add(new InlaySegment(indent, null, false, false, false, false, false, false, null, null, -1, null));
+                myBlock.add(new InlaySegment(indent, null, false, false, false, false, false, false, null, null, -1, null, false));
             }
 
             List<InlayContentSegment> segments = content.segments();
@@ -2099,7 +2103,8 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
                     segment.image(),
                     inlay,
                     i,
-                    null
+                    null,
+                    segment.strikeout()
                 ));
             }
         }
@@ -2109,9 +2114,9 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
          */
         private void addComponent(String component, boolean breakBefore) {
             if (breakBefore) {
-                myBlock.add(new InlaySegment("", null, true, false, false, false, false, false, null, null, -1, null));
+                myBlock.add(new InlaySegment("", null, true, false, false, false, false, false, null, null, -1, null, false));
             }
-            myBlock.add(new InlaySegment("\u00a0", null, !breakBefore, false, true, true, true, false, null, null, -1, component));
+            myBlock.add(new InlaySegment("\u00a0", null, !breakBefore, false, true, true, true, false, null, null, -1, component, false));
         }
 
         private void addInline(Inlay<?> inlay, InlayContent content) {
@@ -2130,7 +2135,8 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
                     segment.image(),
                     inlay,
                     i,
-                    null
+                    null,
+                    segment.strikeout()
                 ));
             }
         }
@@ -3964,6 +3970,11 @@ public class WebEditorImpl extends CodeEditorBase implements CaretPixelLocationP
     @Override
     public void setHorizontalScrollbarVisible(boolean b) {
 
+    }
+
+    @Override
+    protected void repaintInlay(Inlay<?> inlay) {
+        scheduleUpdate();
     }
 
     @Override

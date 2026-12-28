@@ -1,18 +1,31 @@
-package consulo.ide.impl.idea.codeInsight.hints.settings;
+package consulo.language.editor.impl.internal.inlay.setting;
 
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.Inlay;
 import consulo.language.editor.impl.internal.inlay.DeclarativeIndentedBlockInlayRenderer;
 import consulo.language.editor.impl.internal.inlay.DeclarativeInlayRendererBase;
 import consulo.language.editor.impl.internal.inlay.InlayPresentationList;
-import consulo.language.editor.impl.internal.inlay.setting.InlayDumpUtil;
 import consulo.language.editor.inlay.*;
 import consulo.util.lang.Pair;
+import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Function;
 
+/**
+ * Reads the hints written into the preview text of a provider: {@code /*<# text #>*&#47;} is a hint at its place,
+ * {@code /*<# block [one] [two] #>*&#47;} are hints above the next line.
+ * <p/>
+ * Directives stand between the hints of a block, or are inserted into another one as {@code /*<#] fmt:... [text] [#>*&#47;}:
+ * <ul>
+ * <li>{@code fmt:colorKind=Parameter,fontSize=ABitSmallerThanInEditor} is the format of all the hints after it</li>
+ * <li>{@code opt:start=option.id} and {@code opt:end} surround the hints of an option</li>
+ * </ul>
+ */
 public final class DeclarativeHintsDumpUtil {
     private DeclarativeHintsDumpUtil() {
     }
@@ -22,6 +35,7 @@ public final class DeclarativeHintsDumpUtil {
         List<ExtractedHintInfo> extractedHints = new ArrayList<>();
         DeclarativeInlayPosition position = new DeclarativeInlayPosition.InlineInlayPosition(0, true);
         HintFormat hintFormat = HintFormat.DEFAULT;
+        Deque<String> activeOptions = new ArrayDeque<>();
 
         int verticalPriorityCounter = 0;
         InlayContentParser inlayContentParser = new InlayContentParser();
@@ -45,7 +59,7 @@ public final class DeclarativeHintsDumpUtil {
                 }
                 else if (parts.size() == 1) {
                     InlayPart.HintContent contentPart = (InlayPart.HintContent) parts.get(0);
-                    extractedHints.add(new ExtractedHintInfo(position, contentPart.text.trim(), hintFormat));
+                    extractedHints.add(new ExtractedHintInfo(position, contentPart.text.trim(), hintFormat, List.copyOf(activeOptions)));
                 }
                 else {
                     if (inlayContent.isEmpty()) {
@@ -61,7 +75,7 @@ public final class DeclarativeHintsDumpUtil {
                     int hintContentCounter = 0;
                     for (InlayPart part : parts) {
                         if (part instanceof InlayPart.Directive) {
-                            hintFormat = parseFmtDirective((InlayPart.Directive) part, hintFormat);
+                            hintFormat = parseDirective((InlayPart.Directive) part, hintFormat, activeOptions);
                         }
                         else if (part instanceof InlayPart.HintContent) {
                             hintContentCounter++;
@@ -78,7 +92,7 @@ public final class DeclarativeHintsDumpUtil {
                         parseFail("Only one hint is allowed in inline inlay");
                     }
                     if (content != null) {
-                        extractedHints.add(new ExtractedHintInfo(position, content, hintFormat));
+                        extractedHints.add(new ExtractedHintInfo(position, content, hintFormat, List.copyOf(activeOptions)));
                     }
                 }
             }
@@ -86,10 +100,15 @@ public final class DeclarativeHintsDumpUtil {
                 List<InlayPart> parts = inlayContentParser.parse(inlayContent);
                 for (InlayPart part : parts) {
                     if (part instanceof InlayPart.Directive) {
-                        hintFormat = parseFmtDirective((InlayPart.Directive) part, hintFormat);
+                        hintFormat = parseDirective((InlayPart.Directive) part, hintFormat, activeOptions);
                     }
                     else if (part instanceof InlayPart.HintContent) {
-                        extractedHints.add(new ExtractedHintInfo(position, ((InlayPart.HintContent) part).text, hintFormat));
+                        extractedHints.add(new ExtractedHintInfo(
+                            position,
+                            ((InlayPart.HintContent) part).text,
+                            hintFormat,
+                            List.copyOf(activeOptions)
+                        ));
                     }
                 }
             }
@@ -138,15 +157,48 @@ public final class DeclarativeHintsDumpUtil {
         throw new ParserException(msg);
     }
 
-    private static HintFormat parseFmtDirective(InlayPart.Directive directive,
-                                                HintFormat currentFormat) {
-        if (!"fmt".equals(directive.id)) {
-            parseFail("Unknown directive '" + directive.id + "'");
+    private static HintFormat parseDirective(InlayPart.Directive directive, HintFormat format, Deque<String> activeOptions) {
+        switch (directive.id) {
+            case "fmt":
+                return parseFmtDirective(directive, format);
+            case "opt":
+                parseOptDirective(directive, activeOptions);
+                return format;
+            default:
+                throw new ParserException("Unknown directive '" + directive.id + "'");
         }
-        HintFormat newFormat = currentFormat;
-        for (Pair<String, String> opt : directive.options) {
-            String key = opt.getFirst().toLowerCase();
+    }
+
+    private static void parseOptDirective(InlayPart.Directive directive, Deque<String> activeOptions) {
+        for (Pair<String, @Nullable String> opt : directive.options) {
             String value = opt.getSecond();
+            switch (opt.getFirst().toLowerCase(Locale.ROOT)) {
+                case "start":
+                    if (value == null) {
+                        throw new ParserException("Expected value for directive option '" + opt.getFirst() + "'");
+                    }
+                    activeOptions.addLast(value);
+                    break;
+                case "end":
+                    if (value != null || activeOptions.isEmpty()) {
+                        parseFail("Unexpected directive option '" + opt.getFirst() + "'");
+                    }
+                    activeOptions.removeLast();
+                    break;
+                default:
+                    parseFail("Unknown directive option '" + opt.getFirst() + "'");
+            }
+        }
+    }
+
+    private static HintFormat parseFmtDirective(InlayPart.Directive directive, HintFormat currentFormat) {
+        HintFormat newFormat = currentFormat;
+        for (Pair<String, @Nullable String> opt : directive.options) {
+            String key = opt.getFirst().toLowerCase(Locale.ROOT);
+            String value = opt.getSecond();
+            if (value == null) {
+                throw new ParserException("Expected value for directive option '" + key + "'");
+            }
             switch (key) {
                 case "colorkind":
                     newFormat = newFormat.withColorKind(Enum.valueOf(HintColorKind.class, value));
@@ -168,11 +220,16 @@ public final class DeclarativeHintsDumpUtil {
         public final DeclarativeInlayPosition position;
         public final String text;
         public final HintFormat hintFormat;
+        /**
+         * The ids of the options which all have to be on for the hint.
+         */
+        public final List<String> options;
 
-        public ExtractedHintInfo(DeclarativeInlayPosition position, String text, HintFormat hintFormat) {
+        public ExtractedHintInfo(DeclarativeInlayPosition position, String text, HintFormat hintFormat, List<String> options) {
             this.position = position;
             this.text = text;
             this.hintFormat = hintFormat;
+            this.options = options;
         }
     }
 
@@ -193,9 +250,9 @@ public final class DeclarativeHintsDumpUtil {
 
         class Directive implements InlayPart {
             final String id;
-            final List<Pair<String, String>> options;
+            final List<Pair<String, @Nullable String>> options;
 
-            Directive(String id, List<Pair<String, String>> options) {
+            Directive(String id, List<Pair<String, @Nullable String>> options) {
                 this.id = id;
                 this.options = options;
             }
@@ -208,7 +265,7 @@ public final class DeclarativeHintsDumpUtil {
         private final List<InlayPart> inlayParts = new ArrayList<>();
         private String currentDirId;
         private String currentOptKey;
-        private String currentOptValue;
+        private @Nullable String currentOptValue;
         private final StringBuilder contentBuilder = new StringBuilder();
 
         public List<InlayPart> parse(String text) {
@@ -280,11 +337,11 @@ public final class DeclarativeHintsDumpUtil {
 
         private void parseDir() {
             parseDirId();
-            List<Pair<String, String>> opts = new ArrayList<>();
+            List<Pair<String, @Nullable String>> opts = new ArrayList<>();
             boolean more;
             do {
                 more = parseDirOpt();
-                opts.add(new Pair<>(currentOptKey, currentOptValue));
+                opts.add(Pair.create(currentOptKey, currentOptValue));
             }
             while (more);
             inlayParts.add(new InlayPart.Directive(currentDirId, opts));
@@ -306,11 +363,14 @@ public final class DeclarativeHintsDumpUtil {
         }
 
         private boolean parseDirOpt() {
-            parseDirOptKey();
-            return parseDirOptValue();
+            currentOptValue = null;
+            return parseDirOptKey() && parseDirOptValue();
         }
 
-        private void parseDirOptKey() {
+        /**
+         * @return whether a value follows the key
+         */
+        private boolean parseDirOptKey() {
             skipWhitespace();
             int start = offset;
             if (hasNextChar()) {
@@ -323,13 +383,18 @@ public final class DeclarativeHintsDumpUtil {
                 char ch = nextChar();
                 if (ch == '=') {
                     currentOptKey = text.substring(start, offset - 1);
-                    return;
+                    return true;
+                }
+                else if (Character.isWhitespace(ch)) {
+                    currentOptKey = text.substring(start, offset - 1);
+                    return false;
                 }
                 else if (!Character.isJavaIdentifierPart(ch)) {
                     fail("Unexpected character '" + ch + "' in directive key");
                 }
             }
-            fail("Expected '=' after directive key");
+            currentOptKey = text.substring(start, offset);
+            return false;
         }
 
         private boolean parseDirOptValue() {

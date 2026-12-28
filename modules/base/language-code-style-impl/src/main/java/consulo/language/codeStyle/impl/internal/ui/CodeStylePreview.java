@@ -16,6 +16,7 @@
 package consulo.language.codeStyle.impl.internal.ui;
 
 import consulo.annotation.access.RequiredReadAction;
+import consulo.application.concurrent.coroutine.CurrentUICoroutineContext;
 import consulo.application.concurrent.coroutine.DisposableCoroutineScope;
 import consulo.application.concurrent.coroutine.ReadLock;
 import consulo.codeEditor.Editor;
@@ -124,7 +125,7 @@ public class CodeStylePreview implements Disposable {
         myFormatting = formatting;
 
         DisposableCoroutineScope.launchAsync(
-            myProject.coroutineContext(),
+            CurrentUICoroutineContext.of(myProject.coroutineContext()),
             formatting,
             () -> Coroutine
                 .first(ReadLock.<Object, String>apply(ignored -> format(myProject, myFileType, sample, settings, language)))

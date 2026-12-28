@@ -15,6 +15,7 @@
  */
 package consulo.language.editor.inlay;
 
+import consulo.language.editor.internal.inlay.PreviewHintOptions;
 import consulo.localize.LocalizeValue;
 
 /**
@@ -59,12 +60,14 @@ public class Option {
     }
 
     public boolean isEnabled() {
-        Boolean v = ParameterNameHintsSettings.getInstance().getOption(id);
-        return v != null ? v : defaultValue;
+        return get();
     }
 
     public boolean get() {
-        Boolean v = ParameterNameHintsSettings.getInstance().getOption(id);
+        Boolean v = PreviewHintOptions.get(id);
+        if (v == null) {
+            v = ParameterNameHintsSettings.getInstance().getOption(id);
+        }
         return v != null ? v : defaultValue;
     }
 

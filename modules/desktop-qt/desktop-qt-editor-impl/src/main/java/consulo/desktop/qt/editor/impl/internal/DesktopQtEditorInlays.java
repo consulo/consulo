@@ -265,10 +265,15 @@ public class DesktopQtEditorInlays {
             if (!text.isEmpty()) {
                 ColorValue foreground = attributes == null ? null : attributes.getForegroundColor();
 
+                double width = textWidth(text, smaller);
                 painter.setPen(TargetQt.to(foreground == null ? scheme.getDefaultForeground() : foreground));
                 painter.drawText(new QPointF(cursor, baseline), text);
+                if (segment.strikeout()) {
+                    double lineY = baseline - metrics.getAscent() / 3.0;
+                    painter.drawLine(new QPointF(cursor, lineY), new QPointF(cursor + width, lineY));
+                }
 
-                cursor += textWidth(text, smaller);
+                cursor += width;
             }
         }
     }

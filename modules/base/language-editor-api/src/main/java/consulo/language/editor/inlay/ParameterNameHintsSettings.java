@@ -73,7 +73,7 @@ public class ParameterNameHintsSettings implements PersistentStateComponent<Elem
     }
 
     public Diff getExcludeListDiff(Language language) {
-        return Diff.build(getAddedPatterns(language), getRemovedPatterns(language));
+        return new Diff(getAddedPatterns(language), getRemovedPatterns(language));
     }
 
     public void setExcludeListDiff(Language language, Diff diff) {

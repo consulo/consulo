@@ -148,7 +148,9 @@ module consulo.language.editor.impl {
     exports consulo.language.editor.impl.internal.inlay.action to consulo.ide.impl;
     exports consulo.language.editor.impl.internal.inlay.presentation to consulo.ide.impl;
     exports consulo.language.editor.impl.internal.inlay.param to consulo.ide.impl;
-    exports consulo.language.editor.impl.internal.inlay.setting to consulo.ide.impl;
+    exports consulo.language.editor.impl.internal.inlay.setting to
+        consulo.ide.impl,
+        consulo.it;
     exports consulo.language.editor.impl.internal.find to
         consulo.ide.impl;
     exports consulo.language.editor.impl.internal.scope to

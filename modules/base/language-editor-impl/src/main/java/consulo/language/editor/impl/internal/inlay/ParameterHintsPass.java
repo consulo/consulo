@@ -21,6 +21,7 @@ import consulo.language.editor.internal.inlay.HintUtils;
 import consulo.language.editor.inlay.MethodInfoExcludeListFilter;
 import consulo.language.editor.inlay.*;
 import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiFile;
 import consulo.language.psi.SmartPointerManager;
 import consulo.language.psi.SmartPsiElementPointer;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -42,12 +43,31 @@ public final class ParameterHintsPass extends EditorBoundHighlightingPass {
     private final PsiElement myRootElement;
     private final HintInfoFilter myHintInfoFilter;
     private final boolean myForceImmediateUpdate;
+    private final boolean myPreview;
 
     public ParameterHintsPass(PsiElement element, Editor editor, HintInfoFilter hintsFilter, boolean forceImmediateUpdate) {
+        this(element, editor, hintsFilter, forceImmediateUpdate, false);
+    }
+
+    private ParameterHintsPass(
+        PsiElement element,
+        Editor editor,
+        HintInfoFilter hintsFilter,
+        boolean forceImmediateUpdate,
+        boolean preview
+    ) {
         super(editor, element.getContainingFile(), true);
         myRootElement = element;
         myHintInfoFilter = hintsFilter;
         myForceImmediateUpdate = forceImmediateUpdate;
+        myPreview = preview;
+    }
+
+    /**
+     * @return the pass which collects the hints whether they are enabled in the settings or not
+     */
+    public static ParameterHintsPass forPreview(PsiFile file, Editor editor) {
+        return new ParameterHintsPass(file, editor, hint -> true, true, true);
     }
 
     /**
@@ -100,12 +120,18 @@ public final class ParameterHintsPass extends EditorBoundHighlightingPass {
 
         Language language = myFile.getLanguage();
         InlayParameterHintsProvider provider = InlayParameterHintsProvider.forLanguage(language);
-        if (provider == null || !provider.canShowHintsWhenDisabled() && !isEnabled(language) || myEditor.getEditorKind() == EditorKind.DIFF) {
+        if (provider == null) {
             return;
         }
 
-        if (!HighlightingLevelManager.getInstance(myFile.getProject()).shouldHighlight(myFile)) {
-            return;
+        if (!myPreview) {
+            if (!provider.canShowHintsWhenDisabled() && !isEnabled(language) || myEditor.getEditorKind() == EditorKind.DIFF) {
+                return;
+            }
+
+            if (!HighlightingLevelManager.getInstance(myFile.getProject()).shouldHighlight(myFile)) {
+                return;
+            }
         }
 
         provider.createTraversal(myRootElement).forEach(element -> process(element, provider));

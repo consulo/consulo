@@ -3,12 +3,14 @@ package consulo.language.editor.inlay;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ExtensionAPI;
 import consulo.application.Application;
+import consulo.disposer.Disposable;
 import consulo.language.Language;
 import consulo.language.extension.LanguageExtension;
 import consulo.project.Project;
+import consulo.ui.Component;
+import consulo.ui.annotation.RequiredUIAccess;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
 
 /**
  * Provider of a custom settings page for declarative inlay hints.
@@ -32,7 +34,8 @@ public interface DeclarativeInlayHintsCustomSettingsProvider<T> extends Language
     /**
      * Creates the settings UI component.
      */
-    JComponent createComponent(Project project, Language language);
+    @RequiredUIAccess
+    Component createComponent(Project project, Language language, Disposable uiDisposable);
 
     /**
      * Checks whether the provided settings differ from the persisted ones.

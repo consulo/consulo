@@ -81,6 +81,11 @@
   font-family: var(--lumo-font-family, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
 }
 
+/* a hint which is turned off, in the preview of the settings */
+.arquill-inlay-strikeout {
+    text-decoration: line-through;
+}
+
 /* a run which reaches somewhere reads as a link while the modifier is held, the same as a reference in the code.
    the class on the editor says the modifier is down; which run is under the pointer is left to :hover, so a hint
    of several reachable parts - the three class names of Map<String, Integer> - lights up only the one aimed at */

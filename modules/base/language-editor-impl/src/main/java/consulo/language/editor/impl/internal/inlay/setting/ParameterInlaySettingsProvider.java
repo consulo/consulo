@@ -1,5 +1,5 @@
 // Copyright 2000-2019 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license.
-package consulo.ide.impl.idea.codeInsight.hints.settings;
+package consulo.language.editor.impl.internal.inlay.setting;
 
 import consulo.annotation.component.ExtensionImpl;
 import consulo.language.Language;

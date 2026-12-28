@@ -61,7 +61,7 @@ public class MatcherConstructor {
     private static ParamMatcher createParametersMatcher(String paramsMatcher) {
         if (paramsMatcher.length() <= 2) return null;
         String inner = paramsMatcher.substring(1, paramsMatcher.length() - 1);
-        List<String> parts = Arrays.stream(inner.split(","))
+        List<String> parts = Arrays.stream(inner.split(",", -1))
             .map(String::trim)
             .collect(Collectors.toList());
         if (parts.stream().anyMatch(String::isEmpty)) return null;

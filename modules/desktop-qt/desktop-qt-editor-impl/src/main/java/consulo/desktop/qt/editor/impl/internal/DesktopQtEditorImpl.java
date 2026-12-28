@@ -712,6 +712,13 @@ public class DesktopQtEditorImpl extends CodeEditorBase implements RealEditor, C
     public void setHorizontalScrollbarVisible(boolean b) {
     }
 
+    @Override
+    protected void repaintInlay(Inlay<?> inlay) {
+        // the size is the same, else the editor is told about an update of the inlay
+        int offset = inlay.getOffset();
+        repaint(offset, offset, false);
+    }
+
     /**
      * The hook the platform uses to say what changed, and the reason highlighting has to be cheap: the daemon
      * calls it once per highlighter it adds or removes. Redrawing the whole surface here - and worse, throwing
