@@ -27,6 +27,8 @@ import consulo.util.lang.ref.SimpleReference;
 import org.jspecify.annotations.Nullable;
 
 import javax.swing.*;
+import javax.swing.event.PopupMenuEvent;
+import javax.swing.event.PopupMenuListener;
 import javax.swing.table.TableCellEditor;
 import javax.swing.table.TableCellRenderer;
 import java.awt.*;
@@ -290,8 +292,11 @@ public class DesktopTableColumnImpl<Item, Value> extends ColumnInfo<Item, Value>
 
                 // a button carries its whole value in the click, so there is nothing further to type and
                 // waiting for focus to leave would only lose the change
-                if (awtComponent instanceof AbstractButton || awtComponent instanceof JComboBox) {
+                if (awtComponent instanceof AbstractButton) {
                     myValueComponent.addValueListener(event -> stopCellEditing());
+                }
+                else if (awtComponent instanceof JComboBox<?> comboBox) {
+                    stopWithPopup(comboBox);
                 }
                 // a text field commits on enter, as the text field of DefaultCellEditor does
                 else if (awtComponent instanceof JTextField textField) {
@@ -299,6 +304,43 @@ public class DesktopTableColumnImpl<Item, Value> extends ColumnInfo<Item, Value>
                 }
 
                 return awtComponent;
+            }
+
+            /**
+             * The arrow keys and the speed search move the selection while the popup is open, the value is chosen when it closes.
+             */
+            private void stopWithPopup(JComboBox<?> comboBox) {
+                myValueComponent.addValueListener(event -> {
+                    if (!comboBox.isPopupVisible()) {
+                        stopCellEditing();
+                    }
+                });
+                comboBox.addPopupMenuListener(new PopupMenuListener() {
+                    private boolean myCanceled;
+
+                    @Override
+                    public void popupMenuWillBecomeVisible(PopupMenuEvent e) {
+                        myCanceled = false;
+                    }
+
+                    @Override
+                    public void popupMenuCanceled(PopupMenuEvent e) {
+                        myCanceled = true;
+                    }
+
+                    @Override
+                    public void popupMenuWillBecomeInvisible(PopupMenuEvent e) {
+                        // it is told before the popup is closed, and before the cancel
+                        SwingUtilities.invokeLater(() -> {
+                            if (myCanceled) {
+                                cancelCellEditing();
+                            }
+                            else {
+                                stopCellEditing();
+                            }
+                        });
+                    }
+                });
             }
 
             @Override

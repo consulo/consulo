@@ -294,6 +294,13 @@ public class WebTableImpl<Item> extends VaadinComponentDelegate<WebTableImpl<Ite
             }
         }
 
+        // the vaadin grid keeps a removed item selected
+        for (Item item : List.copyOf(toVaadinComponent().getSelectedItems())) {
+            if (myModel.indexOf(item) < 0) {
+                toVaadinComponent().deselect(item);
+            }
+        }
+
         if (event.getType() == FlatDataModelEvent.Type.UPDATED && !myOrder.isSorted()) {
             int size = myModel.getSize();
             for (int i = Math.max(0, event.getFromIndex()); i <= event.getToIndex() && i < size; i++) {
