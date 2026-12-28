@@ -16,7 +16,8 @@
 
 package consulo.ide.impl.idea.ide.actions;
 
-import consulo.ide.impl.idea.ide.fileTemplates.ui.ConfigureTemplatesDialog;
+import consulo.fileTemplate.impl.internal.setting.AllFileTemplatesConfigurable;
+import consulo.ide.setting.ShowSettingsUtil;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -31,7 +32,6 @@ public class EditFileTemplatesAction extends AnAction {
     @Override
     @RequiredUIAccess
     public void actionPerformed(AnActionEvent e) {
-        ConfigureTemplatesDialog dialog = new ConfigureTemplatesDialog(e.getData(Project.KEY));
-        dialog.show();
+        ShowSettingsUtil.getInstance().showAndSelect(e.getData(Project.KEY), AllFileTemplatesConfigurable.class);
     }
 }

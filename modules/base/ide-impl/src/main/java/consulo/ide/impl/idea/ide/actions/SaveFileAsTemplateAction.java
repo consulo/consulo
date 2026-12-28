@@ -16,8 +16,8 @@
 package consulo.ide.impl.idea.ide.actions;
 
 import consulo.annotation.component.ActionImpl;
-import consulo.ide.impl.idea.ide.fileTemplates.impl.AllFileTemplatesConfigurable;
-import consulo.ide.impl.idea.ide.fileTemplates.ui.ConfigureTemplatesDialog;
+import consulo.fileTemplate.impl.internal.setting.AllFileTemplatesConfigurable;
+import consulo.ide.setting.ShowSettingsUtil;
 import consulo.language.editor.PlatformDataKeys;
 import consulo.language.psi.PsiFile;
 import consulo.platform.base.localize.ActionLocalize;
@@ -42,15 +42,16 @@ public class SaveFileAsTemplateAction extends LegacyAnAction {
         VirtualFile file = e.getRequiredData(VirtualFile.KEY);
         String extension = StringUtil.notNullize(file.getExtension());
         String nameWithoutExtension = file.getNameWithoutExtension();
-        AllFileTemplatesConfigurable fileTemplateOptions = new AllFileTemplatesConfigurable(project);
-        ConfigureTemplatesDialog dialog = new ConfigureTemplatesDialog(project, fileTemplateOptions);
         PsiFile psiFile = e.getData(PsiFile.KEY);
         String textFromHandler = project.getApplication().getExtensionPoint(SaveFileAsTemplateHandler.class).computeSafeIfAny(
             handler -> handler.getTemplateText(psiFile, fileText, nameWithoutExtension),
             fileText
         );
-        fileTemplateOptions.createNewTemplate(nameWithoutExtension, extension, textFromHandler);
-        dialog.show();
+        ShowSettingsUtil.getInstance().showAndSelect(
+            project,
+            AllFileTemplatesConfigurable.class,
+            configurable -> configurable.createNewTemplate(nameWithoutExtension, extension, textFromHandler)
+        );
     }
 
     @Override

@@ -90,7 +90,11 @@ module consulo.ui.ex.impl {
         consulo.web.ui.impl;
 
     exports consulo.ui.ex.impl.internal.keymap.setting to consulo.ide.impl;
-    exports consulo.ui.ex.impl.internal.scheme to consulo.ide.impl, consulo.language.editor.impl, consulo.it;
+    exports consulo.ui.ex.impl.internal.scheme to
+        consulo.file.template.impl,
+        consulo.ide.impl,
+        consulo.it,
+        consulo.language.editor.impl;
 
     exports consulo.ui.ex.impl.internal.customization to
         consulo.desktop.awt.ide.impl,

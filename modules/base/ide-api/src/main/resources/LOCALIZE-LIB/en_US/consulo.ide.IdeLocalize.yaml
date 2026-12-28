@@ -1057,6 +1057,16 @@ file.encodings.configurable:
     text: File Encodings
 file.structure.toggle.show.inherited:
     text: '&Show inherited members'
+file.templates.open.file.types:
+    text: Open File Types
+file.templates.scheme.default:
+    text: Default
+file.templates.scheme.project:
+    text: Project
+file.templates.unknown.file.type:
+    text: 'No file type is set for ''''*.{0}'''', so files cannot be created from this template'
+file.templates.velocity.note:
+    text: 'The template language is <a href="{0}">Apache Velocity</a>'
 filetype.description.ant:
     text: ANT buildfiles
 filetype.description.class:
@@ -2114,8 +2124,6 @@ title.cannot.load.project:
     text: Cannot Load Project
 title.cannot.open.file:
     text: Cannot Open File
-title.cannot.save.current.template:
-    text: Cannot save current template
 title.cannot.start.browser:
     text: Cannot start browser
 title.choose.destination.directory:

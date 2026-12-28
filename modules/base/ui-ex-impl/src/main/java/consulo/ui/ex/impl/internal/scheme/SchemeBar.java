@@ -83,7 +83,7 @@ public final class SchemeBar<T> implements PseudoComponent {
         private @Nullable Consumer<T> myReset;
         private Predicate<T> myCanDelete = scheme -> true;
         private @Nullable Consumer<T> myDelete;
-        private Function<T, List<AnAction>> myOtherActions = scheme -> List.of();
+        private @Nullable Function<T, List<AnAction>> myOtherActions;
 
         private Builder(
             Supplier<? extends List<? extends T>> schemes,
@@ -182,6 +182,11 @@ public final class SchemeBar<T> implements PseudoComponent {
             return this;
         }
 
+        private boolean hasActions() {
+            return myReplaceInProject != null || myCopyToProject != null || myCopyToIde != null || myDuplicate != null
+                || myRename != null || myReset != null || myDelete != null || myOtherActions != null;
+        }
+
         @RequiredUIAccess
         public SchemeBar<T> build() {
             return new SchemeBar<>(this);
@@ -235,12 +240,14 @@ public final class SchemeBar<T> implements PseudoComponent {
             }
         });
 
-        Button menuButton = Button.create(LocalizeValue.empty());
-        menuButton.setIcon(PlatformIconGroup.generalGearplain());
-        menuButton.addStyle(ButtonStyle.INPLACE);
-        menuButton.setToolTipText(UILocalize.schemeBarActions());
-        menuButton.addClickListener(this::showMenu);
-        mySchemeBox.setSuffixComponent(menuButton);
+        if (parts.hasActions()) {
+            Button menuButton = Button.create(LocalizeValue.empty());
+            menuButton.setIcon(PlatformIconGroup.generalGearplain());
+            menuButton.addStyle(ButtonStyle.INPLACE);
+            menuButton.setToolTipText(UILocalize.schemeBarActions());
+            menuButton.addClickListener(this::showMenu);
+            mySchemeBox.setSuffixComponent(menuButton);
+        }
 
         Label label = Label.create(parts.myLabel);
         label.setTarget(mySchemeBox);
@@ -317,7 +324,7 @@ public final class SchemeBar<T> implements PseudoComponent {
             group.add(action(UILocalize.schemeActionDelete(), () -> delete(scheme, parts.myDelete)));
         }
 
-        List<AnAction> otherActions = parts.myOtherActions.apply(scheme);
+        List<AnAction> otherActions = parts.myOtherActions == null ? List.of() : parts.myOtherActions.apply(scheme);
         if (!otherActions.isEmpty()) {
             group.addSeparator();
             otherActions.forEach(group::add);

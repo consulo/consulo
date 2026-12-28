@@ -19,7 +19,9 @@ import consulo.fileTemplate.FileTemplate;
 import consulo.fileTemplate.FileTemplateManager;
 import consulo.fileTemplate.FileTemplateUtil;
 import consulo.fileTemplate.impl.internal.FileTemplateImplUtil;
+import consulo.fileTemplate.impl.internal.setting.AllFileTemplatesConfigurable;
 import consulo.ide.localize.IdeLocalize;
+import consulo.ide.setting.ShowSettingsUtil;
 import consulo.language.psi.PsiDirectory;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -148,7 +150,8 @@ public class SelectTemplateDialog extends DialogWrapper {
 
     @RequiredUIAccess
     private void onEditTemplates() {
-        new ConfigureTemplatesDialog(myProject).show();
-        loadCombo();
+        ShowSettingsUtil.getInstance()
+            .showAndSelect(myProject, AllFileTemplatesConfigurable.class)
+            .whenComplete((ignored, error) -> loadCombo());
     }
 }

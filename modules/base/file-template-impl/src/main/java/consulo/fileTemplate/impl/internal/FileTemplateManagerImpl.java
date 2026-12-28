@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.ide.impl.idea.ide.fileTemplates.impl;
+package consulo.fileTemplate.impl.internal;
 
 import consulo.annotation.component.ServiceImpl;
 import consulo.application.Application;
@@ -25,15 +25,11 @@ import consulo.component.persist.StoragePathMacros;
 import consulo.fileTemplate.FileTemplate;
 import consulo.fileTemplate.FileTemplateManager;
 import consulo.fileTemplate.FileTemplatesScheme;
-import consulo.fileTemplate.impl.internal.*;
 import consulo.ide.localize.IdeLocalize;
-import consulo.language.file.FileTypeManager;
-import consulo.language.internal.FileTypeManagerEx;
 import consulo.logging.Logger;
 import consulo.platform.Platform;
 import consulo.project.Project;
 import consulo.project.ProjectManager;
-import consulo.project.impl.internal.ProjectStorageUtil;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.io.FileUtil;
 import consulo.util.lang.StringUtil;
@@ -53,7 +49,6 @@ public class FileTemplateManagerImpl extends FileTemplateManager implements Pers
     private static final Logger LOG = Logger.getInstance(FileTemplateManagerImpl.class);
 
     private final State myState = new State();
-    private final FileTypeManagerEx myTypeManager;
     private final FileTemplateSettings myProjectSettings;
     private final ExportableFileTemplateSettings myDefaultSettings;
     private final Project myProject;
@@ -68,13 +63,11 @@ public class FileTemplateManagerImpl extends FileTemplateManager implements Pers
 
     @Inject
     public FileTemplateManagerImpl(
-        FileTypeManager typeManager,
         FileTemplateSettings projectSettings,
         ExportableFileTemplateSettings defaultSettings,
         ProjectManager pm,
         final Project project
     ) {
-        myTypeManager = (FileTypeManagerEx) typeManager;
         myProjectSettings = projectSettings;
         myDefaultSettings = defaultSettings;
         myProject = project;
@@ -83,7 +76,7 @@ public class FileTemplateManagerImpl extends FileTemplateManager implements Pers
             
             @Override
             public String getTemplatesDir() {
-                return FileUtil.toSystemDependentName(ProjectStorageUtil.getStoreDir(project) + "/" + TEMPLATES_DIR);
+                return FileTemplatesLoader.getTemplatesDir(project).getPath();
             }
 
             
@@ -95,7 +88,11 @@ public class FileTemplateManagerImpl extends FileTemplateManager implements Pers
     }
 
     private FileTemplateSettingsBase getSettings() {
-        return myScheme == FileTemplatesScheme.DEFAULT ? myDefaultSettings : myProjectSettings;
+        return getSettings(myScheme);
+    }
+
+    private FileTemplateSettingsBase getSettings(FileTemplatesScheme scheme) {
+        return scheme == FileTemplatesScheme.DEFAULT ? myDefaultSettings : myProjectSettings;
     }
 
     
@@ -133,20 +130,32 @@ public class FileTemplateManagerImpl extends FileTemplateManager implements Pers
 
     @Override
     public FileTemplate[] getTemplates(String category) {
+        return getTemplates(myScheme, category);
+    }
+
+    /**
+     * The templates of a scheme which does not have to be the current one.
+     */
+    public FileTemplate[] getTemplates(FileTemplatesScheme scheme, String category) {
+        FileTemplateSettingsBase settings = getSettings(scheme);
         return switch (category) {
-            case DEFAULT_TEMPLATES_CATEGORY -> ArrayUtil.mergeArrays(getInternalTemplates(), getAllTemplates());
-            case INCLUDES_TEMPLATES_CATEGORY -> getAllPatterns();
-            case CODE_TEMPLATES_CATEGORY -> getAllCodeTemplates();
-            case J2EE_TEMPLATES_CATEGORY -> getAllJ2eeTemplates();
+            case DEFAULT_TEMPLATES_CATEGORY ->
+                ArrayUtil.mergeArrays(getInternalTemplates(settings), toArray(settings.getDefaultTemplatesManager()));
+            case INCLUDES_TEMPLATES_CATEGORY -> toArray(settings.getPatternsManager());
+            case CODE_TEMPLATES_CATEGORY -> toArray(settings.getCodeTemplatesManager());
+            case J2EE_TEMPLATES_CATEGORY -> toArray(settings.getJ2eeTemplatesManager());
             default -> throw new IllegalArgumentException("Unknown category: " + category);
         };
+    }
+
+    private static FileTemplate[] toArray(FTManager manager) {
+        return manager.getAllTemplates(false).toArray(FileTemplate.EMPTY_ARRAY);
     }
 
     @Override
     
     public FileTemplate[] getAllTemplates() {
-        Collection<FileTemplateBase> templates = getSettings().getDefaultTemplatesManager().getAllTemplates(false);
-        return templates.toArray(new FileTemplate[templates.size()]);
+        return toArray(getSettings().getDefaultTemplatesManager());
     }
 
     @Override
@@ -246,25 +255,34 @@ public class FileTemplateManagerImpl extends FileTemplateManager implements Pers
     @Override
     
     public FileTemplate[] getInternalTemplates() {
+        return getInternalTemplates(getSettings());
+    }
+
+    private FileTemplate[] getInternalTemplates(FileTemplateSettingsBase settings) {
         List<FileTemplate> templates = new ArrayList<>();
         for (String internalFileName : FileTemplateRegistratorImpl.last().getInternalTemplates().keySet()) {
-            templates.add(getInternalTemplate(internalFileName));
+            templates.add(getInternalTemplate(settings, internalFileName));
         }
         return templates.toArray(FileTemplate.EMPTY_ARRAY);
     }
 
     @Override
     public FileTemplate getInternalTemplate(String templateName) {
-        FileTemplateBase template = (FileTemplateBase) findInternalTemplate(templateName);
+        return getInternalTemplate(getSettings(), templateName);
+    }
+
+    private FileTemplate getInternalTemplate(FileTemplateSettingsBase settings, String templateName) {
+        FileTemplateBase template = findInternalTemplate(settings, templateName);
 
         if (template == null) {
-            template = (FileTemplateBase) getJ2eeTemplate(templateName); // Hack to be able to register class templates from the plugin.
+            // Hack to be able to register class templates from the plugin.
+            template = (FileTemplateBase) getTemplateFromManager(templateName, settings.getJ2eeTemplatesManager());
             if (template != null) {
                 template.setReformatCode(true);
             }
             else {
                 String text = normalizeText(getDefaultClassTemplateText(templateName));
-                template = getSettings().getInternalTemplatesManager().addTemplate(templateName, "java");
+                template = settings.getInternalTemplatesManager().addTemplate(templateName, "java");
                 template.setText(text);
             }
         }
@@ -273,11 +291,15 @@ public class FileTemplateManagerImpl extends FileTemplateManager implements Pers
 
     @Override
     public FileTemplate findInternalTemplate(String templateName) {
-        FileTemplateBase template = getSettings().getInternalTemplatesManager().findTemplateByName(templateName);
+        return findInternalTemplate(getSettings(), templateName);
+    }
+
+    private static @Nullable FileTemplateBase findInternalTemplate(FileTemplateSettingsBase settings, String templateName) {
+        FileTemplateBase template = settings.getInternalTemplatesManager().findTemplateByName(templateName);
 
         if (template == null) {
             // todo: review the hack and try to get rid of this weird logic completely
-            template = getSettings().getDefaultTemplatesManager().findTemplateByName(templateName);
+            template = settings.getDefaultTemplatesManager().findTemplateByName(templateName);
         }
         return template;
     }
@@ -344,7 +366,7 @@ public class FileTemplateManagerImpl extends FileTemplateManager implements Pers
     @Override
     
     public FileTemplate getDefaultTemplate(String name) {
-        String templateQName = myTypeManager.getExtension(name).isEmpty() ? FileTemplateBase.getQualifiedName(name, "java") : name;
+        String templateQName = FileUtil.getExtension(name).isEmpty() ? FileTemplateBase.getQualifiedName(name, "java") : name;
 
         for (FTManager manager : getAllManagers()) {
             FileTemplateBase template = manager.getTemplate(templateQName);
@@ -363,8 +385,7 @@ public class FileTemplateManagerImpl extends FileTemplateManager implements Pers
     @Override
     
     public FileTemplate[] getAllPatterns() {
-        Collection<FileTemplateBase> allTemplates = getSettings().getPatternsManager().getAllTemplates(false);
-        return allTemplates.toArray(new FileTemplate[allTemplates.size()]);
+        return toArray(getSettings().getPatternsManager());
     }
 
     @Override
@@ -375,20 +396,25 @@ public class FileTemplateManagerImpl extends FileTemplateManager implements Pers
     @Override
     
     public FileTemplate[] getAllCodeTemplates() {
-        Collection<FileTemplateBase> templates = getSettings().getCodeTemplatesManager().getAllTemplates(false);
-        return templates.toArray(new FileTemplate[templates.size()]);
+        return toArray(getSettings().getCodeTemplatesManager());
     }
 
     @Override
     
     public FileTemplate[] getAllJ2eeTemplates() {
-        Collection<FileTemplateBase> templates = getSettings().getJ2eeTemplatesManager().getAllTemplates(false);
-        return templates.toArray(new FileTemplate[templates.size()]);
+        return toArray(getSettings().getJ2eeTemplatesManager());
     }
 
     @Override
     public void setTemplates(String templatesCategory, Collection<FileTemplate> templates) {
-        for (FTManager manager : getAllManagers()) {
+        setTemplates(myScheme, templatesCategory, templates);
+    }
+
+    /**
+     * Stores the templates of a scheme which does not have to be the current one. The given templates are copied.
+     */
+    public void setTemplates(FileTemplatesScheme scheme, String templatesCategory, Collection<FileTemplate> templates) {
+        for (FTManager manager : getSettings(scheme).getAllManagers()) {
             if (templatesCategory.equals(manager.getName())) {
                 manager.updateTemplates(templates);
                 break;

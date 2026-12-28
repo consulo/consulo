@@ -290,7 +290,6 @@ open module consulo.ide.impl {
     exports consulo.ide.impl.idea.ide.favoritesTreeView;
     exports consulo.ide.impl.idea.ide.favoritesTreeView.actions;
     exports consulo.ide.impl.idea.ide.fileTemplates.actions;
-    exports consulo.ide.impl.idea.ide.fileTemplates.impl;
     exports consulo.ide.impl.idea.ide.fileTemplates.ui;
     exports consulo.ide.impl.idea.ide.highlighter;
     exports consulo.ide.impl.idea.ide.highlighter.custom;

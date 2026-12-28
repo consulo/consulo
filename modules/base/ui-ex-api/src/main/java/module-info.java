@@ -72,6 +72,7 @@ module consulo.ui.ex.api {
         consulo.desktop.qt.ui.impl,
         consulo.execution.api,
         consulo.execution.impl,
+        consulo.file.template.impl,
         consulo.execution.debug.impl,
         consulo.execution.coverage.impl,
         consulo.external.service.impl,

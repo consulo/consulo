@@ -1,68 +1,77 @@
 <html>
 <body>
-<table border="0" cellpadding="2" cellspacing="0" style="border-collapse: collapse" bordercolor="#111111">
+<p>This template is a fragment which can be included into file templates (the <b>Templates</b> tab) with the <b>#parse</b> directive.
+  One fragment can be used by several file templates.</p>
+<p>Along with static text, code and comments, you can use the predefined variables. They are replaced with the corresponding values.</p>
+<p>Predefined variables take the following values:</p>
+<table cellpadding="3" cellspacing="0">
   <tr>
-    <td colspan="3"><font face="verdana" size="-1">In this template, you can specify a code fragment to be included into file templates
-      (<b>Templates</b> tab) with the help of the <font color="#7F0000"><b><i>#parse</i></b></font> directive.<br>
-      One template can be easily used by several file templates.<br>
-      Along with the static text, code and comments, you can also use the predefined variables
-      that will be then expanded like macros into the corresponding values.</font><br>
-    </td>
-  </tr>
-</table>
-<table border="0" cellpadding="5" cellspacing="0" style="border-collapse: collapse" bordercolor="#111111">
-  <tr>
-    <td colspan="3"><font face="verdana" size="-1">Predefined variables will take the following values:</font></td>
+    <td valign="top"><b>${PACKAGE_NAME}</b></td>
+    <td valign="top">name of the package in which the new file is created</td>
   </tr>
   <tr>
-    <td valign="top"><nobr><font face="verdana" size="-2" color="#7F0000"><b><i>${PACKAGE_NAME}</i></b></font></nobr></td>
-    <td width="10">&nbsp;</td>
-    <td valign="top"><font face="verdana" size="-1">name of the package in which the new class/interface is created</font></td>
+    <td valign="top"><b>${USER}</b></td>
+    <td valign="top">login name of the current user</td>
   </tr>
   <tr>
-    <td valign="top"><nobr><font face="verdana" size="-2" color="#7F0000"><b><i>${USER}</i></b></font></nobr></td>
-    <td width="10">&nbsp;</td>
-    <td valign="top"><font face="verdana" size="-1">current user system login name</font></td>
+    <td valign="top"><b>${DATE}</b></td>
+    <td valign="top">current date</td>
   </tr>
   <tr>
-    <td valign="top"><nobr><font face="verdana" size="-2" color="#7F0000"><b><i>${DATE}</i></b></font></nobr></td>
-    <td width="10">&nbsp;</td>
-    <td valign="top"><font face="verdana" size="-1">current system date</font></td>
+    <td valign="top"><b>${TIME}</b></td>
+    <td valign="top">current time</td>
   </tr>
   <tr>
-    <td valign="top"><nobr><font face="verdana" size="-2" color="#7F0000"><b><i>${TIME}</i></b></font></nobr></td>
-    <td width="10">&nbsp;</td>
-    <td valign="top"><font face="verdana" size="-1">current system time</font></td>
+    <td valign="top"><b>${YEAR}</b></td>
+    <td valign="top">current year</td>
   </tr>
   <tr>
-    <td valign="top"><nobr><font face="verdana" size="-2" color="#7F0000"><b><i>${YEAR}</i></b></font></nobr></td>
-    <td width="10">&nbsp;</td>
-    <td valign="top"><font face="verdana" size="-1">current year</font></td>
+    <td valign="top"><b>${MONTH}</b></td>
+    <td valign="top">current month</td>
   </tr>
   <tr>
-    <td valign="top"><nobr><font face="verdana" size="-2" color="#7F0000"><b><i>${MONTH}</i></b></font></nobr></td>
-    <td width="10">&nbsp;</td>
-    <td valign="top"><font face="verdana" size="-1">current month</font></td>
+    <td valign="top"><b>${MONTH_NAME_SHORT}</b></td>
+    <td valign="top">first three letters of the current month name, e.g. Jan, Feb</td>
   </tr>
   <tr>
-    <td valign="top"><nobr><font face="verdana" size="-2" color="#7F0000"><b><i>${DAY}</i></b></font></nobr></td>
-    <td width="10">&nbsp;</td>
-    <td valign="top"><font face="verdana" size="-1">current day of the month</font></td>
+    <td valign="top"><b>${MONTH_NAME_FULL}</b></td>
+    <td valign="top">full name of the current month, e.g. January, February</td>
   </tr>
   <tr>
-    <td valign="top"><nobr><font face="verdana" size="-2" color="#7F0000"><b><i>${HOUR}</i></b></font></nobr></td>
-    <td width="10">&nbsp;</td>
-    <td valign="top"><font face="verdana" size="-1">current hour</font></td>
+    <td valign="top"><b>${DAY}</b></td>
+    <td valign="top">current day of the month</td>
   </tr>
   <tr>
-    <td valign="top"><nobr><font face="verdana" size="-2" color="#7F0000"><b><i>${MINUTE}</i></b></font></nobr></td>
-    <td width="10">&nbsp;</td>
-    <td valign="top"><font face="verdana" size="-1">current minute</font></td>
+    <td valign="top"><b>${DAY_NAME_SHORT}</b></td>
+    <td valign="top">first three letters of the current day name, e.g. Mon, Tue</td>
   </tr>
   <tr>
-    <td valign="top"><nobr><font face="verdana" size="-2" color="#7F0000"><b><i>${PROJECT_NAME}</i></b></font></nobr></td>
-    <td width="10">&nbsp;</td>
-    <td valign="top"><font face="verdana" size="-1">the name of the current project</font></td>
+    <td valign="top"><b>${DAY_NAME_FULL}</b></td>
+    <td valign="top">full name of the current day, e.g. Monday, Tuesday</td>
+  </tr>
+  <tr>
+    <td valign="top"><b>${HOUR}</b></td>
+    <td valign="top">current hour</td>
+  </tr>
+  <tr>
+    <td valign="top"><b>${MINUTE}</b></td>
+    <td valign="top">current minute</td>
+  </tr>
+  <tr>
+    <td valign="top"><b>${SECOND}</b></td>
+    <td valign="top">current second</td>
+  </tr>
+  <tr>
+    <td valign="top"><b>${PROJECT_NAME}</b></td>
+    <td valign="top">name of the current project</td>
+  </tr>
+  <tr>
+    <td valign="top"><b>${PRODUCT_NAME}</b></td>
+    <td valign="top">name of the IDE</td>
+  </tr>
+  <tr>
+    <td valign="top"><b>${DS}</b></td>
+    <td valign="top">dollar sign ($), for a text which would be read as a variable</td>
   </tr>
 </table>
 </body>

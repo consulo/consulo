@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package consulo.ide.impl.idea.ide.fileTemplates.impl;
+package consulo.fileTemplate.impl.internal.setting;
 
 import consulo.language.Language;
 import consulo.language.ast.IElementType;

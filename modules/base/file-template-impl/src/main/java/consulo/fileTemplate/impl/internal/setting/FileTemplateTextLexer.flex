@@ -1,5 +1,5 @@
 /* It's an automatically generated code. Do not modify it. */
-package consulo.ide.impl.idea.ide.fileTemplates.impl;
+package consulo.fileTemplate.impl.internal.setting;
 
 import com.intellij.lexer.LexerBase;
 import consulo.ide.impl.psi.tree.IElementType;

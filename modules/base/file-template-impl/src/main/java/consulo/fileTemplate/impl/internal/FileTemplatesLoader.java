@@ -20,6 +20,7 @@ import consulo.container.classloader.PluginClassLoader;
 import consulo.container.plugin.PluginDescriptor;
 import consulo.container.plugin.PluginManager;
 import consulo.fileTemplate.FileTemplateManager;
+import consulo.fileTemplate.FileTemplatesScheme;
 import consulo.language.file.FileTypeManager;
 import consulo.logging.Logger;
 import consulo.project.Project;
@@ -66,9 +67,7 @@ public class FileTemplatesLoader {
     private FileTemplateStreamProvider myDefaultIncludeDescription;
 
     protected FileTemplatesLoader(FileTypeManager typeManager, @Nullable Project project) {
-        File configDir = project == null || project.isDefault()
-            ? new File(ContainerPathManager.get().getConfigPath(), "fileTemplates")
-            : new File(UriUtil.trimTrailingSlashes(project.getBaseDir() + "/" + Project.DIRECTORY_STORE_FOLDER + "/" + "fileTemplates"));
+        File configDir = getTemplatesDir(project);
         myDefaultTemplatesManager = new FTManager(FileTemplateManager.DEFAULT_TEMPLATES_CATEGORY, configDir);
         myInternalTemplatesManager = new FTManager(FileTemplateManager.INTERNAL_TEMPLATES_CATEGORY, new File(configDir, INTERNAL_DIR), true);
         myPatternsManager = new FTManager(FileTemplateManager.INCLUDES_TEMPLATES_CATEGORY, new File(configDir, INCLUDES_DIR));
@@ -89,6 +88,12 @@ public class FileTemplatesLoader {
     }
 
     
+    static File getTemplatesDir(@Nullable Project project) {
+        return project == null || project.isDefault()
+            ? new File(ContainerPathManager.get().getConfigPath(), FileTemplatesScheme.TEMPLATES_DIR)
+            : new File(project.getBasePath(), Project.DIRECTORY_STORE_FOLDER + "/" + FileTemplatesScheme.TEMPLATES_DIR);
+    }
+
     public FTManager[] getAllManagers() {
         return myAllManagers;
     }
@@ -130,9 +135,9 @@ public class FileTemplatesLoader {
         PluginManager.forEachEnabledPlugin(plugin -> {
             ClassLoader loader = plugin.getPluginClassLoader();
             try {
-                PluginClassLoader pluginClassLoader = (PluginClassLoader) loader;
-
-                Map<URL, Set<String>> urlsIndex = pluginClassLoader.getUrlsIndex();
+                // the plugins of a test are on the class path
+                Map<URL, Set<String>> urlsIndex =
+                    loader instanceof PluginClassLoader pluginClassLoader ? pluginClassLoader.getUrlsIndex() : null;
                 if (urlsIndex != null) {
                     loadPluginByIndex(urlsIndex, plugin);
                 }
@@ -256,7 +261,7 @@ public class FileTemplatesLoader {
                         entry.getValue().addDefaultTemplate(new DefaultTemplate(templateName,
                             extension,
                             new FileTemplateStreamProvider.ByURL(templateUrl),
-                            new FileTemplateStreamProvider.ByURL(descriptionUrl)
+                            descriptionUrl == null ? null : new FileTemplateStreamProvider.ByURL(descriptionUrl)
                         ));
                     }
                     break; // FTManagers loop
