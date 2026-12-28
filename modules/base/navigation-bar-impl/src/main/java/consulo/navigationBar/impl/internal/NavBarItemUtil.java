@@ -22,7 +22,9 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public final class NavBarItemUtil {
     private static final Comparator<NavBarItem> WEIGHT_COMPARATOR = Comparator.comparingInt(item -> -item.weight());
@@ -39,8 +41,10 @@ public final class NavBarItemUtil {
     public static List<NavBarItem> pathToItem(NavBarItem item) {
         Application.get().assertReadAccessAllowed();
         List<NavBarItem> result = new ArrayList<>();
+        // the extensions of two plugins can name each other's element as the parent
+        Set<Object> visited = new HashSet<>();
         NavBarItem current = item;
-        while (current != null) {
+        while (current != null && visited.add(current instanceof DefaultNavBarItem<?> defaultItem ? defaultItem.getData() : current)) {
             result.add(current);
             ProgressManager.checkCanceled();
             current = findParent(current);
