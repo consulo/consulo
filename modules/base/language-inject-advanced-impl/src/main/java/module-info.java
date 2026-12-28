@@ -5,7 +5,5 @@
 module consulo.language.inject.advanced.impl {
     requires consulo.language.inject.advanced.api;
 
-    // TODO remove in future
-    requires consulo.ui.ex.awt.api;
-    requires java.desktop;
+    exports consulo.language.inject.advanced.impl.internal to consulo.it;
 }

@@ -164,6 +164,24 @@ public class HeadlessTable<Item> extends HeadlessComponentBase implements Table<
 
     @Override
     @RequiredUIAccess
+    public void selectItems(List<? extends Item> items) {
+        List<Item> selected = new ArrayList<>();
+        for (Item item : items) {
+            if (myModel.indexOf(item) >= 0 && !selected.contains(item) && (myAllowMultipleSelect || selected.isEmpty())) {
+                selected.add(item);
+            }
+        }
+        if (mySelected.equals(selected)) {
+            return;
+        }
+
+        mySelected.clear();
+        mySelected.addAll(selected);
+        fireSelectionChanged();
+    }
+
+    @Override
+    @RequiredUIAccess
     public void deselectAll() {
         if (mySelected.isEmpty()) {
             return;

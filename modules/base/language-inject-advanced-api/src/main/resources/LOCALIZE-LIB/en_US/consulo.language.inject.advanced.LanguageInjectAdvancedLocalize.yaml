@@ -1,3 +1,59 @@
+action.injections.disable:
+    text: Disable Selected Injections
+action.injections.duplicate:
+    text: Duplicate
+action.injections.enable:
+    text: Enable Selected Injections
+action.injections.export:
+    text: Export…
+action.injections.import:
+    text: Import…
+action.injections.make.global:
+    text: Make Global
+action.injections.move.to.project:
+    text: Move to Project
+column.injection.language:
+    text: Language
+column.injection.name:
+    text: Name
+column.injection.scope:
+    text: Scope
+configurable.injections:
+    text: Language Injections
+dialog.text.injections.import:
+    text: Choose the configuration file (usually named IntelliLang.xml) to import.
+dialog.title.injection:
+    text: Language Injection
+dialog.title.injections.export:
+    text: Export Selected Injections
+dialog.title.injections.import:
+    text: Import Injections
+injection.form.error.language:
+    text: The language is not chosen
+injection.form.error.name:
+    text: The name must not be empty
+injection.form.error.places:
+    text: 'A pattern of the places is wrong: {0}'
+injection.form.error.value.pattern:
+    text: 'The value pattern is wrong: {0}'
+injection.form.language:
+    text: 'Language:'
+injection.form.name:
+    text: 'Name:'
+injection.form.places:
+    text: 'Places patterns:'
+injection.form.prefix:
+    text: 'Prefix:'
+injection.form.single.file:
+    text: Treat all matches as a single file
+injection.form.suffix:
+    text: 'Suffix:'
+injection.form.value.pattern:
+    text: 'Value pattern:'
+injection.template.generic:
+    text: Generic {0}
+injection.template.generic.name:
+    text: New {0} Injection
 intention.edit.injection.settings.action.text:
     text: Edit injection settings
 intention.inject.language.action.preview:
@@ -8,6 +64,26 @@ intention.uninject.language.action.preview:
     text: Removes the language injection if it is configurable.
 intention.uninject.language.action.text:
     text: Uninject language or reference
+label.injections.count:
+    text: '{0,choice,1#1 injection|1<{0} injections} ({1} of {2,choice,0#0 places|1#1 place|1<{2} places} enabled)'
+label.injections.none:
+    text: No injections configured
+message.injections.export.failed:
+    text: 'Cannot export the injections: {0}'
+message.injections.import.failed:
+    text: 'Cannot import the injections: {0}'
+message.injections.import.nothing:
+    text: The chosen file has no injections to import.
+message.injections.imported:
+    text: '{0,choice,0#No new injections were found.|1#One injection was imported.|1<{0} injections were imported.}'
+message.injections.still.editing:
+    text: An injection is still being read. Try again in a moment.
+scope.bundled:
+    text: bundled
+scope.global:
+    text: global
+scope.project:
+    text: project
 suggest.insert.annotation:
     text: Do you want to insert annotation?
 temporarily.injected:

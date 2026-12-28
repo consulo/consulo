@@ -68,6 +68,12 @@ public interface Table<Item> extends Component, HasFocus, HasSpeedSearch<Item>, 
     @RequiredUIAccess
     void select(Item item);
 
+    /**
+     * Selects these items and no others. The ones which are not in the model are left out.
+     */
+    @RequiredUIAccess
+    void selectItems(List<? extends Item> items);
+
     @RequiredUIAccess
     void deselectAll();
 

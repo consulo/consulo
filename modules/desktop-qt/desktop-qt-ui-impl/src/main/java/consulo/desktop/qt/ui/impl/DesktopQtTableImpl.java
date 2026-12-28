@@ -270,7 +270,7 @@ public class DesktopQtTableImpl<Item> extends QtComponentDelegate<QTableView>
     private boolean myAllowMultipleSelect;
     private boolean myShowHeader = true;
 
-    private @Nullable Item myPendingSelection;
+    private List<Item> myPendingSelection = List.of();
 
     private final DesktopQtSpeedSearch<Item> mySpeedSearch;
     private @Nullable Function<Item, Length> myItemHeightGetter;
@@ -413,10 +413,10 @@ public class DesktopQtTableImpl<Item> extends QtComponentDelegate<QTableView>
         updateCellWidgets();
         updateDetails();
 
-        Item pendingSelection = myPendingSelection;
-        myPendingSelection = null;
-        if (pendingSelection != null) {
-            select(pendingSelection);
+        List<Item> pendingSelection = myPendingSelection;
+        myPendingSelection = List.of();
+        if (!pendingSelection.isEmpty()) {
+            selectItems(pendingSelection);
         }
     }
 
@@ -895,11 +895,29 @@ public class DesktopQtTableImpl<Item> extends QtComponentDelegate<QTableView>
     @Override
     public void select(Item item) {
         if (myComponent == null) {
-            myPendingSelection = item;
+            myPendingSelection = List.of(item);
             return;
         }
 
         selectRow(item, false);
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void selectItems(List<? extends Item> items) {
+        if (myComponent == null) {
+            myPendingSelection = List.copyOf(items);
+            return;
+        }
+
+        if (items.isEmpty()) {
+            deselectAll();
+            return;
+        }
+
+        for (int i = 0; i < items.size(); i++) {
+            selectRow(items.get(i), i > 0);
+        }
     }
 
     private void selectRow(Item item, boolean add) {
@@ -929,7 +947,7 @@ public class DesktopQtTableImpl<Item> extends QtComponentDelegate<QTableView>
     @RequiredUIAccess
     @Override
     public void deselectAll() {
-        myPendingSelection = null;
+        myPendingSelection = List.of();
 
         QTableView component = myComponent;
         if (component != null) {

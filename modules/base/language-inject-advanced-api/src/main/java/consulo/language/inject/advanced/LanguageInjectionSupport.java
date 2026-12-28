@@ -15,23 +15,24 @@
  */
 package consulo.language.inject.advanced;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ExtensionAPI;
 import consulo.configurable.Configurable;
 import consulo.language.Language;
+import consulo.language.inject.advanced.ui.InjectionForm;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiLanguageInjectionHost;
 import consulo.project.Project;
-import consulo.ui.ex.SimpleColoredText;
-import consulo.ui.ex.action.AnAction;
+import consulo.ui.TextItemPresentation;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.dataholder.Key;
 import consulo.util.lang.ref.SimpleReference;
 import org.jspecify.annotations.Nullable;
 import org.jdom.Element;
 
-import java.util.function.Consumer;
+import java.util.List;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 
 /**
  * @author Gregory.Shrago
@@ -73,11 +74,36 @@ public abstract class LanguageInjectionSupport {
 
     public abstract BaseInjection createInjection(Element element);
 
-    public abstract void setupPresentation(BaseInjection injection, SimpleColoredText presentation, boolean isSelected);
+    public abstract void setupPresentation(BaseInjection injection, TextItemPresentation presentation);
 
     public abstract Configurable[] createSettings(Project project, Configuration configuration);
 
-    public abstract AnAction[] createAddActions(Project project, Consumer<BaseInjection> consumer);
+    /**
+     * What the user can add in the settings.
+     */
+    public abstract List<InjectionTemplate> getTemplates();
 
-    public abstract AnAction createEditAction(Project project, Supplier<BaseInjection> producer);
+    /**
+     * @param injection the injection to edit, one {@link #startEditing} has made or a new one of a {@link InjectionTemplate}
+     */
+    @RequiredUIAccess
+    public abstract InjectionForm<?> createForm(Project project, BaseInjection injection);
+
+    /**
+     * @return a copy of the injection, of the class {@link #createForm} has the best form for
+     */
+    @RequiredReadAction
+    public abstract BaseInjection startEditing(Project project, BaseInjection injection);
+
+    /**
+     * @param edited   what was edited, still of the class {@link #startEditing} has chosen
+     * @param original the injection before it was edited, null for a new one
+     * @return the injection to store
+     */
+    @RequiredReadAction
+    public abstract BaseInjection finishEditing(Project project, BaseInjection edited, @Nullable BaseInjection original);
+
+    public @Nullable String getHelpId(BaseInjection injection) {
+        return null;
+    }
 }

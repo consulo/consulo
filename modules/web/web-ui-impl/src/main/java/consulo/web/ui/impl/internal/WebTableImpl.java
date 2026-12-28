@@ -527,6 +527,22 @@ public class WebTableImpl<Item> extends VaadinComponentDelegate<WebTableImpl<Ite
 
     @RequiredUIAccess
     @Override
+    public void selectItems(List<? extends Item> items) {
+        Vaadin grid = toVaadinComponent();
+        if (!myAllowMultipleSelect || items.isEmpty()) {
+            deselectAll();
+            if (!items.isEmpty()) {
+                select(items.getFirst());
+            }
+            return;
+        }
+
+        mySelectionAnchor = items.getFirst();
+        grid.asMultiSelect().setValue(new LinkedHashSet<>(items));
+    }
+
+    @RequiredUIAccess
+    @Override
     public void deselectAll() {
         mySelectionAnchor = null;
         toVaadinComponent().deselectAll();

@@ -43,6 +43,8 @@ module consulo.it {
     requires consulo.language.index.impl;
     requires consulo.language.editor.api;
     requires consulo.language.editor.impl;
+    requires consulo.language.inject.advanced.impl;
+    requires consulo.language.inject.advanced.api;
     requires consulo.language.editor.ui.api;
     requires consulo.find.api;
     requires consulo.language.editor.refactoring.api;

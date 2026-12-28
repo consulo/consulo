@@ -161,10 +161,7 @@ final class QuickListPanel {
         }
 
         if (!added.isEmpty()) {
-            myTable.deselectAll();
-            for (ActionRow row : added) {
-                myTable.select(row);
-            }
+            myTable.selectItems(added);
         }
     }
 

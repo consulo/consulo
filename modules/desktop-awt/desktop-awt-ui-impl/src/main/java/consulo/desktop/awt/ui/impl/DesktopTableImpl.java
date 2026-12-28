@@ -151,7 +151,8 @@ class DesktopTableImpl<Item> extends SwingComponentDelegate<TableView<Item>> imp
             @Override
             protected boolean onDoubleClick(MouseEvent event) {
                 int row = cellRowAt(tableView, event.getPoint());
-                if (row < 0) {
+                // the clicks belong to the editor of the cell, a check box is turned off and on again by two of them
+                if (row < 0 || tableView.isCellEditable(row, tableView.columnAtPoint(event.getPoint()))) {
                     return false;
                 }
                 getListenerDispatcher(TableDoubleClickEvent.class)
@@ -475,6 +476,12 @@ class DesktopTableImpl<Item> extends SwingComponentDelegate<TableView<Item>> imp
     @Override
     public void select(Item item) {
         toAWTComponent().setSelection(List.of(item));
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void selectItems(List<? extends Item> items) {
+        toAWTComponent().setSelection(List.copyOf(items));
     }
 
     @RequiredUIAccess

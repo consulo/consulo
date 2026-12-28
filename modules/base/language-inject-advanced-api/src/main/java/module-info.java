@@ -10,11 +10,6 @@ module consulo.language.inject.advanced.api {
 
     requires consulo.undo.redo.api;
 
-    // TODO remove in future
-    requires java.desktop;
-    requires consulo.ui.ex.awt.api;
-    requires forms.rt;
-
     exports consulo.language.inject.advanced;
     exports consulo.language.inject.advanced.localize;
     exports consulo.language.inject.advanced.pattern;

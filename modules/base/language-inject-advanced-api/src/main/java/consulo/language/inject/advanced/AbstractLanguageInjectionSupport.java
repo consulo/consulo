@@ -15,28 +15,25 @@
  */
 package consulo.language.inject.advanced;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.configurable.Configurable;
 import consulo.language.Language;
 import consulo.language.file.FileTypeManager;
-import consulo.language.inject.advanced.ui.BaseInjectionPanel;
+import consulo.language.inject.advanced.localize.LanguageInjectAdvancedLocalize;
+import consulo.language.inject.advanced.ui.GenericInjectionForm;
+import consulo.language.inject.advanced.ui.InjectionForm;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiLanguageInjectionHost;
 import consulo.project.Project;
+import consulo.ui.TextItemPresentation;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.SimpleColoredText;
-import consulo.ui.ex.action.AnAction;
-import consulo.ui.ex.action.AnActionEvent;
-import consulo.ui.ex.awt.DialogBuilder;
-import consulo.ui.ex.awt.DialogWrapper;
-import consulo.ui.ex.awt.Messages;
 import consulo.ui.image.Image;
 import consulo.util.lang.StringUtil;
 import consulo.util.lang.ref.SimpleReference;
 import org.jdom.Element;
 import org.jspecify.annotations.Nullable;
 
-import java.util.function.Consumer;
-import java.util.function.Supplier;
+import java.util.List;
 
 /**
  * @author Gregory.Shrago
@@ -78,8 +75,8 @@ public abstract class AbstractLanguageInjectionSupport extends LanguageInjection
     }
 
     @Override
-    public void setupPresentation(BaseInjection injection, SimpleColoredText presentation, boolean isSelected) {
-        presentation.append(injection.getDisplayName());
+    public void setupPresentation(BaseInjection injection, TextItemPresentation presentation) {
+        presentation.append(StringUtil.notNullize(injection.getDisplayName()));
     }
 
     @Override
@@ -88,78 +85,38 @@ public abstract class AbstractLanguageInjectionSupport extends LanguageInjection
     }
 
     @Override
-    public AnAction[] createAddActions(Project project, Consumer<BaseInjection> consumer) {
-        return new AnAction[]{createDefaultAddAction(project, consumer, this)};
+    public List<InjectionTemplate> getTemplates() {
+        return List.of(createGenericTemplate(FileTypeManager.getInstance().getFileTypeByExtension(getId()).getIcon()));
     }
 
-    @Override
-    public AnAction createEditAction(Project project, Supplier<BaseInjection> producer) {
-        return createDefaultEditAction(project, producer);
-    }
-
-    public static AnAction createDefaultEditAction(final Project project, final Supplier<BaseInjection> producer) {
-        return new AnAction() {
-            @Override
-            @RequiredUIAccess
-            public void actionPerformed(AnActionEvent e) {
-                BaseInjection originalInjection = producer.get();
-                BaseInjection newInjection = showDefaultInjectionUI(project, originalInjection.copy());
-                if (newInjection != null) {
-                    originalInjection.copyFrom(newInjection);
-                }
-            }
-        };
-    }
-
-    public static AnAction createDefaultAddAction(
-        final Project project,
-        final Consumer<BaseInjection> consumer,
-        final AbstractLanguageInjectionSupport support
-    ) {
-        Image icon = FileTypeManager.getInstance().getFileTypeByExtension(support.getId()).getIcon();
-        return new AnAction("Generic " + StringUtil.capitalize(support.getId()), null, icon) {
-            @Override
-            @RequiredUIAccess
-            public void actionPerformed(AnActionEvent e) {
-                BaseInjection injection = new BaseInjection(support.getId());
-                injection.setDisplayName("New " + StringUtil.capitalize(support.getId()) + " Injection");
-                BaseInjection newInjection = showDefaultInjectionUI(project, injection);
-                if (newInjection != null) {
-                    consumer.accept(injection);
-                }
-            }
-        };
+    /**
+     * @return a template for injections whose places are patterns
+     */
+    protected final InjectionTemplate createGenericTemplate(Image icon) {
+        String name = StringUtil.capitalize(getId());
+        return new InjectionTemplate(LanguageInjectAdvancedLocalize.injectionTemplateGeneric(name), icon, () -> {
+            BaseInjection injection = new BaseInjection(getId());
+            injection.setDisplayName(LanguageInjectAdvancedLocalize.injectionTemplateGenericName(name).get());
+            return injection;
+        });
     }
 
     @RequiredUIAccess
-    protected static @Nullable BaseInjection showDefaultInjectionUI(Project project, BaseInjection injection) {
-        BaseInjectionPanel panel = new BaseInjectionPanel(injection, project);
-        panel.reset();
-        DialogBuilder builder = new DialogBuilder(project);
-        LanguageInjectionSupport support = InjectorUtils.findInjectionSupport(injection.getSupportId());
-        if (support != null && support instanceof AbstractLanguageInjectionSupport injectionSupport) {
-            builder.setHelpId(injectionSupport.getHelpId());
-        }
-        builder.addOkAction();
-        builder.addCancelAction();
-        builder.setDimensionServiceKey("#consulo.ide.impl.intelliLang.inject.config.ui.BaseInjectionDialog");
-        builder.setCenterPanel(panel.getComponent());
-        builder.setTitle("Language Injection Settings");
-        builder.setOkOperation(() -> {
-            try {
-                panel.apply();
-                builder.getDialogWrapper().close(DialogWrapper.OK_EXIT_CODE);
-            }
-            catch (Exception e) {
-                Throwable cause = e.getCause();
-                String message = e.getMessage() + (cause != null ? "\n  " + cause.getMessage() : "");
-                Messages.showErrorDialog(project, message, "Unable to Save");
-            }
-        });
-        if (builder.show() == DialogWrapper.OK_EXIT_CODE) {
-            return injection;
-        }
-        return null;
+    @Override
+    public InjectionForm<?> createForm(Project project, BaseInjection injection) {
+        return new GenericInjectionForm(project, injection);
+    }
+
+    @RequiredReadAction
+    @Override
+    public BaseInjection startEditing(Project project, BaseInjection injection) {
+        return injection.copy();
+    }
+
+    @RequiredReadAction
+    @Override
+    public BaseInjection finishEditing(Project project, BaseInjection edited, @Nullable BaseInjection original) {
+        return edited;
     }
 
     @Override
@@ -171,9 +128,5 @@ public abstract class AbstractLanguageInjectionSupport extends LanguageInjection
     public boolean equals(@Nullable Object obj) {
         return obj == this
             || obj instanceof LanguageInjectionSupport that && getId().equals(that.getId());
-    }
-
-    public @Nullable String getHelpId() {
-        return null;
     }
 }

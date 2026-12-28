@@ -44,11 +44,13 @@ final class DesktopQtEditorComboBoxFrame extends QComboBox implements DesktopQtE
 
     DesktopQtEditorComboBoxFrame(QWidget parent) {
         super(parent);
+        // asked for by the calls below already
+        myEditField = new QWidget(this);
+
         setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed);
         setSizeAdjustPolicy(SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon);
         setMinimumContentsLength(MINIMUM_VISIBLE_CHARS);
 
-        myEditField = new QWidget(this);
         myLayout = new QHBoxLayout(myEditField);
         myLayout.setContentsMargins(0, 0, 0, 0);
         myLayout.setSpacing(0);

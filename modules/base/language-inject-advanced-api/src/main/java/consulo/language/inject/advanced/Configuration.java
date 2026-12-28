@@ -209,15 +209,23 @@ public class Configuration implements PersistentStateComponent<Element>, Modific
         Comparator<BaseInjection> comparator = (o1, o2) -> Comparing.compare(o1.getDisplayName(), o2.getDisplayName());
         List<String> injectorIds = new ArrayList<>(myInjections.keySet());
         Collections.sort(injectorIds);
+        List<BaseInjection> defaultInjections = getDefaultInjections();
         for (String key : injectorIds) {
-            TreeSet<BaseInjection> injections = new TreeSet<>(comparator);
-            injections.addAll(myInjections.get(key));
-            injections.removeAll(getDefaultInjections());
+            List<BaseInjection> injections = new ArrayList<>(new LinkedHashSet<>(myInjections.get(key)));
+            List<BaseInjection> own = new ArrayList<>(injections);
+            own.removeAll(defaultInjections);
+            // a default one which shares a place with another injection is taken for the changed version of it when it is not stored
+            injections.removeIf(injection -> !own.contains(injection) && own.stream().noneMatch(other -> sharePlace(injection, other)));
+            injections.sort(comparator);
             for (BaseInjection injection : injections) {
                 element.addContent(injection.getState());
             }
         }
         return element;
+    }
+
+    private static boolean sharePlace(BaseInjection injection, BaseInjection other) {
+        return !Collections.disjoint(Arrays.asList(injection.getInjectionPlaces()), Arrays.asList(other.getInjectionPlaces()));
     }
 
     public List<BaseInjection> getDefaultInjections() {

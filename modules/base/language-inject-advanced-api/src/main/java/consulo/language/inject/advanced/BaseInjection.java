@@ -182,14 +182,31 @@ public class BaseInjection implements Injection, PersistentStateComponent<Elemen
 
     if (!Objects.equals(getDisplayName(), that.getDisplayName())) return false;
     if (!sameLanguageParameters(that)) return false;
+    return samePlaces(that, true);
+  }
+
+  /**
+   * The order of the places means nothing, they are stored sorted.
+   *
+   * @param withEnabled whether a place which is turned off differs from the same one which is on
+   */
+  public boolean samePlaces(BaseInjection that, boolean withEnabled) {
     if (myPlaces.length != that.myPlaces.length) return false;
-    for (int i = 0, len = myPlaces.length; i < len; i++) {
-      if (myPlaces[i].isEnabled() != that.myPlaces[i].isEnabled()) {
+
+    InjectionPlace[] places = getSortedPlaces();
+    InjectionPlace[] otherPlaces = that.getSortedPlaces();
+    for (int i = 0; i < places.length; i++) {
+      if (withEnabled && places[i].isEnabled() != otherPlaces[i].isEnabled() || !places[i].equals(otherPlaces[i])) {
         return false;
       }
     }
-    // enabled flag is not counted this way:
-    return Arrays.equals(myPlaces, that.myPlaces);
+    return true;
+  }
+
+  private InjectionPlace[] getSortedPlaces() {
+    InjectionPlace[] places = myPlaces.clone();
+    Arrays.sort(places, (o1, o2) -> Comparing.compare(o1.getText(), o2.getText()));
+    return places;
   }
 
   @Override
@@ -267,8 +284,7 @@ public class BaseInjection implements Injection, PersistentStateComponent<Elemen
     if (mySingleFile) {
       e.addContent(new Element("single-file"));
     }
-    Arrays.sort(myPlaces, (o1, o2) -> Comparing.compare(o1.getText(), o2.getText()));
-    for (InjectionPlace place : myPlaces) {
+    for (InjectionPlace place : getSortedPlaces()) {
       Element child = new Element("place").setContent(new CDATA(place.getText()));
       if (!place.isEnabled()) child.setAttribute("disabled", "true");
       e.addContent(child);

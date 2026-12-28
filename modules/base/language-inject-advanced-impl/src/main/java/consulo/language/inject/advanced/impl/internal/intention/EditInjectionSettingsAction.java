@@ -25,7 +25,7 @@ import consulo.language.editor.intention.IntentionMetaData;
 import consulo.language.editor.intention.LowPriorityAction;
 import consulo.language.inject.InjectedLanguageManager;
 import consulo.language.inject.advanced.LanguageInjectionSupport;
-import consulo.language.inject.advanced.impl.internal.InjectionsSettingsUI;
+import consulo.language.inject.advanced.impl.internal.InjectionsConfigurable;
 import consulo.language.inject.advanced.localize.LanguageInjectAdvancedLocalize;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiLanguageInjectionHost;
@@ -82,7 +82,7 @@ public class EditInjectionSettingsAction implements IntentionAction, LowPriority
         }
         try {
             if (!support.editInjectionInPlace(host)) {
-                project.getApplication().getInstance(ShowConfigurableService.class).showAndSelect(project, InjectionsSettingsUI.class);
+                project.getApplication().getInstance(ShowConfigurableService.class).showAndSelect(project, InjectionsConfigurable.class);
             }
         }
         finally {
