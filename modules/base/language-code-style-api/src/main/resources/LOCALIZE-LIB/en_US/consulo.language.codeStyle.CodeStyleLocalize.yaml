@@ -4,14 +4,12 @@ action.set.from:
     text: Set from…
 action.stop:
     text: Stop
+arrangement.action.rule.add:
+    text: Add Rule...
 arrangement.action.section.add:
     text: Add Section Comment...
-arrangement.order.name:
-    text: Order
 arrangement.rule.add.title:
     text: Add Matching Rule
-arrangement.rule.column:
-    text: Rule
 arrangement.rule.edit.title:
     text: Edit Matching Rule
 arrangement.rule.invalid.pattern:
@@ -86,8 +84,6 @@ arrangement.settings.validation.empty.section.rule:
     text: A section without arrangement entries is not inserted.
 arrangement.settings.validation.end.section.rule.without.start:
     text: There is no start of the section for this end.
-arrangement.text.name:
-    text: Name
 arrangement.title.settings.tab:
     text: Arrangement
 async.formatting.service.cancel:

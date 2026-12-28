@@ -95,7 +95,10 @@ public class WebBadgeImpl extends VaadinComponentDelegate<WebBadgeImpl.Vaadin> i
         Vaadin component = toVaadinComponent();
         if (style != BadgeStyle.FILLED && style != BadgeStyle.SMALL) {
             component.removeThemeVariants(BadgeVariant.SUCCESS, BadgeVariant.WARNING, BadgeVariant.ERROR, BadgeVariant.CONTRAST);
-            component.getStyle().remove("--vaadin-badge-background").remove("--vaadin-badge-border-color");
+            component.getStyle()
+                .remove("--vaadin-badge-background")
+                .remove("--vaadin-badge-border-color")
+                .remove("color");
             myStyles.removeIf(each -> each != BadgeStyle.FILLED && each != BadgeStyle.SMALL);
         }
         myStyles.add(style);
@@ -106,7 +109,8 @@ public class WebBadgeImpl extends VaadinComponentDelegate<WebBadgeImpl.Vaadin> i
             case CONTRAST -> component.addThemeVariants(BadgeVariant.CONTRAST);
             case NEUTRAL -> component.getStyle()
                 .set("--vaadin-badge-background", "var(--vaadin-background-container)")
-                .set("--vaadin-badge-border-color", "var(--vaadin-border-color)");
+                .set("--vaadin-badge-border-color", "var(--vaadin-border-color)")
+                .set("color", "var(--vaadin-text-color)");
             case FILLED -> component.addThemeVariants(BadgeVariant.FILLED);
             case SMALL -> updateFontSize();
         }
