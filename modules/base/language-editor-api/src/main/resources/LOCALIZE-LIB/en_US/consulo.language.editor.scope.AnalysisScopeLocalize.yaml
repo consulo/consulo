@@ -86,6 +86,8 @@ dependency.configurable.deny.table.column2:
     text: in
 dependency.configurable.display.name:
     text: Dependency Validation
+dependency.configurable.edit.scopes:
+    text: Edit Scopes...
 error.packageset.common.expectations:
     text: '(test|lib|src)[modulename] expected before :'
 error.packageset.pattern.expectations:

@@ -16,56 +16,58 @@
 package consulo.ide.impl.idea.ide.actionMacro;
 
 import consulo.configurable.Configurable;
-import consulo.configurable.ConfigurationException;
 import consulo.disposer.Disposable;
-import consulo.disposer.Disposer;
 import consulo.ide.localize.IdeLocalize;
 import consulo.localize.LocalizeValue;
 import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author max
  * @since 2003-07-21
  */
-public class ActionMacroConfigurable implements Configurable {
-  private ActionMacroConfigurationPanel myPanel;
+public class ActionMacroConfigurable implements Configurable, Configurable.NoScroll {
+    private @Nullable ActionMacrosPanel myPanel;
 
-  @Override
-  public LocalizeValue getDisplayName() {
-    return IdeLocalize.titleEditMacros();
-  }
+    @Override
+    public LocalizeValue getDisplayName() {
+        return IdeLocalize.titleEditMacros();
+    }
 
-  @RequiredUIAccess
-  @Override
-  public Component createUIComponent(Disposable parentDisposable) {
-    myPanel = new ActionMacroConfigurationPanel();
-    return TargetAWT.wrap(myPanel.getPanel());
-  }
+    @RequiredUIAccess
+    @Override
+    public Component createUIComponent(Disposable uiDisposable) {
+        ActionMacrosPanel panel = new ActionMacrosPanel();
+        myPanel = panel;
+        return panel.getComponent();
+    }
 
-  @RequiredUIAccess
-  @Override
-  public void apply() throws ConfigurationException {
-    myPanel.apply();
-  }
+    @RequiredUIAccess
+    @Override
+    public void apply() {
+        if (myPanel != null) {
+            myPanel.apply();
+        }
+    }
 
-  @RequiredUIAccess
-  @Override
-  public void reset() {
-    myPanel.reset();
-  }
+    @RequiredUIAccess
+    @Override
+    public void reset() {
+        if (myPanel != null) {
+            myPanel.reset();
+        }
+    }
 
-  @RequiredUIAccess
-  @Override
-  public boolean isModified() {
-    return myPanel.isModified();
-  }
+    @RequiredUIAccess
+    @Override
+    public boolean isModified() {
+        return myPanel != null && myPanel.isModified();
+    }
 
-  @RequiredUIAccess
-  @Override
-  public void disposeUIResources() {
-    Disposer.dispose(myPanel);
-    myPanel = null;
-  }
+    @RequiredUIAccess
+    @Override
+    public void disposeUIResources() {
+        myPanel = null;
+    }
 }

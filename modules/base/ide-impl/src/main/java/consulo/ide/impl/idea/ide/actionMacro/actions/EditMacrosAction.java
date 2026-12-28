@@ -18,7 +18,8 @@ package consulo.ide.impl.idea.ide.actionMacro.actions;
 import consulo.annotation.component.ActionImpl;
 import consulo.ide.impl.idea.ide.actionMacro.ActionMacro;
 import consulo.ide.impl.idea.ide.actionMacro.ActionMacroManager;
-import consulo.ide.impl.idea.ide.actionMacro.EditMacrosDialog;
+import consulo.ide.impl.idea.ide.actionMacro.ActionMacroConfigurable;
+import consulo.ide.setting.ShowSettingsUtil;
 import consulo.platform.base.localize.ActionLocalize;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -38,8 +39,7 @@ public class EditMacrosAction extends LegacyDumbAwareAction {
     @Override
     @RequiredUIAccess
     public void actionPerformed(AnActionEvent e) {
-        EditMacrosDialog dialog = new EditMacrosDialog(e.getData(Project.KEY));
-        dialog.show();
+        ShowSettingsUtil.getInstance().editConfigurable(e.getData(Project.KEY), new ActionMacroConfigurable());
     }
 
     @Override

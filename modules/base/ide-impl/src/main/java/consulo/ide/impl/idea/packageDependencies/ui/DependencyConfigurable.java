@@ -15,56 +15,147 @@
  */
 package consulo.ide.impl.idea.packageDependencies.ui;
 
-import consulo.language.editor.DaemonCodeAnalyzer;
-import consulo.ide.impl.idea.ide.util.scopeChooser.PackageSetChooserCombo;
-import consulo.language.editor.scope.localize.AnalysisScopeLocalize;
-import consulo.localize.LocalizeValue;
-import consulo.logging.Logger;
 import consulo.configurable.Configurable;
-import consulo.configurable.ConfigurationException;
-import consulo.project.Project;
-import consulo.ide.impl.idea.packageDependencies.DefaultScopesProvider;
-import consulo.language.editor.packageDependency.DependencyRule;
-import consulo.language.editor.packageDependency.DependencyValidationManager;
 import consulo.content.scope.NamedScope;
 import consulo.content.scope.PackageSet;
 import consulo.disposer.Disposable;
+import consulo.ide.impl.idea.ide.util.scopeChooser.ScopeChooserConfigurable;
+import consulo.ide.impl.idea.packageDependencies.DefaultScopesProvider;
+import consulo.ide.setting.ShowSettingsUtil;
+import consulo.language.editor.DaemonCodeAnalyzer;
+import consulo.language.editor.packageDependency.DependencyRule;
+import consulo.language.editor.packageDependency.DependencyValidationManager;
+import consulo.language.editor.scope.localize.AnalysisScopeLocalize;
+import consulo.language.editor.wolfAnalyzer.ProblemScopeHolder;
+import consulo.localize.LocalizeValue;
+import consulo.project.Project;
+import consulo.ui.CheckBox;
+import consulo.ui.ComboBox;
+import consulo.ui.Component;
+import consulo.ui.Hyperlink;
+import consulo.ui.Space;
+import consulo.ui.Table;
+import consulo.ui.TableItemEditor;
+import consulo.ui.ValueComponent;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.*;
-import consulo.ui.ex.awt.table.TableView;
-import consulo.ui.ex.awt.table.ListTableModel;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
+import consulo.ui.ex.action.AnActionEvent;
+import consulo.ui.ex.toolbar.AddAction;
+import consulo.ui.ex.toolbar.EditAction;
+import consulo.ui.ex.toolbar.ToolbarDecoratorBuilderFactory;
+import consulo.ui.layout.DockLayout;
+import consulo.ui.layout.SplitLayoutPosition;
+import consulo.ui.layout.TwoComponentSplitLayout;
+import consulo.ui.model.FlatDataModel;
+import consulo.ui.model.MutableFlatDataModel;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.table.DefaultTableCellRenderer;
-import javax.swing.table.TableCellEditor;
-import javax.swing.table.TableCellRenderer;
-import java.awt.*;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 
-public class DependencyConfigurable implements Configurable {
+/**
+ * Which scopes must not, or alone may, be used in which others.
+ */
+public class DependencyConfigurable implements Configurable, Configurable.NoScroll {
+    /**
+     * Rules can be equal, so the rows are told apart by identity.
+     */
+    private static final class RuleRow {
+        private final DependencyRule myRule;
+
+        private RuleRow(DependencyRule rule) {
+            myRule = rule;
+        }
+    }
+
+    private final class RuleTable {
+        private final boolean myDenyRules;
+        private final MutableFlatDataModel<RuleRow> myRows = FlatDataModel.of(List.of());
+        private final Table<RuleRow> myTable = Table.create(myRows);
+
+        @RequiredUIAccess
+        private RuleTable(boolean denyRules, LocalizeValue toScopeTitle, LocalizeValue fromScopeTitle) {
+            myDenyRules = denyRules;
+            myTable.setAllowMultipleSelect(true);
+            addScopeColumn(toScopeTitle, DependencyRule::getToScope, DependencyRule::setToScope);
+            addScopeColumn(fromScopeTitle, DependencyRule::getFromScope, DependencyRule::setFromScope);
+        }
+
+        private void addScopeColumn(
+            LocalizeValue title,
+            Function<DependencyRule, NamedScope> getter,
+            BiConsumer<DependencyRule, NamedScope> setter
+        ) {
+            myTable.addColumn(title, row -> getter.apply(row.myRule))
+                .setRenderer((presentation, item) -> {
+                    NamedScope scope = item.getValue();
+                    if (scope != null) {
+                        presentation.append(scope.getPresentableName());
+                    }
+                })
+                .setEditor(new TableItemEditor<>() {
+                    @RequiredUIAccess
+                    @Override
+                    public ValueComponent<NamedScope> createComponent(RuleRow row) {
+                        return createScopeBox(getter.apply(row.myRule));
+                    }
+
+                    @RequiredUIAccess
+                    @Override
+                    public void commit(RuleRow row, @Nullable NamedScope scope) {
+                        if (scope != null) {
+                            setter.accept(row.myRule, scope);
+                        }
+                    }
+                });
+        }
+
+        @RequiredUIAccess
+        private Component createComponent() {
+            return ToolbarDecoratorBuilderFactory.getInstance()
+                .create(myTable)
+                .disableAction(EditAction.class)
+                .addOrReplaceAction(new AddAction<>() {
+                    @RequiredUIAccess
+                    @Override
+                    protected void doAdd(AnActionEvent e) {
+                        NamedScope scope = DefaultScopesProvider.getAllScope();
+                        RuleRow row = new RuleRow(new DependencyRule(scope, scope, myDenyRules));
+                        myRows.add(row);
+                        myTable.selectItems(List.of(row));
+                    }
+                })
+                .build();
+        }
+
+        private List<DependencyRule> getRules() {
+            List<DependencyRule> rules = new ArrayList<>(myRows.getSize());
+            for (RuleRow row : myRows) {
+                rules.add(row.myRule);
+            }
+            return rules;
+        }
+
+        @RequiredUIAccess
+        private void reset(DependencyRule[] rules) {
+            myRows.replaceAll(
+                Arrays.stream(rules)
+                    .filter(rule -> rule.isDenyRule() == myDenyRules)
+                    .map(rule -> new RuleRow(rule.createCopy()))
+                    .toList()
+            );
+        }
+    }
+
     private final Project myProject;
-    private MyTableModel myDenyRulesModel;
-    private MyTableModel myAllowRulesModel;
-    private TableView<DependencyRule> myDenyTable;
-    private TableView<DependencyRule> myAllowTable;
 
-    private final ColumnInfo<DependencyRule, NamedScope> DENY_USAGES_OF =
-        new LeftColumn(AnalysisScopeLocalize.dependencyConfigurableDenyTableColumn1());
-    private final ColumnInfo<DependencyRule, NamedScope> DENY_USAGES_IN =
-        new RightColumn(AnalysisScopeLocalize.dependencyConfigurableDenyTableColumn2());
-    private final ColumnInfo<DependencyRule, NamedScope> ALLOW_USAGES_OF =
-        new LeftColumn(AnalysisScopeLocalize.dependencyConfigurableAllowTableColumn1());
-    private final ColumnInfo<DependencyRule, NamedScope> ALLOW_USAGES_ONLY_IN =
-        new RightColumn(AnalysisScopeLocalize.dependencyConfigurableAllowTableColumn2());
-
-    private JPanel myWholePanel;
-    private JPanel myDenyPanel;
-    private JPanel myAllowPanel;
-    private JCheckBox mySkipImports;
-    private static final Logger LOG = Logger.getInstance(DependencyConfigurable.class);
+    private @Nullable RuleTable myDenyTable;
+    private @Nullable RuleTable myAllowTable;
+    private @Nullable CheckBox mySkipImportsBox;
 
     public DependencyConfigurable(Project project) {
         myProject = project;
@@ -75,226 +166,150 @@ public class DependencyConfigurable implements Configurable {
         return AnalysisScopeLocalize.dependencyConfigurableDisplayName();
     }
 
-    @Override
     @RequiredUIAccess
-    public consulo.ui.Component createUIComponent(Disposable parentDisposable) {
-        myDenyRulesModel = new MyTableModel(myProject, new ColumnInfo[]{DENY_USAGES_OF, DENY_USAGES_IN}, true);
-        myDenyRulesModel.setSortable(false);
+    @Override
+    public Component createUIComponent(Disposable uiDisposable) {
+        RuleTable denyTable = new RuleTable(
+            true,
+            AnalysisScopeLocalize.dependencyConfigurableDenyTableColumn1(),
+            AnalysisScopeLocalize.dependencyConfigurableDenyTableColumn2()
+        );
+        myDenyTable = denyTable;
+        RuleTable allowTable = new RuleTable(
+            false,
+            AnalysisScopeLocalize.dependencyConfigurableAllowTableColumn1(),
+            AnalysisScopeLocalize.dependencyConfigurableAllowTableColumn2()
+        );
+        myAllowTable = allowTable;
+        CheckBox skipImportsBox = CheckBox.create(AnalysisScopeLocalize.skipImportStatementsCheckboxTitle());
+        mySkipImportsBox = skipImportsBox;
 
-        myAllowRulesModel = new MyTableModel(myProject, new ColumnInfo[]{ALLOW_USAGES_OF, ALLOW_USAGES_ONLY_IN}, false);
-        myAllowRulesModel.setSortable(false);
+        TwoComponentSplitLayout splitLayout = TwoComponentSplitLayout.create(SplitLayoutPosition.VERTICAL);
+        splitLayout.setProportion(50);
+        splitLayout.setFirstComponent(denyTable.createComponent());
+        splitLayout.setSecondComponent(allowTable.createComponent());
 
-        myDenyTable = new TableView<>(myDenyRulesModel);
-        myDenyPanel.add(createRulesPanel(myDenyRulesModel, myDenyTable), BorderLayout.CENTER);
-        myAllowTable = new TableView<>(myAllowRulesModel);
-        myAllowPanel.add(createRulesPanel(myAllowRulesModel, myAllowTable), BorderLayout.CENTER);
-        return TargetAWT.wrap(myWholePanel);
+        DockLayout layout = DockLayout.create(Space.MEDIUM);
+        layout.center(splitLayout);
+        layout.bottom(
+            DockLayout.create(Space.MEDIUM)
+                .left(skipImportsBox)
+                .right(Hyperlink.create(
+                    AnalysisScopeLocalize.dependencyConfigurableEditScopes(),
+                    event -> ShowSettingsUtil.getInstance().editConfigurable(layout, new ScopeChooserConfigurable(myProject))
+                ))
+        );
+        return layout;
     }
 
-    private JPanel createRulesPanel(MyTableModel model, TableView<DependencyRule> table) {
-        table.setSurrendersFocusOnKeystroke(true);
-        table.setPreferredScrollableViewportSize(new Dimension(300, 150));
-        table.setShowGrid(true);
-        table.setRowHeight(new PackageSetChooserCombo(myProject, null).getPreferredSize().height);
+    @RequiredUIAccess
+    private ComboBox<NamedScope> createScopeBox(@Nullable NamedScope selected) {
+        DependencyValidationManager manager = DependencyValidationManager.getInstance(myProject);
+        List<NamedScope> scopes = new ArrayList<>(List.of(manager.getScopes()));
+        for (PackageSet unnamedScope : manager.getUnnamedScopes().values()) {
+            scopes.add(new NamedScope.UnnamedScope(unnamedScope));
+        }
+        scopes.remove(myProject.getInstance(ProblemScopeHolder.class).getProblemsScope());
 
-        return ToolbarDecorator.createDecorator(table).createPanel();
+        ComboBox<NamedScope> comboBox = ComboBox.create(scopes);
+        comboBox.setTextRenderer(scope -> scope == null ? LocalizeValue.empty() : scope.getPresentableName());
+        comboBox.setValue(
+            scopes.stream().filter(scope -> selected != null && scope.getName().equals(selected.getName())).findFirst().orElse(null),
+            false
+        );
+        return comboBox;
     }
 
-    @Override
-    @RequiredUIAccess
-    public consulo.ui.@Nullable Component getPreferredFocusedUIComponent() {
-        return myDenyTable == null ? null : TargetAWT.wrap(myDenyTable);
+    private List<DependencyRule> getRules() {
+        if (myDenyTable == null || myAllowTable == null) {
+            return List.of();
+        }
+        List<DependencyRule> rules = new ArrayList<>(myDenyTable.getRules());
+        rules.addAll(myAllowTable.getRules());
+        return rules;
     }
 
-    @Override
     @RequiredUIAccess
-    public void apply() throws ConfigurationException {
-        stopTableEditing();
-        DependencyValidationManager validationManager = DependencyValidationManager.getInstance(myProject);
-        validationManager.removeAllRules();
-        Map<String, PackageSet> unUsed = new HashMap<>(validationManager.getUnnamedScopes());
-        List<DependencyRule> modelItems = new ArrayList<>();
-        modelItems.addAll(myDenyRulesModel.getItems());
-        modelItems.addAll(myAllowRulesModel.getItems());
-        for (DependencyRule rule : modelItems) {
-            validationManager.addRule(rule);
-            NamedScope fromScope = rule.getFromScope();
-            if (fromScope instanceof NamedScope.UnnamedScope) {
-                PackageSet fromPackageSet = fromScope.getValue();
-                LOG.assertTrue(fromPackageSet != null);
-                unUsed.remove(fromPackageSet.getText());
-            }
-            NamedScope toScope = rule.getToScope();
-            if (toScope instanceof NamedScope.UnnamedScope) {
-                PackageSet toPackageSet = toScope.getValue();
-                LOG.assertTrue(toPackageSet != null);
-                unUsed.remove(toPackageSet.getText());
+    @Override
+    public void apply() {
+        if (myDenyTable == null || myAllowTable == null || mySkipImportsBox == null) {
+            return;
+        }
+        myDenyTable.myTable.stopEditing();
+        myAllowTable.myTable.stopEditing();
+
+        DependencyValidationManager manager = DependencyValidationManager.getInstance(myProject);
+        Set<String> storedScopes = Set.copyOf(manager.getUnnamedScopes().keySet());
+        manager.removeAllRules();
+        Set<String> usedScopes = new HashSet<>();
+        for (DependencyRule rule : getRules()) {
+            // the tables go on with their own rules
+            manager.addRule(rule.createCopy());
+            addUnnamedScope(rule.getFromScope(), usedScopes);
+            addUnnamedScope(rule.getToScope(), usedScopes);
+        }
+        for (String text : storedScopes) {
+            if (!usedScopes.contains(text)) {
+                manager.getUnnamedScopes().remove(text);
             }
         }
-        for (String text : unUsed.keySet()) {//cleanup
-            validationManager.getUnnamedScopes().remove(text);
-        }
 
-        validationManager.setSkipImportStatements(mySkipImports.isSelected());
+        manager.setSkipImportStatements(mySkipImportsBox.getValueOrError());
 
         DaemonCodeAnalyzer.getInstance(myProject).restart();
     }
 
-    private void stopTableEditing() {
-        myDenyTable.stopEditing();
-        myAllowTable.stopEditing();
+    private static void addUnnamedScope(@Nullable NamedScope scope, Set<String> texts) {
+        PackageSet packageSet = scope instanceof NamedScope.UnnamedScope ? scope.getValue() : null;
+        if (packageSet != null) {
+            texts.add(packageSet.getText());
+        }
     }
 
-    @Override
     @RequiredUIAccess
+    @Override
     public void reset() {
-        DependencyValidationManager validationManager = DependencyValidationManager.getInstance(myProject);
-        DependencyRule[] rules = validationManager.getAllRules();
-        List<DependencyRule> denyList = new ArrayList<>();
-        List<DependencyRule> allowList = new ArrayList<>();
-        for (DependencyRule rule : rules) {
-            if (rule.isDenyRule()) {
-                denyList.add(rule.createCopy());
-            }
-            else {
-                allowList.add(rule.createCopy());
-            }
+        if (myDenyTable == null || myAllowTable == null || mySkipImportsBox == null) {
+            return;
         }
-        myDenyRulesModel.setItems(denyList);
-        myAllowRulesModel.setItems(allowList);
-        mySkipImports.setSelected(validationManager.skipImportStatements());
+        DependencyValidationManager manager = DependencyValidationManager.getInstance(myProject);
+        DependencyRule[] rules = manager.getAllRules();
+        myDenyTable.reset(rules);
+        myAllowTable.reset(rules);
+        mySkipImportsBox.setValue(manager.skipImportStatements());
     }
 
-    @Override
     @RequiredUIAccess
+    @Override
     public boolean isModified() {
-        DependencyValidationManager validationManager = DependencyValidationManager.getInstance(myProject);
-        if (validationManager.skipImportStatements() != mySkipImports.isSelected()) {
+        if (mySkipImportsBox == null) {
+            return false;
+        }
+        DependencyValidationManager manager = DependencyValidationManager.getInstance(myProject);
+        if (manager.skipImportStatements() != mySkipImportsBox.getValueOrError()) {
             return true;
         }
-        List<DependencyRule> rules = new ArrayList<>();
-        rules.addAll(myDenyRulesModel.getItems());
-        rules.addAll(myAllowRulesModel.getItems());
-        return !Arrays.asList(validationManager.getAllRules()).equals(rules);
+
+        // the deny rules come first here, whatever order they are stored in
+        List<DependencyRule> storedRules = new ArrayList<>();
+        for (DependencyRule rule : manager.getAllRules()) {
+            if (rule.isDenyRule()) {
+                storedRules.add(rule);
+            }
+        }
+        for (DependencyRule rule : manager.getAllRules()) {
+            if (!rule.isDenyRule()) {
+                storedRules.add(rule);
+            }
+        }
+        return !storedRules.equals(getRules());
     }
 
-    @Override
     @RequiredUIAccess
+    @Override
     public void disposeUIResources() {
-    }
-
-    private static final DefaultTableCellRenderer
-        CELL_RENDERER = new DefaultTableCellRenderer() {
-        @Override
-        public Component getTableCellRendererComponent(
-            JTable table,
-            Object value,
-            boolean isSelected,
-            boolean hasFocus,
-            int row,
-            int column
-        ) {
-            super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
-            setText(value == null ? "" : ((NamedScope) value).getName());
-            return this;
-        }
-    };
-
-    public abstract class MyColumnInfo extends ColumnInfo<DependencyRule, NamedScope> {
-        protected MyColumnInfo(LocalizeValue name) {
-            super(name);
-        }
-
-        @Override
-        public boolean isCellEditable(DependencyRule rule) {
-            return true;
-        }
-
-        @Override
-        public TableCellRenderer getRenderer(DependencyRule rule) {
-            return CELL_RENDERER;
-        }
-
-        @Override
-        public TableCellEditor getEditor(DependencyRule packageSetDependencyRule) {
-            return new AbstractTableCellEditor() {
-                private PackageSetChooserCombo myCombo;
-
-                @Override
-                public Object getCellEditorValue() {
-                    return myCombo.getSelectedScope();
-                }
-
-                @Override
-                public Component getTableCellEditorComponent(JTable table, Object value, boolean isSelected, int row, int column) {
-                    myCombo = new PackageSetChooserCombo(myProject, value == null ? null : ((NamedScope) value).getName());
-                    return new CellEditorComponentWithBrowseButton<>(myCombo, this);
-                }
-            };
-        }
-
-        @Override
-        public abstract void setValue(DependencyRule rule, NamedScope packageSet);
-    }
-
-    private class RightColumn extends MyColumnInfo {
-        public RightColumn(LocalizeValue name) {
-            super(name);
-        }
-
-        @Override
-        public NamedScope valueOf(DependencyRule rule) {
-            return rule.getFromScope();
-        }
-
-        @Override
-        public void setValue(DependencyRule rule, NamedScope set) {
-            rule.setFromScope(set);
-        }
-    }
-
-    private class LeftColumn extends MyColumnInfo {
-        public LeftColumn(LocalizeValue name) {
-            super(name);
-        }
-
-        @Override
-        public NamedScope valueOf(DependencyRule rule) {
-            return rule.getToScope();
-        }
-
-        @Override
-        public void setValue(DependencyRule rule, NamedScope set) {
-            rule.setToScope(set);
-        }
-    }
-
-    private static class MyTableModel extends ListTableModel<DependencyRule> implements EditableModel {
-        private final Project myProject;
-        private final boolean myDenyRule;
-
-        public MyTableModel(Project project, ColumnInfo[] columnInfos, boolean isDenyRule) {
-            super(columnInfos);
-            myProject = project;
-            myDenyRule = isDenyRule;
-        }
-
-        @Override
-        public void addRow() {
-            List<DependencyRule> newList = new ArrayList<>(getItems());
-            NamedScope scope = DefaultScopesProvider.getAllScope();
-            newList.add(new DependencyRule(scope, scope, myDenyRule));
-            setItems(newList);
-        }
-
-        @Override
-        public void exchangeRows(int index1, int index2) {
-            List<DependencyRule> newList = new ArrayList<>(getItems());
-            DependencyRule r1 = newList.get(index1);
-            DependencyRule r2 = newList.get(index2);
-            newList.set(index1, r2);
-            newList.set(index2, r1);
-            setItems(newList);
-        }
+        myDenyTable = null;
+        myAllowTable = null;
+        mySkipImportsBox = null;
     }
 }

@@ -145,11 +145,9 @@ public class ActionMacro implements JDOMExternalizable {
     return myName;
   }
 
-  @Override
-  protected Object clone() {
+  public ActionMacro copy() {
     ActionMacro copy = new ActionMacro(myName);
-    for (int i = 0; i < myActions.size(); i++) {
-      ActionDescriptor action = myActions.get(i);
+    for (ActionDescriptor action : myActions) {
       copy.myActions.add((ActionDescriptor)action.clone());
     }
 
@@ -310,6 +308,17 @@ public class ActionMacro implements JDOMExternalizable {
 
     @Override
     public void playBack(DataContext context) {
+    }
+
+    @Override
+    public boolean equals(@Nullable Object o) {
+      return this == o
+        || o instanceof ShortcutActionDesciption that && myKeyStroke.equals(that.myKeyStroke);
+    }
+
+    @Override
+    public int hashCode() {
+      return myKeyStroke.hashCode();
     }
 
     @Override
