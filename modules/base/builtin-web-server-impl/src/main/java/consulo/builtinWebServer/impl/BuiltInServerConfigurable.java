@@ -45,7 +45,7 @@ public class BuiltInServerConfigurable extends SimpleConfigurableByProperties im
         BuiltInServerOptions options = BuiltInServerOptions.getInstance();
 
         VerticalLayout root = VerticalLayout.create();
-        IntBox portBox = IntBox.create().withRange(0, Short.MAX_VALUE & 0xFFFF);
+        IntBox portBox = IntBox.create().withRange(0, 65535);
         propertyBuilder.add(portBox, options::getBuiltInServerPort, options::setBuiltInServerPort);
         root.add(LabeledBuilder.simple(BuiltInServerLocalize.settingValueBuiltinServerPortLabel(), portBox));
 
