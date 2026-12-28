@@ -15,17 +15,16 @@
  */
 package consulo.ide.impl.idea.application.options.codeStyle;
 
-import consulo.application.Application;
-import consulo.application.localize.ApplicationLocalize;
 import consulo.configurable.ConfigurationException;
 import consulo.dataContext.DataManager;
 import consulo.disposer.Disposable;
-import consulo.disposer.Disposer;
 import consulo.language.Language;
 import consulo.language.codeStyle.CodeStyleSettings;
+import consulo.language.codeStyle.CommonCodeStyleSettings;
 import consulo.language.codeStyle.arrangement.Rearranger;
 import consulo.language.codeStyle.arrangement.std.ArrangementStandardSettingsAware;
 import consulo.language.codeStyle.impl.internal.CodeStyleSchemesModelImpl;
+import consulo.language.codeStyle.impl.internal.ui.ArrangementPanel;
 import consulo.language.codeStyle.impl.internal.ui.CodeStylePagesPanel;
 import consulo.language.codeStyle.localize.CodeStyleLocalize;
 import consulo.language.codeStyle.property.CodeStyleDescription;
@@ -33,7 +32,6 @@ import consulo.language.codeStyle.property.CodeStylePage;
 import consulo.language.codeStyle.property.CodeStyleProperty;
 import consulo.language.codeStyle.property.CodeStyleValues;
 import consulo.language.codeStyle.property.StandardCodeStyle;
-import consulo.language.codeStyle.ui.setting.arrangement.ArrangementSettingsPanel;
 import consulo.localize.LocalizeValue;
 import consulo.ui.Component;
 import consulo.ui.Hyperlink;
@@ -42,16 +40,13 @@ import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.event.HyperlinkEvent;
 import consulo.ui.ex.action.ActionGroup;
 import consulo.ui.ex.action.DumbAwareAction;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.ui.ex.popup.JBPopupFactory;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.HorizontalLayout;
-import consulo.virtualFileSystem.fileType.FileType;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Comparator;
 import java.util.LinkedHashSet;
-import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -64,20 +59,16 @@ public class LanguageCodeStylePanel extends SchemeCodeStylePanel {
     private final CodeStyleDescription myDescription;
     private final CodeStylePagesPanel myPagesPanel;
     // the panel edits the settings of one scheme at a time
-    private final @Nullable ArrangementSettingsPanel myArrangementPanel;
+    private final @Nullable ArrangementPanel myArrangementPanel;
 
     @RequiredUIAccess
     public LanguageCodeStylePanel(CodeStyleSchemesModelImpl model, CodeStyleDescription description, Disposable uiDisposable) {
         super(model);
         myDescription = description;
         myPagesPanel = new CodeStylePagesPanel(model.getProject(), description, uiDisposable);
-        myArrangementPanel = createArrangementPanel(model, description);
+        myArrangementPanel = createArrangementPanel(description.getLanguage());
         if (myArrangementPanel != null) {
-            Disposer.register(uiDisposable, myArrangementPanel);
-            myPagesPanel.addTab(
-                ApplicationLocalize.arrangementTitleSettingsTab(),
-                TargetAWT.wrap(Objects.requireNonNull(myArrangementPanel.getPanel()))
-            );
+            myPagesPanel.addTab(CodeStyleLocalize.arrangementTitleSettingsTab(), myArrangementPanel.getComponent());
         }
         init(myPagesPanel.getComponent());
     }
@@ -91,16 +82,15 @@ public class LanguageCodeStylePanel extends SchemeCodeStylePanel {
     protected void show(EditedScheme scheme) {
         myPagesPanel.show(getValues(scheme.edited()));
         if (myArrangementPanel != null) {
-            myArrangementPanel.reset(scheme.edited());
+            myArrangementPanel.show(getCommonSettings(scheme));
         }
     }
 
     @Override
     @RequiredUIAccess
     protected void saveShown(EditedScheme scheme) {
-        // the rules which are there by default are not written
-        if (myArrangementPanel != null && myArrangementPanel.isModified(scheme.edited())) {
-            myArrangementPanel.apply(scheme.edited());
+        if (myArrangementPanel != null) {
+            myArrangementPanel.save(getCommonSettings(scheme));
         }
     }
 
@@ -233,34 +223,14 @@ public class LanguageCodeStylePanel extends SchemeCodeStylePanel {
         myPagesPanel.selectTab(title);
     }
 
-    /**
-     * The rules of the arrangement can only be edited on Swing yet.
-     */
+    private CommonCodeStyleSettings getCommonSettings(EditedScheme scheme) {
+        return scheme.edited().getCommonSettings(myDescription.getLanguage());
+    }
+
     @RequiredUIAccess
-    private static @Nullable ArrangementSettingsPanel createArrangementPanel(CodeStyleSchemesModelImpl model, CodeStyleDescription description) {
-        Language language = description.getLanguage();
-        FileType fileType = language.getAssociatedFileType();
-        if (fileType == null
-            || !Application.get().isSwingApplication()
-            || !(Rearranger.forLanguage(language) instanceof ArrangementStandardSettingsAware)) {
-            return null;
-        }
-
-        return new ArrangementSettingsPanel(model.getSelectedScheme().getCodeStyleSettings(), language) {
-            @Override
-            protected int getRightMargin() {
-                return 80;
-            }
-
-            @Override
-            protected FileType getFileType() {
-                return fileType;
-            }
-
-            @Override
-            protected @Nullable String getPreviewText() {
-                return null;
-            }
-        };
+    private static @Nullable ArrangementPanel createArrangementPanel(Language language) {
+        return Rearranger.forLanguage(language) instanceof ArrangementStandardSettingsAware settingsAware
+            ? new ArrangementPanel(language, settingsAware)
+            : null;
     }
 }

@@ -181,7 +181,6 @@ open module consulo.ide.impl {
     exports consulo.ide.impl.idea.application.options;
     exports consulo.ide.impl.idea.application.options.codeStyle;
     exports consulo.ide.impl.idea.application.options.codeStyle.arrangement.action;
-    exports consulo.ide.impl.idea.application.options.codeStyle.arrangement.component;
     exports consulo.ide.impl.idea.application.options.codeStyle.excludedFiles;
     exports consulo.ide.impl.idea.application.options.colors;
     exports consulo.ide.impl.idea.application.options.colors.highlighting;

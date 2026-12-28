@@ -4,28 +4,36 @@ action.set.from:
     text: Set from…
 action.stop:
     text: Stop
-arrangement.action.rule.add.description:
-    text: Add new arrangement rule
-arrangement.action.rule.add.text:
-    text: Add rule
-arrangement.action.rule.edit.description:
-    text: Edit selected arrangement rule
-arrangement.action.rule.edit.text:
-    text: Edit rule
-arrangement.action.rule.move.down.description:
-    text: Move selected arrangement rule(s) down
-arrangement.action.rule.move.down.text:
-    text: Move down
-arrangement.action.rule.move.up.description:
-    text: Move selected arrangement rule(s) up
-arrangement.action.rule.move.up.text:
-    text: Move up
-arrangement.action.rule.remove.description:
-    text: Remove selected arrangement rule(s)
-arrangement.action.rule.remove.text:
-    text: Remove rule(s)
+arrangement.action.section.add:
+    text: Add Section Comment...
 arrangement.order.name:
     text: Order
+arrangement.rule.add.title:
+    text: Add Matching Rule
+arrangement.rule.column:
+    text: Rule
+arrangement.rule.edit.title:
+    text: Edit Matching Rule
+arrangement.rule.invalid.pattern:
+    text: 'The pattern is wrong: {0}'
+arrangement.rule.inverted:
+    text: Any type except this one
+arrangement.rule.match.any:
+    text: Any
+arrangement.rule.match.column:
+    text: Has It
+arrangement.rule.match.no:
+    text: 'No'
+arrangement.rule.match.yes:
+    text: 'Yes'
+arrangement.rule.section.end:
+    text: End of section
+arrangement.rule.section.start:
+    text: Start of section
+arrangement.section.add.title:
+    text: Add Section Comment
+arrangement.section.edit.title:
+    text: Edit Section Comment
 arrangement.settings.additional.force.combobox.name:
     text: 'Force rearrange:'
 arrangement.settings.additional.force.rearrange.according.to.dialog:
@@ -34,8 +42,6 @@ arrangement.settings.additional.force.rearrange.always:
     text: Always
 arrangement.settings.additional.force.rearrange.never:
     text: Never
-arrangement.settings.additional.title:
-    text: Additional Settings
 arrangement.settings.groups.dependent.methods:
     text: Keep dependent methods together
 arrangement.settings.groups.getters.and.setters.together:
@@ -56,10 +62,6 @@ arrangement.settings.section.groups:
     text: Grouping rules
 arrangement.settings.section.match:
     text: Matching rules
-arrangement.settings.section.rule.custom.token.title:
-    text: Rules Alias Definitions
-arrangement.settings.section.rule.sequence:
-    text: 'Rules alias definitions:'
 arrangement.settings.text.entry.type.xml.attribute:
     text: attribute
 arrangement.settings.text.entry.type.xml.tag:
@@ -84,14 +86,8 @@ arrangement.settings.validation.empty.section.rule:
     text: A section without arrangement entries is not inserted.
 arrangement.settings.validation.end.section.rule.without.start:
     text: There is no start of the section for this end.
-arrangement.text.empty.rule:
-    text: <empty rule>
-arrangement.text.modifier:
-    text: Modifier
 arrangement.text.name:
     text: Name
-arrangement.text.type:
-    text: Type
 arrangement.title.settings.tab:
     text: Arrangement
 async.formatting.service.cancel:

@@ -276,22 +276,6 @@ public class ArrangementUtil {
     }
 
     
-    public static ArrangementUiComponent buildUiComponent(
-        StdArrangementTokenUiRole role,
-        List<ArrangementSettingsToken> tokens,
-        ArrangementColorsProvider colorsProvider,
-        ArrangementStandardSettingsManager settingsManager
-    ) throws IllegalArgumentException {
-        for (ArrangementUiComponentFactory factory : ArrangementUiComponentFactory.EP_NAME.getExtensionList()) {
-            ArrangementUiComponent result = factory.build(role, tokens, colorsProvider, settingsManager);
-            if (result != null) {
-                return result;
-            }
-        }
-        throw new IllegalArgumentException("Unsupported UI token role " + role);
-    }
-
-    
     public static List<CompositeArrangementSettingsToken> flatten(CompositeArrangementSettingsToken base) {
         List<CompositeArrangementSettingsToken> result = new ArrayList<>();
         Queue<CompositeArrangementSettingsToken> toProcess = new LinkedList<>();
