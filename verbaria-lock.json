@@ -3,7 +3,7 @@
   "project" : "consulo",
   "projectVersion" : "master",
   "sourceLocale" : "en-US",
-  "generatedAt" : "2026-12-24T20:44:34.582045112Z",
+  "generatedAt" : "2026-12-28T01:19:22.246382492Z",
   "documents" : {
     "consulo.accountManagement.AccountManagementLocalize" : {
       "source" : {
@@ -27,7 +27,7 @@
     },
     "consulo.application.ApplicationLocalize" : {
       "source" : {
-        "sig" : "efd805dbb0a0e9add71a85c2b5e171be"
+        "sig" : "2baceabde32132ce8304fbd62c3dc5e2"
       }
     },
     "consulo.bookmark.BookmarkLocalize" : {
@@ -167,7 +167,7 @@
     },
     "consulo.ide.IdeLocalize" : {
       "source" : {
-        "sig" : "339703c1b5bfd6c3161031335e15899f"
+        "sig" : "0eb87cf5d7b13468c27f456fdbadd69e"
       }
     },
     "consulo.ide.tipOfDay.impl.TipOfDayLocalize" : {
@@ -182,12 +182,12 @@
     },
     "consulo.language.codeStyle.CodeStyleLocalize" : {
       "source" : {
-        "sig" : "b4fc042ab36814b1577503289c149311"
+        "sig" : "7e20936fb3e3c15dc48515500202e1b7"
       }
     },
     "consulo.language.copyright.LanguageCopyrightLocalize" : {
       "source" : {
-        "sig" : "34347af6d3b0f0c2c0657d499f72da10"
+        "sig" : "2eb60abc894fcf73da1bb5466ea43573"
       }
     },
     "consulo.language.duplicateAnalysis.DuplicateAnalysisLocalize" : {
@@ -197,7 +197,7 @@
     },
     "consulo.language.editor.CodeInsightLocalize" : {
       "source" : {
-        "sig" : "4e7308e8d523591074e97cc56605bee1"
+        "sig" : "9be207cc11147dd782e3359447762f91"
       }
     },
     "consulo.language.editor.CommonQuickFixLocalize" : {
@@ -217,7 +217,7 @@
     },
     "consulo.language.editor.inspection.InspectionLocalize" : {
       "source" : {
-        "sig" : "4581de937a4e8c63d402a3b9749a7980"
+        "sig" : "e02c574bc0f50846e332ff79c1b8afec"
       }
     },
     "consulo.language.editor.refactoring.RefactoringLocalize" : {
@@ -350,6 +350,11 @@
         "sig" : "4d64f246fdc974b760d0de007cdd3a1a"
       }
     },
+    "consulo.sandboxPlugin.SandLocalize" : {
+      "source" : {
+        "sig" : "ff2a10710c323810e2cd741a8640896f"
+      }
+    },
     "consulo.task.TaskLocalize" : {
       "source" : {
         "sig" : "de18e20c11584cc269cff68c91754f98"
@@ -362,7 +367,7 @@
     },
     "consulo.ui.ex.UILocalize" : {
       "source" : {
-        "sig" : "5503be1937dea32f7a7bf6f1f16173a4"
+        "sig" : "495963f7c2a77d0b6c19cc6684f2b75f"
       }
     },
     "consulo.ui.ex.UnicodeShortcutLocalize" : {
@@ -372,7 +377,7 @@
     },
     "consulo.ui.ex.keymap.KeyMapLocalize" : {
       "source" : {
-        "sig" : "ec32686e4fb2034e3caf3b28d645e796"
+        "sig" : "e8b61699b657eabe4ef895775856a18f"
       }
     },
     "consulo.usage.UsageLocalize" : {
@@ -402,7 +407,7 @@
     },
     "consulo.virtualFileSystem.fileType.FileTypeLocalize" : {
       "source" : {
-        "sig" : "cbae80f4545943301fb1bc5060b3dcb6"
+        "sig" : "38f9cbc87324c2aaf40a2619825c19db"
       }
     },
     "consulo.virtualFileSystem.status.FileStatusLocalize" : {
@@ -412,7 +417,7 @@
     },
     "consulo.webBrowser.WebBrowserLocalize" : {
       "source" : {
-        "sig" : "685c99364cac3945260b4f6d95c0eb13"
+        "sig" : "21c15b1ebe142c1f47906512355e19d6"
       }
     }
   }
