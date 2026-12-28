@@ -220,6 +220,7 @@ public abstract class PerFileMappingsBase<T> implements PersistentStateComponent
     }
 
     
+    @Override
     public abstract List<T> getAvailableValues();
 
     protected abstract @Nullable String serialize(T t);

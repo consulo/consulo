@@ -17,7 +17,6 @@ package consulo.ide.impl.idea.ui.tabs;
 
 import consulo.language.editor.scope.NamedScopeManager;
 import consulo.project.Project;
-import consulo.ui.ex.awt.util.ColorUtil;
 import org.jspecify.annotations.Nullable;
 import org.jdom.Element;
 
@@ -25,15 +24,12 @@ import org.jdom.Element;
  * @author spleaner
  * @author Konstantin Bulenkov
  */
-class FileColorConfiguration implements Cloneable {
+class FileColorConfiguration {
     private static final String COLOR = "color";
     private static final String SCOPE_NAME = "scope";
 
-    private String myScopeName;
-    private String myColorName;
-
-    public FileColorConfiguration() {
-    }
+    private final String myScopeName;
+    private final String myColorName;
 
     public FileColorConfiguration(String scopeName, String colorName) {
         myScopeName = scopeName;
@@ -44,20 +40,8 @@ class FileColorConfiguration implements Cloneable {
         return myScopeName;
     }
 
-    public void setScopeName(String scopeName) {
-        myScopeName = scopeName;
-    }
-
     public String getColorName() {
         return myColorName;
-    }
-
-    public String getColorPresentableName() {
-        return ColorUtil.fromHex(myColorName, null) == null ? myColorName : "Custom";
-    }
-
-    public void setColorName(String colorName) {
-        myColorName = colorName;
     }
 
     public boolean isValid(Project project) {
@@ -103,16 +87,6 @@ class FileColorConfiguration implements Cloneable {
     @Override
     public int hashCode() {
         return 31 * myScopeName.hashCode() + myColorName.hashCode();
-    }
-
-    @Override
-    public FileColorConfiguration clone() throws CloneNotSupportedException {
-        FileColorConfiguration result = new FileColorConfiguration();
-
-        result.myColorName = myColorName;
-        result.myScopeName = myScopeName;
-
-        return result;
     }
 
     public static @Nullable FileColorConfiguration load(Element e) {

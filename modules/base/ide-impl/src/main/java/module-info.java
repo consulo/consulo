@@ -325,7 +325,6 @@ open module consulo.ide.impl {
     exports consulo.ide.impl.idea.moduleDependencies;
     exports consulo.ide.impl.idea.navigation;
     exports consulo.ide.impl.idea.notification.impl.actions;
-    exports consulo.ide.impl.idea.notification.impl.ui;
     exports consulo.ide.impl.idea.openapi.actionSystem.impl;
     exports consulo.ide.impl.idea.openapi.application;
     exports consulo.ide.impl.idea.openapi.application.ex;
@@ -435,7 +434,6 @@ open module consulo.ide.impl {
     exports consulo.ide.impl.idea.util.text;
     exports consulo.ide.impl.idea.util.ui;
     exports consulo.ide.impl.idea.util.ui.accessibility;
-    exports consulo.ide.impl.idea.util.ui.tree;
     exports consulo.ide.impl.language;
     exports consulo.ide.impl.language.codeStyle;
     exports consulo.ide.impl.language.editor;

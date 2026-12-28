@@ -274,10 +274,22 @@ public final class EncodingProjectManagerImpl implements EncodingProjectManager,
             .collect(Collectors.toMap(p -> p.getFirst(), p -> p.getSecond(), (c1, c2) -> c1));
     }
 
+    @RequiredUIAccess
     @Override
     public void setMapping(Map<? extends VirtualFile, ? extends Charset> mapping) {
+        setMapping(mapping, Map.of());
+    }
+
+    /**
+     * @param answers what to do with the files whose content does not fit the new encoding. A file without an answer keeps its encoding.
+     */
+    @RequiredUIAccess
+    void setMapping(
+        Map<? extends VirtualFile, ? extends Charset> mapping,
+        Map<VirtualFile, IncompatibleEncodingQuestion.Answer> answers
+    ) {
         Application app = myProject.getApplication();
-        app.assertWriteAccessAllowed();
+        app.assertIsDispatchThread();
         FileDocumentManager.getInstance().saveAllDocuments();  // consider all files as unmodified
         Map<VirtualFilePointer, Charset> newMap = new HashMap<>(mapping.size());
         Map<VirtualFilePointer, Charset> oldMap = new HashMap<>(myMapping);
@@ -313,10 +325,19 @@ public final class EncodingProjectManagerImpl implements EncodingProjectManager,
                         catch (IOException e) {
                             continue;
                         }
-                        // ask whether to reload/convert when in doubt
-                        boolean changed = new ChangeFileEncodingAction(app).chosen(document, null, virtualFile, bytes, charset);
-
-                        if (!changed) {
+                        // the content is converted before the encodings of the directories change, as that reloads the documents
+                        IncompatibleEncodingQuestion.Answer answer = answers.get(virtualFile);
+                        if (EncodingUtil.isAbsolutelySafe(virtualFile, document.getText(), bytes, charset)) {
+                            ChangeFileEncodingAction.setEncoding(app, myProject, virtualFile, charset);
+                        }
+                        else if (answer != null && answer != IncompatibleEncodingQuestion.Answer.CANCEL) {
+                            ChangeFileEncodingAction.changeTo(app, myProject, document, null, virtualFile, charset, answer);
+                        }
+                        else {
+                            Charset oldCharset = oldMap.get(pointer);
+                            if (oldCharset != null) {
+                                newMap.put(pointer, oldCharset);
+                            }
                             continue;
                         }
                     }
@@ -581,19 +602,18 @@ public final class EncodingProjectManagerImpl implements EncodingProjectManager,
     }
 
     public enum BOMForNewUTF8Files {
-        ALWAYS("with BOM"),
-        NEVER("with NO BOM"),
-        WINDOWS_ONLY("with BOM under Windows, with no BOM otherwise");
+        ALWAYS(IdeLocalize.fileEncodingOptionBomAlways()),
+        NEVER(IdeLocalize.fileEncodingOptionBomNever()),
+        WINDOWS_ONLY(IdeLocalize.fileEncodingOptionBomWindowsOnly());
 
-        private final String name;
+        private final LocalizeValue myText;
 
-        BOMForNewUTF8Files(String name) {
-            this.name = name;
+        BOMForNewUTF8Files(LocalizeValue text) {
+            myText = text;
         }
 
-        @Override
-        public String toString() {
-            return name;
+        public LocalizeValue getText() {
+            return myText;
         }
 
         

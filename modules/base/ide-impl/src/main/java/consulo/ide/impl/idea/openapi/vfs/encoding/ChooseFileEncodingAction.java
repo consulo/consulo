@@ -8,7 +8,6 @@ import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.DefaultActionGroup;
 import consulo.ui.ex.awt.action.ComboBoxAction;
 import consulo.virtualFileSystem.util.LoadTextUtil;
-import consulo.ui.ex.action.DumbAwareAction;
 import consulo.ui.ex.action.LegacyDumbAwareAction;
 import consulo.application.util.NotNullLazyValue;
 import consulo.util.lang.Pair;
@@ -24,8 +23,6 @@ import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.charset.Charset;
-import java.nio.charset.CharsetDecoder;
-import java.nio.charset.CharsetEncoder;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -104,49 +101,17 @@ public abstract class ChooseFileEncodingAction extends ComboBoxAction {
         }
     }
 
-    public static final Charset NO_ENCODING = new Charset("NO_ENCODING", null) {
-        @Override
-        public boolean contains(Charset cs) {
-            return false;
-        }
-
-        @Override
-        public CharsetDecoder newDecoder() {
-            return null;
-        }
-
-        @Override
-        public CharsetEncoder newEncoder() {
-            return null;
-        }
-    };
-
     protected abstract void chosen(@Nullable VirtualFile virtualFile, Charset charset);
 
     
-    protected DefaultActionGroup createCharsetsActionGroup(
-        @Nullable String clearItemText,
-        @Nullable Charset alreadySelected,
-        Function<? super Charset, String> charsetFilter
-    ) {
+    protected DefaultActionGroup createCharsetsActionGroup(Function<? super Charset, String> charsetFilter) {
         DefaultActionGroup group = new DefaultActionGroup();
         List<Charset> favorites = new ArrayList<>(EncodingManager.getInstance().getFavorites());
         Collections.sort(favorites);
         Charset current = myVirtualFile == null ? null : myVirtualFile.getCharset();
         favorites.remove(current);
-        favorites.remove(alreadySelected);
 
-        if (clearItemText != null) {
-            String description = "Clear " + (myVirtualFile == null ? "default" : "file '" + myVirtualFile.getName() + "'") + " encoding.";
-            group.add(new DumbAwareAction(clearItemText, description, null) {
-                @Override
-                @RequiredUIAccess
-                public void actionPerformed(AnActionEvent e) {
-                    chosen(myVirtualFile, NO_ENCODING);
-                }
-            });
-        }
-        if (favorites.isEmpty() && clearItemText == null) {
+        if (favorites.isEmpty()) {
             fillCharsetActions(group, myVirtualFile, Arrays.asList(CharsetToolkit.getAvailableCharsets()), charsetFilter);
         }
         else {

@@ -46,6 +46,13 @@ public interface FileColorManager {
 
     @Nullable Color getColor(String name);
 
+    /**
+     * @param name one of {@link #getColorNames()}, or a hex value
+     */
+    default @Nullable ColorValue getColorValue(String name) {
+        return TargetAWT.from(getColor(name));
+    }
+
     Collection<String> getColorNames();
 
     @Deprecated

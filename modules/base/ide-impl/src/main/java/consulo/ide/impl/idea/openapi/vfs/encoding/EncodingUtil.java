@@ -14,9 +14,8 @@ import consulo.ide.localize.IdeLocalize;
 import consulo.language.editor.refactoring.util.CommonRefactoringUtil;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
-import consulo.project.ProjectLocator;
+import consulo.ui.MessageBoxes;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.Messages;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.io.CharsetToolkit;
 import consulo.util.lang.Pair;
@@ -37,7 +36,6 @@ import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
-import java.util.function.Consumer;
 
 public class EncodingUtil {
     enum FailReason {
@@ -133,16 +131,30 @@ public class EncodingUtil {
         }
     }
 
+    static boolean isAbsolutelySafe(VirtualFile virtualFile, CharSequence text, byte[] bytes, Charset charset) {
+        return isSafeToConvertTo(virtualFile, text, bytes, charset) == Magic8.ABSOLUTELY
+            && isSafeToReloadIn(virtualFile, text, bytes, charset) == Magic8.ABSOLUTELY;
+    }
+
+    static void setEncoding(@Nullable Project project, VirtualFile virtualFile, Charset charset) {
+        if (project == null) {
+            EncodingManager.getInstance().setEncoding(virtualFile, charset);
+        }
+        else {
+            EncodingProjectManager.getInstance(project).setEncoding(virtualFile, charset);
+        }
+    }
+
     @RequiredUIAccess
     static void saveIn(
         Document document,
         Editor editor,
         VirtualFile virtualFile,
-        Charset charset
+        Charset charset,
+        @Nullable Project project
     ) {
         FileDocumentManager documentManager = FileDocumentManager.getInstance();
         documentManager.saveDocument(document);
-        Project project = ProjectLocator.getInstance().guessProjectForFile(virtualFile);
         boolean writable = project == null ? virtualFile.isWritable() : ReadonlyStatusHandler.ensureFilesWritable(project, virtualFile);
         if (!writable) {
             CommonRefactoringUtil.showErrorHint(
@@ -156,35 +168,27 @@ public class EncodingUtil {
         }
 
         EncodingProjectManagerImpl.suppressReloadDuring(() -> {
-            EncodingManager.getInstance().setEncoding(virtualFile, charset);
+            setEncoding(project, virtualFile, charset);
             try {
-                project.getApplication().runWriteAction(() -> {
+                Application.get().runWriteAction(() -> {
                     virtualFile.setCharset(charset);
                     LoadTextUtil.write(project, virtualFile, virtualFile, document.getText(), document.getModificationStamp());
                     return null;
                 });
             }
             catch (IOException io) {
-                Messages.showErrorDialog(project, io.getMessage(), IdeLocalize.dialogTitleErrorWritingFile().get());
+                MessageBoxes.okError(LocalizeValue.ofNullable(io.getMessage())).title(IdeLocalize.dialogTitleErrorWritingFile()).showAsync();
             }
         });
     }
 
     @RequiredUIAccess
-    static void reloadIn(final VirtualFile virtualFile, Charset charset, Project project) {
+    static void reloadIn(final VirtualFile virtualFile, Charset charset, @Nullable Project project) {
         FileDocumentManager documentManager = FileDocumentManager.getInstance();
 
-        Consumer<VirtualFile> setEncoding = file -> {
-            if (project == null) {
-                EncodingManager.getInstance().setEncoding(file, charset);
-            }
-            else {
-                EncodingProjectManager.getInstance(project).setEncoding(file, charset);
-            }
-        };
         if (documentManager.getCachedDocument(virtualFile) == null) {
             // no need to reload document
-            setEncoding.accept(virtualFile);
+            setEncoding(project, virtualFile, charset);
             return;
         }
 
@@ -198,7 +202,7 @@ public class EncodingUtil {
                 }
                 Disposer.dispose(disposable); // disconnect
 
-                setEncoding.accept(file);
+                setEncoding(project, file, charset);
 
                 LoadTextUtil.clearCharsetAutoDetectionReason(file);
             }

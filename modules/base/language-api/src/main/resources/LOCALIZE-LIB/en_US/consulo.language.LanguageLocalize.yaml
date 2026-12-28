@@ -2,8 +2,6 @@
     text: '{0} expected'
 0.is.not.an.identifier:
     text: '''''{0}'''' is not an identifier.'
-PerFileConfigurableBase.empty.text:
-    text: New Mapping $addShortcut
 PerFileConfigurableBase.label.project:
     text: Project
 PerFileConfigurableBase.mapping.title:
@@ -99,7 +97,7 @@ dialog.message.template.with.name.already.exists:
 dialog.message.valid.identifier:
     text: '''''{0}'''' is not a valid identifier'
 dialog.template.data.language.caption:
-    text: <html><body>Template data languages are the underlying languages in template files like those of FreeMarker/Velocity frameworks.<br>To change template data language settings {0} uses for a file, directory, or an entire project, click an item and then select a language from the Template Data Language list.<br><br>Note:<br>If not specified, files and directories inherit Template Data Language settings from parent.<br></body></html>
+    text: The language of the text around the template tags, e.g. in FreeMarker or Velocity files. Files and directories without an own language get it from the parent directory, then from the project.
 el.cannot.resolve.function:
     text: 'Cannot resolve function ''''{0}'''' #loc'
 el.cannot.resolve.method:

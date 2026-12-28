@@ -28,7 +28,7 @@ import java.util.Map;
  * @author spleaner
  * @author Konstantin Bulenkov
  */
-public final class FileColorsModel implements Cloneable {
+public final class FileColorsModel {
     public static final String FILE_COLOR = "fileColor";
 
     private final List<FileColorConfiguration> myApplicationLevelConfigurations = new ArrayList<>();
@@ -41,13 +41,6 @@ public final class FileColorsModel implements Cloneable {
 
     FileColorsModel(Project project) {
         myProject = project;
-        initPredefinedAndGlobalScopes();
-    }
-
-    private FileColorsModel(Project project, List<? extends FileColorConfiguration> applicationLevel, List<? extends FileColorConfiguration> projectLevel) {
-        myProject = project;
-        myApplicationLevelConfigurations.addAll(applicationLevel);
-        myProjectLevelConfigurations.addAll(projectLevel);
         initPredefinedAndGlobalScopes();
     }
 
@@ -149,20 +142,6 @@ public final class FileColorsModel implements Cloneable {
                 }
             }
         }
-    }
-
-    @Override
-    public FileColorsModel clone() throws CloneNotSupportedException {
-        List<FileColorConfiguration> applicationLevel = new ArrayList<>();
-        for (FileColorConfiguration configuration : myApplicationLevelConfigurations) {
-            applicationLevel.add(configuration.clone());
-        }
-
-        List<FileColorConfiguration> projectLevel = new ArrayList<>();
-        for (FileColorConfiguration configuration : myProjectLevelConfigurations) {
-            projectLevel.add(configuration.clone());
-        }
-        return new FileColorsModel(myProject, applicationLevel, projectLevel);
     }
 
     public void add(FileColorConfiguration configuration, boolean isProjectLevel) {

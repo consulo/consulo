@@ -196,11 +196,13 @@ public class FileColorManagerImpl implements FileColorManager, PersistentStateCo
     }
 
     public List<FileColorConfiguration> getLocalConfigurations() {
-        return myModel.getProjectLevelConfigurations();
+        initProjectLevelConfigurations();
+        return myModel.getLocalConfigurations();
     }
 
     public List<FileColorConfiguration> getSharedConfigurations() {
-        return myModel.getLocalConfigurations();
+        initProjectLevelConfigurations();
+        return myModel.getProjectLevelConfigurations();
     }
 
     public static @Nullable String getColorId(Color color) {

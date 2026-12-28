@@ -19,6 +19,7 @@ package consulo.virtualFileSystem.util;
 import consulo.virtualFileSystem.VirtualFile;
 
 import org.jspecify.annotations.Nullable;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -34,4 +35,11 @@ public interface PerFileMappingsEx<T> extends PerFileMappings<T> {
   @Nullable T getDefaultMapping(@Nullable VirtualFile file);
 
   @Nullable T getImmediateMapping(@Nullable VirtualFile file);
+
+  /**
+   * @return the values a file can be mapped to
+   */
+  default List<T> getAvailableValues() {
+    return List.of();
+  }
 }

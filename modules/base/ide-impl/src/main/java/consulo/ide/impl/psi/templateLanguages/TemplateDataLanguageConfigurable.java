@@ -16,20 +16,17 @@
 package consulo.ide.impl.psi.templateLanguages;
 
 import consulo.annotation.component.ExtensionImpl;
-import consulo.application.Application;
 import consulo.configurable.ProjectConfigurable;
 import consulo.configurable.StandardConfigurableIds;
-import consulo.ide.impl.idea.util.ui.tree.PerFileConfigurableBase;
 import consulo.language.Language;
+import consulo.language.editor.ui.setting.PerFileConfigurableBase;
+import consulo.language.file.LanguageFileType;
 import consulo.language.impl.internal.template.TemplateDataLanguagePatterns;
 import consulo.language.localize.LanguageLocalize;
 import consulo.language.template.TemplateDataLanguageMappings;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
-import consulo.ui.ex.ColoredTextContainer;
-import consulo.ui.ex.SimpleTextAttributes;
-import consulo.util.dataholder.Key;
-import consulo.util.lang.ObjectUtil;
+import consulo.ui.image.Image;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.fileType.UnknownFileType;
 import jakarta.inject.Inject;
@@ -61,38 +58,38 @@ public class TemplateDataLanguageConfigurable extends PerFileConfigurableBase<La
     }
 
     @Override
-    public LocalizeValue getDescription() {
-        return LanguageLocalize.dialogTemplateDataLanguageCaption(Application.get().getName());
+    protected LocalizeValue getDescription() {
+        return LanguageLocalize.dialogTemplateDataLanguageCaption();
     }
 
     @Override
-    public LocalizeValue getMappingTitle() {
+    protected LocalizeValue getMappingTitle() {
         return LanguageLocalize.templateDataLanguageConfigurableTreeTableTitle();
     }
 
     @Override
-    public LocalizeValue getOverrideQuestion() {
+    protected LocalizeValue getOverrideQuestion() {
         return LanguageLocalize.templateDataLanguageOverrideWarningText();
     }
 
     @Override
-    public LocalizeValue getOverrideTitle() {
+    protected LocalizeValue getOverrideTitle() {
         return LanguageLocalize.templateDataLanguageOverrideWarningTitle();
     }
 
     @Override
-    protected void renderValue(@Nullable Object target, Language language, ColoredTextContainer renderer) {
-        renderer.append(language.getDisplayName());
-        renderer.setIcon(ObjectUtil.notNull(language.getAssociatedFileType(), UnknownFileType.INSTANCE).getIcon());
+    protected LocalizeValue getValueText(Language language) {
+        return language.getDisplayName();
     }
 
     @Override
-    protected void renderDefaultValue(Object target, ColoredTextContainer renderer) {
-        Language language = TemplateDataLanguagePatterns.getInstance().getTemplateDataLanguageByFileName((VirtualFile) target);
-        if (language == null) {
-            return;
-        }
-        renderer.append(language.getDisplayName(), SimpleTextAttributes.GRAY_ITALIC_ATTRIBUTES);
-        renderer.setIcon(ObjectUtil.notNull(language.getAssociatedFileType(), UnknownFileType.INSTANCE).getIcon());
+    protected Image getValueIcon(Language language) {
+        LanguageFileType fileType = language.getAssociatedFileType();
+        return fileType == null ? UnknownFileType.INSTANCE.getIcon() : fileType.getIcon();
+    }
+
+    @Override
+    protected @Nullable Language getInheritedValue(VirtualFile file) {
+        return TemplateDataLanguagePatterns.getInstance().getTemplateDataLanguageByFileName(file);
     }
 }

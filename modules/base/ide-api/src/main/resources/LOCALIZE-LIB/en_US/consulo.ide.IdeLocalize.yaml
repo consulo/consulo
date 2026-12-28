@@ -802,10 +802,7 @@ encoding.not.available:
 encoding.unsupported.characters.message:
     text: Encoding ''{0}'' does not support some characters from the text.
 encodings.dialog.caption:
-    text: |-
-        <html>To change encoding {0} uses for a file or directory, click an item and then select encoding from the Default Encoding list.<br><br>
-         Built-in file encoding (e.g. JSP, HTML or XML) overrides encoding you specify here.<br>
-         If not specified, files and directories inherit encoding settings from the parent directory or from the Project Encoding.</html>
+    text: An encoding which is written in a file itself (e.g. JSP, HTML or XML) goes before the one set here. Files and directories without an own encoding get it from the parent directory, then from the Project Encoding.
 error.0.browser.path.not.specified:
     text: '{0} browser path is not specified.'
 error.adding.action.without.icon.to.toolbar:
@@ -994,6 +991,50 @@ file.chooser.hide.path.tooltip.text:
     text: Show/Hide path text field
 file.chooser.show.path:
     text: Show path
+file.colors.color.custom:
+    text: Custom
+file.colors.column.color:
+    text: Color
+file.colors.column.scope:
+    text: Scope
+file.colors.configurable.name:
+    text: File Colors
+file.colors.dialog.add.title:
+    text: Add Color Label
+file.colors.dialog.color:
+    text: '&Color:'
+file.colors.dialog.custom.color:
+    text: 'C&ustom color:'
+file.colors.dialog.edit.title:
+    text: Edit Color Label
+file.colors.dialog.scope:
+    text: '&Scope:'
+file.colors.enable:
+    text: 'Enable &File Colors'
+file.colors.hint:
+    text: Scopes are processed from top to bottom with Local colors first.
+file.colors.local:
+    text: Local Colors
+file.colors.manage.scopes:
+    text: Manage Scopes…
+file.colors.share:
+    text: Share
+file.colors.shared:
+    text: Shared Colors
+file.colors.unshare:
+    text: Unshare
+file.colors.use.in.project.view:
+    text: 'Use in &Project View'
+file.colors.use.in.tabs:
+    text: 'Use in Editor &Tabs'
+file.encoding.option.bom:
+    text: BOM for New UTF-8 Files
+file.encoding.option.bom.always:
+    text: with BOM
+file.encoding.option.bom.never:
+    text: with NO BOM
+file.encoding.option.bom.windows.only:
+    text: with BOM under Windows, with no BOM otherwise
 file.encoding.option.create.utf8.files:
     text: 'Create UTF-8 files:'
 file.encoding.option.encoding.column:
@@ -1007,15 +1048,13 @@ file.encoding.option.project.encoding:
 file.encoding.option.properties.files:
     text: Properties Files (*.properties)
 file.encoding.option.warning.always:
-    text: <html> {0} will add <a>UTF-8 BOM</a> to every created file in UTF-8 encoding</html>
+    text: '{0} will add <a href="{1}">UTF-8 BOM</a> to every created file in UTF-8 encoding'
 file.encoding.option.warning.never:
-    text: <html> {0} will NOT add <a>UTF-8 BOM</a> to every created file in UTF-8 encoding</html>
+    text: '{0} will NOT add <a href="{1}">UTF-8 BOM</a> to every created file in UTF-8 encoding'
 file.encoding.option.warning.windows.only:
-    text: <html> {0} will add <a>UTF-8 BOM</a> to every created UTF-8 file only when it's running under Windows.</html>
+    text: '{0} will add <a href="{1}">UTF-8 BOM</a> to every created UTF-8 file only when it''''s running under Windows.'
 file.encodings.configurable:
     text: File Encodings
-file.encodings.not.configured:
-    text: Encodings are not configured
 file.structure.toggle.show.inherited:
     text: '&Show inherited members'
 filetype.description.ant:
@@ -1154,8 +1193,12 @@ idea.intellij.look.and.feel:
     text: IntelliJ
 import.project.chooser.header:
     text: <html>Select {0}</html>
+incompatible.encoding.current:
+    text: 'Current encoding: ''''{0}'''''
 incompatible.encoding.dialog.title:
     text: 'Incompatible Encoding: {0}'
+incompatible.encoding.question.title:
+    text: '{0}: Reload or Convert to {1}'
 input.delayed.notification.content:
     text: Typing is delayed until a background write action finishes. The typed keys are applied right after it.
 input.delayed.notification.group:

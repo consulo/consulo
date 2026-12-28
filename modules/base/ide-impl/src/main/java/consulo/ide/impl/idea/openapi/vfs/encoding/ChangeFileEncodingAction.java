@@ -24,9 +24,12 @@ import consulo.dataContext.DataContext;
 import consulo.document.Document;
 import consulo.document.FileDocumentManager;
 import consulo.ide.localize.IdeLocalize;
+import consulo.logging.Logger;
 import consulo.platform.base.localize.ActionLocalize;
 import consulo.project.Project;
 import consulo.project.ProjectLocator;
+import consulo.project.ui.wm.WindowManager;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.action.AnActionEvent;
@@ -38,7 +41,6 @@ import consulo.ui.ex.popup.ListPopup;
 import consulo.undoRedo.*;
 import consulo.util.concurrent.coroutine.Coroutine;
 import consulo.virtualFileSystem.VirtualFile;
-import consulo.virtualFileSystem.encoding.ApplicationEncodingManager;
 import consulo.virtualFileSystem.util.VirtualFileUtil;
 import jakarta.inject.Inject;
 import org.jspecify.annotations.Nullable;
@@ -52,25 +54,17 @@ import java.nio.charset.Charset;
  */
 @ActionImpl(id = "ChangeFileEncodingAction")
 public class ChangeFileEncodingAction extends AnAction implements DumbAware, AnActionWithAsyncUpdate {
+    private static final Logger LOG = Logger.getInstance(ChangeFileEncodingAction.class);
     
     private final Application myApplication;
-    private final boolean myAllowDirectories;
 
     @Inject
     public ChangeFileEncodingAction(Application application) {
-        this(application, false);
-    }
-
-    public ChangeFileEncodingAction(Application application, boolean allowDirectories) {
         super(ActionLocalize.actionChangefileencodingactionText(), ActionLocalize.actionChangefileencodingactionDescription());
         myApplication = application;
-        myAllowDirectories = allowDirectories;
     }
 
     private boolean checkEnabled(VirtualFile virtualFile) {
-        if (myAllowDirectories && virtualFile.isDirectory()) {
-            return true;
-        }
         FileDocumentManager documentManager = FileDocumentManager.getInstance();
         Document document = documentManager.getDocument(virtualFile);
         return document != null
@@ -113,18 +107,18 @@ public class ChangeFileEncodingAction extends AnAction implements DumbAware, AnA
         Editor editor = dataContext.getData(Editor.KEY);
         FileDocumentManager documentManager = FileDocumentManager.getInstance();
         Document document = documentManager.getDocument(virtualFile);
-        if (!myAllowDirectories && virtualFile.isDirectory() || document == null && !virtualFile.isDirectory()) {
+        if (virtualFile.isDirectory() || document == null) {
             return null;
         }
 
         byte[] bytes;
         try {
-            bytes = virtualFile.isDirectory() ? null : VirtualFileUtil.loadBytes(virtualFile);
+            bytes = VirtualFileUtil.loadBytes(virtualFile);
         }
         catch (IOException e) {
             return null;
         }
-        DefaultActionGroup group = createActionGroup(virtualFile, editor, document, bytes, null);
+        DefaultActionGroup group = createActionGroup(virtualFile, editor, document, bytes);
 
         return JBPopupFactory.getInstance().createActionGroupPopup(
             getTemplatePresentation().getText(),
@@ -135,12 +129,11 @@ public class ChangeFileEncodingAction extends AnAction implements DumbAware, AnA
         );
     }
 
-    public DefaultActionGroup createActionGroup(
-        final @Nullable VirtualFile myFile,
-        final Editor editor,
-        final Document document,
-        final byte[] bytes,
-        final @Nullable String clearItemText
+    private DefaultActionGroup createActionGroup(
+        VirtualFile myFile,
+        @Nullable Editor editor,
+        Document document,
+        byte[] bytes
     ) {
         return new ChooseFileEncodingAction(myFile) {
             @Override
@@ -150,80 +143,107 @@ public class ChangeFileEncodingAction extends AnAction implements DumbAware, AnA
             
             @Override
             protected DefaultActionGroup createPopupActionGroup(JComponent button) {
-                return createCharsetsActionGroup(
-                    clearItemText,
-                    null,
-                    charset -> "Change encoding to '" + charset.displayName() + "'"
-                );
-                // no 'clear'
+                return createCharsetsActionGroup(charset -> "Change encoding to '" + charset.displayName() + "'");
             }
 
             @Override
             @RequiredUIAccess
             protected void chosen(@Nullable VirtualFile virtualFile, Charset charset) {
-                ChangeFileEncodingAction.this.chosen(document, editor, virtualFile, bytes, charset);
+                if (virtualFile != null) {
+                    changeToAsync(myApplication, document, editor, virtualFile, bytes, charset);
+                }
             }
         }.createPopupActionGroup(null);
     }
 
-    // returns true if charset was changed, false if failed
+    /**
+     * Sets the encoding of the file. The user is asked first when the content of the file does not fit it.
+     */
     @RequiredUIAccess
-    protected boolean chosen(
+    private static void changeToAsync(
+        Application application,
         Document document,
-        Editor editor,
-        @Nullable VirtualFile virtualFile,
+        @Nullable Editor editor,
+        VirtualFile virtualFile,
         byte[] bytes,
         Charset charset
     ) {
-        if (virtualFile == null) {
-            return false;
-        }
-        String text = document.getText();
-        EncodingUtil.Magic8 isSafeToConvert = EncodingUtil.isSafeToConvertTo(virtualFile, text, bytes, charset);
-        EncodingUtil.Magic8 isSafeToReload = EncodingUtil.isSafeToReloadIn(virtualFile, text, bytes, charset);
-
         Project project = ProjectLocator.getInstance().guessProjectForFile(virtualFile);
-        return changeTo(myApplication, project, document, editor, virtualFile, charset, isSafeToConvert, isSafeToReload);
+        String text = document.getText();
+        EncodingUtil.Magic8 safeToConvert = EncodingUtil.isSafeToConvertTo(virtualFile, text, bytes, charset);
+        EncodingUtil.Magic8 safeToReload = EncodingUtil.isSafeToReloadIn(virtualFile, text, bytes, charset);
+
+        if (safeToConvert == EncodingUtil.Magic8.ABSOLUTELY && safeToReload == EncodingUtil.Magic8.ABSOLUTELY) {
+            setEncoding(application, project, virtualFile, charset);
+            return;
+        }
+
+        new IncompatibleEncodingQuestion(virtualFile, charset, safeToReload, safeToConvert)
+            .askAsync(project == null ? null : WindowManager.getInstance().getWindow(project))
+            .whenCompleteAsync((answer, error) -> {
+                if (error != null) {
+                    LOG.warn(error);
+                }
+                else if (virtualFile.isValid() && (project == null || !project.isDisposed())) {
+                    changeTo(application, project, document, editor, virtualFile, charset, answer);
+                }
+            }, UIAccess.current());
+    }
+
+    /**
+     * Sets an encoding which fits the content of the file, so there is nothing to do with the content.
+     */
+    @RequiredUIAccess
+    static void setEncoding(Application application, @Nullable Project project, VirtualFile virtualFile, Charset charset) {
+        Charset oldCharset = virtualFile.getCharset();
+        runUndoable(
+            application,
+            project,
+            virtualFile,
+            () -> EncodingUtil.setEncoding(project, virtualFile, oldCharset),
+            () -> EncodingUtil.setEncoding(project, virtualFile, charset)
+        );
     }
 
     @RequiredUIAccess
-    public static boolean changeTo(
+    static void changeTo(
         Application application,
         @Nullable Project project,
         Document document,
-        Editor editor,
+        @Nullable Editor editor,
         VirtualFile virtualFile,
         Charset charset,
-        EncodingUtil.Magic8 isSafeToConvert,
-        EncodingUtil.Magic8 isSafeToReload
+        IncompatibleEncodingQuestion.Answer answer
     ) {
         Charset oldCharset = virtualFile.getCharset();
-        @RequiredUIAccess
-        final Runnable undo;
-        @RequiredUIAccess
-        final Runnable redo;
-
-        if (isSafeToConvert == EncodingUtil.Magic8.ABSOLUTELY && isSafeToReload == EncodingUtil.Magic8.ABSOLUTELY) {
-            //change and forget
-            undo = () -> application.getInstance(ApplicationEncodingManager.class).setEncoding(virtualFile, oldCharset);
-            redo = () -> application.getInstance(ApplicationEncodingManager.class).setEncoding(virtualFile, charset);
-        }
-        else {
-            IncompatibleEncodingDialog dialog = new IncompatibleEncodingDialog(virtualFile, charset, isSafeToReload, isSafeToConvert);
-            dialog.show();
-            if (dialog.getExitCode() == IncompatibleEncodingDialog.RELOAD_EXIT_CODE) {
-                undo = () -> EncodingUtil.reloadIn(virtualFile, oldCharset, project);
-                redo = () -> EncodingUtil.reloadIn(virtualFile, charset, project);
-            }
-            else if (dialog.getExitCode() == IncompatibleEncodingDialog.CONVERT_EXIT_CODE) {
-                undo = () -> EncodingUtil.saveIn(document, editor, virtualFile, oldCharset);
-                redo = () -> EncodingUtil.saveIn(document, editor, virtualFile, charset);
-            }
-            else {
-                return false;
+        switch (answer) {
+            case RELOAD -> runUndoable(
+                application,
+                project,
+                virtualFile,
+                () -> EncodingUtil.reloadIn(virtualFile, oldCharset, project),
+                () -> EncodingUtil.reloadIn(virtualFile, charset, project)
+            );
+            case CONVERT -> runUndoable(
+                application,
+                project,
+                virtualFile,
+                () -> EncodingUtil.saveIn(document, editor, virtualFile, oldCharset, project),
+                () -> EncodingUtil.saveIn(document, editor, virtualFile, charset, project)
+            );
+            case CANCEL -> {
             }
         }
+    }
 
+    @RequiredUIAccess
+    private static void runUndoable(
+        Application application,
+        @Nullable Project project,
+        VirtualFile virtualFile,
+        @RequiredUIAccess Runnable undo,
+        @RequiredUIAccess Runnable redo
+    ) {
         UndoableAction action = new GlobalUndoableAction(virtualFile) {
             @Override
             public void undo() {
@@ -247,7 +267,5 @@ public class ChangeFileEncodingAction extends AnAction implements DumbAware, AnA
                 UndoManager undoManager = project == null ? ApplicationUndoManager.getInstance() : ProjectUndoManager.getInstance(project);
                 undoManager.undoableActionPerformed(action);
             });
-
-        return true;
     }
 }
