@@ -231,6 +231,8 @@ error.signature.parsing.unknown.type.signature:
     text: Unknown type signature
 error.vfs.was.rebuilt:
     text: File system caches were invalidated. Rebuild required.
+exclude.from.compile.path.error.empty:
+    text: Path cannot be empty
 exclude.from.compile.table.path.column.name:
     text: Path
 exclude.from.compile.table.recursively.column.name:
@@ -508,6 +510,16 @@ rebuild.lvcs.label.with.errors:
     text: '''''{0}'''' with errors'
 resource.compiler.description:
     text: Resource Compiler
+resource.compiler.pattern.error.empty:
+    text: Pattern cannot be empty
+resource.compiler.pattern.error.exists:
+    text: Pattern already exists
+resource.compiler.pattern.prompt:
+    text: 'Pattern:'
+resource.compiler.pattern.title:
+    text: Resource Pattern
+resource.compiler.patterns.hint:
+    text: 'Use <b>!</b> to negate a pattern. Accepted wildcards: <b>?</b> &mdash; exactly one symbol; <b>*</b> &mdash; zero or more symbols; <b>/</b> &mdash; path separator; <b>/**/</b> &mdash; any number of directories; <i>&lt;dir_name&gt;</i>:<i>&lt;pattern&gt;</i> &mdash; restrict to source roots with the specified name'
 rmi.compiler.description:
     text: RMI Compiler
 rmic.option.enable.rmi.stubs:

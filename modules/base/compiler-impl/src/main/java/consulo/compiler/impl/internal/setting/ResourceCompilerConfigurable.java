@@ -24,153 +24,221 @@ import consulo.configurable.ProjectConfigurable;
 import consulo.configurable.StandardConfigurableIds;
 import consulo.disposer.Disposable;
 import consulo.localize.LocalizeValue;
-import consulo.project.Project;
+import consulo.logging.Logger;
 import consulo.ui.Component;
-import consulo.ui.ex.Gray;
-import consulo.ui.ex.InputValidatorEx;
-import consulo.ui.ex.JBColor;
-import consulo.ui.ex.awt.*;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
+import consulo.ui.HtmlLabel;
+import consulo.ui.InputBoxBuilder;
+import consulo.ui.InputProblem;
+import consulo.ui.InputValidator;
+import consulo.ui.InputValidators;
+import consulo.ui.ListBox;
+import consulo.ui.UIAccess;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.ex.action.AnActionEvent;
+import consulo.ui.ex.localize.UILocalize;
+import consulo.ui.ex.toolbar.AddAction;
+import consulo.ui.ex.toolbar.DownMoveAction;
+import consulo.ui.ex.toolbar.EditAction;
+import consulo.ui.ex.toolbar.ToolbarDecoratorBuilderFactory;
+import consulo.ui.ex.toolbar.UpMoveAction;
+import consulo.ui.layout.DockLayout;
+import consulo.ui.model.FlatDataModel;
+import consulo.ui.model.MutableFlatDataModel;
 import consulo.util.lang.Comparing;
-import org.jspecify.annotations.Nullable;
 import jakarta.inject.Inject;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.awt.*;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.function.Consumer;
 import java.util.regex.PatternSyntaxException;
 
 /**
  * @author VISTALL
- * @since 20:47/12.06.13
+ * @since 2013-06-12
  */
 @ExtensionImpl
 public class ResourceCompilerConfigurable implements ProjectConfigurable, Configurable.NoScroll {
-  
-  private final Project myProject;
-  private ResourceCompilerConfiguration myResourceCompilerConfiguration;
+    private static class PatternList {
+        private final MutableFlatDataModel<String> myPatterns = FlatDataModel.of(List.of());
+        private final ListBox<String> myListBox = ListBox.create(myPatterns);
+        private final Component myComponent;
 
-  private CollectionListModel<String> myModel;
+        @RequiredUIAccess
+        private PatternList(ToolbarDecoratorBuilderFactory toolbarFactory) {
+            myListBox.setPlaceholder(UILocalize.messageNothingtoshow());
+            myListBox.addDoubleClickListener(event -> {
+                String pattern = event.getValue();
+                if (pattern != null) {
+                    edit(pattern);
+                }
+            });
 
-  @Inject
-  public ResourceCompilerConfigurable(Project project) {
-    myProject = project;
-    myResourceCompilerConfiguration = ResourceCompilerConfiguration.getInstance(project);
+            Component decorated = toolbarFactory
+                .create(myListBox)
+                .addOrReplaceAction(new AddAction<String>() {
+                    @Override
+                    @RequiredUIAccess
+                    protected void doAdd(AnActionEvent e) {
+                        add();
+                    }
+                })
+                .addOrReplaceAction(new EditAction<String>() {
+                    @Override
+                    @RequiredUIAccess
+                    protected void doEdit(String pattern, AnActionEvent e) {
+                        edit(pattern);
+                    }
+                })
+                .disableAction(UpMoveAction.class)
+                .disableAction(DownMoveAction.class)
+                .build();
 
-    myModel = new CollectionListModel<String>(myResourceCompilerConfiguration.getResourceFilePatterns());
-  }
+            DockLayout layout = DockLayout.create();
+            layout.center(decorated);
+            layout.bottom(HtmlLabel.create(CompilerLocalize.resourceCompilerPatternsHint()));
+            myComponent = layout;
+        }
 
-  
-  @Override
-  public LocalizeValue getDisplayName() {
-    return CompilerLocalize.resourceCompilerDescription();
-  }
+        @RequiredUIAccess
+        private void add() {
+            askPattern("", pattern -> {
+                myPatterns.add(pattern);
+                myListBox.setValue(pattern);
+            });
+        }
 
-  
-  @Override
-  public String getId() {
-    return "project.propCompiler.resourceCompiler";
-  }
+        @RequiredUIAccess
+        private void edit(String oldPattern) {
+            askPattern(oldPattern, newPattern -> {
+                List<String> patterns = getPatterns();
+                patterns.replaceAll(pattern -> pattern.equals(oldPattern) ? newPattern : pattern);
+                myPatterns.replaceAll(patterns);
+                myListBox.setValue(newPattern);
+            });
+        }
 
-  @Override
-  public @Nullable String getParentId() {
-    return StandardConfigurableIds.COMPILER_GROUP;
-  }
+        @RequiredUIAccess
+        private void askPattern(String initialValue, @RequiredUIAccess Consumer<String> consumer) {
+            InputValidator<String> validator = InputValidators.nonEmpty(CompilerLocalize.resourceCompilerPatternErrorEmpty())
+                .and(InputValidators.uniqueExcept(this::getPatterns, initialValue, CompilerLocalize.resourceCompilerPatternErrorExists()))
+                .and(ResourceCompilerConfigurable::checkSyntax);
 
-  @Override
-  public @Nullable Component createUIComponent(Disposable parentDisposable) {
-    JBList list = new JBList(myModel);
-    ToolbarDecorator decorator = ToolbarDecorator.createDecorator(list);
-    decorator.disableUpDownActions();
-    decorator.setAddAction(new AnActionButtonRunnable() {
-      @Override
-      public void run(AnActionButton anActionButton) {
-        showAddOrChangeDialog(null);
-      }
-    });
+            InputBoxBuilder.text()
+                .title(CompilerLocalize.resourceCompilerPatternTitle())
+                .text(CompilerLocalize.resourceCompilerPatternPrompt())
+                .value(initialValue)
+                .validator(validator)
+                .showAsync(myListBox)
+                .whenCompleteAsync((pattern, error) -> {
+                    if (error == null && pattern != null) {
+                        consumer.accept(pattern);
+                    }
+                }, UIAccess.current());
+        }
 
-    decorator.setEditAction(new AnActionButtonRunnable() {
-      @Override
-      public void run(AnActionButton anActionButton) {
-        JBList contextComponent = (JBList)anActionButton.getContextComponent();
-        showAddOrChangeDialog((String)contextComponent.getSelectedValue());
-      }
-    });
-    JPanel panel = new JPanel(new BorderLayout());
-    panel.add(decorator.createPanel(), BorderLayout.CENTER);
+        private List<String> getPatterns() {
+            List<String> patterns = new ArrayList<>();
+            myPatterns.forEach(patterns::add);
+            return patterns;
+        }
+    }
 
-    JTextPane textPane = new JTextPane();
-    textPane.setContentType("text/html");
-    textPane.setEditable(false);
-    textPane.setText("<html><body>" +
-                     "Use <b>!</b> to negate a pattern. " +
-                     "Accepted wildcards: <b>?</b> &mdash; exactly one symbol; <b>*</b> &mdash; zero or more symbols; " +
-                     "<b>/</b> &mdash; path separator; <b>/**/</b> &mdash; any number of directories; " +
-                     "<i>&lt;dir_name&gt;</i>:<i>&lt;pattern&gt;</i> &mdash; restrict to source roots with the specified name" +
-                     "</body></html>");
-    textPane.setForeground(new JBColor(Gray._50, Gray._130));
-    panel.add(textPane, BorderLayout.SOUTH);
-    return TargetAWT.wrap(panel);
-  }
+    private static final Logger LOG = Logger.getInstance(ResourceCompilerConfigurable.class);
 
-  private void showAddOrChangeDialog(final String initialValue) {
-    String pattern = Messages.showInputDialog(myProject, "Pattern", "Enter Pattern", null, initialValue, new InputValidatorEx() {
-      @Override
-      public boolean checkInput(String inputString) {
-        return (initialValue == null && myModel.getElementIndex(inputString) == -1 || initialValue != null) && getErrorText(inputString) == null;
-      }
+    private final ResourceCompilerConfiguration myConfiguration;
+    private final ToolbarDecoratorBuilderFactory myToolbarDecoratorBuilderFactory;
 
-      @Override
-      public boolean canClose(String inputString) {
-        return true;
-      }
+    private @Nullable PatternList myList;
 
-      @Override
-      public @Nullable String getErrorText(String inputString) {
+    @Inject
+    public ResourceCompilerConfigurable(
+        ResourceCompilerConfiguration configuration,
+        ToolbarDecoratorBuilderFactory toolbarDecoratorBuilderFactory
+    ) {
+        myConfiguration = configuration;
+        myToolbarDecoratorBuilderFactory = toolbarDecoratorBuilderFactory;
+    }
+
+    @Override
+    public LocalizeValue getDisplayName() {
+        return CompilerLocalize.resourceCompilerDescription();
+    }
+
+    @Override
+    public String getId() {
+        return "project.propCompiler.resourceCompiler";
+    }
+
+    @Override
+    public @Nullable String getParentId() {
+        return StandardConfigurableIds.COMPILER_GROUP;
+    }
+
+    private static @Nullable InputProblem checkSyntax(String pattern) {
         try {
-          ResourceCompilerConfiguration.convertToRegexp(inputString);
-          return null;
+            ResourceCompilerConfiguration.convertToRegexp(pattern.trim());
+            return null;
         }
-        catch (Exception ex) {
-          return ex.getMessage();
+        catch (PatternSyntaxException e) {
+            return InputProblem.error(LocalizeValue.ofNullable(e.getMessage()));
         }
-      }
-    });
-
-    if (pattern != null) {
-      if (initialValue != null) {
-        myModel.remove(initialValue);
-      }
-
-      myModel.add(pattern);
     }
-  }
 
-  @Override
-  public boolean isModified() {
-    return !Comparing.haveEqualElements(myModel.toList(), myResourceCompilerConfiguration.getResourceFilePatterns());
-  }
-
-  @Override
-  public void apply() throws ConfigurationException {
-    myResourceCompilerConfiguration.removeResourceFilePatterns();
-
-    for (String namePattern : myModel.toList()) {
-      try {
-        myResourceCompilerConfiguration.addResourceFilePattern(namePattern);
-      }
-      catch (PatternSyntaxException e) {
-      }
+    @RequiredUIAccess
+    @Override
+    public Component createUIComponent(Disposable parentDisposable) {
+        PatternList list = new PatternList(myToolbarDecoratorBuilderFactory);
+        myList = list;
+        return list.myComponent;
     }
-  }
 
-  @Override
-  public void reset() {
-    myResourceCompilerConfiguration.convertPatterns();
+    @RequiredUIAccess
+    @Override
+    public boolean isModified() {
+        PatternList list = myList;
+        return list != null
+            && !Comparing.haveEqualElements(list.getPatterns(), new LinkedHashSet<>(myConfiguration.getResourceFilePatterns()));
+    }
 
-    myModel.replaceAll(myResourceCompilerConfiguration.getResourceFilePatterns());
-  }
+    @RequiredUIAccess
+    @Override
+    public void apply() throws ConfigurationException {
+        PatternList list = myList;
+        if (list == null) {
+            return;
+        }
 
-  @Override
-  public void disposeUIResources() {
-  }
+        myConfiguration.removeResourceFilePatterns();
+
+        for (String pattern : list.getPatterns()) {
+            try {
+                myConfiguration.addResourceFilePattern(pattern);
+            }
+            catch (PatternSyntaxException e) {
+                LOG.warn("Wrong resource pattern: " + pattern, e);
+            }
+        }
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void reset() {
+        PatternList list = myList;
+        if (list == null) {
+            return;
+        }
+
+        myConfiguration.convertPatterns();
+
+        // a list box tells its rows apart by their value
+        list.myPatterns.replaceAll(new LinkedHashSet<>(myConfiguration.getResourceFilePatterns()));
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void disposeUIResources() {
+        myList = null;
+    }
 }

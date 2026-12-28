@@ -7,19 +7,11 @@ import consulo.disposer.Disposable;
 import consulo.localize.LocalizeValue;
 import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.IdeBorderFactory;
-import consulo.ui.ex.awt.TitledSeparator;
-import consulo.ui.ex.awt.VerticalFlowLayout;
 import consulo.ui.layout.LabeledLayout;
 import consulo.ui.layout.VerticalLayout;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.border.EmptyBorder;
-
 class MergedCompositeConfigurable implements SearchableConfigurable {
-  static final EmptyBorder BOTTOM_INSETS = new EmptyBorder(0, 0, IdeBorderFactory.TITLED_BORDER_BOTTOM_INSET, 0);
-
   protected final Configurable[] children;
 
   private Component myRootComponent;
@@ -80,17 +72,6 @@ class MergedCompositeConfigurable implements SearchableConfigurable {
       }
     }
     return myRootComponent;
-  }
-
-  
-  static JPanel createPanel(boolean isUseTitledBorder) {
-    int verticalGap = TitledSeparator.TOP_INSET;
-    JPanel panel = new JPanel(new VerticalFlowLayout(0, isUseTitledBorder ? 0 : verticalGap));
-    // VerticalFlowLayout incorrectly use vertical gap as top inset
-    if (!isUseTitledBorder) {
-      panel.setBorder(new EmptyBorder(-verticalGap, 0, 0, 0));
-    }
-    return panel;
   }
 
   @RequiredUIAccess

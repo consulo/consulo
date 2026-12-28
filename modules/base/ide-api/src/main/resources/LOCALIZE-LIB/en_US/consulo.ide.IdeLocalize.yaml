@@ -739,8 +739,12 @@ double.ctrl.or.shift.shortcut:
     text: Double {0}
 eap.configurable.name:
     text: Experimental Features
+eap.configurable.restart.required:
+    text: Restart required
 eap.configurable.warning.text:
     text: These experimental features may change, break, or disappear at any time. We make absolutely no guarantees about what may happen if you turn one of these experiments on, and your IDE may even spontaneously combust.
+eap.configurable.warning.title:
+    text: Warning
 editbox.customfiletype.block.comment.end:
     text: 'Block comment end:'
 editbox.customfiletype.block.comment.start:

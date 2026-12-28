@@ -33,6 +33,7 @@ import consulo.project.Project;
 import consulo.language.editor.internal.intention.IntentionActionMetaData;
 import consulo.language.editor.internal.intention.ResourceTextDescriptor;
 import consulo.language.editor.internal.intention.TextDescriptor;
+import consulo.language.editor.internal.postfixTemplate.PostfixTemplateMetaData;
 import consulo.language.editor.localize.CodeInsightLocalize;
 import consulo.language.editor.ui.EditorBox;
 import consulo.language.editor.ui.EditorBoxBuilderFactory;
@@ -61,6 +62,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
+ * What an action does, with its examples. Shows intentions and postfix templates.
+ *
  * @author VISTALL
  * @since 2026-10-11
  */
@@ -119,8 +122,28 @@ public class IntentionDescriptionPanel {
 
     @RequiredUIAccess
     public void showIntention(IntentionActionMetaData metaData, @Nullable String filter) {
-        TextDescriptor description = metaData.getDescription();
+        show(
+            metaData.getDescription(),
+            metaData.getExampleUsagesBefore(),
+            metaData.getExampleUsagesAfter(),
+            metaData.getPluginId(),
+            filter
+        );
+    }
 
+    @RequiredUIAccess
+    public void showPostfixTemplate(PostfixTemplateMetaData metaData, @Nullable PluginId pluginId) {
+        show(metaData.getDescription(), metaData.getExampleUsagesBefore(), metaData.getExampleUsagesAfter(), pluginId, null);
+    }
+
+    @RequiredUIAccess
+    private void show(
+        @Nullable TextDescriptor description,
+        TextDescriptor[] examplesBefore,
+        TextDescriptor[] examplesAfter,
+        @Nullable PluginId pluginId,
+        @Nullable String filter
+    ) {
         String html;
         try {
             html = description == null
@@ -133,10 +156,10 @@ public class IntentionDescriptionPanel {
         }
         myDescription.render(new HtmlView.RenderData(html));
 
-        showPoweredBy(metaData.getPluginId());
+        showPoweredBy(pluginId);
 
-        showExamples(myBefore, myBeforeBoxes, metaData.getExampleUsagesBefore());
-        showExamples(myAfter, myAfterBoxes, metaData.getExampleUsagesAfter());
+        showExamples(myBefore, myBeforeBoxes, examplesBefore);
+        showExamples(myAfter, myAfterBoxes, examplesAfter);
     }
 
     @RequiredUIAccess

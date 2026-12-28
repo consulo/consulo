@@ -18,6 +18,7 @@ package consulo.compiler.impl.internal.setting;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.compiler.CompilerManager;
 import consulo.compiler.localize.CompilerLocalize;
+import consulo.configurable.Configurable;
 import consulo.configurable.ConfigurationException;
 import consulo.configurable.ProjectConfigurable;
 import consulo.configurable.StandardConfigurableIds;
@@ -35,7 +36,7 @@ import jakarta.inject.Inject;
  * @since 17:53/11.07.13
  */
 @ExtensionImpl
-public class CompilerExcludedConfigurable implements ProjectConfigurable {
+public class CompilerExcludedConfigurable implements ProjectConfigurable, Configurable.NoScroll {
   private ExcludedEntriesConfigurable myConfigurable;
 
   @Inject

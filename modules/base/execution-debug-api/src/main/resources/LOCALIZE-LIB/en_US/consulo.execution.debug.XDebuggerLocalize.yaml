@@ -224,6 +224,8 @@ debugger.configurable.display.name:
     text: Debugger
 debugger.dataViews.display.name:
     text: Data Views
+debugger.dataviews.editor.group:
+    text: Editor
 debugger.evaluate.expression.or.add.a.watch.hint:
     text: Evaluate expression ({0}) or add a watch ({1})
 debugger.frames.not.available:

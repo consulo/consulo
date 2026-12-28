@@ -120,10 +120,6 @@ close.tab.action.name:
     text: Close
 combobox.console.default.encoding.label:
     text: 'Default Encoding:'
-combobox.console.favorites.separator.label:
-    text: Favorites
-combobox.console.more.separator.label:
-    text: More
 configuration.action.chooser.title:
     text: Choose configuration type to run
 configuration.edit.before.run:
@@ -136,6 +132,24 @@ confirm.background.process.stop:
     text: Confirm background process stop
 confirm.process.stop:
     text: Confirm process stop
+console.configurable.name:
+    text: Console
+console.folding.negative.empty:
+    text: No exceptions
+console.folding.negative.prompt:
+    text: 'Enter a substring of a console line you don''t want to fold:'
+console.folding.negative.title:
+    text: Exceptions
+console.folding.pattern.error.empty:
+    text: Console folding rule string cannot be empty
+console.folding.pattern.title:
+    text: Folding Pattern
+console.folding.positive.empty:
+    text: Fold nothing
+console.folding.positive.prompt:
+    text: 'Enter a substring of a console line you''d like to see folded:'
+console.folding.positive.title:
+    text: Fold console lines that contain
 copy.configuration.action.name:
     text: Copy Configuration
 copy.content.action.name:

@@ -20,6 +20,7 @@ import consulo.logging.Logger;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.lang.ObjectUtil;
 import consulo.virtualFileSystem.fileType.FileType;
+import org.jspecify.annotations.Nullable;
 
 import java.io.File;
 import java.io.IOException;
@@ -65,8 +66,12 @@ public abstract class BeforeAfterActionMetaData {
   }
 
   
-  private static TextDescriptor[] retrieveURLs(URL descriptionDirectory, String prefix, String suffix)
+  private TextDescriptor[] retrieveURLs(@Nullable URL descriptionDirectory, String prefix, String suffix)
           throws MalformedURLException {
+    if (descriptionDirectory == null) {
+      warnNoDescription();
+      return EMPTY_EXAMPLE;
+    }
     List<TextDescriptor> urls = new ArrayList<TextDescriptor>();
     FileType[] fileTypes = FileTypeManager.getInstance().getRegisteredFileTypes();
     for (FileType fileType : fileTypes) {
@@ -149,6 +154,10 @@ public abstract class BeforeAfterActionMetaData {
     if (myDescription == null) {
       try {
         URL dirURL = getDirURL();
+        if (dirURL == null) {
+          warnNoDescription();
+          return EMPTY_DESCRIPTION;
+        }
         URL descriptionURL = new URL(dirURL.toExternalForm() + "/" + DESCRIPTION_FILE_NAME);
         myDescription = new ResourceTextDescriptor(descriptionURL);
       }
@@ -160,5 +169,9 @@ public abstract class BeforeAfterActionMetaData {
     return myDescription;
   }
 
-  protected abstract URL getDirURL();
+  private void warnNoDescription() {
+    LOG.warn("No description of " + myDescriptionDirectoryName);
+  }
+
+  protected abstract @Nullable URL getDirURL();
 }

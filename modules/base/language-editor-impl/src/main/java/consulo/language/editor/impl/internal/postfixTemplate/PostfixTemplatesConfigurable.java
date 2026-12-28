@@ -23,6 +23,7 @@ import consulo.language.editor.internal.TemplateConstants;
 import consulo.language.editor.localize.CodeInsightLocalize;
 import consulo.language.editor.postfixTemplate.PostfixTemplateProvider;
 import consulo.language.editor.postfixTemplate.PostfixTemplatesSettings;
+import consulo.language.editor.ui.EditorBoxBuilderFactory;
 import consulo.localize.LocalizeValue;
 import consulo.ui.CheckBox;
 import consulo.ui.ComboBox;
@@ -102,8 +103,10 @@ public class PostfixTemplatesConfigurable extends SimpleConfigurable<PostfixTemp
     }
 
     protected Configurable[] buildConfigurables() {
-        List<Configurable> list = Application.get().getExtensionPoint(PostfixTemplateProvider.class)
-            .collectMapped(new ArrayList<>(), PostfixTemplatesChildConfigurable::new);
+        Application application = Application.get();
+        EditorBoxBuilderFactory editorBoxBuilderFactory = application.getInstance(EditorBoxBuilderFactory.class);
+        List<Configurable> list = application.getExtensionPoint(PostfixTemplateProvider.class)
+            .collectMapped(new ArrayList<>(), provider -> new PostfixTemplatesChildConfigurable(provider, editorBoxBuilderFactory));
         Collections.sort(list, DISPLAY_NAME_COMPARATOR);
         return list.toArray(new Configurable[list.size()]);
     }

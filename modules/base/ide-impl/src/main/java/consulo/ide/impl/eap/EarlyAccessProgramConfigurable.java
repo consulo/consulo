@@ -19,23 +19,33 @@ import consulo.annotation.component.ExtensionImpl;
 import consulo.application.Application;
 import consulo.application.eap.EarlyAccessProgramDescriptor;
 import consulo.application.eap.EarlyAccessProgramManager;
-import consulo.configurable.*;
+import consulo.configurable.ApplicationConfigurable;
+import consulo.configurable.Configurable;
+import consulo.configurable.ConfigurableSession;
+import consulo.configurable.ConfigurationException;
+import consulo.configurable.StandardConfigurableIds;
 import consulo.disposer.Disposable;
 import consulo.ide.localize.IdeLocalize;
 import consulo.localize.LocalizeValue;
 import consulo.platform.base.icon.PlatformIconGroup;
+import consulo.ui.Card;
+import consulo.ui.CardStyle;
 import consulo.ui.CheckBox;
 import consulo.ui.Component;
+import consulo.ui.HtmlLabel;
+import consulo.ui.Label;
+import consulo.ui.Space;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.JBColor;
-import consulo.ui.ex.awt.*;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
-import org.jspecify.annotations.Nullable;
+import consulo.ui.layout.DockLayout;
+import consulo.ui.layout.ScrollableLayout;
+import consulo.ui.layout.ScrollableLayoutOptions;
+import consulo.ui.layout.VerticalLayout;
+import consulo.ui.style.ComponentColors;
+import consulo.ui.util.Indenter;
+import consulo.util.lang.xml.XmlStringUtil;
 import jakarta.inject.Inject;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.border.CompoundBorder;
-import java.awt.*;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -47,7 +57,7 @@ import java.util.Map;
  */
 @ExtensionImpl
 public class EarlyAccessProgramConfigurable implements ApplicationConfigurable, Configurable.NoScroll {
-    private Map<EarlyAccessProgramDescriptor, CheckBox> myCheckBoxes;
+    private final Map<Class<? extends EarlyAccessProgramDescriptor>, CheckBox> myCheckBoxes = new LinkedHashMap<>();
 
     private final Application myApplication;
 
@@ -56,7 +66,6 @@ public class EarlyAccessProgramConfigurable implements ApplicationConfigurable, 
         myApplication = application;
     }
 
-    
     @Override
     public String getId() {
         return "eap";
@@ -67,7 +76,6 @@ public class EarlyAccessProgramConfigurable implements ApplicationConfigurable, 
         return StandardConfigurableIds.GENERAL_GROUP;
     }
 
-    
     @Override
     public LocalizeValue getDisplayName() {
         return IdeLocalize.eapConfigurableName();
@@ -75,10 +83,8 @@ public class EarlyAccessProgramConfigurable implements ApplicationConfigurable, 
 
     @Override
     @RequiredUIAccess
-    public @Nullable Component createUIComponent(Disposable parentDisposable) {
-        myCheckBoxes = new LinkedHashMap<>();
-
-        JPanel panel = new JPanel(new VerticalFlowLayout());
+    public Component createUIComponent(Disposable parentDisposable) {
+        myCheckBoxes.clear();
 
         List<EarlyAccessProgramDescription> descriptions = myApplication.getExtensionPoint(EarlyAccessProgramDescriptor.class)
             .collectMapped(EarlyAccessProgramDescription::new);
@@ -86,77 +92,82 @@ public class EarlyAccessProgramConfigurable implements ApplicationConfigurable, 
 
         EarlyAccessProgramManager manager = ConfigurableSession.get().getOrCopy(myApplication, EarlyAccessProgramManager.class);
 
+        VerticalLayout programs = VerticalLayout.create(Space.LARGE);
         for (EarlyAccessProgramDescription description : descriptions) {
-            JPanel eapPanel = new JPanel(new VerticalFlowLayout(VerticalFlowLayout.TOP, true, true)) {
-                @Override
-                public Dimension getPreferredSize() {
-                    Dimension size = super.getPreferredSize();
-                    return new Dimension(Math.min(size.width, 200), size.height);
-                }
-            };
-            eapPanel.setEnabled(description.available());
-
-            JPanel topPanel = new JPanel(new BorderLayout());
-            CheckBox checkBox = CheckBox.create(description.name());
-            checkBox.setEnabled(description.available());
-            checkBox.addValueListener(e -> manager.setState(description.clazz(), checkBox.getValueOrError()));
-            myCheckBoxes.put(description.descriptor(), checkBox);
-
-            checkBox.setValue(manager.getState(description.clazz()));
-            topPanel.add(TargetAWT.to(checkBox), BorderLayout.WEST);
-
-            if (description.restartRequired()) {
-                JBLabel comp = new JBLabel("Restart required");
-                comp.setForeground(JBColor.GRAY);
-                topPanel.add(comp, BorderLayout.EAST);
-            }
-
-            eapPanel.add(topPanel);
-            eapPanel.setBorder(new CustomLineBorder(0, 0, 1, 0));
-
-            JTextPane textPane = new JTextPane();
-            textPane.setText(description.description().get());
-            textPane.setEditable(false);
-            if (!description.available()) {
-                textPane.setForeground(JBColor.GRAY);
-            }
-            eapPanel.add(textPane);
-
-            panel.add(eapPanel);
+            programs.add(createProgram(description, manager));
         }
 
-        return TargetAWT.wrap(JBUI.Panels.simplePanel().addToTop(createWarningPanel()).addToCenter(ScrollPaneFactory.createScrollPane(panel, true)));
+        DockLayout root = DockLayout.create(Space.LARGE);
+        root.top(createWarning());
+        root.center(ScrollableLayout.create(
+            programs,
+            ScrollableLayoutOptions.builder().horizontalScrollPolicy(ScrollableLayoutOptions.ScrollPolicy.NEVER).build()
+        ));
+        return root;
     }
 
-    private static JComponent createWarningPanel() {
-        VerticalLayoutPanel panel = JBUI.Panels.verticalPanel();
-        panel.setBackground(LightColors.RED);
-        panel.setBorder(new CompoundBorder(JBUI.Borders.customLine(JBColor.GRAY), JBUI.Borders.empty(5)));
+    @RequiredUIAccess
+    private Component createProgram(EarlyAccessProgramDescription description, EarlyAccessProgramManager manager) {
+        CheckBox checkBox = CheckBox.create(description.name(), manager.getState(description.clazz()));
+        checkBox.setEnabled(description.available());
+        checkBox.addValueListener(event -> manager.setState(description.clazz(), checkBox.getValueOrError()));
+        myCheckBoxes.put(description.clazz(), checkBox);
 
-        JBLabel warnLabel = new JBLabel("WARNING", PlatformIconGroup.generalBalloonwarning(), SwingConstants.LEFT);
-        warnLabel.setFont(UIUtil.getFont(UIUtil.FontSize.BIGGER, warnLabel.getFont()).deriveFont(Font.BOLD));
-        panel.addComponent(warnLabel);
-        JTextArea textArea = new JTextArea(IdeLocalize.eapConfigurableWarningText().get());
-        textArea.setLineWrap(true);
-        textArea.setFont(JBUI.Fonts.label());
-        textArea.setOpaque(false);
-        textArea.setEditable(false);
-        panel.addComponent(textArea);
-        return panel;
+        DockLayout header = DockLayout.create();
+        header.left(checkBox);
+        if (description.restartRequired()) {
+            Label restartLabel = Label.create(IdeLocalize.eapConfigurableRestartRequired());
+            restartLabel.setForegroundColor(ComponentColors.DISABLED_TEXT);
+            header.right(restartLabel);
+        }
+
+        VerticalLayout program = VerticalLayout.create(Space.SMALL);
+        program.add(header);
+        if (!description.description().isEmpty()) {
+            HtmlLabel text = createText(description.description());
+            text.setEnabled(description.available());
+            program.add(Indenter.indent(text));
+        }
+        return program;
+    }
+
+    @RequiredUIAccess
+    private static Component createWarning() {
+        Label icon = Label.create();
+        icon.setImage(PlatformIconGroup.generalWarning());
+
+        Card card = Card.create();
+        card.addStyle(CardStyle.OUTLINED);
+        card.setHeaderPrefix(icon);
+        card.setTitle(IdeLocalize.eapConfigurableWarningTitle());
+        card.add(createText(IdeLocalize.eapConfigurableWarningText()));
+        return card;
+    }
+
+    /**
+     * A plain text which wraps when the page is narrow.
+     */
+    @RequiredUIAccess
+    private static HtmlLabel createText(LocalizeValue text) {
+        return HtmlLabel.create(text.map(value -> XmlStringUtil.escapeString(value).replace("\n", "<br>")));
     }
 
     @RequiredUIAccess
     @Override
     public void disposeUIResources() {
-        myCheckBoxes = null;
+        myCheckBoxes.clear();
     }
 
     @RequiredUIAccess
     @Override
     public boolean isModified() {
         EarlyAccessProgramManager manager = EarlyAccessProgramManager.getInstance();
-        return myApplication.getExtensionPoint(EarlyAccessProgramDescriptor.class)
-            .anyMatchSafe(descriptor -> myCheckBoxes.get(descriptor).getValueOrError() != manager.getState(descriptor.getClass()));
+        for (Map.Entry<Class<? extends EarlyAccessProgramDescriptor>, CheckBox> entry : myCheckBoxes.entrySet()) {
+            if (entry.getValue().getValueOrError() != manager.getState(entry.getKey())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @RequiredUIAccess
@@ -169,7 +180,6 @@ public class EarlyAccessProgramConfigurable implements ApplicationConfigurable, 
     @Override
     public void reset() {
         EarlyAccessProgramManager manager = EarlyAccessProgramManager.getInstance();
-        myApplication.getExtensionPoint(EarlyAccessProgramDescriptor.class)
-            .forEach(descriptor -> myCheckBoxes.get(descriptor).setValue(manager.getState(descriptor.getClass())));
+        myCheckBoxes.forEach((descriptor, checkBox) -> checkBox.setValue(manager.getState(descriptor)));
     }
 }

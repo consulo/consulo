@@ -15,38 +15,239 @@
  */
 package consulo.compiler.impl.internal.setting;
 
-import consulo.application.ui.wm.IdeFocusManager;
 import consulo.compiler.localize.CompilerLocalize;
 import consulo.compiler.setting.ExcludeEntryDescription;
 import consulo.compiler.setting.ExcludedEntriesConfiguration;
 import consulo.configurable.UnnamedConfigurable;
 import consulo.disposer.Disposable;
-import consulo.disposer.Disposer;
 import consulo.fileChooser.FileChooser;
 import consulo.fileChooser.FileChooserDescriptor;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
+import consulo.ui.CheckBox;
+import consulo.ui.Component;
+import consulo.ui.ComponentItemRenderer;
+import consulo.ui.HorizontalAlignment;
+import consulo.ui.InputBoxBuilder;
+import consulo.ui.InputProblem;
+import consulo.ui.Label;
+import consulo.ui.Table;
+import consulo.ui.TableItemEditor;
+import consulo.ui.TextAttribute;
+import consulo.ui.UIAccess;
+import consulo.ui.ValueComponent;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.JBColor;
-import consulo.ui.ex.awt.ToolbarDecorator;
-import consulo.ui.ex.awt.table.JBTable;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
+import consulo.ui.ex.action.AnActionEvent;
+import consulo.ui.ex.action.CommonShortcuts;
+import consulo.ui.ex.toolbar.AddAction;
+import consulo.ui.ex.toolbar.DownMoveAction;
+import consulo.ui.ex.toolbar.EditAction;
+import consulo.ui.ex.toolbar.RemoveAction;
+import consulo.ui.ex.toolbar.ToolbarDecoratorBuilderFactory;
+import consulo.ui.ex.toolbar.UpMoveAction;
+import consulo.ui.model.FlatDataModel;
+import consulo.ui.model.MutableFlatDataModel;
+import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.status.FileStatusManager;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.table.*;
-import java.awt.*;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Objects;
+import java.util.LinkedHashSet;
+import java.util.List;
 
 public class ExcludedEntriesConfigurable implements UnnamedConfigurable {
+    private static final int RECURSIVELY_COLUMN_WIDTH = 100;
+    private static final int PATH_LENGTH = 60;
+
+    /**
+     * A row of the table. The description changes while it is edited and equals another one with the same path, the row does not.
+     */
+    private static final class Row {
+        private final ExcludeEntryDescription myDescription;
+
+        private Row(ExcludeEntryDescription description) {
+            myDescription = description;
+        }
+    }
+
+    private static class RecursivelyEditor implements TableItemEditor<Row, Boolean> {
+        @RequiredUIAccess
+        @Override
+        public ValueComponent<Boolean> createComponent(Row row) {
+            return CheckBox.create(LocalizeValue.empty(), row.myDescription.isIncludeSubdirectories());
+        }
+
+        @RequiredUIAccess
+        @Override
+        public void commit(Row row, @Nullable Boolean value) {
+            row.myDescription.setIncludeSubdirectories(Boolean.TRUE.equals(value));
+        }
+
+        @Override
+        public boolean isEditable(Row row) {
+            return !row.myDescription.isFile();
+        }
+    }
+
+    private class EntriesTable {
+        private final Disposable myUIDisposable;
+        private final MutableFlatDataModel<Row> myRows = FlatDataModel.of(List.of());
+        private final Table<Row> myTable = Table.create(myRows);
+        private final Component myComponent;
+
+        @RequiredUIAccess
+        private EntriesTable(Disposable uiDisposable) {
+            myUIDisposable = uiDisposable;
+
+            myTable.setAllowMultipleSelect(true);
+            myTable.setSpeedSearchConverter(row -> row.myDescription.getPresentableUrl());
+            myTable.addDoubleClickListener(event -> {
+                Row row = event.getValue();
+                if (row != null) {
+                    editPath(row);
+                }
+            });
+
+            myTable.addColumn(CompilerLocalize.excludeFromCompileTablePathColumnName(), row -> row.myDescription.getPresentableUrl())
+                .setRenderer((presentation, item, row) -> presentation.append(
+                    StringUtil.notNullize(item.getValue()),
+                    row.myDescription.isValid() ? TextAttribute.REGULAR : TextAttribute.ERROR
+                ));
+
+            // a file has nothing below it, so its cell is empty
+            myTable.addColumn(
+                    CompilerLocalize.excludeFromCompileTableRecursivelyColumnName(),
+                    row -> row.myDescription.isFile() ? null : row.myDescription.isIncludeSubdirectories()
+                )
+                .setWidth(RECURSIVELY_COLUMN_WIDTH)
+                .setResizable(false)
+                .setHorizontalAlignment(HorizontalAlignment.CENTER)
+                .setRenderer((ComponentItemRenderer<Boolean>) item -> {
+                    Boolean value = item.getValue();
+                    return value == null ? Label.create() : CheckBox.create(LocalizeValue.empty(), value);
+                })
+                .setEditor(new RecursivelyEditor());
+
+            EditAction<Row> editAction = new EditAction<>() {
+                @Override
+                @RequiredUIAccess
+                protected void doEdit(Row row, AnActionEvent e) {
+                    editPath(row);
+                }
+            };
+            editAction.registerCustomShortcutSet(CommonShortcuts.ENTER, myTable, uiDisposable);
+
+            RemoveAction<Row> removeAction = new RemoveAction<>() {
+                @Override
+                @RequiredUIAccess
+                public void actionPerformed(AnActionEvent e) {
+                    remove(getSelectedValues(e));
+                }
+            };
+            removeAction.registerCustomShortcutSet(RemoveAction.SHORTCUTS, myTable, uiDisposable);
+
+            myComponent = ToolbarDecoratorBuilderFactory.getInstance()
+                .create(myTable)
+                .addOrReplaceAction(new AddAction<Row>() {
+                    @Override
+                    @RequiredUIAccess
+                    protected void doAdd(AnActionEvent e) {
+                        addPaths();
+                    }
+                })
+                .addOrReplaceAction(removeAction)
+                .addOrReplaceAction(editAction)
+                .disableAction(UpMoveAction.class)
+                .disableAction(DownMoveAction.class)
+                .build();
+        }
+
+        @RequiredUIAccess
+        private void addPaths() {
+            FileChooser.chooseFiles(myDescriptor, myProject, null).whenCompleteAsync((files, error) -> {
+                if (error == null && files != null && myEntries == this) {
+                    addFiles(files);
+                }
+            }, UIAccess.current());
+        }
+
+        @RequiredUIAccess
+        private void addFiles(VirtualFile[] files) {
+            Row added = null;
+            for (VirtualFile file : files) {
+                String url = file.getUrl();
+                if (getDescriptions().stream().anyMatch(description -> url.equals(description.getUrl()))) {
+                    continue;
+                }
+
+                boolean directory = file.isDirectory();
+                added = new Row(new ExcludeEntryDescription(url, directory, !directory, myUIDisposable));
+                myRows.add(added);
+            }
+
+            if (added != null) {
+                select(added);
+            }
+        }
+
+        @RequiredUIAccess
+        private void remove(List<Row> rows) {
+            int index = rows.stream().mapToInt(myRows::indexOf).min().orElse(-1);
+            if (index < 0) {
+                return;
+            }
+
+            for (Row row : List.copyOf(rows)) {
+                myRows.remove(row);
+            }
+
+            int size = myRows.getSize();
+            if (size > 0) {
+                select(myRows.get(Math.min(index, size - 1)));
+                myTable.focus();
+            }
+        }
+
+        @RequiredUIAccess
+        private void select(Row row) {
+            myTable.deselectAll();
+            myTable.select(row);
+            myTable.scrollTo(row);
+        }
+
+        @RequiredUIAccess
+        private void editPath(Row row) {
+            InputBoxBuilder.text()
+                .title(CompilerLocalize.actionsExcludeFromCompileText())
+                .text(LocalizeValue.join(CompilerLocalize.excludeFromCompileTablePathColumnName(), LocalizeValue.colon()))
+                .setupComponent(textBox -> textBox.setVisibleLength(PATH_LENGTH))
+                .value(row.myDescription.getPresentableUrl())
+                .validator(ExcludedEntriesConfigurable::checkPath)
+                .showAsync(myTable)
+                .whenCompleteAsync((path, error) -> {
+                    if (error == null && path != null && myEntries == this) {
+                        row.myDescription.setPresentableUrl(path);
+                        myRows.update(row);
+                    }
+                }, UIAccess.current());
+        }
+
+        private List<ExcludeEntryDescription> getDescriptions() {
+            List<ExcludeEntryDescription> descriptions = new ArrayList<>();
+            myRows.forEach(row -> descriptions.add(row.myDescription));
+            return descriptions;
+        }
+    }
+
     private final Project myProject;
-    private final ArrayList<ExcludeEntryDescription> myExcludeEntryDescriptions = new ArrayList<>();
     private final FileChooserDescriptor myDescriptor;
     private final ExcludedEntriesConfiguration myConfiguration;
-    private ExcludedEntriesPanel myExcludedEntriesPanel;
+
+    private @Nullable EntriesTable myEntries;
 
     public ExcludedEntriesConfigurable(Project project, FileChooserDescriptor descriptor, ExcludedEntriesConfiguration configuration) {
         myDescriptor = descriptor;
@@ -54,307 +255,74 @@ public class ExcludedEntriesConfigurable implements UnnamedConfigurable {
         myProject = project;
     }
 
-    @Override
-    @RequiredUIAccess
-    public void reset() {
-        ExcludeEntryDescription[] descriptions = myConfiguration.getExcludeEntryDescriptions();
-        disposeMyDescriptions();
-        for (ExcludeEntryDescription description : descriptions) {
-            myExcludeEntryDescriptions.add(description.copy(myProject));
+    private static @Nullable InputProblem checkPath(String path) {
+        if (StringUtil.isEmptyOrSpaces(path)) {
+            return InputProblem.error(CompilerLocalize.excludeFromCompilePathErrorEmpty());
         }
-        ((AbstractTableModel) myExcludedEntriesPanel.myExcludedTable.getModel()).fireTableDataChanged();
-    }
 
-    public void addEntry(ExcludeEntryDescription description) {
-        myExcludeEntryDescriptions.add(description);
-        ((AbstractTableModel) myExcludedEntriesPanel.myExcludedTable.getModel()).fireTableDataChanged();
-    }
-
-    private void disposeMyDescriptions() {
-        for (ExcludeEntryDescription description : myExcludeEntryDescriptions) {
-            Disposer.dispose(description);
+        try {
+            Path.of(path.trim());
+            return null;
         }
-        myExcludeEntryDescriptions.clear();
+        catch (InvalidPathException e) {
+            return InputProblem.error(LocalizeValue.ofNullable(e.getMessage()));
+        }
     }
 
-    @Override
     @RequiredUIAccess
+    @Override
+    public Component createUIComponent(Disposable parentDisposable) {
+        EntriesTable entries = new EntriesTable(parentDisposable);
+        myEntries = entries;
+        return entries.myComponent;
+    }
+
+    @RequiredUIAccess
+    @Override
+    public boolean isModified() {
+        EntriesTable entries = myEntries;
+        if (entries == null) {
+            return false;
+        }
+
+        // equal entries are stored once
+        List<ExcludeEntryDescription> descriptions = new ArrayList<>(new LinkedHashSet<>(entries.getDescriptions()));
+        return !descriptions.equals(Arrays.asList(myConfiguration.getExcludeEntryDescriptions()));
+    }
+
+    @RequiredUIAccess
+    @Override
     public void apply() {
+        EntriesTable entries = myEntries;
+        if (entries == null) {
+            return;
+        }
+
         myConfiguration.removeAllExcludeEntryDescriptions();
-        for (ExcludeEntryDescription description : myExcludeEntryDescriptions) {
+        for (ExcludeEntryDescription description : entries.getDescriptions()) {
             myConfiguration.addExcludeEntryDescription(description.copy(myProject));
         }
         FileStatusManager.getInstance(myProject).fileStatusesChanged(); // refresh exclude from compile status
     }
 
-    @Override
     @RequiredUIAccess
-    public boolean isModified() {
-        ExcludeEntryDescription[] excludeEntryDescriptions = myConfiguration.getExcludeEntryDescriptions();
-        if (excludeEntryDescriptions.length != myExcludeEntryDescriptions.size()) {
-            return true;
+    @Override
+    public void reset() {
+        EntriesTable entries = myEntries;
+        if (entries == null) {
+            return;
         }
-        for (int i = 0; i < excludeEntryDescriptions.length; i++) {
-            ExcludeEntryDescription description = excludeEntryDescriptions[i];
-            if (!Objects.equals(description, myExcludeEntryDescriptions.get(i))) {
-                return true;
-            }
+
+        List<Row> rows = new ArrayList<>();
+        for (ExcludeEntryDescription description : myConfiguration.getExcludeEntryDescriptions()) {
+            rows.add(new Row(description.copy(entries.myUIDisposable)));
         }
-        return false;
+        entries.myRows.replaceAll(rows);
     }
 
-    @Override
     @RequiredUIAccess
-    public consulo.ui.Component createUIComponent(Disposable parentDisposable) {
-        if (myExcludedEntriesPanel == null) {
-            myExcludedEntriesPanel = new ExcludedEntriesPanel();
-        }
-        return TargetAWT.wrap(myExcludedEntriesPanel);
-    }
-
     @Override
-    @RequiredUIAccess
     public void disposeUIResources() {
-        myExcludedEntriesPanel = null;
-    }
-
-    private class ExcludedEntriesPanel extends JPanel {
-        private JBTable myExcludedTable;
-
-        public ExcludedEntriesPanel() {
-            super(new BorderLayout());
-
-            add(createMainComponent(), BorderLayout.CENTER);
-        }
-
-        @RequiredUIAccess
-        private void addPath(FileChooserDescriptor descriptor) {
-            FileChooser.chooseFiles(descriptor, myProject, null).whenComplete((chosen, error) -> {
-                if (error != null) {
-                    return;
-                }
-
-                int selected = -1 /*myExcludedTable.getSelectedRow() + 1*/;
-                if (selected < 0) {
-                    selected = myExcludeEntryDescriptions.size();
-                }
-                int savedSelected = selected;
-
-                for (VirtualFile chosenFile : chosen) {
-                    if (isFileExcluded(chosenFile)) {
-                        continue;
-                    }
-                    ExcludeEntryDescription description;
-                    if (chosenFile.isDirectory()) {
-                        description = new ExcludeEntryDescription(chosenFile.getUrl(), true, false, myProject);
-                    }
-                    else {
-                        description = new ExcludeEntryDescription(chosenFile.getUrl(), false, true, myProject);
-                    }
-                    myExcludeEntryDescriptions.add(selected, description);
-                    selected++;
-                }
-                if (selected > savedSelected) { // actually added something
-                    AbstractTableModel model = (AbstractTableModel) myExcludedTable.getModel();
-                    model.fireTableRowsInserted(savedSelected, selected - 1);
-                    myExcludedTable.setRowSelectionInterval(savedSelected, selected - 1);
-                }
-            });
-        }
-
-        private boolean isFileExcluded(VirtualFile file) {
-            for (ExcludeEntryDescription description : myExcludeEntryDescriptions) {
-                if (file.getUrl().equals(description.getUrl())) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        private void removePaths() {
-            int[] selected = myExcludedTable.getSelectedRows();
-            if (selected == null || selected.length <= 0) {
-                return;
-            }
-            if (myExcludedTable.isEditing()) {
-                TableCellEditor editor = myExcludedTable.getCellEditor();
-                if (editor != null) {
-                    editor.stopCellEditing();
-                }
-            }
-            AbstractTableModel model = (AbstractTableModel) myExcludedTable.getModel();
-            Arrays.sort(selected);
-            int indexToSelect = selected[selected.length - 1];
-            int removedCount = 0;
-            for (int indexToRemove : selected) {
-                int row = indexToRemove - removedCount;
-                ExcludeEntryDescription description = myExcludeEntryDescriptions.get(row);
-                Disposer.dispose(description);
-                myExcludeEntryDescriptions.remove(row);
-                model.fireTableRowsDeleted(row, row);
-                removedCount += 1;
-            }
-            if (indexToSelect >= myExcludeEntryDescriptions.size()) {
-                indexToSelect = myExcludeEntryDescriptions.size() - 1;
-            }
-            if (indexToSelect >= 0) {
-                myExcludedTable.setRowSelectionInterval(indexToSelect, indexToSelect);
-            }
-            IdeFocusManager.getGlobalInstance()
-                .doWhenFocusSettlesDown(() -> IdeFocusManager.getGlobalInstance().requestFocus(myExcludedTable, true));
-        }
-
-        private JComponent createMainComponent() {
-            final LocalizeValue[] names = {
-                CompilerLocalize.excludeFromCompileTablePathColumnName(),
-                CompilerLocalize.excludeFromCompileTableRecursivelyColumnName()
-            };
-            // Create a model of the data.
-            TableModel dataModel = new AbstractTableModel() {
-                @Override
-                public int getColumnCount() {
-                    return names.length;
-                }
-
-                @Override
-                public int getRowCount() {
-                    return myExcludeEntryDescriptions.size();
-                }
-
-                @Override
-                public Object getValueAt(int row, int col) {
-                    ExcludeEntryDescription description = myExcludeEntryDescriptions.get(row);
-                    if (col == 0) {
-                        return description.getPresentableUrl();
-                    }
-                    if (col == 1) {
-                        if (!description.isFile()) {
-                            return description.isIncludeSubdirectories() ? Boolean.TRUE : Boolean.FALSE;
-                        }
-                        else {
-                            return null;
-                        }
-                    }
-                    return null;
-                }
-
-                @Override
-                public String getColumnName(int column) {
-                    return names[column].get();
-                }
-
-                @Override
-                public Class getColumnClass(int c) {
-                    if (c == 0) {
-                        return String.class;
-                    }
-                    if (c == 1) {
-                        return Boolean.class;
-                    }
-                    return null;
-                }
-
-                @Override
-                public boolean isCellEditable(int row, int col) {
-                    if (col == 1) {
-                        ExcludeEntryDescription description = myExcludeEntryDescriptions.get(row);
-                        return !description.isFile();
-                    }
-                    return true;
-                }
-
-                @Override
-                public void setValueAt(Object aValue, int row, int col) {
-                    ExcludeEntryDescription description = myExcludeEntryDescriptions.get(row);
-                    if (col == 1) {
-                        description.setIncludeSubdirectories(aValue.equals(Boolean.TRUE));
-                    }
-                    else {
-                        String path = (String) aValue;
-                        description.setPresentableUrl(path);
-                    }
-                }
-            };
-
-            myExcludedTable = new JBTable(dataModel);
-            myExcludedTable.setEnableAntialiasing(true);
-
-            myExcludedTable.getEmptyText().setText(CompilerLocalize.noExcludes());
-            myExcludedTable.setPreferredScrollableViewportSize(new Dimension(300, myExcludedTable.getRowHeight() * 6));
-            myExcludedTable.setDefaultRenderer(Boolean.class, new BooleanRenderer());
-            myExcludedTable.setDefaultRenderer(Object.class, new MyObjectRenderer());
-            myExcludedTable.getColumn(names[0].get()).setPreferredWidth(350);
-            int cbWidth = 15 + myExcludedTable.getTableHeader()
-                .getFontMetrics(myExcludedTable.getTableHeader().getFont())
-                .stringWidth(names[1].get());
-            TableColumn cbColumn = myExcludedTable.getColumn(names[1].get());
-            cbColumn.setPreferredWidth(cbWidth);
-            cbColumn.setMaxWidth(cbWidth);
-            myExcludedTable.getSelectionModel().setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
-            if (myExcludedTable.getDefaultEditor(String.class) instanceof DefaultCellEditor defaultCellEditor) {
-                defaultCellEditor.setClickCountToStart(1);
-            }
-
-            return ToolbarDecorator.createDecorator(myExcludedTable)
-                .disableUpAction()
-                .disableDownAction()
-                .setAddAction(anActionButton -> addPath(myDescriptor))
-                .setRemoveAction(anActionButton -> removePaths()).createPanel();
-        }
-    }
-
-    private static class BooleanRenderer extends JCheckBox implements TableCellRenderer {
-        private final JPanel myPanel = new JPanel();
-
-        public BooleanRenderer() {
-            setHorizontalAlignment(CENTER);
-        }
-
-        @Override
-        public Component getTableCellRendererComponent(
-            JTable table,
-            Object value,
-            boolean isSelected,
-            boolean hasFocus,
-            int row,
-            int column
-        ) {
-            if (value == null) {
-                myPanel.setBackground(isSelected ? table.getSelectionBackground() : table.getBackground());
-                return myPanel;
-            }
-            if (isSelected) {
-                setForeground(table.getSelectionForeground());
-                super.setBackground(table.getSelectionBackground());
-            }
-            else {
-                setForeground(table.getForeground());
-                setBackground(table.getBackground());
-            }
-            setSelected((Boolean) value);
-            return this;
-        }
-    }
-
-    private class MyObjectRenderer extends DefaultTableCellRenderer {
-        public MyObjectRenderer() {
-            setUI(new RightAlignedLabelUI());
-        }
-
-        @Override
-        public Component getTableCellRendererComponent(
-            JTable table,
-            Object value,
-            boolean isSelected,
-            boolean hasFocus,
-            int row,
-            int column
-        ) {
-            Component component = super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
-            ExcludeEntryDescription description = myExcludeEntryDescriptions.get(row);
-            component.setForeground(!description.isValid() ? JBColor.RED : isSelected ? table.getSelectionForeground() : table.getForeground());
-            component.setBackground(isSelected ? table.getSelectionBackground() : table.getBackground());
-            return component;
-        }
+        myEntries = null;
     }
 }
