@@ -112,6 +112,19 @@ public class NewCodeStyleSettingsPanel implements TabbedLanguageCodeStylePanel.T
         }
     }
 
+    /**
+     * The scheme may be replaced already, but not applied yet.
+     */
+    @RequiredUIAccess
+    void showFirst() {
+        if (myTab instanceof CodeStyleAbstractConfigurable) {
+            resetFromClone();
+        }
+        else {
+            reset();
+        }
+    }
+
     @RequiredUIAccess
     public void reset() {
         myTab.reset();

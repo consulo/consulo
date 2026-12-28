@@ -111,12 +111,14 @@ public class GeneralCodeStylePanel extends SchemeCodeStylePanel {
     private final List<GeneralCodeStyleOptionsProvider> myAdditionalOptions = new ArrayList<>();
     private final Map<EditedScheme, List<GeneralCodeStyleOptionsProvider>> myModifiedOptions = new IdentityHashMap<>();
 
+    private final CodeStyleSchemesModelImpl myModel;
     private @Nullable CodeStyleSettings mySettings;
     private boolean myUpdating;
 
     @RequiredUIAccess
     public GeneralCodeStylePanel(CodeStyleSchemesModelImpl model, Disposable uiDisposable) {
         super(model);
+        myModel = model;
 
         myLineSeparatorBox.setTextRenderer(lineBreak -> lineBreak == null ? LocalizeValue.empty() : lineBreak.getName());
         onChange(myLineSeparatorBox, (settings, lineBreak) -> settings.LINE_SEPARATOR = lineBreak.getLineSeparator());
@@ -159,6 +161,8 @@ public class GeneralCodeStylePanel extends SchemeCodeStylePanel {
             V value = event.getValue();
             if (!myUpdating && mySettings != null && value != null) {
                 setter.accept(mySettings, value);
+                // the languages inherit some of the values
+                myModel.fireCurrentSettingsChanged();
             }
         });
     }
@@ -230,12 +234,11 @@ public class GeneralCodeStylePanel extends SchemeCodeStylePanel {
      * @return {@code null} if the text is not a list of columns
      */
     private static @Nullable List<Integer> parseVisualGuides(@Nullable String text) {
-        List<Integer> columns = GeneralCodeStyle.VISUAL_GUIDES.fromText(StringUtil.notNullize(text));
-        return columns == null || columns.stream().anyMatch(column -> column > CodeStyleConstraints.MAX_RIGHT_MARGIN) ? null : columns;
+        return GeneralCodeStyle.VISUAL_GUIDES.parseInput(StringUtil.notNullize(text));
     }
 
     private static LocalizeValue getVisualGuidesError() {
-        return ApplicationLocalize.settingsCodeStyleGeneralVisualGuidesInvalid(String.valueOf(CodeStyleConstraints.MAX_RIGHT_MARGIN));
+        return GeneralCodeStyle.VISUAL_GUIDES.getInvalidText();
     }
 
     @Override

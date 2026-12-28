@@ -1,5 +1,7 @@
 action.import.code.style.scheme:
     text: Import {0}…
+action.set.from:
+    text: Set from…
 action.stop:
     text: Stop
 arrangement.action.rule.add.description:
@@ -272,6 +274,8 @@ code.style.value.inherited:
     text: "As ''{0}''"
 code.style.value.inherited.general:
     text: As in 'General'
+code.style.value.invalid:
+    text: "''{0}'' can''t have this value"
 combobox.force.braces.do.while:
     text: 'do ... while():'
 combobox.force.braces.for:

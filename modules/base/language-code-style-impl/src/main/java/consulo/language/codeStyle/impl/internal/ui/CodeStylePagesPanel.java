@@ -112,6 +112,20 @@ public class CodeStylePagesPanel implements PseudoComponent {
         update();
     }
 
+    /**
+     * @return why something the user has typed is not a value, {@code null} if everything is
+     */
+    @RequiredUIAccess
+    public @Nullable LocalizeValue findProblem() {
+        for (CodeStylePropertyField<?> field : myFields) {
+            LocalizeValue problem = field.getProblem();
+            if (problem != null) {
+                return problem;
+            }
+        }
+        return null;
+    }
+
     @RequiredUIAccess
     private void update() {
         CodeStyleValues values = myValues;

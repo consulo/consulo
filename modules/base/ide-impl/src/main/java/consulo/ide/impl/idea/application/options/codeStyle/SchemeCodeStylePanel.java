@@ -65,7 +65,7 @@ public abstract class SchemeCodeStylePanel implements PseudoComponent {
      */
     @RequiredUIAccess
     protected final void init(Component content) {
-        myLayout.top(mySchemesPanel.getLayout()).center(content);
+        myLayout.top(createTop(mySchemesPanel.getLayout())).center(content);
 
         myModel.addListener(new CodeStyleSchemesModelListener() {
             @Override
@@ -82,7 +82,9 @@ public abstract class SchemeCodeStylePanel implements PseudoComponent {
             }
 
             @Override
+            @RequiredUIAccess
             public void currentSettingsChanged() {
+                onSettingsChanged();
             }
 
             @Override
@@ -100,6 +102,22 @@ public abstract class SchemeCodeStylePanel implements PseudoComponent {
         });
 
         showSelectedScheme();
+    }
+
+    @RequiredUIAccess
+    protected Component createTop(Component schemes) {
+        return schemes;
+    }
+
+    /**
+     * Another page has changed the settings of the scheme, all pages have the same copy.
+     */
+    @RequiredUIAccess
+    protected void onSettingsChanged() {
+    }
+
+    protected final @Nullable EditedScheme getShownScheme() {
+        return myShownScheme;
     }
 
     /**

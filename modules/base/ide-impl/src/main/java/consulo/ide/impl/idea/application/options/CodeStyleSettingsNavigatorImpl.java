@@ -44,6 +44,7 @@ public class CodeStyleSettingsNavigatorImpl implements CodeStyleSettingsNavigato
     @Override
     public void showIndentSettings(Project project, LocalizeValue languageName) {
         CodeStyleSchemesConfigurable topConfigurable = new CodeStyleSchemesConfigurable(project);
+        topConfigurable.setSinglePage();
         SearchableConfigurable found = topConfigurable.findSubConfigurable(languageName);
         if (found == null) {
             found = topConfigurable.findSubConfigurable(ApplicationLocalize.codeStyleOtherFileTypes());

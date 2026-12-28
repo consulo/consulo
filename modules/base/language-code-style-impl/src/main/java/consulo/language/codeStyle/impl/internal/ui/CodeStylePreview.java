@@ -67,6 +67,7 @@ public class CodeStylePreview implements Disposable {
     private final EditorBox myEditorBox;
     private final DockLayout myLayout;
 
+    private @Nullable CodeStyleValues myShownValues;
     private @Nullable Future<?> myScheduled;
     private @Nullable Disposable myFormatting;
 
@@ -82,6 +83,7 @@ public class CodeStylePreview implements Disposable {
             .multiline()
             .editorFont()
             .viewer()
+            .customize(this::customize)
             .build();
         myEditorBox.addStyle(EditorBoxStyle.INPLACE);
 
@@ -153,14 +155,25 @@ public class CodeStylePreview implements Disposable {
         return file.getText();
     }
 
-    @RequiredUIAccess
-    private void show(String text, CodeStyleValues values) {
-        Editor editor = myEditorBox.getEditor();
-        if (editor != null) {
+    /**
+     * The box makes a new editor every time the page is opened again.
+     */
+    private void customize(Editor editor) {
+        CodeStyleValues values = myShownValues;
+        if (values != null) {
             editor.getSettings().setTabSize(values.get(StandardCodeStyle.TAB_SIZE));
             editor.getSettings().setUseTabCharacter(values.get(StandardCodeStyle.USE_TAB_CHARACTER));
             editor.getSettings().setRightMargin(values.get(StandardCodeStyle.RIGHT_MARGIN));
             editor.getSettings().setRightMarginShown(true);
+        }
+    }
+
+    @RequiredUIAccess
+    private void show(String text, CodeStyleValues values) {
+        myShownValues = values;
+        Editor editor = myEditorBox.getEditor();
+        if (editor != null) {
+            customize(editor);
         }
         if (text.equals(myEditorBox.getValue())) {
             return;

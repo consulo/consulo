@@ -27,6 +27,7 @@ import consulo.platform.base.localize.CommonLocalize;
 import consulo.ui.CheckBox;
 import consulo.ui.ComboBox;
 import consulo.ui.Component;
+import consulo.ui.HasValidator;
 import consulo.ui.style.ComponentColors;
 import consulo.ui.Hyperlink;
 import consulo.ui.IntBox;
@@ -63,6 +64,7 @@ final class CodeStylePropertyField<T> {
     }
 
     private final CodeStyleProperty<T> myProperty;
+    private final @Nullable TextBox myTextBox;
     private final Editor<T> myEditor;
     private final Component myComponent;
     // both only for a property which inherits the value of another one
@@ -75,10 +77,12 @@ final class CodeStylePropertyField<T> {
     @RequiredUIAccess
     private CodeStylePropertyField(
         CodeStyleProperty<T> property,
+        @Nullable TextBox textBox,
         Function<Consumer<T>, Editor<T>> editorFactory,
         Runnable onChange
     ) {
         myProperty = property;
+        myTextBox = textBox;
         myEditor = editorFactory.apply(value -> {
             CodeStyleValues values = myValues;
             if (!myUpdating && values != null && !value.equals(values.getEnabled(property))) {
@@ -96,7 +100,7 @@ final class CodeStylePropertyField<T> {
         CodeStyleProperty<T> property = row.property();
         CodeStyleField.Factory<T> factory = row.field();
         if (factory != null) {
-            return new CodeStylePropertyField<>(property, listener -> ofField(factory.create(listener)), onChange);
+            return new CodeStylePropertyField<>(property, null, listener -> ofField(factory.create(listener)), onChange);
         }
 
         return switch (property.getKind()) {
@@ -114,7 +118,7 @@ final class CodeStylePropertyField<T> {
                 CodeStylePropertyField::<Integer>cast,
                 onChange
             );
-            case STRING, VALUE -> create(property, createTextBox(property), property::fromText, property::toText, onChange);
+            case STRING, VALUE -> create(property, createTextBox(property), property::parseInput, property::toText, onChange);
             case LIST -> create(property, createListBox(property, row.title()), property::fromText, property::toText, onChange);
             case CHOICE -> createChoice(property, onChange);
         };
@@ -134,6 +138,11 @@ final class CodeStylePropertyField<T> {
             // leaves room for the note where the value comes from
             textBox.setVisibleLength(INHERITED_TEXT_COLUMNS);
         }
+        textBox.addValidator(
+            text -> property.parseInput(StringUtil.notNullize(text)) == null
+                ? new HasValidator.ValidationInfo(property.getInvalidText().get())
+                : null
+        );
         return textBox;
     }
 
@@ -178,6 +187,7 @@ final class CodeStylePropertyField<T> {
     ) {
         return new CodeStylePropertyField<>(
             property,
+            component instanceof TextBox textBox ? textBox : null,
             listener -> {
                 component.addValueListener(event -> {
                     T value = event.getValue() == null ? null : fromComponent.apply(event.getValue());
@@ -263,6 +273,17 @@ final class CodeStylePropertyField<T> {
 
     Component getComponent() {
         return myComponent;
+    }
+
+    /**
+     * @return why the text of the field is not a value, {@code null} if it is one
+     */
+    @RequiredUIAccess
+    @Nullable LocalizeValue getProblem() {
+        if (myTextBox == null || myProperty.parseInput(StringUtil.notNullize(myTextBox.getValue())) != null) {
+            return null;
+        }
+        return myProperty.getInvalidText();
     }
 
     /**

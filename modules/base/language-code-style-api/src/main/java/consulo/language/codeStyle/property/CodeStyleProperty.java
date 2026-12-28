@@ -16,7 +16,9 @@
 package consulo.language.codeStyle.property;
 
 import consulo.language.codeStyle.internal.state.CodeStyleXml;
+import consulo.language.codeStyle.localize.CodeStyleLocalize;
 import consulo.localize.LocalizeValue;
+import consulo.util.lang.StringUtil;
 import org.jdom.Element;
 import org.jspecify.annotations.Nullable;
 
@@ -73,6 +75,8 @@ public final class CodeStyleProperty<T> {
         private @Nullable Predicate<CodeStyleValues> myCondition;
         private @Nullable T myValueWhenDisabled;
         private LocalizeValue myDisabledReason = LocalizeValue.empty();
+        private Predicate<T> myInputCondition = value -> true;
+        private LocalizeValue myInvalidText = LocalizeValue.empty();
 
         Builder(
             CodeStylePropertyGroup group,
@@ -188,6 +192,18 @@ public final class CodeStyleProperty<T> {
             return this;
         }
 
+        /**
+         * What the user can type in a field. Values which are stored already are taken as they are.
+         *
+         * @param condition not asked when the text is no value of the property at all
+         * @param error     told the user when the text is refused
+         */
+        public Builder<T> input(Predicate<T> condition, LocalizeValue error) {
+            myInputCondition = condition;
+            myInvalidText = error;
+            return this;
+        }
+
         public CodeStyleProperty<T> build() {
             CodeStyleProperty<T> property = new CodeStyleProperty<>(this);
             myGroup.register(property);
@@ -221,6 +237,8 @@ public final class CodeStyleProperty<T> {
     private final @Nullable Predicate<CodeStyleValues> myCondition;
     private final @Nullable T myValueWhenDisabled;
     private final LocalizeValue myDisabledReason;
+    private final Predicate<T> myInputCondition;
+    private final LocalizeValue myInvalidText;
     private final Function<String, @Nullable T> myReader;
     private final Function<T, String> myWriter;
 
@@ -243,6 +261,8 @@ public final class CodeStyleProperty<T> {
         myCondition = builder.myCondition;
         myValueWhenDisabled = builder.myValueWhenDisabled;
         myDisabledReason = builder.myDisabledReason;
+        myInputCondition = builder.myInputCondition;
+        myInvalidText = builder.myInvalidText;
         myReader = builder.myReader;
         myWriter = builder.myWriter;
     }
@@ -307,6 +327,22 @@ public final class CodeStyleProperty<T> {
 
     public LocalizeValue getDisabledReason() {
         return myDisabledReason;
+    }
+
+    /**
+     * @return what the user is told when {@link #parseInput} refuses a text
+     */
+    public LocalizeValue getInvalidText() {
+        return myInvalidText.orIfEmpty(CodeStyleLocalize.codeStyleValueInvalid(myTitle.map(text -> StringUtil.trimEnd(text, ":"))));
+    }
+
+    /**
+     * @param text typed by the user
+     * @return {@code null} if the property can't have this value
+     */
+    public @Nullable T parseInput(String text) {
+        T value = fromText(text);
+        return value == null || !myInputCondition.test(value) ? null : value;
     }
 
     /**

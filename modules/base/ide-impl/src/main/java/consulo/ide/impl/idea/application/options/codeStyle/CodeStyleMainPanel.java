@@ -247,7 +247,7 @@ public class CodeStyleMainPanel extends JPanel implements TabbedLanguageCodeStyl
 
             NewCodeStyleSettingsPanel panel = myFactory.createPanel(scheme);
             JComponent panelUI = panel.getPanel(myUiDisposable);
-            panel.reset();
+            panel.showFirst();
             // we need set model after #reset() due it will call refresh model, and recreate UI (and lock ui due stack overflow)
             panel.setModel(myModel);
             if (panel.getSelectedPanel() instanceof TabbedLanguageCodeStylePanel tabbedPanel) {

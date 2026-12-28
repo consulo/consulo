@@ -77,6 +77,10 @@ public final class GeneralCodeStyle {
                 columns -> columns.stream().map(String::valueOf).collect(Collectors.joining(","))
             )
             .title(ApplicationLocalize.settingsCodeStyleVisualGuides())
+            .input(
+                columns -> columns.stream().allMatch(column -> column <= CodeStyleConstraints.MAX_RIGHT_MARGIN),
+                ApplicationLocalize.settingsCodeStyleGeneralVisualGuidesInvalid(String.valueOf(CodeStyleConstraints.MAX_RIGHT_MARGIN))
+            )
             .externalName("visual_guides");
     }
 

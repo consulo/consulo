@@ -67,6 +67,7 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
     private boolean myRevertCompleted = false;
 
     private boolean myApplyCompleted = false;
+    private boolean mySinglePage;
     private final Project myProject;
 
     @Inject
@@ -207,14 +208,36 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
     @Override
     @RequiredUIAccess
     public void apply() throws ConfigurationException {
+        applyPages(myRootConfigurable);
+    }
+
+    /**
+     * All pages are applied together, whichever of them is asked.
+     *
+     * @param page the error is shown on this one
+     */
+    @RequiredUIAccess
+    private void applyPages(SchemePanelConfigurable page) throws ConfigurationException {
         if (!myApplyCompleted) {
             for (SchemePanelConfigurable panel : myPanels) {
-                panel.checkPanel();
+                try {
+                    panel.checkPanel();
+                }
+                catch (ConfigurationException e) {
+                    if (panel == page) {
+                        throw e;
+                    }
+                    throw new ConfigurationException(
+                        LocalizeValue.join(panel.getDisplayName(), LocalizeValue.colon(), LocalizeValue.space(), LocalizeValue.of(e.getMessage()))
+                    );
+                }
             }
 
             try {
                 super.apply();
 
+                // the pages write what was changed after a scheme was replaced
+                myModel.applyReplacedSchemes();
                 for (SchemePanelConfigurable panel : myPanels) {
                     panel.applyPanel();
                 }
@@ -231,6 +254,17 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
                 myApplyCompleted = true;
             }
         }
+    }
+
+    /**
+     * Only one of the pages is shown, so it also has to tell when another scheme was chosen on it.
+     */
+    void setSinglePage() {
+        mySinglePage = true;
+    }
+
+    private boolean isSchemeChangedOnSinglePage() {
+        return mySinglePage && myModel != null && myModel.isSchemeListModified();
     }
 
     public @Nullable SearchableConfigurable findSubConfigurable(LocalizeValue name) {
@@ -439,7 +473,7 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
         @Override
         @RequiredUIAccess
         public boolean isModified() {
-            boolean modified = isPanelModified();
+            boolean modified = isPanelModified() || isSchemeChangedOnSinglePage();
             if (modified) {
                 myApplyCompleted = false;
                 myRevertCompleted = false;
@@ -450,7 +484,7 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
         @Override
         @RequiredUIAccess
         public void apply() throws ConfigurationException {
-            CodeStyleSchemesConfigurable.this.apply();
+            applyPages(this);
         }
 
         @Override
@@ -668,7 +702,7 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
         @Override
         @RequiredUIAccess
         public boolean isModified() {
-            boolean someSchemeModified = myPanel != null && myPanel.isModified();
+            boolean someSchemeModified = isPanelModified() || isSchemeChangedOnSinglePage();
             if (someSchemeModified) {
                 myApplyCompleted = false;
                 myRevertCompleted = false;
@@ -679,7 +713,7 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
         @Override
         @RequiredUIAccess
         public void apply() throws ConfigurationException {
-            CodeStyleSchemesConfigurable.this.apply();
+            applyPages(this);
         }
 
         @Override

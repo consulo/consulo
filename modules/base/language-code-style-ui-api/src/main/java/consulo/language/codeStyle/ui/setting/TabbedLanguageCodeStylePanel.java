@@ -27,6 +27,7 @@ import consulo.language.codeStyle.CodeStyle;
 import consulo.language.codeStyle.CodeStyleSettings;
 import consulo.language.codeStyle.CommonCodeStyleSettings;
 import consulo.language.codeStyle.PredefinedCodeStyle;
+import consulo.language.codeStyle.property.CodeStyleDescription;
 import consulo.language.codeStyle.setting.CodeStyleSettingsProvider;
 import consulo.language.codeStyle.setting.IndentOptionsEditor;
 import consulo.language.codeStyle.setting.LanguageCodeStyleSettingsProvider;
@@ -321,7 +322,8 @@ public abstract class TabbedLanguageCodeStylePanel extends CodeStyleAbstractPane
     }
 
     private void fillLanguages(JComponent parentMenu) {
-        Language[] languages = LanguageCodeStyleSettingsProvider.getLanguagesWithCodeStyleSettings();
+        Set<Language> languages = new LinkedHashSet<>(Arrays.asList(LanguageCodeStyleSettingsProvider.getLanguagesWithCodeStyleSettings()));
+        CodeStyleDescription.getAll().forEach(description -> languages.add(description.getLanguage()));
         @SuppressWarnings("UnnecessaryFullyQualifiedName") java.util.List<JMenuItem> langItems = new ArrayList<>();
         for (Language lang : languages) {
             if (!lang.equals(getDefaultLanguage())) {

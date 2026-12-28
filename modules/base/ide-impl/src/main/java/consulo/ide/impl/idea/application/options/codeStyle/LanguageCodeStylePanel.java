@@ -17,24 +17,42 @@ package consulo.ide.impl.idea.application.options.codeStyle;
 
 import consulo.application.Application;
 import consulo.application.localize.ApplicationLocalize;
+import consulo.configurable.ConfigurationException;
+import consulo.dataContext.DataManager;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.language.Language;
 import consulo.language.codeStyle.CodeStyleSettings;
 import consulo.language.codeStyle.arrangement.Rearranger;
 import consulo.language.codeStyle.arrangement.std.ArrangementStandardSettingsAware;
-import consulo.language.codeStyle.impl.internal.ui.CodeStylePagesPanel;
-import consulo.language.codeStyle.property.CodeStyleDescription;
-import consulo.language.codeStyle.property.CodeStyleValues;
 import consulo.language.codeStyle.impl.internal.CodeStyleSchemesModelImpl;
+import consulo.language.codeStyle.impl.internal.ui.CodeStylePagesPanel;
+import consulo.language.codeStyle.localize.CodeStyleLocalize;
+import consulo.language.codeStyle.property.CodeStyleDescription;
+import consulo.language.codeStyle.property.CodeStylePage;
+import consulo.language.codeStyle.property.CodeStyleProperty;
+import consulo.language.codeStyle.property.CodeStyleValues;
+import consulo.language.codeStyle.property.StandardCodeStyle;
 import consulo.language.codeStyle.ui.setting.arrangement.ArrangementSettingsPanel;
 import consulo.localize.LocalizeValue;
+import consulo.ui.Component;
+import consulo.ui.Hyperlink;
+import consulo.ui.Space;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.event.HyperlinkEvent;
+import consulo.ui.ex.action.ActionGroup;
+import consulo.ui.ex.action.DumbAwareAction;
 import consulo.ui.ex.awtUnsafe.TargetAWT;
+import consulo.ui.ex.popup.JBPopupFactory;
+import consulo.ui.layout.DockLayout;
+import consulo.ui.layout.HorizontalLayout;
 import consulo.virtualFileSystem.fileType.FileType;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * The code style of a described language.
@@ -89,7 +107,118 @@ public class LanguageCodeStylePanel extends SchemeCodeStylePanel {
     @Override
     @RequiredUIAccess
     protected boolean isModified(EditedScheme scheme) {
-        return !getValues(scheme.edited()).isSame(getValues(scheme.target()));
+        return isShown(scheme) && myPagesPanel.findProblem() != null
+            || !getValues(scheme.edited()).isSame(getValues(scheme.target()));
+    }
+
+    @Override
+    @RequiredUIAccess
+    protected void check(EditedScheme scheme) throws ConfigurationException {
+        LocalizeValue problem = isShown(scheme) ? myPagesPanel.findProblem() : null;
+        if (problem != null) {
+            throw new ConfigurationException(problem);
+        }
+    }
+
+    /**
+     * Some values are inherited from the general ones.
+     */
+    @Override
+    @RequiredUIAccess
+    protected void onSettingsChanged() {
+        updateFields();
+    }
+
+    /**
+     * Shows the values again, after they were changed in another way than with the fields. The arrangement has no values.
+     */
+    @RequiredUIAccess
+    private void updateFields() {
+        EditedScheme scheme = getShownScheme();
+        if (scheme != null) {
+            myPagesPanel.show(getValues(scheme.edited()));
+        }
+    }
+
+    @Override
+    @RequiredUIAccess
+    protected Component createTop(Component schemes) {
+        Hyperlink link = Hyperlink.create(CodeStyleLocalize.actionSetFrom(), this::showSetFromPopup);
+        DockLayout top = DockLayout.create();
+        top.left(schemes);
+        HorizontalLayout right = HorizontalLayout.create();
+        right.add(link);
+        right.paddingBuilder().rightSet(Space.LARGE).apply();
+        top.right(right);
+        return top;
+    }
+
+    /**
+     * Offers the languages whose options can be taken over.
+     */
+    @RequiredUIAccess
+    private void showSetFromPopup(HyperlinkEvent event) {
+        ActionGroup.Builder group = ActionGroup.newImmutableBuilder();
+        CodeStyleDescription.getAll().stream()
+            .filter(description -> description != myDescription && !description.getPages().isEmpty())
+            .sorted(Comparator.comparing(description -> description.getLanguage().getDisplayName().get(), String.CASE_INSENSITIVE_ORDER))
+            .forEach(description -> group.add(DumbAwareAction.create(
+                description.getLanguage().getDisplayName(),
+                e -> setFrom(description)
+            )));
+
+        JBPopupFactory.getInstance()
+            .createActionGroupPopup(
+                null,
+                group.build(),
+                DataManager.getInstance().getDataContext(event.getComponent()),
+                JBPopupFactory.ActionSelectionAid.SPEEDSEARCH,
+                false
+            )
+            .showBy(event.getComponent(), null);
+    }
+
+    /**
+     * Takes over the options which both languages have on their pages.
+     */
+    @RequiredUIAccess
+    private void setFrom(CodeStyleDescription other) {
+        EditedScheme scheme = getShownScheme();
+        if (scheme == null) {
+            return;
+        }
+
+        CodeStyleValues values = getValues(scheme.edited());
+        CodeStyleValues otherValues = scheme.edited().getValues(other.getLanguage());
+        Set<CodeStyleProperty<?>> otherProperties = getStandardProperties(other);
+        for (CodeStyleProperty<?> property : getStandardProperties(myDescription)) {
+            if (otherProperties.contains(property)) {
+                copy(property, otherValues, values);
+            }
+        }
+        updateFields();
+    }
+
+    private static <T> void copy(CodeStyleProperty<T> property, CodeStyleValues from, CodeStyleValues to) {
+        T value = from.getEnabled(property);
+        // an inherited value stays inherited
+        if (!value.equals(to.getEnabled(property))) {
+            to.set(property, value);
+        }
+    }
+
+    private static Set<CodeStyleProperty<?>> getStandardProperties(CodeStyleDescription description) {
+        Set<CodeStyleProperty<?>> properties = new LinkedHashSet<>();
+        for (CodeStylePage page : description.getPages()) {
+            for (CodeStylePage.Section section : page.getSections()) {
+                for (CodeStylePage.Row<?> row : section.getRows()) {
+                    if (row.property().getGroup() == StandardCodeStyle.GROUP) {
+                        properties.add(row.property());
+                    }
+                }
+            }
+        }
+        return properties;
     }
 
     @Override

@@ -20,6 +20,7 @@ import consulo.language.codeStyle.CodeStyleScheme;
 import consulo.language.codeStyle.CodeStyleSchemes;
 import consulo.language.codeStyle.CodeStyleSettings;
 import consulo.language.codeStyle.CodeStyleSettingsManager;
+import consulo.language.codeStyle.internal.state.CodeStyleSchemeState;
 import consulo.language.codeStyle.ui.setting.CodeStyleSchemesModel;
 import consulo.language.codeStyle.ui.setting.CodeStyleSchemesModelListener;
 import consulo.project.Project;
@@ -34,6 +35,8 @@ public class CodeStyleSchemesModelImpl implements CodeStyleSchemesModel {
   private final List<CodeStyleScheme> mySchemes = new ArrayList<CodeStyleScheme>();
   private CodeStyleScheme myGlobalSelected;
   private final CodeStyleSchemeImpl myProjectScheme;
+  // to know whether the settings of the project were changed when it had none
+  private final CodeStyleSchemeState myInitialProjectState;
   private final CodeStyleScheme myDefault;
   private final Map<CodeStyleScheme, CodeStyleSettings> mySettingsToClone = new HashMap<CodeStyleScheme, CodeStyleSettings>();
   // their copies are applied as a whole, there is not a page for everything in them
@@ -50,6 +53,7 @@ public class CodeStyleSchemesModelImpl implements CodeStyleSchemesModel {
   public CodeStyleSchemesModelImpl(Project project) {
     myProject = project;
     myProjectScheme = new CodeStyleSchemeImpl(PROJECT_SCHEME_NAME, false, CodeStyleSchemes.getInstance().getDefaultScheme());
+    myInitialProjectState = myProjectScheme.getCodeStyleSettings().getState();
     reset();
     myDefault = CodeStyleSchemes.getInstance().getDefaultScheme();
   }
@@ -166,7 +170,7 @@ public class CodeStyleSchemesModelImpl implements CodeStyleSchemesModel {
     if (commit) {
       CodeStyleSettingsManager projectSettings = getProjectSettings();
       projectSettings.USE_PER_PROJECT_SETTINGS = usePerProjectSettings;
-      projectSettings.PER_PROJECT_SETTINGS = myProjectScheme.getCodeStyleSettings();
+      storeProjectScheme(projectSettings, usePerProjectSettings);
     }
 
     if (myUsePerProjectSettings != usePerProjectSettings) {
@@ -197,16 +201,31 @@ public class CodeStyleSchemesModelImpl implements CodeStyleSchemesModel {
     return !configuredSchemesSet.equals(savedSchemesSet);
   }
 
-  public void apply() {
+  /**
+   * Writes the schemes which were replaced as a whole, before the pages write what was changed in them.
+   */
+  public void applyReplacedSchemes() {
     for (CodeStyleScheme scheme : myReplacedSchemes) {
       scheme.getCodeStyleSettings().copyFrom(getCloneSettings(scheme));
     }
+  }
 
+  /**
+   * A project which uses a scheme of the IDE gets no settings of its own.
+   */
+  private void storeProjectScheme(CodeStyleSettingsManager projectSettings, boolean used) {
+    CodeStyleSettings settings = myProjectScheme.getCodeStyleSettings();
+    if (used || projectSettings.PER_PROJECT_SETTINGS != null || !settings.getState().hasSameSettings(myInitialProjectState)) {
+      projectSettings.PER_PROJECT_SETTINGS = settings;
+    }
+  }
+
+  public void apply() {
     CodeStyleSettingsManager projectSettingsManager = getProjectSettings();
     projectSettingsManager.USE_PER_PROJECT_SETTINGS = myUsePerProjectSettings;
     projectSettingsManager.PREFERRED_PROJECT_CODE_STYLE =
             myUsePerProjectSettings || myGlobalSelected == null ? null : myGlobalSelected.getName();
-    projectSettingsManager.PER_PROJECT_SETTINGS = myProjectScheme.getCodeStyleSettings();
+    storeProjectScheme(projectSettingsManager, myUsePerProjectSettings);
     CodeStyleScheme[] savedSchemes = CodeStyleSchemes.getInstance().getSchemes();
     Set<CodeStyleScheme> savedSchemesSet = new HashSet<CodeStyleScheme>(Arrays.asList(savedSchemes));
     List<CodeStyleScheme> configuredSchemes = getSchemes();

@@ -147,6 +147,7 @@ public class EditableDefaultCodeStyleTest {
             model.copyToProject(scheme);
             assertThat(model.isSchemeListModified()).isTrue();
             assertThat(model.getProjectScheme().getCodeStyleSettings().getDefaultRightMargin()).isNotEqualTo(77);
+            model.applyReplacedSchemes();
             model.apply();
             assertThat(model.getProjectScheme().getCodeStyleSettings().getDefaultRightMargin()).isEqualTo(77);
             assertThat(model.isSchemeListModified()).isFalse();

@@ -1,15 +1,15 @@
 // Copyright 2000-2019 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.language.editor.completion.lookup;
 
-import consulo.language.codeStyle.CodeStyleSettingsManager;
 import consulo.codeEditor.Editor;
 import consulo.document.Document;
+import consulo.language.editor.codeStyle.EditorCodeStyle;
 
 public class EqTailType extends TailType {
   public static final TailType INSTANCE = new EqTailType();
 
   protected boolean isSpaceAroundAssignmentOperators(Editor editor, int tailOffset) {
-    return CodeStyleSettingsManager.getSettings(editor.getProject()).SPACE_AROUND_ASSIGNMENT_OPERATORS;
+    return EditorCodeStyle.getLocalLanguageSettings(editor, tailOffset).SPACE_AROUND_ASSIGNMENT_OPERATORS;
   }
 
   @Override
