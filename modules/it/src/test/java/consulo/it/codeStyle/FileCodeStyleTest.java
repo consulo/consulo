@@ -43,8 +43,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -157,10 +155,8 @@ public class FileCodeStyleTest {
         CodeStyleSettings projectSettings = CodeStyle.getSettings(fixture.getProject());
         CodeStyleCachingService cachingService = CodeStyleCachingService.getInstance(fixture.getProject());
 
-        CountDownLatch free = new CountDownLatch(1);
-        CompletableFuture<?> uiTask = blockUiThread(fixture, free);
         AtomicInteger told = new AtomicInteger();
-        try {
+        runOnBusyUiThread(fixture, () -> {
             generate(5);
             CodeStyleSettings first = getSettings(file);
             assertGenerated(first, 5);
@@ -173,12 +169,8 @@ public class FileCodeStyleTest {
 
             HeadlessCodeStyleModifier.setFiller(null);
             assertThat(getSettings(file)).isSameAs(projectSettings);
-        }
-        finally {
-            free.countDown();
-        }
+        });
 
-        awaitUiThread(fixture, uiTask);
         assertThat(told).as("told once").hasValue(1);
         assertThat(getSettings(file)).isSameAs(projectSettings);
     }
@@ -197,9 +189,7 @@ public class FileCodeStyleTest {
             }
         }, fixture.getProject());
 
-        CountDownLatch free = new CountDownLatch(1);
-        CompletableFuture<?> uiTask = blockUiThread(fixture, free);
-        try {
+        runOnBusyUiThread(fixture, () -> {
             generate(5);
             assertGenerated(getSettings(file), 5);
             CodeStyleCachingService.getInstance(fixture.getProject()).scheduleWhenSettingsComputed(file, told::incrementAndGet);
@@ -211,12 +201,8 @@ public class FileCodeStyleTest {
             assertThatThrownBy(() -> getSettings(file)).as("not cached").isInstanceOf(ProcessCanceledException.class);
             assertThat(told).as("only the ui thread tells").hasValue(0);
             generate(6);
-        }
-        finally {
-            free.countDown();
-        }
+        });
 
-        awaitUiThread(fixture, uiTask);
         assertThat(told).hasValue(1);
         assertThat(events.get()).isPositive();
         assertGenerated(getSettings(file), 6);
@@ -241,27 +227,16 @@ public class FileCodeStyleTest {
         assertThat(getIndentSize(file)).isEqualTo(7);
     }
 
-    private static CompletableFuture<?> blockUiThread(CodeInsightTestFixture fixture, CountDownLatch free) throws Exception {
-        CountDownLatch blocked = new CountDownLatch(1);
-        CompletableFuture<?> uiTask = fixture.getProject().getUIAccess().giveAsync(() -> {
-            blocked.countDown();
-            try {
-                free.await();
-            }
-            catch (InterruptedException e) {
-                throw new RuntimeException(e);
-            }
-        });
-        assertThat(blocked.await(30, TimeUnit.SECONDS)).isTrue();
-        return uiTask;
-    }
-
     /**
-     * Waits also for everything which was put into the queue while the thread was blocked.
+     * A computation made in a write action tells about its result later on the ui thread, and that can't happen before the action is done
+     * as it runs on that thread itself. To block the thread from outside instead ends in a deadlock when a write action of somebody else
+     * needs it. Everything which was put into the queue is done when the method returns.
      */
-    private static void awaitUiThread(CodeInsightTestFixture fixture, CompletableFuture<?> uiTask) throws Exception {
-        uiTask.get(30, TimeUnit.SECONDS);
-        fixture.getProject().getUIAccess().giveAsync(() -> {
+    private static void runOnBusyUiThread(CodeInsightTestFixture fixture, Runnable runnable) throws Exception {
+        Project project = fixture.getProject();
+        WriteAction.run(() -> project.getApplication().getInstance(TransferredWriteActionService.class)
+            .runOnEdtWithTransferredWriteActionAndWait(runnable));
+        project.getUIAccess().giveAsync(() -> {
         }).get(30, TimeUnit.SECONDS);
     }
 
