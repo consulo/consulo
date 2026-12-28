@@ -9,6 +9,7 @@ import consulo.codeEditor.action.EditorActionManager;
 import consulo.dataContext.DataContext;
 import consulo.dataContext.DataManager;
 import consulo.document.Document;
+import consulo.document.internal.DocumentFactory;
 import consulo.document.DocumentWindow;
 import consulo.document.FileDocumentManager;
 import consulo.document.RangeMarker;
@@ -207,6 +208,42 @@ public class CodeFormatterFacade {
                 }
             }
         }
+    }
+
+    /**
+     * Formats a file which nobody edits, like the sample of a settings page. Some languages change the tree of the file and
+     * others a document, which such a file does not have: here everything is written to a document of its own, as it is when
+     * an opened file is formatted.
+     *
+     * @return the formatted text. Only what runs before the formatter changes the file itself
+     */
+    @RequiredReadAction
+    public String formatDetached(PsiFile file) {
+        FormattingModelBuilder builder = FormattingModelBuilder.forContext(file);
+        if (builder == null || file.getTextLength() == 0) {
+            return file.getText();
+        }
+
+        TextRange range = preprocess(file.getNode(), file.getTextRange());
+        Document document = DocumentFactory.getInstance().createDocument(file.getText(), true);
+        FormattingModel originalModel = CoreFormatterUtil.buildModel(builder, file, range, mySettings, FormattingMode.REFORMAT);
+        FormattingModel model =
+            new DocumentBasedFormattingModel(originalModel, document, file.getProject(), mySettings, file.getFileType(), file) {
+                @Override
+                public void commitChanges() {
+                    // the document belongs to no file
+                }
+            };
+
+        FormatTextRanges ranges = new FormatTextRanges(range, true);
+        setDisabledRanges(file, ranges);
+        try {
+            FormatterEx.getInstanceEx().format(model, mySettings, mySettings.getIndentOptionsByFile(file, range), ranges);
+        }
+        catch (IncorrectOperationException e) {
+            LOG.error(e);
+        }
+        return document.getText();
     }
 
     @RequiredReadAction
