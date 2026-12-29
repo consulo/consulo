@@ -29,6 +29,7 @@ import consulo.virtualFileSystem.fileType.FileTypeListener;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /**
@@ -37,16 +38,22 @@ import java.util.function.Consumer;
  * @author gregsh
  */
 public final class LightDirectoryIndex<T> {
-  private final ConcurrentIntObjectMap<T> myInfoCache = IntMaps.newConcurrentIntObjectHashMap();
   private final T myDefValue;
-  private final Consumer<LightDirectoryIndex<T>> myInitializer;
-  private volatile boolean myUpToDate;
+  private final Consumer<BiConsumer<@Nullable VirtualFile, T>> myInitializer;
+  /**
+   * null when the index has to be filled again
+   */
+  private volatile @Nullable ConcurrentIntObjectMap<T> myInfoCache;
+  private int myResetCount;
 
   /**
    * The index is filled by {@code initializer} on the first query, not here - the index is created by a service constructor,
    * which can run on the ui thread, and looking files up can mean reading the file system.
+   *
+   * @param initializer puts the directories with their values into the given consumer. No lock is held while it runs, so it can run in
+   *                    several threads at once
    */
-  public LightDirectoryIndex(Disposable parentDisposable, T defValue, Consumer<LightDirectoryIndex<T>> initializer) {
+  public LightDirectoryIndex(Disposable parentDisposable, T defValue, Consumer<BiConsumer<@Nullable VirtualFile, T>> initializer) {
     myDefValue = defValue;
     myInitializer = initializer;
     MessageBusConnection connection = Application.get().getMessageBus().connect(parentDisposable);
@@ -75,35 +82,45 @@ public final class LightDirectoryIndex<T> {
     });
   }
 
-  public void resetIndex() {
-    myUpToDate = false;
+  public synchronized void resetIndex() {
+    myResetCount++;
+    myInfoCache = null;
   }
 
-  private void ensureUpToDate() {
-    if (!myUpToDate) {
-      synchronized (this) {
-        if (!myUpToDate) {
-          myInfoCache.clear();
-          myInitializer.accept(this);
-          myUpToDate = true;
-        }
+  private synchronized int getResetCount() {
+    return myResetCount;
+  }
+
+  private ConcurrentIntObjectMap<T> getInfoCache() {
+    ConcurrentIntObjectMap<T> infoCache = myInfoCache;
+    if (infoCache != null) {
+      return infoCache;
+    }
+
+    int resetCount = getResetCount();
+    ConcurrentIntObjectMap<T> filledCache = IntMaps.newConcurrentIntObjectHashMap();
+    // the initializer can need a read lock. A write action waits for the ui thread, which can be here too, so nobody waits for this one
+    myInitializer.accept((file, value) -> {
+      if (file instanceof VirtualFileWithId) {
+        cacheInfo(filledCache, file, value);
+      }
+    });
+
+    synchronized (this) {
+      if (resetCount == myResetCount) {
+        myInfoCache = filledCache;
       }
     }
+    return filledCache;
   }
 
-  public void putInfo(@Nullable VirtualFile file, T value) {
-    if (!(file instanceof VirtualFileWithId)) return;
-    cacheInfo(file, value);
-  }
-
-  
   public T getInfoForFile(@Nullable VirtualFile file) {
     if (!(file instanceof VirtualFileWithId)) return myDefValue;
-    ensureUpToDate();
+    ConcurrentIntObjectMap<T> infoCache = getInfoCache();
 
     VirtualFile dir;
     if (!file.isDirectory()) {
-      T info = getCachedInfo(file);
+      T info = infoCache.get(getId(file));
       if (info != null) {
         return info;
       }
@@ -118,22 +135,21 @@ public final class LightDirectoryIndex<T> {
       if (++count > 1000) {
         throw new IllegalStateException("Possible loop in tree, started at " + dir.getName());
       }
-      T info = getCachedInfo(root);
+      T info = infoCache.get(getId(root));
       if (info != null) {
         if (!dir.equals(root)) {
-          cacheInfos(dir, root, info);
+          cacheInfos(infoCache, dir, root, info);
         }
         return info;
       }
     }
 
-    return cacheInfos(dir, null, myDefValue);
+    return cacheInfos(infoCache, dir, null, myDefValue);
   }
 
-  
-  private T cacheInfos(VirtualFile dir, @Nullable VirtualFile stopAt, T info) {
+  private static <T> T cacheInfos(ConcurrentIntObjectMap<T> infoCache, @Nullable VirtualFile dir, @Nullable VirtualFile stopAt, T info) {
     while (dir != null) {
-      cacheInfo(dir, info);
+      cacheInfo(infoCache, dir, info);
       if (dir.equals(stopAt)) {
         break;
       }
@@ -142,12 +158,11 @@ public final class LightDirectoryIndex<T> {
     return info;
   }
 
-  private void cacheInfo(VirtualFile file, T info) {
-    myInfoCache.put(((VirtualFileWithId)file).getId(), info);
+  private static <T> void cacheInfo(ConcurrentIntObjectMap<T> infoCache, VirtualFile file, T info) {
+    infoCache.put(getId(file), info);
   }
 
-  private T getCachedInfo(VirtualFile file) {
-    return myInfoCache.get(((VirtualFileWithId)file).getId());
+  private static int getId(VirtualFile file) {
+    return ((VirtualFileWithId)file).getId();
   }
-
 }

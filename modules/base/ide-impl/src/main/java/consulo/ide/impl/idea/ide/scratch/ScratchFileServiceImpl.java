@@ -81,7 +81,7 @@ public class ScratchFileServiceImpl extends ScratchFileService implements Persis
     myIndex = new LightDirectoryIndex<>(application, NULL_TYPE, index -> {
       LocalFileSystem fileSystem = LocalFileSystem.getInstance();
       for (RootType r : RootType.getAllRootTypes()) {
-        index.putInfo(fileSystem.findFileByPath(getRootPath(r)), r);
+        index.accept(fileSystem.findFileByPath(getRootPath(r)), r);
       }
     });
     initFileOpenedListener(application.getMessageBus());
