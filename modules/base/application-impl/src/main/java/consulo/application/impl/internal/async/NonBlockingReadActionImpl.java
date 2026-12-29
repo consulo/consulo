@@ -4,7 +4,6 @@ package consulo.application.impl.internal.async;
 import consulo.application.internal.NonBlockingReadActionSupport;
 import consulo.application.Application;
 import consulo.application.NonBlockingReadAction;
-import consulo.application.constraint.BaseConstrainedExecution;
 import consulo.application.constraint.ConstrainedExecution;
 import consulo.application.impl.internal.RunnableAsCallable;
 import consulo.application.internal.ProgressIndicatorUtils;
@@ -59,6 +58,8 @@ public final class NonBlockingReadActionImpl<T> implements NonBlockingReadAction
   private final
   @Nullable ProgressIndicator myProgressIndicator;
   private final Callable<? extends T> myComputation;
+
+  private static final int MAX_CONSTRAINT_ATTEMPTS = 3000;
 
   private static final Set<Submission<?>> ourTasks = Sets.newConcurrentHashSet();
   private static final Map<List<?>, Submission<?>> ourTasksByEquality = new HashMap<>();
@@ -451,7 +452,7 @@ public final class NonBlockingReadActionImpl<T> implements NonBlockingReadAction
         LOG.trace("Submitting " + this);
       }
       ApplicationEx app = (ApplicationEx)builder.myApplication;
-      if (app.isWriteActionInProgress() || app.isWriteActionPending() || app.isReadAccessAllowed() && builder.findUnsatisfiedConstraint() != null) {
+      if (app.isWriteActionInProgress() || app.isWriteActionPending() || app.isReadAccessAllowed() && !canRunNow()) {
         rescheduleLater();
         return;
       }
@@ -482,6 +483,16 @@ public final class NonBlockingReadActionImpl<T> implements NonBlockingReadAction
       }
     }
 
+    /**
+     * The ui thread may read without holding the lock, so it is taken here: see {@link #runWithinConstraints}.
+     *
+     * @return false if this submission has to wait, or is not needed anymore
+     */
+    private boolean canRunNow() {
+      SimpleReference<Boolean> result = SimpleReference.create(Boolean.FALSE);
+      return builder.myApplication.tryRunReadAction(() -> result.set(!isDone() && builder.findUnsatisfiedConstraint() == null)) && result.get();
+    }
+
     T executeSynchronously() {
       try {
         while (true) {
@@ -505,7 +516,7 @@ public final class NonBlockingReadActionImpl<T> implements NonBlockingReadAction
           ConstrainedExecution.ContextConstraint[] constraints = builder.myConstraints;
           if (shouldFinishOnEdt() || constraints.length != 0) {
             Semaphore semaphore = new Semaphore(1);
-            BaseConstrainedExecution.scheduleWithinConstraints(semaphore::up, null, constraints);
+            runWithinConstraints(semaphore::up, 0);
             while (!semaphore.waitFor(10) && !isDone()) {
               ProgressIndicatorUtils.checkCancelledEvenWithPCEDisabled(myProgressIndicator);
             }
@@ -516,7 +527,8 @@ public final class NonBlockingReadActionImpl<T> implements NonBlockingReadAction
         }
       }
       finally {
-        cleanupIfNeeded();
+        // does nothing for a result which is there already; when the waiting was interrupted, a callback of a constraint may still come
+        cancel();
       }
     }
 
@@ -586,26 +598,58 @@ public final class NonBlockingReadActionImpl<T> implements NonBlockingReadAction
     }
 
     private void rescheduleLater() {
-      if (Promises.isPending(this)) {
-        builder.runWhenWriteActionIsCompleted(this::reschedule, this::cancel);
-      }
+      runWithinConstraintsLater(this::transferToBgThread, 0);
     }
 
     private void reschedule() {
+      runWithinConstraints(this::transferToBgThread, 0);
+    }
+
+    /**
+     * Runs the action when all constraints are satisfied, on whatever thread that is found out. When this submission gets obsolete
+     * before, it is cancelled, and the action is not run.
+     * <p>
+     * The constraints are backed by services of a project, which is disposed in a write action. So they are asked only in the read action
+     * which has found this submission to be still needed, and never in a callback of a constraint, which may come at any time later.
+     *
+     * @param attempt how many times the constraints were waited for already
+     */
+    private void runWithinConstraints(Runnable action, int attempt) {
       ProgressManager.getInstance().runProcess(() -> {
-        SimpleReference<Boolean> obsolete = SimpleReference.create(Boolean.FALSE);
-        if (!builder.myApplication.tryRunReadAction(() -> obsolete.set(checkObsolete()))) {
-          rescheduleLater();
+        SimpleReference<Boolean> satisfied = SimpleReference.create(Boolean.FALSE);
+        if (!builder.myApplication.tryRunReadAction(() -> satisfied.set(!checkObsolete() && !waitForConstraint(action, attempt)))) {
+          runWithinConstraintsLater(action, attempt);
           return;
         }
-        if (obsolete.get()) {
-          return;
+        if (satisfied.get()) {
+          if (LOG.isTraceEnabled()) {
+            LOG.trace("Constraints are satisfied for " + this);
+          }
+          action.run();
         }
-        if (LOG.isTraceEnabled()) {
-          LOG.trace("Rescheduling " + this);
-        }
-        BaseConstrainedExecution.scheduleWithinConstraints(() -> transferToBgThread(), null, builder.myConstraints);
       }, new EmptyProgressIndicator(creationModality));
+    }
+
+    private void runWithinConstraintsLater(Runnable action, int attempt) {
+      if (Promises.isPending(this)) {
+        builder.runWhenWriteActionIsCompleted(() -> runWithinConstraints(action, attempt), this::cancel);
+      }
+    }
+
+    /**
+     * @return false if there is nothing to wait for
+     */
+    private boolean waitForConstraint(Runnable action, int attempt) {
+      ConstrainedExecution.ContextConstraint constraint = builder.findUnsatisfiedConstraint();
+      if (constraint == null) {
+        return false;
+      }
+      if (attempt > MAX_CONSTRAINT_ATTEMPTS) {
+        LOG.error("Too many reschedule requests, probably constraints can't be satisfied all together: " +
+                    Arrays.toString(builder.myConstraints) + ", waiting for " + constraint);
+      }
+      constraint.schedule(() -> runWithinConstraintsLater(action, attempt + 1));
+      return true;
     }
 
     private void insideReadAction(ProgressIndicator indicator,
