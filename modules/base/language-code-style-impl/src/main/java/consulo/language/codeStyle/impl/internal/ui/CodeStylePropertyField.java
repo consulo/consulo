@@ -28,10 +28,8 @@ import consulo.ui.CheckBox;
 import consulo.ui.ComboBox;
 import consulo.ui.Component;
 import consulo.ui.HasValidator;
-import consulo.ui.style.ComponentColors;
 import consulo.ui.Hyperlink;
 import consulo.ui.IntBox;
-import consulo.ui.Label;
 import consulo.ui.TextBox;
 import consulo.ui.TextBoxWithExpandAction;
 import consulo.ui.ValueComponent;
@@ -68,7 +66,7 @@ final class CodeStylePropertyField<T> {
     private final Editor<T> myEditor;
     private final Component myComponent;
     // both only for a property which inherits the value of another one
-    private @Nullable Label myInheritedLabel;
+    private @Nullable LocalizeValue mySource;
     private @Nullable Hyperlink myResetLink;
 
     private @Nullable CodeStyleValues myValues;
@@ -135,7 +133,7 @@ final class CodeStylePropertyField<T> {
     private static TextBox createTextBox(CodeStyleProperty<?> property) {
         TextBox textBox = TextBox.create();
         if (property.getInherited() != null) {
-            // leaves room for the note where the value comes from
+            // leaves room for the link which resets the value
             textBox.setVisibleLength(INHERITED_TEXT_COLUMNS);
         }
         textBox.addValidator(
@@ -247,8 +245,6 @@ final class CodeStylePropertyField<T> {
             ? CodeStyleLocalize.codeStyleValueInheritedGeneral()
             // titles of fields end with a colon
             : CodeStyleLocalize.codeStyleValueInherited(inherited.getTitle().map(text -> StringUtil.trimEnd(text, ":")));
-        Label label = Label.create(source);
-        label.setForegroundColor(ComponentColors.DISABLED_TEXT);
 
         Hyperlink link = Hyperlink.create(CommonLocalize.linkReset(), event -> {
             CodeStyleValues values = myValues;
@@ -259,12 +255,12 @@ final class CodeStylePropertyField<T> {
         });
         link.setToolTipText(source);
 
-        myInheritedLabel = label;
+        mySource = source;
         myResetLink = link;
 
         return DockLayout.create()
             .center(myEditor.getComponent())
-            .right(DockLayout.create().left(label).right(link));
+            .right(link);
     }
 
     CodeStyleProperty<T> getProperty() {
@@ -304,11 +300,18 @@ final class CodeStylePropertyField<T> {
 
         boolean enabled = values.isEnabled(myProperty);
         myEditor.getComponent().setEnabled(enabled);
-        myEditor.getComponent().setToolTipText(enabled ? LocalizeValue.empty() : myProperty.getDisabledReason());
 
-        if (myInheritedLabel != null && myResetLink != null) {
-            boolean set = values.isSet(myProperty);
-            myInheritedLabel.setVisible(!set);
+        boolean set = values.isSet(myProperty);
+        LocalizeValue toolTip = LocalizeValue.empty();
+        if (!enabled) {
+            toolTip = myProperty.getDisabledReason();
+        }
+        else if (mySource != null && !set) {
+            toolTip = mySource;
+        }
+        myEditor.getComponent().setToolTipText(toolTip);
+
+        if (myResetLink != null) {
             myResetLink.setVisible(set);
         }
     }

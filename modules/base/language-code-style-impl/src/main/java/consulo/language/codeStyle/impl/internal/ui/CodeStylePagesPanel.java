@@ -29,7 +29,6 @@ import consulo.ui.Space;
 import consulo.ui.StaticPosition;
 import consulo.ui.Tab;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.LabeledLayout;
 import consulo.ui.layout.ScrollableLayout;
 import consulo.ui.layout.SplitLayoutPosition;
@@ -37,7 +36,6 @@ import consulo.ui.layout.TabbedLayout;
 import consulo.ui.layout.TableLayout;
 import consulo.ui.layout.TwoComponentSplitLayout;
 import consulo.ui.layout.VerticalLayout;
-import consulo.ui.util.FormBuilder;
 import consulo.ui.util.LabeledBuilder;
 import consulo.virtualFileSystem.fileType.FileType;
 import org.jspecify.annotations.Nullable;
@@ -56,7 +54,7 @@ import java.util.Set;
  * @since 2026-12-26
  */
 public class CodeStylePagesPanel implements PseudoComponent {
-    private static final int OPTIONS_PROPORTION = 40;
+    private static final int OPTIONS_PROPORTION = 42;
 
     private final TabbedLayout myTabs;
     private final List<CodeStylePropertyField<?>> myFields = new ArrayList<>();
@@ -166,32 +164,22 @@ public class CodeStylePagesPanel implements PseudoComponent {
     @RequiredUIAccess
     private Component createPage(CodeStylePage page, @Nullable CodeStylePreview preview) {
         VerticalLayout sections = VerticalLayout.create(Space.LARGE);
-        FormBuilder form = null;
+        boolean hasLeader = false;
         for (CodeStylePage.Section section : page.getSections()) {
-            List<CodeStylePage.Row<?>> rows = section.getRows();
             CodeStylePage.Row<?> leader = findLeader(section);
-            boolean hasOwnFields = rows.stream().anyMatch(row -> row.field() != null);
-            // from the first section with a leader on all sections are in one form, so their fields are in one column
-            if (!hasOwnFields && section.getGrids().isEmpty() && (form != null || leader != null)) {
-                if (form == null) {
-                    form = FormBuilder.create();
-                }
-                addSectionToForm(form, section, leader);
+            hasLeader |= leader != null;
+            boolean hasOwnFields = section.getRows().stream().anyMatch(row -> row.field() != null);
+            // from the first section with a leader on the others look like it: a line with the title and the options below it
+            if (hasLeader && !hasOwnFields && section.getGrids().isEmpty()) {
+                sections.add(createLeaderSection(section, leader));
                 continue;
             }
 
-            if (form != null) {
-                sections.add(form.build());
-                form = null;
-            }
             Component component = createRows(section);
             LocalizeValue title = section.getTitle();
             sections.add(title.isEmpty() ? component : LabeledLayout.create(title, component));
         }
-        if (form != null) {
-            sections.add(form.build());
-        }
-        sections.paddingBuilder().allSet(Space.LARGE).apply();
+        sections.paddingBuilder().verticalSet(Space.LARGE).horizontalSet(Space.MEDIUM).apply();
 
         Component options = ScrollableLayout.create(sections);
         if (preview == null) {
@@ -218,44 +206,29 @@ public class CodeStylePagesPanel implements PseudoComponent {
     }
 
     @RequiredUIAccess
-    private void addSectionToForm(FormBuilder form, CodeStylePage.Section section, CodeStylePage.@Nullable Row<?> leader) {
-        List<CodeStylePage.Row<?>> rows = new ArrayList<>(section.getRows());
+    private Component createLeaderSection(CodeStylePage.Section section, CodeStylePage.@Nullable Row<?> leader) {
+        VerticalLayout lines = VerticalLayout.create(Space.MEDIUM);
         if (leader != null) {
-            rows.remove(leader);
-            addToForm(form, leader, false);
+            lines.add(createFieldRow(leader));
         }
-        else if (!section.getTitle().isEmpty() && !rows.isEmpty()) {
-            CodeStylePage.Row<?> first = rows.getFirst();
-            boolean besideTitle = first.property().getKind() == CodeStyleProperty.Kind.BOOLEAN;
-            form.addLabeled(
-                withColon(CodeStylePropertyField.plain(section.getTitle())),
-                besideTitle ? createField(first).getComponent() : Label.create(LocalizeValue.empty())
-            );
-            if (besideTitle) {
-                rows.remove(first);
+        else if (!section.getTitle().isEmpty()) {
+            lines.add(Label.create(withColon(CodeStylePropertyField.plain(section.getTitle()))));
+        }
+
+        for (CodeStylePage.Row<?> row : section.getRows()) {
+            if (row == leader) {
+                continue;
             }
+            Component component = row.property().getKind() == CodeStyleProperty.Kind.BOOLEAN
+                ? createField(row).getComponent()
+                : createFieldRow(row);
+            // the padding of a row would go when another one is set on it
+            VerticalLayout indented = VerticalLayout.create(Space.NONE);
+            indented.add(component);
+            indented.paddingBuilder().leftSet(Space.X_LARGE).apply();
+            lines.add(indented);
         }
-
-        for (CodeStylePage.Row<?> row : rows) {
-            addToForm(form, row, true);
-        }
-    }
-
-    @RequiredUIAccess
-    private void addToForm(FormBuilder form, CodeStylePage.Row<?> row, boolean indented) {
-        CodeStylePropertyField<?> field = createField(row);
-        if (row.property().getKind() == CodeStyleProperty.Kind.BOOLEAN) {
-            // a check box has its text itself, it only keeps the column
-            form.addLabeled(LocalizeValue.empty(), field.getComponent());
-            return;
-        }
-
-        Label label = Label.create(withColon(CodeStylePropertyField.plain(row.title())));
-        if (indented) {
-            label.paddingBuilder().leftSet(Space.X_LARGE).apply();
-        }
-        // the form sets a padding of its own
-        form.addLabeled(DockLayout.create(Space.NONE).left(label), field.getComponent());
+        return lines;
     }
 
     /**
