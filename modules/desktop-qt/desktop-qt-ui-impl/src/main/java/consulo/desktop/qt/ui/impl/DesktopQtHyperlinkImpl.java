@@ -74,6 +74,7 @@ public class DesktopQtHyperlinkImpl extends QtComponentDelegate<QWidget> impleme
 
         myIconLabel = new DesktopQtImageWidget(component);
         myIconLabel.setVisible(false);
+        installClick(myIconLabel);
         layout.addWidget(myIconLabel);
 
         myTextLabel = new QLabel(component);
@@ -102,21 +103,28 @@ public class DesktopQtHyperlinkImpl extends QtComponentDelegate<QWidget> impleme
         myDropDownLabel = new DesktopQtImageWidget(component);
         myDropDownLabel.setImage(PlatformIconGroup.generalLinkdroptriangle());
         myDropDownLabel.setVisible(myDropDown);
-        myDropDownLabel.setCursor(new QCursor(Qt.CursorShape.PointingHandCursor));
-        myDropDownLabel.installEventFilter(new QObject(myDropDownLabel) {
+        installClick(myDropDownLabel);
+        layout.addWidget(myDropDownLabel);
+
+        updateIcon();
+    }
+
+    /**
+     * only the text is a link of qt, a link can be nothing but an icon
+     */
+    private void installClick(QWidget widget) {
+        widget.setCursor(new QCursor(Qt.CursorShape.PointingHandCursor));
+        widget.installEventFilter(new QObject(widget) {
             @Override
             public boolean eventFilter(@Nullable QObject watched, @Nullable QEvent event) {
-                if (event != null && event.type() == QEvent.Type.MouseButtonRelease) {
+                if (event != null && event.type() == QEvent.Type.MouseButtonRelease && isEnabled()) {
                     getListenerDispatcher(HyperlinkEvent.class)
-                        .onEvent(new HyperlinkEvent(DesktopQtHyperlinkImpl.this, "", DesktopQtCurrentInput.current(myDropDownLabel)));
+                        .onEvent(new HyperlinkEvent(DesktopQtHyperlinkImpl.this, "", DesktopQtCurrentInput.current(widget)));
                     return true;
                 }
                 return false;
             }
         });
-        layout.addWidget(myDropDownLabel);
-
-        updateIcon();
     }
 
     private String buildHtml() {
