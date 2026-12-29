@@ -49,6 +49,7 @@ import consulo.ui.ex.toolbar.UpMoveAction;
 import consulo.ui.InputBoxBuilder;
 import consulo.ui.InputProblem;
 import consulo.ui.layout.LabeledLayout;
+import consulo.ui.layout.LabeledLayoutStyle;
 import consulo.ui.layout.SplitLayoutPosition;
 import consulo.ui.layout.TabbedLayout;
 import consulo.ui.layout.TwoComponentSplitLayout;
@@ -134,7 +135,8 @@ public class FileTypeConfigurable implements SearchableConfigurable, Configurabl
             );
             typesLayout.setSecondComponent(LabeledLayout.create(
                 FileTypeLocalize.filetypeRegisteredPatternsGroup(),
-                decorate(myPatternsBox, new AddPatternAction(), new RemovePatternAction(), new EditPatternAction()).build()
+                decorate(myPatternsBox, new AddPatternAction(), new RemovePatternAction(), new EditPatternAction()).build(),
+                LabeledLayoutStyle.NO_INDENT
             ));
             typesLayout.setProportion(50);
 

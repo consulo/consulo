@@ -42,6 +42,7 @@ import consulo.ui.ex.toolbar.UpMoveAction;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.HorizontalLayout;
 import consulo.ui.layout.LabeledLayout;
+import consulo.ui.layout.LabeledLayoutStyle;
 import consulo.ui.layout.TabbedLayout;
 import consulo.ui.layout.TableLayout;
 import consulo.ui.model.FlatDataModel;
@@ -181,7 +182,11 @@ public class CustomFileTypeEditor extends SettingsEditor<AbstractFileType> {
 
         DockLayout highlighterPanel = DockLayout.create();
         highlighterPanel.top(highlighterTop);
-        highlighterPanel.center(LabeledLayout.create(IdeLocalize.listboxCustomfiletypeKeywords(), keywordsTabs));
+        highlighterPanel.center(LabeledLayout.create(
+            IdeLocalize.listboxCustomfiletypeKeywords(),
+            keywordsTabs,
+            LabeledLayoutStyle.NO_INDENT
+        ));
         highlighterPanel.bottom(myIgnoreCase);
 
         DockLayout panel = DockLayout.create();

@@ -25,9 +25,11 @@ import consulo.ui.Component;
 import consulo.ui.Label;
 import consulo.ui.LabelStyle;
 import consulo.ui.ListBox;
+import consulo.ui.Space;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.SystemNotifications;
 import consulo.ui.layout.DockLayout;
+import consulo.ui.layout.ScrollableLayout;
 import consulo.ui.layout.SplitLayoutPosition;
 import consulo.ui.layout.TwoComponentSplitLayout;
 import consulo.ui.layout.VerticalLayout;
@@ -68,7 +70,7 @@ public class NotificationsConfigurablePanel {
     private final Label myGroupTitle = Label.create();
     private final ComboBox<NotificationDisplayType> myDisplayType = ComboBox.create(NotificationDisplayType.values());
     private final CheckBox myLog = CheckBox.create(ProjectUILocalize.notificationSettingsLog());
-    private final VerticalLayout myRoot = VerticalLayout.create();
+    private final DockLayout myRoot = DockLayout.create(Space.MEDIUM);
 
     private @Nullable GroupSettings mySelected;
     private boolean myUpdating;
@@ -104,17 +106,24 @@ public class NotificationsConfigurablePanel {
         detailsLayout.add(details.build());
 
         TwoComponentSplitLayout split = TwoComponentSplitLayout.create(SplitLayoutPosition.HORIZONTAL);
-        split.setFirstComponent(myGroupList);
+        split.setFirstComponent(ScrollableLayout.create(myGroupList));
+        detailsLayout.paddingBuilder().leftSet(Space.LARGE).apply();
         split.setSecondComponent(DockLayout.create().top(detailsLayout));
         split.setProportion(40);
 
-        myRoot.add(myDisplayBalloons);
-        myRoot.add(mySystemNotifications);
-        myRoot.add(split);
+        VerticalLayout common = VerticalLayout.create();
+        common.add(myDisplayBalloons);
+        common.add(mySystemNotifications);
+
+        myRoot.top(common);
+        // takes the height which is left, so the list scrolls and not the page
+        myRoot.center(split);
 
         reset();
         if (!myGroups.isEmpty()) {
-            myGroupList.setValueByIndex(0);
+            GroupSettings first = myGroups.getFirst();
+            myGroupList.setValue(first, false);
+            select(first);
         }
     }
 

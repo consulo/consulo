@@ -38,6 +38,7 @@ import consulo.ui.ex.dialog.DialogValue;
 import consulo.ui.ex.dialog.action.DialogOkAction;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.LabeledLayout;
+import consulo.ui.layout.LabeledLayoutStyle;
 import consulo.ui.layout.ScrollableLayout;
 import consulo.ui.model.FlatDataModel;
 import consulo.ui.util.FormBuilder;
@@ -130,7 +131,11 @@ class TodoFilterDialogDescriptor extends DialogDescriptor {
 
         DockLayout root = DockLayout.create(Space.LARGE);
         root.top(FormBuilder.create().addLabeled(LanguageTodoLocalize.labelTodoFilterName(), nameBox).build());
-        root.center(LabeledLayout.create(LanguageTodoLocalize.groupTodoFilterPatterns(), ScrollableLayout.create(table)));
+        root.center(LabeledLayout.create(
+            LanguageTodoLocalize.groupTodoFilterPatterns(),
+            ScrollableLayout.create(table),
+            LabeledLayoutStyle.NO_INDENT
+        ));
         return root;
     }
 

@@ -27,7 +27,7 @@ import consulo.ui.ValueComponent;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.layout.ScrollableLayout;
 import consulo.ui.layout.VerticalLayout;
-import consulo.ui.util.FormBuilder;
+import consulo.ui.util.LabeledBuilder;
 import org.jspecify.annotations.Nullable;
 
 import java.util.function.BiConsumer;
@@ -66,14 +66,11 @@ public class OtherFileTypesCodeStylePanel extends SchemeCodeStylePanel {
         checkBoxes.add(myUseTabBox);
         checkBoxes.add(mySmartTabsBox);
 
-        FormBuilder form = FormBuilder.create();
-        form.addLabeled(CodeStyleLocalize.editboxIndentTabSize(), myTabSizeBox);
-        form.addLabeled(CodeStyleLocalize.editboxIndentIndent(), myIndentBox);
-
         VerticalLayout layout = VerticalLayout.create(Space.MEDIUM);
         layout.add(Label.create(CodeStyleLocalize.codeStyleOtherLabel()));
         layout.add(checkBoxes);
-        layout.add(form.build());
+        layout.add(LabeledBuilder.sided(CodeStyleLocalize.editboxIndentTabSize(), myTabSizeBox));
+        layout.add(LabeledBuilder.sided(CodeStyleLocalize.editboxIndentIndent(), myIndentBox));
         layout.paddingBuilder().allSet(Space.LARGE).apply();
         init(ScrollableLayout.create(layout));
     }

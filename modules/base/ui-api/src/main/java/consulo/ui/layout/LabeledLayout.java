@@ -33,6 +33,18 @@ public interface LabeledLayout extends Layout<LayoutConstraint>, HasComponentSty
         return UIInternal.get()._Layouts_labeled(label).set(component);
     }
 
+    /**
+     * A table or a list goes with {@link LabeledLayoutStyle#NO_INDENT}, it has a border of its own.
+     */
+    @RequiredUIAccess
+    static LabeledLayout create(LocalizeValue label, Component component, LabeledLayoutStyle... styles) {
+        LabeledLayout layout = create(label, component);
+        for (LabeledLayoutStyle style : styles) {
+            layout.addStyle(style);
+        }
+        return layout;
+    }
+
     @RequiredUIAccess
     static LabeledLayout create(LocalizeValue label) {
         return UIInternal.get()._Layouts_labeled(label);

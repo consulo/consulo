@@ -39,10 +39,12 @@ import consulo.ui.TextBox;
 import consulo.ui.ValueComponent;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.layout.LabeledLayout;
+import consulo.ui.layout.LabeledLayoutStyle;
 import consulo.ui.layout.ScrollableLayout;
 import consulo.ui.layout.TabbedLayout;
 import consulo.ui.layout.VerticalLayout;
 import consulo.ui.util.FormBuilder;
+import consulo.ui.util.LabeledBuilder;
 import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
 
@@ -177,17 +179,17 @@ public class GeneralCodeStylePanel extends SchemeCodeStylePanel {
 
     @RequiredUIAccess
     private List<Component> createGeneralSections(Disposable uiDisposable) {
-        FormBuilder form = FormBuilder.create();
-        form.addLabeled(ApplicationLocalize.comboboxLineSeparatorForNewFiles(), myLineSeparatorBox);
-        form.addLabeled(ApplicationLocalize.editboxRightMarginColumns(), myRightMarginBox);
-        form.addLabeled(LocalizeValue.empty(), myWrapOnTypingBox);
-        form.addLabeled(
+        VerticalLayout common = VerticalLayout.create(Space.MEDIUM);
+        common.add(LabeledBuilder.sided(ApplicationLocalize.comboboxLineSeparatorForNewFiles(), myLineSeparatorBox));
+        common.add(LabeledBuilder.sided(ApplicationLocalize.editboxRightMarginColumns(), myRightMarginBox));
+        common.add(myWrapOnTypingBox);
+        common.add(LabeledBuilder.filled(
             LocalizeValue.join(ApplicationLocalize.settingsCodeStyleVisualGuides(), LocalizeValue.colon()),
             myVisualGuidesBox
-        );
+        ));
 
         List<Component> sections = new ArrayList<>();
-        sections.add(form.build());
+        sections.add(common);
         sections.add(LabeledLayout.create(ApplicationLocalize.settingsCodeStyleGeneralIndentsDetection(), myAutodetectIndentsBox));
 
         Application.get().getExtensionPoint(GeneralCodeStyleOptionsProvider.class).forEach(option -> {
@@ -218,7 +220,11 @@ public class GeneralCodeStylePanel extends SchemeCodeStylePanel {
         markers.add(form.build());
 
         return List.of(
-            LabeledLayout.create(ApplicationLocalize.settingsCodeStyleGeneralExcludedFiles(), myExcludedFilesPanel.getComponent()),
+            LabeledLayout.create(
+                ApplicationLocalize.settingsCodeStyleGeneralExcludedFiles(),
+                myExcludedFilesPanel.getComponent(),
+                LabeledLayoutStyle.NO_INDENT
+            ),
             LabeledLayout.create(ApplicationLocalize.settingsCodeStyleGeneralFormatterMarkerTitle(), markers)
         );
     }

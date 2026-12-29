@@ -292,7 +292,10 @@ public final class EditorBoxSupport {
         if (editor.isScrollPaneAvailable()) {
             editor.getScrollPane().setInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT, null);
         }
-        editor.getCaretModel().moveToOffset(editor.getDocument().getTextLength());
+        // what is only read starts at its beginning
+        if (!viewer) {
+            editor.getCaretModel().moveToOffset(editor.getDocument().getTextLength());
+        }
     }
 
     public static void restoreHighlighting(@Nullable Project project, Editor editor) {

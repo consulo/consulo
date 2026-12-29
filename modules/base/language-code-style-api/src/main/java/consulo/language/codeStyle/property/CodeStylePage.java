@@ -41,10 +41,51 @@ public final class CodeStylePage {
     public record Row<T>(CodeStyleProperty<T> property, LocalizeValue title, int level, CodeStyleField.@Nullable Factory<T> field) {
     }
 
+    /**
+     * The same few properties of several things, for example the prefix and the suffix of every kind of name: a line for each of them
+     * with a column for each property.
+     */
+    public static final class Grid {
+        /**
+         * @param properties one for each column
+         */
+        public record Line(LocalizeValue title, List<CodeStyleProperty<?>> properties) {
+        }
+
+        private final Section mySection;
+        private final List<LocalizeValue> myColumns;
+        private final List<Line> myLines = new ArrayList<>();
+
+        private Grid(Section section, List<LocalizeValue> columns) {
+            mySection = section;
+            myColumns = columns;
+        }
+
+        public Grid line(LocalizeValue title, CodeStyleProperty<?>... properties) {
+            if (properties.length != myColumns.size()) {
+                throw new IllegalArgumentException(properties.length + " properties for " + myColumns.size() + " columns");
+            }
+            myLines.add(new Line(title, List.of(properties)));
+            for (CodeStyleProperty<?> property : properties) {
+                mySection.add(property);
+            }
+            return this;
+        }
+
+        public List<LocalizeValue> getColumns() {
+            return myColumns;
+        }
+
+        public List<Line> getLines() {
+            return Collections.unmodifiableList(myLines);
+        }
+    }
+
     public static final class Section {
         private final CodeStylePage myPage;
         private final LocalizeValue myTitle;
         private final List<Row<?>> myRows = new ArrayList<>();
+        private final List<Grid> myGrids = new ArrayList<>();
 
         private Section(CodeStylePage page, LocalizeValue title) {
             myPage = page;
@@ -79,6 +120,15 @@ public final class CodeStylePage {
             return this;
         }
 
+        /**
+         * Adds a grid of properties, its lines are added to the result.
+         */
+        public Grid grid(LocalizeValue... columns) {
+            Grid grid = new Grid(this, List.of(columns));
+            myGrids.add(grid);
+            return grid;
+        }
+
         public Section section(LocalizeValue title) {
             return myPage.section(title);
         }
@@ -87,8 +137,15 @@ public final class CodeStylePage {
             return myTitle;
         }
 
+        /**
+         * @return all properties of the section, the ones which are shown in a grid too
+         */
         public List<Row<?>> getRows() {
             return Collections.unmodifiableList(myRows);
+        }
+
+        public List<Grid> getGrids() {
+            return Collections.unmodifiableList(myGrids);
         }
     }
 

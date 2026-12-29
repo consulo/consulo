@@ -49,6 +49,7 @@ import consulo.ui.ex.toolbar.ToolbarDecoratorBuilderFactory;
 import consulo.ui.ex.toolbar.UpMoveAction;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.LabeledLayout;
+import consulo.ui.layout.LabeledLayoutStyle;
 import consulo.ui.layout.VerticalLayout;
 import consulo.ui.model.FlatDataModel;
 import consulo.ui.model.MutableFlatDataModel;
@@ -165,9 +166,9 @@ public class SpellcheckingConfigurable implements ProjectConfigurable {
         myEnginePanel = enginePanel;
         root.add(enginePanel);
 
-        root.add(LabeledLayout.create(SpellCheckerLocalize.acceptedWords(), createWordsList()));
-        root.add(LabeledLayout.create(SpellCheckerLocalize.customDictionariesFolders(), createFoldersList()));
-        root.add(LabeledLayout.create(SpellCheckerLocalize.bundledDictionaries(), createBundledList()));
+        root.add(LabeledLayout.create(SpellCheckerLocalize.acceptedWords(), createWordsList(), LabeledLayoutStyle.NO_INDENT));
+        root.add(LabeledLayout.create(SpellCheckerLocalize.customDictionariesFolders(), createFoldersList(), LabeledLayoutStyle.NO_INDENT));
+        root.add(LabeledLayout.create(SpellCheckerLocalize.bundledDictionaries(), createBundledList(), LabeledLayoutStyle.NO_INDENT));
 
         reset();
         return root;

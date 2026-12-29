@@ -54,6 +54,7 @@ import consulo.ui.image.ImageEffects;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.HorizontalLayout;
 import consulo.ui.layout.LabeledLayout;
+import consulo.ui.layout.LabeledLayoutStyle;
 import consulo.ui.layout.SplitLayoutPosition;
 import consulo.ui.layout.TwoComponentSplitLayout;
 import consulo.ui.model.FlatDataModel;
@@ -160,7 +161,7 @@ public class FileColorsConfigurable implements SearchableConfigurable, Configura
                     }
                 })
                 .build();
-            myComponent = LabeledLayout.create(title, decorated);
+            myComponent = LabeledLayout.create(title, decorated, LabeledLayoutStyle.NO_INDENT);
         }
 
         @RequiredUIAccess

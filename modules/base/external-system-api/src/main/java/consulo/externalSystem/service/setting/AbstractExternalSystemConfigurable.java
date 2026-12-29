@@ -33,6 +33,7 @@ import consulo.ui.ListBox;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.LabeledLayout;
+import consulo.ui.layout.LabeledLayoutStyle;
 import consulo.ui.layout.ScrollableLayout;
 import consulo.ui.layout.VerticalLayout;
 import org.jspecify.annotations.Nullable;
@@ -146,7 +147,8 @@ public abstract class AbstractExternalSystemConfigurable<
 
         root.add(LabeledLayout.create(
             ExternalSystemLocalize.settingsTitleLinkedProjects(myExternalSystemId.getReadableName()),
-            ScrollableLayout.create(projectsBox)
+            ScrollableLayout.create(projectsBox),
+            LabeledLayoutStyle.NO_INDENT
         ));
         root.add(LabeledLayout.create(ExternalSystemLocalize.settingsTitleProjectSettings(), projectSettingsHolder));
 

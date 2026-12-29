@@ -26,6 +26,7 @@ import consulo.ui.Component;
 import consulo.ui.Label;
 import consulo.ui.PseudoComponent;
 import consulo.ui.Space;
+import consulo.ui.StaticPosition;
 import consulo.ui.Tab;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.layout.DockLayout;
@@ -33,16 +34,20 @@ import consulo.ui.layout.LabeledLayout;
 import consulo.ui.layout.ScrollableLayout;
 import consulo.ui.layout.SplitLayoutPosition;
 import consulo.ui.layout.TabbedLayout;
+import consulo.ui.layout.TableLayout;
 import consulo.ui.layout.TwoComponentSplitLayout;
 import consulo.ui.layout.VerticalLayout;
 import consulo.ui.util.FormBuilder;
+import consulo.ui.util.LabeledBuilder;
 import consulo.virtualFileSystem.fileType.FileType;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The pages of a language, made of its {@link CodeStyleDescription}. The fields change the shown values directly.
@@ -51,6 +56,8 @@ import java.util.Map;
  * @since 2026-12-26
  */
 public class CodeStylePagesPanel implements PseudoComponent {
+    private static final int OPTIONS_PROPORTION = 40;
+
     private final TabbedLayout myTabs;
     private final List<CodeStylePropertyField<?>> myFields = new ArrayList<>();
     private final Map<Tab, CodeStylePreview> myPreviews = new HashMap<>();
@@ -165,7 +172,7 @@ public class CodeStylePagesPanel implements PseudoComponent {
             CodeStylePage.Row<?> leader = findLeader(section);
             boolean hasOwnFields = rows.stream().anyMatch(row -> row.field() != null);
             // from the first section with a leader on all sections are in one form, so their fields are in one column
-            if (!hasOwnFields && (form != null || leader != null)) {
+            if (!hasOwnFields && section.getGrids().isEmpty() && (form != null || leader != null)) {
                 if (form == null) {
                     form = FormBuilder.create();
                 }
@@ -177,7 +184,7 @@ public class CodeStylePagesPanel implements PseudoComponent {
                 sections.add(form.build());
                 form = null;
             }
-            Component component = createRows(rows);
+            Component component = createRows(section);
             LocalizeValue title = section.getTitle();
             sections.add(title.isEmpty() ? component : LabeledLayout.create(title, component));
         }
@@ -192,8 +199,8 @@ public class CodeStylePagesPanel implements PseudoComponent {
         }
 
         return TwoComponentSplitLayout.create(SplitLayoutPosition.HORIZONTAL)
-            // the longest check boxes beside the column of labels need a bit more than a half
-            .withProportion(55)
+            // the same on every page, the sample needs more room than the options, which can be scrolled
+            .withProportion(OPTIONS_PROPORTION)
             .withFirstComponent(options)
             .withSecondComponent(preview.getComponent());
     }
@@ -252,17 +259,26 @@ public class CodeStylePagesPanel implements PseudoComponent {
     }
 
     /**
-     * Check boxes first, below them a form with one column of labels.
+     * Check boxes first, below them the grids and the other properties, each with its field at the right edge.
      */
     @RequiredUIAccess
-    private Component createRows(List<CodeStylePage.Row<?>> rows) {
+    private Component createRows(CodeStylePage.Section section) {
+        Set<CodeStyleProperty<?>> inGrids = new HashSet<>();
+        for (CodeStylePage.Grid grid : section.getGrids()) {
+            grid.getLines().forEach(line -> inGrids.addAll(line.properties()));
+        }
+
         VerticalLayout checkBoxes = VerticalLayout.create(Space.MEDIUM);
-        FormBuilder form = FormBuilder.create();
+        VerticalLayout fields = VerticalLayout.create(Space.MEDIUM);
         boolean hasCheckBoxes = false;
-        boolean hasForm = false;
+        boolean hasFields = false;
         VerticalLayout ownFields = VerticalLayout.create(Space.MEDIUM);
         boolean hasOwnFields = false;
-        for (CodeStylePage.Row<?> row : rows) {
+        for (CodeStylePage.Row<?> row : section.getRows()) {
+            if (inGrids.contains(row.property())) {
+                continue;
+            }
+
             if (row.field() != null) {
                 ownFields.add(createField(row).getComponent());
                 hasOwnFields = true;
@@ -276,8 +292,8 @@ public class CodeStylePagesPanel implements PseudoComponent {
                 hasCheckBoxes = true;
             }
             else {
-                addToForm(form, row, row.level() > 0);
-                hasForm = true;
+                fields.add(createFieldRow(row));
+                hasFields = true;
             }
         }
 
@@ -285,13 +301,54 @@ public class CodeStylePagesPanel implements PseudoComponent {
         if (hasCheckBoxes) {
             result.add(checkBoxes);
         }
-        if (hasForm) {
-            result.add(form.build());
+        for (CodeStylePage.Grid grid : section.getGrids()) {
+            result.add(createGrid(grid));
+        }
+        if (hasFields) {
+            result.add(fields);
         }
         if (hasOwnFields) {
             result.add(ownFields);
         }
         return result;
+    }
+
+    /**
+     * A number or a choice is as wide as it needs to be, only a list of texts takes the whole width.
+     */
+    @RequiredUIAccess
+    private Component createFieldRow(CodeStylePage.Row<?> row) {
+        Component field = createField(row).getComponent();
+        LocalizeValue title = withColon(CodeStylePropertyField.plain(row.title()));
+        Component component = row.property().getKind() == CodeStyleProperty.Kind.LIST
+            ? LabeledBuilder.filled(title, field)
+            : LabeledBuilder.sided(title, field);
+        if (row.level() > 0) {
+            component.paddingBuilder().leftSet(Space.X_LARGE).apply();
+        }
+        return component;
+    }
+
+    @RequiredUIAccess
+    private Component createGrid(CodeStylePage.Grid grid) {
+        TableLayout table = TableLayout.create(StaticPosition.TOP);
+        table.add(Label.create(LocalizeValue.empty()), TableLayout.cell(0, 0));
+        int column = 1;
+        for (LocalizeValue title : grid.getColumns()) {
+            table.add(Label.create(CodeStylePropertyField.plain(title)), TableLayout.cell(0, column++).fill());
+        }
+
+        int row = 1;
+        for (CodeStylePage.Grid.Line line : grid.getLines()) {
+            table.add(Label.create(withColon(CodeStylePropertyField.plain(line.title()))), TableLayout.cell(row, 0));
+            column = 1;
+            for (CodeStyleProperty<?> property : line.properties()) {
+                CodeStylePropertyField<?> field = createField(new CodeStylePage.Row<>(property, property.getTitle(), 0, null));
+                table.add(field.getComponent(), TableLayout.cell(row, column++).fill());
+            }
+            row++;
+        }
+        return table;
     }
 
     @RequiredUIAccess

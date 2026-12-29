@@ -62,6 +62,7 @@ import consulo.ui.ex.toolbar.UpMoveAction;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.HorizontalLayout;
 import consulo.ui.layout.LabeledLayout;
+import consulo.ui.layout.LabeledLayoutStyle;
 import consulo.ui.layout.ScrollableLayout;
 import consulo.ui.layout.SplitLayoutPosition;
 import consulo.ui.layout.TwoComponentSplitLayout;
@@ -175,7 +176,11 @@ public class InspectionToolDetailsPanel {
             myTableModel = model;
 
             TwoComponentSplitLayout split = TwoComponentSplitLayout.create(SplitLayoutPosition.VERTICAL);
-            split.setFirstComponent(LabeledLayout.create(InspectionLocalize.inspectionSettingsSeverityByScope(), createScopeTable(model)));
+            split.setFirstComponent(LabeledLayout.create(
+                InspectionLocalize.inspectionSettingsSeverityByScope(),
+                createScopeTable(model),
+                LabeledLayoutStyle.NO_INDENT
+            ));
             split.setSecondComponent(options);
             split.setProportion(TABLE_PROPORTION);
             myRoot.center(split);

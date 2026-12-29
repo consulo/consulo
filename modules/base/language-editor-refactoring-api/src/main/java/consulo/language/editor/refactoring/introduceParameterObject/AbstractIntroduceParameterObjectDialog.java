@@ -30,6 +30,7 @@ import consulo.ui.WidthAndHeight;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.LabeledLayout;
+import consulo.ui.layout.LabeledLayoutStyle;
 import consulo.ui.layout.VerticalLayout;
 import org.jspecify.annotations.Nullable;
 
@@ -90,7 +91,11 @@ public abstract class AbstractIntroduceParameterObjectDialog<M extends PsiNamedE
 
         DockLayout root = DockLayout.create();
         root.top(top);
-        root.center(LabeledLayout.create(RefactoringLocalize.borderTitleIntroduceParametersToExtract(), parameterTablePanel.createComponent()));
+        root.center(LabeledLayout.create(
+            RefactoringLocalize.borderTitleIntroduceParametersToExtract(),
+            parameterTablePanel.createComponent(),
+            LabeledLayoutStyle.NO_INDENT
+        ));
         return root;
     }
 

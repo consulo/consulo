@@ -25,6 +25,7 @@ import consulo.ui.ex.toolbar.ToolbarDecoratorBuilderFactory;
 import consulo.ui.ex.toolbar.UpMoveAction;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.LabeledLayout;
+import consulo.ui.layout.LabeledLayoutStyle;
 import consulo.ui.layout.SplitLayoutPosition;
 import consulo.ui.layout.TwoComponentSplitLayout;
 import consulo.ui.model.FlatDataModel;
@@ -161,7 +162,7 @@ public class ConsoleConfigurable implements SearchableConfigurable, Configurable
                 .disableAction(UpMoveAction.class)
                 .disableAction(DownMoveAction.class)
                 .build();
-            myComponent = LabeledLayout.create(title, decorated);
+            myComponent = LabeledLayout.create(title, decorated, LabeledLayoutStyle.NO_INDENT);
         }
 
         @RequiredUIAccess

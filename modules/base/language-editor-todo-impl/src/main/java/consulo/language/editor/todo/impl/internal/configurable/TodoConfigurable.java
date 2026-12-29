@@ -50,6 +50,7 @@ import consulo.ui.ex.toolbar.ToolbarDecoratorBuilder;
 import consulo.ui.ex.toolbar.ToolbarDecoratorBuilderFactory;
 import consulo.ui.ex.toolbar.UpMoveAction;
 import consulo.ui.layout.LabeledLayout;
+import consulo.ui.layout.LabeledLayoutStyle;
 import consulo.ui.layout.SplitLayoutPosition;
 import consulo.ui.layout.TwoComponentSplitLayout;
 import consulo.ui.model.FlatDataModel;
@@ -113,11 +114,13 @@ public class TodoConfigurable implements SearchableConfigurable, Configurable.No
             myRootLayout = TwoComponentSplitLayout.create(SplitLayoutPosition.VERTICAL);
             myRootLayout.setFirstComponent(LabeledLayout.create(
                 LanguageTodoLocalize.labelTodoPatterns(),
-                decorate(myPatternsTable, new AddPatternAction(), new RemovePatternAction(), new EditPatternAction())
+                decorate(myPatternsTable, new AddPatternAction(), new RemovePatternAction(), new EditPatternAction()),
+                LabeledLayoutStyle.NO_INDENT
             ));
             myRootLayout.setSecondComponent(LabeledLayout.create(
                 LanguageTodoLocalize.labelTodoFilters(),
-                decorate(myFiltersTable, new AddFilterAction(), new RemoveFilterAction(), new EditFilterAction())
+                decorate(myFiltersTable, new AddFilterAction(), new RemoveFilterAction(), new EditFilterAction()),
+                LabeledLayoutStyle.NO_INDENT
             ));
             myRootLayout.setProportion(50);
         }

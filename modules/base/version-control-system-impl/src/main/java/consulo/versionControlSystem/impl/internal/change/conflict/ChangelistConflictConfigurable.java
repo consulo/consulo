@@ -31,6 +31,7 @@ import consulo.ui.RadioButton;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.LabeledLayout;
+import consulo.ui.layout.LabeledLayoutStyle;
 import consulo.ui.layout.VerticalLayout;
 import consulo.ui.model.FlatDataModel;
 import consulo.ui.model.MutableFlatDataModel;
@@ -107,7 +108,8 @@ public class ChangelistConflictConfigurable extends SimpleConfigurableByProperti
 
         optionsLayout.add(LabeledLayout.create(
             VcsLocalize.settingsFilesWithIgnoredConflicts(),
-            DockLayout.create().center(ignoredFilesBox).bottom(clearButton)
+            DockLayout.create().center(ignoredFilesBox).bottom(clearButton),
+            LabeledLayoutStyle.NO_INDENT
         ));
 
         root.add(optionsLayout);

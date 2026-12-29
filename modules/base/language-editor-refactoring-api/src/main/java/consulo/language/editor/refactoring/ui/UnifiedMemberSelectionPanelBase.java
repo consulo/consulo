@@ -21,6 +21,7 @@ import consulo.localize.LocalizeValue;
 import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.layout.LabeledLayout;
+import consulo.ui.layout.LabeledLayoutStyle;
 import consulo.ui.layout.ScrollableLayout;
 
 /**
@@ -36,7 +37,7 @@ public class UnifiedMemberSelectionPanelBase<Member extends PsiElement,
     @RequiredUIAccess
     public UnifiedMemberSelectionPanelBase(LocalizeValue title, Table table) {
         myTable = table;
-        myComponent = LabeledLayout.create(title, ScrollableLayout.create(table.getComponent()));
+        myComponent = LabeledLayout.create(title, ScrollableLayout.create(table.getComponent()), LabeledLayoutStyle.NO_INDENT);
     }
 
     public Table getTable() {

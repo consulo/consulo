@@ -27,6 +27,7 @@ import consulo.ui.ex.toolbar.ToolbarDecoratorBuilderFactory;
 import consulo.ui.ex.toolbar.UpMoveAction;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.LabeledLayout;
+import consulo.ui.layout.LabeledLayoutStyle;
 import consulo.ui.layout.PlaceholderLayout;
 import consulo.ui.layout.ScrollableLayout;
 import consulo.ui.layout.SplitLayoutPosition;
@@ -124,7 +125,11 @@ public class CertificateConfigurable implements SearchableConfigurable, Configur
         myDetailsPanel = detailsPanel;
 
         TwoComponentSplitLayout splitLayout = TwoComponentSplitLayout.create(SplitLayoutPosition.VERTICAL);
-        splitLayout.setFirstComponent(LabeledLayout.create(HttpLocalize.certificateAcceptedCertificates(), decorated));
+        splitLayout.setFirstComponent(LabeledLayout.create(
+            HttpLocalize.certificateAcceptedCertificates(),
+            decorated,
+            LabeledLayoutStyle.NO_INDENT
+        ));
         splitLayout.setSecondComponent(detailsPanel);
         splitLayout.setProportion(30);
 

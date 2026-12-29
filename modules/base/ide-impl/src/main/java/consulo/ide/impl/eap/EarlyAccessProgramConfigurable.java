@@ -27,14 +27,13 @@ import consulo.configurable.StandardConfigurableIds;
 import consulo.disposer.Disposable;
 import consulo.ide.localize.IdeLocalize;
 import consulo.localize.LocalizeValue;
-import consulo.platform.base.icon.PlatformIconGroup;
-import consulo.ui.Card;
-import consulo.ui.CardStyle;
 import consulo.ui.CheckBox;
 import consulo.ui.Component;
 import consulo.ui.HtmlLabel;
 import consulo.ui.Label;
 import consulo.ui.Space;
+import consulo.ui.Toast;
+import consulo.ui.ToastStyle;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.ScrollableLayout;
@@ -133,15 +132,11 @@ public class EarlyAccessProgramConfigurable implements ApplicationConfigurable, 
 
     @RequiredUIAccess
     private static Component createWarning() {
-        Label icon = Label.create();
-        icon.setImage(PlatformIconGroup.generalWarning());
-
-        Card card = Card.create();
-        card.addStyle(CardStyle.OUTLINED);
-        card.setHeaderPrefix(icon);
-        card.setTitle(IdeLocalize.eapConfigurableWarningTitle());
-        card.add(createText(IdeLocalize.eapConfigurableWarningText()));
-        return card;
+        Toast warning = Toast.create();
+        warning.addStyle(ToastStyle.WARNING);
+        warning.setTitle(IdeLocalize.eapConfigurableWarningTitle());
+        warning.setText(IdeLocalize.eapConfigurableWarningText());
+        return warning;
     }
 
     /**

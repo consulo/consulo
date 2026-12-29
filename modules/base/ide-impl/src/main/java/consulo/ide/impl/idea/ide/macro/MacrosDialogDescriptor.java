@@ -28,6 +28,7 @@ import consulo.ui.ex.dialog.Dialog;
 import consulo.ui.ex.dialog.DialogDescriptor;
 import consulo.ui.ex.dialog.action.DialogOkAction;
 import consulo.ui.layout.LabeledLayout;
+import consulo.ui.layout.LabeledLayoutStyle;
 import consulo.ui.layout.ScrollableLayout;
 import consulo.ui.layout.SplitLayoutPosition;
 import consulo.ui.layout.TwoComponentSplitLayout;
@@ -105,8 +106,12 @@ class MacrosDialogDescriptor extends DialogDescriptor {
         }
 
         TwoComponentSplitLayout root = TwoComponentSplitLayout.create(SplitLayoutPosition.VERTICAL);
-        root.setFirstComponent(LabeledLayout.create(IdeLocalize.labelMacros(), ScrollableLayout.create(macrosBox)));
-        root.setSecondComponent(LabeledLayout.create(IdeLocalize.labelMacroPreview(), previewArea));
+        root.setFirstComponent(LabeledLayout.create(
+            IdeLocalize.labelMacros(),
+            ScrollableLayout.create(macrosBox),
+            LabeledLayoutStyle.NO_INDENT
+        ));
+        root.setSecondComponent(LabeledLayout.create(IdeLocalize.labelMacroPreview(), previewArea, LabeledLayoutStyle.NO_INDENT));
         root.setProportion(75);
         return root;
     }
