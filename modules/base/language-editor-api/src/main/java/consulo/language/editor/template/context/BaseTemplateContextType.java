@@ -2,6 +2,8 @@
 package consulo.language.editor.template.context;
 
 import consulo.application.Application;
+import consulo.component.extension.ExtensionPoint;
+import consulo.language.editor.internal.TemplateContextTypes;
 import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
 import consulo.util.lang.lazy.ClearableLazyValue;
@@ -33,8 +35,19 @@ public abstract class BaseTemplateContextType implements TemplateContextType {
         myBaseContextType = ClearableLazyValue.nullable(
             (Supplier<? extends TemplateContextType>) () -> baseContextType == null
                 ? null
-                : Application.get().getExtensionPoint(TemplateContextType.class).findExtensionOrFail(baseContextType)
+                : findBaseContextType(Application.get().getExtensionPoint(TemplateContextType.class), baseContextType)
         );
+    }
+
+    private static TemplateContextType findBaseContextType(
+        ExtensionPoint<TemplateContextType> extensionPoint,
+        Class<? extends TemplateContextType> baseContextType
+    ) {
+        TemplateContextType contextType = TemplateContextTypes.find(extensionPoint, baseContextType);
+        if (contextType == null) {
+            throw new IllegalArgumentException("Live template context is not registered: " + baseContextType);
+        }
+        return contextType;
     }
 
     /**

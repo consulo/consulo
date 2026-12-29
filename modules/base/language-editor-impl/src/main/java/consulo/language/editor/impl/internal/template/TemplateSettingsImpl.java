@@ -26,6 +26,7 @@ import consulo.component.util.PluginExceptionUtil;
 import consulo.component.util.localize.AbstractBundle;
 import consulo.container.classloader.PluginClassLoader;
 import consulo.language.editor.internal.TemplateConstants;
+import consulo.language.editor.internal.TemplateContextTypes;
 import consulo.language.editor.template.LiveTemplateContributor;
 import consulo.language.editor.template.Template;
 import consulo.language.editor.template.TemplateSettings;
@@ -529,7 +530,7 @@ public class TemplateSettingsImpl implements PersistentStateComponent<TemplateSe
                             Class<? extends TemplateContextType> strictContext = entry.getKey();
                             Boolean state = entry.getValue();
 
-                            TemplateContextType extension = templateContextTypes.findExtension(strictContext);
+                            TemplateContextType extension = TemplateContextTypes.find(templateContextTypes, strictContext);
                             if (extension == null) {
                                 PluginExceptionUtil.logPluginError(
                                     LOG,
