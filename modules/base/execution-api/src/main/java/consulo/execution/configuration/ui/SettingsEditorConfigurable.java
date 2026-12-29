@@ -15,7 +15,7 @@
  */
 package consulo.execution.configuration.ui;
 
-import consulo.configurable.BaseConfigurable;
+import consulo.configurable.Configurable;
 import consulo.configurable.ConfigurationException;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
@@ -24,16 +24,17 @@ import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
 import org.jspecify.annotations.Nullable;
 
-public abstract class SettingsEditorConfigurable<Settings> extends BaseConfigurable {
+public abstract class SettingsEditorConfigurable<Settings> implements Configurable {
     private @Nullable SettingsEditor<Settings> myEditor;
     private final Settings mySettings;
     private final SettingsEditorListener<Settings> myListener;
+    private boolean myModified;
 
     @RequiredUIAccess
     public SettingsEditorConfigurable(SettingsEditor<Settings> editor, Settings settings) {
         myEditor = editor;
         mySettings = settings;
-        myListener = settingsEditor -> setModified(true);
+        myListener = settingsEditor -> myModified = true;
         myEditor.addSettingsEditorListener(myListener);
         myEditor.getUIComponent();
     }
@@ -47,12 +48,18 @@ public abstract class SettingsEditorConfigurable<Settings> extends BaseConfigura
 
     @RequiredUIAccess
     @Override
+    public boolean isModified() {
+        return myModified;
+    }
+
+    @RequiredUIAccess
+    @Override
     public void apply() throws ConfigurationException {
         SettingsEditor<Settings> editor = myEditor;
         if (editor != null) {
             editor.applyTo(mySettings);
         }
-        setModified(false);
+        myModified = false;
     }
 
     @RequiredUIAccess
@@ -62,7 +69,7 @@ public abstract class SettingsEditorConfigurable<Settings> extends BaseConfigura
         if (editor != null) {
             editor.resetFrom(mySettings);
         }
-        setModified(false);
+        myModified = false;
     }
 
     @RequiredUIAccess

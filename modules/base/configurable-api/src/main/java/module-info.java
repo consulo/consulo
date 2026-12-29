@@ -7,9 +7,6 @@ import org.jspecify.annotations.NullMarked;
 @NullMarked
 @SuppressWarnings("module")
 module consulo.configurable.api {
-    // TODO [VISTALL] obsolete dep
-    requires java.desktop;
-
     requires transitive consulo.annotation;
     requires transitive consulo.project.api;
     requires transitive consulo.ui.api;

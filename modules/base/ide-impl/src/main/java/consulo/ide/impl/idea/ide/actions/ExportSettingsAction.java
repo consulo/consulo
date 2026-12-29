@@ -28,7 +28,6 @@ import consulo.component.persist.Storage;
 import consulo.component.persist.StoragePathMacros;
 import consulo.component.store.internal.StateStorageManager;
 import consulo.component.util.localize.AbstractBundle;
-import consulo.configurable.OptionsBundle;
 import consulo.container.boot.ContainerPathManager;
 import consulo.container.classloader.PluginClassLoader;
 import consulo.container.plugin.PluginDescriptor;

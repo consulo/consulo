@@ -269,6 +269,7 @@ public class DesktopQtTableImpl<Item> extends QtComponentDelegate<QTableView>
 
     private boolean myAllowMultipleSelect;
     private boolean myShowHeader = true;
+    private int myVisibleRowCount;
 
     private List<Item> myPendingSelection = List.of();
 
@@ -368,6 +369,7 @@ public class DesktopQtTableImpl<Item> extends QtComponentDelegate<QTableView>
 
         mySpeedSearch.install(component);
         myDragAndDrop.install(component);
+        applyVisibleRowCount();
 
         component.viewport().setMouseTracking(true);
         component.viewport().installEventFilter(new QObject(component) {
@@ -1222,14 +1224,22 @@ public class DesktopQtTableImpl<Item> extends QtComponentDelegate<QTableView>
 
     @Override
     public void setVisibleRowCount(int count) {
+        myVisibleRowCount = count;
+        applyVisibleRowCount();
+    }
+
+    /**
+     * The count is usually set before there is a widget.
+     */
+    private void applyVisibleRowCount() {
         QTableView component = myComponent;
-        if (component == null || count <= 0) {
+        if (component == null || myVisibleRowCount <= 0) {
             return;
         }
 
         int rowHeight = component.verticalHeader().defaultSectionSize();
         int headerHeight = myShowHeader ? component.horizontalHeader().height() : 0;
 
-        component.setMinimumSize(new QSize(0, rowHeight * count + headerHeight));
+        component.setMinimumSize(new QSize(0, rowHeight * myVisibleRowCount + headerHeight));
     }
 }

@@ -15,7 +15,6 @@
  */
 package consulo.execution.impl.internal.ui;
 
-import consulo.configurable.BaseConfigurable;
 import consulo.configurable.Configurable;
 import consulo.configurable.ConfigurationException;
 import consulo.configurable.UnnamedConfigurable;
@@ -97,7 +96,7 @@ import java.util.function.Function;
 
 import static consulo.execution.impl.internal.ui.RunConfigurableNodeKind.*;
 
-public class RunConfigurable extends BaseConfigurable {
+public class RunConfigurable implements Configurable {
     static final Object ROOT = new Object() {
         @Override
         public String toString() {
@@ -1708,7 +1707,6 @@ public class RunConfigurable extends BaseConfigurable {
     @Override
     public void reset() {
         resetGeneralSettings();
-        setModified(false);
     }
 
     @RequiredUIAccess
@@ -1718,7 +1716,7 @@ public class RunConfigurable extends BaseConfigurable {
             return false;
         }
 
-        if (super.isModified() || isTreeModified() || isGeneralSettingsModified()) {
+        if (isTreeModified() || isGeneralSettingsModified()) {
             return true;
         }
 
@@ -1769,7 +1767,6 @@ public class RunConfigurable extends BaseConfigurable {
             }
 
             manager.saveOrder();
-            setModified(false);
         }
         finally {
             manager.fireEndUpdate();

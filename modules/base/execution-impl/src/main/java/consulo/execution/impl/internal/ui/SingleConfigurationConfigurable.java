@@ -18,7 +18,7 @@ package consulo.execution.impl.internal.ui;
 
 import consulo.application.concurrent.coroutine.ReadLock;
 import consulo.application.util.HtmlBuilder;
-import consulo.configurable.BaseConfigurable;
+import consulo.configurable.Configurable;
 import consulo.configurable.ConfigurationException;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
@@ -66,7 +66,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-public final class SingleConfigurationConfigurable<Config extends RunConfiguration> extends BaseConfigurable {
+public final class SingleConfigurationConfigurable<Config extends RunConfiguration> implements Configurable {
     private final RunnerAndConfigurationSettings mySettings;
     private @Nullable ConfigurationSettingsEditorWrapperImpl myEditor;
     private final @Nullable Executor myExecutor;
@@ -96,6 +96,7 @@ public final class SingleConfigurationConfigurable<Config extends RunConfigurati
     private @Nullable String myValidatedState;
     private int myValidationStamp;
     private boolean myDisposed;
+    private boolean myModified;
 
     @RequiredUIAccess
     private SingleConfigurationConfigurable(RunnerAndConfigurationSettings settings, @Nullable Executor executor) {
@@ -189,7 +190,7 @@ public final class SingleConfigurationConfigurable<Config extends RunConfigurati
         if (editor != null) {
             editor.applyTo(settings);
         }
-        setModified(false);
+        myModified = false;
         runManager.fireRunConfigurationChanged(settings);
     }
 
@@ -202,7 +203,7 @@ public final class SingleConfigurationConfigurable<Config extends RunConfigurati
         if (editor != null) {
             editor.resetFrom(settings);
         }
-        setModified(false);
+        myModified = false;
 
         RunManagerImpl runManager = RunManagerImpl.getInstanceImpl(settings.getConfiguration().getProject());
         myStoreProjectConfiguration = runManager.isConfigurationShared(settings);
@@ -233,7 +234,7 @@ public final class SingleConfigurationConfigurable<Config extends RunConfigurati
             String value = event.getValue();
             myNameText = value == null ? "" : value;
             myNameChangedByUser = true;
-            setModified(true);
+            myModified = true;
 
             if (getSettings().getConfiguration() instanceof LocatableConfigurationBase locatableConfiguration) {
                 locatableConfiguration.setNameChangedByUser(true);
@@ -251,7 +252,7 @@ public final class SingleConfigurationConfigurable<Config extends RunConfigurati
         shareBox.addValueListener(event -> {
             myStoreProjectConfiguration = Boolean.TRUE.equals(event.getValue());
             myNameChangedByUser = true;
-            setModified(true);
+            myModified = true;
             firePresentationChanged();
         });
         myShareBox = shareBox;
@@ -379,7 +380,7 @@ public final class SingleConfigurationConfigurable<Config extends RunConfigurati
 
     @RequiredUIAccess
     private void onEditorStateChanged() {
-        setModified(true);
+        myModified = true;
         updateGeneratedName();
         scheduleValidation();
     }
@@ -396,7 +397,7 @@ public final class SingleConfigurationConfigurable<Config extends RunConfigurati
                 String generatedName = snapshotConfiguration.suggestedName();
                 if (!StringUtil.isEmpty(generatedName) && !generatedName.equals(myNameText)) {
                     setNameText(generatedName);
-                    setModified(true);
+                    myModified = true;
                     firePresentationChanged();
                 }
             }
@@ -488,7 +489,7 @@ public final class SingleConfigurationConfigurable<Config extends RunConfigurati
     @Override
     public boolean isModified() {
         ConfigurationSettingsEditorWrapperImpl editor = myEditor;
-        return super.isModified() || editor != null && editor.isModified(getSettings());
+        return myModified || editor != null && editor.isModified(getSettings());
     }
 
     @RequiredUIAccess
@@ -522,7 +523,7 @@ public final class SingleConfigurationConfigurable<Config extends RunConfigurati
     public void setFolderName(@Nullable String folderName) {
         if (!Comparing.equal(myFolderName, folderName)) {
             myFolderName = folderName;
-            setModified(true);
+            myModified = true;
         }
     }
 
