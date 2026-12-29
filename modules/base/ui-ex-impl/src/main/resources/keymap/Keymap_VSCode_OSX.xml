@@ -20,19 +20,6 @@
     <keyboard-shortcut first-keystroke="shift ctrl g"/>
   </action>
   <action id="AddToFavoritesPopup"/>
-  <action id="Arrangement.Alias.Rule.Edit"/>
-  <action id="Arrangement.Alias.Rule.Match.Condition.Move.Up"/>
-  <action id="Arrangement.Alias.Rule.Remove">
-    <keyboard-shortcut first-keystroke="delete"/>
-    <keyboard-shortcut first-keystroke="back_space"/>
-  </action>
-  <action id="Arrangement.Rule.Edit"/>
-  <action id="Arrangement.Rule.Match.Condition.Move.Down"/>
-  <action id="Arrangement.Rule.Match.Condition.Move.Up"/>
-  <action id="Arrangement.Rule.Remove">
-    <keyboard-shortcut first-keystroke="delete"/>
-    <keyboard-shortcut first-keystroke="back_space"/>
-  </action>
   <action id="Back">
     <keyboard-shortcut first-keystroke="ctrl minus"/>
     <mouse-shortcut keystroke="button4"/>

@@ -729,24 +729,6 @@
             <add-to-group group-id="MaintenanceGroup" anchor="last"/>
         </action>
 
-        <group id="Arrangement.Rule.Match.Control.Context.Menu">
-            <reference ref="Arrangement.Rule.Add"/>
-            <reference ref="Arrangement.Rule.Remove"/>
-            <reference ref="Arrangement.Rule.Edit"/>
-        </group>
-
-        <group id="Arrangement.Rule.Match.Control.ToolBar">
-            <reference ref="Arrangement.Rule.Add"/>
-            <reference ref="Arrangement.Rule.Remove"/>
-            <reference ref="Arrangement.Rule.Match.Condition.Move.Up"/>
-            <reference ref="Arrangement.Rule.Match.Condition.Move.Down"/>
-        </group>
-
-        <group id="Arrangement.Rule.Group.Control.ToolBar">
-            <reference ref="Arrangement.Rule.Group.Condition.Move.Up"/>
-            <reference ref="Arrangement.Rule.Group.Condition.Move.Down"/>
-        </group>
-
         <group>
             <add-to-group group-id="ExportImportGroup" anchor="first"/>
         </group>
