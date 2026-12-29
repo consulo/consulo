@@ -16,6 +16,7 @@
 package consulo.language.codeStyle.impl.internal.formatting;
 
 import consulo.annotation.access.RequiredReadAction;
+import consulo.application.Application;
 import consulo.application.progress.ProgressIndicator;
 import consulo.application.progress.SequentialModalProgressTask;
 import consulo.application.progress.SequentialTask;
@@ -30,7 +31,6 @@ import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.UIUtil;
 import consulo.undoRedo.ProjectUndoManager;
 import consulo.undoRedo.UndoManager;
 import consulo.util.collection.Maps;
@@ -107,7 +107,8 @@ public class FormattingProgressTask extends SequentialModalProgressTask implemen
 
     @Override
     protected void prepare(SequentialTask task) {
-        UIUtil.invokeAndWaitIfNeeded((Runnable) () -> {
+        // as the iterations, the Swing thread has no read access when another frontend is used
+        Application.get().invokeAndWait(() -> {
             Document document = myDocument.get();
             if (document != null) {
                 myDocumentModificationStampBefore = document.getModificationStamp();

@@ -36,6 +36,7 @@ import consulo.ide.impl.idea.codeInsight.CodeInsightUtilBase;
 import consulo.ide.impl.idea.openapi.editor.actionSystem.EditorTextInsertHandler;
 import consulo.language.codeStyle.CodeStyleManager;
 import consulo.language.codeStyle.FormattingModelBuilder;
+import consulo.language.codeStyle.lineIndent.LineIndentProvider;
 import consulo.language.editor.CodeInsightSettings;
 import consulo.language.editor.action.CopyPastePreProcessor;
 import consulo.language.impl.file.SingleRootFileViewProvider;
@@ -259,7 +260,9 @@ public class PasteHandler extends EditorActionHandler implements EditorTextInser
         int indentOptions = text.equals(newText) ? settings.REFORMAT_ON_PASTE : CodeInsightSettings.REFORMAT_BLOCK;
         text = newText;
 
-        if (FormattingModelBuilder.forContext(file) == null && indentOptions != CodeInsightSettings.NO_REFORMAT) {
+        boolean canReformat = FormattingModelBuilder.forContext(file) != null;
+        boolean isReformatWanted = canReformat && settings.REFORMAT_ON_PASTE == CodeInsightSettings.REFORMAT_BLOCK;
+        if (!isReformatWanted && !isIndentedByFormatter(file) && indentOptions != CodeInsightSettings.NO_REFORMAT) {
             indentOptions = CodeInsightSettings.INDENT_BLOCK;
         }
 
@@ -329,6 +332,15 @@ public class PasteHandler extends EditorActionHandler implements EditorTextInser
         }
     }
 
+    private static boolean isIndentedByFormatter(PsiFile file) {
+        if (FormattingModelBuilder.forContext(file) == null) {
+            return false;
+        }
+
+        LineIndentProvider provider = LineIndentProvider.findLineIndentProvider(file.getLanguage());
+        return provider == null || !provider.isIndentPartOfText();
+    }
+
     static void indentBlock(Project project, Editor editor, int startOffset, int endOffset, int originalCaretCol) {
         PsiDocumentManager documentManager = PsiDocumentManager.getInstance(project);
         documentManager.commitAllDocuments();
@@ -338,7 +350,7 @@ public class PasteHandler extends EditorActionHandler implements EditorTextInser
             return;
         }
 
-        if (FormattingModelBuilder.forContext(file) != null) {
+        if (isIndentedByFormatter(file)) {
             indentBlockWithFormatter(project, document, startOffset, endOffset, file);
         }
         else {

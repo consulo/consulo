@@ -26,6 +26,7 @@ import consulo.language.Language;
 import consulo.language.codeStyle.CodeStyleSettings;
 import consulo.language.codeStyle.impl.internal.CodeFormatterFacade;
 import consulo.language.codeStyle.internal.CodeStyleInternalKeys;
+import consulo.language.codeStyle.property.CodeStyleDescription;
 import consulo.language.codeStyle.property.CodeStylePage;
 import consulo.language.codeStyle.property.CodeStyleValues;
 import consulo.language.codeStyle.property.StandardCodeStyle;
@@ -142,17 +143,25 @@ public class CodeStylePreview implements Disposable {
 
     @RequiredReadAction
     public static String format(Project project, FileType fileType, String sample, CodeStyleSettings settings, Language language) {
+        CodeStyleDescription description = settings.getValues(language).getDescription();
+        PsiFile file = createFile(project, fileType, sample, settings, language);
+        description.getSamplePreparation().accept(file);
+        String formatted = new CodeFormatterFacade(settings, language).formatDetached(file);
+        return description.getSampleCompletion().apply(createFile(project, fileType, formatted, settings, language), settings);
+    }
+
+    @RequiredReadAction
+    private static PsiFile createFile(Project project, FileType fileType, String text, CodeStyleSettings settings, Language language) {
         String name = "sample." + fileType.getDefaultExtension();
         // the version of the language may depend on the type of the file
-        LightVirtualFile virtualFile = new LightVirtualFile(name, fileType, sample);
+        LightVirtualFile virtualFile = new LightVirtualFile(name, fileType, text);
         LanguageVersion version = LanguageVersionUtil.findLanguageVersion(language, project, virtualFile);
         PsiFile file = Objects.requireNonNull(
-            PsiFileFactory.getInstance(project).createFileFromText(name, version, sample, false, true, false)
+            PsiFileFactory.getInstance(project).createFileFromText(name, version, text, false, true, false)
         );
         // what is asked for the settings of the file while it is formatted gets these too
         file.putUserData(CodeStyleInternalKeys.OWN_SETTINGS, settings);
-        settings.getValues(language).getDescription().getSamplePreparation().accept(file);
-        return new CodeFormatterFacade(settings, language).formatDetached(file);
+        return file;
     }
 
     /**

@@ -18,6 +18,7 @@ package consulo.language.codeStyle.property;
 import consulo.application.Application;
 import consulo.component.extension.ExtensionPointCacheKey;
 import consulo.language.Language;
+import consulo.language.codeStyle.CodeStyleSettings;
 import consulo.language.codeStyle.DocCommentSettings;
 import consulo.language.codeStyle.internal.property.PropertyDocCommentSettings;
 import consulo.language.psi.PsiFile;
@@ -32,6 +33,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -75,6 +77,7 @@ public final class CodeStyleDescription {
     private Function<CodeStyleValues, DocCommentSettings> myDocCommentSettings = values -> DocCommentSettings.DEFAULTS;
     private Consumer<PsiFile> mySamplePreparation = file -> {
     };
+    private BiFunction<PsiFile, CodeStyleSettings, String> mySampleCompletion = (file, settings) -> file.getText();
 
     public CodeStyleDescription(Language language) {
         myLanguage = language;
@@ -162,6 +165,17 @@ public final class CodeStyleDescription {
     }
 
     /**
+     * Called with the file of a sample after it was formatted, for the options which are not applied by the formatter itself but by a
+     * {@link consulo.language.codeStyle.PostFormatProcessor}: a sample has no document such a processor could change.
+     *
+     * @param complete gives the text which is shown
+     */
+    public CodeStyleDescription completeSample(BiFunction<PsiFile, CodeStyleSettings, String> complete) {
+        mySampleCompletion = complete;
+        return this;
+    }
+
+    /**
      * Adds the page of the indents with the given properties, more can be added to the section which is returned.
      *
      * @see StandardIndents
@@ -200,6 +214,10 @@ public final class CodeStyleDescription {
 
     public Consumer<PsiFile> getSamplePreparation() {
         return mySamplePreparation;
+    }
+
+    public BiFunction<PsiFile, CodeStyleSettings, String> getSampleCompletion() {
+        return mySampleCompletion;
     }
 
     public List<CodeStylePropertyGroup> getGroups() {

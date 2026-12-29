@@ -65,4 +65,12 @@ public interface LineIndentProvider {
     );
 
     boolean isSuitableFor(@Nullable Language language);
+
+    /**
+     * A language where the indentation has a meaning which only the user knows, like the nesting of lists. The formatter has no say in the
+     * indentation then until the user reformats the text: a pasted block is moved to the column of the caret, as in a plain text.
+     */
+    default boolean isIndentPartOfText() {
+        return false;
+    }
 }
