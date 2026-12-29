@@ -3,7 +3,7 @@
   "project" : "consulo",
   "projectVersion" : "master",
   "sourceLocale" : "en-US",
-  "generatedAt" : "2026-12-28T14:50:48.257311056Z",
+  "generatedAt" : "2026-12-29T01:13:06.652862566Z",
   "documents" : {
     "consulo.accountManagement.AccountManagementLocalize" : {
       "source" : {
@@ -27,7 +27,7 @@
     },
     "consulo.application.ApplicationLocalize" : {
       "source" : {
-        "sig" : "2baceabde32132ce8304fbd62c3dc5e2"
+        "sig" : "0c9b03e7a3a4104560537445eac0f2ca"
       }
     },
     "consulo.bookmark.BookmarkLocalize" : {
@@ -47,7 +47,7 @@
     },
     "consulo.codeEditor.CodeEditorLocalize" : {
       "source" : {
-        "sig" : "6d81e784edc37c079da9834690eb53e6"
+        "sig" : "5483eb82aa39a42fb2121f6412042cfc"
       }
     },
     "consulo.compiler.CompilerLocalize" : {
@@ -72,7 +72,7 @@
     },
     "consulo.credentialStorage.CredentialStorageLocalize" : {
       "source" : {
-        "sig" : "d510432a1bb5f352877a26795166759f"
+        "sig" : "757b3a86dde229cdba228664596fb5e0"
       }
     },
     "consulo.diff.DiffLocalize" : {
@@ -167,7 +167,7 @@
     },
     "consulo.ide.IdeLocalize" : {
       "source" : {
-        "sig" : "a1da2ef9412b8a6a70752175563b8868"
+        "sig" : "38ab36ef44163fa1c8a8f08d1d8db815"
       }
     },
     "consulo.ide.tipOfDay.impl.TipOfDayLocalize" : {
@@ -182,7 +182,7 @@
     },
     "consulo.language.codeStyle.CodeStyleLocalize" : {
       "source" : {
-        "sig" : "7e20936fb3e3c15dc48515500202e1b7"
+        "sig" : "1c6d59fd3bea68449a7338ea669e59cd"
       }
     },
     "consulo.language.copyright.LanguageCopyrightLocalize" : {
@@ -197,7 +197,7 @@
     },
     "consulo.language.editor.CodeInsightLocalize" : {
       "source" : {
-        "sig" : "9be207cc11147dd782e3359447762f91"
+        "sig" : "29ee2ea107741af674d84b9f18ff296d"
       }
     },
     "consulo.language.editor.CommonQuickFixLocalize" : {
@@ -212,7 +212,7 @@
     },
     "consulo.language.editor.LanguageEditorLocalize" : {
       "source" : {
-        "sig" : "94562d934b3fa9abe2974c6e1ad287c0"
+        "sig" : "1d0c6ea7d2005ba59880255f9585033a"
       }
     },
     "consulo.language.editor.inspection.InspectionLocalize" : {
@@ -227,7 +227,7 @@
     },
     "consulo.language.editor.scope.AnalysisScopeLocalize" : {
       "source" : {
-        "sig" : "3938dcdb9c4fee533a87c5bc2c7824f9"
+        "sig" : "d66df978473003e1523db70eb849aed2"
       }
     },
     "consulo.language.editor.todo.impl.internal.LanguageTodoLocalize" : {
@@ -252,7 +252,7 @@
     },
     "consulo.language.inject.advanced.LanguageInjectAdvancedLocalize" : {
       "source" : {
-        "sig" : "6aee6b0947441563475ad3e24c0aedc6"
+        "sig" : "9bc5e1f1eb4184a6747105b3583dcd1e"
       }
     },
     "consulo.language.spellchecker.editor.SpellCheckerLocalize" : {
@@ -387,7 +387,7 @@
     },
     "consulo.versionControlSystem.VcsLocalize" : {
       "source" : {
-        "sig" : "c4519dcc8a8a78b68eec1b1fb93ce74e"
+        "sig" : "532b987c5d48cb3591e26ee3dbde6628"
       }
     },
     "consulo.versionControlSystem.distributed.DistributedVcsLocalize" : {
@@ -408,6 +408,11 @@
     "consulo.virtualFileSystem.fileType.FileTypeLocalize" : {
       "source" : {
         "sig" : "38f9cbc87324c2aaf40a2619825c19db"
+      }
+    },
+    "consulo.virtualFileSystem.fileWatcher.impl.FileWatcherLocalize" : {
+      "source" : {
+        "sig" : "7fd8b60010ae87523099afd69ac56d71"
       }
     },
     "consulo.virtualFileSystem.status.FileStatusLocalize" : {
