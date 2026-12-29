@@ -6,7 +6,6 @@
 module consulo.version.control.system.api {
     // TODO remove this in future
     requires java.desktop;
-    requires forms.rt;
 
     requires transitive consulo.application.api;
     requires transitive consulo.project.api;
@@ -52,7 +51,7 @@ module consulo.version.control.system.api {
     exports consulo.versionControlSystem.update;
     exports consulo.versionControlSystem.root;
     exports consulo.versionControlSystem.util;
-    exports consulo.versionControlSystem.versionBrowser.ui.awt;
+    exports consulo.versionControlSystem.versionBrowser.ui;
     exports consulo.versionControlSystem.virtualFileSystem;
     exports consulo.versionControlSystem.workspace;
     exports consulo.versionControlSystem.lineStatus;

@@ -31,6 +31,8 @@ import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.project.util.WaitForProgressToShow;
 import consulo.ui.ModalityState;
+import consulo.ui.UIAccess;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.*;
 import consulo.ui.ex.awt.FilterComponent;
 import consulo.ui.ex.awt.Messages;
@@ -42,6 +44,7 @@ import consulo.versionControlSystem.internal.BackgroundFromStartOption;
 import consulo.versionControlSystem.internal.CommittedChangesBrowserUseCase;
 import consulo.versionControlSystem.localize.VcsLocalize;
 import consulo.versionControlSystem.versionBrowser.ChangeBrowserSettings;
+import consulo.versionControlSystem.versionBrowser.ChangesBrowserSettingsEditor;
 import consulo.versionControlSystem.versionBrowser.CommittedChangeList;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
@@ -134,6 +137,7 @@ public class CommittedChangesPanel extends JPanel implements UiDataProvider, Dis
     }
   }
 
+  @RequiredUIAccess
   public void refreshChanges(boolean cacheOnly) {
     if (myLocation != null) {
       refreshChangesFromLocation();
@@ -218,25 +222,34 @@ public class CommittedChangesPanel extends JPanel implements UiDataProvider, Dis
     });
   }
 
-  
+  @RequiredUIAccess
   private void refreshChangesFromCache(boolean cacheOnly) {
     CommittedChangesCache cache = CommittedChangesCache.getInstance(myProject);
-    cache.hasCachesForAnyRoot(notEmpty -> {
-      if (!notEmpty) {
-        if (cacheOnly) {
-          myBrowser.getEmptyText().setText(VcsLocalize.committedChangesNotLoadedMessage());
-          return;
-        }
-        if (!CacheSettingsDialog.showSettingsDialog(myProject)) return;
+    cache.hasCachesForAnyRoot(UIAccess.current(), notEmpty -> {
+      if (notEmpty) {
+        loadChangesFromCache(cache, cacheOnly);
       }
-      cache.getProjectChangesAsync(
-        mySettings,
-        myMaxCount,
-        cacheOnly,
-        committedChangeLists -> updateFilteredModel(committedChangeLists, false),
-        vcsExceptions -> AbstractVcsHelper.getInstance(myProject).showErrors(vcsExceptions, "Error refreshing VCS history")
-      );
+      else if (cacheOnly) {
+        myBrowser.getEmptyText().setText(VcsLocalize.committedChangesNotLoadedMessage());
+      }
+      else {
+        CacheSettingsDialogDescriptor.showAsync(myProject).whenComplete((value, error) -> {
+          if (error == null) {
+            loadChangesFromCache(cache, false);
+          }
+        });
+      }
     });
+  }
+
+  private void loadChangesFromCache(CommittedChangesCache cache, boolean cacheOnly) {
+    cache.getProjectChangesAsync(
+      mySettings,
+      myMaxCount,
+      cacheOnly,
+      committedChangeLists -> updateFilteredModel(committedChangeLists, false),
+      vcsExceptions -> AbstractVcsHelper.getInstance(myProject).showErrors(vcsExceptions, "Error refreshing VCS history")
+    );
   }
 
   private static class FilterHelper {
@@ -276,14 +289,16 @@ public class CommittedChangesPanel extends JPanel implements UiDataProvider, Dis
     myBrowser.setItems(committedChangeLists, CommittedChangesBrowserUseCase.COMMITTED);
   }
 
+  @RequiredUIAccess
   public void setChangesFilter() {
-    CommittedChangesFilterDialog filterDialog =
-      new CommittedChangesFilterDialog(myProject, myProvider.createFilterUI(true), mySettings);
-    filterDialog.show();
-    if (filterDialog.isOK()) {
-      mySettings = filterDialog.getSettings();
-      refreshChanges(false);
-    }
+    //noinspection unchecked
+    ChangesBrowserSettingsEditor<ChangeBrowserSettings> editor = myProvider.createFilterUI(true);
+    CommittedChangesFilterDialogDescriptor.showAsync(myProject, editor, mySettings).whenComplete((settings, error) -> {
+      if (error == null) {
+        mySettings = settings;
+        refreshChanges(false);
+      }
+    });
   }
 
   @Override

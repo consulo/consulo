@@ -15,23 +15,44 @@
  */
 package consulo.versionControlSystem.versionBrowser;
 
-import org.jspecify.annotations.Nullable;
-import javax.swing.*;
+import consulo.localize.LocalizeValue;
+import consulo.ui.Component;
+import consulo.ui.annotation.RequiredUIAccess;
 
 /**
+ * The criteria the committed changes are searched by.
+ *
  * @author yole
  * @since 2006-12-05
  */
 public interface ChangesBrowserSettingsEditor<T extends ChangeBrowserSettings> {
-  JComponent getComponent();
+    Component getComponent();
 
-  T getSettings();
+    /**
+     * Stores what is shown in the settings given to {@link #setSettings} and returns them.
+     */
+    @RequiredUIAccess
+    T getSettings();
 
-  void setSettings(T settings);
+    @RequiredUIAccess
+    void setSettings(T settings);
 
-  @Nullable String validateInput();
+    /**
+     * @return what is wrong, or empty when the values can be used
+     */
+    @RequiredUIAccess
+    LocalizeValue validateInput();
 
-  void updateEnabledControls();
+    /**
+     * Enables the fields which can be edited, after the component as a whole was enabled.
+     */
+    @RequiredUIAccess
+    void updateEnabledControls();
 
-  String getDimensionServiceKey();
+    /**
+     * @param listener called when the user changed a value, so {@link #validateInput()} may answer something else
+     */
+    void addChangeListener(@RequiredUIAccess Runnable listener);
+
+    String getDimensionServiceKey();
 }

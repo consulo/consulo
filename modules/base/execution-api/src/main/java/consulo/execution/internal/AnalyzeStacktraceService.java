@@ -19,6 +19,7 @@ import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.execution.ui.console.ConsoleView;
 import consulo.ui.ex.action.AnAction;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author VISTALL
@@ -26,5 +27,8 @@ import consulo.ui.ex.action.AnAction;
  */
 @ServiceAPI(ComponentScope.APPLICATION)
 public interface AnalyzeStacktraceService {
-  AnAction createAnnotateStackTraceAction(ConsoleView consoleView);
+  /**
+   * @return null when the files of a stack trace are not known in the console
+   */
+  @Nullable AnAction createAnnotateStackTraceAction(ConsoleView consoleView);
 }

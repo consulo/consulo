@@ -13,24 +13,24 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.versionControlSystem.versionBrowser.ui.awt;
+package consulo.versionControlSystem.versionBrowser.ui;
 
+import consulo.ui.Component;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.versionControlSystem.versionBrowser.ChangeBrowserSettings;
-
-import javax.swing.*;
 
 /**
  * @author VISTALL
  * @since 27-Jul-24
  */
 public class SimpleStandardVersionFilterComponent extends StandardVersionFilterComponent<ChangeBrowserSettings> {
-  public SimpleStandardVersionFilterComponent(boolean showDateFilter) {
-    super(showDateFilter);
-    init(new ChangeBrowserSettings());
-  }
+    @RequiredUIAccess
+    public SimpleStandardVersionFilterComponent(boolean showDateFilter) {
+        super(showDateFilter);
+    }
 
-  @Override
-  public JComponent getComponent() {
-    return (JComponent)getStandardPanel();
-  }
+    @Override
+    public Component getComponent() {
+        return getStandardComponent();
+    }
 }

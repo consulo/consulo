@@ -22,7 +22,7 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * Holds data used by {@link NestingTreeStructureProvider} and {@link FileNestingInProjectViewDialog}.
+ * Holds data used by {@link NestingTreeStructureProvider} and {@link FileNestingDialogDescriptor}.
  */
 @State(
     name = "ProjectViewFileNesting",

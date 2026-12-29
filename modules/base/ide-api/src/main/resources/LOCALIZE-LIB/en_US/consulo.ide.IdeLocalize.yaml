@@ -889,8 +889,6 @@ error.occurred.please.check.your.internet.connection:
     text: Error occurred. Please, check your internet connection.
 error.parsing.file.template:
     text: 'Error parsing file template: {0}'
-error.please.enter.a.file.name:
-    text: Please enter a file name
 error.please.specify.module.file.location:
     text: Please specify module file location
 error.please.specify.new.name.for.schema:
@@ -2340,14 +2338,18 @@ uninstall.packages.failed.dialog.title:
     text: Uninstall Packages Failed
 unknown.error:
     text: Unknown error
+unscramble.analyzer.combobox:
+    text: '&Analyzer:'
 unscramble.dialog.title:
     text: Analyze Stacktrace
+unscramble.failed.message:
+    text: Unscrambler ''{0}'' can not read the stack trace
 unscramble.log.path.label:
     text: '&Log file:'
-unscramble.no.unscrambler.item:
-    text: <Do not unscramble>
 unscramble.normalize.button:
     text: '&Normalize'
+unscramble.on.the.fly.checkbox:
+    text: Automatically detect and analyze thread dumps copied to the clipboard outside of IDE
 unscramble.stacktrace.caption:
     text: 'Put a stack trace or a complete thread dump here:'
 unscramble.unscrambled.deadlock.tab:

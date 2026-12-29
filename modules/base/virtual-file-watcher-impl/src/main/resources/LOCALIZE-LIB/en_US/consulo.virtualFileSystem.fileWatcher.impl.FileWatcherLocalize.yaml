@@ -1,0 +1,18 @@
+background.tasks.add.title:
+    text: Add Background Task
+background.tasks.dialog.title:
+    text: Manage Background Tasks
+background.tasks.executable.label:
+    text: 'E&xecutable path:'
+background.tasks.executable.title:
+    text: Select Executable
+background.tasks.name.empty:
+    text: Task name must not be empty
+background.tasks.name.label:
+    text: 'Task name:'
+background.tasks.output.label:
+    text: '&Output path:'
+background.tasks.output.title:
+    text: Select Output Path
+background.tasks.show.console:
+    text: '&Show console'

@@ -16,133 +16,162 @@
 
 package consulo.ide.impl.idea.codeInsight.daemon.impl;
 
-import consulo.configurable.ConfigurationException;
+import consulo.annotation.access.RequiredReadAction;
+import consulo.application.concurrent.coroutine.CurrentUICoroutineContext;
+import consulo.application.concurrent.coroutine.DisposableCoroutineScope;
+import consulo.application.concurrent.coroutine.ReadLock;
+import consulo.application.dumb.IndexNotReadyException;
+import consulo.codeEditor.localize.CodeEditorLocalize;
 import consulo.disposer.Disposable;
+import consulo.disposer.Disposer;
 import consulo.language.editor.HectorComponentPanel;
-import consulo.language.psi.PsiFile;
 import consulo.language.psi.include.FileIncludeManager;
+import consulo.localize.LocalizeValue;
 import consulo.module.content.ProjectFileIndex;
-import consulo.module.content.ProjectRootManager;
-import consulo.ui.ex.awt.ComboboxWithBrowseButton;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
+import consulo.project.DumbService;
+import consulo.project.Project;
+import consulo.ui.ComboBox;
+import consulo.ui.Component;
+import consulo.ui.Space;
+import consulo.ui.UIAction;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.layout.DockLayout;
+import consulo.ui.util.LabeledBuilder;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.util.VirtualFileUtil;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.awt.*;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
 
 /**
+ * The files the file of the popup is included into.
+ *
  * @author mike
  */
 public class FileIncludeContextHectorPanel extends HectorComponentPanel {
-  private ComboboxWithBrowseButton myContextFile;
-  private JPanel myPanel;
-  private final PsiFile myFile;
-  private final FileIncludeManager myIncludeManager;
+    private static final int MAX_PATH_LENGTH = 45;
 
-  public FileIncludeContextHectorPanel(PsiFile file, FileIncludeManager includeManager) {
-    myFile = file;
-    myIncludeManager = includeManager;
-
-    reset();
-  }
-
-  @Override
-  public consulo.ui.Component createUIComponent(Disposable parentDisposable) {
-    return TargetAWT.wrap(myPanel);
-  }
-
-  @Override
-  public boolean isModified() {
-    return false;
-  }
-
-  @Override
-  public void apply() throws ConfigurationException {
-  }
-
-  @Override
-  public void reset() {
-    JComboBox comboBox = myContextFile.getComboBox();
-
-    comboBox.setRenderer(new MyListCellRenderer(comboBox));
-    VirtualFile[] includingFiles = myIncludeManager.getIncludingFiles(myFile.getVirtualFile(), false);
-    comboBox.setModel(new DefaultComboBoxModel(includingFiles));
-    myContextFile.setTextFieldPreferredWidth(30);
-  }
-
-  @Override
-  public void disposeUIResources() { }
-
-  private class MyListCellRenderer extends DefaultListCellRenderer {
-    private final JComboBox myComboBox;
-    private int myMaxWidth;
-
-    public MyListCellRenderer(JComboBox comboBox) {
-      myComboBox = comboBox;
-      myMaxWidth = comboBox.getPreferredSize().width;
+    private record IncludingFile(VirtualFile file, String path) {
     }
 
+    private final Project myProject;
+    private final VirtualFile myFile;
+    private final FileIncludeManager myIncludeManager;
+    private final ProjectFileIndex myFileIndex;
+
+    private @Nullable Disposable myLoading;
+
+    public FileIncludeContextHectorPanel(
+        Project project,
+        VirtualFile file,
+        FileIncludeManager includeManager,
+        ProjectFileIndex fileIndex
+    ) {
+        myProject = project;
+        myFile = file;
+        myIncludeManager = includeManager;
+        myFileIndex = fileIndex;
+    }
+
+    @RequiredUIAccess
     @Override
-    public Component getListCellRendererComponent(JList list,
-                                                  Object value,
-                                                  int index,
-                                                  boolean isSelected,
-                                                  boolean cellHasFocus) {
+    public Component createUIComponent(Disposable parentDisposable) {
+        // most files are not included anywhere, nothing is shown until it is known that this one is
+        DockLayout layout = DockLayout.create(Space.NONE);
+        layout.setVisible(false);
 
-      Component rendererComponent = super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+        cancelLoading();
+        Disposable loading = Disposable.newDisposable("FileIncludeContextHectorPanel");
+        Disposer.register(parentDisposable, loading);
+        myLoading = loading;
 
-      String path = getPath(value);
-      if (path != null) {
-        int max = index == -1 ? myComboBox.getWidth() - myContextFile.getButton().getWidth() : myComboBox.getWidth() * 3;
-        path = trimPath(path, myComboBox, "/", max);
-        setText(path);
-      }
-      return rendererComponent;
+        DisposableCoroutineScope.launchAsync(
+            CurrentUICoroutineContext.of(myProject.coroutineContext()),
+            loading,
+            () -> Coroutine
+                .first(ReadLock.<Object, List<IncludingFile>>apply(ignored -> findIncludingFiles()))
+                .then(UIAction.<List<IncludingFile>, Object>apply(files -> {
+                    if (myLoading == loading) {
+                        cancelLoading();
+                        show(layout, files);
+                    }
+                    return null;
+                }))
+        );
+        return layout;
     }
 
-    protected @Nullable String getPath(Object value) {
-      VirtualFile file = (VirtualFile)value;
-      ProjectFileIndex fileIndex = ProjectRootManager.getInstance(myFile.getProject()).getFileIndex();
-      if (file != null) {
-        VirtualFile root = fileIndex.getSourceRootForFile(file);
+    @RequiredReadAction
+    private List<IncludingFile> findIncludingFiles() {
+        if (!myFile.isValid() || DumbService.isDumb(myProject)) {
+            return List.of();
+        }
+
+        try {
+            return Arrays.stream(myIncludeManager.getIncludingFiles(myFile, false))
+                .map(file -> new IncludingFile(file, getPath(file)))
+                .sorted(Comparator.comparing(IncludingFile::path))
+                .toList();
+        }
+        catch (IndexNotReadyException e) {
+            return List.of();
+        }
+    }
+
+    @RequiredReadAction
+    private String getPath(VirtualFile file) {
+        VirtualFile root = myFileIndex.getSourceRootForFile(file);
         if (root == null) {
-          root = fileIndex.getContentRootForFile(file);
+            root = myFileIndex.getContentRootForFile(file);
         }
-        if (root != null) {
-          return VirtualFileUtil.getRelativePath(file, root, '/');
-        }
-      }
-      return null;
+        String path = root == null ? null : VirtualFileUtil.getRelativePath(file, root, '/');
+        return path == null ? file.getPresentableUrl() : path;
     }
 
-    private String trimPath(String path, Component component, String separator, int length) {
-
-      FontMetrics fontMetrics = component.getFontMetrics(component.getFont());
-      int maxWidth = fontMetrics.stringWidth(path);
-      if (maxWidth <= length) {
-        myMaxWidth = Math.max(maxWidth, myMaxWidth);
-        return path;
-      }
-      StringBuilder result = new StringBuilder(path);
-      if (path.startsWith(separator)) {
-        result.delete(0, 1);
-      }
-      String[] strings = result.toString().split(separator);
-      result.replace(0, strings[0].length(), "...");
-      for (int i = 1; i < strings.length; i++) {
-        String clipped = result.toString();
-        int width = fontMetrics.stringWidth(clipped);
-        if (width <= length) {
-          myMaxWidth = Math.max(width, myMaxWidth);
-          return clipped;
+    @RequiredUIAccess
+    private static void show(DockLayout layout, List<IncludingFile> files) {
+        if (files.isEmpty()) {
+            return;
         }
-        result.delete(4, 5 + strings[i].length());
-      }
-      return result.toString();
+
+        ComboBox<IncludingFile> filesBox = ComboBox.create(files);
+        filesBox.setTextRenderer(
+            file -> file == null
+                ? LocalizeValue.empty()
+                : LocalizeValue.of(StringUtil.shortenPathWithEllipsis(file.path(), MAX_PATH_LENGTH))
+        );
+        filesBox.setValue(files.getFirst(), false);
+
+        layout.center(LabeledBuilder.filled(CodeEditorLocalize.hectorIncludedIntoLabel(), filesBox));
+        layout.setVisible(true);
     }
 
-  }
+    private void cancelLoading() {
+        Disposable loading = myLoading;
+        if (loading != null) {
+            myLoading = null;
+            Disposer.dispose(loading);
+        }
+    }
 
+    @RequiredUIAccess
+    @Override
+    public boolean isModified() {
+        return false;
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void apply() {
+    }
+
+    @RequiredUIAccess
+    @Override
+    public void disposeUIResources() {
+        cancelLoading();
+    }
 }

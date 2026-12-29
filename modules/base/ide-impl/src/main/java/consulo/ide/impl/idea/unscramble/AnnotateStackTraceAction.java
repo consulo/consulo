@@ -15,7 +15,6 @@ import consulo.codeEditor.markup.RangeHighlighter;
 import consulo.colorScheme.EditorColorKey;
 import consulo.colorScheme.EditorFontType;
 import consulo.disposer.Disposer;
-import consulo.execution.ui.console.ConsoleView;
 import consulo.execution.ui.console.FileHyperlinkInfo;
 import consulo.execution.ui.console.HyperlinkInfo;
 import consulo.ide.impl.idea.execution.impl.ConsoleViewImpl;
@@ -58,9 +57,9 @@ public class AnnotateStackTraceAction extends LegacyDumbAwareAction {
 
     private boolean myIsLoading = false;
 
-    public AnnotateStackTraceAction(ConsoleView consoleView) {
+    public AnnotateStackTraceAction(ConsoleViewImpl consoleView) {
         super("Show files modification info", null, PlatformIconGroup.actionsAnnotate());
-        myHyperlinks = ((ConsoleViewImpl) consoleView).getHyperlinks();
+        myHyperlinks = consoleView.getHyperlinks();
         myEditor = consoleView.getEditor();
     }
 

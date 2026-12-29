@@ -10,6 +10,7 @@ import consulo.project.ui.view.localize.ProjectUIViewLocalize;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.LegacyDumbAwareAction;
+import consulo.ui.ex.dialog.DialogService;
 import jakarta.inject.Inject;
 import jakarta.inject.Provider;
 
@@ -31,27 +32,34 @@ public class ConfigureFilesNestingAction extends LegacyDumbAwareAction {
             return;
         }
 
-        ProjectView view = ProjectView.getInstance(project);
-
-        ProjectViewSharedSettings projectViewSharedSettings = myProjectViewSharedSettings.get();
-
-        FileNestingInProjectViewDialog dialog = new FileNestingInProjectViewDialog(project);
-        dialog.reset(projectViewSharedSettings.getViewOption(ShowNestedProjectViewPaneOptionProvider.SHOW_NESTED_FILES_KEY));
-
-        if (dialog.showAndGet()) {
-            dialog.apply(v -> {
-                projectViewSharedSettings.setViewOption(
-                    ShowNestedProjectViewPaneOptionProvider.SHOW_NESTED_FILES_KEY,
-                    v
-                );
-
-                ProjectViewPane pane = view.getCurrentProjectViewPane();
-                if (pane != null) {
-                    pane.putUserData(ShowNestedProjectViewPaneOptionProvider.SHOW_NESTED_FILES_KEY, v);
-
-                    pane.updateFromRoot(true);
+        FileNestingDialogDescriptor descriptor = new FileNestingDialogDescriptor(
+            Boolean.TRUE.equals(myProjectViewSharedSettings.get().getViewOption(ShowNestedProjectViewPaneOptionProvider.SHOW_NESTED_FILES_KEY)),
+            ProjectViewFileNestingService.getInstance().getRules()
+        );
+        project.getApplication()
+            .getInstance(DialogService.class)
+            .build(project, descriptor)
+            .showAsync()
+            .whenComplete((value, error) -> {
+                if (error == null) {
+                    apply(project, descriptor);
                 }
             });
+    }
+
+    @RequiredUIAccess
+    private void apply(Project project, FileNestingDialogDescriptor descriptor) {
+        boolean useRules = descriptor.isUseRules();
+        if (useRules) {
+            ProjectViewFileNestingService.getInstance().setRules(descriptor.getRules());
+        }
+        myProjectViewSharedSettings.get().setViewOption(ShowNestedProjectViewPaneOptionProvider.SHOW_NESTED_FILES_KEY, useRules);
+
+        ProjectViewPane pane = ProjectView.getInstance(project).getCurrentProjectViewPane();
+        if (pane != null) {
+            pane.putUserData(ShowNestedProjectViewPaneOptionProvider.SHOW_NESTED_FILES_KEY, useRules);
+
+            pane.updateFromRoot(true);
         }
     }
 }

@@ -17,36 +17,34 @@
 package consulo.execution.unscramble;
 
 import consulo.application.Application;
-import consulo.codeEditor.Editor;
-import consulo.codeEditor.EditorFactory;
-import consulo.codeEditor.EditorSettings;
-import consulo.dataContext.DataSink;
-import consulo.dataContext.UiDataProvider;
-import consulo.disposer.Disposable;
-import consulo.disposer.Disposer;
-import consulo.document.Document;
 import consulo.execution.ExecutionManager;
 import consulo.execution.executor.DefaultRunExecutor;
 import consulo.execution.executor.Executor;
 import consulo.execution.internal.AnalyzeStacktraceService;
-import consulo.execution.ui.ExecutionConsole;
 import consulo.execution.ui.RunContentDescriptor;
-import consulo.execution.ui.console.*;
+import consulo.execution.ui.console.AnalyzeStackTraceFilter;
+import consulo.execution.ui.console.ConsoleView;
+import consulo.execution.ui.console.ConsoleViewContentType;
+import consulo.execution.ui.console.ConsoleViewUtil;
+import consulo.execution.ui.console.TextConsoleBuilder;
+import consulo.execution.ui.console.TextConsoleBuilderFactory;
 import consulo.project.Project;
-import consulo.ui.UIAccess;
+import consulo.ui.Component;
+import consulo.ui.Space;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.action.*;
 import consulo.ui.clipboard.DataTransferType;
 import consulo.ui.ex.CopyPasteManager;
+import consulo.ui.ex.action.ActionPlaces;
+import consulo.ui.ex.action.ActionToolbar;
+import consulo.ui.ex.action.ActionToolbarFactory;
+import consulo.ui.ex.action.AnAction;
+import consulo.ui.ex.action.DefaultActionGroup;
 import consulo.ui.image.Image;
-import consulo.undoRedo.CommandProcessor;
-import consulo.util.dataholder.Key;
-import consulo.util.lang.StringUtil;
+import consulo.ui.layout.DockLayout;
 import org.jspecify.annotations.Nullable;
 
-
-import javax.swing.*;
-import java.awt.*;
+import javax.swing.JComponent;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -71,133 +69,70 @@ public class AnalyzeStacktraceUtil {
         JComponent createConsoleComponent(ConsoleView consoleView, DefaultActionGroup toolbarActions);
     }
 
+    @RequiredUIAccess
     public static void addConsole(Project project, @Nullable ConsoleFactory consoleFactory, String tabTitle, String text) {
         addConsole(project, consoleFactory, tabTitle, text, null);
     }
 
+    /**
+     * @param consoleFactory null to print the text. It is printed too where the swing component of a factory can not be shown
+     */
+    @RequiredUIAccess
     public static RunContentDescriptor addConsole(
         Project project,
         @Nullable ConsoleFactory consoleFactory,
-        final String tabTitle,
+        String tabTitle,
         String text,
         @Nullable Image icon
     ) {
         TextConsoleBuilder builder = TextConsoleBuilderFactory.getInstance().createBuilder(project);
         builder.filters(project.getExtensionList(AnalyzeStackTraceFilter.class));
-        final ConsoleView consoleView = builder.getConsole();
+        ConsoleView consoleView = builder.getConsole();
 
+        ConsoleFactory swingFactory = Application.get().isUnifiedApplication() ? null : consoleFactory;
         DefaultActionGroup toolbarActions = new DefaultActionGroup();
-        JComponent consoleComponent = consoleFactory != null
-            ? consoleFactory.createConsoleComponent(consoleView, toolbarActions)
-            : new MyConsolePanel(consoleView, toolbarActions);
-        RunContentDescriptor descriptor = new RunContentDescriptor(consoleView, null, consoleComponent, tabTitle, icon) {
+        JComponent swingComponent = swingFactory == null ? null : swingFactory.createConsoleComponent(consoleView, toolbarActions);
+        RunContentDescriptor descriptor = new RunContentDescriptor(consoleView, null, swingComponent, tabTitle, icon) {
             @Override
             public boolean isContentReuseProhibited() {
                 return true;
             }
         };
+        if (swingComponent == null) {
+            descriptor.setUIComponent(createConsoleComponent(consoleView, toolbarActions));
+        }
 
-        Executor executor = DefaultRunExecutor.getRunExecutorInstance();
         for (AnAction action : consoleView.createConsoleActions()) {
             toolbarActions.add(action);
         }
         ConsoleViewUtil.enableReplaceActionForConsoleViewEditor(consoleView.getEditor());
         consoleView.getEditor().getSettings().setCaretRowShown(true);
-        AnalyzeStacktraceService analyzeStacktraceService = Application.get().getInstance(AnalyzeStacktraceService.class);
-        toolbarActions.add(analyzeStacktraceService.createAnnotateStackTraceAction(consoleView));
+        AnAction annotateAction =
+            Application.get().getInstance(AnalyzeStacktraceService.class).createAnnotateStackTraceAction(consoleView);
+        if (annotateAction != null) {
+            toolbarActions.add(annotateAction);
+        }
+
+        Executor executor = DefaultRunExecutor.getRunExecutorInstance();
         ExecutionManager.getInstance(project).getContentManager().showRunContent(executor, descriptor);
         consoleView.allowHeavyFilters();
-        if (consoleFactory == null) {
+        if (swingComponent == null) {
             printStacktrace(consoleView, text);
         }
         return descriptor;
     }
 
-    private static final class MyConsolePanel extends JPanel {
-        public MyConsolePanel(ExecutionConsole consoleView, ActionGroup toolbarActions) {
-            super(new BorderLayout());
-            JPanel toolbarPanel = new JPanel(new BorderLayout());
-            ActionToolbar toolbar = ActionManager.getInstance().createActionToolbar(ActionPlaces.UNKNOWN, toolbarActions, false);
+    @RequiredUIAccess
+    private static Component createConsoleComponent(ConsoleView consoleView, DefaultActionGroup toolbarActions) {
+        Component consoleComponent = Objects.requireNonNull(consoleView.getUIComponent());
 
-            JComponent component = consoleView.getComponent();
-            toolbar.setTargetComponent(component);
-            toolbarPanel.add(toolbar.getComponent());
-            add(toolbarPanel, BorderLayout.WEST);
-            add(component, BorderLayout.CENTER);
-        }
-    }
+        ActionToolbar toolbar =
+            ActionToolbarFactory.getInstance().createActionToolbar(ActionPlaces.UNKNOWN, toolbarActions, ActionToolbar.Style.VERTICAL);
+        toolbar.setTargetUIComponent(consoleComponent);
 
-    public static StacktraceEditorPanel createEditorPanel(Project project, Disposable parentDisposable) {
-        EditorFactory editorFactory = EditorFactory.getInstance();
-        Document document = editorFactory.createDocument("");
-        Editor editor = editorFactory.createEditor(document, project);
-        EditorSettings settings = editor.getSettings();
-        settings.setFoldingOutlineShown(false);
-        settings.setLineMarkerAreaShown(false);
-        settings.setIndentGuidesShown(false);
-        settings.setLineNumbersShown(false);
-        settings.setRightMarginShown(false);
-
-        StacktraceEditorPanel editorPanel = new StacktraceEditorPanel(project, editor);
-        editorPanel.setPreferredSize(new Dimension(600, 400));
-        Disposer.register(parentDisposable, editorPanel);
-        return editorPanel;
-    }
-
-    public static final class StacktraceEditorPanel extends JPanel implements UiDataProvider, Disposable {
-        private final Project myProject;
-        private final Editor myEditor;
-
-        public StacktraceEditorPanel(Project project, Editor editor) {
-            super(new BorderLayout());
-            myProject = project;
-            myEditor = editor;
-            add(myEditor.getComponent());
-        }
-
-        @Override
-        public void uiDataSnapshot(DataSink sink) {
-            sink.set(Editor.KEY, myEditor);
-        }
-
-        public Editor getEditor() {
-            return myEditor;
-        }
-
-        @RequiredUIAccess
-        public final void setText(String text) {
-            CommandProcessor.getInstance().newCommand()
-                .project(myProject)
-                .groupId(this)
-                .inWriteAction()
-                .run(() -> {
-                    Document document = myEditor.getDocument();
-                    document.replaceString(0, document.getTextLength(), StringUtil.convertLineSeparators(text));
-                });
-        }
-
-        @RequiredUIAccess
-        public void pasteTextFromClipboard() {
-            UIAccess uiAccess = UIAccess.current();
-
-            getTextInClipboard().whenCompleteAsync((text, throwable) -> {
-                if (throwable == null && text != null) {
-                    setText(text);
-                }
-            }, uiAccess);
-        }
-
-        @Override
-        public void dispose() {
-            EditorFactory.getInstance().releaseEditor(myEditor);
-        }
-
-        public String getText() {
-            return myEditor.getDocument().getText();
-        }
-
-        public JComponent getEditorComponent() {
-            return myEditor.getContentComponent();
-        }
+        DockLayout layout = DockLayout.create(Space.NONE);
+        layout.left(toolbar.getUIComponent());
+        layout.center(consoleComponent);
+        return layout;
     }
 }

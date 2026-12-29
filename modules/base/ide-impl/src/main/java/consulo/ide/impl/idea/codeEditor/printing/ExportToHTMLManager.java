@@ -16,12 +16,15 @@
 package consulo.ide.impl.idea.codeEditor.printing;
 
 import consulo.annotation.access.RequiredReadAction;
-import consulo.application.Application;
 import consulo.application.ReadAction;
+import consulo.application.concurrent.coroutine.CurrentUICoroutineContext;
+import consulo.application.concurrent.coroutine.ReadLock;
+import consulo.application.progress.ProgressBuilderFactory;
 import consulo.application.progress.ProgressIndicator;
-import consulo.application.progress.ProgressManager;
 import consulo.codeEditor.Editor;
-import consulo.configurable.ConfigurationException;
+import consulo.codeEditor.SelectionModel;
+import consulo.codeEditor.localize.CodeEditorLocalize;
+import consulo.component.ProcessCanceledException;
 import consulo.dataContext.DataContext;
 import consulo.language.editor.action.PrintOption;
 import consulo.language.psi.PsiBinaryFile;
@@ -32,12 +35,18 @@ import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiPackageHelper;
 import consulo.language.psi.PsiReference;
 import consulo.logging.Logger;
-import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
+import consulo.ui.MessageBoxes;
+import consulo.ui.UIAccess;
+import consulo.ui.UIAction;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.Messages;
+import consulo.ui.ex.dialog.DialogService;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.util.concurrent.coroutine.CoroutineScope;
+import consulo.util.concurrent.coroutine.step.CodeExecution;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.webBrowser.BrowserUtil;
+import org.jspecify.annotations.Nullable;
 
 import java.io.File;
 import java.io.FileNotFoundException;
@@ -48,254 +57,293 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletionException;
 
 class ExportToHTMLManager {
-  private static final Logger LOG = Logger.getInstance(ExportToHTMLManager.class);
-  private static FileNotFoundException myLastException;
+    private static final Logger LOG = Logger.getInstance(ExportToHTMLManager.class);
 
-  private ExportToHTMLManager() {
-  }
-
-  /**
-   * Should be invoked in event dispatch thread
-   */
-  @RequiredUIAccess
-  public static void executeExport(DataContext dataContext) throws FileNotFoundException {
-    PsiDirectory psiDirectory = null;
-    PsiElement psiElement = dataContext.getData(PsiElement.KEY);
-    if (psiElement instanceof PsiDirectory directory) {
-      psiDirectory = directory;
-    }
-    PsiFile psiFile = dataContext.getData(PsiFile.KEY);
-    String shortFileName = null;
-    String directoryName = null;
-    if (psiFile != null || psiDirectory != null) {
-      if (psiFile != null) {
-        shortFileName = psiFile.getVirtualFile().getName();
-        if (psiDirectory == null) {
-          psiDirectory = psiFile.getContainingDirectory();
-        }
-      }
-      if (psiDirectory != null) {
-        directoryName = psiDirectory.getVirtualFile().getPresentableUrl();
-      }
+    /**
+     * What there is to export where the action was invoked.
+     */
+    private record Source(
+        @Nullable PsiFile file,
+        @Nullable String fileName,
+        @Nullable PsiDirectory directory,
+        @Nullable String directoryName
+    ) {
     }
 
-    Editor editor = dataContext.getData(Editor.KEY);
-    boolean isSelectedTextEnabled = false;
-    if (editor != null && editor.getSelectionModel().hasSelection()) {
-      isSelectedTextEnabled = true;
-    }
-    Project project = dataContext.getRequiredData(Project.KEY);
-    ExportToHTMLDialog exportToHTMLDialog = new ExportToHTMLDialog(shortFileName, directoryName, isSelectedTextEnabled, project);
-
-    ExportToHTMLSettings exportToHTMLSettings = ExportToHTMLSettings.getInstance(project);
-    if (exportToHTMLSettings.OUTPUT_DIRECTORY == null) {
-      VirtualFile baseDir = project.getBaseDir();
-
-      if (baseDir != null) {
-        exportToHTMLSettings.OUTPUT_DIRECTORY = baseDir.getPresentableUrl() + File.separator + "exportToHTML";
-      }
-      else {
-        exportToHTMLSettings.OUTPUT_DIRECTORY = "";
-      }
-    }
-    exportToHTMLDialog.reset();
-    exportToHTMLDialog.show();
-    if (!exportToHTMLDialog.isOK()) {
-      return;
-    }
-    try {
-      exportToHTMLDialog.apply();
-    }
-    catch (ConfigurationException e) {
-      Messages.showErrorDialog(project, e.getMessage(), CommonLocalize.titleError().get());
+    /**
+     * A part of the text of a file.
+     */
+    private record Segment(int start, int end, int firstLine) {
     }
 
-    PsiDocumentManager.getInstance(project).commitAllDocuments();
-    String outputDirectoryName = exportToHTMLSettings.OUTPUT_DIRECTORY;
-    if (exportToHTMLSettings.getPrintScope() != PrintSettings.PRINT_DIRECTORY) {
-      if (psiFile == null || psiFile.getText() == null) {
-        return;
-      }
-      String dirName = constructOutputDirectory(psiFile, outputDirectoryName);
-      HTMLTextPainter textPainter = new HTMLTextPainter(psiFile, project, dirName, exportToHTMLSettings.PRINT_LINE_NUMBERS);
-      if (exportToHTMLSettings.getPrintScope() == PrintSettings.PRINT_SELECTED_TEXT && editor != null && editor.getSelectionModel().hasSelection()) {
-        int firstLine = editor.getDocument().getLineNumber(editor.getSelectionModel().getSelectionStart());
-        textPainter.setSegment(editor.getSelectionModel().getSelectionStart(), editor.getSelectionModel().getSelectionEnd(), firstLine);
-      }
-      textPainter.paint(null, psiFile.getFileType());
-      if (exportToHTMLSettings.OPEN_IN_BROWSER) {
-        BrowserUtil.browse(textPainter.getHTMLFileName());
-      }
-    }
-    else {
-      myLastException = null;
-      ExportRunnable exportRunnable = new ExportRunnable(exportToHTMLSettings, psiDirectory, outputDirectoryName, project);
-      ProgressManager.getInstance().runProcessWithProgressSynchronously(exportRunnable, CodeEditorBundle.message("export.to.html.title"), true, project);
-      if (myLastException != null) {
-        throw myLastException;
-      }
-    }
-  }
-
-  @RequiredReadAction
-  private static boolean exportPsiFile(
-    PsiFile psiFile,
-    String outputDirectoryName,
-    Project project,
-    Map<PsiFile, PsiFile> filesMap
-  ) {
-    try {
-      return project.getApplication().runReadAction(() -> {
-        ExportToHTMLSettings exportToHTMLSettings = ExportToHTMLSettings.getInstance(project);
-
-        if (psiFile instanceof PsiBinaryFile) {
-          return true;
-        }
-
-        TreeMap<Integer, PsiReference> refMap = null;
-        for (PrintOption printOption : Application.get().getExtensionList(PrintOption.class)) {
-          TreeMap<Integer, PsiReference> map = printOption.collectReferences(psiFile, filesMap);
-          if (map != null) {
-            refMap = new TreeMap<>();
-            refMap.putAll(map);
-          }
-        }
-
-        String dirName = constructOutputDirectory(psiFile, outputDirectoryName);
-        HTMLTextPainter textPainter = new HTMLTextPainter(psiFile, project, dirName, exportToHTMLSettings.PRINT_LINE_NUMBERS);
-        textPainter.paint(refMap, psiFile.getFileType());
-        return true;
-      });
-    }
-    catch (FileNotFoundException throwable) {
-      myLastException = throwable;
-      return true;
-    }
-  }
-
-  private static String constructOutputDirectory(PsiFile psiFile, String outputDirectoryName) {
-    return constructOutputDirectory(psiFile.getContainingDirectory(), outputDirectoryName);
-  }
-
-  private static String constructOutputDirectory(PsiDirectory directory, String outputDirectoryName) {
-    String qualifiedName = PsiPackageHelper.getInstance(directory.getProject()).getQualifiedName(directory, false);
-    String dirName = outputDirectoryName;
-    if (qualifiedName.length() > 0) {
-      dirName += File.separator + qualifiedName.replace('.', File.separatorChar);
-    }
-    File dir = new File(dirName);
-    dir.mkdirs();
-    return dirName;
-  }
-
-  @RequiredReadAction
-  private static void addToPsiFileList(PsiDirectory psiDirectory,
-                                       ArrayList<PsiFile> filesList,
-                                       boolean isRecursive,
-                                       String outputDirectoryName) throws FileNotFoundException {
-    PsiFile[] files = psiDirectory.getFiles();
-    Collections.addAll(filesList, files);
-    generateIndexHtml(psiDirectory, isRecursive, outputDirectoryName);
-    if (isRecursive) {
-      PsiDirectory[] directories = psiDirectory.getSubdirectories();
-      for (PsiDirectory directory : directories) {
-        addToPsiFileList(directory, filesList, isRecursive, outputDirectoryName);
-      }
-    }
-  }
-
-  @SuppressWarnings({"HardCodedStringLiteral"})
-  @RequiredReadAction
-  private static void generateIndexHtml(PsiDirectory psiDirectory, boolean recursive, String outputDirectoryName)
-    throws FileNotFoundException {
-    String indexHtmlName = constructOutputDirectory(psiDirectory, outputDirectoryName) + File.separator + "index.html";
-    OutputStreamWriter writer = new OutputStreamWriter(new FileOutputStream(indexHtmlName), StandardCharsets.UTF_8);
-    String title = PsiPackageHelper.getInstance(psiDirectory.getProject()).getQualifiedName(psiDirectory, true);
-    try {
-      writer.write("<html><head><title>" + title + "</title></head><body>");
-      if (recursive) {
-        PsiDirectory[] directories = psiDirectory.getSubdirectories();
-        for (PsiDirectory directory: directories) {
-          writer.write("<a href=\"" + directory.getName() + "/index.html\"><b>" + directory.getName() + "</b></a><br />");
-        }
-      }
-      PsiFile[] files = psiDirectory.getFiles();
-      for (PsiFile file: files) {
-        if (!(file instanceof PsiBinaryFile)) {
-          writer.write("<a href=\"" + getHTMLFileName(file) + "\">" + file.getVirtualFile().getName() + "</a><br />");
-        }
-      }
-      writer.write("</body></html>");
-      writer.close();
-    }
-    catch (IOException e) {
-      LOG.error(e);
-    }
-  }
-
-  private static class ExportRunnable implements Runnable {
-    private final ExportToHTMLSettings myExportToHTMLSettings;
-    private final PsiDirectory myPsiDirectory;
-    private final String myOutputDirectoryName;
-    private final Project myProject;
-
-    public ExportRunnable(ExportToHTMLSettings exportToHTMLSettings,
-                          PsiDirectory psiDirectory,
-                          String outputDirectoryName,
-                          Project project) {
-      myExportToHTMLSettings = exportToHTMLSettings;
-      myPsiDirectory = psiDirectory;
-      myOutputDirectoryName = outputDirectoryName;
-      myProject = project;
+    /**
+     * @param path  what to open in the browser, null when nothing was exported
+     * @param error the last file which could not be written
+     */
+    private record Result(@Nullable String path, @Nullable FileNotFoundException error) {
     }
 
-    @Override
+    private ExportToHTMLManager() {
+    }
+
+    /**
+     * Asks what to export, and exports it under a progress.
+     */
+    @RequiredUIAccess
+    static void executeExport(Project project, DataContext dataContext) {
+        PsiElement element = dataContext.getData(PsiElement.KEY);
+        PsiFile file = dataContext.getData(PsiFile.KEY);
+        Editor editor = dataContext.getData(Editor.KEY);
+
+        CoroutineScope.launchAsync(
+            CurrentUICoroutineContext.of(project.coroutineContext()),
+            () -> Coroutine
+                .first(ReadLock.<Object, Source>apply(ignored -> findSource(element, file)))
+                .then(UIAction.<Source, Object>apply(source -> {
+                    showDialog(project, source, editor);
+                    return null;
+                }))
+        );
+    }
+
     @RequiredReadAction
-    public void run() {
-      ProgressIndicator progressIndicator = ProgressManager.getInstance().getProgressIndicator();
-
-      ArrayList<PsiFile> filesList = new ArrayList<>();
-      boolean isRecursive = myExportToHTMLSettings.isIncludeSubdirectories();
-
-      try {
-        ReadAction.run(() -> addToPsiFileList(myPsiDirectory, filesList, isRecursive, myOutputDirectoryName));
-      }
-      catch (FileNotFoundException e) {
-        myLastException = e;
-        return;
-      }
-      Map<PsiFile, PsiFile> filesMap = new HashMap<>();
-      for (PsiFile psiFile : filesList) {
-        filesMap.put(psiFile, psiFile);
-      }
-      for (int i = 0; i < filesList.size(); i++) {
-        PsiFile psiFile = filesList.get(i);
-        if (progressIndicator.isCanceled()) {
-          return;
-        }
-        progressIndicator.setText(CodeEditorBundle.message("export.to.html.generating.file.progress", getHTMLFileName(psiFile)));
-        progressIndicator.setFraction(((double)i)/filesList.size());
-        if (!exportPsiFile(psiFile, myOutputDirectoryName, myProject, filesMap)) {
-          return;
-        }
-      }
-      if (myExportToHTMLSettings.OPEN_IN_BROWSER) {
-        String dirToShow = myExportToHTMLSettings.OUTPUT_DIRECTORY;
-        if (!dirToShow.endsWith(File.separator)) {
-          dirToShow += File.separatorChar;
-        }
-        dirToShow += PsiPackageHelper.getInstance(myProject).getQualifiedName(myPsiDirectory, false).replace('.', File.separatorChar);
-        BrowserUtil.browse(dirToShow);
-      }
+    private static Source findSource(@Nullable PsiElement element, @Nullable PsiFile file) {
+        VirtualFile virtualFile = file != null && file.isValid() ? file.getVirtualFile() : null;
+        PsiDirectory parent = virtualFile == null ? null : file.getContainingDirectory();
+        // the pages are laid out by the directories of the files
+        boolean hasFile = parent != null;
+        PsiDirectory directory = element instanceof PsiDirectory psiDirectory && psiDirectory.isValid() ? psiDirectory : parent;
+        return new Source(
+            hasFile ? file : null,
+            hasFile ? virtualFile.getName() : null,
+            directory,
+            directory == null ? null : directory.getVirtualFile().getPresentableUrl()
+        );
     }
-  }
 
-  static String getHTMLFileName(PsiFile psiFile) {
-    //noinspection HardCodedStringLiteral
-    return psiFile.getVirtualFile().getName() + ".html";
-  }
+    @RequiredUIAccess
+    private static void showDialog(Project project, Source source, @Nullable Editor editor) {
+        if (project.isDisposed()) {
+            return;
+        }
+
+        boolean textSelected =
+            source.file() != null && editor != null && !editor.isDisposed() && editor.getSelectionModel().hasSelection();
+        ExportToHTMLDialogDescriptor descriptor =
+            new ExportToHTMLDialogDescriptor(project, source.fileName(), source.directoryName(), textSelected);
+        UIAccess uiAccess = UIAccess.current();
+        project.getApplication().getInstance(DialogService.class)
+            .build(project, descriptor)
+            .showAsync()
+            .whenCompleteAsync((value, error) -> {
+                if (error == null && !project.isDisposed()) {
+                    PsiDocumentManager.getInstance(project).performWhenAllCommitted(() -> export(project, source, editor, uiAccess));
+                }
+            }, uiAccess);
+    }
+
+    @RequiredUIAccess
+    private static void export(Project project, Source source, @Nullable Editor editor, UIAccess uiAccess) {
+        ExportToHTMLSettings settings = ExportToHTMLSettings.getInstance(project);
+        int scope = settings.getPrintScope();
+        PsiFile file = source.file();
+        PsiDirectory directory = source.directory();
+        if (scope == PrintSettings.PRINT_DIRECTORY ? directory == null : file == null) {
+            return;
+        }
+
+        Segment segment = scope == PrintSettings.PRINT_SELECTED_TEXT ? getSelection(editor) : null;
+        project.getApplication().getInstance(ProgressBuilderFactory.class)
+            .newProgressBuilder(project, CodeEditorLocalize.exportToHtmlTitle())
+            .modal()
+            .cancelable()
+            .execute(uiAccess, () -> Coroutine.first(CodeExecution.<Object, Result>apply((ignored, continuation) ->
+                scope == PrintSettings.PRINT_DIRECTORY
+                    ? exportDirectory(project, settings, directory, ProgressIndicator.from(continuation))
+                    : exportFile(project, settings, file, segment)
+            )))
+            .whenCompleteAsync((result, error) -> {
+                if (error != null) {
+                    handleError(error);
+                    return;
+                }
+                if (settings.OPEN_IN_BROWSER && result.path() != null) {
+                    BrowserUtil.browse(result.path());
+                }
+                if (result.error() != null) {
+                    MessageBoxes.okError(CodeEditorLocalize.fileNotFound(result.error().getMessage())).showAsync(project);
+                }
+            }, uiAccess);
+    }
+
+    private static void handleError(Throwable error) {
+        Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+        if (!(cause instanceof ProcessCanceledException) && !(cause instanceof CancellationException)) {
+            LOG.error(cause);
+        }
+    }
+
+    @RequiredUIAccess
+    private static @Nullable Segment getSelection(@Nullable Editor editor) {
+        if (editor == null || editor.isDisposed()) {
+            return null;
+        }
+        SelectionModel selection = editor.getSelectionModel();
+        if (!selection.hasSelection()) {
+            return null;
+        }
+        int start = selection.getSelectionStart();
+        return new Segment(start, selection.getSelectionEnd(), editor.getDocument().getLineNumber(start));
+    }
+
+    private static Result exportFile(Project project, ExportToHTMLSettings settings, PsiFile file, @Nullable Segment segment) {
+        try {
+            return project.getApplication().runReadAction(() -> {
+                if (!file.isValid()) {
+                    return new Result(null, null);
+                }
+                String outputDirectory = constructOutputDirectory(file.getContainingDirectory(), settings.OUTPUT_DIRECTORY);
+                HTMLTextPainter textPainter = new HTMLTextPainter(file, project, outputDirectory, settings.PRINT_LINE_NUMBERS);
+                if (segment != null) {
+                    textPainter.setSegment(segment.start(), segment.end(), segment.firstLine());
+                }
+                textPainter.paint(null, file.getFileType());
+                return new Result(textPainter.getHTMLFileName(), null);
+            });
+        }
+        catch (FileNotFoundException e) {
+            return new Result(null, e);
+        }
+    }
+
+    private static Result exportDirectory(
+        Project project,
+        ExportToHTMLSettings settings,
+        PsiDirectory directory,
+        ProgressIndicator progressIndicator
+    ) {
+        List<PsiFile> files = new ArrayList<>();
+        try {
+            project.getApplication().runReadAction(() -> {
+                if (directory.isValid()) {
+                    addFiles(directory, files, settings.isIncludeSubdirectories(), settings.OUTPUT_DIRECTORY);
+                }
+                return null;
+            });
+        }
+        catch (FileNotFoundException e) {
+            return new Result(null, e);
+        }
+
+        Map<PsiFile, PsiFile> filesMap = new HashMap<>();
+        for (PsiFile file : files) {
+            filesMap.put(file, file);
+        }
+
+        FileNotFoundException error = null;
+        for (int i = 0; i < files.size(); i++) {
+            progressIndicator.checkCanceled();
+            PsiFile file = files.get(i);
+            progressIndicator.setText(CodeEditorLocalize.exportToHtmlGeneratingFileProgress(getHTMLFileName(file)));
+            progressIndicator.setFraction((double) i / files.size());
+            try {
+                exportFileOfDirectory(project, settings, file, filesMap);
+            }
+            catch (FileNotFoundException e) {
+                // the other files are still worth to be exported
+                error = e;
+            }
+        }
+        String path = ReadAction.compute(() -> directory.isValid() ? getOutputDirectory(directory, settings.OUTPUT_DIRECTORY) : null);
+        return new Result(path, error);
+    }
+
+    private static void exportFileOfDirectory(
+        Project project,
+        ExportToHTMLSettings settings,
+        PsiFile file,
+        Map<PsiFile, PsiFile> filesMap
+    ) throws FileNotFoundException {
+        project.getApplication().runReadAction(() -> {
+            if (file instanceof PsiBinaryFile || !file.isValid()) {
+                return null;
+            }
+
+            TreeMap<Integer, PsiReference> references = new TreeMap<>();
+            project.getApplication().getExtensionPoint(PrintOption.class).forEach(option -> {
+                TreeMap<Integer, PsiReference> found = option.collectReferences(file, filesMap);
+                if (found != null) {
+                    references.putAll(found);
+                }
+            });
+
+            String outputDirectory = constructOutputDirectory(file.getContainingDirectory(), settings.OUTPUT_DIRECTORY);
+            HTMLTextPainter textPainter = new HTMLTextPainter(file, project, outputDirectory, settings.PRINT_LINE_NUMBERS);
+            textPainter.paint(references, file.getFileType());
+            return null;
+        });
+    }
+
+    @RequiredReadAction
+    private static String getOutputDirectory(PsiDirectory directory, String rootDirectory) {
+        String qualifiedName = PsiPackageHelper.getInstance(directory.getProject()).getQualifiedName(directory, false);
+        return qualifiedName.isEmpty() ? rootDirectory : rootDirectory + File.separator + qualifiedName.replace('.', File.separatorChar);
+    }
+
+    @RequiredReadAction
+    private static String constructOutputDirectory(PsiDirectory directory, String rootDirectory) {
+        String outputDirectory = getOutputDirectory(directory, rootDirectory);
+        new File(outputDirectory).mkdirs();
+        return outputDirectory;
+    }
+
+    @RequiredReadAction
+    private static void addFiles(PsiDirectory directory, List<PsiFile> files, boolean recursive, String rootDirectory)
+        throws FileNotFoundException {
+        Collections.addAll(files, directory.getFiles());
+        generateIndexHtml(directory, recursive, rootDirectory);
+        if (recursive) {
+            for (PsiDirectory subdirectory : directory.getSubdirectories()) {
+                addFiles(subdirectory, files, true, rootDirectory);
+            }
+        }
+    }
+
+    @RequiredReadAction
+    private static void generateIndexHtml(PsiDirectory directory, boolean recursive, String rootDirectory) throws FileNotFoundException {
+        String indexHtmlName = constructOutputDirectory(directory, rootDirectory) + File.separator + "index.html";
+        String title = PsiPackageHelper.getInstance(directory.getProject()).getQualifiedName(directory, true);
+        try (OutputStreamWriter writer = new OutputStreamWriter(new FileOutputStream(indexHtmlName), StandardCharsets.UTF_8)) {
+            writer.write("<html><head><title>" + title + "</title></head><body>");
+            if (recursive) {
+                for (PsiDirectory subdirectory : directory.getSubdirectories()) {
+                    String name = subdirectory.getName();
+                    writer.write("<a href=\"" + name + "/index.html\"><b>" + name + "</b></a><br />");
+                }
+            }
+            for (PsiFile file : directory.getFiles()) {
+                if (!(file instanceof PsiBinaryFile)) {
+                    writer.write("<a href=\"" + getHTMLFileName(file) + "\">" + file.getVirtualFile().getName() + "</a><br />");
+                }
+            }
+            writer.write("</body></html>");
+        }
+        catch (FileNotFoundException e) {
+            throw e;
+        }
+        catch (IOException e) {
+            LOG.error(e);
+        }
+    }
+
+    static String getHTMLFileName(PsiFile file) {
+        return file.getVirtualFile().getName() + ".html";
+    }
 }

@@ -16,10 +16,13 @@
 
 package consulo.ide.impl.idea.codeInspection.export;
 
+import consulo.codeEditor.localize.CodeEditorLocalize;
+import consulo.fileChooser.FileChooserDescriptorFactory;
 import consulo.ide.impl.idea.codeEditor.printing.ExportToHTMLSettings;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.project.Project;
 import consulo.ui.ex.awt.DialogWrapper;
+import consulo.ui.ex.awt.LabeledComponent;
 import consulo.ui.ex.awt.OptionGroup;
 import consulo.ui.ex.awt.TextFieldWithBrowseButton;
 
@@ -45,7 +48,16 @@ public class ExportToHTMLDialog extends DialogWrapper{
     OptionGroup optionGroup = new OptionGroup();
 
     myTargetDirectoryField = new TextFieldWithBrowseButton();
-    optionGroup.add(consulo.ide.impl.idea.codeEditor.printing.ExportToHTMLDialog.assignLabel(myTargetDirectoryField, myProject));
+    LabeledComponent<TextFieldWithBrowseButton> labeledComponent = new LabeledComponent<>();
+    labeledComponent.setText(CodeEditorLocalize.exportToHtmlOutputDirectoryLabel().get());
+    myTargetDirectoryField.addBrowseFolderListener(
+      CodeEditorLocalize.exportToHtmlSelectOutputDirectoryTitle().get(),
+      CodeEditorLocalize.exportToHtmlSelectOutputDirectoryDescription().get(),
+      myProject,
+      FileChooserDescriptorFactory.createSingleFolderDescriptor()
+    );
+    labeledComponent.setComponent(myTargetDirectoryField);
+    optionGroup.add(labeledComponent);
 
     return optionGroup.createPanel();
   }

@@ -19,11 +19,13 @@ package consulo.ide.impl.idea.codeInsight.daemon.impl;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.language.editor.HectorComponentPanel;
 import consulo.language.editor.HectorComponentPanelsProvider;
-import consulo.project.DumbService;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.include.FileIncludeManager;
+import consulo.module.content.ProjectRootManager;
+import consulo.project.Project;
+import consulo.virtualFileSystem.VirtualFile;
 import jakarta.inject.Inject;
-
+import jakarta.inject.Provider;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -31,21 +33,33 @@ import org.jspecify.annotations.Nullable;
  */
 @ExtensionImpl
 public class FileIncludeContextHectorProvider implements HectorComponentPanelsProvider {
-  private final FileIncludeManager myIncludeManager;
+    private final Project myProject;
+    private final Provider<FileIncludeManager> myIncludeManager;
+    private final Provider<ProjectRootManager> myProjectRootManager;
 
-  @Inject
-  public FileIncludeContextHectorProvider(FileIncludeManager includeManager) {
-    myIncludeManager = includeManager;
-  }
+    @Inject
+    public FileIncludeContextHectorProvider(
+        Project project,
+        Provider<FileIncludeManager> includeManager,
+        Provider<ProjectRootManager> projectRootManager
+    ) {
+        myProject = project;
+        myIncludeManager = includeManager;
+        myProjectRootManager = projectRootManager;
+    }
 
-  @Override
-  public @Nullable HectorComponentPanel createConfigurable(PsiFile file) {
-    if (DumbService.getInstance(file.getProject()).isDumb()) {
-      return null;
+    @Override
+    public @Nullable HectorComponentPanel createConfigurable(PsiFile file) {
+        VirtualFile virtualFile = file.getVirtualFile();
+        if (virtualFile == null) {
+            return null;
+        }
+        // the indexes are not read here, this is the UI thread: the panel hides itself when the file is not included anywhere
+        return new FileIncludeContextHectorPanel(
+            myProject,
+            virtualFile,
+            myIncludeManager.get(),
+            myProjectRootManager.get().getFileIndex()
+        );
     }
-    if (myIncludeManager.getIncludingFiles(file.getVirtualFile(), false).length > 0) {
-      return new FileIncludeContextHectorPanel(file, myIncludeManager);
-    }
-    return null;
-  }
 }

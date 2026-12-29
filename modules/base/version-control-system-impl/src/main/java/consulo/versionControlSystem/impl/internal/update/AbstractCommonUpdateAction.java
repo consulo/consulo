@@ -36,7 +36,8 @@ import consulo.project.util.WaitForProgressToShow;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.Presentation;
-import consulo.ui.ex.awt.OptionsDialog;
+import consulo.ui.ex.dialog.DialogDescriptor;
+import consulo.ui.ex.dialog.DialogService;
 import consulo.ui.ex.errorTreeView.HotfixData;
 import consulo.util.collection.MultiMap;
 import consulo.util.lang.ref.Ref;
@@ -52,7 +53,6 @@ import consulo.versionControlSystem.impl.internal.change.commited.CommittedChang
 import consulo.versionControlSystem.internal.ProjectLevelVcsManagerEx;
 import consulo.versionControlSystem.internal.UpdatedFilesListener;
 import consulo.versionControlSystem.localize.VcsLocalize;
-import consulo.versionControlSystem.ui.UpdateOrStatusOptionsDialog;
 import consulo.versionControlSystem.ui.ViewUpdateInfoNotification;
 import consulo.versionControlSystem.update.*;
 import consulo.versionControlSystem.util.VcsUtil;
@@ -61,6 +61,7 @@ import consulo.virtualFileSystem.VirtualFileManager;
 import consulo.virtualFileSystem.util.VirtualFileUtil;
 import org.jspecify.annotations.Nullable;
 
+import java.awt.event.ActionEvent;
 import java.io.File;
 import java.util.*;
 
@@ -114,34 +115,44 @@ public abstract class AbstractCommonUpdateAction extends AbstractVcsAction {
                     }
                 }
 
-                if (showUpdateOptions || OptionsDialog.shiftIsPressed(context.getModifiers())) {
-                    showOptionsDialog(vcsToVirtualFiles, project, context);
-                }
-
-                Application application = project.getApplication();
-
-                Runnable runUpdate = () -> {
-                    Task.Backgroundable task = new Updater(project, roots, vcsToVirtualFiles);
-                    if (application.isUnitTestMode()) {
-                        task.run(new EmptyProgressIndicator());
-                    }
-                    else {
-                        ProgressManager.getInstance().run(task);
-                    }
-                };
-
-                if (application.isDispatchThread()) {
-                    // wait for the asynchronous save to finish, then run the update on the UI thread
-                    UIAccess uiAccess = UIAccess.current();
-                    application.saveAllWithProgress(uiAccess).whenComplete((result, throwable) -> uiAccess.give(runUpdate));
+                if (showUpdateOptions || isShiftPressed(context)) {
+                    showOptionsDialog(vcsToVirtualFiles, project, context, () -> runUpdate(project, roots, vcsToVirtualFiles));
                 }
                 else {
-                    runUpdate.run();
+                    runUpdate(project, roots, vcsToVirtualFiles);
                 }
             }
             catch (ProcessCanceledException ignored) {
             }
         }
+    }
+
+    private void runUpdate(Project project, FilePath[] roots, Map<AbstractVcs, Collection<FilePath>> vcsToVirtualFiles) {
+        Application application = project.getApplication();
+
+        Runnable runUpdate = () -> {
+            Task.Backgroundable task = new Updater(project, roots, vcsToVirtualFiles);
+            if (application.isUnitTestMode()) {
+                task.run(new EmptyProgressIndicator());
+            }
+            else {
+                ProgressManager.getInstance().run(task);
+            }
+        };
+
+        if (application.isDispatchThread()) {
+            // wait for the asynchronous save to finish, then run the update on the UI thread
+            UIAccess uiAccess = UIAccess.current();
+            application.saveAllWithProgress(uiAccess).whenComplete((result, throwable) -> uiAccess.give(runUpdate));
+        }
+        else {
+            runUpdate.run();
+        }
+    }
+
+    // the modifiers of an action are the ones of an AWT event
+    private static boolean isShiftPressed(VcsContext context) {
+        return (context.getModifiers() & ActionEvent.SHIFT_MASK) != 0;
     }
 
     private boolean canGroupByChangelist(Set<AbstractVcs> abstractVcses) {
@@ -173,21 +184,34 @@ public abstract class AbstractCommonUpdateAction extends AbstractVcsAction {
         }
     }
 
+    /**
+     * Runs the update right away when there are no options, and not at all when the dialog was cancelled.
+     */
     @RequiredUIAccess
     private void showOptionsDialog(
         Map<AbstractVcs, Collection<FilePath>> updateEnvToVirtualFiles,
         Project project,
-        VcsContext dataContext
+        VcsContext dataContext,
+        @RequiredUIAccess Runnable runUpdate
     ) {
         SequencedMap<UnnamedConfigurable, AbstractVcs> envToConfMap = createConfigurableToEnvMap(updateEnvToVirtualFiles);
         LOG.debug("configurables map: " + envToConfMap);
-        if (!envToConfMap.isEmpty()) {
-            UpdateOrStatusOptionsDialog dialogOrStatus =
-                myActionInfo.createOptionsDialog(project, envToConfMap, myScopeInfo.getScopeName(dataContext, myActionInfo));
-            if (!dialogOrStatus.showAndGet()) {
-                throw new ProcessCanceledException();
-            }
+        if (envToConfMap.isEmpty()) {
+            runUpdate.run();
+            return;
         }
+
+        DialogDescriptor descriptor =
+            myActionInfo.createOptionsDialog(project, envToConfMap, myScopeInfo.getScopeName(dataContext, myActionInfo));
+        project.getApplication()
+            .getInstance(DialogService.class)
+            .build(project, descriptor)
+            .showAsync()
+            .whenComplete((value, error) -> {
+                if (error == null) {
+                    runUpdate.run();
+                }
+            });
     }
 
     private SequencedMap<UnnamedConfigurable, AbstractVcs> createConfigurableToEnvMap(
@@ -268,7 +292,7 @@ public abstract class AbstractCommonUpdateAction extends AbstractVcsAction {
             }
 
             LocalizeValue actionName = LocalizeValue.localizeTODO(getCompleteActionName(vcsContext));
-            if (myActionInfo.showOptions(project) || OptionsDialog.shiftIsPressed(vcsContext.getModifiers())) {
+            if (myActionInfo.showOptions(project) || isShiftPressed(vcsContext)) {
                 actionName = actionName.appendEllipsis();
             }
 

@@ -85,10 +85,6 @@ public abstract class OptionsDialog extends DialogWrapper {
         return CommonLocalize.dialogOptionsDoNotShowShort();
     }
 
-    public static boolean shiftIsPressed(int inputEventModifiers) {
-        return (inputEventModifiers & Event.SHIFT_MASK) != 0;
-    }
-
     protected abstract boolean isToBeShown();
 
     protected abstract void setToBeShown(boolean value, boolean onOk);

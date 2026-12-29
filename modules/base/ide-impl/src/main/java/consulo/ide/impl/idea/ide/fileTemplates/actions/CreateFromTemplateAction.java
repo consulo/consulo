@@ -21,11 +21,13 @@ import consulo.ide.action.CreateFromTemplateActionBase;
 import consulo.language.psi.PsiDirectory;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.AnActionWithAsyncUpdate;
-import consulo.ui.ex.action.Presentation;
 import consulo.ui.ex.action.coroutine.ActionSafeReadLock;
 import consulo.util.concurrent.coroutine.Coroutine;
+
+import java.util.concurrent.CompletableFuture;
 
 public class CreateFromTemplateAction extends CreateFromTemplateActionBase implements AnActionWithAsyncUpdate {
     private final FileTemplate myTemplate;
@@ -36,8 +38,9 @@ public class CreateFromTemplateAction extends CreateFromTemplateActionBase imple
     }
 
     @Override
-    protected FileTemplate getTemplate(Project project, PsiDirectory dir) {
-        return myTemplate;
+    @RequiredUIAccess
+    protected CompletableFuture<FileTemplate> getTemplateAsync(Project project, PsiDirectory dir) {
+        return CompletableFuture.completedFuture(myTemplate);
     }
 
     @Override
@@ -48,9 +51,5 @@ public class CreateFromTemplateAction extends CreateFromTemplateActionBase imple
             boolean isEnabled = CreateFromTemplateGroup.canCreateFromTemplate(e, myTemplate);
             presentation.setEnabledAndVisible(isEnabled);
         }).toCoroutine();
-    }
-
-    public FileTemplate getTemplate() {
-        return myTemplate;
     }
 }

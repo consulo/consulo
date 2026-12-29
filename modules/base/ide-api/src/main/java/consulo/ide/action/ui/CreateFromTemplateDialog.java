@@ -1,5 +1,5 @@
 /*
- * Copyright 2000-2014 JetBrains s.r.o.
+ * Copyright 2013-2026 consulo.io
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,206 +13,113 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package consulo.ide.action.ui;
 
-import consulo.annotation.DeprecationInfo;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
-import consulo.application.WriteAction;
-import consulo.fileTemplate.*;
-import consulo.ide.action.CreateFileAction;
-import consulo.ide.localize.IdeLocalize;
+import consulo.fileTemplate.AttributesDefaults;
+import consulo.fileTemplate.FileTemplate;
+import consulo.fileTemplate.FileTemplateParseException;
+import consulo.ide.util.BackgroundRead;
 import consulo.language.psi.PsiDirectory;
 import consulo.language.psi.PsiElement;
-import consulo.localize.LocalizeValue;
-import consulo.logging.Logger;
-import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.*;
+import consulo.ui.ex.dialog.DialogService;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.awt.*;
 import java.util.Map;
-import java.util.Properties;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 
 /**
- * A template whose attributes are all known is created without anything being asked, and this is not a dialog until
- * there is something to ask - building one costs a dialog peer, which the frontends without swing have not got.
+ * Creates a file from a template. The user is asked for the name of the file and the attributes of the template which are not known, a
+ * template whose attributes are all known is created at once.
  */
-public class CreateFromTemplateDialog {
-    private static final Logger LOG = Logger.getInstance(CreateFromTemplateDialog.class);
-
-    private final PsiDirectory myDirectory;
-
-    private final Project myProject;
-    private PsiElement myCreatedElement;
-    private final CreateFromTemplatePanel myAttrPanel;
-    private final JComponent myAttrComponent;
-
-    private final FileTemplate myTemplate;
-    private final Map<String, Object> myDefaultProperties;
-
-    @Deprecated
-    @DeprecationInfo("Use constructor with Map parameter instead of Properties")
-    @RequiredUIAccess
-    public CreateFromTemplateDialog(
-        Project project,
-        PsiDirectory directory,
-        FileTemplate template,
-        @Nullable AttributesDefaults attributesDefaults,
-        @Nullable Properties defaultProperties
-    ) {
-        this(directory, template, attributesDefaults, defaultProperties == null ? null : FileTemplateUtil.convert2Map(defaultProperties));
+public final class CreateFromTemplateDialog {
+    /**
+     * @param element           what was created
+     * @param enteredAttributes what the user entered, by the name of the attribute. The name of the file is not one of them
+     */
+    public record Result(PsiElement element, Map<String, String> enteredAttributes) {
     }
 
-    @RequiredUIAccess
-    public CreateFromTemplateDialog(
+    private CreateFromTemplateDialog() {
+    }
+
+    /**
+     * @return whether {@link #createAsync} has to show something to the user before it creates the file, or instead of creating it
+     */
+    @RequiredReadAction
+    public static boolean hasSomethingToAsk(
         PsiDirectory directory,
         FileTemplate template,
         @Nullable AttributesDefaults attributesDefaults,
         @Nullable Map<String, Object> defaultProperties
     ) {
-        myDirectory = directory;
-        myProject = directory.getProject();
-        myTemplate = template;
+        CreateFromTemplateRequest request = new CreateFromTemplateRequest(directory, template, attributesDefaults, defaultProperties);
+        return request.getParseError() != null || request.hasSomethingToAsk();
+    }
 
-        myDefaultProperties =
-            defaultProperties == null ? FileTemplateManager.getInstance(myProject).getDefaultVariables() : defaultProperties;
-        FileTemplateUtil.fillDefaultProperties(myDefaultProperties, directory);
-        boolean mustEnterName = FileTemplateUtil.findHandler(template).isNameRequired();
-        if (attributesDefaults != null && attributesDefaults.isFixedName()) {
-            myDefaultProperties.put(FileTemplate.ATTRIBUTE_NAME, attributesDefaults.getDefaultFileName());
-            mustEnterName = false;
-        }
-
-        String[] unsetAttributes = null;
-        try {
-            unsetAttributes = myTemplate.getUnsetAttributes(myDefaultProperties, myProject);
-        }
-        catch (FileTemplateParseException e) {
-            showErrorDialog(e);
-        }
-
-        if (unsetAttributes != null) {
-            myAttrPanel = new CreateFromTemplatePanel(unsetAttributes, mustEnterName, attributesDefaults);
-            myAttrComponent = myAttrPanel.getComponent();
-        }
-        else {
-            myAttrPanel = null;
-            myAttrComponent = null;
-        }
+    /**
+     * @param defaultProperties the known variables, {@code null} for the default ones
+     * @return completed on the UI thread. It is completed exceptionally when the user has cancelled the dialog, and when nothing could be
+     * created: the user was told about that already
+     */
+    @RequiredUIAccess
+    public static CompletableFuture<Result> createAsync(
+        PsiDirectory directory,
+        FileTemplate template,
+        @Nullable AttributesDefaults attributesDefaults,
+        @Nullable Map<String, Object> defaultProperties
+    ) {
+        return BackgroundRead
+            .compute(
+                directory.getProject(),
+                () -> new CreateFromTemplateRequest(directory, template, attributesDefaults, defaultProperties)
+            )
+            .thenCompose(CreateFromTemplateDialog::create);
     }
 
     @RequiredUIAccess
-    public PsiElement create() {
+    private static CompletableFuture<Result> create(CreateFromTemplateRequest request) {
+        FileTemplateParseException parseError = request.getParseError();
+        if (parseError != null) {
+            return fail(request, parseError);
+        }
+
         if (Application.get().isUnitTestMode()) {
-            doCreate(myTemplate.getName() + "." + myTemplate.getExtension());
-            return myCreatedElement;
+            FileTemplate template = request.getTemplate();
+            return createNow(request, template.getName() + "." + template.getExtension());
         }
-        if (myAttrPanel != null) {
-            if (myAttrPanel.hasSomethingToAsk()) {
-                new AttributesDialog().show();
-                return myCreatedElement;
-            }
-            doCreate(null);
+        if (!request.hasSomethingToAsk()) {
+            return createNow(request, null);
         }
-        return myCreatedElement;
+
+        Project project = request.getProject();
+        CreateFromTemplateDialogDescriptor descriptor = new CreateFromTemplateDialogDescriptor(request);
+        return project.getApplication().getInstance(DialogService.class).build(project, descriptor).showAsync()
+            // every frontend rejects a cancelled dialog in its own way
+            .exceptionallyCompose(error -> CompletableFuture.failedFuture(new CancellationException()))
+            .thenApply(value -> new Result(descriptor.getCreatedElement(), descriptor.getEnteredAttributes()));
     }
 
     @RequiredUIAccess
-    private void doCreate(@Nullable String fileName) {
+    private static CompletableFuture<Result> createNow(CreateFromTemplateRequest request, @Nullable String fileName) {
         try {
-            String newName = fileName;
-            PsiDirectory directory = myDirectory;
-            if (fileName != null) {
-                String finalFileName = fileName;
-                CreateFileAction.MkDirs mkDirs = WriteAction.compute(() -> new CreateFileAction.MkDirs(finalFileName, myDirectory));
-                newName = mkDirs.newName;
-                directory = mkDirs.directory;
-            }
-            myCreatedElement =
-                FileTemplateUtil.createFromTemplate(myTemplate, newName, myAttrPanel.getVariables(myDefaultProperties), directory);
+            PsiElement element = request.createElement(fileName, Map.of());
+            return element == null
+                ? CompletableFuture.failedFuture(new CancellationException())
+                : CompletableFuture.completedFuture(new Result(element, Map.of()));
         }
         catch (Exception e) {
-            showErrorDialog(e);
+            return fail(request, e);
         }
-    }
-
-    public Properties getEnteredProperties() {
-        return myAttrPanel.getProperties(new Properties());
     }
 
     @RequiredUIAccess
-    private void showErrorDialog(Exception e) {
-        LOG.info(e);
-        Messages.showMessageDialog(myProject, filterMessage(e.getMessage()), getErrorMessage().get(), UIUtil.getErrorIcon());
-    }
-
-    private LocalizeValue getErrorMessage() {
-        return FileTemplateUtil.findHandler(myTemplate).getErrorMessage();
-    }
-
-    
-    private String filterMessage(String message) {
-        if (message == null) {
-            message = "unknown error";
-        }
-
-        String ioExceptionPrefix = "java.io.IOException:";
-        if (message.startsWith(ioExceptionPrefix)) {
-            return message.substring(ioExceptionPrefix.length());
-        }
-        if (message.contains("File already exists")) {
-            return message;
-        }
-
-        return IdeLocalize.errorUnableToParseTemplateMessage(myTemplate.getName(), message).get();
-    }
-
-    private class AttributesDialog extends DialogWrapper {
-        @RequiredUIAccess
-        AttributesDialog() {
-            super(myProject, true);
-            setTitle(IdeLocalize.titleNewFromTemplate(myTemplate.getName()));
-            init();
-        }
-
-        @Override
-        @RequiredUIAccess
-        protected void doOKAction() {
-            String fileName = myAttrPanel.getFileName();
-            if (fileName != null && fileName.length() == 0) {
-                Messages.showMessageDialog(
-                    myAttrComponent,
-                    IdeLocalize.errorPleaseEnterAFileName().get(),
-                    CommonLocalize.titleError().get(),
-                    UIUtil.getErrorIcon()
-                );
-                return;
-            }
-            doCreate(fileName);
-            if (myCreatedElement != null) {
-                super.doOKAction();
-            }
-        }
-
-        @Override
-        protected JComponent createCenterPanel() {
-            myAttrPanel.ensureFitToScreen(200, 200);
-            JPanel centerPanel = new JPanel(new GridBagLayout());
-            centerPanel.add(
-                myAttrComponent,
-                new GridBagConstraints(0, 0, 1, 1, 1.0, 1.0, GridBagConstraints.CENTER, GridBagConstraints.BOTH, JBUI.emptyInsets(), 0, 0)
-            );
-            return centerPanel;
-        }
-
-        @Override
-        @RequiredUIAccess
-        public JComponent getPreferredFocusedComponent() {
-            return IdeFocusTraversalPolicy.getPreferredFocusedComponent(myAttrComponent);
-        }
+    private static CompletableFuture<Result> fail(CreateFromTemplateRequest request, Exception e) {
+        request.createErrorBox(e).showAsync(request.getProject());
+        return CompletableFuture.failedFuture(new CancellationException());
     }
 }

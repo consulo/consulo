@@ -16,14 +16,14 @@
 package consulo.versionControlSystem.update;
 
 import consulo.configurable.UnnamedConfigurable;
-import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.ex.dialog.DialogDescriptor;
 import consulo.versionControlSystem.AbstractVcs;
 import consulo.versionControlSystem.ProjectLevelVcsManager;
 import consulo.versionControlSystem.VcsConfiguration;
 import consulo.versionControlSystem.localize.VcsLocalize;
-import consulo.versionControlSystem.ui.UpdateOrStatusOptionsDialog;
+import consulo.versionControlSystem.ui.UpdateOrStatusOptionsDialogDescriptor;
 
 import java.util.SequencedMap;
 
@@ -46,35 +46,17 @@ public interface ActionInfo {
 
         @Override
         @RequiredUIAccess
-        public UpdateOrStatusOptionsDialog createOptionsDialog(
+        public DialogDescriptor createOptionsDialog(
             Project project,
             SequencedMap<UnnamedConfigurable, AbstractVcs> envToConfMap,
             String scopeName
         ) {
-            return new UpdateOrStatusOptionsDialog(project, envToConfMap) {
-                
-                @Override
-                protected LocalizeValue getRealTitle() {
-                    return VcsLocalize.actionDisplayNameUpdateScope(scopeName);
-                }
-
-                @Override
-                protected String getActionNameForDimensions() {
-                    return "update";
-                }
-
-                @Override
-                protected boolean isToBeShown() {
-                    return ProjectLevelVcsManager.getInstance(project).getOptions(VcsConfiguration.StandardOption.UPDATE).getValue();
-                }
-
-                @Override
-                protected void setToBeShown(boolean value, boolean onOk) {
-                    if (onOk) {
-                        ProjectLevelVcsManager.getInstance(project).getOptions(VcsConfiguration.StandardOption.UPDATE).setValue(value);
-                    }
-                }
-            };
+            return new UpdateOrStatusOptionsDialogDescriptor(
+                VcsLocalize.actionDisplayNameUpdateScope(scopeName),
+                "update",
+                envToConfMap,
+                ProjectLevelVcsManager.getInstance(project).getOptions(VcsConfiguration.StandardOption.UPDATE)
+            );
         }
 
         @Override
@@ -111,35 +93,17 @@ public interface ActionInfo {
 
         @Override
         @RequiredUIAccess
-        public UpdateOrStatusOptionsDialog createOptionsDialog(
+        public DialogDescriptor createOptionsDialog(
             Project project,
             SequencedMap<UnnamedConfigurable, AbstractVcs> envToConfMap,
             String scopeName
         ) {
-            return new UpdateOrStatusOptionsDialog(project, envToConfMap) {
-                
-                @Override
-                protected LocalizeValue getRealTitle() {
-                    return VcsLocalize.actionDisplayNameCheckScopeStatus(scopeName);
-                }
-
-                @Override
-                protected String getActionNameForDimensions() {
-                    return "status";
-                }
-
-                @Override
-                protected boolean isToBeShown() {
-                    return ProjectLevelVcsManager.getInstance(project).getOptions(VcsConfiguration.StandardOption.STATUS).getValue();
-                }
-
-                @Override
-                protected void setToBeShown(boolean value, boolean onOk) {
-                    if (onOk) {
-                        ProjectLevelVcsManager.getInstance(project).getOptions(VcsConfiguration.StandardOption.STATUS).setValue(value);
-                    }
-                }
-            };
+            return new UpdateOrStatusOptionsDialogDescriptor(
+                VcsLocalize.actionDisplayNameCheckScopeStatus(scopeName),
+                "status",
+                envToConfMap,
+                ProjectLevelVcsManager.getInstance(project).getOptions(VcsConfiguration.StandardOption.STATUS)
+            );
         }
 
         @Override
@@ -181,37 +145,17 @@ public interface ActionInfo {
 
         @Override
         @RequiredUIAccess
-        public UpdateOrStatusOptionsDialog createOptionsDialog(
+        public DialogDescriptor createOptionsDialog(
             Project project,
             SequencedMap<UnnamedConfigurable, AbstractVcs> envToConfMap,
             String scopeName
         ) {
-            return new UpdateOrStatusOptionsDialog(project, envToConfMap) {
-                
-                @Override
-                protected LocalizeValue getRealTitle() {
-                    return VcsLocalize.actionDisplayNameIntegrateScope(scopeName);
-                }
-
-                @Override
-                protected String getActionNameForDimensions() {
-                    return "integrate";
-                }
-
-                @Override
-                protected boolean canBeHidden() {
-                    return false;
-                }
-
-                @Override
-                protected boolean isToBeShown() {
-                    return true;
-                }
-
-                @Override
-                protected void setToBeShown(boolean value, boolean onOk) {
-                }
-            };
+            return new UpdateOrStatusOptionsDialogDescriptor(
+                VcsLocalize.actionDisplayNameIntegrateScope(scopeName),
+                "integrate",
+                envToConfMap,
+                null
+            );
         }
 
         @Override
@@ -245,7 +189,7 @@ public interface ActionInfo {
     UpdateEnvironment getEnvironment(AbstractVcs vcs);
 
     @RequiredUIAccess
-    UpdateOrStatusOptionsDialog createOptionsDialog(
+    DialogDescriptor createOptionsDialog(
         Project project,
         SequencedMap<UnnamedConfigurable, AbstractVcs> envToConfMap,
         String scopeName

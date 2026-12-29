@@ -16,6 +16,8 @@
 package consulo.virtualFileSystem.fileWatcher.impl;
 
 import consulo.annotation.component.ServiceImpl;
+import consulo.application.concurrent.coroutine.CurrentUICoroutineContext;
+import consulo.application.concurrent.coroutine.ReadLock;
 import consulo.application.progress.ProgressIndicator;
 import consulo.application.progress.Task;
 import consulo.build.ui.BuildViewManager;
@@ -30,20 +32,25 @@ import consulo.component.persist.Storage;
 import consulo.component.persist.StoragePathMacros;
 import consulo.disposer.Disposable;
 import consulo.execution.ui.console.UrlFilter;
+import consulo.fileEditor.EditorNotifications;
 import consulo.localize.LocalizeValue;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.Project;
+import consulo.ui.UIAction;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.DumbAwareAction;
+import consulo.ui.ex.dialog.DialogService;
 import consulo.util.concurrent.AsyncResult;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.util.concurrent.coroutine.CoroutineScope;
 import consulo.util.dataholder.Key;
 import consulo.util.xml.serializer.XmlSerializer;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.fileWatcher.BackgroundTaskByVfsChangeManager;
 import consulo.virtualFileSystem.fileWatcher.BackgroundTaskByVfsChangeProvider;
 import consulo.virtualFileSystem.fileWatcher.BackgroundTaskByVfsChangeTask;
-import consulo.virtualFileSystem.fileWatcher.impl.ui.BackgroundTaskByVfsChangeManageDialog;
+import consulo.virtualFileSystem.fileWatcher.impl.ui.BackgroundTasksDialogDescriptor;
 import consulo.virtualFileSystem.pointer.VirtualFilePointer;
 import consulo.virtualFileSystem.pointer.VirtualFilePointerManager;
 import jakarta.inject.Inject;
@@ -56,6 +63,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 /**
@@ -68,10 +76,13 @@ import java.util.function.Consumer;
 public class BackgroundTaskByVfsChangeManagerImpl extends BackgroundTaskByVfsChangeManager implements PersistentStateComponent<Element>, Disposable {
     private static final Key<Boolean> PROCESSING_BACKGROUND_TASK = Key.create("processing.background.task");
 
-    
+    private record ManageDialogData(List<BackgroundTaskByVfsChangeProvider> providers, List<BackgroundTaskByVfsChangeTask> tasks) {
+    }
+
     private final Project myProject;
 
-    private final List<BackgroundTaskByVfsChangeTaskImpl> myTasks = new ArrayList<>();
+    // read in the background, changed by the dialog
+    private final List<BackgroundTaskByVfsChangeTaskImpl> myTasks = new CopyOnWriteArrayList<>();
 
     @Inject
     public BackgroundTaskByVfsChangeManagerImpl(Project project) {
@@ -98,7 +109,39 @@ public class BackgroundTaskByVfsChangeManagerImpl extends BackgroundTaskByVfsCha
     @RequiredUIAccess
     @Override
     public void openManageDialog(VirtualFile virtualFile) {
-        new BackgroundTaskByVfsChangeManageDialog(myProject, virtualFile).showAsync();
+        CoroutineScope.launchAsync(
+            CurrentUICoroutineContext.of(myProject.coroutineContext()),
+            () -> Coroutine
+                .first(ReadLock.<Object, ManageDialogData>apply(ignored -> new ManageDialogData(
+                    BackgroundTaskByVfsChangeProviders.getProviders(myProject, virtualFile),
+                    findTasks(virtualFile).stream().map(BackgroundTaskByVfsChangeTask::clone).toList()
+                )))
+                .then(UIAction.<ManageDialogData, Object>apply(data -> {
+                    showManageDialog(virtualFile, data);
+                    return null;
+                }))
+        );
+    }
+
+    @RequiredUIAccess
+    private void showManageDialog(VirtualFile virtualFile, ManageDialogData data) {
+        BackgroundTasksDialogDescriptor descriptor =
+            new BackgroundTasksDialogDescriptor(myProject, virtualFile, data.providers(), data.tasks());
+        myProject.getApplication()
+            .getInstance(DialogService.class)
+            .build(myProject, descriptor)
+            .showAsync()
+            .whenComplete((value, error) -> {
+                if (error == null) {
+                    replaceTasks(virtualFile, descriptor.getTasks());
+                }
+            });
+    }
+
+    private void replaceTasks(VirtualFile virtualFile, List<BackgroundTaskByVfsChangeTask> tasks) {
+        findTasks(virtualFile).forEach(this::removeTask);
+        tasks.forEach(this::registerTask);
+        EditorNotifications.getInstance(myProject).updateAllNotifications();
     }
 
     

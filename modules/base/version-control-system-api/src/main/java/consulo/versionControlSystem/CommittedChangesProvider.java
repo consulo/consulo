@@ -26,7 +26,7 @@ import consulo.versionControlSystem.history.VcsRevisionNumber;
 import consulo.versionControlSystem.versionBrowser.ChangeBrowserSettings;
 import consulo.versionControlSystem.versionBrowser.ChangesBrowserSettingsEditor;
 import consulo.versionControlSystem.versionBrowser.CommittedChangeList;
-import consulo.versionControlSystem.versionBrowser.ui.awt.SimpleStandardVersionFilterComponent;
+import consulo.versionControlSystem.versionBrowser.ui.SimpleStandardVersionFilterComponent;
 import consulo.virtualFileSystem.VirtualFile;
 
 import org.jspecify.annotations.Nullable;

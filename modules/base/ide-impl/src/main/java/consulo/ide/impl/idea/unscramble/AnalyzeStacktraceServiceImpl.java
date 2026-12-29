@@ -18,8 +18,10 @@ package consulo.ide.impl.idea.unscramble;
 import consulo.annotation.component.ServiceImpl;
 import consulo.execution.internal.AnalyzeStacktraceService;
 import consulo.execution.ui.console.ConsoleView;
+import consulo.ide.impl.idea.execution.impl.ConsoleViewImpl;
 import consulo.ui.ex.action.AnAction;
 import jakarta.inject.Singleton;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author VISTALL
@@ -29,7 +31,7 @@ import jakarta.inject.Singleton;
 @ServiceImpl
 public class AnalyzeStacktraceServiceImpl implements AnalyzeStacktraceService {
   @Override
-  public AnAction createAnnotateStackTraceAction(ConsoleView consoleView) {
-    return new AnnotateStackTraceAction(consoleView);
+  public @Nullable AnAction createAnnotateStackTraceAction(ConsoleView consoleView) {
+    return consoleView instanceof ConsoleViewImpl consoleViewImpl ? new AnnotateStackTraceAction(consoleViewImpl) : null;
   }
 }

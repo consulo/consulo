@@ -15,6 +15,7 @@
  */
 package consulo.ide.util;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
 import consulo.application.ApplicationManager;
 import consulo.language.editor.util.IdeView;
@@ -30,6 +31,7 @@ import consulo.ui.annotation.RequiredUIAccess;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
@@ -50,17 +52,7 @@ public class DirectoryChooserUtil {
   }
 
   public static @Nullable PsiDirectory selectDirectory(Project project, PsiDirectory[] packageDirectories, PsiDirectory defaultDirectory, String postfixToShow) {
-    ProjectFileIndex projectFileIndex = ProjectRootManager.getInstance(project).getFileIndex();
-
-    ArrayList<PsiDirectory> possibleDirs = new ArrayList<>();
-    for (PsiDirectory dir : packageDirectories) {
-      if (!dir.isValid()) continue;
-      if (!dir.isWritable()) continue;
-      if (possibleDirs.contains(dir)) continue;
-      if (!projectFileIndex.isInContent(dir.getVirtualFile())) continue;
-      possibleDirs.add(dir);
-    }
-
+    List<PsiDirectory> possibleDirs = findPossibleDirectories(project, packageDirectories);
     if (possibleDirs.isEmpty()) return null;
     if (possibleDirs.size() == 1) return possibleDirs.get(0);
 
@@ -71,6 +63,58 @@ public class DirectoryChooserUtil {
     chooser.fillList(possibleDirs.toArray(new PsiDirectory[possibleDirs.size()]), defaultDirectory, project, postfixToShow);
     chooser.show();
     return chooser.isOK() ? chooser.getSelectedDirectory() : null;
+  }
+
+  @RequiredReadAction
+  private static List<PsiDirectory> findPossibleDirectories(Project project, PsiDirectory[] packageDirectories) {
+    ProjectFileIndex projectFileIndex = ProjectRootManager.getInstance(project).getFileIndex();
+
+    List<PsiDirectory> possibleDirs = new ArrayList<>();
+    for (PsiDirectory dir : packageDirectories) {
+      if (!dir.isValid()) continue;
+      if (!dir.isWritable()) continue;
+      if (possibleDirs.contains(dir)) continue;
+      if (!projectFileIndex.isInContent(dir.getVirtualFile())) continue;
+      possibleDirs.add(dir);
+    }
+    return possibleDirs;
+  }
+
+  /**
+   * The directory which is selected in the view. The user is asked when there are several.
+   *
+   * @return completed on the UI thread with the directory, or with {@code null} when there is none or the user cancelled
+   */
+  @RequiredUIAccess
+  public static CompletableFuture<@Nullable PsiDirectory> getOrChooseDirectoryAsync(IdeView view) {
+    PsiDirectory[] dirs = view.getDirectories();
+    if (dirs.length == 0) {
+      return CompletableFuture.completedFuture(null);
+    }
+    if (dirs.length == 1) {
+      return CompletableFuture.completedFuture(dirs[0]);
+    }
+
+    Project project = dirs[0].getProject();
+    return BackgroundRead.compute(project, () -> findPossibleDirectories(project, dirs))
+      .thenCompose(possibleDirs -> choosePossibleDirectory(project, possibleDirs));
+  }
+
+  @RequiredUIAccess
+  private static CompletableFuture<@Nullable PsiDirectory> choosePossibleDirectory(Project project, List<PsiDirectory> possibleDirs) {
+    if (possibleDirs.isEmpty()) {
+      return CompletableFuture.completedFuture(null);
+    }
+    if (possibleDirs.size() == 1 || project.getApplication().isUnitTestMode()) {
+      return CompletableFuture.completedFuture(possibleDirs.getFirst());
+    }
+    return Application.get().getInstance(DirectoryChooserFactory.class).chooseAsync(
+      project,
+      IdeLocalize.titleChooseDestinationDirectory(),
+      possibleDirs.toArray(new PsiDirectory[0]),
+      null,
+      Map.of()
+    );
   }
 
   /**

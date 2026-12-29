@@ -25,7 +25,7 @@ import java.util.function.Function;
  *
  * @see ProjectViewNestingRulesProvider
  * @see ProjectViewFileNestingService
- * @see FileNestingInProjectViewDialog
+ * @see FileNestingDialogDescriptor
  */
 @ExtensionImpl(order = "last")
 public final class NestingTreeStructureProvider implements TreeStructureProvider, DumbAware {

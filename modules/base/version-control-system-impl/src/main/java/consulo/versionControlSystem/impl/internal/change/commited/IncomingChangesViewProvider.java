@@ -16,6 +16,8 @@
 package consulo.versionControlSystem.impl.internal.change.commited;
 
 import consulo.ui.Component;
+import consulo.ui.UIAccess;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.application.ApplicationManager;
 import consulo.component.messagebus.MessageBus;
@@ -100,9 +102,10 @@ public class IncomingChangesViewProvider implements ChangesViewContentProvider {
     });
   }
 
+  @RequiredUIAccess
   private void loadChangesToBrowser(boolean inBackground, boolean refresh) {
     CommittedChangesCache cache = CommittedChangesCache.getInstance(myProject);
-    cache.hasCachesForAnyRoot(notEmpty -> {
+    cache.hasCachesForAnyRoot(UIAccess.current(), notEmpty -> {
       if (Boolean.TRUE.equals(notEmpty)) {
         List<CommittedChangeList> list = cache.getCachedIncomingChanges();
         if (list != null) {

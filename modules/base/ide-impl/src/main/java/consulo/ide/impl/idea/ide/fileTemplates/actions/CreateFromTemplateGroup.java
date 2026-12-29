@@ -23,7 +23,6 @@ import consulo.fileTemplate.impl.internal.FileTemplateImplUtil;
 import consulo.language.editor.util.IdeView;
 import consulo.ide.action.CreateFromTemplateActionBase;
 import consulo.ide.impl.idea.ide.actions.EditFileTemplatesAction;
-import consulo.ide.impl.idea.ide.fileTemplates.ui.SelectTemplateDialog;
 import consulo.ide.localize.IdeLocalize;
 import consulo.language.psi.PsiDirectory;
 import consulo.localize.LocalizeValue;
@@ -37,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 @ActionImpl(id = "NewFromTemplate")
 public class CreateFromTemplateGroup extends ActionGroup implements DumbAware, AnActionWithSyncUpdate {
@@ -107,7 +107,8 @@ public class CreateFromTemplateGroup extends ActionGroup implements DumbAware, A
             }
         }
 
-        if (!result.isEmpty()) {
+        // the other templates are only a click away while none was used yet
+        if (!result.isEmpty() || !showAll) {
             if (!showAll) {
                 result.add(new CreateFromTemplatesAction(IdeLocalize.actionFromFileTemplate()));
             }
@@ -136,10 +137,8 @@ public class CreateFromTemplateGroup extends ActionGroup implements DumbAware, A
 
         @Override
         @RequiredUIAccess
-        protected FileTemplate getTemplate(Project project, PsiDirectory dir) {
-            SelectTemplateDialog dialog = new SelectTemplateDialog(project, dir);
-            dialog.show();
-            return dialog.getSelectedTemplate();
+        protected CompletableFuture<FileTemplate> getTemplateAsync(Project project, PsiDirectory dir) {
+            return SelectTemplateDialogDescriptor.selectAsync(project, dir);
         }
     }
 }

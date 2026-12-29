@@ -415,6 +415,14 @@ changes.dialog.newchangelist.title:
     text: New Changelist
 changes.error.cannot.find.base.for.path:
     text: Cannot find base for ''{0}''
+changes.filter.date.after.invalid:
+    text: The date after has to be a valid date
+changes.filter.date.before.invalid:
+    text: The date before has to be a valid date
+changes.filter.number.from.invalid:
+    text: '{0} from has to be a valid number'
+changes.filter.number.to.invalid:
+    text: '{0} to has to be a valid number'
 changes.ignore.file:
     text: ignore file
 changes.minutes:

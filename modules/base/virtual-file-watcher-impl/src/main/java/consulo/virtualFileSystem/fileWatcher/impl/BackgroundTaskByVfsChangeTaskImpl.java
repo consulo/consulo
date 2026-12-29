@@ -338,10 +338,14 @@ public class BackgroundTaskByVfsChangeTaskImpl implements BackgroundTaskByVfsCha
     
     @Override
     public BackgroundTaskByVfsChangeTask clone() {
+        // a copy is edited, and must not change this task before that is confirmed
+        BackgroundTaskByVfsParametersImpl parameters = new BackgroundTaskByVfsParametersImpl(myProject);
+        parameters.set(myParameters);
+
         BackgroundTaskByVfsChangeTaskImpl task = new BackgroundTaskByVfsChangeTaskImpl(
             myProject,
             myVirtualFilePointer,
-            myParameters,
+            parameters,
             myProviderName,
             myName,
             myProvider,

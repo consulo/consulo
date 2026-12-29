@@ -16,12 +16,10 @@
 package consulo.ide.impl.idea.codeEditor.printing;
 
 import consulo.annotation.component.ActionImpl;
-import consulo.codeEditor.localize.CodeEditorLocalize;
 import consulo.language.psi.PsiDirectory;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.platform.base.localize.ActionLocalize;
-import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnAction;
@@ -29,9 +27,6 @@ import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.AnActionWithAsyncUpdate;
 import consulo.ui.ex.action.coroutine.ActionSafeReadLock;
 import consulo.util.concurrent.coroutine.Coroutine;
-
-import javax.swing.*;
-import java.io.FileNotFoundException;
 
 @ActionImpl(id = "ExportToHTML")
 public class ExportToHTMLAction extends AnAction implements AnActionWithAsyncUpdate {
@@ -46,17 +41,7 @@ public class ExportToHTMLAction extends AnAction implements AnActionWithAsyncUpd
         if (project == null) {
             return;
         }
-        try {
-            ExportToHTMLManager.executeExport(e.getDataContext());
-        }
-        catch (FileNotFoundException ex) {
-            JOptionPane.showMessageDialog(
-                null,
-                CodeEditorLocalize.fileNotFound(ex.getMessage()).get(),
-                CommonLocalize.titleError().get(),
-                JOptionPane.ERROR_MESSAGE
-            );
-        }
+        ExportToHTMLManager.executeExport(project, e.getDataContext());
     }
 
     @Override

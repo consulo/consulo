@@ -22,6 +22,7 @@ import consulo.util.xml.serializer.InvalidDataException;
 import consulo.util.xml.serializer.JDOMExternalizable;
 import consulo.util.xml.serializer.WriteExternalException;
 import org.jdom.Element;
+import org.jspecify.annotations.Nullable;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -72,7 +73,7 @@ public class ChangeBrowserSettings implements JDOMExternalizable {
     }
   }
 
-  public void setDateBefore(Date value) {
+  public void setDateBefore(@Nullable Date value) {
     if (value == null) {
       DATE_BEFORE = null;
     }
@@ -81,11 +82,11 @@ public class ChangeBrowserSettings implements JDOMExternalizable {
     }
   }
 
-  public Date getDateBefore() {
+  public @Nullable Date getDateBefore() {
     return parseDate(DATE_BEFORE);
   }
 
-  public Date getDateAfter() {
+  public @Nullable Date getDateAfter() {
     if (USE_DATE_AFTER_FILTER) {
       return parseDate(DATE_AFTER);
     }
@@ -102,7 +103,7 @@ public class ChangeBrowserSettings implements JDOMExternalizable {
     return null;
   }
 
-  public Date getDateBeforeFilter() {
+  public @Nullable Date getDateBeforeFilter() {
     if (USE_DATE_BEFORE_FILTER) {
       return parseDate(DATE_BEFORE);
     }
@@ -118,11 +119,11 @@ public class ChangeBrowserSettings implements JDOMExternalizable {
     return null;
   }
 
-  public Date getDateAfterFilter() {
+  public @Nullable Date getDateAfterFilter() {
     return parseDate(DATE_AFTER);
   }
 
-  public void setDateAfter(Date value) {
+  public void setDateAfter(@Nullable Date value) {
     if (value == null) {
       DATE_AFTER = null;
 

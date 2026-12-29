@@ -578,10 +578,14 @@ public class DesktopEditorAnalyzeStatusPanel implements Disposable {
             if (myPopup != null && myPopup.isVisible()) {
                 updateContentPanel(analyzerStatus.getController());
 
-                Dimension size = myContent.getPreferredSize();
-                size.width = Math.max(size.width, JBUIScale.scale(296));
-                myPopup.setSize(size);
+                updatePopupSize();
             }
+        }
+
+        private void updatePopupSize() {
+            Dimension size = myContent.getPreferredSize();
+            size.width = Math.max(size.width, JBUIScale.scale(296));
+            myPopup.setSize(size);
         }
 
         
@@ -638,6 +642,18 @@ public class DesktopEditorAnalyzeStatusPanel implements Disposable {
             panel.add(component, gc.next().fillCellHorizontally().weightx(1.0));
 
             controller.fillHectorPanels(panel, gc);
+            for (Component child : panel.getComponents()) {
+                child.addComponentListener(new ComponentAdapter() {
+                    @Override
+                    public void componentShown(ComponentEvent e) {
+                        // a panel can find out later that it has something to show
+                        if (myPopup != null && myPopup.isVisible()) {
+                            updatePopupSize();
+                            myPopup.moveToFitScreen();
+                        }
+                    }
+                });
+            }
 
             panel.setOpaque(true);
             panel.setBorder(JBUI.Borders.empty(4, 10));
@@ -650,9 +666,7 @@ public class DesktopEditorAnalyzeStatusPanel implements Disposable {
                 controller.setHighLightLevel(level.copy(level.getLangID(), inspectionsLevel));
                 myContent.revalidate();
 
-                Dimension size = myContent.getPreferredSize();
-                size.width = Math.max(size.width, JBUIScale.scale(296));
-                myPopup.setSize(size);
+                updatePopupSize();
 
                 // Update statistics
                 //FeatureUsageData data = new FeatureUsageData().

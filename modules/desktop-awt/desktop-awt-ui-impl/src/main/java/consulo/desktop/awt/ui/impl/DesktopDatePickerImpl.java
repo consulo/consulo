@@ -15,11 +15,13 @@
  */
 package consulo.desktop.awt.ui.impl;
 
+import consulo.desktop.awt.ui.impl.event.DesktopAWTInputDetails;
 import consulo.desktop.awt.ui.impl.facade.FromSwingComponentWrapper;
 import consulo.desktop.awt.ui.impl.base.SwingComponentDelegate;
 import consulo.ui.Component;
 import consulo.ui.DatePicker;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.event.ValueComponentEvent;
 import org.jspecify.annotations.Nullable;
 import org.jdesktop.swingx.JXDatePicker;
 
@@ -40,6 +42,8 @@ public class DesktopDatePickerImpl extends SwingComponentDelegate<DesktopDatePic
 
     private final String myDatePattern;
 
+    private boolean myFireListeners = true;
+
     public DesktopDatePickerImpl(String datePattern) {
         myDatePattern = datePattern;
     }
@@ -52,6 +56,8 @@ public class DesktopDatePickerImpl extends SwingComponentDelegate<DesktopDatePic
             picker.setFormats(myDatePattern);
         }
 
+        // a date picked in the calendar and one typed in the field both end up here
+        picker.addPropertyChangeListener("date", event -> fireValueChanged());
         return picker;
     }
 
@@ -63,6 +69,21 @@ public class DesktopDatePickerImpl extends SwingComponentDelegate<DesktopDatePic
     @RequiredUIAccess
     @Override
     public void setValue(Date value, boolean fireListeners) {
-        toAWTComponent().setDate(value);
+        myFireListeners = fireListeners;
+        try {
+            toAWTComponent().setDate(value);
+        }
+        finally {
+            myFireListeners = true;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    @RequiredUIAccess
+    private void fireValueChanged() {
+        if (myFireListeners) {
+            getListenerDispatcher(ValueComponentEvent.class)
+                .onEvent(new ValueComponentEvent(this, getValue(), DesktopAWTInputDetails.currentEvent(toAWTComponent())));
+        }
     }
 }

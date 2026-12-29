@@ -17,25 +17,40 @@ package consulo.versionControlSystem.impl.internal.change.action;
 
 import consulo.annotation.component.ActionImpl;
 import consulo.localize.LocalizeValue;
-import consulo.platform.base.localize.CommonLocalize;
+import consulo.platform.base.localize.ActionLocalize;
+import consulo.project.Project;
+import consulo.ui.MessageBoxBuilder;
+import consulo.ui.MessageButtonRole;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.LegacyDumbAwareAction;
-import consulo.project.Project;
-import consulo.ui.ex.awt.Messages;
-import consulo.ui.ex.awt.UIUtil;
-import consulo.versionControlSystem.*;
+import consulo.util.lang.ThreeState;
+import consulo.versionControlSystem.AbstractVcs;
+import consulo.versionControlSystem.AbstractVcsHelper;
+import consulo.versionControlSystem.CommittedChangesProvider;
+import consulo.versionControlSystem.FilePath;
+import consulo.versionControlSystem.ProjectLevelVcsManager;
 import consulo.versionControlSystem.action.VcsContextFactory;
-import consulo.versionControlSystem.impl.internal.change.commited.CommittedChangesFilterDialog;
+import consulo.versionControlSystem.impl.internal.change.commited.CommittedChangesFilterDialogDescriptor;
 import consulo.versionControlSystem.localize.VcsLocalize;
 import consulo.versionControlSystem.versionBrowser.ChangeBrowserSettings;
+import consulo.versionControlSystem.versionBrowser.ChangesBrowserSettingsEditor;
 import consulo.virtualFileSystem.VirtualFile;
+
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author yole
  */
 @ActionImpl(id = "ChangesView.Browse")
 public class BrowseChangesAction extends LegacyDumbAwareAction {
+    private static final int RECENT_CHANGES_COUNT = 50;
+
+    public BrowseChangesAction() {
+        super(ActionLocalize.actionChangesviewBrowseText(), ActionLocalize.actionChangesviewBrowseDescription());
+    }
+
     @Override
     @RequiredUIAccess
     public void actionPerformed(AnActionEvent e) {
@@ -45,33 +60,64 @@ public class BrowseChangesAction extends LegacyDumbAwareAction {
         assert vcs != null;
         CommittedChangesProvider provider = vcs.getCommittedChangesProvider();
         assert provider != null;
-        ChangeBrowserSettings settings = provider.createDefaultSettings();
-        CommittedChangesFilterDialog dlg = new CommittedChangesFilterDialog(project, provider.createFilterUI(true), settings);
-        dlg.show();
-        if (!dlg.isOK()) {
+        //noinspection unchecked
+        ChangesBrowserSettingsEditor<ChangeBrowserSettings> editor = provider.createFilterUI(true);
+        UIAccess uiAccess = UIAccess.current();
+        CommittedChangesFilterDialogDescriptor.showAsync(project, editor, provider.createDefaultSettings())
+            // the question is asked when the dialog is gone, not above it
+            .whenCompleteAsync(
+                (settings, error) -> {
+                    if (error == null) {
+                        askAndShowChanges(project, vcs, vFile, settings, uiAccess);
+                    }
+                },
+                uiAccess
+            );
+    }
+
+    @RequiredUIAccess
+    private static void askAndShowChanges(
+        Project project,
+        AbstractVcs vcs,
+        VirtualFile file,
+        ChangeBrowserSettings settings,
+        UIAccess uiAccess
+    ) {
+        if (settings.isAnyFilterSpecified()) {
+            showChanges(project, vcs, file, settings, 0);
             return;
         }
 
-        int maxCount = 0;
-        if (!settings.isAnyFilterSpecified()) {
-            int rc = Messages.showYesNoCancelDialog(
-                project,
-                VcsLocalize.browseChangesNoFilterPrompt().get(),
-                VcsLocalize.browseChangesTitle().get(),
-                VcsLocalize.browseChangesShowRecentButton().get(),
-                VcsLocalize.browseChangesShowAllButton().get(),
-                CommonLocalize.buttonCancel().get(),
-                UIUtil.getQuestionIcon()
-            );
-            if (rc == 2) {
-                return;
-            }
-            if (rc == 0) {
-                maxCount = 50;
-            }
-        }
+        askHowManyToShow(project).whenCompleteAsync(
+            (recentOnly, error) -> {
+                if (error == null && recentOnly != ThreeState.UNSURE) {
+                    showChanges(project, vcs, file, settings, recentOnly == ThreeState.YES ? RECENT_CHANGES_COUNT : 0);
+                }
+            },
+            uiAccess
+        );
+    }
 
-        AbstractVcsHelper.getInstance(project).openCommittedChangesTab(vcs, vFile, settings, maxCount, LocalizeValue.empty());
+    /**
+     * @return yes for the recent changes only, no for all of them
+     */
+    @RequiredUIAccess
+    private static CompletableFuture<ThreeState> askHowManyToShow(Project project) {
+        return MessageBoxBuilder.<ThreeState>create()
+            .asQuestion()
+            .title(VcsLocalize.browseChangesTitle())
+            .text(VcsLocalize.browseChangesNoFilterPrompt())
+            .button(MessageButtonRole.YES, VcsLocalize.browseChangesShowRecentButton(), ThreeState.YES)
+            .asDefaultButton()
+            .button(MessageButtonRole.NO, VcsLocalize.browseChangesShowAllButton(), ThreeState.NO)
+            .button(MessageButtonRole.CANCEL, ThreeState.UNSURE)
+            .asExitButton()
+            .showAsync(project);
+    }
+
+    @RequiredUIAccess
+    private static void showChanges(Project project, AbstractVcs vcs, VirtualFile file, ChangeBrowserSettings settings, int maxCount) {
+        AbstractVcsHelper.getInstance(project).openCommittedChangesTab(vcs, file, settings, maxCount, LocalizeValue.empty());
     }
 
     @Override

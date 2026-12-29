@@ -19,6 +19,7 @@ import consulo.annotation.component.ActionImpl;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.platform.base.localize.ActionLocalize;
 import consulo.project.Project;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.LegacyDumbAwareAction;
@@ -43,15 +44,26 @@ public class RefreshIncomingChangesAction extends LegacyDumbAwareAction {
         doRefresh(project);
     }
 
+    @RequiredUIAccess
     public static void doRefresh(Project project) {
         CommittedChangesCache cache = CommittedChangesCache.getInstance(project);
-        cache.hasCachesForAnyRoot(notEmpty -> {
-            if (!notEmpty && !CacheSettingsDialog.showSettingsDialog(project)) {
+        cache.hasCachesForAnyRoot(UIAccess.current(), notEmpty -> {
+            if (notEmpty) {
+                refresh(cache);
                 return;
             }
-            cache.refreshAllCachesAsync(true, false);
-            cache.refreshIncomingChangesAsync();
+
+            CacheSettingsDialogDescriptor.showAsync(project).whenComplete((value, error) -> {
+                if (error == null) {
+                    refresh(cache);
+                }
+            });
         });
+    }
+
+    private static void refresh(CommittedChangesCache cache) {
+        cache.refreshAllCachesAsync(true, false);
+        cache.refreshIncomingChangesAsync();
     }
 
     @Override

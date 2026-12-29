@@ -32,6 +32,7 @@ import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
 
 import javax.swing.ComboBoxEditor;
+import javax.swing.JTextField;
 import javax.swing.event.DocumentEvent;
 import javax.swing.text.Document;
 import java.util.List;
@@ -40,7 +41,8 @@ import java.util.List;
  * @author VISTALL
  * @since 2020-08-24
  */
-public class DesktopTextBoxWithHistoryImpl extends DocumentSwingValidator<String, DesktopTextBoxWithHistoryImpl.MyTextFieldWithHistory> implements TextBoxWithHistory {
+public class DesktopTextBoxWithHistoryImpl extends DocumentSwingValidator<String, DesktopTextBoxWithHistoryImpl.MyTextFieldWithHistory>
+    implements TextBoxWithHistory, TextBoxWithTextField {
     public class MyTextFieldWithHistory extends TextFieldWithHistory implements FromSwingComponentWrapper {
         private boolean myKeepEditorText;
 
@@ -120,6 +122,11 @@ public class DesktopTextBoxWithHistoryImpl extends DocumentSwingValidator<String
         });
 
         return component;
+    }
+
+    @Override
+    public JTextField getTextField() {
+        return toAWTComponent().getTextEditor();
     }
 
     /**

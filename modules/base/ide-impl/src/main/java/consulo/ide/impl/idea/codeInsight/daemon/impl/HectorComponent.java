@@ -52,6 +52,8 @@ import javax.swing.*;
 import javax.swing.event.HyperlinkEvent;
 import javax.swing.event.HyperlinkListener;
 import java.awt.*;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.lang.ref.WeakReference;
 import java.util.*;
 import java.util.function.Function;
@@ -199,7 +201,20 @@ public class HectorComponent extends JPanel {
             HectorComponentPanel componentPanel = provider.createConfigurable(file);
             if (componentPanel != null) {
                 myAdditionalPanels.add(componentPanel);
-                add(TargetAWT.to(componentPanel.createUIComponent(project)), gc);
+                Component component = TargetAWT.to(componentPanel.createUIComponent(project));
+                component.addComponentListener(new ComponentAdapter() {
+                    @Override
+                    @RequiredUIAccess
+                    public void componentShown(ComponentEvent e) {
+                        // a panel can find out later that it has something to show
+                        JBPopup hector = getOldHector();
+                        if (hector != null) {
+                            hector.pack(true, true);
+                            hector.moveToFitScreen();
+                        }
+                    }
+                });
+                add(component, gc);
                 componentPanel.reset();
             }
         }

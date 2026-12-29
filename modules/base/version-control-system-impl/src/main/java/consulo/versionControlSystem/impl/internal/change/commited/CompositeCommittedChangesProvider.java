@@ -17,31 +17,45 @@
 package consulo.versionControlSystem.impl.internal.change.commited;
 
 import consulo.application.util.function.AsynchConsumer;
+import consulo.localize.LocalizeValue;
 import consulo.project.Project;
+import consulo.ui.CheckBox;
+import consulo.ui.Component;
+import consulo.ui.Space;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnAction;
-import consulo.ui.ex.awt.IdeBorderFactory;
-import consulo.ui.ex.awt.JBTabbedPane;
-import consulo.ui.ex.awt.UIUtil;
+import consulo.ui.layout.DockLayout;
+import consulo.ui.layout.LabeledLayout;
+import consulo.ui.layout.VerticalLayout;
 import consulo.util.lang.Pair;
-import consulo.versionControlSystem.*;
+import consulo.versionControlSystem.AbstractVcs;
+import consulo.versionControlSystem.ChangeListColumn;
+import consulo.versionControlSystem.CommittedChangesProvider;
+import consulo.versionControlSystem.FilePath;
+import consulo.versionControlSystem.ProjectLevelVcsManager;
+import consulo.versionControlSystem.RepositoryLocation;
+import consulo.versionControlSystem.VcsException;
 import consulo.versionControlSystem.change.commited.DecoratorManager;
 import consulo.versionControlSystem.change.commited.VcsCommittedListsZipper;
 import consulo.versionControlSystem.change.commited.VcsCommittedViewAuxiliary;
 import consulo.versionControlSystem.history.VcsRevisionNumber;
 import consulo.versionControlSystem.localize.VcsLocalize;
-import consulo.versionControlSystem.versionBrowser.ui.awt.DateFilterComponent;
 import consulo.versionControlSystem.versionBrowser.ChangeBrowserSettings;
 import consulo.versionControlSystem.versionBrowser.ChangesBrowserSettingsEditor;
 import consulo.versionControlSystem.versionBrowser.CommittedChangeList;
+import consulo.versionControlSystem.versionBrowser.ui.DateFilterComponent;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.awt.*;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.*;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * @author yole
@@ -68,9 +82,10 @@ public class CompositeCommittedChangesProvider implements CommittedChangesProvid
     return new CompositeChangeBrowserSettings(map);
   }
 
+  @RequiredUIAccess
   @Override
   public ChangesBrowserSettingsEditor<CompositeCommittedChangesProvider.CompositeChangeBrowserSettings> createFilterUI(boolean showDateFilter) {
-    return new CompositeChangesBrowserSettingsEditor();
+    return new CompositeChangesBrowserSettingsEditor(myBaseVcss);
   }
 
   @Override
@@ -129,7 +144,6 @@ public class CompositeCommittedChangesProvider implements CommittedChangesProvid
 
   @Override
   public @Nullable VcsCommittedViewAuxiliary createActions(DecoratorManager manager, RepositoryLocation location) {
-    JTabbedPane tabbedPane = null;
     List<AnAction> actions = null;
     List<AnAction> toolbarActions = null;
 
@@ -139,8 +153,7 @@ public class CompositeCommittedChangesProvider implements CommittedChangesProvid
       if (provider != null) {
         VcsCommittedViewAuxiliary auxiliary = provider.createActions(manager, location);
         if (auxiliary != null) {
-          if (tabbedPane == null) {
-            tabbedPane = new JBTabbedPane();
+          if (actions == null) {
             actions = new ArrayList<>();
             toolbarActions = new ArrayList<>();
           }
@@ -150,9 +163,7 @@ public class CompositeCommittedChangesProvider implements CommittedChangesProvid
         }
       }
     }
-    if (tabbedPane != null) {
-      JPanel panel = new JPanel();
-      panel.add(tabbedPane);
+    if (actions != null) {
       return new VcsCommittedViewAuxiliary(actions, new Runnable() {
         @Override
         public void run() {
@@ -212,108 +223,136 @@ public class CompositeCommittedChangesProvider implements CommittedChangesProvid
     }
   }
 
-  private class CompositeChangesBrowserSettingsEditor implements ChangesBrowserSettingsEditor<CompositeChangeBrowserSettings> {
-    private final JPanel myCompositePanel;
-    private final DateFilterComponent myDateFilter;
-    private CompositeChangeBrowserSettings mySettings;
-    private final Map<AbstractVcs, ChangesBrowserSettingsEditor> myEditors = new HashMap<>();
-    private final Map<AbstractVcs, JCheckBox> myEnabledCheckboxes = new HashMap<>();
+  /**
+   * The period is the same for all systems, each of them has its other criteria below a check box which includes it.
+   */
+  private static class CompositeChangesBrowserSettingsEditor implements ChangesBrowserSettingsEditor<CompositeChangeBrowserSettings> {
+    private record VcsFilter(AbstractVcs vcs, CheckBox includeBox, ChangesBrowserSettingsEditor<ChangeBrowserSettings> editor) {
+      @RequiredUIAccess
+      private boolean isIncluded() {
+        return includeBox.getValueOrError();
+      }
 
-    public CompositeChangesBrowserSettingsEditor() {
-      myCompositePanel = new JPanel();
-      myCompositePanel.setLayout(new BoxLayout(myCompositePanel, BoxLayout.Y_AXIS));
-      myDateFilter = new DateFilterComponent();
-      myCompositePanel.add(myDateFilter.getPanel());
-      for(AbstractVcs vcs: myBaseVcss) {
-        CommittedChangesProvider provider = vcs.getCommittedChangesProvider();
-        assert provider != null;
-        final ChangesBrowserSettingsEditor editor = provider.createFilterUI(false);
-        myEditors.put(vcs, editor);
-
-        JPanel wrapperPane = new JPanel(new BorderLayout());
-        wrapperPane.setBorder(IdeBorderFactory.createTitledBorder(vcs.getDisplayName().get(), true));
-        final JCheckBox checkBox = new JCheckBox(VcsLocalize.compositeChangeProviderIncludeVcsCheckbox(vcs.getDisplayName()).get(), true);
-        checkBox.addActionListener(new ActionListener() {
-          @Override
-          public void actionPerformed(ActionEvent e) {
-            updateVcsEnabled(checkBox, editor);
-          }
-        });
-        wrapperPane.add(checkBox, BorderLayout.NORTH);
-        myEnabledCheckboxes.put(vcs, checkBox);
-        wrapperPane.add(editor.getComponent(), BorderLayout.CENTER);
-        myCompositePanel.add(wrapperPane);
+      @RequiredUIAccess
+      private void updateEnabled() {
+        editor.getComponent().setEnabledRecursive(isIncluded());
+        if (isIncluded()) {
+          editor.updateEnabledControls();
+        }
       }
     }
 
-    private void updateVcsEnabled(JCheckBox checkBox, ChangesBrowserSettingsEditor editor) {
-      UIUtil.setEnabled(editor.getComponent(), checkBox.isSelected(), true);
-      if (checkBox.isSelected()) {
-        editor.updateEnabledControls();
+    private final VerticalLayout myLayout = VerticalLayout.create(Space.MEDIUM);
+    private final DateFilterComponent myDateFilter;
+    private final List<VcsFilter> myFilters = new ArrayList<>();
+    private final List<Runnable> myChangeListeners = new ArrayList<>();
+    private CompositeChangeBrowserSettings mySettings;
+
+    @RequiredUIAccess
+    private CompositeChangesBrowserSettingsEditor(List<AbstractVcs> vcses) {
+      myDateFilter = new DateFilterComponent();
+      myDateFilter.addChangeListener(this::fireChanged);
+      myLayout.add(myDateFilter.getComponent());
+
+      for (AbstractVcs vcs : vcses) {
+        CommittedChangesProvider provider = vcs.getCommittedChangesProvider();
+        assert provider != null;
+        //noinspection unchecked
+        ChangesBrowserSettingsEditor<ChangeBrowserSettings> editor = provider.createFilterUI(false);
+        CheckBox includeBox = CheckBox.create(VcsLocalize.compositeChangeProviderIncludeVcsCheckbox(vcs.getDisplayName()), true);
+        VcsFilter filter = new VcsFilter(vcs, includeBox, editor);
+        myFilters.add(filter);
+
+        includeBox.addValueListener(event -> {
+          filter.updateEnabled();
+          fireChanged();
+        });
+        editor.addChangeListener(this::fireChanged);
+
+        myLayout.add(LabeledLayout.create(
+          vcs.getDisplayName(),
+          DockLayout.create(Space.MEDIUM).top(includeBox).center(editor.getComponent())
+        ));
+      }
+    }
+
+    @RequiredUIAccess
+    private void fireChanged() {
+      for (Runnable listener : myChangeListeners) {
+        listener.run();
       }
     }
 
     @Override
-    public JComponent getComponent() {
-      return myCompositePanel;
+    public Component getComponent() {
+      return myLayout;
     }
 
+    @RequiredUIAccess
     @Override
     public CompositeChangeBrowserSettings getSettings() {
       Set<AbstractVcs> enabledVcss = new HashSet<>();
-      for(AbstractVcs vcs: myEditors.keySet()) {
-        ChangeBrowserSettings settings = myEditors.get(vcs).getSettings();
+      for (VcsFilter filter : myFilters) {
+        ChangeBrowserSettings settings = filter.editor().getSettings();
         myDateFilter.saveValues(settings);
-        mySettings.put(vcs, settings);
-        if (myEnabledCheckboxes.get(vcs).isSelected()) {
-          enabledVcss.add(vcs);
+        mySettings.put(filter.vcs(), settings);
+        if (filter.isIncluded()) {
+          enabledVcss.add(filter.vcs());
         }
       }
       mySettings.setEnabledVcss(enabledVcss);
       return mySettings;
     }
 
+    @RequiredUIAccess
     @Override
     public void setSettings(CompositeChangeBrowserSettings settings) {
       mySettings = settings;
-      boolean dateFilterInitialized = false;
-      for(AbstractVcs vcs: myEditors.keySet()) {
-        ChangeBrowserSettings vcsSettings = mySettings.get(vcs);
-        ChangesBrowserSettingsEditor editor = myEditors.get(vcs);
-        //noinspection unchecked
-        editor.setSettings(vcsSettings);
-        if (!dateFilterInitialized) {
-          myDateFilter.initValues(vcsSettings);
-          dateFilterInitialized = true;
-        }
-        JCheckBox checkBox = myEnabledCheckboxes.get(vcs);
-        checkBox.setSelected(settings.getEnabledVcss().contains(vcs));
-        updateVcsEnabled(checkBox, editor);
+      for (VcsFilter filter : myFilters) {
+        filter.editor().setSettings(settings.get(filter.vcs()));
+        filter.includeBox().setValue(settings.getEnabledVcss().contains(filter.vcs()), false);
+        filter.updateEnabled();
+      }
+      if (!myFilters.isEmpty()) {
+        myDateFilter.initValues(settings.get(myFilters.getFirst().vcs()));
       }
     }
 
+    @RequiredUIAccess
     @Override
-    public @Nullable String validateInput() {
-      for(ChangesBrowserSettingsEditor editor: myEditors.values()) {
-        String result = editor.validateInput();
-        if (result != null) return result;
+    public LocalizeValue validateInput() {
+      LocalizeValue dateError = myDateFilter.validateInput();
+      if (dateError.isNotEmpty()) {
+        return dateError;
       }
-      return null;
+      for (VcsFilter filter : myFilters) {
+        LocalizeValue error = filter.isIncluded() ? filter.editor().validateInput() : LocalizeValue.empty();
+        if (error.isNotEmpty()) {
+          return error;
+        }
+      }
+      return LocalizeValue.empty();
     }
 
+    @RequiredUIAccess
     @Override
     public void updateEnabledControls() {
-      for(ChangesBrowserSettingsEditor editor: myEditors.values()) {
-        editor.updateEnabledControls();
+      myDateFilter.updateEnabled();
+      for (VcsFilter filter : myFilters) {
+        filter.updateEnabled();
       }
+    }
+
+    @Override
+    public void addChangeListener(@RequiredUIAccess Runnable listener) {
+      myChangeListeners.add(listener);
     }
 
     @Override
     public String getDimensionServiceKey() {
-      StringBuilder result = new StringBuilder();
-      result.append("Composite");
-      for(AbstractVcs vcs: myBaseVcss) {
-        result.append(".").append(vcs.getDisplayName());
+      StringBuilder result = new StringBuilder("Composite");
+      for (VcsFilter filter : myFilters) {
+        result.append(".").append(filter.vcs().getId());
       }
       return result.toString();
     }

@@ -19,28 +19,44 @@ import consulo.application.Application;
 import consulo.execution.unscramble.StacktraceAnalyzer;
 import consulo.ide.impl.idea.openapi.application.ex.ClipboardAnalyzeListener;
 import consulo.project.Project;
-
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
 
 /**
+ * Shows a stack trace which was copied outside, the way the dialog would do with what was chosen in it the last time.
+ *
  * @author Konstantin Bulenkov
  */
 public class StacktraceAnalyzerListener extends ClipboardAnalyzeListener<StacktraceAnalyzer> {
+    private final Application myApplication;
+    private final UnscrambleManager myUnscrambleManager;
 
-  @Override
-  protected void handle(Project project, String value, StacktraceAnalyzer stacktraceAnalyzer) {
-    UnscrambleDialog dialog = new UnscrambleDialog(project, stacktraceAnalyzer);
-    dialog.createNormalizeTextAction().actionPerformed(null);
-    dialog.doOKAction();
-  }
-
-  @Override
-  public @Nullable StacktraceAnalyzer canHandle(String value) {
-    for (StacktraceAnalyzer stacktraceAnalyzer : Application.get().getExtensionList(StacktraceAnalyzer.class)) {
-        if (stacktraceAnalyzer.isStacktrace(value)) {
-          return stacktraceAnalyzer;
-        }
+    public StacktraceAnalyzerListener(Application application, UnscrambleManager unscrambleManager) {
+        myApplication = application;
+        myUnscrambleManager = unscrambleManager;
     }
-    return null;
-  }
+
+    @RequiredUIAccess
+    @Override
+    protected void handle(Project project, String value, StacktraceAnalyzer stacktraceAnalyzer) {
+        new StacktraceAnalysis(
+            stacktraceAnalyzer,
+            myUnscrambleManager.getLastUnscrambler(stacktraceAnalyzer),
+            myUnscrambleManager.getLastLogFile(),
+            stacktraceAnalyzer.normalizeStacktrace(StringUtil.convertLineSeparators(value))
+        ).start(project, () -> {
+            // nobody asked for this analysis, so nobody is told that it failed
+        });
+    }
+
+    @Override
+    public @Nullable StacktraceAnalyzer canHandle(String value) {
+        for (StacktraceAnalyzer stacktraceAnalyzer : myApplication.getExtensionList(StacktraceAnalyzer.class)) {
+            if (stacktraceAnalyzer.isStacktrace(value)) {
+                return stacktraceAnalyzer;
+            }
+        }
+        return null;
+    }
 }

@@ -34,6 +34,8 @@ import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.project.ui.notification.NotificationType;
 import consulo.ui.ModalityState;
+import consulo.ui.UIAccess;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.MultiMap;
 import consulo.util.lang.Pair;
@@ -396,7 +398,10 @@ public class CommittedChangesCache implements PersistentStateComponent<Committed
     return true;
   }
 
-  public void hasCachesForAnyRoot(final @Nullable Consumer<Boolean> continuation) {
+  /**
+   * @param uiAccess the session the answer is given to
+   */
+  public void hasCachesForAnyRoot(UIAccess uiAccess, @RequiredUIAccess Consumer<Boolean> continuation) {
     myTaskQueue.run(new Runnable() {
       @Override
       public void run() {
@@ -407,12 +412,11 @@ public class CommittedChangesCache implements PersistentStateComponent<Committed
         catch (ProcessCanceledException e) {
           success.set(true);
         }
-        ApplicationManager.getApplication().invokeLater(new Runnable() {
-          @Override
-          public void run() {
+        uiAccess.give(() -> {
+          if (!myProject.isDisposed()) {
             continuation.accept(success.get());
           }
-        }, myProject.getDisposed());
+        });
       }
     });
   }

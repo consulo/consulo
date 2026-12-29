@@ -308,6 +308,32 @@ errors.panel.go.to.errors.first.radio:
     text: Go to high priority problems only
 errors.panel.go.to.next.error.warning.radio:
     text: Go to next problem
+export.to.html.all.files.in.directory.radio:
+    text: All files in &directory {0}
+export.to.html.file.name.radio:
+    text: '&File {0}'
+export.to.html.generating.file.progress:
+    text: 'Generating file: {0}'
+export.to.html.include.subdirectories.checkbox:
+    text: '&Include subdirectories'
+export.to.html.open.generated.html.checkbox:
+    text: Open generated HTML in &browser
+export.to.html.options.group:
+    text: Options
+export.to.html.options.show.line.numbers.checkbox:
+    text: Show &line numbers
+export.to.html.output.directory.label:
+    text: '&Output directory:'
+export.to.html.save.button:
+    text: Export
+export.to.html.select.output.directory.description:
+    text: HTML files will be exported to this directory
+export.to.html.select.output.directory.title:
+    text: Select output directory
+export.to.html.selected.text.radio:
+    text: '&Selected text'
+export.to.html.title:
+    text: Export to HTML
 file.not.found:
     text: 'File not found: {0}'
 forced.soft.wrap.dont.show.again.message:
@@ -328,6 +354,8 @@ hector.highlighting.level.title:
     text: Highlighting Level
 hector.import.popup.checkbox:
     text: Import &popup
+hector.included.into.label:
+    text: 'Included into:'
 hector.inspections.slider.label:
     text: Inspections
 hector.none.slider.label:

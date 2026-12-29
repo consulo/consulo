@@ -30,8 +30,6 @@ import java.util.Map;
  */
 @Tag("parameters")
 public class BackgroundTaskByVfsParametersImpl implements BackgroundTaskByVfsParameters {
-  public static BackgroundTaskByVfsParametersImpl EMPTY = new BackgroundTaskByVfsParametersImpl(null);
-
   @Transient
   private final Project myProject;
 

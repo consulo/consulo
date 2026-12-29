@@ -17,10 +17,10 @@ package consulo.versionControlSystem.impl.internal.change.commited;
 
 import consulo.annotation.component.ActionImpl;
 import consulo.platform.base.localize.ActionLocalize;
+import consulo.ui.MessageBoxes;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.Presentation;
-import consulo.ui.ex.awt.Messages;
-import consulo.ui.ex.awt.UIUtil;
 import consulo.versionControlSystem.FilePath;
 import consulo.versionControlSystem.action.VcsContext;
 import consulo.versionControlSystem.change.Change;
@@ -69,18 +69,24 @@ public class GetCommittedChangelistAction extends AbstractCommonUpdateAction {
                 }
             }
         }
-        if (intersectingChanges.size() > 0) {
-            int rc = Messages.showOkCancelDialog(
-                context.getProject(),
-                VcsLocalize.getCommittedChangesIntersectingPrompt(intersectingChanges.size(), selectedChangeLists.size()).get(),
-                VcsLocalize.getCommittedChangesTitle().get(),
-                UIUtil.getQuestionIcon()
-            );
-            if (rc != Messages.OK) {
-                return;
-            }
+        if (intersectingChanges.isEmpty()) {
+            super.actionPerformed(context);
+            return;
         }
-        super.actionPerformed(context);
+
+        UIAccess uiAccess = UIAccess.current();
+        MessageBoxes.okCancel()
+            .title(VcsLocalize.getCommittedChangesTitle())
+            .text(VcsLocalize.getCommittedChangesIntersectingPrompt(intersectingChanges.size(), selectedChangeLists.size()))
+            .showAsync(context.getProject())
+            .whenCompleteAsync(
+                (confirmed, error) -> {
+                    if (Boolean.TRUE.equals(confirmed)) {
+                        super.actionPerformed(context);
+                    }
+                },
+                uiAccess
+            );
     }
 
     @Override
