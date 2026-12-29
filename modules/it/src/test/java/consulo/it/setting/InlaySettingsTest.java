@@ -175,7 +175,10 @@ public class InlaySettingsTest {
             assertThat(project.getUIAccess().giveAsync(page::isModified).get(30, TimeUnit.SECONDS)).isFalse();
         }
         finally {
-            Disposer.dispose(uiDisposable);
+            project.getUIAccess().giveAsync(() -> {
+                Disposer.dispose(uiDisposable);
+                return null;
+            }).get(30, TimeUnit.SECONDS);
         }
     }
 }

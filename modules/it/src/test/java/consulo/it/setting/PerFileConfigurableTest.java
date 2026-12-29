@@ -119,8 +119,11 @@ public class PerFileConfigurableTest {
     }
 
     @AfterEach
-    public void tearDown() {
-        Disposer.dispose(myUIDisposable);
+    public void tearDown(CodeInsightTestFixture fixture) throws Exception {
+        onUIThread(fixture, () -> {
+            Disposer.dispose(myUIDisposable);
+            return null;
+        });
     }
 
     @Test

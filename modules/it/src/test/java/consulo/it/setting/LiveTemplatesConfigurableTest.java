@@ -62,8 +62,11 @@ public class LiveTemplatesConfigurableTest {
     }
 
     @AfterEach
-    public void tearDown() {
-        Disposer.dispose(myUIDisposable);
+    public void tearDown(CodeInsightTestFixture fixture) throws Exception {
+        onUIThread(fixture, () -> {
+            Disposer.dispose(myUIDisposable);
+            return null;
+        });
         TemplateSettingsImpl.getInstanceImpl().setTemplates(myGroups);
     }
 

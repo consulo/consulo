@@ -214,6 +214,10 @@ final class LiveTemplatesPanel {
     private @Nullable LiveTemplateEditorPanel myEditorPanel;
     private boolean myUpdatingChecks;
     private int myUpdateCount;
+    /**
+     * The tree is updated in the background, the page can be closed before it is done.
+     */
+    private boolean myDisposed;
 
     @RequiredUIAccess
     LiveTemplatesPanel(
@@ -227,6 +231,7 @@ final class LiveTemplatesPanel {
         myEditorBoxBuilderFactory = editorBoxBuilderFactory;
         myDialogService = dialogService;
         myUIDisposable = uiDisposable;
+        Disposer.register(uiDisposable, () -> myDisposed = true);
         myProcessors = application.getExtensionPoint(TemplateOptionalProcessor.class).getExtensionList();
         myDrafts = new LiveTemplateDrafts(settings);
 
@@ -505,7 +510,7 @@ final class LiveTemplatesPanel {
         myDefaultsDeleted = !myDrafts.getDeletedDefaults().isEmpty();
         myUpdatingChecks = true;
         myTree.refreshAll().whenCompleteAsync((ignored, error) -> {
-            if (updateCount != myUpdateCount) {
+            if (myDisposed || updateCount != myUpdateCount) {
                 return;
             }
             updateChecks();
@@ -523,7 +528,7 @@ final class LiveTemplatesPanel {
                 return;
             }
             root.findChild(value -> value == group).thenAcceptAsync(node -> {
-                if (node != null) {
+                if (node != null && !myDisposed) {
                     myTree.expand(node).thenRunAsync(() -> select(node, toSelect, updateCount, focusEditor, uiAccess), uiAccess);
                 }
             }, uiAccess);
@@ -533,7 +538,7 @@ final class LiveTemplatesPanel {
     @RequiredUIAccess
     private void select(TreeNode<Object> parent, Object toSelect, int updateCount, boolean focusEditor, UIAccess uiAccess) {
         parent.findChild(value -> value == toSelect).thenAcceptAsync(node -> {
-            if (node == null || updateCount != myUpdateCount) {
+            if (myDisposed || node == null || updateCount != myUpdateCount) {
                 return;
             }
             myTree.select(node);
@@ -564,6 +569,9 @@ final class LiveTemplatesPanel {
 
     @RequiredUIAccess
     private void focusEditor() {
+        if (myDisposed) {
+            return;
+        }
         LiveTemplateEditorPanel editorPanel = myEditorPanel;
         if (editorPanel != null) {
             editorPanel.focusKey();

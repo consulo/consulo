@@ -63,8 +63,11 @@ public class SmallSettingsPagesTest {
     }
 
     @AfterEach
-    public void tearDown() {
-        Disposer.dispose(myPage);
+    public void tearDown(CodeInsightTestFixture fixture) throws Exception {
+        onUIThread(fixture, () -> {
+            Disposer.dispose(myPage);
+            return null;
+        });
     }
 
     @Test
