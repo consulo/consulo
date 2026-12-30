@@ -175,6 +175,10 @@ public class ConsuloAppShellConfigurator implements AppShellConfigurator {
       (() => {
           const sheet = new CSSStyleSheet();
 
+          // a click below the last row focuses the scroller of a grid, and the next key makes the browser draw its
+          // black ring around the whole grid. the scroller has no part a rule of the document could name
+          const scrollerFocus = '\\n:host(vaadin-grid) #table:focus { outline: none; }';
+
           const adopt = root => {
               if (!root.adoptedStyleSheets.includes(sheet)) {
                   root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
@@ -203,7 +207,7 @@ public class ConsuloAppShellConfigurator implements AppShellConfigurator {
           // adopted by a root updates in place when it is replaced, so filling it in late is fine
           fetch('/consulo/scrollbar.css')
               .then(response => response.text())
-              .then(text => sheet.replaceSync(text));
+              .then(text => sheet.replaceSync(text + scrollerFocus));
 
           // a component whose class was defined before the patch above may hand out a root the patch never
           // saw, and flow builds the whole ui long after the document is loaded - so the tree is swept again
