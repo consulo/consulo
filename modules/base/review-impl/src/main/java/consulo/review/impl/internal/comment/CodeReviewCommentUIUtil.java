@@ -117,6 +117,7 @@ public final class CodeReviewCommentUIUtil {
         lastReplyDateLabel.setForegroundColor(ComponentColors.DISABLED_TEXT);
 
         HorizontalLayout panel = HorizontalLayout.create(HORIZONTAL_GAP);
+        panel.addStyle(HorizontalLayoutStyle.TRANSPARENT_BACKGROUND);
         panel.paddingBuilder().verticalSet(VERTICAL_PADDING).apply();
         panel.add(authorsPanel);
         panel.add(repliesLink);

@@ -23,6 +23,7 @@ import consulo.codeEditor.markup.GutterIconRenderer;
 import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.layout.DockLayout;
+import consulo.ui.layout.LayoutStyle;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Objects;
@@ -33,10 +34,21 @@ public class CodeReviewComponentInlayRenderer extends ComponentInlayRenderer {
 
     @RequiredUIAccess
     public CodeReviewComponentInlayRenderer(Component actualComponent) {
-        super(DockLayout.create().center(actualComponent), ComponentInlayAlignment.FIT_VIEWPORT_WIDTH);
+        super(createWrapper(actualComponent), ComponentInlayAlignment.FIT_VIEWPORT_WIDTH);
         myActualComponent = actualComponent;
         // 52 for avatar and gaps
         setMaxWidth(CodeReviewEditorUIConstants.TEXT_CONTENT_WIDTH.plusPixel(52));
+    }
+
+    /**
+     * Paints nothing itself: the lines of the editor are seen around the rounded frame of the component.
+     */
+    @RequiredUIAccess
+    private static Component createWrapper(Component actualComponent) {
+        DockLayout wrapper = DockLayout.create();
+        wrapper.addStyle(LayoutStyle.TRANSPARENT_BACKGROUND);
+        wrapper.center(actualComponent);
+        return wrapper;
     }
 
     public boolean isVisible() {

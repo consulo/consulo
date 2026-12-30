@@ -20,7 +20,6 @@ import consulo.disposer.Disposer;
 import consulo.localize.LocalizeValue;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.review.comment.CodeReviewNewCommentViewModel;
-import consulo.review.impl.internal.CodeReviewColorUtil;
 import consulo.review.impl.internal.comment.CodeReviewCommentTextFieldFactory;
 import consulo.review.impl.internal.comment.CodeReviewCommentUIUtil;
 import consulo.review.impl.internal.list.ReviewListCellRenderer;
@@ -39,6 +38,7 @@ import consulo.ui.Space;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.layout.HorizontalLayout;
 import consulo.ui.layout.HorizontalLayoutStyle;
+import consulo.ui.layout.LayoutStyle;
 import consulo.ui.layout.VerticalLayout;
 import consulo.ui.messageList.MessageList;
 import consulo.ui.messageList.MessageListStyle;
@@ -70,6 +70,7 @@ public final class CodeReviewThreadComponentFactory {
     @RequiredUIAccess
     public static Component create(Disposable parentDisposable, CodeReviewThreadViewModel thread, boolean compact) {
         VerticalLayout root = VerticalLayout.create(Space.NONE);
+        root.addStyle(LayoutStyle.TRANSPARENT_BACKGROUND);
 
         CollapsibleTimelineItemViewModel collapsible = !compact && thread instanceof CollapsibleTimelineItemViewModel vm ? vm : null;
         if (!compact) {
@@ -91,6 +92,7 @@ public final class CodeReviewThreadComponentFactory {
         Hyperlink expander = Hyperlink.create(LocalizeValue.empty(), event -> thread.unfoldReplies());
         expander.setVisible(false);
         VerticalLayout expanderPanel = VerticalLayout.create(Space.NONE).add(expander);
+        expanderPanel.addStyle(LayoutStyle.TRANSPARENT_BACKGROUND);
         expanderPanel.paddingBuilder().verticalSet(Space.SMALL).leftSet(Space.X_LARGE).apply();
         expanderPanel.setVisible(false);
         root.add(expanderPanel);
@@ -115,17 +117,6 @@ public final class CodeReviewThreadComponentFactory {
                 resolveLink,
                 CodeReviewCommentTextFieldFactory.HintKind.REPLY);
             root.add(replyInput);
-        }
-
-        // in the editor every part stands on the editor background the frame around them has - on the desktop a
-        // layout paints a background of its own otherwise
-        if (compact) {
-            root.setBackgroundColor(CodeReviewColorUtil.EDITOR_BACKGROUND);
-            foldedControls.setBackgroundColor(CodeReviewColorUtil.EDITOR_BACKGROUND);
-            expanderPanel.setBackgroundColor(CodeReviewColorUtil.EDITOR_BACKGROUND);
-            if (replyInput != null) {
-                replyInput.setBackgroundColor(CodeReviewColorUtil.EDITOR_BACKGROUND);
-            }
         }
 
         @Nullable ObservableValue<Boolean> writingReply = thread.isWritingReply();
@@ -232,6 +223,7 @@ public final class CodeReviewThreadComponentFactory {
                                           boolean showLocation,
                                           @Nullable CollapsibleTimelineItemViewModel collapsible) {
         HorizontalLayout header = HorizontalLayout.create(Space.LARGE);
+        header.addStyle(HorizontalLayoutStyle.TRANSPARENT_BACKGROUND);
         String location = showLocation ? thread.getLocation() : null;
         if (location != null) {
             if (thread.canNavigate()) {

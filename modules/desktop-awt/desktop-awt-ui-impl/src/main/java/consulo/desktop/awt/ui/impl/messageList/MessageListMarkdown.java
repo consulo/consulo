@@ -133,7 +133,7 @@ final class MessageListMarkdown {
         String border = ColorUtil.toHtmlColor(TargetAWT.to(ComponentColors.BORDER));
         String muted = ColorUtil.toHtmlColor(UIUtil.getContextHelpForeground());
         String link = ColorUtil.toHtmlColor(TargetAWT.to(ComponentColors.LINK_FOREGROUND));
-        return "html { overflow: hidden; margin: 0; padding: 0; }"
+        return "html { overflow: hidden; margin: 0; padding: 0; background-color: transparent; }"
             + " body { overflow: hidden; margin: 0; padding: 0; font-family: '" + font.getFamily() + "';"
             + " font-size: " + font.getSize() + "px; color: " + text + "; }"
             + "p { margin: 0 0 6px 0; } p.plain { margin: 0; }"

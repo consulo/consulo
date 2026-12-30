@@ -173,6 +173,8 @@ public class TimelineDiffComponentFactoryImpl implements TimelineDiffComponentFa
         Card card = createDiffCard(parentDisposable, filePath, expandCollapseButton, fileNameClickListener);
 
         VerticalLayout body = VerticalLayout.create(Space.NONE);
+        // the frame of the editor takes the colour of the nearest opaque parent, the rounded card is not one
+        body.setBackgroundColor(CodeReviewColorUtil.EDITOR_BACKGROUND);
         card.add(body);
 
         AtomicReference<@Nullable Disposable> diffDisposable = new AtomicReference<>();

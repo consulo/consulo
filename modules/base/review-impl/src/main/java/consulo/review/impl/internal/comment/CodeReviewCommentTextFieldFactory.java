@@ -48,6 +48,7 @@ import consulo.ui.ex.keymap.util.KeymapUtil;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.HorizontalLayout;
 import consulo.ui.layout.HorizontalLayoutStyle;
+import consulo.ui.layout.LayoutStyle;
 import consulo.ui.layout.VerticalLayout;
 import consulo.ui.messageList.MessageInput;
 import consulo.ui.style.ComponentColors;
@@ -121,6 +122,7 @@ public final class CodeReviewCommentTextFieldFactory {
         input.setPlaceholder(placeholder);
         input.setSendText(sendText);
         HorizontalLayout secondarySubmitActions = HorizontalLayout.create(Space.MEDIUM);
+        secondarySubmitActions.addStyle(HorizontalLayoutStyle.TRANSPARENT_BACKGROUND);
         secondarySubmitActions.setVisible(false);
         if (vm.canSuggestChange()) {
             Hyperlink insertSuggestion = Hyperlink.create(ReviewLocalize.reviewSuggestedChangeInsertAction(),
@@ -162,6 +164,7 @@ public final class CodeReviewCommentTextFieldFactory {
         });
 
         DockLayout panel = DockLayout.create(Space.X_SMALL);
+        panel.addStyle(LayoutStyle.TRANSPARENT_BACKGROUND);
         panel.center(input);
         panel.bottom(error);
         return panel;
@@ -301,10 +304,12 @@ public final class CodeReviewCommentTextFieldFactory {
     @RequiredUIAccess
     private static Component layoutEditorInput(EditorBox editor, Label hint, Component actions, Label error) {
         DockLayout actionsRow = DockLayout.create(Space.MEDIUM);
+        actionsRow.addStyle(LayoutStyle.TRANSPARENT_BACKGROUND);
         actionsRow.left(hint);
         actionsRow.right(actions);
 
         VerticalLayout panel = VerticalLayout.create(Space.X_SMALL);
+        panel.addStyle(LayoutStyle.TRANSPARENT_BACKGROUND);
         panel.add(editor);
         panel.add(actionsRow);
         panel.add(error);
@@ -332,8 +337,10 @@ public final class CodeReviewCommentTextFieldFactory {
         Avatar avatar = Avatar.create(LocalizeValue.of(user.getPresentableName()), user.getAvatarIcon());
         avatar.addStyle(AvatarStyle.SMALL);
         VerticalLayout avatarBox = VerticalLayout.create(Space.NONE).add(avatar);
+        avatarBox.addStyle(LayoutStyle.TRANSPARENT_BACKGROUND);
 
         DockLayout row = DockLayout.create(Space.MEDIUM);
+        row.addStyle(LayoutStyle.TRANSPARENT_BACKGROUND);
         row.left(avatarBox);
         row.center(input);
         return row;
@@ -402,6 +409,7 @@ public final class CodeReviewCommentTextFieldFactory {
         });
 
         DockLayout panel = DockLayout.create(Space.X_SMALL);
+        panel.addStyle(LayoutStyle.TRANSPARENT_BACKGROUND);
         panel.center(input);
         panel.bottom(error);
         return panel;

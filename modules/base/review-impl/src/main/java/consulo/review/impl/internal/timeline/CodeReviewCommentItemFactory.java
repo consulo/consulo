@@ -32,6 +32,7 @@ import consulo.ui.Component;
 import consulo.ui.Space;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.layout.HorizontalLayout;
+import consulo.ui.layout.HorizontalLayoutStyle;
 import consulo.ui.messageList.AsyncHtmlImageLoader;
 import consulo.ui.messageList.MessageList;
 import consulo.ui.messageList.MessageListItem;
@@ -159,6 +160,7 @@ public final class CodeReviewCommentItemFactory {
             return null;
         }
         HorizontalLayout actions = HorizontalLayout.create(Space.SMALL);
+        actions.addStyle(HorizontalLayoutStyle.TRANSPARENT_BACKGROUND);
         if (comment.canEdit()) {
             actions.add(CodeReviewCommentUIUtil.createEditButton(comment::editBody));
         }

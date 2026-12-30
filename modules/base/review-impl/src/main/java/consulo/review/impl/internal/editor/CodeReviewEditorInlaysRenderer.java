@@ -28,13 +28,13 @@ import consulo.review.editor.CodeReviewEditorKeys;
 import consulo.review.editor.CodeReviewInlayModel;
 import consulo.review.editor.CodeReviewMultilineCommentableEditorModel;
 import consulo.review.editor.CodeReviewThreadInlayModel;
-import consulo.review.impl.internal.CodeReviewColorUtil;
 import consulo.review.timeline.thread.CodeReviewTrackableItemViewModel;
 import consulo.review.util.ReviewUIUtil;
 import consulo.ui.Component;
 import consulo.ui.Space;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.layout.DockLayout;
+import consulo.ui.layout.LayoutStyle;
 import consulo.util.concurrent.coroutine.ObservableValue;
 import org.jspecify.annotations.Nullable;
 
@@ -140,7 +140,7 @@ public final class CodeReviewEditorInlaysRenderer {
     private static Component withNavigationData(Component component, Editor editor, CodeReviewInlayModel vm) {
         DockLayout wrapper = DockLayout.create(Space.NONE);
         wrapper.center(component);
-        wrapper.setBackgroundColor(CodeReviewColorUtil.EDITOR_BACKGROUND);
+        wrapper.addStyle(LayoutStyle.TRANSPARENT_BACKGROUND);
         wrapper.putUserData(UiDataProvider.KEY, sink -> {
             sink.set(CodeReviewEditorKeys.NAVIGABLE_EDITOR_KEY, editor);
             if (vm instanceof CodeReviewThreadInlayModel threadInlay) {

@@ -28,6 +28,7 @@ import consulo.ui.Component;
 import consulo.ui.Hyperlink;
 import consulo.ui.Space;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.layout.LayoutStyle;
 import consulo.ui.layout.VerticalLayout;
 
 /**
@@ -53,7 +54,6 @@ public final class CodeReviewEditorComponentsFactory {
             ReviewLocalize.reviewCommentPlaceholder(),
             ReviewLocalize.reviewCommentSubmit(),
             cancel);
-        input.setBackgroundColor(CodeReviewColorUtil.EDITOR_BACKGROUND);
         return createEditorInlayPanel(input);
     }
 
@@ -67,7 +67,7 @@ public final class CodeReviewEditorComponentsFactory {
 
         VerticalLayout margin = VerticalLayout.create(Space.NONE).add(card);
         margin.paddingBuilder().leftSet(Space.MEDIUM).verticalSet(Space.SMALL).apply();
-        margin.setBackgroundColor(CodeReviewColorUtil.EDITOR_BACKGROUND);
+        margin.addStyle(LayoutStyle.TRANSPARENT_BACKGROUND);
         return margin;
     }
 }

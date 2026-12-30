@@ -19,7 +19,7 @@ import consulo.annotation.component.ExtensionImpl;
 import consulo.application.dumb.DumbAware;
 import consulo.fileEditor.EditorTabTitleProvider;
 import consulo.project.Project;
-import consulo.review.localize.ReviewLocalize;
+import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
@@ -29,15 +29,26 @@ import org.jspecify.annotations.Nullable;
  */
 @ExtensionImpl
 public class CodeReviewTimelineTabTitleProvider implements EditorTabTitleProvider, DumbAware {
+    private static final int MAX_LENGTH = 32;
+    private static final int MAX_NUMBER_LENGTH = 8;
+
     @Override
     public @Nullable String getEditorTabTitle(Project project, VirtualFile file) {
-        return file instanceof CodeReviewTimelineVirtualFile timelineFile ? timelineFile.getDisplayName().get() : null;
+        return file instanceof CodeReviewTimelineVirtualFile timelineFile ? shorten(timelineFile.getDisplayName().get()) : null;
+    }
+
+    /**
+     * Cuts the title of the review and keeps the number at its end.
+     */
+    private static String shorten(String title) {
+        int numberLength = title.length() - title.lastIndexOf(' ');
+        return StringUtil.shortenTextWithEllipsis(title, MAX_LENGTH, numberLength <= MAX_NUMBER_LENGTH ? numberLength : 0, true);
     }
 
     @Override
     public @Nullable String getEditorTabTooltipText(Project project, VirtualFile file) {
         if (file instanceof CodeReviewTimelineVirtualFile timelineFile) {
-            return ReviewLocalize.reviewTimelineEditorName().get() + ": " + timelineFile.getDescription().get();
+            return timelineFile.getDisplayName().get() + " (" + timelineFile.getDescription().get() + ")";
         }
         return null;
     }
