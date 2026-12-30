@@ -29,12 +29,13 @@ public class CoverageListRootNode extends CoverageListNode {
     @Override
     @RequiredReadAction
     public Collection<? extends AbstractTreeNode> getChildren() {
-        if (!myStateBean.myFlattenPackages) {
+        CoverageViewExtension extension =
+            myBundle.getCoverageEngine().createCoverageViewExtension(getProject(), myBundle, myStateBean);
+        // the option is shared by all engines
+        if (!myStateBean.myFlattenPackages || !extension.supportFlattenPackages()) {
             return super.getChildren();
         }
-        List<AbstractTreeNode> nodes = myBundle.getCoverageEngine()
-            .createCoverageViewExtension(getProject(), myBundle, myStateBean)
-            .createTopLevelNodes();
+        List<AbstractTreeNode> nodes = extension.createTopLevelNodes();
         for (AbstractTreeNode node : nodes) {
             node.setParent(this);
         }

@@ -389,12 +389,15 @@ public class CoverageDataManagerImpl extends CoverageDataManager implements Pers
     @Override
     public void triggerPresentationUpdate() {
         renewInformationInEditors();
-        UIUtil.invokeLaterIfNeeded(() -> {
+        myProject.getUIAccess().giveIfNeed(() -> {
             if (myProject.isDisposed()) {
                 return;
             }
-            ProjectView.getInstance(myProject).refresh();
             CoverageViewManagerImpl.getInstance(myProject).updateView();
+            ProjectView projectView = myProject.getInstanceIfCreated(ProjectView.class);
+            if (projectView != null) {
+                projectView.refresh();
+            }
         });
     }
 

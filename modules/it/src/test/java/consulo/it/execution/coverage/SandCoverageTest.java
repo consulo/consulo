@@ -210,7 +210,6 @@ public class SandCoverageTest {
 
         UnifiedCoverageView view = CoverageViewManagerImpl.getInstance(myProject).getToolwindow(bundle);
         TreeTester<AbstractTreeNode> tester = TreeTester.of(view.getTree()).show();
-        HeadlessUIThread.run(() -> view.getTree().refreshAll());
         HeadlessUIThread.run(() -> view.getTree().expandAll());
         tester.settle();
 
