@@ -3,6 +3,7 @@ package consulo.ui.ex.awt;
 
 import consulo.logging.Logger;
 import consulo.platform.Platform;
+import consulo.ui.ex.awt.event.MouseEventAdapter;
 import consulo.ui.ex.awt.internal.ScrollSettings;
 import consulo.ui.ex.awt.scroll.LatchingScroll;
 import consulo.util.collection.ArrayUtil;
@@ -15,6 +16,7 @@ import javax.swing.plaf.ScrollBarUI;
 import javax.swing.plaf.basic.BasicScrollBarUI;
 import java.awt.*;
 import java.awt.event.MouseEvent;
+import java.awt.event.MouseWheelEvent;
 
 public class JBScrollPane extends JScrollPane {
     /**
@@ -110,6 +112,25 @@ public class JBScrollPane extends JScrollPane {
 
     private static boolean isOverlappingScrollBar(JScrollPane scrollPane) {
         return scrollPane instanceof JBScrollPane jbScrollPane && jbScrollPane.isOverlappingScrollBar();
+    }
+
+    /**
+     * A scroll pane which has nothing to scroll in the direction of the wheel hands the event over to the outer scroll pane:
+     * a component with a wheel listener is the last one to get the event, so an outer pane would not scroll over a nested one.
+     */
+    @Override
+    protected void processMouseWheelEvent(MouseWheelEvent e) {
+        JScrollBar bar = e.isShiftDown() ? getHorizontalScrollBar() : getVerticalScrollBar();
+        if (!isWheelScrollingEnabled() || bar == null || !bar.isVisible()) {
+            Container outer = SwingUtilities.getAncestorOfClass(JScrollPane.class, this);
+            if (outer != null) {
+                MouseEventAdapter.redispatch(e, outer);
+                if (e.isConsumed()) {
+                    return;
+                }
+            }
+        }
+        super.processMouseWheelEvent(e);
     }
 
     /**
