@@ -19,14 +19,13 @@ import consulo.annotation.component.ActionImpl;
 import consulo.annotation.component.ActionRef;
 import consulo.application.ReadAction;
 import consulo.platform.base.icon.PlatformIconGroup;
+import consulo.platform.base.localize.ActionLocalize;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.IdeActions;
 import consulo.ui.ex.action.LegacyDumbAwareAction;
-import consulo.ui.image.Image;
 import consulo.usage.UsageView;
 import consulo.usage.internal.UsageViewEx;
-import org.jspecify.annotations.Nullable;
 
 import java.util.Objects;
 
@@ -35,9 +34,8 @@ import java.util.Objects;
  */
 @ActionImpl(id = "UsageView.Rerun", shortcutFrom = @ActionRef(id = IdeActions.ACTION_RERUN))
 public class RerunSearchAction extends LegacyDumbAwareAction {
-    @Override
-    protected @Nullable Image getTemplateIcon() {
-        return PlatformIconGroup.actionsRerun();
+    public RerunSearchAction() {
+        super(ActionLocalize.actionUsageviewRerunText(), ActionLocalize.actionUsageviewRerunDescription(), PlatformIconGroup.actionsRerun());
     }
 
     @Override

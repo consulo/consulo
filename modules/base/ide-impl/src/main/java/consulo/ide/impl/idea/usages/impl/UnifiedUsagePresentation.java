@@ -15,18 +15,43 @@
  */
 package consulo.ide.impl.idea.usages.impl;
 
+import consulo.localize.LocalizeValue;
 import consulo.ui.TextAttribute;
+import consulo.ui.color.ColorValue;
 import consulo.ui.image.Image;
 import consulo.util.lang.Pair;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
- * What the unified usage view draws for a usage, a file or a target, computed off the UI thread.
+ * What the unified usage view draws for a usage, a group or a target, computed off the UI thread.
  *
+ * @param statusColor the color of the vcs status, null when there is none or the file is not changed
  * @author VISTALL
  * @since 2026-11-10
  */
-record UnifiedUsagePresentation(@Nullable Image icon, List<Pair<String, TextAttribute>> text) {
+record UnifiedUsagePresentation(
+    @Nullable Image icon,
+    List<Pair<String, TextAttribute>> text,
+    LocalizeValue tooltip,
+    @Nullable ColorValue statusColor,
+    boolean valid,
+    boolean readOnly
+) {
+    static UnifiedUsagePresentation of(@Nullable Image icon, String text, @Nullable ColorValue statusColor, boolean valid, boolean readOnly) {
+        return new UnifiedUsagePresentation(
+            icon,
+            List.of(Pair.create(text, TextAttribute.REGULAR)),
+            LocalizeValue.empty(),
+            statusColor,
+            valid,
+            readOnly
+        );
+    }
+
+    String plainText() {
+        return text.stream().map(fragment -> fragment.getFirst()).collect(Collectors.joining());
+    }
 }

@@ -74,7 +74,6 @@ import org.jdom.Document;
 import org.jdom.Element;
 
 import javax.swing.*;
-import javax.swing.event.ChangeListener;
 import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.TreePath;
 import java.awt.*;
@@ -664,20 +663,6 @@ public class DependenciesPanel extends JPanel implements Disposable, UiDataProvi
 
 
     private class DependenciesExporterToTextFile implements ExporterToTextFile {
-
-        @Override
-        public JComponent getSettingsEditor() {
-            return null;
-        }
-
-        @Override
-        public void addSettingsChangedListener(ChangeListener listener) throws TooManyListenersException {
-        }
-
-        @Override
-        public void removeSettingsChangedListener(ChangeListener listener) {
-        }
-
         @Override
         public String getReportText() {
             Element rootElement = new Element("root");

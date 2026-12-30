@@ -1,5 +1,5 @@
 /*
- * Copyright 2000-2009 JetBrains s.r.o.
+ * Copyright 2013-2026 consulo.io
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,240 +15,117 @@
  */
 package consulo.ide.impl.idea.ide.util;
 
-import consulo.codeEditor.Editor;
-import consulo.codeEditor.EditorEx;
-import consulo.codeEditor.EditorFactory;
-import consulo.codeEditor.EditorSettings;
-import consulo.document.Document;
-import consulo.document.internal.DocumentEx;
+import consulo.application.util.concurrent.AppExecutorUtil;
 import consulo.ide.localize.IdeLocalize;
-import consulo.language.editor.internal.EditorFactoryImpl;
-import consulo.language.plain.PlainTextFileType;
 import consulo.logging.Logger;
 import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
-import consulo.project.macro.ProjectPathMacroManager;
-import consulo.project.ui.wm.WindowManager;
+import consulo.ui.MessageBoxBuilder;
+import consulo.ui.MessageBoxes;
+import consulo.ui.MessageButtonRole;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.ExporterToTextFile;
-import consulo.ui.ex.awt.*;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
-import consulo.util.lang.StringUtil;
-import consulo.util.lang.SystemProperties;
+import consulo.ui.ex.dialog.DialogService;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.event.ChangeListener;
-import java.awt.*;
-import java.awt.datatransfer.StringSelection;
-import java.awt.event.ActionEvent;
-import java.io.File;
-import java.io.FileReader;
-import java.io.FileWriter;
 import java.io.IOException;
-import java.util.TooManyListenersException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.OpenOption;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.concurrent.CompletableFuture;
 
+/**
+ * Shows the text of an exporter and writes it to a file.
+ *
+ * @author VISTALL
+ * @since 2026-12-30
+ */
 public class ExportToFileUtil {
-  private static final Logger LOG = Logger.getInstance(ExportToFileUtil.class);
+    private static final Logger LOG = Logger.getInstance(ExportToFileUtil.class);
 
-  public static void exportTextToFile(Project project, String fileName, String textToExport) {
-    String prepend = "";
-    File file = new File(fileName);
-    if (file.exists()) {
-      int result = Messages.showYesNoCancelDialog(
-        project,
-        IdeLocalize.errorTextFileAlreadyExists(fileName).get(),
-        IdeLocalize.titleWarning().get(),
-        IdeLocalize.actionOverwrite().get(),
-        IdeLocalize.actionAppend().get(),
-        CommonLocalize.buttonCancel().get(),
-        Messages.getWarningIcon()
-      );
+    private static final OpenOption[] OVERWRITE = {
+        StandardOpenOption.CREATE,
+        StandardOpenOption.TRUNCATE_EXISTING,
+        StandardOpenOption.WRITE
+    };
+    private static final OpenOption[] APPEND = {StandardOpenOption.CREATE, StandardOpenOption.APPEND};
 
-      if (result != 1 && result != 0) {
-        return;
-      }
-      if (result == 1) {
-        char[] buf = new char[(int)file.length()];
+    private ExportToFileUtil() {
+    }
+
+    @RequiredUIAccess
+    public static void export(Project project, ExporterToTextFile exporter) {
+        ExportToTextFileDialogDescriptor descriptor = new ExportToTextFileDialogDescriptor(project, exporter);
+        project.getApplication().getInstance(DialogService.class)
+            .build(project, descriptor)
+            .showAsync()
+            .whenCompleteAsync((value, error) -> {
+                if (error == null && !project.isDisposed()) {
+                    exportTextToFile(project, exporter, descriptor.getFilePath(), descriptor.getText());
+                }
+            }, project.getUIAccess());
+    }
+
+    private static void exportTextToFile(Project project, ExporterToTextFile exporter, String filePath, String text) {
+        Path file;
         try {
-          FileReader reader = new FileReader(fileName);
-          try {
-            reader.read(buf, 0, (int)file.length());
-            prepend = new String(buf) + SystemProperties.getLineSeparator();
-          }
-          finally {
-            reader.close();
-          }
+            file = Path.of(filePath);
+        }
+        catch (InvalidPathException e) {
+            showWriteError(project, filePath);
+            return;
+        }
+
+        CompletableFuture
+            .supplyAsync(() -> Files.exists(file), AppExecutorUtil.getAppExecutorService())
+            .thenComposeAsync(
+                exists -> exists ? askHowToWrite(project, filePath) : CompletableFuture.completedFuture(OVERWRITE),
+                project.getUIAccess()
+            )
+            .thenApplyAsync(options -> options != null && write(file, text, options), AppExecutorUtil.getAppExecutorService())
+            .whenCompleteAsync((written, error) -> {
+                if (error != null) {
+                    LOG.warn(error);
+                    showWriteError(project, filePath);
+                }
+                else if (written) {
+                    exporter.exportedTo(filePath);
+                }
+            }, project.getUIAccess());
+    }
+
+    private static boolean write(Path file, String text, OpenOption[] options) {
+        try {
+            boolean append = options == APPEND;
+            Files.writeString(file, append ? System.lineSeparator() + text : text, StandardCharsets.UTF_8, options);
+            return true;
         }
         catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
-      }
     }
 
-    try {
-      FileWriter writer = new FileWriter(fileName);
-      try {
-        writer.write(prepend + textToExport);
-      }
-      finally {
-        writer.close();
-      }
-    }
-    catch (IOException e) {
-      Messages.showMessageDialog(
-        project,
-        IdeLocalize.errorWritingToFile(fileName).get(),
-        CommonLocalize.titleError().get(),
-        Messages.getErrorIcon()
-      );
-    }
-  }
-
-  public static class ExportDialogBase extends DialogWrapper {
-    private final Project myProject;
-    private final ExporterToTextFile myExporter;
-    protected Editor myTextArea;
-    protected JTextField myTfFile;
-    protected JButton myFileButton;
-    private ChangeListener myListener;
-
-    public ExportDialogBase(Project project, ExporterToTextFile exporter) {
-      super(project, true);
-      myProject = project;
-      myExporter = exporter;
-
-      myTfFile = new JTextField();
-      myFileButton = new FixedSizeButton(myTfFile);
-
-      setHorizontalStretch(1.5f);
-      setTitle(IdeLocalize.titleExportPreview());
-      setOKButtonText(IdeLocalize.buttonSave());
-      init();
-      try {
-        myListener = e -> initText();
-        myExporter.addSettingsChangedListener(myListener);
-      }
-      catch (TooManyListenersException e) {
-        LOG.error(e);
-      }
-      initText();
+    /**
+     * @return null when it is cancelled
+     */
+    private static CompletableFuture<OpenOption @Nullable []> askHowToWrite(Project project, String filePath) {
+        return MessageBoxBuilder.<OpenOption @Nullable []>create()
+            .asWarning()
+            .title(IdeLocalize.titleWarning())
+            .text(IdeLocalize.errorTextFileAlreadyExists(filePath))
+            .button(MessageButtonRole.YES, IdeLocalize.actionOverwrite(), OVERWRITE)
+            .asDefaultButton()
+            .button(MessageButtonRole.NO, IdeLocalize.actionAppend(), APPEND)
+            .button(MessageButtonRole.CANCEL, () -> null)
+            .asExitButton()
+            .showAsync(project);
     }
 
-    @Override
-    public void dispose() {
-      myExporter.removeSettingsChangedListener(myListener);
-      EditorFactory.getInstance().releaseEditor(myTextArea);
-      super.dispose();
+    private static void showWriteError(Project project, String filePath) {
+        MessageBoxes.okError(IdeLocalize.errorWritingToFile(filePath)).title(CommonLocalize.titleError()).showAsync(project);
     }
-
-    private void initText() {
-      myTextArea.getDocument().setText(myExporter.getReportText());
-    }
-
-    @Override
-    protected JComponent createCenterPanel() {
-      Document document = ((EditorFactoryImpl)EditorFactory.getInstance()).createDocument(true);
-      ((DocumentEx)document).setAcceptSlashR(true);
-
-      myTextArea = EditorFactory.getInstance().createEditor(document, myProject, PlainTextFileType.INSTANCE, true);
-      EditorSettings settings = myTextArea.getSettings();
-      settings.setLineNumbersShown(false);
-      settings.setLineMarkerAreaShown(false);
-      settings.setFoldingOutlineShown(false);
-      settings.setRightMarginShown(false);
-      settings.setAdditionalLinesCount(0);
-      settings.setAdditionalColumnsCount(0);
-      settings.setAdditionalPageAtBottom(false);
-      ((EditorEx)myTextArea).setBackgroundColor(TargetAWT.from(UIUtil.getInactiveTextFieldBackgroundColor()));
-      return myTextArea.getComponent();
-    }
-
-    @Override
-    protected JComponent createNorthPanel() {
-      JPanel filePanel = createFilePanel(myTfFile, myFileButton);
-      JComponent settingsPanel = myExporter.getSettingsEditor();
-      if (settingsPanel == null) {
-        return filePanel;
-      }
-      JPanel northPanel = new JPanel(new BorderLayout());
-      northPanel.add(filePanel, BorderLayout.NORTH);
-      northPanel.add(settingsPanel, BorderLayout.CENTER);
-      return northPanel;
-    }
-
-    protected JPanel createFilePanel(JTextField textField, JButton button) {
-      JPanel panel = new JPanel();
-      panel.setLayout(new GridBagLayout());
-      GridBagConstraints gbConstraints = new GridBagConstraints();
-      gbConstraints.fill = GridBagConstraints.HORIZONTAL;
-      JLabel promptLabel = new JLabel(IdeLocalize.editboxExportToFile().get());
-      gbConstraints.weightx = 0;
-      panel.add(promptLabel, gbConstraints);
-      gbConstraints.weightx = 1;
-      panel.add(textField, gbConstraints);
-      gbConstraints.fill = 0;
-      gbConstraints.weightx = 0;
-      gbConstraints.insets = new Insets(0, 0, 0, 0);
-      panel.add(button, gbConstraints);
-
-      String defaultFilePath = myExporter.getDefaultFilePath();
-      if (! new File(defaultFilePath).isAbsolute()) {
-        defaultFilePath = ProjectPathMacroManager.getInstance(myProject).collapsePath(defaultFilePath).replace('/', File.separatorChar);
-      } else {
-        defaultFilePath = defaultFilePath.replace('/', File.separatorChar);
-      }
-      textField.setText(defaultFilePath);
-
-      button.addActionListener(
-        e -> browseFile()
-      );
-
-      return panel;
-    }
-
-    protected void browseFile() {
-      JFileChooser chooser = new JFileChooser();
-      if (myTfFile != null) {
-        chooser.setCurrentDirectory(new File(myTfFile.getText()));
-      }
-      chooser.showOpenDialog(TargetAWT.to(WindowManager.getInstance().suggestParentWindow(myProject)));
-      if (chooser.getSelectedFile() != null) {
-        myTfFile.setText(chooser.getSelectedFile().getAbsolutePath());
-      }
-    }
-
-    public String getText() {
-      return myTextArea.getDocument().getText();
-    }
-
-    public void setFileName(String s) {
-      myTfFile.setText(s);
-    }
-
-    public String getFileName() {
-      return myTfFile.getText();
-    }
-
-    @Override
-    
-    protected Action[] createActions() {
-      return new Action[]{getOKAction(), new CopyToClipboardAction(), getCancelAction()};
-    }
-
-    @Override
-    protected String getDimensionServiceKey() {
-      return "#consulo.ide.impl.idea.ide.util.ExportDialog";
-    }
-
-    protected class CopyToClipboardAction extends AbstractAction {
-      public CopyToClipboardAction() {
-        super(IdeLocalize.buttonCopy().get());
-        putValue(AbstractAction.SHORT_DESCRIPTION, IdeLocalize.descriptionCopyTextToClipboard().get());
-      }
-
-      @Override
-      public void actionPerformed(ActionEvent e) {
-        String s = StringUtil.convertLineSeparators(getText());
-        CopyPasteManager.getInstance().setContents(new StringSelection(s));
-      }
-    }
-  }
 }

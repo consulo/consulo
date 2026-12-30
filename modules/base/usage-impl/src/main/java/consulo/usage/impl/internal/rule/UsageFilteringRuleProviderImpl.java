@@ -34,7 +34,6 @@ import consulo.usage.rule.UsageFilteringRule;
 import consulo.usage.rule.UsageFilteringRuleListener;
 import consulo.usage.rule.UsageFilteringRuleProvider;
 
-import javax.swing.*;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -65,13 +64,11 @@ public class UsageFilteringRuleProviderImpl implements UsageFilteringRuleProvide
     if (!view.getPresentation().isCodeUsages()) {
       return AnAction.EMPTY_ARRAY;
     }
-    JComponent component = view.getComponent();
-
     ShowReadAccessUsagesAction read = new ShowReadAccessUsagesAction();
-    read.registerCustomShortcutSet(new CustomShortcutSet(KeyStroke.pressed(KeyCode.R, Modifier.CTRL)), component, view);
+    read.setShortcutSet(new CustomShortcutSet(KeyStroke.pressed(KeyCode.R, Modifier.CTRL)));
 
     ShowWriteAccessUsagesAction write = new ShowWriteAccessUsagesAction();
-    write.registerCustomShortcutSet(new CustomShortcutSet(KeyStroke.pressed(KeyCode.W, Modifier.CTRL)), component, view);
+    write.setShortcutSet(new CustomShortcutSet(KeyStroke.pressed(KeyCode.W, Modifier.CTRL)));
     return new AnAction[] {read, write};
   }
 

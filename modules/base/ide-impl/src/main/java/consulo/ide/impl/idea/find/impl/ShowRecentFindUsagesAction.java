@@ -16,14 +16,19 @@
 
 package consulo.ide.impl.idea.find.impl;
 
+import consulo.annotation.component.ActionImpl;
+import consulo.annotation.component.ActionRef;
 import consulo.find.FindManager;
 import consulo.find.localize.FindLocalize;
 import consulo.ide.impl.idea.find.findUsages.FindUsagesManager;
+import consulo.ide.impl.idea.usages.impl.UsageViewImpl;
 import consulo.navigation.ItemPresentation;
+import consulo.platform.base.icon.PlatformIconGroup;
+import consulo.platform.base.localize.ActionLocalize;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.RelativePoint;
 import consulo.ui.ex.action.AnActionEvent;
+import consulo.ui.ex.action.IdeActions;
 import consulo.ui.ex.action.LegacyAnAction;
 import consulo.ui.ex.popup.BaseListPopupStep;
 import consulo.ui.ex.popup.JBPopupFactory;
@@ -32,8 +37,6 @@ import consulo.ui.image.Image;
 import consulo.usage.ConfigurableUsageTarget;
 import consulo.usage.UsageView;
 
-import java.awt.*;
-import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -41,7 +44,16 @@ import java.util.List;
 /**
  * @author cdr
  */
+@ActionImpl(id = UsageViewImpl.SHOW_RECENT_FIND_USAGES_ACTION_ID, shortcutFrom = @ActionRef(id = IdeActions.ACTION_RECENT_FILES))
 public class ShowRecentFindUsagesAction extends LegacyAnAction {
+  public ShowRecentFindUsagesAction() {
+    super(
+      ActionLocalize.actionUsageviewShowrecentfindusagesText(),
+      ActionLocalize.actionUsageviewShowrecentfindusagesDescription(),
+      PlatformIconGroup.actionsBack()
+    );
+  }
+
   @Override
   public void update(AnActionEvent e) {
       e.getPresentation().setEnabled(e.hasData(UsageView.USAGE_VIEW_KEY) && e.hasData(Project.KEY));
@@ -50,7 +62,6 @@ public class ShowRecentFindUsagesAction extends LegacyAnAction {
   @Override
   @RequiredUIAccess
   public void actionPerformed(AnActionEvent e) {
-    UsageView usageView = e.getRequiredData(UsageView.USAGE_VIEW_KEY);
     Project project = e.getRequiredData(Project.KEY);
     final FindUsagesManager findUsagesManager = ((FindManagerImpl)FindManager.getInstance(project)).getFindUsagesManager();
     List<ConfigurableUsageTarget> history = new ArrayList<>(findUsagesManager.getHistory().getAll());
@@ -87,13 +98,6 @@ public class ShowRecentFindUsagesAction extends LegacyAnAction {
           });
         }
       };
-    RelativePoint point;
-    if (e.getInputEvent() instanceof MouseEvent me) {
-      point = new RelativePoint(me);
-    }
-    else {
-      point = new RelativePoint(usageView.getComponent(), new Point(4, 4));
-    }
-    JBPopupFactory.getInstance().createListPopup(step).show(point);
+    JBPopupFactory.getInstance().createListPopup(step).showInBestPositionFor(e.getDataContext());
   }
 }

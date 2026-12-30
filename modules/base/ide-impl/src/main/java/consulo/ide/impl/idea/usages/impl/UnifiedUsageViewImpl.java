@@ -15,70 +15,92 @@
  */
 package consulo.ide.impl.idea.usages.impl;
 
-import consulo.navigation.NavigationRunner;
+import consulo.annotation.access.RequiredReadAction;
+import consulo.application.HelpManager;
 import consulo.application.ReadAction;
 import consulo.application.internal.ProgressWrapper;
 import consulo.application.progress.ProgressIndicator;
+import consulo.application.progress.ProgressManager;
+import consulo.component.extension.ExtensionPoint;
+import consulo.component.messagebus.MessageBusConnection;
 import consulo.dataContext.DataSink;
 import consulo.dataContext.UiDataProvider;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
-import consulo.ide.impl.idea.find.impl.UnifiedFindPopupPanel;
+import consulo.language.editor.PlatformDataKeys;
 import consulo.language.psi.PsiDocumentManager;
+import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiInvalidElementAccessException;
 import consulo.localize.LocalizeValue;
 import consulo.navigation.ItemPresentation;
 import consulo.navigation.Navigatable;
+import consulo.navigation.NavigationRunner;
 import consulo.platform.base.icon.PlatformIconGroup;
-import consulo.platform.base.localize.ActionLocalize;
+import consulo.project.DumbService;
 import consulo.project.Project;
+import consulo.project.event.DumbModeListener;
 import consulo.ui.Component;
 import consulo.ui.MessageBoxes;
 import consulo.ui.TextAttribute;
+import consulo.ui.TextEffect;
 import consulo.ui.TextItemPresentation;
 import consulo.ui.Tree;
 import consulo.ui.TreeModel;
 import consulo.ui.TreeNode;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.event.ContextMenuEvent;
+import consulo.ui.ex.CopyProvider;
+import consulo.ui.ex.OccurenceNavigator;
+import consulo.ui.ex.TextCopyProvider;
+import consulo.ui.ex.TreeExpander;
 import consulo.ui.ex.action.ActionGroup;
+import consulo.ui.ex.action.ActionManager;
+import consulo.ui.ex.action.ActionPlaces;
+import consulo.ui.ex.action.ActionPopupMenu;
 import consulo.ui.ex.action.ActionToolbar;
 import consulo.ui.ex.action.ActionToolbarFactory;
 import consulo.ui.ex.action.AnAction;
-import consulo.ui.ex.action.AnActionEvent;
-import consulo.ui.ex.action.AnActionWithSyncUpdate;
+import consulo.ui.ex.action.CommonActionsManager;
+import consulo.ui.ex.action.CommonShortcuts;
+import consulo.ui.ex.action.CustomActionsSchema;
 import consulo.ui.ex.action.DumbAwareAction;
+import consulo.ui.ex.action.ExporterToTextFile;
+import consulo.ui.ex.action.IdeActions;
 import consulo.ui.ex.content.Content;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.ScrollableLayout;
 import consulo.ui.layout.SplitLayoutPosition;
 import consulo.ui.layout.TwoComponentSplitLayout;
 import consulo.undoRedo.CommandProcessor;
-import consulo.usage.TextChunk;
 import consulo.usage.Usage;
-import consulo.usage.UsageInfo;
 import consulo.usage.UsageInfo2UsageAdapter;
+import consulo.usage.UsageInfo;
 import consulo.usage.UsageSearcher;
 import consulo.usage.UsageTarget;
 import consulo.usage.UsageView;
 import consulo.usage.UsageViewContentManager;
 import consulo.usage.UsageViewManager;
 import consulo.usage.UsageViewPresentation;
+import consulo.usage.UsageViewSettings;
+import consulo.usage.internal.UsageDataUtil;
+import consulo.usage.internal.UsageViewElementsListener;
 import consulo.usage.localize.UsageLocalize;
+import consulo.usage.rule.PsiElementUsage;
+import consulo.usage.rule.UsageFilteringRuleListener;
 import consulo.usage.rule.UsageInFile;
 import consulo.usage.rule.UsageInFiles;
 import consulo.util.lang.Pair;
 import consulo.virtualFileSystem.ReadonlyStatusHandler;
 import consulo.virtualFileSystem.VirtualFile;
-import consulo.virtualFileSystem.VirtualFilePresentation;
 import org.jspecify.annotations.Nullable;
 
 import javax.swing.*;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Comparator;
-import java.util.HashMap;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -93,14 +115,15 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * The usage view of the unified frontends: the searched targets, then the usages in code and the other occurrences,
- * each grouped by file, with a preview of the selected usage.
+ * The usage view of the unified frontends: the searched targets, then the usages, grouped and filtered by the rules which are turned on,
+ * with a preview of the selected usage.
  *
  * @author VISTALL
  * @since 2026-11-10
  */
 public class UnifiedUsageViewImpl implements UsageViewInternal {
     private static final int EXPAND_ALL_LIMIT = 1000;
+    private static final int UPDATE_DELAY_MILLIS = 300;
 
     private final Project myProject;
     private final UsageViewPresentation myPresentation;
@@ -108,21 +131,15 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
     private final @Nullable Supplier<UsageSearcher> myUsageSearcherFactory;
     private final UIAccess myUIAccess;
 
-    private final UnifiedUsageGroup myTargetsGroup;
-    private final UnifiedUsageGroup myCodeUsagesGroup;
-    private final UnifiedUsageGroup myNonCodeUsagesGroup;
-
-    private final Object myLock = new Object();
-    private final Map<Usage, UnifiedUsagePresentation> myUsages = new LinkedHashMap<>();
-    private final Map<Usage, VirtualFile> myUsageFiles = new HashMap<>();
-    private final Set<Usage> myNonCodeUsages = new HashSet<>();
-    private final Set<Usage> myExcludedUsages = new HashSet<>();
-    private final Map<VirtualFile, UnifiedUsagePresentation> myFiles = new HashMap<>();
+    private final UnifiedUsageTargetsGroup myTargetsGroup;
     private final Map<UsageTarget, UnifiedUsagePresentation> myTargetPresentations = new LinkedHashMap<>();
+    private final UnifiedUsageTree myUsageTree;
+    private final UsageNavigator myUsageNavigator = new UsageNavigator();
 
     private final List<AnAction> myLowerPaneActions = new ArrayList<>();
     private final List<ExcludeListener> myExcludeListeners = new ArrayList<>();
     private final AtomicBoolean myRefreshScheduled = new AtomicBoolean();
+    private final AtomicBoolean myUpdateScheduled = new AtomicBoolean();
 
     private volatile boolean mySearchInProgress = true;
     private volatile boolean myDisposed;
@@ -134,6 +151,7 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
 
     private @Nullable Tree<Object> myTree;
     private @Nullable DockLayout myRootLayout;
+    private @Nullable TwoComponentSplitLayout mySplitLayout;
     private @Nullable UnifiedUsagePreviewPanel myPreviewPanel;
 
     public UnifiedUsageViewImpl(
@@ -148,13 +166,12 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
         myUsageSearcherFactory = usageSearcherFactory;
         myUIAccess = project.getUIAccess();
 
-        myTargetsGroup = new UnifiedUsageGroup(LocalizeValue.of(presentation.getTargetsNodeText()), true, false);
-        myCodeUsagesGroup = new UnifiedUsageGroup(LocalizeValue.of(presentation.getCodeUsagesString()), false, false);
-        myNonCodeUsagesGroup = new UnifiedUsageGroup(LocalizeValue.of(presentation.getNonCodeUsagesString()), false, true);
+        myTargetsGroup = new UnifiedUsageTargetsGroup(LocalizeValue.of(presentation.getTargetsNodeText()));
+        myUsageTree = new UnifiedUsageTree(this, targets, () -> DumbService.isDumb(project), createRules());
 
         ReadAction.run(() -> {
             for (UsageTarget target : targets) {
-                myTargetPresentations.put(target, createTargetPresentation(target));
+                updateTargetPresentation(target);
             }
         });
 
@@ -164,15 +181,41 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
             if (!isPropertyChange) {
                 myChangesDetected = true;
             }
+            schedulePresentationsUpdate();
         }, this);
+
+        MessageBusConnection connection = project.getMessageBus().connect(this);
+        connection.subscribe(UsageFilteringRuleListener.class, this::rulesChanged);
+        connection.subscribe(DumbModeListener.class, new DumbModeListener() {
+            @Override
+            public void exitDumbMode() {
+                // some of the rules need the index
+                rulesChanged();
+            }
+        });
     }
 
+    private UnifiedUsageTree.Rules createRules() {
+        UsageViewSettings settings = UsageViewSettings.getInstance();
+        return new UnifiedUsageTree.Rules(
+            UsageViewRules.getActiveGroupingRules(myProject, settings),
+            UsageViewRules.getActiveFilteringRules(myProject),
+            myPresentation.isMergeDupLinesAvailable() && settings.isFilterDuplicatedLine()
+        );
+    }
+
+    @RequiredReadAction
     private static UnifiedUsagePresentation createTargetPresentation(UsageTarget target) {
+        if (!target.isValid()) {
+            return UnifiedUsagePresentation.of(null, "", null, false, false);
+        }
         ItemPresentation presentation = target.getPresentation();
-        String text = presentation == null ? String.valueOf(target.getName()) : presentation.getPresentableText().get();
-        return new UnifiedUsagePresentation(
+        return UnifiedUsagePresentation.of(
             presentation == null ? null : presentation.getIcon(),
-            List.of(Pair.create(text, TextAttribute.REGULAR))
+            presentation == null ? String.valueOf(target.getName()) : presentation.getPresentableText().get(),
+            null,
+            true,
+            target.isReadOnly()
         );
     }
 
@@ -202,21 +245,23 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
 
         Tree<Object> tree = Tree.create(new UsageTreeModel());
         tree.setAllowMultipleSelect(true);
+        tree.setSpeedSearchConverter(node -> toSearchText(node.getValue()));
         tree.addSelectListener(event -> updatePreview());
+        DumbAwareAction.create(e -> navigateToSelected(false)).registerCustomShortcutSet(CommonShortcuts.ENTER, tree, this);
+        tree.addContextMenuListener(this::showContextMenu);
         myTree = tree;
-
-        UnifiedUsagePreviewPanel previewPanel = new UnifiedUsagePreviewPanel(myProject);
-        Disposer.register(this, previewPanel);
-        myPreviewPanel = previewPanel;
 
         TwoComponentSplitLayout splitLayout = TwoComponentSplitLayout.create(SplitLayoutPosition.HORIZONTAL);
         splitLayout.setFirstComponent(ScrollableLayout.create(tree));
-        splitLayout.setSecondComponent(previewPanel.getComponent());
-        splitLayout.setProportion(50);
+        splitLayout.addSplitProportionChangedListener(
+            event -> UsageViewSettings.getInstance().setPreviewUsagesSplitterProportion(event.getProportion() / 100f)
+        );
+        mySplitLayout = splitLayout;
+        updatePreviewPanel();
 
         rootLayout = DockLayout.create();
         rootLayout.center(splitLayout);
-        rootLayout.left(createToolbar(rootLayout).getUIComponent());
+        rootLayout.left(createToolbar(rootLayout, tree).getUIComponent());
         rootLayout.putUserData(UiDataProvider.KEY, this::uiDataSnapshot);
         myRootLayout = rootLayout;
 
@@ -228,20 +273,73 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
     }
 
     @RequiredUIAccess
-    private ActionToolbar createToolbar(Component target) {
-        ActionGroup group = ActionGroup.newImmutableBuilder()
-            .add(new RerunAction())
+    private ActionToolbar createToolbar(Component target, Tree<Object> tree) {
+        CommonActionsManager actionsManager = CommonActionsManager.getInstance();
+        TreeExpander treeExpander = new UsageTreeExpander(tree);
+
+        ActionGroup.Builder group = ActionGroup.newImmutableBuilder()
+            .add(ActionManager.getInstance().getAction("UsageView.Rerun"))
+            .add(actionsManager.createPrevOccurenceAction(myUsageNavigator))
+            .add(actionsManager.createNextOccurenceAction(myUsageNavigator))
             .addSeparator()
-            .add(new ExpandAllAction())
-            .add(new CollapseAllAction())
+            .add(createGroupByGroup(tree));
+        for (AnAction action : UsageViewRules.createFilteringActions(myProject, this)) {
+            group.add(withShortcut(action, tree));
+        }
+        group.add(withShortcut(actionsManager.createExpandAllAction(treeExpander), tree))
+            .add(withShortcut(actionsManager.createCollapseAllAction(treeExpander), tree))
             .addSeparator()
-            .add(new ExcludeAction(true))
-            .add(new ExcludeAction(false))
-            .build();
-        ActionToolbar toolbar = ActionToolbarFactory.getInstance().createActionToolbar("UsageViewToolbar", group, ActionToolbar.Style.VERTICAL);
+            .add(new PreviewUsageAction(myPresentation, this::updatePreviewPanel));
+        if (ShowUsageViewSettingsAction.isAvailable(myTargets)) {
+            group.addSeparator().add(withShortcut(new ShowUsageViewSettingsAction(myProject, myTargets), tree));
+        }
+
+        ActionToolbar toolbar = ActionToolbarFactory.getInstance()
+            .createActionToolbar(ActionPlaces.USAGE_VIEW_TOOLBAR, group.build(), ActionToolbar.Style.VERTICAL);
         toolbar.setTargetUIComponent(target);
         toolbar.updateActionsAsync();
         return toolbar;
+    }
+
+    @RequiredUIAccess
+    private ActionGroup createGroupByGroup(Tree<Object> tree) {
+        ActionGroup.Builder builder = ActionGroup.newImmutableBuilder().text(UsageLocalize.actionGroupByTitle()).setPopup();
+        List<AnAction> groupingActions = UsageViewRules.createGroupingActions(myProject, this);
+        if (!groupingActions.isEmpty()) {
+            builder.addSeparator(UsageLocalize.actionGroupByTitle());
+            for (AnAction action : groupingActions) {
+                builder.add(withShortcut(action, tree));
+            }
+            builder.addSeparator();
+        }
+        if (myPresentation.isMergeDupLinesAvailable()) {
+            builder.add(withShortcut(new MergeSameLineUsagesAction(), tree));
+        }
+        ActionGroup group = builder.build();
+        group.getTemplatePresentation().setIcon(PlatformIconGroup.actionsGroupby());
+        return group;
+    }
+
+    /**
+     * Lets the shortcut of the action work while the tree is focused.
+     */
+    @RequiredUIAccess
+    private AnAction withShortcut(AnAction action, Tree<Object> tree) {
+        action.registerCustomShortcutSet(tree, this);
+        return action;
+    }
+
+    @RequiredUIAccess
+    private void showContextMenu(ContextMenuEvent event) {
+        CustomActionsSchema.getCorrectedActionAsync(IdeActions.GROUP_USAGE_VIEW_POPUP).whenCompleteAsync((action, error) -> {
+            Tree<Object> tree = myTree;
+            if (myDisposed || tree == null || !(action instanceof ActionGroup group)) {
+                return;
+            }
+            ActionPopupMenu menu = ActionManager.getInstance().createActionPopupMenu(ActionPlaces.USAGE_VIEW_POPUP, group);
+            menu.setTargetComponent(tree);
+            menu.show(event.getComponent(), event.getInputDetails().getX(), event.getInputDetails().getY());
+        }, myUIAccess);
     }
 
     @RequiredUIAccess
@@ -260,17 +358,143 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
         rootLayout.bottom(toolbar.getUIComponent());
     }
 
+    @RequiredUIAccess
     private void uiDataSnapshot(DataSink sink) {
         sink.set(UsageView.USAGE_VIEW_KEY, this);
         sink.set(Project.KEY, myProject);
+        sink.set(HelpManager.HELP_ID, UsageViewImpl.HELP_ID);
+        sink.set(OccurenceNavigator.KEY, myUsageNavigator);
+        sink.set(CopyProvider.KEY, new UsageCopyProvider());
+        sink.set(PlatformDataKeys.EXPORTER_TO_TEXT_FILE, new UsageTextExporter());
 
-        List<Usage> selected = new ArrayList<>(getSelectedUsages());
-        if (!selected.isEmpty()) {
-            sink.set(UsageView.USAGES_KEY, selected.toArray(Usage.EMPTY_ARRAY));
+        Tree<Object> tree = myTree;
+        if (tree == null) {
+            return;
         }
-        if (selected.size() == 1 && selected.get(0).calcNavigateOptions().canNavigate()) {
-            sink.set(Navigatable.KEY, selected.get(0));
+        sink.set(PlatformDataKeys.TREE_EXPANDER, new UsageTreeExpander(tree));
+
+        List<Navigatable> navigatables = new ArrayList<>();
+        List<UsageTarget> targets = new ArrayList<>();
+        for (Object value : getSelectedValues()) {
+            if (toNavigatable(value) instanceof Navigatable navigatable) {
+                navigatables.add(navigatable);
+            }
+            if (value instanceof UsageTarget target) {
+                targets.add(target);
+            }
         }
+        if (!navigatables.isEmpty()) {
+            sink.set(Navigatable.KEY_OF_ARRAY, navigatables.toArray(Navigatable.EMPTY_ARRAY));
+        }
+        if (navigatables.size() == 1) {
+            sink.set(Navigatable.KEY, navigatables.get(0));
+        }
+        UsageTarget[] targetArray = targets.isEmpty() ? null : targets.toArray(UsageTarget.EMPTY_ARRAY);
+        if (targetArray != null) {
+            sink.set(UsageView.USAGE_TARGETS_KEY, targetArray);
+        }
+
+        Set<Usage> selected = getSelectedUsages();
+        Usage[] usageArray = selected.isEmpty() ? null : selected.toArray(Usage.EMPTY_ARRAY);
+        if (usageArray != null) {
+            sink.set(UsageView.USAGES_KEY, usageArray);
+        }
+        VirtualFile[] files = UsageDataUtil.provideVirtualFileArray(usageArray, targetArray);
+        if (files != null) {
+            sink.set(VirtualFile.KEY_OF_ARRAY, files);
+        }
+        sink.lazy(PsiElement.KEY_OF_ARRAY, () -> {
+            List<PsiElement> elements = new ArrayList<>();
+            for (Usage usage : selected) {
+                PsiElement element = usage instanceof PsiElementUsage elementUsage ? elementUsage.getElement() : null;
+                if (element != null) {
+                    elements.add(element);
+                }
+            }
+            return elements.toArray(PsiElement.ARRAY_FACTORY::create);
+        });
+
+        // a group knows its module, directory or class
+        if (navigatables.size() == 1 && navigatables.get(0) instanceof UiDataProvider provider) {
+            sink.uiDataSnapshot(provider);
+        }
+    }
+
+    private static @Nullable Navigatable toNavigatable(Object value) {
+        if (value instanceof UnifiedUsageLeaf leaf) {
+            return leaf.getUsage();
+        }
+        if (value instanceof UnifiedUsageGroupNode group) {
+            return group.getGroup();
+        }
+        return value instanceof UsageTarget target ? target : null;
+    }
+
+    @RequiredUIAccess
+    private List<Object> getSelectedValues() {
+        Tree<Object> tree = myTree;
+        if (tree == null) {
+            return List.of();
+        }
+        List<Object> values = new ArrayList<>();
+        for (TreeNode<Object> node : tree.getSelectedNodes()) {
+            Object value = node.getValue();
+            if (value != null) {
+                values.add(value);
+            }
+        }
+        return values;
+    }
+
+    /**
+     * @return whether there was something to navigate to
+     */
+    @RequiredUIAccess
+    private boolean navigateToSelected(boolean requestFocus) {
+        List<Object> values = getSelectedValues();
+        if (values.size() != 1 || values.get(0) instanceof UnifiedUsageGroupNode) {
+            return false;
+        }
+        Navigatable navigatable = toNavigatable(values.get(0));
+        if (navigatable == null || !navigatable.calcNavigateOptions().canNavigate()) {
+            return false;
+        }
+        NavigationRunner.navigate(myProject, navigatable, requestFocus).whenCompleteAsync((result, error) -> {
+            if (error == null && !myProject.isDisposed() && navigatable instanceof Usage usage && usage.isValid()) {
+                usage.highlightInEditor();
+            }
+        }, myUIAccess);
+        return true;
+    }
+
+    /**
+     * Shows or hides the preview, as it is set for the views of this kind.
+     */
+    @RequiredUIAccess
+    private void updatePreviewPanel() {
+        TwoComponentSplitLayout splitLayout = mySplitLayout;
+        if (splitLayout == null || myDisposed) {
+            return;
+        }
+
+        UnifiedUsagePreviewPanel previewPanel = myPreviewPanel;
+        boolean show = PreviewUsageAction.isPreviewUsages(myPresentation);
+        if (show == (previewPanel != null)) {
+            return;
+        }
+        if (previewPanel != null) {
+            myPreviewPanel = null;
+            splitLayout.setSecondComponent(null);
+            Disposer.dispose(previewPanel);
+            return;
+        }
+
+        previewPanel = new UnifiedUsagePreviewPanel(myProject);
+        Disposer.register(this, previewPanel);
+        myPreviewPanel = previewPanel;
+        splitLayout.setSecondComponent(previewPanel.getComponent());
+        splitLayout.setProportion(Math.round(UsageViewSettings.getInstance().getPreviewUsagesSplitterProportion() * 100));
+        updatePreview();
     }
 
     @RequiredUIAccess
@@ -282,7 +506,7 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
         List<UsageInfo> infos = new ArrayList<>();
         for (Usage usage : getSelectedUsages()) {
             if (usage instanceof UsageInfo2UsageAdapter adapter) {
-                infos.add(adapter.getUsageInfo());
+                Collections.addAll(infos, adapter.getMergedInfos());
             }
         }
         previewPanel.updateLayout(infos.isEmpty() ? null : infos);
@@ -294,28 +518,15 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
             return;
         }
 
-        VirtualFile file = usage instanceof UsageInFile usageInFile ? usageInFile.getFile() : null;
-        boolean nonCode = usage instanceof UsageInfo2UsageAdapter adapter && adapter.getUsageInfo().isNonCodeUsage;
+        ExtensionPoint<UsageViewElementsListener> listeners =
+            myProject.getApplication().getExtensionPoint(UsageViewElementsListener.class);
+        listeners.forEach(listener -> listener.beforeUsageAdded(this, usage));
 
-        TextChunk[] chunks = usage.getPresentation().getText();
-        List<Pair<String, TextAttribute>> text = new ArrayList<>(chunks.length);
-        for (TextChunk chunk : chunks) {
-            text.add(Pair.create(chunk.getText(), UnifiedFindPopupPanel.toTextAttribute(chunk, null)));
+        if (!myUsageTree.append(usage)) {
+            return;
         }
-        UnifiedUsagePresentation presentation = new UnifiedUsagePresentation(usage.getPresentation().getIcon(), List.copyOf(text));
-
-        synchronized (myLock) {
-            myUsages.put(usage, presentation);
-            if (nonCode) {
-                myNonCodeUsages.add(usage);
-            }
-            if (file != null) {
-                myUsageFiles.put(usage, file);
-                myFiles.computeIfAbsent(file, it -> new UnifiedUsagePresentation(
-                    VirtualFilePresentation.getIcon(it),
-                    List.of(Pair.create(it.getName(), TextAttribute.REGULAR))
-                ));
-            }
+        if (myPresentation.isExcludeAvailable() && listeners.anyMatchSafe(listener -> listener.isExcludedByDefault(this, usage))) {
+            myUsageTree.setExcluded(List.of(usage), true);
         }
         scheduleRefresh();
     }
@@ -337,15 +548,7 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
 
     @Override
     public void removeUsagesBulk(Collection<Usage> usages) {
-        synchronized (myLock) {
-            for (Usage usage : usages) {
-                myUsages.remove(usage);
-                myUsageFiles.remove(usage);
-                myNonCodeUsages.remove(usage);
-                myExcludedUsages.remove(usage);
-            }
-            myFiles.keySet().retainAll(myUsageFiles.values());
-        }
+        myUsageTree.remove(usages);
         scheduleRefresh();
     }
 
@@ -360,14 +563,7 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
     }
 
     private void setExcluded(Collection<Usage> usages, boolean excluded) {
-        Set<Usage> changed = new LinkedHashSet<>();
-        synchronized (myLock) {
-            for (Usage usage : usages) {
-                if (excluded ? myExcludedUsages.add(usage) : myExcludedUsages.remove(usage)) {
-                    changed.add(usage);
-                }
-            }
-        }
+        Set<Usage> changed = myUsageTree.setExcluded(usages, excluded);
         if (changed.isEmpty()) {
             return;
         }
@@ -389,17 +585,153 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
             return;
         }
         Usage usage = usages[0];
-        myUIAccess.give(() -> {
-            Tree<Object> tree = myTree;
-            TreeNode<Object> root = tree == null ? null : tree.getRootNode();
-            if (root != null) {
-                root.findChildDeep(value -> value == usage).whenCompleteAsync((node, error) -> {
-                    if (node != null) {
-                        tree.select(node);
-                    }
-                }, myUIAccess);
+        myUIAccess.give(() -> refreshTree().whenCompleteAsync((result, error) -> selectUsage(usage), myUIAccess));
+    }
+
+    @RequiredUIAccess
+    private void selectUsage(Usage usage) {
+        UnifiedUsageLeaf leaf = myUsageTree.findLeaf(usage);
+        if (leaf != null) {
+            selectLeaf(leaf);
+        }
+    }
+
+    /**
+     * Opens the groups of the usage and selects it.
+     */
+    @RequiredUIAccess
+    private void selectLeaf(UnifiedUsageLeaf leaf) {
+        Tree<Object> tree = myTree;
+        TreeNode<Object> root = tree == null ? null : tree.getRootNode();
+        if (root == null) {
+            return;
+        }
+
+        Deque<Object> path = new ArrayDeque<>();
+        for (UnifiedUsageNode node = leaf; node.getParent() != null; node = node.getParent()) {
+            path.addFirst(node);
+        }
+        CompletableFuture<TreeNode<Object>> found = CompletableFuture.completedFuture(root);
+        for (Object value : path) {
+            found = found.thenCompose(
+                node -> node == null ? CompletableFuture.completedFuture(null) : node.findChild(child -> child == value)
+            );
+        }
+        found.whenCompleteAsync((node, error) -> {
+            if (node != null) {
+                tree.select(node);
             }
-        });
+        }, myUIAccess);
+    }
+
+    /**
+     * Groups and filters the usages again. What was open and selected stays so, as far as the new groups have it.
+     */
+    private void rulesChanged() {
+        if (myDisposed) {
+            return;
+        }
+        ReadAction.nonBlocking(() -> myUsageTree.createLayout(createRules(), ProgressManager::checkCanceled))
+            .expireWith(this)
+            .coalesceBy(this, "rules")
+            .submitDefault()
+            .onSuccess(layout -> myUIAccess.give(() -> showLayout(layout)));
+    }
+
+    @RequiredUIAccess
+    private void showLayout(UnifiedUsageTree.Layout layout) {
+        Tree<Object> tree = myTree;
+        if (myDisposed) {
+            return;
+        }
+
+        Set<Usage> visible = tree == null ? Set.of() : getVisibleUsages(tree);
+        Set<Usage> selected = getSelectedUsages();
+
+        Set<Usage> missing = myUsageTree.setLayout(layout);
+        if (!missing.isEmpty()) {
+            ReadAction.nonBlocking(() -> missing.forEach(this::appendUsage)).expireWith(this).submitDefault();
+        }
+        if (tree == null) {
+            return;
+        }
+
+        refreshTree().whenCompleteAsync((result, error) -> {
+            TreeNode<Object> root = tree.getRootNode();
+            if (myDisposed || root == null) {
+                return;
+            }
+            Set<Object> groups = new HashSet<>();
+            for (Usage usage : visible) {
+                UnifiedUsageNode node = myUsageTree.findLeaf(usage);
+                while (node != null && node.getParent() != null) {
+                    node = node.getParent();
+                    groups.add(node);
+                }
+            }
+            expandGroups(tree, root, groups);
+            if (selected.size() == 1) {
+                selectUsage(selected.iterator().next());
+            }
+        }, myUIAccess);
+    }
+
+    @RequiredUIAccess
+    private Set<Usage> getVisibleUsages(Tree<Object> tree) {
+        Set<Usage> visible = new HashSet<>();
+        for (List<TreeNode<Object>> path : tree.getExpandedPaths()) {
+            if (path.get(path.size() - 1).getValue() instanceof UnifiedUsageGroupNode group) {
+                for (UnifiedUsageNode child : myUsageTree.getChildren(group)) {
+                    if (child instanceof UnifiedUsageLeaf leaf) {
+                        visible.add(leaf.getUsage());
+                    }
+                }
+            }
+        }
+        return visible;
+    }
+
+    @RequiredUIAccess
+    private void expandGroups(Tree<Object> tree, TreeNode<Object> parent, Set<Object> groups) {
+        for (TreeNode<Object> node : parent.getLoadedChildren()) {
+            if (groups.contains(node.getValue())) {
+                tree.expand(node).whenCompleteAsync((result, error) -> expandGroups(tree, node, groups), myUIAccess);
+            }
+        }
+    }
+
+    /**
+     * The rows show the text of the files, which changes while the view is open.
+     */
+    private void schedulePresentationsUpdate() {
+        if (myDisposed || !myUpdateScheduled.compareAndSet(false, true)) {
+            return;
+        }
+        myUIAccess.getScheduler().schedule(() -> {
+            myUpdateScheduled.set(false);
+            if (myDisposed) {
+                return;
+            }
+            ReadAction.nonBlocking(() -> {
+                    myUsageTree.updatePresentations(ProgressManager::checkCanceled);
+                    for (UsageTarget target : myTargets) {
+                        updateTargetPresentation(target);
+                    }
+                })
+                .withDocumentsCommitted(myProject)
+                .expireWith(this)
+                .coalesceBy(this, "presentations")
+                .submitDefault()
+                .onSuccess(result -> scheduleRefresh());
+        }, UPDATE_DELAY_MILLIS, TimeUnit.MILLISECONDS);
+    }
+
+    @RequiredReadAction
+    private void updateTargetPresentation(UsageTarget target) {
+        UnifiedUsagePresentation presentation = createTargetPresentation(target);
+        synchronized (myTargetPresentations) {
+            myTargetPresentations.put(target, presentation);
+        }
     }
 
     private void scheduleRefresh() {
@@ -426,24 +758,44 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
 
     @Override
     public int getShownUsageCount() {
-        synchronized (myLock) {
-            return myUsages.size();
-        }
+        return myUsageTree.getUsageCount();
     }
 
     @Override
     @RequiredUIAccess
     public void expandRoot() {
-        Tree<Object> tree = myTree;
-        if (tree == null) {
-            return;
-        }
         refreshTree().whenCompleteAsync((result, error) -> {
-            if (getUsagesCount() < EXPAND_ALL_LIMIT) {
-                tree.expandAll();
+            Tree<Object> tree = myTree;
+            TreeNode<Object> root = myDisposed || tree == null ? null : tree.getRootNode();
+            if (root == null) {
+                return;
             }
-            else {
-                tree.expandAll(2);
+            expandGroups(tree, root, Set.of(myTargetsGroup));
+            List<TreeNode<Object>> topLevelNodes = root.getLoadedChildren();
+            if (tree.getSelectedNode() == null && !topLevelNodes.isEmpty()) {
+                tree.select(topLevelNodes.get(0));
+            }
+        }, myUIAccess);
+    }
+
+    /**
+     * Opens and selects the first of the usages the search has found, unless the user has selected something already.
+     */
+    @RequiredUIAccess
+    private void showFirstUsage() {
+        refreshTree().whenCompleteAsync((result, error) -> {
+            Tree<Object> tree = myTree;
+            TreeNode<Object> root = myDisposed || tree == null ? null : tree.getRootNode();
+            if (root == null) {
+                return;
+            }
+            expandGroups(tree, root, Set.of(myTargetsGroup));
+            if (UsageViewSettings.getInstance().isExpanded() && getUsagesCount() < EXPAND_ALL_LIMIT) {
+                tree.expandAll(Integer.MAX_VALUE);
+            }
+            List<UnifiedUsageLeaf> leaves = myUsageTree.getLeaves(null);
+            if (tree.getSelectedNode() == null && !leaves.isEmpty()) {
+                selectLeaf(leaves.get(0));
             }
         }, myUIAccess);
     }
@@ -453,7 +805,7 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
         myUIAccess.give(() -> {
             Tree<Object> tree = myTree;
             if (tree != null) {
-                refreshTree().whenCompleteAsync((result, error) -> tree.expandAll(), myUIAccess);
+                refreshTree().whenCompleteAsync((result, error) -> tree.expandAll(Integer.MAX_VALUE), myUIAccess);
             }
         });
     }
@@ -475,12 +827,9 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
     @Override
     public void setSearchInProgress(boolean searchInProgress) {
         mySearchInProgress = searchInProgress;
-        if (!searchInProgress) {
-            myUIAccess.give(() -> {
-                if (!myDisposed) {
-                    expandRoot();
-                }
-            });
+        // a view which was made of usages known before has no search to finish, it is opened by expandRoot()
+        if (!searchInProgress && myAssociatedProgress != null) {
+            myUIAccess.give(this::showFirstUsage);
         }
     }
 
@@ -516,13 +865,7 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
     @Override
     @RequiredUIAccess
     public void refreshUsages() {
-        synchronized (myLock) {
-            myUsages.clear();
-            myUsageFiles.clear();
-            myNonCodeUsages.clear();
-            myExcludedUsages.clear();
-            myFiles.clear();
-        }
+        myUsageTree.clear();
         myChangesDetected = false;
         refreshTree();
 
@@ -627,20 +970,19 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
     @RequiredUIAccess
     private boolean checkReadonlyUsages() {
         Set<VirtualFile> files = new HashSet<>();
-        synchronized (myLock) {
-            for (Usage usage : myUsages.keySet()) {
-                if (myExcludedUsages.contains(usage) || !usage.isReadOnly()) {
-                    continue;
+        Set<Usage> excludedUsages = myUsageTree.getExcludedUsages();
+        for (Usage usage : myUsageTree.getUsages()) {
+            if (excludedUsages.contains(usage) || !usage.isReadOnly()) {
+                continue;
+            }
+            if (usage instanceof UsageInFile usageInFile) {
+                VirtualFile file = usageInFile.getFile();
+                if (file != null && file.isValid()) {
+                    files.add(file);
                 }
-                if (usage instanceof UsageInFile usageInFile) {
-                    VirtualFile file = usageInFile.getFile();
-                    if (file != null && file.isValid()) {
-                        files.add(file);
-                    }
-                }
-                if (usage instanceof UsageInFiles usageInFiles) {
-                    Collections.addAll(files, usageInFiles.getFiles());
-                }
+            }
+            if (usage instanceof UsageInFiles usageInFiles) {
+                Collections.addAll(files, usageInFiles.getFiles());
             }
         }
         for (UsageTarget target : myTargets) {
@@ -659,28 +1001,21 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
 
     @Override
     public Set<Usage> getExcludedUsages() {
-        synchronized (myLock) {
-            return new HashSet<>(myExcludedUsages);
-        }
+        return myUsageTree.getExcludedUsages();
     }
 
     @Override
+    @RequiredUIAccess
     public Set<Usage> getSelectedUsages() {
-        Tree<Object> tree = myTree;
-        if (tree == null) {
-            return Set.of();
-        }
         Set<Usage> result = new LinkedHashSet<>();
-        for (TreeNode<Object> node : tree.getSelectedNodes()) {
-            Object value = node.getValue();
-            if (value instanceof Usage usage) {
-                result.add(usage);
+        for (Object value : getSelectedValues()) {
+            if (value instanceof UnifiedUsageLeaf leaf) {
+                result.add(leaf.getUsage());
             }
-            else if (value instanceof UnifiedUsageFileGroup fileGroup) {
-                result.addAll(usagesOf(fileGroup));
-            }
-            else if (value instanceof UnifiedUsageGroup group && !group.targets()) {
-                result.addAll(usagesOf(group.nonCode()));
+            else if (value instanceof UnifiedUsageGroupNode group) {
+                for (UnifiedUsageLeaf leaf : myUsageTree.getLeaves(group)) {
+                    result.add(leaf.getUsage());
+                }
             }
         }
         return result;
@@ -688,9 +1023,7 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
 
     @Override
     public Set<Usage> getUsages() {
-        synchronized (myLock) {
-            return new LinkedHashSet<>(myUsages.keySet());
-        }
+        return myUsageTree.getUsages();
     }
 
     @Override
@@ -707,9 +1040,7 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
 
     @Override
     public int getUsagesCount() {
-        synchronized (myLock) {
-            return myUsages.size();
-        }
+        return myUsageTree.getUsageCount();
     }
 
     @Override
@@ -739,230 +1070,259 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
         myRerunEnabled = null;
     }
 
-    private List<Usage> usagesOf(boolean nonCode) {
-        synchronized (myLock) {
-            List<Usage> result = new ArrayList<>();
-            for (Usage usage : myUsages.keySet()) {
-                if (myNonCodeUsages.contains(usage) == nonCode) {
-                    result.add(usage);
-                }
-            }
-            return result;
-        }
-    }
-
-    private List<Usage> usagesOf(UnifiedUsageFileGroup fileGroup) {
-        synchronized (myLock) {
-            List<Usage> result = new ArrayList<>();
-            for (Usage usage : myUsages.keySet()) {
-                if (fileGroup.file().equals(myUsageFiles.get(usage)) && myNonCodeUsages.contains(usage) == fileGroup.nonCode()) {
-                    result.add(usage);
-                }
-            }
-            return result;
-        }
-    }
-
     private void render(Object value, TextItemPresentation presentation) {
-        if (value instanceof UnifiedUsageGroup group) {
-            presentation.append(group.text().get(), TextAttribute.REGULAR_BOLD);
-            if (!group.targets()) {
-                appendCount(presentation, usagesOf(group.nonCode()).size());
-            }
+        if (value instanceof UnifiedUsageTargetsGroup group) {
+            presentation.append(group.text(), TextAttribute.REGULAR_BOLD);
             return;
         }
 
-        UnifiedUsagePresentation itemPresentation;
-        boolean excluded;
-        int count = -1;
-        synchronized (myLock) {
-            if (value instanceof Usage usage) {
-                itemPresentation = myUsages.get(usage);
-                excluded = myExcludedUsages.contains(usage);
-            }
-            else if (value instanceof UnifiedUsageFileGroup fileGroup) {
-                itemPresentation = myFiles.get(fileGroup.file());
-                excluded = false;
-                count = usagesOf(fileGroup).size();
-            }
-            else if (value instanceof UsageTarget target) {
-                itemPresentation = myTargetPresentations.get(target);
-                excluded = false;
-            }
-            else {
-                itemPresentation = null;
-                excluded = false;
-            }
-        }
+        UnifiedUsagePresentation itemPresentation = getPresentation(value);
         if (itemPresentation == null) {
-            presentation.append(String.valueOf(value));
             return;
         }
+
+        UnifiedUsageNode node = value instanceof UnifiedUsageNode usageNode ? usageNode : null;
+        boolean excluded = node != null && myUsageTree.isExcluded(node);
+        boolean topLevel = node != null && node.getParent() != null && node.getParent().getParent() == null;
+        boolean readOnly = myPresentation.isShowReadOnlyStatusAsRed() && itemPresentation.readOnly();
+        boolean readOnlyGroup = myPresentation.isShowReadOnlyStatusAsRed()
+            && node instanceof UnifiedUsageGroupNode group
+            && myUsageTree.hasReadOnlyUsages(group);
 
         presentation.withIcon(itemPresentation.icon());
-        for (Pair<String, TextAttribute> fragment : itemPresentation.text()) {
-            presentation.append(fragment.getFirst(), excluded ? TextAttribute.GRAYED : fragment.getSecond());
+        presentation.withTooltip(itemPresentation.tooltip());
+        if (!itemPresentation.valid()) {
+            presentation.append(LocalizeValue.join(UsageLocalize.nodeInvalid(), LocalizeValue.space()), TextAttribute.ERROR);
         }
-        if (count >= 0) {
-            appendCount(presentation, count);
+        if (readOnly) {
+            presentation.append(
+                LocalizeValue.join(UsageLocalize.nodeReadonly(), LocalizeValue.space()),
+                withExcluded(TextAttribute.ERROR, excluded)
+            );
+        }
+        for (Pair<String, TextAttribute> fragment : itemPresentation.text()) {
+            TextAttribute attribute = fragment.getSecond();
+            if (readOnlyGroup) {
+                attribute = topLevel ? TextAttribute.ERROR_BOLD : TextAttribute.ERROR;
+            }
+            else if (node instanceof UnifiedUsageGroupNode) {
+                attribute = topLevel ? TextAttribute.REGULAR_BOLD : TextAttribute.REGULAR;
+            }
+            if (itemPresentation.statusColor() != null) {
+                attribute = new TextAttribute(attribute.getStyle(), itemPresentation.statusColor());
+            }
+            presentation.append(fragment.getFirst(), withExcluded(attribute, excluded));
+        }
+        if (node instanceof UnifiedUsageGroupNode groupNode) {
+            presentation.append(
+                LocalizeValue.join(
+                    LocalizeValue.of("  "),
+                    UsageLocalize.usageViewCounter(myUsageTree.getShownUsageCount(groupNode))
+                ),
+                withExcluded(TextAttribute.GRAYED, excluded)
+            );
         }
     }
 
-    private static void appendCount(TextItemPresentation presentation, int count) {
-        presentation.append("  " + UsageLocalize.usageViewCounter(count).get(), TextAttribute.GRAYED);
+    private static TextAttribute withExcluded(TextAttribute attribute, boolean excluded) {
+        return excluded ? attribute.withEffect(TextEffect.STRIKEOUT) : attribute;
+    }
+
+    private @Nullable UnifiedUsagePresentation getPresentation(Object value) {
+        if (value instanceof UnifiedUsageNode node) {
+            return node.getPresentation();
+        }
+        synchronized (myTargetPresentations) {
+            return value instanceof UsageTarget target ? myTargetPresentations.get(target) : null;
+        }
+    }
+
+    private String toSearchText(@Nullable Object value) {
+        if (value instanceof UnifiedUsageTargetsGroup group) {
+            return group.text().get();
+        }
+        UnifiedUsagePresentation presentation = value == null ? null : getPresentation(value);
+        return presentation == null ? "" : presentation.plainText();
     }
 
     private final class UsageTreeModel implements TreeModel<Object> {
         @Override
         public void buildChildren(Function<Object, TreeNode<Object>> nodeFactory, @Nullable Object parentValue) {
-            if (parentValue == null) {
-                if (myTargets.length > 0) {
-                    group(nodeFactory, myTargetsGroup);
-                }
-                if (!usagesOf(false).isEmpty()) {
-                    group(nodeFactory, myCodeUsagesGroup);
-                }
-                if (!usagesOf(true).isEmpty()) {
-                    group(nodeFactory, myNonCodeUsagesGroup);
+            if (parentValue instanceof UnifiedUsageTargetsGroup) {
+                for (UsageTarget target : myTargets) {
+                    addNode(nodeFactory, target, true);
                 }
                 return;
             }
 
-            if (parentValue instanceof UnifiedUsageGroup group) {
-                if (group.targets()) {
-                    for (UsageTarget target : myTargets) {
-                        leaf(nodeFactory, target);
-                    }
-                    return;
-                }
-                buildFileGroups(nodeFactory, group.nonCode());
-                return;
+            if (parentValue == null && myTargets.length > 0) {
+                addNode(nodeFactory, myTargetsGroup, false);
             }
-
-            if (parentValue instanceof UnifiedUsageFileGroup fileGroup) {
-                List<Usage> usages = usagesOf(fileGroup);
-                usages.sort(UsageViewImpl.USAGE_COMPARATOR);
-                for (Usage usage : usages) {
-                    leaf(nodeFactory, usage);
+            if (parentValue == null || parentValue instanceof UnifiedUsageGroupNode) {
+                for (UnifiedUsageNode node : myUsageTree.getChildren((UnifiedUsageGroupNode) parentValue)) {
+                    addNode(nodeFactory, node, node instanceof UnifiedUsageLeaf);
                 }
             }
         }
 
-        private void buildFileGroups(Function<Object, TreeNode<Object>> nodeFactory, boolean nonCode) {
-            Set<VirtualFile> files = new LinkedHashSet<>();
-            List<Usage> withoutFile = new ArrayList<>();
-            synchronized (myLock) {
-                for (Usage usage : usagesOf(nonCode)) {
-                    VirtualFile file = myUsageFiles.get(usage);
-                    if (file == null) {
-                        withoutFile.add(usage);
-                    }
-                    else {
-                        files.add(file);
-                    }
-                }
-            }
-            List<VirtualFile> sortedFiles = new ArrayList<>(files);
-            sortedFiles.sort(Comparator.comparing(VirtualFile::getPath));
-            for (VirtualFile file : sortedFiles) {
-                group(nodeFactory, new UnifiedUsageFileGroup(file, nonCode));
-            }
-            for (Usage usage : withoutFile) {
-                leaf(nodeFactory, usage);
-            }
-        }
-
-        private void group(Function<Object, TreeNode<Object>> nodeFactory, Object value) {
+        private void addNode(Function<Object, TreeNode<Object>> nodeFactory, Object value, boolean leaf) {
             TreeNode<Object> node = nodeFactory.apply(value);
             node.setRenderer((item, presentation) -> render(item, presentation));
-            node.setLeaf(false);
-        }
-
-        private void leaf(Function<Object, TreeNode<Object>> nodeFactory, Object value) {
-            TreeNode<Object> node = nodeFactory.apply(value);
-            node.setRenderer((item, presentation) -> render(item, presentation));
-            node.setLeaf(true);
+            node.setLeaf(leaf);
         }
 
         @Override
+        @RequiredUIAccess
         public boolean onDoubleClick(Tree<Object> tree, TreeNode<Object> node) {
-            Object value = node.getValue();
-            if (value instanceof Navigatable navigatable && navigatable.calcNavigateOptions().canNavigate()) {
-                NavigationRunner.navigate(myProject, navigatable, true);
-                return false;
-            }
+            return !navigateToSelected(true);
+        }
+    }
+
+    /**
+     * Whether everything is open is remembered for the next view.
+     */
+    private record UsageTreeExpander(Tree<Object> tree) implements TreeExpander {
+        @Override
+        public void expandAll() {
+            tree.expandAll(Integer.MAX_VALUE);
+            UsageViewSettings.getInstance().setExpanded(true);
+        }
+
+        @Override
+        public boolean canExpand() {
+            return true;
+        }
+
+        @Override
+        public void collapseAll() {
+            tree.collapseAll();
+            UsageViewSettings.getInstance().setExpanded(false);
+        }
+
+        @Override
+        public boolean canCollapse() {
             return true;
         }
     }
 
-    private final class RerunAction extends DumbAwareAction implements AnActionWithSyncUpdate {
-        private RerunAction() {
-            super(UsageLocalize.actionRerun(), UsageLocalize.actionDescriptionRerun(), PlatformIconGroup.actionsRerun());
-        }
-
-        @Override
-        public void update(AnActionEvent e) {
-            e.getPresentation().setEnabled(!mySearchInProgress && canPerformReRun());
-        }
-
+    private final class UsageCopyProvider extends TextCopyProvider {
         @Override
         @RequiredUIAccess
-        public void actionPerformed(AnActionEvent e) {
-            refreshUsages();
+        public @Nullable Collection<String> getTextLinesToCopy() {
+            List<String> lines = new ArrayList<>();
+            for (Object value : getSelectedValues()) {
+                lines.add(toSearchText(value));
+            }
+            return lines.isEmpty() ? null : lines;
         }
     }
 
-    private final class ExpandAllAction extends DumbAwareAction {
-        private ExpandAllAction() {
-            super(ActionLocalize.actionExpandallText(), LocalizeValue.empty(), PlatformIconGroup.actionsExpandall());
-        }
+    /**
+     * The rows as they are shown, whether they are open or not.
+     */
+    private final class UsageTextExporter implements ExporterToTextFile {
+        private static final String INDENT = "    ";
 
         @Override
         @RequiredUIAccess
-        public void actionPerformed(AnActionEvent e) {
-            Tree<Object> tree = myTree;
-            if (tree != null) {
-                tree.expandAll();
+        public String getReportText() {
+            StringBuilder builder = new StringBuilder();
+            if (myTargets.length > 0) {
+                appendLine(builder, "", myTargetsGroup.text().get());
+                for (UsageTarget target : myTargets) {
+                    appendLine(builder, INDENT, toSearchText(target));
+                }
+            }
+            appendNodes(builder, null, "");
+            return builder.toString();
+        }
+
+        private void appendNodes(StringBuilder builder, @Nullable UnifiedUsageGroupNode parent, String indent) {
+            for (UnifiedUsageNode node : myUsageTree.getChildren(parent)) {
+                String text = toSearchText(node);
+                if (node instanceof UnifiedUsageGroupNode group) {
+                    text += "  (" + UsageLocalize.usagesN(myUsageTree.getShownUsageCount(group)).get() + ")";
+                }
+                if (myUsageTree.isExcluded(node)) {
+                    text = "(" + UsageLocalize.usageExcluded().get() + ") " + text;
+                }
+                appendLine(builder, indent, text);
+                if (node instanceof UnifiedUsageGroupNode group) {
+                    appendNodes(builder, group, indent + INDENT);
+                }
             }
         }
-    }
 
-    private final class CollapseAllAction extends DumbAwareAction {
-        private CollapseAllAction() {
-            super(ActionLocalize.actionCollapseallText(), LocalizeValue.empty(), PlatformIconGroup.actionsCollapseall());
+        private static void appendLine(StringBuilder builder, String indent, String text) {
+            builder.append(indent).append(text).append('\n');
         }
 
         @Override
+        public String getDefaultFilePath() {
+            return UsageViewSettings.getInstance().getExportFileName();
+        }
+
+        @Override
+        public void exportedTo(String filePath) {
+            UsageViewSettings.getInstance().setExportFileName(filePath);
+        }
+
+        @Override
+        public boolean canExport() {
+            return !mySearchInProgress;
+        }
+    }
+
+    /**
+     * Goes over the usages which are not excluded, in the order of the rows.
+     */
+    private final class UsageNavigator implements OccurenceNavigator {
         @RequiredUIAccess
-        public void actionPerformed(AnActionEvent e) {
-            Tree<Object> tree = myTree;
-            if (tree != null) {
-                tree.collapseAll();
+        private @Nullable OccurenceInfo find(boolean forward, boolean select) {
+            List<Object> selected = getSelectedValues();
+            UnifiedUsageNode from = !selected.isEmpty() && selected.get(0) instanceof UnifiedUsageNode node ? node : null;
+            UnifiedUsageTree.Occurrence occurrence = myUsageTree.findOccurrence(from, forward);
+            if (occurrence == null) {
+                return null;
             }
-        }
-    }
-
-    private final class ExcludeAction extends DumbAwareAction implements AnActionWithSyncUpdate {
-        private final boolean myExclude;
-
-        private ExcludeAction(boolean exclude) {
-            super(
-                exclude ? ActionLocalize.actionUsageviewExcludeText() : ActionLocalize.actionUsageviewIncludeText(),
-                LocalizeValue.empty(),
-                exclude ? PlatformIconGroup.actionsCancel() : PlatformIconGroup.actionsUndo()
-            );
-            myExclude = exclude;
-        }
-
-        @Override
-        public void update(AnActionEvent e) {
-            e.getPresentation().setEnabled(!getSelectedUsages().isEmpty());
+            if (select) {
+                selectLeaf(occurrence.leaf());
+            }
+            return new OccurenceInfo(occurrence.leaf().getUsage(), occurrence.number(), occurrence.count());
         }
 
         @Override
         @RequiredUIAccess
-        public void actionPerformed(AnActionEvent e) {
-            setExcluded(getSelectedUsages(), myExclude);
+        public boolean hasNextOccurence() {
+            return find(true, false) != null;
+        }
+
+        @Override
+        @RequiredUIAccess
+        public boolean hasPreviousOccurence() {
+            return find(false, false) != null;
+        }
+
+        @Override
+        @RequiredUIAccess
+        public @Nullable OccurenceInfo goNextOccurence() {
+            return find(true, true);
+        }
+
+        @Override
+        @RequiredUIAccess
+        public @Nullable OccurenceInfo goPreviousOccurence() {
+            return find(false, true);
+        }
+
+        @Override
+        public String getNextOccurenceActionName() {
+            return UsageLocalize.actionNextOccurrence().get();
+        }
+
+        @Override
+        public String getPreviousOccurenceActionName() {
+            return UsageLocalize.actionPreviousOccurrence().get();
         }
     }
 }

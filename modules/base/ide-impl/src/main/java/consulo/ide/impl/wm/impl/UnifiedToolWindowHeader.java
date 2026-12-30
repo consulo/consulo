@@ -33,6 +33,7 @@ import consulo.ui.ex.awt.PopupHandler;
 import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.ui.ex.content.Content;
 import consulo.ui.ex.content.ContentManager;
+import consulo.ui.ex.content.TabbedContent;
 import consulo.ui.ex.content.event.ContentManagerEvent;
 import consulo.ui.ex.content.event.ContentManagerListener;
 import consulo.ui.ex.impl.internal.action.MenuItemPresentationFactory;
@@ -49,6 +50,7 @@ import consulo.ui.layout.TabbedLayout;
 import consulo.ui.layout.TabbedLayoutStyle;
 import consulo.ui.impl.style.IslandsState;
 import consulo.ui.style.ComponentColors;
+import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
 
 import javax.swing.JComponent;
@@ -402,13 +404,20 @@ public class UnifiedToolWindowHeader implements Disposable {
         }
     }
 
+    /**
+     * Only a content which groups others is shown by the name of the one selected in it.
+     */
+    private static String getTabText(Content content) {
+        return StringUtil.notNullize(content instanceof TabbedContent ? content.getTabName() : content.getDisplayName());
+    }
+
     private Tab createTab(Content content) {
         Tab tab = myTabbedLayout.createTab();
         tab.setRenderer((t, presentation) -> {
             if (Boolean.TRUE.equals(content.getUserData(ToolWindow.SHOW_CONTENT_ICON))) {
                 presentation.withIcon(content.getIcon());
             }
-            presentation.append(content.getTabName());
+            presentation.append(getTabText(content));
         });
         return tab;
     }
@@ -484,7 +493,7 @@ public class UnifiedToolWindowHeader implements Disposable {
             if (Boolean.TRUE.equals(content.getUserData(ToolWindow.SHOW_CONTENT_ICON))) {
                 presentation.withIcon(content.getIcon());
             }
-            presentation.append(content.getTabName());
+            presentation.append(getTabText(content));
         });
         comboBox.setValue(selected);
         comboBox.addStyle(ComboBoxStyle.INPLACE);

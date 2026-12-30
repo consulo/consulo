@@ -35,7 +35,6 @@ import consulo.usage.rule.FileStructureGroupRuleProvider;
 import consulo.usage.rule.UsageGroupingRule;
 import consulo.usage.rule.UsageGroupingRuleProvider;
 
-import javax.swing.*;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -81,33 +80,19 @@ public class UsageGroupingRuleProviderImpl implements UsageGroupingRuleProvider 
     @RequiredUIAccess
     public AnAction[] createGroupingActions(UsageView view) {
         UsageViewEx impl = (UsageViewEx)view;
-        JComponent component = impl.getComponent();
-
         GroupByModuleTypeAction groupByModuleTypeAction = new GroupByModuleTypeAction(impl);
-        groupByModuleTypeAction.registerCustomShortcutSet(
-            new CustomShortcutSet(KeyStroke.pressed(KeyCode.D, Modifier.CTRL)),
-            component,
-            impl
-        );
+        groupByModuleTypeAction.setShortcutSet(new CustomShortcutSet(KeyStroke.pressed(KeyCode.D, Modifier.CTRL)));
 
         GroupByFileStructureAction groupByFileStructureAction = createGroupByFileStructureAction(impl);
 
         GroupByScopeAction groupByScopeAction = new GroupByScopeAction(impl);
 
         GroupByPackageAction groupByPackageAction = new GroupByPackageAction(impl);
-        groupByPackageAction.registerCustomShortcutSet(
-            new CustomShortcutSet(KeyStroke.pressed(KeyCode.P, Modifier.CTRL)),
-            component,
-            impl
-        );
+        groupByPackageAction.setShortcutSet(new CustomShortcutSet(KeyStroke.pressed(KeyCode.P, Modifier.CTRL)));
 
         if (view.getPresentation().isCodeUsages()) {
             GroupByUsageTypeAction groupByUsageTypeAction = new GroupByUsageTypeAction(impl);
-            groupByUsageTypeAction.registerCustomShortcutSet(
-                new CustomShortcutSet(KeyStroke.pressed(KeyCode.T, Modifier.CTRL)),
-                component,
-                impl
-            );
+            groupByUsageTypeAction.setShortcutSet(new CustomShortcutSet(KeyStroke.pressed(KeyCode.T, Modifier.CTRL)));
             return new AnAction[]{
                 groupByUsageTypeAction,
                 groupByScopeAction,
@@ -128,12 +113,8 @@ public class UsageGroupingRuleProviderImpl implements UsageGroupingRuleProvider 
 
     @RequiredUIAccess
     public static GroupByFileStructureAction createGroupByFileStructureAction(UsageViewEx impl) {
-        JComponent component = impl.getComponent();
         GroupByFileStructureAction groupByFileStructureAction = new GroupByFileStructureAction();
-        groupByFileStructureAction.registerCustomShortcutSet(new CustomShortcutSet(KeyStroke.pressed(KeyCode.M, Modifier.CTRL)),
-            component,
-            impl
-        );
+        groupByFileStructureAction.setShortcutSet(new CustomShortcutSet(KeyStroke.pressed(KeyCode.M, Modifier.CTRL)));
 
         return groupByFileStructureAction;
     }

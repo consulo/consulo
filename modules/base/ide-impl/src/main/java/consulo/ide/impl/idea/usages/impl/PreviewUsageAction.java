@@ -15,27 +15,51 @@
  */
 package consulo.ide.impl.idea.usages.impl;
 
+import consulo.application.dumb.DumbAware;
+import consulo.localize.LocalizeValue;
 import consulo.platform.base.icon.PlatformIconGroup;
-import consulo.usage.RuleAction;
-import consulo.usage.UsageView;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.ex.action.AnActionEvent;
+import consulo.ui.ex.action.ToggleAction;
+import consulo.usage.UsageViewPresentation;
 import consulo.usage.UsageViewSettings;
 import consulo.usage.localize.UsageLocalize;
 
 /**
-* @author cdr
-*/
-class PreviewUsageAction extends RuleAction {
-  PreviewUsageAction(UsageView usageView) {
-    super(usageView, UsageLocalize.previewUsagesActionText(), PlatformIconGroup.actionsPreviewdetails());
-  }
+ * Shows and hides the preview of the selected usage. It is remembered apart for the views of a replace.
+ *
+ * @author cdr
+ */
+class PreviewUsageAction extends ToggleAction implements DumbAware {
+    private final UsageViewPresentation myPresentation;
+    @RequiredUIAccess
+    private final Runnable myPreviewUpdater;
 
-  @Override
-  protected boolean getOptionValue() {
-    return UsageViewSettings.getInstance().IS_PREVIEW_USAGES;
-  }
+    PreviewUsageAction(UsageViewPresentation presentation, @RequiredUIAccess Runnable previewUpdater) {
+        super(UsageLocalize.previewUsagesActionText(), LocalizeValue.empty(), PlatformIconGroup.actionsPreviewdetails());
+        myPresentation = presentation;
+        myPreviewUpdater = previewUpdater;
+    }
 
-  @Override
-  protected void setOptionValue(boolean value) {
-    UsageViewSettings.getInstance().IS_PREVIEW_USAGES = value;
-  }
+    static boolean isPreviewUsages(UsageViewPresentation presentation) {
+        UsageViewSettings settings = UsageViewSettings.getInstance();
+        return presentation.isReplaceMode() ? settings.isReplacePreviewUsages() : settings.isPreviewUsages();
+    }
+
+    @Override
+    public boolean isSelected(AnActionEvent e) {
+        return isPreviewUsages(myPresentation);
+    }
+
+    @Override
+    @RequiredUIAccess
+    public void setSelected(AnActionEvent e, boolean state) {
+        if (myPresentation.isReplaceMode()) {
+            UsageViewSettings.getInstance().setReplacePreviewUsages(state);
+        }
+        else {
+            UsageViewSettings.getInstance().setPreviewUsages(state);
+        }
+        myPreviewUpdater.run();
+    }
 }

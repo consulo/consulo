@@ -8,10 +8,6 @@ import consulo.util.concurrent.coroutine.step.CodeExecution;
 import consulo.navigation.NavigationRequest;
 import consulo.navigation.NavigationResult;
 import consulo.navigation.NavigationRunner;
-import consulo.ui.event.details.KeyCode;
-import consulo.ui.event.details.KeyStroke;
-import consulo.ui.event.details.ModifiedInputDetails.Modifier;
-import consulo.ui.ex.action.util.ActionUtil;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
 import consulo.application.HelpManager;
@@ -23,7 +19,6 @@ import consulo.component.ProcessCanceledException;
 import consulo.application.progress.ProgressIndicator;
 import consulo.application.util.concurrent.AppExecutorUtil;
 import consulo.application.util.concurrent.PooledThreadExecutor;
-import consulo.codeEditor.Editor;
 import consulo.component.extension.ExtensionPoint;
 import consulo.component.messagebus.MessageBusConnection;
 import consulo.dataContext.DataManager;
@@ -31,7 +26,6 @@ import consulo.dataContext.DataSink;
 import consulo.dataContext.UiDataProvider;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
-import consulo.find.FindManager;
 import consulo.application.impl.internal.concurent.JobSchedulerImpl;
 import consulo.ide.impl.idea.ide.OccurenceNavigatorSupport;
 import consulo.ide.impl.idea.ide.actions.exclusion.ExclusionHandler;
@@ -41,7 +35,6 @@ import consulo.language.psi.*;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.navigation.Navigatable;
-import consulo.navigation.NavigationItem;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.Project;
 import consulo.project.event.DumbModeListener;
@@ -64,7 +57,6 @@ import consulo.usage.*;
 import consulo.usage.internal.NullUsage;
 import consulo.usage.internal.UsageDataUtil;
 import consulo.usage.internal.UsageViewElementsListener;
-import consulo.usage.internal.UsageViewEx;
 import consulo.usage.localize.UsageLocalize;
 import consulo.usage.rule.*;
 import consulo.util.collection.ContainerUtil;
@@ -79,7 +71,6 @@ import consulo.virtualFileSystem.ReadonlyStatusHandler;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 import org.jetbrains.annotations.TestOnly;
-
 import javax.swing.*;
 import javax.swing.event.TreeExpansionEvent;
 import javax.swing.event.TreeExpansionListener;
@@ -96,7 +87,6 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-
 
 /**
  * @author max
@@ -216,8 +206,8 @@ public class UsageViewImpl implements UsageViewInternal {
 
         myBuilder = new UsageNodeTreeBuilder(
             myTargets,
-            getActiveGroupingRules(project, getUsageViewSettings()),
-            getActiveFilteringRules(project),
+            UsageViewRules.getActiveGroupingRules(project, getUsageViewSettings()),
+            UsageViewRules.getActiveFilteringRules(project),
             myRoot,
             myProject
         );
@@ -652,31 +642,13 @@ public class UsageViewImpl implements UsageViewInternal {
     }
 
     public boolean isPreviewUsages() {
-        return myPresentation.isReplaceMode() ? getUsageViewSettings().isReplacePreviewUsages() : getUsageViewSettings().isPreviewUsages();
+        return PreviewUsageAction.isPreviewUsages(myPresentation);
     }
 
-    public void setPreviewUsages(boolean state) {
-        if (myPresentation.isReplaceMode()) {
-            getUsageViewSettings().setReplacePreviewUsages(state);
-        }
-        else {
-            getUsageViewSettings().setPreviewUsages(state);
-        }
-    }
-
-    private static UsageFilteringRule[] getActiveFilteringRules(Project project) {
-        List<UsageFilteringRule> list = new ArrayList<>();
-        project.getApplication().getExtensionPoint(UsageFilteringRuleProvider.class)
-            .forEach(provider -> ContainerUtil.addAll(list, provider.getActiveRules(project)));
-        return list.toArray(UsageFilteringRule.EMPTY_ARRAY);
-    }
-
-    private static UsageGroupingRule[] getActiveGroupingRules(Project project, UsageViewSettings usageViewSettings) {
-        List<UsageGroupingRule> list = new ArrayList<>();
-        project.getApplication().getExtensionPoint(UsageGroupingRuleProvider.class)
-            .forEach(provider -> ContainerUtil.addAll(list, provider.getActiveRules(project, usageViewSettings)));
-        Collections.sort(list, Comparator.comparingInt(UsageGroupingRule::getRank));
-        return list.toArray(UsageGroupingRule.EMPTY_ARRAY);
+    @RequiredUIAccess
+    private void updatePreviewPanel() {
+        updateUsagesContextPanels();
+        updateOnSelectionChanged();
     }
 
     @RequiredUIAccess
@@ -793,12 +765,9 @@ public class UsageViewImpl implements UsageViewInternal {
 
     private void addFilteringActions(Consumer<AnAction> group, boolean includeExtensionPoints) {
         if (getPresentation().isMergeDupLinesAvailable()) {
-            MergeDupLines mergeDupLines = new MergeDupLines();
-            JComponent component = myRootPanel;
-            if (component != null) {
-                mergeDupLines.registerCustomShortcutSet(mergeDupLines.getShortcutSet(), component, this);
-            }
-            group.accept(mergeDupLines);
+            MergeSameLineUsagesAction mergeSameLineAction = new MergeSameLineUsagesAction();
+            mergeSameLineAction.registerCustomShortcutSet(myRootPanel, this);
+            group.accept(mergeSameLineAction);
         }
         if (includeExtensionPoints) {
             addFilteringFromExtensionPoints(group);
@@ -806,11 +775,10 @@ public class UsageViewImpl implements UsageViewInternal {
     }
 
     private void addFilteringFromExtensionPoints(Consumer<AnAction> group) {
-        myProject.getApplication().getExtensionPoint(UsageFilteringRuleProvider.class).forEach(provider -> {
-            for (AnAction action : provider.createFilteringActions(this)) {
-                group.accept(action);
-            }
-        });
+        for (AnAction action : UsageViewRules.createFilteringActions(myProject, this)) {
+            action.registerCustomShortcutSet(myRootPanel, this);
+            group.accept(action);
+        }
     }
 
     @RequiredUIAccess
@@ -862,8 +830,11 @@ public class UsageViewImpl implements UsageViewInternal {
         group.getTemplatePresentation().setIcon(PlatformIconGroup.actionsGroupby());
         group.getTemplatePresentation().setText(UsageLocalize.actionGroupByTitle());
         group.getTemplatePresentation().setDescription(UsageLocalize.actionGroupByTitle());
-        AnAction[] groupingActions = createGroupingActions();
-        if (groupingActions.length > 0) {
+        List<AnAction> groupingActions = UsageViewRules.createGroupingActions(myProject, this);
+        for (AnAction action : groupingActions) {
+            action.registerCustomShortcutSet(component, this);
+        }
+        if (!groupingActions.isEmpty()) {
             group.add(AnSeparator.create(UsageLocalize.actionGroupByTitle()));
             group.addAll(groupingActions);
             group.add(AnSeparator.create());
@@ -872,6 +843,12 @@ public class UsageViewImpl implements UsageViewInternal {
         addFilteringActions(group::add, false);
         DefaultActionGroup filteringSubgroup = new DefaultActionGroup();
         addFilteringFromExtensionPoints(filteringSubgroup::add);
+
+        AnAction showSettingsAction = null;
+        if (ShowUsageViewSettingsAction.isAvailable(myTargets)) {
+            showSettingsAction = new ShowUsageViewSettingsAction(myProject, myTargets);
+            showSettingsAction.registerCustomShortcutSet(component, this);
+        }
 
         return new AnAction[]{
             ActionManager.getInstance().getAction("UsageView.Rerun"),
@@ -883,27 +860,10 @@ public class UsageViewImpl implements UsageViewInternal {
             expandAllAction,
             collapseAllAction,
             AnSeparator.create(),
-            isPreviewUsageActionEnabled() ? new PreviewUsageAction(this) : null,
+            isPreviewUsageActionEnabled() ? new PreviewUsageAction(myPresentation, this::updatePreviewPanel) : null,
             AnSeparator.create(),
-            canShowSettings() ? new ShowSettings() : null,
+            showSettingsAction,
         };
-    }
-
-    private boolean canShowSettings() {
-        if (myTargets.length == 0) {
-            return false;
-        }
-        NavigationItem target = myTargets[0];
-        return target instanceof ConfigurableUsageTarget;
-    }
-
-    private AnAction[] createGroupingActions() {
-        List<AnAction> list = new ArrayList<>();
-        myProject.getApplication().getExtensionPoint(UsageGroupingRuleProvider.class)
-            .forEach(provider -> ContainerUtil.addAll(list, provider.createGroupingActions(this)));
-        ActionUtil.sortAlphabetically(list);
-        ActionUtil.moveActionTo(list, "Module", "Flatten Modules", true);
-        return list.toArray(AnAction.EMPTY_ARRAY);
     }
 
     @RequiredUIAccess
@@ -930,8 +890,8 @@ public class UsageViewImpl implements UsageViewInternal {
         Collections.sort(allUsages, USAGE_COMPARATOR);
         Set<Usage> excludedUsages = getExcludedUsages();
         reset();
-        myBuilder.setGroupingRules(getActiveGroupingRules(myProject, getUsageViewSettings()));
-        myBuilder.setFilteringRules(getActiveFilteringRules(myProject));
+        myBuilder.setGroupingRules(UsageViewRules.getActiveGroupingRules(myProject, getUsageViewSettings()));
+        myBuilder.setFilteringRules(UsageViewRules.getActiveFilteringRules(myProject));
         for (int i = allUsages.size() - 1; i >= 0; i--) {
             Usage usage = allUsages.get(i);
             if (!usage.isValid()) {
@@ -1072,60 +1032,6 @@ public class UsageViewImpl implements UsageViewInternal {
     @Override
     public void associateProgress(ProgressIndicator indicator) {
         associatedProgress = indicator;
-    }
-
-    private class MergeDupLines extends RuleAction {
-        private MergeDupLines() {
-            super(UsageViewImpl.this, UsageLocalize.actionMergeSameLine(), PlatformIconGroup.toolbarFilterdups());
-            setShortcutSet(new CustomShortcutSet(KeyStroke.pressed(KeyCode.F, Modifier.CTRL)));
-        }
-
-        @Override
-        protected boolean getOptionValue() {
-            return getUsageViewSettings().isFilterDuplicatedLine();
-        }
-
-        @Override
-        protected void setOptionValue(boolean value) {
-            getUsageViewSettings().setFilterDuplicatedLine(value);
-        }
-    }
-
-    private class ShowSettings extends LegacyAnAction {
-        @RequiredUIAccess
-        private ShowSettings() {
-            super(UsageLocalize.actionTextUsageViewSettings(), LocalizeValue.empty(), PlatformIconGroup.generalGearplain());
-            ConfigurableUsageTarget configurableUsageTarget = UsageViewUtil.getConfigurableTarget(myTargets);
-            LocalizeValue description = null;
-            try {
-                description = configurableUsageTarget == null
-                    ? LocalizeValue.empty()
-                    : UsageLocalize.actionShowsettingsShowSettingsForDescription(configurableUsageTarget.getLongDescriptiveName());
-            }
-            catch (IndexNotReadyException ignored) {
-            }
-            if (description == null) {
-                description = UsageLocalize.actionShowsettingsShowFindUsagesSettingsDialogDescription();
-            }
-            getTemplatePresentation().setDescription(description);
-            KeyboardShortcut shortcut = configurableUsageTarget == null
-                ? UsageViewUtil.getShowUsagesWithSettingsShortcut()
-                : configurableUsageTarget.getShortcut();
-            if (shortcut != null) {
-                registerCustomShortcutSet(new CustomShortcutSet(shortcut), getComponent());
-            }
-        }
-
-        @Override
-        public void update(AnActionEvent e) {
-            e.getPresentation().setEnabled(!e.hasData(Editor.KEY));
-        }
-
-        @Override
-        @RequiredUIAccess
-        public void actionPerformed(AnActionEvent e) {
-            FindManager.getInstance(getProject()).showSettingsAndFindUsages(myTargets);
-        }
     }
 
     @Override

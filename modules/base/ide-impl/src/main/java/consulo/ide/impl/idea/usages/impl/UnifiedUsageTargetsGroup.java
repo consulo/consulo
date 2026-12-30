@@ -15,13 +15,13 @@
  */
 package consulo.ide.impl.idea.usages.impl;
 
-import consulo.virtualFileSystem.VirtualFile;
+import consulo.localize.LocalizeValue;
 
 /**
- * The usages of one file within a group of the unified usage view.
+ * The top level row of the unified usage view which holds the searched targets.
  *
  * @author VISTALL
  * @since 2026-11-10
  */
-record UnifiedUsageFileGroup(VirtualFile file, boolean nonCode) {
+record UnifiedUsageTargetsGroup(LocalizeValue text) {
 }

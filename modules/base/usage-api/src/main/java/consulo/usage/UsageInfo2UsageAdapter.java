@@ -47,7 +47,6 @@ import consulo.navigation.OpenFileDescriptor;
 import consulo.navigation.OpenFileDescriptorFactory;
 import consulo.project.Project;
 import consulo.ui.UIAccess;
-import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.SimpleTextAttributes;
 import consulo.ui.ex.util.TextAttributesUtil;
 import consulo.ui.image.Image;
@@ -436,11 +435,9 @@ public class UsageInfo2UsageAdapter implements UsageInModule, UsageInfoAdapter, 
     }
 
     @Override
-    @RequiredUIAccess
     public void reset() {
-        UIAccess.assertIsUIThread();
         myMergedUsageInfos = myUsageInfo;
-        initChunks();
+        myTextChunks = null; // chunks will be rebuilt lazily
     }
 
     @Override

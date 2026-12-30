@@ -15,52 +15,41 @@
  */
 package consulo.ide.impl.idea.ide.errorTreeView.impl;
 
+import consulo.disposer.Disposable;
 import consulo.ide.impl.idea.ide.errorTreeView.ErrorTreeElement;
 import consulo.ide.impl.idea.ide.errorTreeView.ErrorViewStructure;
 import consulo.ide.impl.idea.ide.errorTreeView.NavigatableMessageElement;
 import consulo.ide.localize.IdeLocalize;
 import consulo.platform.Platform;
+import consulo.ui.CheckBox;
+import consulo.ui.Component;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.ExporterToTextFile;
 
-import javax.swing.*;
-import javax.swing.event.ChangeListener;
-import java.util.TooManyListenersException;
-
 public class ErrorViewTextExporter implements ExporterToTextFile {
-    private final JCheckBox myCbShowDetails;
     private final ErrorViewStructure myStructure;
-    private ChangeListener myChangeListener;
+    private boolean myShowDetails = true;
 
     public ErrorViewTextExporter(ErrorViewStructure treeStructure) {
         myStructure = treeStructure;
-        myCbShowDetails = new JCheckBox(IdeLocalize.checkboxErrortreeExportDetails().get());
-        myCbShowDetails.setSelected(true);
-        myCbShowDetails.addActionListener(e -> myChangeListener.stateChanged(null));
     }
 
     @Override
-    public JComponent getSettingsEditor() {
-        return myCbShowDetails;
+    @RequiredUIAccess
+    public Component createSettingsEditor(@RequiredUIAccess Runnable settingsChanged, Disposable uiDisposable) {
+        CheckBox showDetailsBox = CheckBox.create(IdeLocalize.checkboxErrortreeExportDetails(), myShowDetails);
+        showDetailsBox.addValueListener(event -> {
+            myShowDetails = event.getValue();
+            settingsChanged.run();
+        });
+        return showDetailsBox;
     }
 
     @Override
-    public void addSettingsChangedListener(ChangeListener listener) throws TooManyListenersException {
-        if (myChangeListener != null) {
-            throw new TooManyListenersException();
-        }
-        myChangeListener = listener;
-    }
-
-    @Override
-    public void removeSettingsChangedListener(ChangeListener listener) {
-        myChangeListener = null;
-    }
-
-    
-    @Override
+    @RequiredUIAccess
     public String getReportText() {
         StringBuffer buffer = new StringBuffer();
-        getReportText(buffer, (ErrorTreeElement) myStructure.getRootElement(), myCbShowDetails.isSelected(), 0);
+        getReportText(buffer, (ErrorTreeElement) myStructure.getRootElement(), myShowDetails, 0);
         return buffer.toString();
     }
 

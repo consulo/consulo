@@ -49,15 +49,7 @@ public class ExportToTextFileAction extends LegacyAnAction {
 
     @RequiredUIAccess
     public static void export(Project project, ExporterToTextFile exporter) {
-        ExportToFileUtil.ExportDialogBase dlg = new ExportToFileUtil.ExportDialogBase(project, exporter);
-
-        dlg.show();
-        if (!dlg.isOK()) {
-            return;
-        }
-
-        ExportToFileUtil.exportTextToFile(project, dlg.getFileName(), dlg.getText());
-        exporter.exportedTo(dlg.getFileName());
+        ExportToFileUtil.export(project, exporter);
     }
 
     protected ExporterToTextFile getExporter(DataContext dataContext) {

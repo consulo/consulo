@@ -3,26 +3,26 @@
  */
 package consulo.ui.ex.action;
 
+import consulo.disposer.Disposable;
+import consulo.ui.Component;
+import consulo.ui.annotation.RequiredUIAccess;
 import org.jspecify.annotations.Nullable;
-import javax.swing.*;
-import javax.swing.event.ChangeListener;
-import java.util.TooManyListenersException;
 
 public interface ExporterToTextFile {
-  default @Nullable JComponent getSettingsEditor() {
+  /**
+   * The options of the export, shown above the text.
+   *
+   * @param settingsChanged to be run when the text has to be made again
+   * @return null if there are none
+   */
+  @RequiredUIAccess
+  default @Nullable Component createSettingsEditor(@RequiredUIAccess Runnable settingsChanged, Disposable uiDisposable) {
     return null;
   }
 
-  default void addSettingsChangedListener(ChangeListener listener) throws TooManyListenersException {
-  }
-
-  default void removeSettingsChangedListener(ChangeListener listener) {
-  }
-
-  
+  @RequiredUIAccess
   String getReportText();
 
-  
   String getDefaultFilePath();
 
   default void exportedTo(String filePath) {

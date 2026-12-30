@@ -30,7 +30,6 @@ import consulo.usage.rule.ImportFilteringRule;
 import consulo.usage.rule.UsageFilteringRule;
 import consulo.usage.rule.UsageFilteringRuleProvider;
 
-import javax.swing.*;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -53,13 +52,8 @@ public class ImportUsageFilteringRuleProvider implements UsageFilteringRuleProvi
     
     public AnAction[] createFilteringActions(UsageView view) {
         if (view.getPresentation().isCodeUsages()) {
-            JComponent component = view.getComponent();
             ShowImportsAction showImportsAction = new ShowImportsAction(view);
-            showImportsAction.registerCustomShortcutSet(
-                new CustomShortcutSet(KeyStroke.pressed(KeyCode.I, Modifier.CTRL)),
-                component,
-                view
-            );
+            showImportsAction.setShortcutSet(new CustomShortcutSet(KeyStroke.pressed(KeyCode.I, Modifier.CTRL)));
             return new AnAction[]{showImportsAction};
         }
         else {

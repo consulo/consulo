@@ -600,9 +600,7 @@
             <reference id="UsageView.Include"/>
             <reference id="UsageView.Exclude"/>
             <separator/>
-            <action id="UsageView.ShowRecentFindUsages" class="consulo.ide.impl.idea.find.impl.ShowRecentFindUsagesAction"
-                    icon="consulo.platform.base.PlatformIconGroup@actions.back"
-                    use-shortcut-of="RecentFiles"/>
+            <reference id="UsageView.ShowRecentFindUsages"/>
         </group>
 
         <reference ref="TypeHierarchyBase.BaseOnThisType"/>
