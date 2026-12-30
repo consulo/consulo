@@ -28,7 +28,6 @@ import consulo.virtualFileSystem.event.*;
 import org.jspecify.annotations.Nullable;
 
 import java.io.File;
-import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
@@ -399,11 +398,5 @@ public class VfsImplUtil {
                 RefreshQueue.getInstance().refresh(async, true, null, myRootsToRefresh);
             }
         }
-    }
-
-    public static byte[] loadBytes(VirtualFile file) throws IOException {
-        return RawFileLoader.getInstance().isTooLarge(file.getLength())
-            ? FileUtil.loadFirstAndClose(file.getInputStream(), RawFileLoader.getInstance().getLargeFilePreviewSize())
-            : file.contentsToByteArray();
     }
 }

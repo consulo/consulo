@@ -12,7 +12,6 @@ import consulo.virtualFileSystem.encoding.EncodingRegistry;
 import consulo.virtualFileSystem.fileType.FileType;
 import consulo.virtualFileSystem.impl.internal.FileNameCache;
 import consulo.virtualFileSystem.impl.internal.PersistentFSImpl;
-import consulo.virtualFileSystem.internal.VfsImplUtil;
 import consulo.virtualFileSystem.internal.*;
 import consulo.virtualFileSystem.localize.VirtualFileSystemLocalize;
 import consulo.virtualFileSystem.util.LoadTextUtil;
@@ -359,7 +358,7 @@ public abstract class VirtualFileSystemEntry extends InternalNewVirtualFile {
         return super.getCharset();
       }
       try {
-        byte[] content = VfsImplUtil.loadBytes(this);
+        byte[] content = VirtualFileUtil.loadBytes(this);
         charset = LoadTextUtil.detectCharsetAndSetBOM(this, content, fileType);
       }
       catch (IOException e) {

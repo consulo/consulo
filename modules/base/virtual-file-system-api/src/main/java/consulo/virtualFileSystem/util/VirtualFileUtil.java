@@ -773,8 +773,16 @@ public final class VirtualFileUtil {
         return inputStreamSkippingBOM(stream, file);
     }
 
-    public static InputStream inputStreamSkippingBOM(InputStream stream, @SuppressWarnings("UnusedParameters") VirtualFile file) throws IOException {
-        return CharsetToolkit.inputStreamSkippingBOM(stream);
+    /**
+     * The byte order mark is skipped, but not lost: the file remembers it, unless it already knows one.
+     */
+    public static InputStream inputStreamSkippingBOM(InputStream stream, VirtualFile file) throws IOException {
+        InputStream result = stream.markSupported() ? stream : new BufferedInputStream(stream);
+        byte[] bom = CharsetToolkit.detectBOMFromStream(result);
+        if (bom != null && file.getBOM() == null) {
+            file.setBOM(bom);
+        }
+        return result;
     }
 
     public static OutputStream outputStreamAddingBOM(OutputStream stream, VirtualFile file) throws IOException {
@@ -1129,8 +1137,22 @@ public final class VirtualFileUtil {
         RawFileLoader rawFileLoader = RawFileLoader.getInstance();
 
         return rawFileLoader.isTooLarge(file.getLength())
-            ? FileUtil.loadFirstAndClose(file.getInputStream(), rawFileLoader.getLargeFilePreviewSize())
+            ? loadNBytes(file, rawFileLoader.getLargeFilePreviewSize())
             : file.contentsToByteArray();
+    }
+
+    /**
+     * @return at most {@code maxLength} bytes from the start of the file, {@link VirtualFile#getBOM()} included
+     */
+    public static byte[] loadNBytes(VirtualFile file, int maxLength) throws IOException {
+        try (InputStream stream = file.getInputStream()) {
+            // the stream skips it, and without it the charset of the file can't be told
+            byte[] bom = file.getBOM();
+            if (bom == null) {
+                return stream.readNBytes(maxLength);
+            }
+            return ArrayUtil.mergeArrays(bom, stream.readNBytes(Math.max(0, maxLength - bom.length)));
+        }
     }
 
     /**

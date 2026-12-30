@@ -119,95 +119,35 @@ public final class CharsetToolkit {
   }
 
   public static InputStream inputStreamSkippingBOM(InputStream stream) throws IOException {
-    if (!stream.markSupported()) {
-      stream = new BufferedInputStream(stream);
-    }
+    InputStream result = stream.markSupported() ? stream : new BufferedInputStream(stream);
+    detectBOMFromStream(result);
+    return result;
+  }
+
+  /**
+   * Leaves the stream behind the byte order mark, or where it was when there is none.
+   *
+   * @param stream has to support {@link InputStream#mark(int)}
+   * @return the byte order mark the stream starts with
+   */
+  public static byte @Nullable [] detectBOMFromStream(InputStream stream) throws IOException {
+    assert stream.markSupported();
 
     stream.mark(4);
-    boolean mustReset = true;
-    try {
-      int ret = stream.read();
-      if (ret == -1) {
-        return stream; // no bom
-      }
-      byte b0 = (byte)ret;
-      if (b0 != EF && b0 != FF && b0 != FE && b0 != 0) return stream; // no bom
-
-      ret = stream.read();
-      if (ret == -1) {
-        return stream; // no bom
-      }
-      byte b1 = (byte)ret;
-      if (b0 == FF && b1 == FE) {
-        stream.mark(2);
-        ret = stream.read();
-        if (ret == -1) {
-          return stream;  // utf-16 LE
-        }
-        byte b2 = (byte)ret;
-        if (b2 != 0) {
-          return stream; // utf-16 LE
-        }
-        ret = stream.read();
-        if (ret == -1) {
-          return stream;
-        }
-        byte b3 = (byte)ret;
-        if (b3 != 0) {
-          return stream; // utf-16 LE
-        }
-
-        // utf-32 LE
-        mustReset = false;
-        return stream;
-      }
-      if (b0 == FE && b1 == FF) {
-        mustReset = false;
-        return stream; // utf-16 BE
-      }
-      if (b0 == EF && b1 == BB) {
-        ret = stream.read();
-        if (ret == -1) {
-          return stream; // no bom
-        }
-        byte b2 = (byte)ret;
-        if (b2 == BF) {
-          mustReset = false;
-          return stream; // utf-8 bom
-        }
-
-        // no bom
-        return stream;
-      }
-
-      if (b0 == 0 && b1 == 0) {
-        ret = stream.read();
-        if (ret == -1) {
-          return stream;  // no bom
-        }
-        byte b2 = (byte)ret;
-        if (b2 != FE) {
-          return stream; // no bom
-        }
-        ret = stream.read();
-        if (ret == -1) {
-          return stream;  // no bom
-        }
-        byte b3 = (byte)ret;
-        if (b3 != FF) {
-          return stream; // no bom
-        }
-
-        mustReset = false;
-        return stream; // UTF-32 BE
-      }
-
-      // no bom
-      return stream;
+    byte[] bom = getBOM(stream.readNBytes(4));
+    stream.reset();
+    if (bom != null) {
+      stream.skipNBytes(bom.length);
     }
-    finally {
-      if (mustReset) stream.reset();
+    return bom;
+  }
+
+  private static byte @Nullable [] getBOM(byte[] start) {
+    Charset charset = guessFromBOM(start);
+    if (charset == null) {
+      return null;
     }
+    return charset == StandardCharsets.UTF_8 ? UTF8_BOM : getMandatoryBom(charset);
   }
 
   /**
