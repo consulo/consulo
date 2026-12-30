@@ -146,6 +146,25 @@ public abstract class Spacing {
     }
 
     /**
+     * The same as {@link #createDependentLFSpacing(int, int, TextRange, boolean, int, DependentSpacingRule)}, for blocks which are on
+     * different lines also when the rule does not apply.
+     *
+     * @param minLineFeeds the minimum number of line feeds between the blocks as long as the rule does not ask for another one
+     */
+    public static Spacing createDependentLFSpacing(
+        int minSpaces,
+        int maxSpaces,
+        int minLineFeeds,
+        TextRange dependencyRange,
+        boolean keepLineBreaks,
+        int keepBlankLines,
+        DependentSpacingRule rule
+    ) {
+        return Formatter.getInstance()
+            .createDependentLFSpacing(minSpaces, maxSpaces, minLineFeeds, dependencyRange, keepLineBreaks, keepBlankLines, rule);
+    }
+
+    /**
      * Creates a spacing setting instance which preserves the presence of spaces between the blocks but,
      * if spaces are present, may insert or delete the spaces. Used, for example, for HTML formatting
      * where the presence of a whitespace is significant but the specific number of whitespaces at a

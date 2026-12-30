@@ -37,11 +37,27 @@ public class DependantSpacingImpl extends SpacingImpl {
   
   private final DependentSpacingRule myRule;
 
+  private final int myMinLineFeedsOtherwise;
+
   public DependantSpacingImpl(int minSpaces, int maxSpaces, TextRange dependency, boolean keepLineBreaks, int keepBlankLines, DependentSpacingRule rule) {
+    this(minSpaces, maxSpaces, 0, dependency, keepLineBreaks, keepBlankLines, rule);
+  }
+
+  /**
+   * @param minLineFeedsOtherwise what {@link #getMinLineFeeds()} returns when the rule asks for no line feed
+   */
+  public DependantSpacingImpl(int minSpaces,
+                              int maxSpaces,
+                              int minLineFeedsOtherwise,
+                              TextRange dependency,
+                              boolean keepLineBreaks,
+                              int keepBlankLines,
+                              DependentSpacingRule rule) {
     super(minSpaces, maxSpaces, 0, false, false, keepLineBreaks, keepBlankLines, false, 0);
     myDependentRegionRanges = new ArrayList<>();
     myDependentRegionRanges.add(dependency);
     myRule = rule;
+    myMinLineFeedsOtherwise = minLineFeedsOtherwise;
   }
 
   public DependantSpacingImpl(int minSpaces,
@@ -53,13 +69,19 @@ public class DependantSpacingImpl extends SpacingImpl {
     super(minSpaces, maxSpaces, 0, false, false, keepLineBreaks, keepBlankLines, false, 0);
     myDependentRegionRanges = dependencyRanges;
     myRule = rule;
+    myMinLineFeedsOtherwise = 0;
   }
 
   /**
-   * @return {@code 1} if dependency has line feeds; {@code 0} otherwise
+   * @return {@code 1} if dependency has line feeds; {@code 0} or the given minimum otherwise
    */
   @Override
   public int getMinLineFeeds() {
+    int minLineFeeds = getMinLineFeedsOfRule();
+    return minLineFeeds == 0 ? myMinLineFeedsOtherwise : minLineFeeds;
+  }
+
+  private int getMinLineFeedsOfRule() {
     if (!isTriggered()) {
       return super.getMinLineFeeds();
     }

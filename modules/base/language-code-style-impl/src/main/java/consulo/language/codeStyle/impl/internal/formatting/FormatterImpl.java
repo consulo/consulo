@@ -187,6 +187,19 @@ public class FormatterImpl extends FormatterEx implements IndentFactory, WrapFac
         return new DependantSpacingImpl(minSpaces, maxSpaces, dependentRegion, keepLineBreaks, keepBlankLines, rule);
     }
 
+    @Override
+    public Spacing createDependentLFSpacing(
+        int minSpaces,
+        int maxSpaces,
+        int minLineFeeds,
+        TextRange dependencyRange,
+        boolean keepLineBreaks,
+        int keepBlankLines,
+        DependentSpacingRule rule
+    ) {
+        return new DependantSpacingImpl(minSpaces, maxSpaces, minLineFeeds, dependencyRange, keepLineBreaks, keepBlankLines, rule);
+    }
+
     
     private FormattingProgressCallback getProgressCallback() {
         FormattingProgressCallback result = myProgressTask.get();

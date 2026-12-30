@@ -50,6 +50,16 @@ public interface SpacingFactory {
     );
 
     
+    Spacing createDependentLFSpacing(
+        int minSpaces,
+        int maxSpaces,
+        int minLineFeeds,
+        TextRange dependencyRange,
+        boolean keepLineBreaks,
+        int keepBlankLines,
+        DependentSpacingRule rule
+    );
+
     Spacing createSafeSpacing(boolean keepLineBreaks, int keepBlankLines);
 
     
