@@ -33,6 +33,7 @@ import consulo.ui.ex.action.DefaultActionGroup;
     id = "CoverageMenu",
     children = {
         @ActionRef(type = SwitchCoverageSuiteAction.class),
+        @ActionRef(type = ExternalReportImportAction.class),
         @ActionRef(type = GenerateCoverageReportAction.class),
         @ActionRef(type = HideCoverageInfoAction.class),
         @ActionRef(type = AnSeparator.class)

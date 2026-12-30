@@ -139,6 +139,16 @@ public abstract class BaseCoverageSuite implements CoverageSuite {
         myCoverageData = new SoftReference<>(projectData);
     }
 
+    /**
+     * Reads the data again, after the file they are in was written from outside.
+     *
+     * @param timeStamp when the file was written
+     */
+    public void reloadCoverageData(long timeStamp) {
+        myLastCoverageTimeStamp = timeStamp;
+        restoreCoverageData();
+    }
+
     public CoverageProjectData getCoverageData() {
         return myCoverageData.get();
     }
@@ -224,6 +234,13 @@ public abstract class BaseCoverageSuite implements CoverageSuite {
     @Override
     public Project getProject() {
         return myProject;
+    }
+
+    /**
+     * For a suite which is read from the project settings.
+     */
+    public void setProject(Project project) {
+        myProject = project;
     }
 
     public void setConfiguration(RunConfigurationBase configuration) {

@@ -32,6 +32,10 @@ public class BranchCoverageImpl implements BranchCoverage {
         return myHits[outcome];
     }
 
+    public void setHits(int outcome, int hits) {
+        myHits[outcome] = hits;
+    }
+
     public void touch(int outcome) {
         myHits[outcome]++;
     }

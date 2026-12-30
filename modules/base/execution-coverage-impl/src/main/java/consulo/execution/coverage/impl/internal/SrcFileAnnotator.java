@@ -327,7 +327,10 @@ public class SrcFileAnnotator implements Disposable {
                                     // use id mapping
                                     lineNumberInCurrent = line;
                                 }
-                                LOG.assertTrue(lineNumberInCurrent < myDocument.getLineCount());
+                                // a report from outside may be made for another version of the file
+                                if (lineNumberInCurrent >= myDocument.getLineCount()) {
+                                    continue;
+                                }
                                 executableLines.put(line, lineData);
 
                                 classLines.put(line, postProcessedLines);

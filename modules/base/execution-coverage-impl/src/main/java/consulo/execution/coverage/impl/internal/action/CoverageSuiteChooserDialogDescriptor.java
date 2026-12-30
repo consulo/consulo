@@ -15,19 +15,14 @@
  */
 package consulo.execution.coverage.impl.internal.action;
 
-import consulo.application.Application;
 import consulo.application.util.DateFormatUtil;
 import consulo.disposer.Disposable;
-import consulo.execution.coverage.CoverageEngine;
 import consulo.execution.coverage.CoverageFileProvider;
-import consulo.execution.coverage.CoverageRunner;
 import consulo.execution.coverage.CoverageSuite;
 import consulo.execution.coverage.CoverageSuitesBundle;
 import consulo.execution.coverage.DefaultCoverageFileProvider;
 import consulo.execution.coverage.impl.internal.CoverageDataManagerImpl;
 import consulo.execution.coverage.localize.ExecutionCoverageLocalize;
-import consulo.fileChooser.FileChooser;
-import consulo.fileChooser.FileChooserDescriptor;
 import consulo.localize.LocalizeValue;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.platform.base.localize.CommonLocalize;
@@ -64,7 +59,6 @@ import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.PlaceholderLayout;
 import consulo.ui.layout.ScrollableLayout;
 import consulo.util.collection.ArrayUtil;
-import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -84,7 +78,6 @@ import java.util.function.Function;
  */
 public class CoverageSuiteChooserDialogDescriptor extends DialogDescriptor {
     public static final String TREE_ID = "coverage.suites";
-    public static final String DIFFERENT_ENGINES_MESSAGE_ID = "coverage.different.engines";
 
     private static final Comparator<CoverageSuite> BY_NAME =
         Comparator.comparing(CoverageSuite::getPresentableName, String.CASE_INSENSITIVE_ORDER);
@@ -197,13 +190,9 @@ public class CoverageSuiteChooserDialogDescriptor extends DialogDescriptor {
         }
 
         Set<CoverageSuite> suites = getCheckedSuites();
-        Set<CoverageEngine> engines = new HashSet<>();
-        for (CoverageSuite suite : suites) {
-            engines.add(suite.getCoverageEngine());
-        }
-        if (engines.size() > 1) {
+        if (!ExternalReportImportManager.isOfOneEngine(suites)) {
             MessageBoxes.okError(ExecutionCoverageLocalize.cannotShowCoverageReportsFromDifferentEngines())
-                .id(DIFFERENT_ENGINES_MESSAGE_ID)
+                .id(ExternalReportImportManager.DIFFERENT_ENGINES_MESSAGE_ID)
                 .title(getTitle())
                 .showAsync(window);
             return false;
@@ -334,12 +323,6 @@ public class CoverageSuiteChooserDialogDescriptor extends DialogDescriptor {
         return suites;
     }
 
-    private static @Nullable CoverageRunner findRunner(VirtualFile file) {
-        String extension = file.getExtension();
-        return Application.get().getExtensionPoint(CoverageRunner.class)
-            .findFirstSafe(runner -> Objects.equals(extension, runner.getDataFileExtension()));
-    }
-
     private class NoCoverageAction extends DumbAwareAction {
         private NoCoverageAction() {
             super(ExecutionCoverageLocalize.coverageDataNoCoverageButton());
@@ -361,27 +344,13 @@ public class CoverageSuiteChooserDialogDescriptor extends DialogDescriptor {
         @RequiredUIAccess
         @Override
         public void actionPerformed(AnActionEvent e) {
-            FileChooserDescriptor descriptor = new FileChooserDescriptor(true, false, false, false, false, false) {
-                @RequiredUIAccess
-                @Override
-                public boolean isFileSelectable(VirtualFile file) {
-                    return findRunner(file) != null;
-                }
-            };
-            FileChooser.chooseFile(descriptor, myProject, null).whenCompleteAsync((file, error) -> {
-                CoverageRunner runner = file == null ? null : findRunner(file);
-                if (runner == null) {
+            ExternalReportImportManager.getInstance(myProject).chooseReports().whenCompleteAsync((suites, error) -> {
+                if (suites == null || suites.isEmpty()) {
                     return;
                 }
-                CoverageSuite suite = myCoverageManager.addExternalCoverageSuite(
-                    file.getName(),
-                    file.getTimeStamp(),
-                    runner,
-                    new DefaultCoverageFileProvider(file.getPath())
-                );
                 Set<CoverageSuite> checked = getCheckedSuites();
-                checked.add(suite);
-                updateTree(checked, suite);
+                checked.addAll(suites);
+                updateTree(checked, suites.getFirst());
             }, UIAccess.current());
         }
     }

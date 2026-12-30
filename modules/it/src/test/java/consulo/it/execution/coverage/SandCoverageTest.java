@@ -45,6 +45,7 @@ import consulo.execution.coverage.impl.internal.CoverageDataManagerState;
 import consulo.execution.coverage.impl.internal.CoverageLineMarkerRenderer;
 import consulo.execution.coverage.impl.internal.CoverageLinePopup;
 import consulo.execution.coverage.impl.internal.action.CoverageSuiteChooserDialogDescriptor;
+import consulo.execution.coverage.impl.internal.action.ExternalReportImportManager;
 import consulo.execution.coverage.impl.internal.view.CoverageViewManagerImpl;
 import consulo.execution.coverage.impl.internal.view.UnifiedCoverageView;
 import consulo.headless.ui.impl.HeadlessPopupBase;
@@ -432,7 +433,7 @@ public class SandCoverageTest {
         choose(new CoverageSuitesBundle(first));
 
         HeadlessAnswers answers = HeadlessAnswers.of(myDisposable);
-        answers.messageBox(CoverageSuiteChooserDialogDescriptor.DIFFERENT_ENGINES_MESSAGE_ID, MessageButtonRole.OK);
+        answers.messageBox(ExternalReportImportManager.DIFFERENT_ENGINES_MESSAGE_ID, MessageButtonRole.OK);
         answers.dialog(CoverageSuiteChooserDialogDescriptor.class, dialog -> {
             suitesTree(dialog).setChecked(second, true);
             dialog.pressOk();

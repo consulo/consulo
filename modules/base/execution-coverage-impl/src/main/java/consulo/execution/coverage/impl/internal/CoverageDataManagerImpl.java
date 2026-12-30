@@ -124,6 +124,7 @@ public class CoverageDataManagerImpl extends CoverageDataManager implements Pers
         ProjectManager.getInstance().addProjectManagerListener(myProject, projectManagerListener);
 
         addSuiteListener(new CoverageViewSuiteListener(this, myProject), myProject);
+        addSuiteListener(new CoverageReportWatcher(this, myProject), myProject);
     }
 
     @Override
@@ -139,6 +140,9 @@ public class CoverageDataManagerImpl extends CoverageDataManager implements Pers
                 engine -> coverageRunner.acceptsCoverageEngine(engine) ? engine.createEmptyCoverageSuite(coverageRunner) : null
             );
             if (suite != null) {
+                if (suite instanceof BaseCoverageSuite baseSuite) {
+                    baseSuite.setProject(myProject);
+                }
                 suite.loadState(suiteState);
                 myCoverageSuites.add(suite);
             }
@@ -203,6 +207,8 @@ public class CoverageDataManagerImpl extends CoverageDataManager implements Pers
             false,
             false
         );
+        // the same file may be opened again after it was changed
+        myCoverageSuites.remove(suite);
         myCoverageSuites.add(suite);
         return suite;
     }
@@ -261,7 +267,7 @@ public class CoverageDataManagerImpl extends CoverageDataManager implements Pers
         forgetSuite(suite);
     }
 
-    private static boolean isCachedData(String fileName) {
+    static boolean isCachedData(String fileName) {
         return FileUtil.isAncestor(ContainerPathManager.get().getSystemPath(), fileName, false);
     }
 
@@ -478,6 +484,21 @@ public class CoverageDataManagerImpl extends CoverageDataManager implements Pers
         if (myCurrentSuitesBundle != null) {
             myCurrentSuitesBundle.getCoverageEngine().getCoverageAnnotator(myProject).renewCoverageData(suite, this);
         }
+    }
+
+    /**
+     * Shows the data of the active suites which were read again.
+     */
+    @RequiredUIAccess
+    void suitesReloaded(CoverageSuitesBundle bundle) {
+        if (myCurrentSuitesBundle != bundle) {
+            return;
+        }
+        mySubCoverageIsActive = false;
+        bundle.restoreCoverageData();
+        bundle.getAnnotator(myProject).onSuiteChosen(bundle);
+        disposeAnnotators();
+        renewCoverageData(bundle);
     }
 
     private void renewInformationInEditors() {

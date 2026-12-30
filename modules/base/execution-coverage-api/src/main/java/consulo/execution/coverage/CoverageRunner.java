@@ -7,6 +7,7 @@ import consulo.application.Application;
 import org.jspecify.annotations.Nullable;
 
 import java.io.File;
+import java.nio.file.Path;
 
 /**
  * @author anna
@@ -21,6 +22,22 @@ public abstract class CoverageRunner {
     public abstract String getId();
 
     public abstract String getDataFileExtension();
+
+    /**
+     * Every extension a data file of this runner may have, for the files which come from outside of the ide.
+     */
+    public String[] getDataFileExtensions() {
+        return new String[]{getDataFileExtension()};
+    }
+
+    /**
+     * Looks into the file, for the extensions which are shared with files of other kinds.
+     *
+     * @param candidate a file with one of {@link #getDataFileExtensions()}
+     */
+    public boolean canBeLoaded(Path candidate) {
+        return true;
+    }
 
     public abstract boolean acceptsCoverageEngine(CoverageEngine engine);
 
