@@ -36,6 +36,20 @@
   min-height: 0;
 }
 
+/* a paged editor shows the scroll bar of the whole text instead of the one of the pages which are loaded */
+.arquill-editor-paged .textviewScroll::-webkit-scrollbar:vertical
+{
+	width: 0;
+}
+
+.web-page-scroll-bar
+{
+	width: 8px;
+	height: 100%;
+	overflow-x: hidden;
+	overflow-y: scroll;
+}
+
 .arquill-editor-fit-content .textview,
 .arquill-editor-one-line .textview
 {

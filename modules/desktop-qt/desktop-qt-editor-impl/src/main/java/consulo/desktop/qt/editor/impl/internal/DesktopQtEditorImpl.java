@@ -68,6 +68,7 @@ import consulo.ui.ex.action.ActionPlaces;
 import consulo.ui.ex.action.CustomActionsSchema;
 import consulo.util.lang.StringUtil;
 import org.intellij.lang.annotations.MagicConstant;
+import io.qt.widgets.QWidget;
 import org.jspecify.annotations.Nullable;
 
 import javax.swing.*;
@@ -554,6 +555,13 @@ public class DesktopQtEditorImpl extends CodeEditorBase implements RealEditor, C
         return rootLayout;
     }
 
+    /**
+     * What stands between the text and the error strip, made anew for each widget of the editor.
+     */
+    protected @Nullable QWidget createSideBar(QWidget parent, DesktopQtEditorWidget surface) {
+        return null;
+    }
+
     @Override
     public Component getContentUIComponent() {
         return myComponent;
@@ -645,6 +653,10 @@ public class DesktopQtEditorImpl extends CodeEditorBase implements RealEditor, C
         if (StringUtil.countNewLines(e.getOldFragment()) != StringUtil.countNewLines(e.getNewFragment())) {
             int startLine = myVisualLines.offsetToVisualLine(e.getOffset());
             widget.repaintLines(startLine, Math.max(startLine, myVisualLines.getVisualLineCount() - 1));
+
+            // the highlighter asks for it too when it repaints what it has highlighted again, but not every text has one
+            widenDocumentWidth(e.getOffset(), e.getOffset() + e.getNewLength());
+            widget.updateScrollRanges();
         }
     }
 

@@ -2,13 +2,14 @@
 package consulo.fileEditor.impl.internal.largeFileEditor;
 
 import com.google.common.collect.EvictingQueue;
-import consulo.application.Application;
-import consulo.application.util.concurrent.AppExecutorUtil;
 import consulo.codeEditor.*;
 import consulo.codeEditor.event.CaretEvent;
 import consulo.codeEditor.event.CaretListener;
 import consulo.codeEditor.event.SelectionEvent;
 import consulo.codeEditor.event.SelectionListener;
+import consulo.codeEditor.internal.InternalEditorFactory;
+import consulo.codeEditor.internal.PagedEditor;
+import consulo.codeEditor.internal.PagedEditorListener;
 import consulo.codeEditor.markup.RangeHighlighter;
 import consulo.document.Document;
 import consulo.document.event.DocumentEvent;
@@ -21,36 +22,33 @@ import consulo.fileEditor.internal.largeFileEditor.LargeFileEditorModel;
 import consulo.fileEditor.internal.largeFileEditor.Page;
 import consulo.fileEditor.internal.largeFileEditor.ReadingPageResultHandler;
 import consulo.fileEditor.internal.largeFileEditor.SearchResult;
+import consulo.fileEditor.localize.FileEditorLocalize;
 import consulo.language.editor.highlight.HighlightManager;
 import consulo.logging.Logger;
 import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
+import consulo.ui.MessageBoxes;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.IdeActions;
-import consulo.ui.ex.awt.JBLayeredPane;
-import consulo.ui.ex.awt.JBUI;
-import consulo.ui.ex.awt.Messages;
 import consulo.util.dataholder.Key;
 
-import javax.swing.*;
-import java.awt.*;
+import java.awt.Point;
+import java.awt.Rectangle;
 import java.io.IOException;
 import java.util.*;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 
 public final class LargeFileEditorModelImpl implements LargeFileEditorModel {
     private static final Logger LOG = Logger.getInstance(LargeFileEditorModelImpl.class);
 
-    private static final int EDITOR_LINE_BEGINNING_INDENT = 5;
     private static final int PAGES_CACHE_CAPACITY = 10;
     private static final int MAX_AVAILABLE_LINE_LENGTH = 1000;
 
     private final DataProvider dataProvider;
 
-    private final Editor editor;
+    private final PagedEditor editor;
     private final DocumentOfPagesModel documentOfPagesModel;
     private final Collection<RangeHighlighter> pageRangeHighlighters;
 
@@ -74,12 +72,7 @@ public final class LargeFileEditorModelImpl implements LargeFileEditorModel {
     private boolean isNeedToHighlightCloseSearchResults = false;
     private boolean isHighlightedSearchResultsAreStabilized = false;
 
-    private JComponent myRootComponent;
-    private final ExecutorService myPageReaderExecutor =
-        AppExecutorUtil.createBoundedApplicationPoolExecutor("Large File Editor Page Reader Executor", 1);
-    private final GlobalScrollBar myGlobalScrollBar;
-    private final LocalInvisibleScrollBar myLocalInvisibleScrollBar;
-
+    @RequiredUIAccess
     LargeFileEditorModelImpl(Document document, Project project, DataProvider dataProvider) {
         this.dataProvider = dataProvider;
         pageRangeHighlighters = new ArrayList<>();
@@ -108,59 +101,19 @@ public final class LargeFileEditorModelImpl implements LargeFileEditorModel {
             }
         });
 
-        myGlobalScrollBar = new GlobalScrollBar(this);
+        editor.setPagedEditorListener(new PagedEditorListener() {
+            @Override
+            @RequiredUIAccess
+            public void viewChanged() {
+                fireViewChanged();
+            }
 
-        myLocalInvisibleScrollBar = new LocalInvisibleScrollBar(this);
-        JScrollPane scrollPaneInEditor = ((EditorEx) editor).getScrollPane();
-        scrollPaneInEditor.setVerticalScrollBar(myLocalInvisibleScrollBar);
-        scrollPaneInEditor.getVerticalScrollBar().setOpaque(true);
-
-        myRootComponent = editor.getComponent();
-        insertGlobalScrollBarIntoEditorComponent();
-    }
-
-    private void insertGlobalScrollBarIntoEditorComponent() {
-        JComponent mainPanelInEditor = editor.getComponent();
-        LayoutManager layout = mainPanelInEditor.getLayout();
-        if (layout instanceof BorderLayout borderLayout) {
-            Component originalCentralComponent = borderLayout.getLayoutComponent(BorderLayout.CENTER);
-
-            JBLayeredPane intermediatePane = new JBLayeredPane() {
-                @Override
-                public void doLayout() {
-                    Component[] components = getComponents();
-                    Rectangle bounds = getBounds();
-                    for (Component component : components) {
-                        if (component == myGlobalScrollBar) {
-                            int scrollBarWidth = myGlobalScrollBar.getPreferredSize().width;
-                            component.setBounds(bounds.width - scrollBarWidth, 0,
-                                scrollBarWidth, bounds.height);
-                        }
-                        else {
-                            component.setBounds(0, 0, bounds.width, bounds.height);
-                        }
-                    }
-                }
-
-                @Override
-                public Dimension getPreferredSize() {
-                    return originalCentralComponent.getPreferredSize();
-                }
-            };
-
-            intermediatePane.add(originalCentralComponent, JLayeredPane.DEFAULT_LAYER);
-            intermediatePane.add(myGlobalScrollBar, JLayeredPane.PALETTE_LAYER);
-
-            mainPanelInEditor.add(intermediatePane, BorderLayout.CENTER);
-        }
-        else {  // layout instanceof BorderLayout == false
-            LOG.info("[Large File Editor Subsystem] EditorModel.insertGlobalScrollBarIntoEditorComponent():" +
-                " can't insert GlobalScrollBar in normal way.");
-            myRootComponent = new JPanel();
-            myRootComponent.setLayout(new BorderLayout());
-            myRootComponent.add(editor.getComponent(), BorderLayout.CENTER);
-            myRootComponent.add(myGlobalScrollBar, BorderLayout.EAST);
-        }
+            @Override
+            @RequiredUIAccess
+            public void pageSelected(int page) {
+                firePageSelected(page);
+            }
+        });
     }
 
     long getCaretPageNumber() {
@@ -175,18 +128,10 @@ public final class LargeFileEditorModelImpl implements LargeFileEditorModel {
         return editor;
     }
 
-    JComponent getComponent() {
-        return myRootComponent;
-    }
-
     @Override
     public void setBrokenMode() {
         isBrokenMode = true;
         requestUpdate();
-    }
-
-    void addCaretListener(CaretListener caretListener) {
-        editor.getCaretModel().addCaretListener(caretListener);
     }
 
     @Override
@@ -248,7 +193,7 @@ public final class LargeFileEditorModelImpl implements LargeFileEditorModel {
     }
 
     @RequiredUIAccess
-    public void fireGlobalScrollBarValueChangedFromOutside(long pageNumber) {
+    private void firePageSelected(long pageNumber) {
         long pagesAmount;
         try {
             pagesAmount = dataProvider.getPagesAmount();
@@ -259,7 +204,7 @@ public final class LargeFileEditorModelImpl implements LargeFileEditorModel {
         }
 
         if (pageNumber < 0 || pageNumber > pagesAmount) {
-            LOG.warn("[Large File Editor Subsystem] EditorModel.fireGlobalScrollBarValueChangedFromOutside(pageNumber):" +
+            LOG.warn("[Large File Editor Subsystem] EditorModel.firePageSelected(pageNumber):" +
                 " Illegal argument pageNumber. Expected: 0 < pageNumber <= pagesAmount." +
                 " Actual: pageNumber=" + pageNumber + " pagesAmount=" + pagesAmount);
             return;
@@ -271,7 +216,7 @@ public final class LargeFileEditorModelImpl implements LargeFileEditorModel {
     private void requestUpdate() {
         // elimination of duplicates of update() tasks in EDT queue
         if (isUpdateRequested.compareAndSet(false, true)) {
-            Application.get().invokeLater(() -> {
+            dataProvider.getProject().getUIAccess().give(() -> {
                 isUpdateRequested.set(false);
                 update();
             });
@@ -289,16 +234,20 @@ public final class LargeFileEditorModelImpl implements LargeFileEditorModel {
             return;
         }
 
+        if (!isVisibleAreaKnown()) {
+            // how many pages are needed depends on it, the editor tells when there is one
+            return;
+        }
+
         long pagesAmountInFile;
         try {
             pagesAmountInFile = dataProvider.getPagesAmount();
         }
         catch (IOException e) {
             LOG.info(e);
-            Messages.showErrorDialog(
-                EditorBundle.message("large.file.editor.message.error.while.working.with.file.try.to.reopen.it"),
-                CommonLocalize.titleError().get()
-            );
+            MessageBoxes.okError(FileEditorLocalize.largeFileEditorMessageErrorWhileWorkingWithFileTryToReopenIt())
+                .title(CommonLocalize.titleError())
+                .showAsync(dataProvider.getProject());
             return;
         }
 
@@ -365,7 +314,7 @@ public final class LargeFileEditorModelImpl implements LargeFileEditorModel {
             tryScrollToTargetVisiblePosition();
         }
 
-        updateGlobalStrollBarView();
+        updateVisiblePage();
 
         long nextPageNumberToAdd = tryGetNextPageNumberToAdd(pagesAmountInFile);
         if (nextPageNumberToAdd != -1) {
@@ -399,11 +348,21 @@ public final class LargeFileEditorModelImpl implements LargeFileEditorModel {
 
         wasViewPortInTheEndOfFileLastTime = false;
         if (documentOfPagesModel.getLastPage().getPageNumber() == pagesAmountInFile - 1 &&
-            myLocalInvisibleScrollBar.getValue() + myLocalInvisibleScrollBar.getHeight() == myLocalInvisibleScrollBar.getMaximum()) {
+            isScrolledToEnd()) {
             wasViewPortInTheEndOfFileLastTime = true;
         }
 
         tryHighlightSearchResultsIfNeed();
+    }
+
+    private boolean isScrolledToEnd() {
+        Rectangle visibleArea = editor.getScrollingModel().getVisibleArea();
+        return visibleArea.y + visibleArea.height >= editor.getContentHeight();
+    }
+
+    private boolean isVisibleAreaKnown() {
+        int height = editor.getScrollingModel().getVisibleArea().height;
+        return height > 0 && height != Integer.MAX_VALUE;
     }
 
     // IDEA-232158
@@ -647,7 +606,7 @@ public final class LargeFileEditorModelImpl implements LargeFileEditorModel {
     }
 
     // TODO: 2019-04-10 need to handle possible 'long' values
-    private void updateGlobalStrollBarView() {
+    private void updateVisiblePage() {
         long pagesAmount;
         try {
             pagesAmount = dataProvider.getPagesAmount();
@@ -658,12 +617,11 @@ public final class LargeFileEditorModelImpl implements LargeFileEditorModel {
         }
 
         if (pagesAmount >= Integer.MAX_VALUE) {
-            LOG.warn("[Large File Editor Subsystem] EditorModel.updateGlobalStrollBarView():" +
+            LOG.warn("[Large File Editor Subsystem] EditorModel.updateVisiblePage():" +
                 "pagesAmount > Integer.MAX_VALUE. pagesAmount=" + pagesAmount);
         }
 
-        int extent = 1; // to make thumb of minimum size
-        myGlobalScrollBar.setValues((int) targetVisiblePosition.pageNumber, extent, 0, (int) pagesAmount + 1);
+        editor.setVisiblePage((int) targetVisiblePosition.pageNumber, (int) pagesAmount);
     }
 
     private long tryGetNextPageNumberToAdd(long pagesAmountInFile) {
@@ -694,11 +652,23 @@ public final class LargeFileEditorModelImpl implements LargeFileEditorModel {
             offsetToEndOfLastVisiblePage = getSymbolOffsetToStartOfPage(lastVisiblePageIndex + 1);
         }
 
+        if (!hasHeight(documentOfPagesModel.getPagesAmount() - 1)) {
+            return -1;
+        }
+
         if (documentOfPagesModel.getPagesAmount() - 1 == lastVisiblePageIndex) {
             // we need at least 1 invisible page after visible ones, if it's not the end
             return tryGetNumberOfNextToDocumentPage(pagesAmountInFile);
         }
         return -1;
+    }
+
+    /**
+     * A page without line breaks takes no height in an editor which does not draw soft wraps. The view is never filled with
+     * such pages, however many of them are loaded.
+     */
+    private boolean hasHeight(int indexOfPage) {
+        return offsetToY(getSymbolOffsetToStartOfPage(indexOfPage + 1)) > offsetToY(getSymbolOffsetToStartOfPage(indexOfPage));
     }
 
     private long tryGetNumberOfNextToDocumentPage(long pagesAmountInFile) {
@@ -772,12 +742,12 @@ public final class LargeFileEditorModelImpl implements LargeFileEditorModel {
 
         int bottomOfExpectedVisibleArea =
             topOfTargetVisiblePage + targetVisiblePosition.verticalScrollOffset + editor.getScrollingModel().getVisibleArea().height;
-        if (bottomOfExpectedVisibleArea > editor.getContentComponent().getHeight()) {
+        if (bottomOfExpectedVisibleArea > editor.getContentHeight()) {
             int indexOfLastLastPage = documentOfPagesModel.tryGetIndexOfNeededPageInList(pagesAmountInFile - 1);
             if (indexOfLastLastPage == -1) {
                 return false;
             }
-            int extraDifference = bottomOfExpectedVisibleArea - editor.getContentComponent().getHeight();
+            int extraDifference = bottomOfExpectedVisibleArea - editor.getContentHeight();
             targetVisiblePosition.set(targetVisiblePosition.pageNumber,
                 targetVisiblePosition.verticalScrollOffset - extraDifference);
             return true;
@@ -785,10 +755,11 @@ public final class LargeFileEditorModelImpl implements LargeFileEditorModel {
 
         // here targetVisiblePosition.pageNumber < pagesAmountInFile
         //   && targetVisiblePosition.verticalScrollOffset >= 0
-        //   && bottomOfExpectedVisibleArea <= editor.getContentComponent().getHeight()
+        //   && bottomOfExpectedVisibleArea <= editor.getContentHeight()
 
         int bottomOfTargetVisiblePage = offsetToY(symbolOffsetToEndOfTargetVisiblePage);
-        if (topOfTargetVisiblePage + targetVisiblePosition.verticalScrollOffset >= bottomOfTargetVisiblePage) {
+        if (hasHeight(visibleTargetPageIndex)
+            && topOfTargetVisiblePage + targetVisiblePosition.verticalScrollOffset >= bottomOfTargetVisiblePage) {
             targetVisiblePosition.set(targetVisiblePosition.pageNumber + 1,
                 targetVisiblePosition.verticalScrollOffset
                     - bottomOfTargetVisiblePage + topOfTargetVisiblePage);
@@ -855,13 +826,7 @@ public final class LargeFileEditorModelImpl implements LargeFileEditorModel {
     }
 
     public void trySetHighlighter(EditorHighlighter highlighter) {
-        if (editor instanceof EditorEx) {
-            ((EditorEx) editor).setHighlighter(highlighter);
-        }
-        else {
-            LOG.warn("[Large File Editor Subsystem] EditorModel.trySetHighlighter: " + editor.getClass().getName()
-                + " is not instance of EditorEx. Can't set proper editor highlighter.");
-        }
+        editor.setHighlighter(highlighter);
     }
 
     @Override
@@ -904,7 +869,7 @@ public final class LargeFileEditorModelImpl implements LargeFileEditorModel {
     }
 
     private void tellPageWasRead(long pageNumber, Page page) {
-        Application.get().invokeLater(() -> {
+        dataProvider.getProject().getUIAccess().give(() -> {
             if (page == null) {
                 LOG.warn("page with number " + pageNumber + " is null.");
                 return;
@@ -994,29 +959,20 @@ public final class LargeFileEditorModelImpl implements LargeFileEditorModel {
 
     void dispose() {
         isDisposed = true;
-        if (editor != null) {
-            EditorFactory.getInstance().releaseEditor(editor);
-        }
-        myPageReaderExecutor.shutdown();
+        EditorFactory.getInstance().releaseEditor(editor);
     }
 
-    private static Editor createSpecialEditor(Document document, Project project) {
+    @RequiredUIAccess
+    private static PagedEditor createSpecialEditor(Document document, Project project) {
         // TODO: 2019-05-21 use line below to activate editor, when editing opportunity will be available
         //Editor editor = EditorFactory.getInstance().createEditor(document, project, EditorKind.MAIN_EDITOR);
-        Editor editor = EditorFactory.getInstance().createViewer(document, project, EditorKind.MAIN_EDITOR);
+        PagedEditor editor = ((InternalEditorFactory) EditorFactory.getInstance()).createPagedViewer(document, project);
 
         editor.getSettings().setLineMarkerAreaShown(false);
         editor.getSettings().setLineNumbersShown(false);
         editor.getSettings().setFoldingOutlineShown(false);
-        editor.getContentComponent().setBorder(JBUI.Borders.emptyLeft(EDITOR_LINE_BEGINNING_INDENT));
 
-        if (editor instanceof EditorEx) {
-            ((EditorEx) editor).setContextMenuGroupId(IdeActions.GROUP_EDITOR_POPUP);
-        }
-        else {
-            LOG.warn("[Large File Editor Subsystem] com.intellij.largeFilesEditor.editor.EditorModel.createSpecialEditor:"
-                + " 'editor' is not instance of EditorEx. Can't set proper context menu group id.");
-        }
+        editor.setContextMenuGroupId(IdeActions.GROUP_EDITOR_POPUP);
 
         // don't show PositionPanel for this editor, because it still can't work properly with the editor
         editor.putUserData(StatusBarWidgetKeys.POSITION_DISABLER, new Object());
@@ -1024,19 +980,17 @@ public final class LargeFileEditorModelImpl implements LargeFileEditorModel {
         return editor;
     }
 
-    public void fireLocalScrollBarValueChanged() {
-        if (editor.isDisposed()) return;  // to avoid DisposalException: Editor is already disposed
-
+    private void fireViewChanged() {
         if (isLocalScrollBarStabilized) {
-            reflectLocalScrollBarStateToTargetPosition();
+            reflectViewToTargetPosition();
         }
         requestUpdate();
     }
 
-    private void reflectLocalScrollBarStateToTargetPosition() {
+    private void reflectViewToTargetPosition() {
         if (documentOfPagesModel.getPagesAmount() == 0) return;
 
-        int localScrollBarValue = myLocalInvisibleScrollBar.getValue();
+        int scrollOffset = editor.getScrollingModel().getVerticalScrollOffset();
 
         int indexOfPage = 0;
         int topOfPage = 0;
@@ -1045,24 +999,24 @@ public final class LargeFileEditorModelImpl implements LargeFileEditorModel {
             topOfPage = bottomOfPage;
             bottomOfPage = offsetToY(getSymbolOffsetToStartOfPage(indexOfPage + 1));
 
-            if (localScrollBarValue < bottomOfPage) {
+            if (scrollOffset < bottomOfPage) {
                 targetVisiblePosition.set(documentOfPagesModel.getPageByIndex(indexOfPage).getPageNumber(),
-                    localScrollBarValue - topOfPage);
+                    scrollOffset - topOfPage);
                 return;
             }
 
             indexOfPage++;
         }
 
-        if (indexOfPage >= 1 && localScrollBarValue == bottomOfPage) {
+        if (indexOfPage >= 1 && scrollOffset == bottomOfPage) {
             targetVisiblePosition.set(documentOfPagesModel.getPageByIndex(indexOfPage - 1).getPageNumber(),
-                localScrollBarValue - topOfPage);
+                scrollOffset - topOfPage);
             return;
         }
 
-        LOG.warn("[Large File Editor Subsystem] EditorModel.reflectLocalScrollBarStateToTargetPosition():" +
+        LOG.warn("[Large File Editor Subsystem] EditorModel.reflectViewToTargetPosition():" +
             " can't reflect state." +
-            " indexOfPage=" + indexOfPage + " localScrollBarValue=" + localScrollBarValue + " topOfPage=" + topOfPage
+            " indexOfPage=" + indexOfPage + " scrollOffset=" + scrollOffset + " topOfPage=" + topOfPage
             + " bottomOfPage=" + bottomOfPage + " pagesInDocument.size()=" + documentOfPagesModel.getPagesAmount());
     }
 

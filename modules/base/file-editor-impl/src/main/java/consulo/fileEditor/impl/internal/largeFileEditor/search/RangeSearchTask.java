@@ -2,10 +2,11 @@
 package consulo.fileEditor.impl.internal.largeFileEditor.search;
 
 import consulo.application.progress.ProgressIndicator;
-import consulo.codeEditor.EditorBundle;
 import consulo.fileEditor.impl.internal.largeFileEditor.Utils;
 import consulo.fileEditor.internal.largeFileEditor.FileDataProviderForSearch;
 import consulo.fileEditor.internal.largeFileEditor.SearchResult;
+import consulo.fileEditor.localize.FileEditorLocalize;
+import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.Project;
 
@@ -28,7 +29,7 @@ public final class RangeSearchTask extends SearchTaskBase {
         myCallback = callback;
     }
 
-    public  String getTitleForBackgroundableTask() {
+    public LocalizeValue getTitleForBackgroundableTask() {
         final int maxStrToFindLength = 16;
         final int maxFileNameLength = 20;
 
@@ -37,7 +38,7 @@ public final class RangeSearchTask extends SearchTaskBase {
         String fileName = Utils.cutToMaxLength(
             fileDataProviderForSearch.getName(), maxFileNameLength);
 
-        return EditorBundle.message("large.file.editor.title.searching.for.some.string.in.some.file", strToFind, fileName);
+        return FileEditorLocalize.largeFileEditorTitleSearchingForSomeStringInSomeFile(strToFind, fileName);
     }
 
     public void setProgressIndicator(ProgressIndicator progressIndicator) {

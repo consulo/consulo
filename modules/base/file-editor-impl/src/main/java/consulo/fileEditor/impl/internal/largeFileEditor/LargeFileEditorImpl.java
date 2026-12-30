@@ -1,12 +1,8 @@
 // Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.fileEditor.impl.internal.largeFileEditor;
 
-import consulo.application.ApplicationManager;
 import consulo.codeEditor.Editor;
-import consulo.codeEditor.EditorBundle;
 import consulo.codeEditor.EditorHighlighter;
-import consulo.codeEditor.event.CaretEvent;
-import consulo.codeEditor.event.CaretListener;
 import consulo.disposer.Disposer;
 import consulo.document.internal.DocumentEx;
 import consulo.document.internal.DocumentFactory;
@@ -18,19 +14,18 @@ import consulo.fileEditor.LargeFileEditor;
 import consulo.fileEditor.impl.internal.largeFileEditor.search.LfeSearchManagerImpl;
 import consulo.fileEditor.impl.internal.largeFileEditor.search.RangeSearchCreatorImpl;
 import consulo.fileEditor.internal.largeFileEditor.*;
+import consulo.fileEditor.localize.FileEditorLocalize;
 import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.ui.Component;
+import consulo.ui.MessageBoxes;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.Messages;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.undoRedo.util.UndoUtil;
 import consulo.util.dataholder.UserDataHolderBase;
 import consulo.virtualFileSystem.VirtualFile;
 import kava.beans.PropertyChangeListener;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.charset.Charset;
@@ -45,6 +40,7 @@ public final class LargeFileEditorImpl extends UserDataHolderBase implements Lar
     private final VirtualFile vFile;
     private LfeSearchManager searchManager;
 
+    @RequiredUIAccess
     public LargeFileEditorImpl(Project project, VirtualFile vFile) {
         this.vFile = vFile;
         this.project = project;
@@ -65,8 +61,9 @@ public final class LargeFileEditorImpl extends UserDataHolderBase implements Lar
         catch (FileNotFoundException e) {
             logger.warn(e);
             editorModel.setBrokenMode();
-            Messages.showWarningDialog(EditorBundle.message("large.file.editor.message.cant.open.file.because.file.not.found"),
-                EditorBundle.message("large.file.editor.title.warning"));
+            MessageBoxes.okWarning(FileEditorLocalize.largeFileEditorMessageCantOpenFileBecauseFileNotFound())
+                .title(FileEditorLocalize.largeFileEditorTitleWarning())
+                .showAsync(project);
             requestClosingEditorTab();
             return;
         }
@@ -75,17 +72,15 @@ public final class LargeFileEditorImpl extends UserDataHolderBase implements Lar
 
         //TODO PlatformActionsReplacer.makeAdaptingOfPlatformActionsIfNeed();
 
-        editorModel.addCaretListener(new MyCaretListener());
-
         fileManager.addFileChangeListener((Page lastPage, boolean isLengthIncreased) -> {
-            ApplicationManager.getApplication().invokeLater(() -> {
+            project.getUIAccess().give(() -> {
                 editorModel.onFileChanged(lastPage, isLengthIncreased);
             });
         });
     }
 
     private void requestClosingEditorTab() {
-        ApplicationManager.getApplication().invokeLater(
+        project.getUIAccess().give(
             () -> FileEditorManager.getInstance(project).closeFile(vFile));
     }
 
@@ -95,23 +90,19 @@ public final class LargeFileEditorImpl extends UserDataHolderBase implements Lar
     }
 
     @Override
-    public JComponent getComponent() {
-        return editorModel.getComponent();
-    }
-
-    @Override
+    @RequiredUIAccess
     public Component getUIComponent() {
-        return TargetAWT.wrap(editorModel.getComponent());
+        return editorModel.getEditor().getUIComponent();
     }
 
     @Override
-    public @Nullable JComponent getPreferredFocusedComponent() {
-        return editorModel.getEditor().getContentComponent();
+    public @Nullable Component getPreferredFocusedUIComponent() {
+        return editorModel.getEditor().getContentUIComponent();
     }
 
     @Override
     public String getName() {
-        return EditorBundle.message("large.file.editor.title");
+        return FileEditorLocalize.largeFileEditorTitle().get();
     }
 
     @Override
@@ -211,18 +202,20 @@ public final class LargeFileEditorImpl extends UserDataHolderBase implements Lar
             }
 
             @Override
+            @RequiredUIAccess
             public boolean tryChangeEncoding(Charset charset) {
 
                 if (fileManager.hasBOM()) {
-                    Messages.showWarningDialog(
-                        EditorBundle.message("large.file.editor.message.cant.change.encoding.because.it.has.bom.byte.order.mark"),
-                        EditorBundle.message("large.file.editor.title.warning"));
+                    MessageBoxes.okWarning(FileEditorLocalize.largeFileEditorMessageCantChangeEncodingBecauseItHasBomByteOrderMark())
+                        .title(FileEditorLocalize.largeFileEditorTitleWarning())
+                        .showAsync(project);
                     return false;
                 }
 
                 if (searchManager.isSearchWorkingNow()) {
-                    Messages.showInfoMessage(EditorBundle.message("large.file.editor.message.cant.change.encoding.because.search.is.working.now"),
-                        EditorBundle.message("large.file.editor.title.cant.change.encoding"));
+                    MessageBoxes.okInfo(FileEditorLocalize.largeFileEditorMessageCantChangeEncodingBecauseSearchIsWorkingNow())
+                        .title(FileEditorLocalize.largeFileEditorTitleCantChangeEncoding())
+                        .showAsync(project);
                     return false;
                 }
 
@@ -260,13 +253,6 @@ public final class LargeFileEditorImpl extends UserDataHolderBase implements Lar
             new Object());  // to protect document from illegal content changes (see usages of the key)
         UndoUtil.disableUndoFor(doc); // disabling Undo-functionality, provided by IDEA
         return doc;
-    }
-
-    private final class MyCaretListener implements CaretListener {
-        @Override
-        public void caretPositionChanged(CaretEvent e) {
-            searchManager.onCaretPositionChanged(e);
-        }
     }
 
     private LargeFileEditorModelImpl.DataProvider implementDataProviderForEditorModel() {

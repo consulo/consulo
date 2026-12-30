@@ -23,6 +23,7 @@ import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.ui.ex.impl.internal.action.ActionToolbarContextHolder;
 import consulo.ui.ex.keymap.KeymapManager;
 import consulo.ui.layout.DockLayout;
+import org.jdesktop.swingx.JXHyperlink;
 import org.jspecify.annotations.Nullable;
 
 import javax.swing.*;
@@ -291,7 +292,10 @@ public class SimpleActionToolbarImpl extends JToolBar implements DesktopAWTActio
         if (ActionPlaces.EDITOR_TOOLBAR.equals(getPlace())) {
             // tweak font & color for editor toolbar to match editor tabs style
             actionComponent.setFont(UIUtil.getLabelFont(UIUtil.FontSize.SMALL));
-            actionComponent.setForeground(ColorUtil.dimmer(JBColor.BLACK));
+            // a link keeps the color which tells it is one
+            if (!(actionComponent instanceof JXHyperlink)) {
+                actionComponent.setForeground(ColorUtil.dimmer(JBColor.BLACK));
+            }
         }
 
         if (myStyle == Style.INPLACE && actionComponent instanceof JComponent jComponent) {

@@ -19,11 +19,13 @@ import consulo.annotation.component.ServiceImpl;
 import consulo.application.Application;
 import consulo.codeEditor.EditorKind;
 import consulo.codeEditor.RealEditor;
+import consulo.codeEditor.internal.PagedEditor;
 import consulo.document.Document;
 import consulo.document.internal.DocumentFactory;
 import consulo.language.editor.internal.EditorFactoryImpl;
 import consulo.project.Project;
 import consulo.web.editor.impl.internal.WebEditorImpl;
+import consulo.web.editor.impl.internal.WebPagedEditorImpl;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 
@@ -43,5 +45,10 @@ public class WebEditorFactoryImpl extends EditorFactoryImpl {
     @Override
     protected RealEditor createEditorImpl(Document document, boolean isViewer, Project project, EditorKind kind) {
         return new WebEditorImpl(document, isViewer, project, kind);
+    }
+
+    @Override
+    protected PagedEditor createPagedViewerImpl(Document document, Project project) {
+        return new WebPagedEditorImpl(document, project);
     }
 }

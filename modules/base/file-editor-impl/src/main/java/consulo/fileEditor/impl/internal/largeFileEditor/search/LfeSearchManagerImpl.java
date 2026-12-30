@@ -2,45 +2,31 @@
 package consulo.fileEditor.impl.internal.largeFileEditor.search;
 
 import consulo.application.Application;
-import consulo.application.util.HtmlBuilder;
-import consulo.application.util.HtmlChunk;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.event.CaretEvent;
 import consulo.fileEditor.EditorNotifications;
 import consulo.fileEditor.LargeFileEditor;
 import consulo.fileEditor.impl.internal.largeFileEditor.Utils;
 import consulo.fileEditor.impl.internal.largeFileEditor.search.action.*;
-import consulo.fileEditor.impl.internal.ui.RegExHelpPopup;
 import consulo.fileEditor.internal.SearchReplaceComponent;
 import consulo.fileEditor.internal.largeFileEditor.*;
 import consulo.fileEditor.localize.FileEditorLocalize;
 import consulo.language.editor.hint.HintManager;
-import consulo.language.editor.ui.awt.HintUtil;
-import consulo.language.editor.ui.internal.HintManagerEx;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.Project;
-import consulo.project.ui.internal.ProjectIdeFocusManager;
+import consulo.ui.HasFocus;
+import consulo.ui.MessageBoxes;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.*;
-import consulo.ui.ex.awt.CollectionListModel;
-import consulo.ui.ex.awt.JBList;
-import consulo.ui.ex.awt.Messages;
-import consulo.ui.ex.awt.action.DefaultCustomComponentAction;
-import consulo.ui.ex.awt.hint.LightweightHint;
-import consulo.ui.ex.awt.hint.LightweightHintFactory;
 import consulo.ui.ex.keymap.util.KeymapUtil;
 import consulo.util.lang.StringUtil;
-import consulo.virtualFileSystem.VirtualFile;
 
-import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.event.ListSelectionEvent;
-import javax.swing.event.ListSelectionListener;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
 
 public final class LfeSearchManagerImpl implements LfeSearchManager, CloseSearchTask.Callback {
     private static final int CONTEXT_ONE_SIDE_LENGTH = 100;
@@ -52,9 +38,6 @@ public final class LfeSearchManagerImpl implements LfeSearchManager, CloseSearch
     private final LargeFileEditor largeFileEditor;
     private final FileDataProviderForSearch fileDataProviderForSearch;
     private final RangeSearchCreator rangeSearchCreator;
-
-    // TODO: 2019-05-21 need to implement using this for optimization of "close" searching
-    private final JBList<SearchResult> myCloseSearchResultsList;
 
     private CloseSearchTask lastExecutedCloseSearchTask;
     private boolean notFoundState;
@@ -87,8 +70,6 @@ public final class LfeSearchManagerImpl implements LfeSearchManager, CloseSearch
         createActions();
         createSearchReplaceComponent();
         attachListenersToSearchReplaceComponent();
-
-        myCloseSearchResultsList = createCloseSearchResultsList();
 
         lastExecutedCloseSearchTask = null;
         notFoundState = false;
@@ -151,31 +132,16 @@ public final class LfeSearchManagerImpl implements LfeSearchManager, CloseSearch
     @Override
     @RequiredUIAccess
     public void gotoNextOccurrence(boolean directionForward) {
-        int gotoSearchResultIndex = getNextOccurrenceIndexIfCan(
-            directionForward,
-            largeFileEditor.getCaretPageNumber(),
-            largeFileEditor.getCaretPageOffset(),
-            myCloseSearchResultsList
-        );
+        SearchTaskOptions normalCloseSearchOptions = generateOptionsForNormalCloseSearch(directionForward);
 
-        if (gotoSearchResultIndex == -1) {
-            boolean launchedLoopedCloseSearch = false;
-
-            SearchTaskOptions normalCloseSearchOptions = generateOptionsForNormalCloseSearch(directionForward);
-
-            if (notFoundState) {
-                notFoundState = false;
-                launchedLoopedCloseSearch = launchLoopedCloseSearchTaskIfNeeded(normalCloseSearchOptions);
-            }
-
-            if (!launchedLoopedCloseSearch) {
-                launchCloseSearch(normalCloseSearchOptions);
+        if (notFoundState) {
+            notFoundState = false;
+            if (launchLoopedCloseSearchTaskIfNeeded(normalCloseSearchOptions)) {
+                return;
             }
         }
-        else {
-            myCloseSearchResultsList.setSelectedIndex(gotoSearchResultIndex);
-            setNewStatusText(LocalizeValue.empty());
-        }
+
+        launchCloseSearch(normalCloseSearchOptions);
     }
 
     @RequiredUIAccess
@@ -225,10 +191,9 @@ public final class LfeSearchManagerImpl implements LfeSearchManager, CloseSearch
         }
         catch (CloneNotSupportedException e) {
             LOG.warn(e);
-            Messages.showWarningDialog(
-                FileEditorLocalize.largeFileEditorMessageErrorWhileSearching().get(),
-                FileEditorLocalize.largeFileEditorTitleSearchError().get()
-            );
+            MessageBoxes.okWarning(FileEditorLocalize.largeFileEditorMessageErrorWhileSearching())
+                .title(FileEditorLocalize.largeFileEditorTitleSearchError())
+                .showAsync(largeFileEditor.getProject());
             return false;
         }
         loopedOptions.loopedPhase = true;
@@ -259,37 +224,13 @@ public final class LfeSearchManagerImpl implements LfeSearchManager, CloseSearch
             .setRegularExpression(myToggleRegularExpression.isSelected())
             .setContextOneSideLength(CONTEXT_ONE_SIDE_LENGTH);
 
-        if (!myCloseSearchResultsList.isEmpty() && myCloseSearchResultsList.getSelectedIndex() != -1) {
-            Position position = myCloseSearchResultsList.getSelectedValue().startPosition;
-            if (directionForward) {
-                options.setSearchBounds(
-                    //position.pageNumber, position.symbolOffsetInPage + 1,
-                    position.pageNumber + 1, 0,
-                    SearchTaskOptions.NO_LIMIT, SearchTaskOptions.NO_LIMIT
-                );
-            }
-            else {
-                options.setSearchBounds(
-                    SearchTaskOptions.NO_LIMIT,
-                    SearchTaskOptions.NO_LIMIT,
-                    position.pageNumber,
-                    position.symbolOffsetInPage
-                );
-            }
+        long caretPageNumber = largeFileEditor.getCaretPageNumber();
+        int caretPageOffset = largeFileEditor.getCaretPageOffset();
+        if (directionForward) {
+            options.setSearchBounds(caretPageNumber, caretPageOffset, SearchTaskOptions.NO_LIMIT, SearchTaskOptions.NO_LIMIT);
         }
         else {
-            long caretPageNumber = largeFileEditor.getCaretPageNumber();
-            int caretPageOffset = largeFileEditor.getCaretPageOffset();
-            if (directionForward) {
-                options.setSearchBounds(caretPageNumber, caretPageOffset,
-                    SearchTaskOptions.NO_LIMIT, SearchTaskOptions.NO_LIMIT
-                );
-            }
-            else {
-                options.setSearchBounds(SearchTaskOptions.NO_LIMIT, SearchTaskOptions.NO_LIMIT,
-                    caretPageNumber, caretPageOffset
-                );
-            }
+            options.setSearchBounds(SearchTaskOptions.NO_LIMIT, SearchTaskOptions.NO_LIMIT, caretPageNumber, caretPageOffset);
         }
 
         return options;
@@ -302,7 +243,7 @@ public final class LfeSearchManagerImpl implements LfeSearchManager, CloseSearch
             || curPageNumber == 0
             || curPageNumber == pagesAmount - 1) {
             lastProgressStatusUpdateTime = time;
-            Application.get().invokeLater(() -> {
+            largeFileEditor.getProject().getUIAccess().give(() -> {
                 if (!caller.isShouldStop()) {
                     setNewStatusText(FileEditorLocalize.largeFileEditorMessageSearchingAtSomePercentOfFile(Utils.calculatePagePositionPercent(
                         curPageNumber,
@@ -315,7 +256,7 @@ public final class LfeSearchManagerImpl implements LfeSearchManager, CloseSearch
 
     @Override
     public void tellClosestResultFound(CloseSearchTask caller, List<? extends SearchResult> allMatchesAtFrame, int indexOfClosestResult) {
-        Application.get().invokeLater(() -> {
+        largeFileEditor.getProject().getUIAccess().give(() -> {
             if (!caller.isShouldStop()) {
                 setNewStatusText(LocalizeValue.empty());
                 SearchResult closestResult = allMatchesAtFrame.get(indexOfClosestResult);
@@ -327,7 +268,7 @@ public final class LfeSearchManagerImpl implements LfeSearchManager, CloseSearch
 
     @Override
     public void tellSearchIsFinished(CloseSearchTask caller, long lastScannedPageNumber) {
-        Application.get().invokeLater(() -> {
+        largeFileEditor.getProject().getUIAccess().give(() -> {
             SearchTaskOptions options = caller.getOptions();
             if (!caller.isShouldStop()) {
                 if (options.loopedPhase) {
@@ -370,20 +311,9 @@ public final class LfeSearchManagerImpl implements LfeSearchManager, CloseSearch
         });
     }
 
+    @RequiredUIAccess
     private static void showSimpleHintInEditor(LocalizeValue message, Editor editor) {
-        LightweightHintFactory hintFactory = Application.get().getInstance(LightweightHintFactory.class);
-        LightweightHint hint = hintFactory.create(HintUtil.createInformationLabel(message));
-
-        ((HintManagerEx) HintManager.getInstance()).showEditorHint(
-            hint,
-            editor,
-            HintManager.UNDER,
-            HintManager.HIDE_BY_ANY_KEY |
-                HintManager.HIDE_BY_TEXT_CHANGE |
-                HintManager.HIDE_BY_SCROLLING,
-            0,
-            false
-        );
+        HintManager.getInstance().showInformationHint(editor, message.get(), HintManager.UNDER);
     }
 
     @Override
@@ -392,7 +322,7 @@ public final class LfeSearchManagerImpl implements LfeSearchManager, CloseSearch
 
     @Override
     public void tellSearchWasCatchedException(CloseSearchTask caller, IOException e) {
-        Application.get().invokeLater(() -> {
+        largeFileEditor.getProject().getUIAccess().give(() -> {
             if (!caller.isShouldStop()) {
                 setNewStatusText(FileEditorLocalize.largeFileEditorMessageSearchStoppedBecauseSomethingWentWrong());
             }
@@ -412,9 +342,9 @@ public final class LfeSearchManagerImpl implements LfeSearchManager, CloseSearch
         }
         else {
             stopSearchTaskIfItExists();
-            ProjectIdeFocusManager
-                .getInstance(largeFileEditor.getProject())
-                .requestFocus(largeFileEditor.getEditor().getContentComponent(), false);
+            if (largeFileEditor.getEditor().getContentUIComponent() instanceof HasFocus content) {
+                content.focus();
+            }
             largeFileEditor.getEditorModel().setHighlightingCloseSearchResultsEnabled(false);
             if (largeFileEditor.getEditor().getHeaderComponent() == mySearchReplaceComponent.getUIComponent()) {
                 largeFileEditor.getEditor().setHeaderComponent(null);
@@ -441,11 +371,11 @@ public final class LfeSearchManagerImpl implements LfeSearchManager, CloseSearch
 
     @Override
     public void updateSearchReplaceComponentActions() {
-        if (Application.get().isDispatchThread()) {
+        if (UIAccess.isUIThread()) {
             mySearchReplaceComponent.updateActions();
         }
         else {
-            Application.get().invokeLater(() -> mySearchReplaceComponent.updateActions());
+            largeFileEditor.getProject().getUIAccess().give(() -> mySearchReplaceComponent.updateActions());
         }
     }
 
@@ -465,15 +395,6 @@ public final class LfeSearchManagerImpl implements LfeSearchManager, CloseSearch
     }
 
     @Override
-    public void onCaretPositionChanged(CaretEvent e) {
-        if (myCloseSearchResultsList.getSelectedIndex() != -1
-            && e.getEditor().getCaretModel().getOffset() != myCloseSearchResultsList.getSelectedValue().startPosition.symbolOffsetInPage
-            && e.getEditor().getCaretModel().getOffset() != 0) {
-            myCloseSearchResultsList.clearSelection();
-        }
-    }
-
-    @Override
     public void dispose() {
         stopSearchTaskIfItExists();
     }
@@ -482,7 +403,6 @@ public final class LfeSearchManagerImpl implements LfeSearchManager, CloseSearch
     @RequiredUIAccess
     public List<SearchResult> getSearchResultsInPage(Page page) {
         SearchTaskOptions options = new SearchTaskOptions()
-            .setStringToFind(mySearchReplaceComponent.getSearchText())
             .setStringToFind(mySearchReplaceComponent.getSearchText())
             .setCaseSensitive(myToggleCaseSensitiveAction.isSelected())
             .setWholeWords(myToggleWholeWordsAction.isSelected())
@@ -497,31 +417,31 @@ public final class LfeSearchManagerImpl implements LfeSearchManager, CloseSearch
             return null;
         }
 
-        RangeSearch rangeSearch = new RangeSearch(
-            getLargeFileEditor().getFile(), getLargeFileEditor().getProject(),
-            new RangeSearchCallback() {
-                @Override
-                public FileDataProviderForSearch getFileDataProviderForSearch(Project project, VirtualFile virtualFile) {
-                    return fileDataProviderForSearch;
-                }
-
-                @Override
-                public CompletableFuture<@Nullable FileDataProviderForSearch> openFileDataProviderForSearch(
-                    Project project,
-                    VirtualFile virtualFile
-                ) {
-                    return CompletableFuture.completedFuture(fileDataProviderForSearch);
-                }
-
-                @Override
-                public void showResultInEditor(SearchResult searchResult, Project project, VirtualFile virtualFile) {
-                    // ignore
-                }
+        List<SearchResult> results = new ArrayList<>();
+        new RangeSearchTask(options, largeFileEditor.getProject(), fileDataProviderForSearch, new RangeSearchTask.Callback() {
+            @Override
+            public void tellSearchIsFinished(RangeSearchTask caller, long lastScannedPageNumber) {
             }
-        );
 
-        rangeSearch.runNewSearch(options, fileDataProviderForSearch, false);
-        return rangeSearch.getSearchResultsList();
+            @Override
+            public void tellFrameSearchResultsFound(
+                RangeSearchTask caller,
+                long curPageNumber,
+                List<? extends SearchResult> allMatchesAtFrame
+            ) {
+                results.addAll(allMatchesAtFrame);
+            }
+
+            @Override
+            public void tellSearchIsStopped(long curPageNumber) {
+            }
+
+            @Override
+            public void tellSearchCatchedException(RangeSearchTask caller, IOException e) {
+                LOG.warn(e);
+            }
+        }).run();
+        return results;
     }
 
     @Override
@@ -592,12 +512,7 @@ public final class LfeSearchManagerImpl implements LfeSearchManager, CloseSearch
                 myToggleCaseSensitiveAction,
                 myToggleWholeWordsAction,
                 myToggleRegularExpression,
-                new DefaultCustomComponentAction(
-                    () -> RegExHelpPopup.createRegExLink(
-                        new HtmlBuilder().append(HtmlChunk.text("?").bold()).wrapWithHtmlBody().toString(),
-                        null,
-                        null
-                    )),
+                new RegexHelpAction(),
                 myStatusTextAction
             )
             //.addSearchFieldActions(new RestorePreviousSettingsAction())
@@ -615,13 +530,6 @@ public final class LfeSearchManagerImpl implements LfeSearchManager, CloseSearch
         });
     }
 
-    private JBList<SearchResult> createCloseSearchResultsList() {
-        CollectionListModel<SearchResult> model = new CollectionListModel<>();
-        JBList<SearchResult> list = new JBList<>(model);
-        list.addListSelectionListener(new CloseSearchResultsListSelectionListener(list));
-        return list;
-    }
-
     private void stopSearchTaskIfItExists() {
         if (lastExecutedCloseSearchTask != null) {
             lastExecutedCloseSearchTask.shouldStop();
@@ -635,85 +543,5 @@ public final class LfeSearchManagerImpl implements LfeSearchManager, CloseSearch
         myIsStatusTextHidden = StringUtil.isEmpty(newStatusText.get());
 
         updateSearchReplaceComponentActions();
-    }
-
-    private static int getNextOccurrenceIndexIfCan(
-        boolean directionForward,
-        long currentPageNumber,
-        int caretPageOffset,
-        JBList<SearchResult> listResult
-    ) {
-        ListModel<SearchResult> model = listResult.getModel();
-        int index;
-        SearchResult searchResult;
-
-        if (model.getSize() == -1) {
-            return -1;
-        }
-
-        if (listResult.getSelectedIndex() != -1) {
-
-            index = listResult.getSelectedIndex();
-            if (directionForward) {
-                index++;
-            }
-            else {
-                index--;
-            }
-        }
-        else {
-
-            index = 0;
-            while (true) {
-                if (index >= model.getSize()) {
-                    if (directionForward) {
-                        return -1;
-                    }
-                    else {
-                        return model.getSize() - 1;
-                    }
-                }
-                else {
-                    searchResult = model.getElementAt(index);
-                    if (currentPageNumber > searchResult.startPosition.pageNumber
-                        || currentPageNumber == searchResult.startPosition.pageNumber
-                        && caretPageOffset >= searchResult.startPosition.symbolOffsetInPage) {
-                        index++;
-                    }
-                    else {
-                        break;
-                    }
-                }
-            }
-
-            if (!directionForward) {
-                index--;
-            }
-        }
-
-        if (index < 0 || index >= model.getSize()) {
-            return -1;
-        }
-        else {
-            return index;
-        }
-    }
-
-    private final class CloseSearchResultsListSelectionListener implements ListSelectionListener {
-        private final JBList<SearchResult> list;
-
-        CloseSearchResultsListSelectionListener(JBList<SearchResult> list) {
-            this.list = list;
-        }
-
-        @Override
-        public void valueChanged(ListSelectionEvent e) {
-            if (!e.getValueIsAdjusting()) { // it happens when the selecting process is over and the selected position is set finally
-                SearchResult selectedSearchResult = list.getSelectedValue();
-                if (selectedSearchResult != null) {
-                    largeFileEditor.showSearchResult(selectedSearchResult);
-                }
-            }
-        }
     }
 }

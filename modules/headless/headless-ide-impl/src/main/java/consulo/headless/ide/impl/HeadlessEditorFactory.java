@@ -20,9 +20,11 @@ import consulo.annotation.component.ServiceImpl;
 import consulo.application.Application;
 import consulo.codeEditor.EditorKind;
 import consulo.codeEditor.RealEditor;
+import consulo.codeEditor.internal.PagedEditor;
 import consulo.document.Document;
 import consulo.document.internal.DocumentFactory;
 import consulo.headless.ide.impl.editor.HeadlessEditor;
+import consulo.headless.ide.impl.editor.HeadlessPagedEditor;
 import consulo.language.editor.internal.EditorFactoryImpl;
 import consulo.project.Project;
 import jakarta.inject.Inject;
@@ -45,5 +47,10 @@ public class HeadlessEditorFactory extends EditorFactoryImpl {
     @Override
     protected RealEditor createEditorImpl(Document document, boolean isViewer, Project project, EditorKind kind) {
         return new HeadlessEditor(document, isViewer, project, kind);
+    }
+
+    @Override
+    protected PagedEditor createPagedViewerImpl(Document document, Project project) {
+        return new HeadlessPagedEditor(document, project);
     }
 }

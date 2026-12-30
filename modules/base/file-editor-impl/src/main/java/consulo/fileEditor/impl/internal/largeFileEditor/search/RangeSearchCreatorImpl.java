@@ -5,6 +5,7 @@ import consulo.disposer.Disposable;
 import consulo.project.Project;
 import consulo.project.ui.wm.ToolWindowId;
 import consulo.project.ui.wm.ToolWindowManager;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.content.Content;
 import consulo.usage.UsageViewContentManager;
 import consulo.virtualFileSystem.VirtualFile;
@@ -12,13 +13,14 @@ import consulo.virtualFileSystem.VirtualFile;
 public final class RangeSearchCreatorImpl implements RangeSearchCreator {
 
     @Override
+    @RequiredUIAccess
     public RangeSearch createContent(Project project,
                                               VirtualFile virtualFile,
                                               String titleName) {
         RangeSearchCallback rangeSearchCallback = new RangeSearchCallbackImpl();
         RangeSearch rangeSearch = new RangeSearch(virtualFile, project, rangeSearchCallback);
-        Content content = UsageViewContentManager.getInstance(project).addContent(
-            titleName, true, rangeSearch.getComponent(), false, true);
+        Content content = UsageViewContentManager.getInstance(project).addUIContent(
+            titleName, null, null, true, new RangeSearchPanel(rangeSearch).getComponent(), false, true);
         rangeSearch.setContent(content);
 
         ToolWindowManager.getInstance(project).getToolWindow(ToolWindowId.FIND).activate(null, true);

@@ -17,6 +17,8 @@ package consulo.codeEditor.internal;
 
 import consulo.codeEditor.EditorFactory;
 import consulo.document.Document;
+import consulo.project.Project;
+import consulo.ui.annotation.RequiredUIAccess;
 
 /**
  * @author VISTALL
@@ -25,4 +27,10 @@ import consulo.document.Document;
 public abstract class InternalEditorFactory extends EditorFactory {
   
   public abstract Document createDocument(boolean allowUpdatesWithoutWriteAction);
+
+  /**
+   * A viewer of a document which holds only a part of the text, see {@link PagedEditor}. It is released as any other editor.
+   */
+  @RequiredUIAccess
+  public abstract PagedEditor createPagedViewer(Document document, Project project);
 }

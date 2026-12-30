@@ -1,7 +1,6 @@
 // Copyright 2000-2019 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.fileEditor.internal.largeFileEditor;
 
-import consulo.codeEditor.event.CaretEvent;
 import consulo.fileEditor.LargeFileEditor;
 import consulo.fileEditor.internal.SearchReplaceComponent;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -34,8 +33,6 @@ public interface LfeSearchManager {
 
     @RequiredUIAccess
     void onSearchParametersChanged();
-
-    void onCaretPositionChanged(CaretEvent e);
 
     void dispose();
 

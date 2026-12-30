@@ -2,12 +2,13 @@
 package consulo.fileEditor.impl.internal.largeFileEditor;
 
 import com.google.common.collect.EvictingQueue;
+import consulo.application.util.concurrent.AppExecutorUtil;
 import consulo.application.util.concurrent.SequentialTaskExecutor;
 import consulo.fileEditor.internal.largeFileEditor.*;
 import consulo.logging.Logger;
-import consulo.ui.ex.awt.util.Alarm;
 import consulo.util.collection.Lists;
 import consulo.virtualFileSystem.VirtualFile;
+import org.jspecify.annotations.Nullable;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -16,11 +17,14 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 
 public final class LargeFileManagerImpl implements LargeFileManager {
     private static final Logger logger = Logger.getInstance(LargeFileManagerImpl.class);
     private static final int MAX_SIZE_OF_PAGE_CASH = 3;
+    private static final long FILE_CHECK_PERIOD = 5000;
 
     private final List<FileChangeListener> myFileChangeListeners = Lists.newLockFreeCopyOnWriteList();
 
@@ -29,6 +33,8 @@ public final class LargeFileManagerImpl implements LargeFileManager {
     private final ReentrantLock myLock = new ReentrantLock();
     private final ExecutorService readingPageExecutor =
         SequentialTaskExecutor.createSequentialApplicationPoolExecutor("Large File Editor Reading File Executor");
+
+    private volatile @Nullable Future<?> myFileCheckFuture;
 
     public LargeFileManagerImpl(VirtualFile vFile, int pageSize, int maxPageBorderShift) throws FileNotFoundException {
         this.fileAdapter = new FileAdapter(pageSize, maxPageBorderShift, vFile);
@@ -50,6 +56,8 @@ public final class LargeFileManagerImpl implements LargeFileManager {
 
     @Override
     public void dispose() {
+        stopFileChecking();
+
         try {
             fileAdapter.closeFile();  // TODO close file in background?
         }
@@ -194,18 +202,20 @@ public final class LargeFileManagerImpl implements LargeFileManager {
     }
 
     private void startFileCheckingThread() {
-        Alarm alarm = new Alarm(Alarm.ThreadToUse.POOLED_THREAD, this);
-        final Runnable task = new FileChangesChecker(alarm);
-        alarm.addRequest(task, 10);
+        FileChangesChecker checker = new FileChangesChecker();
+        myFileCheckFuture = AppExecutorUtil.getAppScheduledExecutorService()
+            .scheduleWithFixedDelay(checker, 10, FILE_CHECK_PERIOD, TimeUnit.MILLISECONDS);
+    }
+
+    private void stopFileChecking() {
+        Future<?> future = myFileCheckFuture;
+        if (future != null) {
+            future.cancel(false);
+        }
     }
 
     private final class FileChangesChecker implements Runnable {
-        private final Alarm alarm;
         private long prevFileSize;
-
-        private FileChangesChecker(Alarm alarm) {
-            this.alarm = alarm;
-        }
 
         @Override
         public void run() {
@@ -214,11 +224,8 @@ public final class LargeFileManagerImpl implements LargeFileManager {
             }
             catch (IOException e) {
                 logger.info(e);
-                return;
+                stopFileChecking();
             }
-
-            if (alarm.isDisposed()) return;
-            alarm.addRequest(this, 5000);
         }
 
         private void doCheck() throws IOException {

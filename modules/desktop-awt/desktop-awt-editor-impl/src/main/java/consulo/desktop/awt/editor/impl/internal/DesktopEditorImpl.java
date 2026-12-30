@@ -152,7 +152,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-public final class DesktopEditorImpl extends CodeEditorBase
+public class DesktopEditorImpl extends CodeEditorBase
     implements RealEditorWithEditorView, DesktopAWTEditor, HighlighterClient, Queryable, Dumpable, CodeStyleSettingsListener,
     CaretPixelLocationProvider, EditorSelectionGestureSupport {
     public static final int TEXT_ALIGNMENT_LEFT = 0;

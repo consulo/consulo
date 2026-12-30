@@ -21,6 +21,7 @@ import consulo.application.impl.internal.LaterInvocator;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.EditorKind;
 import consulo.codeEditor.RealEditor;
+import consulo.codeEditor.internal.PagedEditor;
 import consulo.document.Document;
 import consulo.document.internal.DocumentFactory;
 import consulo.language.editor.internal.EditorFactoryImpl;
@@ -50,5 +51,10 @@ public class DesktopEditorFactoryImpl extends EditorFactoryImpl {
     @Override
     protected RealEditor createEditorImpl(Document document, boolean isViewer, Project project, EditorKind kind) {
         return new DesktopEditorImpl(document, isViewer, project, kind);
+    }
+
+    @Override
+    protected PagedEditor createPagedViewerImpl(Document document, Project project) {
+        return new DesktopPagedEditorImpl(document, project);
     }
 }

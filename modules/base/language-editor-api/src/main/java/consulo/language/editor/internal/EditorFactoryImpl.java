@@ -10,6 +10,7 @@ import consulo.codeEditor.event.EditorEventMulticaster;
 import consulo.codeEditor.event.EditorFactoryEvent;
 import consulo.codeEditor.event.EditorFactoryListener;
 import consulo.codeEditor.internal.InternalEditorFactory;
+import consulo.codeEditor.internal.PagedEditor;
 import consulo.colorScheme.event.EditorColorsListener;
 import consulo.component.messagebus.MessageBusConnection;
 import consulo.disposer.Disposable;
@@ -25,6 +26,7 @@ import consulo.project.ProjectManager;
 import consulo.project.event.ProjectManagerListener;
 import consulo.proxy.EventDispatcher;
 import consulo.ui.UIAccess;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.collection.Lists;
 import consulo.util.collection.SmartList;
 import consulo.util.lang.CharArrayCharSequence;
@@ -69,9 +71,20 @@ public abstract class EditorFactoryImpl extends InternalEditorFactory {
     
     protected abstract RealEditor createEditorImpl(Document document, boolean isViewer, Project project, EditorKind kind);
 
+    protected abstract PagedEditor createPagedViewerImpl(Document document, Project project);
+
     protected final Editor createEditor(Document document, boolean isViewer, Project project, EditorKind kind) {
         Document hostDocument = document instanceof DocumentWindow ? ((DocumentWindow) document).getDelegate() : document;
-        RealEditor editor = createEditorImpl(hostDocument, isViewer, project, kind);
+        return register(createEditorImpl(hostDocument, isViewer, project, kind));
+    }
+
+    @Override
+    @RequiredUIAccess
+    public PagedEditor createPagedViewer(Document document, Project project) {
+        return register(createPagedViewerImpl(document, project));
+    }
+
+    private <E extends RealEditor> E register(E editor) {
         myEditors.add(editor);
         myEditorEventMulticaster.registerEditor(editor);
 

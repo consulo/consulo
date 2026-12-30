@@ -11,8 +11,8 @@ import consulo.fileEditor.internal.largeFileEditor.SearchResult;
 import consulo.fileEditor.localize.FileEditorLocalize;
 import consulo.logging.Logger;
 import consulo.project.Project;
+import consulo.ui.MessageBoxes;
 import consulo.ui.UIAccess;
-import consulo.ui.ex.awt.Messages;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
@@ -51,7 +51,9 @@ public final class RangeSearchCallbackImpl implements RangeSearchCallback {
             }
             LargeFileEditor largeFileEditor = error == null ? findLargeFileEditor(result) : null;
             if (largeFileEditor == null) {
-                Messages.showWarningDialog(FileEditorLocalize.largeFileEditorMessageCantShowFileInTheEditor().get(), FileEditorLocalize.largeFileEditorTitleShowMatchProblem().get());
+                MessageBoxes.okWarning(FileEditorLocalize.largeFileEditorMessageCantShowFileInTheEditor())
+                    .title(FileEditorLocalize.largeFileEditorTitleShowMatchProblem())
+                    .showAsync(project);
                 LOG.info("[Large File Editor Subsystem] Can't get LargeFileEditor for showing search result. FilePath="
                     + virtualFile.getPath());
                 return;

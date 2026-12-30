@@ -3,10 +3,11 @@ package consulo.fileEditor.impl.internal.largeFileEditor.search.action;
 
 import consulo.fileEditor.impl.internal.search.StatusTextAction;
 import consulo.fileEditor.internal.largeFileEditor.LfeSearchManager;
+import consulo.localize.LocalizeValue;
+import consulo.ui.Label;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.util.lang.StringUtil;
-
-import javax.swing.*;
 
 public final class LargeFileStatusTextAction extends StatusTextAction {
     private final LfeSearchManager searchManager;
@@ -17,13 +18,13 @@ public final class LargeFileStatusTextAction extends StatusTextAction {
     }
 
     @Override
+    @RequiredUIAccess
     public void update(AnActionEvent e) {
         searchManager.updateStatusText();
         String statusText = searchManager.getStatusText();
 
-        JLabel label = (JLabel) e.getPresentation().getClientProperty(COMPONENT_KEY);
-        if (label != null) {
-            label.setText(statusText);
+        if (e.getPresentation().getClientProperty(COMPONENT_KEY) instanceof Label label) {
+            label.setText(LocalizeValue.of(statusText));
             label.setVisible(StringUtil.isNotEmpty(statusText));
         }
     }

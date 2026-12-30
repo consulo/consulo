@@ -856,6 +856,11 @@ public class HintManagerImpl implements HintManagerEx {
         @Nullable HyperlinkListener listener,
         @PositionFlags short position
     ) {
+        if (listener == null && UnifiedEditorHint.isUnifiedEditor(editor)) {
+            showUnifiedHint(editor, text, PopupStyle.INFO, position);
+            return;
+        }
+
         JComponent label = HintUtil.createInformationLabel(text, listener, null, null);
         showInformationHint(editor, label, position);
     }

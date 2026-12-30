@@ -68,6 +68,10 @@ large.file.editor.message.stopped.by.user:
     text: Stopped by user.
 large.file.editor.message.working.with.file.error:
     text: Working with file error.
+large.file.editor.notification.dont.show.again:
+    text: Don't show again
+large.file.editor.notification.hide:
+    text: Hide notification
 large.file.editor.notification.text.the.file.is.too.large.so.showing.in.read.only.mode:
     text: 'The file is too large: {0}. Read-only mode.'
 large.file.editor.regex.action.mnemonic.text:

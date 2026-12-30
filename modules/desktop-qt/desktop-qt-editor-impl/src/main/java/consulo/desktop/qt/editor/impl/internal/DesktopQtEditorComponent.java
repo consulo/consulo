@@ -59,6 +59,10 @@ public class DesktopQtEditorComponent extends QtComponentDelegate<QWidget> {
         layout.setContentsMargins(0, 0, 0, 0);
         layout.setSpacing(0);
         layout.addWidget(mySurface, 1);
+        QWidget sideBar = myEditor.createSideBar(container, mySurface);
+        if (sideBar != null) {
+            layout.addWidget(sideBar);
+        }
         layout.addWidget(myErrorStripe);
 
         container.setFocusProxy(mySurface);

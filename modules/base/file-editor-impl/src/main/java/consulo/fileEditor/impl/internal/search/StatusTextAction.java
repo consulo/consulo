@@ -8,6 +8,7 @@ import consulo.ui.Label;
 import consulo.ui.LabelOptions;
 import consulo.ui.Length;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.ex.action.ActionUpdateThread;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.CustomUIComponentAction;
 import consulo.ui.ex.action.LegacyDumbAwareAction;
@@ -15,6 +16,11 @@ import consulo.ui.ex.action.Presentation;
 
 public class StatusTextAction extends LegacyDumbAwareAction implements CustomUIComponentAction {
   private static final Length MIN_WIDTH = Length.ofFont(4.5f);
+
+  @Override
+  public ActionUpdateThread getActionUpdateThread() {
+    return ActionUpdateThread.EDT;
+  }
 
   @Override
   @RequiredUIAccess
