@@ -26,7 +26,14 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.StringTokenizer;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -98,8 +105,8 @@ public final class StringUtil {
     private static final String[] REPLACES_REFS = {"&lt;", "&gt;", "&amp;", "&#39;", "&quot;"};
     private static final String[] REPLACES_DISP = {"<", ">", "&", "'", "\""};
 
-    private static final Pattern EOL_SPLIT_PATTERN = Pattern.compile(" *(\r|\n|\r\n)+ *");
-    private static final Pattern EOL_SPLIT_PATTERN_WITH_EMPTY = Pattern.compile(" *(\r|\n|\r\n) *");
+    private static final Pattern EOL_SPLIT_PATTERN = Pattern.compile(" *(\r\n?|\n)+ *");
+    private static final Pattern EOL_SPLIT_PATTERN_WITH_EMPTY = Pattern.compile(" *(\r\n?|\n) *");
 
     private static final String VOWELS = "aeiouy";
 
@@ -785,14 +792,30 @@ public final class StringUtil {
     }
 
     /**
-     * Splits string by lines. If several line separators are in a row corresponding empty lines
+     * Splits string by lines. Spaces around line separators, at the start of the first line and at the end
+     * of the last line are trimmed. If several line separators are in a row corresponding empty lines
      * are also added to result if {@code excludeEmptyStrings} is {@code false}.
      *
      * @param string String to split
      * @return array of strings
      */
     public static String[] splitByLines(String string, boolean excludeEmptyStrings) {
-        return (excludeEmptyStrings ? EOL_SPLIT_PATTERN : EOL_SPLIT_PATTERN_WITH_EMPTY).split(string);
+        int start = 0, end = string.length();
+        while (start < end && isLineTrimChar(string.charAt(start), excludeEmptyStrings)) {
+            start++;
+        }
+        while (end > start && isLineTrimChar(string.charAt(end - 1), excludeEmptyStrings)) {
+            end--;
+        }
+        if (start == end) {
+            return excludeEmptyStrings ? EMPTY_STRING_ARRAY : new String[]{""};
+        }
+        Pattern pattern = excludeEmptyStrings ? EOL_SPLIT_PATTERN : EOL_SPLIT_PATTERN_WITH_EMPTY;
+        return pattern.split(string.substring(start, end));
+    }
+
+    private static boolean isLineTrimChar(char c, boolean includeLineBreaks) {
+        return c == ' ' || includeLineBreaks && (c == '\r' || c == '\n');
     }
 
     public static List<Pair<String, Integer>> getWordsWithOffset(String s) {
