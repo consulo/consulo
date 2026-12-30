@@ -65,11 +65,6 @@ public class SandExecutorGroup extends DefaultExecutorGroup<SandExecutorSettings
     }
 
     @Override
-    public Image getToolWindowIconIfRunning() {
-        return PlatformIconGroup.toolwindowsToolwindowrunactive();
-    }
-
-    @Override
     public Image getIcon() {
         return ExecutionProfilerIconGroup.profile();
     }

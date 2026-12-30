@@ -136,11 +136,6 @@ public abstract class ExecutorGroup<Settings extends RunExecutorSettings> extend
         }
 
         @Override
-        public Image getToolWindowIconIfRunning() {
-            return ExecutorGroup.this.getToolWindowIconIfRunning();
-        }
-
-        @Override
         public Image getIcon() {
             return mySettings.getIcon();
         }

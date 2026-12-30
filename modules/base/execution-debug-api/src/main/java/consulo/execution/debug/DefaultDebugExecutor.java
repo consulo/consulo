@@ -49,11 +49,6 @@ public class DefaultDebugExecutor extends Executor implements RunCurrentFileExec
     }
 
     @Override
-    public Image getToolWindowIconIfRunning() {
-        return ExecutionDebugIconGroup.toolwindowDebugactive();
-    }
-
-    @Override
     public LocalizeValue getActionName() {
         return UILocalize.toolWindowNameDebug();
     }

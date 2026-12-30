@@ -79,11 +79,6 @@ public class DefaultProfilerExecutorGroupImpl extends DefaultProfilerExecutorGro
     }
 
     @Override
-    public Image getToolWindowIconIfRunning() {
-        return PlatformIconGroup.toolwindowsToolwindowrunactive();
-    }
-
-    @Override
     public Image getIcon() {
         return ExecutionProfilerIconGroup.profile();
     }

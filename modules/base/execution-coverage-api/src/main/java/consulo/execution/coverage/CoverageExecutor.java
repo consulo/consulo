@@ -38,11 +38,6 @@ public class CoverageExecutor extends Executor {
     }
 
     @Override
-    public Image getToolWindowIconIfRunning() {
-        return ExecutionCoverageIconGroup.toolwindowcoverageactive();
-    }
-
-    @Override
     public LocalizeValue getDescription() {
         return ExecutionCoverageLocalize.runSelectedConfigurationWithCoverageEnabled();
     }
