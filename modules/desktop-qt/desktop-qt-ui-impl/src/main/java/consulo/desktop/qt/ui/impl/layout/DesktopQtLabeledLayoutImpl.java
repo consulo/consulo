@@ -15,6 +15,7 @@
  */
 package consulo.desktop.qt.ui.impl.layout;
 
+import consulo.desktop.qt.ui.impl.QtComponentDelegate;
 import consulo.desktop.qt.ui.impl.QtMnemonic;
 import consulo.localize.LocalizeValue;
 import consulo.ui.Component;
@@ -22,66 +23,115 @@ import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.layout.LabeledLayout;
 import consulo.ui.layout.LabeledLayoutStyle;
 import consulo.ui.layout.LayoutConstraint;
-import io.qt.core.Qt;
 import io.qt.gui.QFont;
+import io.qt.gui.QFontInfo;
 import io.qt.widgets.QFrame;
+import io.qt.widgets.QHBoxLayout;
 import io.qt.widgets.QLabel;
 import io.qt.widgets.QLayout;
+import io.qt.widgets.QSizePolicy;
 import io.qt.widgets.QVBoxLayout;
 import io.qt.widgets.QWidget;
+import org.jspecify.annotations.Nullable;
 
 /**
+ * A small caption with a line next to it, and the content below, moved to the right - the geometry is the one of the titled border the
+ * swing frontend draws. {@code QGroupBox} of qt is a box around the content instead.
+ *
  * @author VISTALL
  * @since 2026-08-16
  */
 public class DesktopQtLabeledLayoutImpl extends DesktopQtLayoutComponent<LayoutConstraint, Object> implements LabeledLayout {
-    private static final String FRAME_NAME = "consuloLabeledLayout";
-
-    /**
-     * The name is part of the selector because a bare rule would be inherited by every child of the frame, and
-     * every row inside the section would then draw a border of its own.
-     */
-    private static final String STYLE_SHEET = """
-        QFrame#%s {
-            background: transparent;
-            border: 1px solid palette(mid);
-            border-radius: 4px;
-        }
-        """.formatted(FRAME_NAME);
+    private static final int TOP_INSET = 7;
+    private static final int BOTTOM_INSET = 10;
+    private static final int CAPTION_GAP = 9;
+    private static final int CONTENT_INDENT = 20;
+    private static final int LINE_GAP = 6;
+    private static final int LINE_RIGHT_INSET = 3;
+    private static final int MIN_CAPTION_SIZE = 11;
 
     private final LocalizeValue myLabel;
+
+    private boolean myIndent = true;
+
+    private @Nullable QWidget myBody;
 
     public DesktopQtLabeledLayoutImpl(LocalizeValue label) {
         myLabel = label;
     }
 
-    /**
-     * A section of the web frontend is a bordered box holding a bold caption row above its content, and not the
-     * {@code QGroupBox} of qt, whose caption is cut into the top border and centered by some styles.
-     */
     @Override
     protected QWidget createQt(QWidget parent) {
-        QFrame frame = new QFrame(parent);
-        frame.setObjectName(FRAME_NAME);
-        // a plain widget draws nothing of its style sheet box until it is told to
-        frame.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, true);
-        frame.setStyleSheet(STYLE_SHEET);
+        QWidget widget = new QWidget(parent);
 
-        QLayout layout = createLayout();
-        layout.setContentsMargins(8, 6, 8, 8);
-        frame.setLayout(layout);
+        QVBoxLayout layout = new QVBoxLayout(widget);
+        layout.setContentsMargins(0, TOP_INSET, 0, BOTTOM_INSET);
+        layout.setSpacing(CAPTION_GAP);
 
-        QLabel caption = new QLabel(QtMnemonic.plain(myLabel), frame);
+        QWidget header = new QWidget(widget);
+        // the height left over goes to the content
+        header.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed);
+        QHBoxLayout headerLayout = new QHBoxLayout(header);
+        headerLayout.setContentsMargins(0, 0, LINE_RIGHT_INSET, 0);
+        headerLayout.setSpacing(LINE_GAP);
 
+        QLabel caption = new QLabel(QtMnemonic.plain(myLabel), header);
         QFont captionFont = new QFont(caption.font());
-        captionFont.setBold(true);
+        captionFont.setPixelSize(Math.max(new QFontInfo(captionFont).pixelSize() - 2, MIN_CAPTION_SIZE));
         caption.setFont(captionFont);
+        headerLayout.addWidget(caption);
 
-        caption.setAlignment(Qt.AlignmentFlag.AlignLeft, Qt.AlignmentFlag.AlignVCenter);
+        QFrame line = new QFrame(header);
+        line.setFrameShape(QFrame.Shape.HLine);
+        line.setFrameShadow(QFrame.Shadow.Plain);
+        line.setFixedHeight(1);
+        headerLayout.addWidget(line, 1);
 
-        layout.addWidget(caption);
+        layout.addWidget(header);
 
-        return frame;
+        QWidget body = new QWidget(widget);
+        body.setLayout(new QVBoxLayout());
+        layout.addWidget(body, 1);
+
+        myBody = body;
+        updateIndent();
+        return widget;
+    }
+
+    private void updateIndent() {
+        QWidget body = myBody;
+        if (isAlive(body)) {
+            body.layout().setContentsMargins(myIndent ? CONTENT_INDENT : 0, 0, 0, 0);
+        }
+    }
+
+    @Override
+    protected void attach(QtComponentDelegate<?> child, @Nullable Object layoutData) {
+        QWidget body = myBody;
+        if (isAlive(body)) {
+            body.layout().addWidget(child.toQtComponent());
+        }
+    }
+
+    @Override
+    protected void detach(QtComponentDelegate<?> child) {
+        QWidget widget = child.toQtComponent();
+        QWidget body = myBody;
+        if (isAlive(widget) && isAlive(body)) {
+            body.layout().removeWidget(widget);
+        }
+    }
+
+    @Override
+    public void disposeQt() {
+        super.disposeQt();
+
+        myBody = null;
+    }
+
+    @Override
+    protected boolean isSingleChild() {
+        return true;
     }
 
     @Override
@@ -103,5 +153,14 @@ public class DesktopQtLabeledLayoutImpl extends DesktopQtLayoutComponent<LayoutC
 
     @Override
     public void addStyle(LabeledLayoutStyle style) {
+        switch (style) {
+            case TRANSPARENT_BACKGROUND -> {
+                // nothing is painted behind the content
+            }
+            case NO_INDENT -> {
+                myIndent = false;
+                updateIndent();
+            }
+        }
     }
 }

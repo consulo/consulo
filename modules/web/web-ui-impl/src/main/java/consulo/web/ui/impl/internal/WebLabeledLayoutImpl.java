@@ -15,11 +15,12 @@
  */
 package consulo.web.ui.impl.internal;
 
+import com.vaadin.flow.component.dependency.StyleSheet;
+import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.ThemableLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import consulo.ui.layout.LabeledLayoutStyle;
-import consulo.web.ui.impl.internal.vaadin.AuraUtility;
 import consulo.localize.LocalizeValue;
 import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -33,25 +34,37 @@ import org.jspecify.annotations.Nullable;
 import java.util.function.Consumer;
 
 /**
+ * A small caption with a line next to it, and the content below, moved to the right - as the titled border of the swing frontend. The
+ * geometry is in {@code webLabeledLayout.css}.
+ *
  * @author VISTALL
  * @since 2019-02-18
  */
 public class WebLabeledLayoutImpl extends VaadinComponentDelegate<WebLabeledLayoutImpl.Vaadin> implements LabeledLayout {
+    private static final String CLASS_NAME = "web-labeled-layout";
+
+    @StyleSheet("/labeledLayout/webLabeledLayout.css")
     public class Vaadin extends VerticalLayout implements FromVaadinComponentWrapper {
         private LocalizeValue myLabelValue = LocalizeValue.empty();
 
+        private final Div myHeader;
         private final Span myCaption;
 
         public Vaadin() {
             setMargin(false);
-            myCaption = new Span("");
-            myCaption.addClassName(AuraUtility.FontWeight.BOLD);
-            myCaption.setWidthFull();
-            add(myCaption);
+            setPadding(false);
+            setSpacing(false);
+            addClassName(CLASS_NAME);
 
-            addClassName(AuraUtility.Border.ALL);
-            addClassName(AuraUtility.BorderRadius.SMALL);
-            addClassName(AuraUtility.BorderColor.CONTRAST_10);
+            myCaption = new Span("");
+            myCaption.addClassName(CLASS_NAME + "-caption");
+
+            Div line = new Div();
+            line.addClassName(CLASS_NAME + "-line");
+
+            myHeader = new Div(myCaption, line);
+            myHeader.addClassName(CLASS_NAME + "-header");
+            add(myHeader);
         }
 
         public LocalizeValue getLabelValue() {
@@ -67,7 +80,7 @@ public class WebLabeledLayoutImpl extends VaadinComponentDelegate<WebLabeledLayo
         public void setContent(com.vaadin.flow.component.Component content) {
             removeAll();
 
-            add(myCaption);
+            add(myHeader);
             if (content != null) {
                 if (content instanceof ThemableLayout themableLayout) {
                     themableLayout.setMargin(false);
@@ -76,6 +89,7 @@ public class WebLabeledLayoutImpl extends VaadinComponentDelegate<WebLabeledLayo
 
                 add(content);
                 setHorizontalComponentAlignment(Alignment.STRETCH, content);
+                setFlexGrow(1, content);
             }
         }
 
@@ -91,6 +105,12 @@ public class WebLabeledLayoutImpl extends VaadinComponentDelegate<WebLabeledLayo
 
     @Override
     public void addStyle(LabeledLayoutStyle style) {
+        switch (style) {
+            case TRANSPARENT_BACKGROUND -> {
+                // nothing is painted behind the content
+            }
+            case NO_INDENT -> getVaadinComponent().addClassName(CLASS_NAME + "-no-indent");
+        }
     }
 
     @Override

@@ -1,0 +1,33 @@
+/* the sizes are the ones of the titled border of the swing frontend */
+.web-labeled-layout {
+    --web-labeled-layout-indent: 20px;
+
+    box-sizing: border-box;
+    padding: 7px 0 10px var(--web-labeled-layout-indent);
+}
+
+.web-labeled-layout.web-labeled-layout-no-indent {
+    --web-labeled-layout-indent: 0px;
+}
+
+/* a layout inside of another one starts with the indent of its own */
+.web-labeled-layout > .web-labeled-layout-header {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    align-self: stretch;
+    gap: 6px;
+    margin: 0 3px 9px calc(-1 * var(--web-labeled-layout-indent));
+}
+
+.web-labeled-layout-caption {
+    flex: 0 0 auto;
+    max-width: 100%;
+    font-size: max(11px, calc(1em - 2px));
+}
+
+.web-labeled-layout-line {
+    flex: 1 1 0;
+    height: 1px;
+    background: var(--consulo-component-border-color, #eaeaea);
+}
