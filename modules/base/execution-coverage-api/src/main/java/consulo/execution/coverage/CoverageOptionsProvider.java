@@ -1,5 +1,6 @@
 package consulo.execution.coverage;
 
+import com.dslplatform.json.CompiledJson;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.annotation.component.ServiceImpl;
@@ -60,6 +61,7 @@ public class CoverageOptionsProvider implements PersistentStateComponent<Coverag
         myState.myActivateViewOnRun = state.myActivateViewOnRun;
     }
 
+    @CompiledJson
     public static class State {
         public int myAddOrReplace = ASK_ON_NEW_SUITE;
         public boolean myActivateViewOnRun = true;

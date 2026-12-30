@@ -112,8 +112,10 @@ coverage.show.unmodified.elements:
     text: Show {0} without uncommitted changes
 coverage.tab.title:
     text: Code Coverage
-coverage.view.building.coverage.report:
-    text: Building coverage report...
+coverage.view.column.files:
+    text: Files, %
+coverage.view.column.lines:
+    text: Lines, %
 coverage.view.configuration.was.not.found:
     text: Configuration ''{0}'' was not found.
 coverage.view.edit.run.configuration.0:
@@ -214,7 +216,5 @@ show.coverage.per.test.action.description:
     text: Show coverage per test
 show.coverage.per.test.action.text:
     text: Show Coverage per Test
-table.column.name.statistics:
-    text: Statistics, %
 toolwindow.coverage.display.name:
     text: Coverage

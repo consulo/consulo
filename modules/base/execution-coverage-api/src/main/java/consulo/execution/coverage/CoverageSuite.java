@@ -1,14 +1,13 @@
 package consulo.execution.coverage;
 
 import consulo.project.Project;
-import consulo.util.xml.serializer.JDOMExternalizable;
 import consulo.execution.coverage.data.CoverageProjectData;
 import org.jspecify.annotations.Nullable;
 
 /**
  * @author Roman.Chernyatchik
  */
-public interface CoverageSuite extends JDOMExternalizable {
+public interface CoverageSuite {
     boolean isValid();
 
     
@@ -41,4 +40,11 @@ public interface CoverageSuite extends JDOMExternalizable {
     CoverageEngine getCoverageEngine();
 
     Project getProject();
+
+    /**
+     * Called instead of a constructor with parameters, for a suite which was saved with {@link #saveState}.
+     */
+    void loadState(CoverageSuiteState state);
+
+    void saveState(CoverageSuiteState state);
 }

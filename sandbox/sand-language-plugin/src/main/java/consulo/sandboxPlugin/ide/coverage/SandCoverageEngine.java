@@ -25,7 +25,6 @@ import consulo.localize.LocalizeValue;
 import consulo.module.Module;
 import consulo.module.content.ProjectRootManager;
 import consulo.project.Project;
-import consulo.project.ui.view.tree.AbstractTreeNode;
 import consulo.sandboxPlugin.ide.run.SandConfiguration;
 import consulo.sandboxPlugin.ide.run.SandTestsConfigurationType;
 import consulo.sandboxPlugin.lang.SandFileType;
@@ -220,14 +219,7 @@ public class SandCoverageEngine extends CoverageEngine {
         CoverageSuitesBundle suiteBundle,
         CoverageViewManager.StateBean stateBean
     ) {
-        return new DirectoryCoverageViewExtension(project, getCoverageAnnotator(project), suiteBundle, stateBean) {
-            @Override
-            public List<AbstractTreeNode> getChildrenNodes(AbstractTreeNode node) {
-                return super.getChildrenNodes(node).stream()
-                    .filter(child -> !(child.getValue() instanceof PsiFile) || getPercentage(1, child) != null)
-                    .toList();
-            }
-        };
+        return new DirectoryCoverageViewExtension(project, getCoverageAnnotator(project), suiteBundle, stateBean);
     }
 
     @Override

@@ -29,6 +29,20 @@ public interface CoverageAnnotator {
         CoverageDataManager manager
     );
 
+    /**
+     * The numbers behind {@link #getDirCoverageInformationString}, for the coverage view.
+     */
+    default BaseCoverageAnnotator.@Nullable DirCoverageInfo getDirCoverageInfo(PsiDirectory directory, CoverageSuitesBundle currentSuite) {
+        return null;
+    }
+
+    /**
+     * The numbers behind {@link #getFileCoverageInformationString}, for the coverage view.
+     */
+    default BaseCoverageAnnotator.@Nullable FileCoverageInfo getFileCoverageInfo(PsiFile file, CoverageSuitesBundle currentSuite) {
+        return null;
+    }
+
     void onSuiteChosen(@Nullable CoverageSuitesBundle newSuite);
 
     void renewCoverageData(CoverageSuitesBundle suite, CoverageDataManager dataManager);

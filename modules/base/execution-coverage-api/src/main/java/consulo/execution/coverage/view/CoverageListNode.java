@@ -27,7 +27,6 @@ import consulo.virtualFileSystem.status.FileStatus;
 import consulo.virtualFileSystem.status.FileStatusManager;
 import consulo.virtualFileSystem.util.VirtualFileUtil;
 
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Objects;
 
@@ -56,8 +55,9 @@ public class CoverageListNode extends AbstractTreeNode<PsiNamedElement> {
     @Override
     @RequiredReadAction
     public Collection<? extends AbstractTreeNode> getChildren() {
-        Object[] children = CoverageViewTreeStructure.getChildren(this, myBundle, myStateBean);
-        return Arrays.asList((CoverageListNode[]) children);
+        return myBundle.getCoverageEngine()
+            .createCoverageViewExtension(getProject(), myBundle, myStateBean)
+            .getChildrenNodes(this);
     }
 
     @Override

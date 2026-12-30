@@ -21,7 +21,7 @@ public class CoverageViewSuiteListener implements CoverageSuiteListener {
     public void beforeSuiteChosen() {
         CoverageSuitesBundle suitesBundle = myDataManager.getCurrentSuitesBundle();
         if (suitesBundle != null) {
-            CoverageViewManager.getInstance(myProject).closeView(CoverageViewManager.getDisplayName(suitesBundle));
+            CoverageViewManagerImpl.getInstance(myProject).closeView(CoverageViewManagerImpl.getDisplayName(suitesBundle));
         }
     }
 
@@ -32,9 +32,9 @@ public class CoverageViewSuiteListener implements CoverageSuiteListener {
         if (suitesBundle == null) {
             return;
         }
-        CoverageViewManager viewManager = CoverageViewManager.getInstance(myProject);
+        CoverageViewManagerImpl viewManager = CoverageViewManagerImpl.getInstance(myProject);
         if (suitesBundle.getCoverageEngine().createCoverageViewExtension(myProject, suitesBundle, viewManager.getState()) != null) {
-            viewManager.createToolWindow(CoverageViewManager.getDisplayName(suitesBundle), shouldActivate(suitesBundle));
+            viewManager.createToolWindow(suitesBundle, shouldActivate(suitesBundle));
         }
     }
 

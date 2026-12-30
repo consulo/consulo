@@ -6,4 +6,6 @@ module consulo.execution.coverage.impl {
     requires consulo.execution.coverage.api;
     
     requires it.unimi.dsi.fastutil;
+
+    opens consulo.execution.coverage.impl.internal to consulo.util.xml.serializer;
 }

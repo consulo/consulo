@@ -18,14 +18,15 @@ import org.jspecify.annotations.Nullable;
 
 import java.io.File;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * @author traff
  */
 public abstract class SimpleCoverageAnnotator extends BaseCoverageAnnotator {
-    private final Map<String, FileCoverageInfo> myFileCoverageInfos = new HashMap<>();
-    private final Map<String, DirCoverageInfo> myTestDirCoverageInfos = new HashMap<>();
-    private final Map<String, DirCoverageInfo> myDirCoverageInfos = new HashMap<>();
+    private final Map<String, FileCoverageInfo> myFileCoverageInfos = new ConcurrentHashMap<>();
+    private final Map<String, DirCoverageInfo> myTestDirCoverageInfos = new ConcurrentHashMap<>();
+    private final Map<String, DirCoverageInfo> myDirCoverageInfos = new ConcurrentHashMap<>();
 
     public SimpleCoverageAnnotator(Project project) {
         super(project);
@@ -40,7 +41,8 @@ public abstract class SimpleCoverageAnnotator extends BaseCoverageAnnotator {
         myDirCoverageInfos.clear();
     }
 
-    protected @Nullable DirCoverageInfo getDirCoverageInfo(PsiDirectory directory, CoverageSuitesBundle currentSuite) {
+    @Override
+    public @Nullable DirCoverageInfo getDirCoverageInfo(PsiDirectory directory, CoverageSuitesBundle currentSuite) {
         VirtualFile dir = directory.getVirtualFile();
 
         ProjectFileIndex projectFileIndex = ProjectRootManager.getInstance(directory.getProject()).getFileIndex();
@@ -100,16 +102,18 @@ public abstract class SimpleCoverageAnnotator extends BaseCoverageAnnotator {
     }
 
     @Override
+    public @Nullable FileCoverageInfo getFileCoverageInfo(PsiFile psiFile, CoverageSuitesBundle currentSuite) {
+        VirtualFile file = psiFile.getVirtualFile();
+        return file == null ? null : myFileCoverageInfos.get(normalizeFilePath(file.getPath()));
+    }
+
+    @Override
     public @Nullable String getFileCoverageInformationString(
         PsiFile psiFile,
         CoverageSuitesBundle currentSuite,
         CoverageDataManager manager
     ) {
-        VirtualFile file = psiFile.getVirtualFile();
-        assert file != null;
-        String path = normalizeFilePath(file.getPath());
-
-        FileCoverageInfo coverageInfo = myFileCoverageInfos.get(path);
+        FileCoverageInfo coverageInfo = getFileCoverageInfo(psiFile, currentSuite);
         if (coverageInfo == null) {
             return null;
         }

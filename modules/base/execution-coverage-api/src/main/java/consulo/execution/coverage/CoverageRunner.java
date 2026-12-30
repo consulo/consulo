@@ -28,6 +28,12 @@ public abstract class CoverageRunner {
         return Application.get().getExtensionPoint(CoverageRunner.class).findExtensionOrFail(coverageRunnerClass);
     }
 
+    public static @Nullable CoverageRunner findById(@Nullable String id) {
+        return id == null
+            ? null
+            : Application.get().getExtensionPoint(CoverageRunner.class).findFirstSafe(runner -> id.equals(runner.getId()));
+    }
+
     public boolean isCoverageByTestApplicable() {
         return false;
     }

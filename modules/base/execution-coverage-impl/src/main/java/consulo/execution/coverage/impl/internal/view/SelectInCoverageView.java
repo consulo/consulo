@@ -6,7 +6,6 @@ import consulo.execution.coverage.CoverageDataManager;
 import consulo.execution.coverage.CoverageSuitesBundle;
 import consulo.execution.coverage.CoverageViewManager;
 import consulo.execution.coverage.localize.ExecutionCoverageLocalize;
-import consulo.execution.coverage.view.CoverageView;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.project.ui.view.SelectInContext;
@@ -15,6 +14,7 @@ import consulo.project.ui.view.StandardTargetWeights;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.virtualFileSystem.VirtualFile;
 import jakarta.inject.Inject;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author anna
@@ -38,27 +38,24 @@ public class SelectInCoverageView implements SelectInTarget {
     @Override
     @RequiredReadAction
     public boolean canSelect(SelectInContext context) {
-        CoverageSuitesBundle suitesBundle = CoverageDataManager.getInstance(myProject).getCurrentSuitesBundle();
-        if (suitesBundle != null) {
-            CoverageView coverageView = CoverageViewManager.getInstance(myProject).getToolwindow(suitesBundle);
-            if (coverageView != null) {
-                VirtualFile file = context.getVirtualFile();
-                return !file.isDirectory() && coverageView.canSelect(file);
-            }
-        }
-        return false;
+        UnifiedCoverageView coverageView = getView();
+        VirtualFile file = context.getVirtualFile();
+        return coverageView != null && !file.isDirectory() && coverageView.canSelect(file);
     }
 
     @Override
     @RequiredUIAccess
     public void selectIn(SelectInContext context, boolean requestFocus) {
-        CoverageSuitesBundle suitesBundle = CoverageDataManager.getInstance(myProject).getCurrentSuitesBundle();
-        if (suitesBundle != null) {
-            CoverageViewManager coverageViewManager = CoverageViewManager.getInstance(myProject);
-            CoverageView coverageView = coverageViewManager.getToolwindow(suitesBundle);
+        UnifiedCoverageView coverageView = getView();
+        if (coverageView != null) {
             coverageView.select(context.getVirtualFile());
-            coverageViewManager.activateToolwindow(coverageView, requestFocus);
+            CoverageViewManagerImpl.getInstance(myProject).activateToolwindow(coverageView, requestFocus);
         }
+    }
+
+    private @Nullable UnifiedCoverageView getView() {
+        CoverageSuitesBundle suitesBundle = CoverageDataManager.getInstance(myProject).getCurrentSuitesBundle();
+        return suitesBundle == null ? null : CoverageViewManagerImpl.getInstance(myProject).getToolwindow(suitesBundle);
     }
 
     @Override

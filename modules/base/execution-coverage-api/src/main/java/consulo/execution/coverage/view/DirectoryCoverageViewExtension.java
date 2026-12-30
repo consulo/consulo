@@ -1,6 +1,7 @@
 package consulo.execution.coverage.view;
 
 import consulo.annotation.access.RequiredReadAction;
+import consulo.execution.coverage.BaseCoverageAnnotator;
 import consulo.execution.coverage.CoverageAnnotator;
 import consulo.execution.coverage.CoverageSuitesBundle;
 import consulo.execution.coverage.CoverageViewManager;
@@ -9,10 +10,11 @@ import consulo.language.psi.PsiDirectory;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiManager;
+import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.project.ui.view.tree.AbstractTreeNode;
-import consulo.ui.ex.awt.ColumnInfo;
 import consulo.virtualFileSystem.VirtualFile;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -36,44 +38,8 @@ public class DirectoryCoverageViewExtension extends CoverageViewExtension {
     }
 
     @Override
-    public ColumnInfo[] createColumnInfos() {
-        return new ColumnInfo[]{
-            new ElementColumnInfo(),
-            new PercentageCoverageColumnInfo(
-                1,
-                ExecutionCoverageLocalize.tableColumnNameStatistics(),
-                getSuitesBundle(),
-                getStateBean()
-            )
-        };
-    }
-
-    @Override
-    public String getSummaryForNode(AbstractTreeNode node) {
-        return "Coverage Summary for \'" + node.toString() + "\': " +
-            myAnnotator.getDirCoverageInformationString((PsiDirectory) node.getValue(), getSuitesBundle(),
-                getCoverageDataManager()
-            );
-    }
-
-    @Override
-    public String getSummaryForRootNode(AbstractTreeNode childNode) {
-        Object value = childNode.getValue();
-        String coverageInformationString =
-            myAnnotator.getDirCoverageInformationString(((PsiDirectory) value), getSuitesBundle(), getCoverageDataManager());
-
-        return "Coverage Summary: " + coverageInformationString;
-    }
-
-    @Override
-    public String getPercentage(int columnIdx, AbstractTreeNode node) {
-        Object value = node.getValue();
-        if (value instanceof PsiFile file) {
-            return myAnnotator.getFileCoverageInformationString(file, getSuitesBundle(), getCoverageDataManager());
-        }
-        return value != null
-            ? myAnnotator.getDirCoverageInformationString((PsiDirectory) value, getSuitesBundle(), getCoverageDataManager())
-            : null;
+    public List<CoverageViewColumn> createColumns() {
+        return List.of(new FilesColumn(), new LinesColumn());
     }
 
     @Override
@@ -109,11 +75,17 @@ public class DirectoryCoverageViewExtension extends CoverageViewExtension {
             PsiDirectory[] subdirectories =
                 myProject.getApplication().runReadAction(psiDirectory::getSubdirectories);
             for (PsiDirectory subdirectory : subdirectories) {
+                if (myAnnotator.getDirCoverageInfo(subdirectory, getSuitesBundle()) == null) {
+                    continue;
+                }
                 children.add(new CoverageListNode(getProject(), subdirectory, getSuitesBundle(), getStateBean()));
             }
             PsiFile[] files =
                 myProject.getApplication().runReadAction(psiDirectory::getFiles);
             for (PsiFile file : files) {
+                if (myAnnotator.getFileCoverageInfo(file, getSuitesBundle()) == null) {
+                    continue;
+                }
                 children.add(new CoverageListNode(getProject(), file, getSuitesBundle(), getStateBean()));
             }
 
@@ -122,5 +94,39 @@ public class DirectoryCoverageViewExtension extends CoverageViewExtension {
             }
         }
         return children;
+    }
+
+    private class FilesColumn implements CoverageViewColumn {
+        @Override
+        public LocalizeValue getHeader() {
+            return ExecutionCoverageLocalize.coverageViewColumnFiles();
+        }
+
+        @Override
+        @RequiredReadAction
+        public @Nullable CoverageRatio getValue(AbstractTreeNode node) {
+            BaseCoverageAnnotator.DirCoverageInfo info = node.getValue() instanceof PsiDirectory directory
+                ? myAnnotator.getDirCoverageInfo(directory, getSuitesBundle())
+                : null;
+            return info == null ? null : new CoverageRatio(info.coveredFilesCount, info.totalFilesCount);
+        }
+    }
+
+    private class LinesColumn implements CoverageViewColumn {
+        @Override
+        public LocalizeValue getHeader() {
+            return ExecutionCoverageLocalize.coverageViewColumnLines();
+        }
+
+        @Override
+        @RequiredReadAction
+        public @Nullable CoverageRatio getValue(AbstractTreeNode node) {
+            BaseCoverageAnnotator.FileCoverageInfo info = switch (node.getValue()) {
+                case PsiDirectory directory -> myAnnotator.getDirCoverageInfo(directory, getSuitesBundle());
+                case PsiFile file -> myAnnotator.getFileCoverageInfo(file, getSuitesBundle());
+                case null, default -> null;
+            };
+            return info == null ? null : new CoverageRatio(info.coveredLineCount, info.totalLineCount);
+        }
     }
 }

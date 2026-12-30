@@ -10,7 +10,6 @@ import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiManager;
 import consulo.project.Project;
 import consulo.project.ui.view.tree.AbstractTreeNode;
-import consulo.ui.ex.awt.ColumnInfo;
 import consulo.virtualFileSystem.VirtualFile;
 
 import org.jspecify.annotations.Nullable;
@@ -23,14 +22,12 @@ public abstract class CoverageViewExtension {
     private final CoverageSuitesBundle mySuitesBundle;
     private final CoverageViewManager.StateBean myStateBean;
     private final CoverageDataManager myCoverageDataManager;
-    private final CoverageViewManager myCoverageViewManager;
 
     public CoverageViewExtension(Project project, CoverageSuitesBundle suitesBundle, CoverageViewManager.StateBean stateBean) {
         myProject = project;
         mySuitesBundle = suitesBundle;
         myStateBean = stateBean;
         myCoverageDataManager = CoverageDataManager.getInstance(myProject);
-        myCoverageViewManager = CoverageViewManager.getInstance(myProject);
     }
 
     public Project getProject() {
@@ -49,19 +46,9 @@ public abstract class CoverageViewExtension {
         return myCoverageDataManager;
     }
 
-    public CoverageViewManager getCoverageViewManager() {
-        return myCoverageViewManager;
-    }
-
-    public abstract @Nullable String getSummaryForNode(AbstractTreeNode node);
-
-    public abstract @Nullable String getSummaryForRootNode(AbstractTreeNode childNode);
-
-    public abstract @Nullable String getPercentage(int columnIdx, AbstractTreeNode node);
-
     public abstract List<AbstractTreeNode> getChildrenNodes(AbstractTreeNode node);
 
-    public abstract ColumnInfo[] createColumnInfos();
+    public abstract List<CoverageViewColumn> createColumns();
 
     public abstract @Nullable PsiElement getParentElement(PsiElement element);
 

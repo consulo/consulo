@@ -1,17 +1,13 @@
 package consulo.execution.coverage;
 
 import consulo.execution.coverage.data.CoverageProjectData;
-import consulo.application.Application;
 import consulo.container.boot.ContainerPathManager;
 import consulo.execution.configuration.RunConfigurationBase;
 import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.util.io.FileUtil;
-import consulo.util.xml.serializer.InvalidDataException;
-import consulo.util.xml.serializer.JDOMExternalizable;
-import consulo.util.xml.serializer.WriteExternalException;
+import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
-import org.jdom.Element;
 
 import java.io.File;
 import java.lang.ref.SoftReference;
@@ -19,16 +15,8 @@ import java.lang.ref.SoftReference;
 /**
  * @author ven
  */
-public abstract class BaseCoverageSuite implements CoverageSuite, JDOMExternalizable {
+public abstract class BaseCoverageSuite implements CoverageSuite {
     private static final Logger LOG = Logger.getInstance(BaseCoverageSuite.class);
-
-    private static final String FILE_PATH = "FILE_PATH";
-    private static final String SOURCE_PROVIDER = "SOURCE_PROVIDER";
-    private static final String MODIFIED_STAMP = "MODIFIED";
-    private static final String NAME_ATTRIBUTE = "NAME";
-    private static final String COVERAGE_RUNNER = "RUNNER";
-    private static final String COVERAGE_BY_TEST_ENABLED_ATTRIBUTE_NAME = "COVERAGE_BY_TEST_ENABLED";
-    private static final String TRACING_ENABLED_ATTRIBUTE_NAME = "COVERAGE_TRACING_ENABLED";
 
     private SoftReference<CoverageProjectData> myCoverageData = new SoftReference<>(null);
 
@@ -78,25 +66,6 @@ public abstract class BaseCoverageSuite implements CoverageSuite, JDOMExternaliz
         myProject = project;
     }
 
-    public static @Nullable CoverageRunner readRunnerAttribute(Element element) {
-        String runner = element.getAttributeValue(COVERAGE_RUNNER);
-        if (runner != null) {
-            return Application.get().getExtensionPoint(CoverageRunner.class)
-                .findFirstSafe(coverageRunner -> runner.equals(coverageRunner.getId()));
-        }
-        return null;
-    }
-
-    public static CoverageFileProvider readDataFileProviderAttribute(Element element) {
-        String sourceProvider = element.getAttributeValue(SOURCE_PROVIDER);
-        String relativePath = FileUtil.toSystemDependentName(element.getAttributeValue(FILE_PATH));
-        File file = new File(relativePath);
-        return new DefaultCoverageFileProvider(
-            file.exists() ? file : new File(ContainerPathManager.get().getSystemPath(), relativePath),
-            sourceProvider != null ? sourceProvider : DefaultCoverageFileProvider.class.getName()
-        );
-    }
-
     @Override
     public boolean isValid() {
         return myCoverageDataFileProvider.isValid();
@@ -133,58 +102,36 @@ public abstract class BaseCoverageSuite implements CoverageSuite, JDOMExternaliz
     }
 
     @Override
-    public void readExternal(Element element) throws InvalidDataException {
-        myCoverageDataFileProvider = readDataFileProviderAttribute(element);
-
-        // name
-        myName = element.getAttributeValue(NAME_ATTRIBUTE);
-        if (myName == null) {
-            myName = generateName();
-        }
-
-        // tc
-        myLastCoverageTimeStamp = Long.parseLong(element.getAttributeValue(MODIFIED_STAMP));
-
-        // runner
-        myRunner = readRunnerAttribute(element);
-
-        // coverage per test
-        String collectedLineInfo = element.getAttributeValue(COVERAGE_BY_TEST_ENABLED_ATTRIBUTE_NAME);
-        myCoverageByTestEnabled = collectedLineInfo != null && Boolean.valueOf(collectedLineInfo);
-
-        // tracing
-        String tracingEnabled = element.getAttributeValue(TRACING_ENABLED_ATTRIBUTE_NAME);
-        myTracingEnabled = tracingEnabled != null && Boolean.valueOf(tracingEnabled);
+    public void loadState(CoverageSuiteState state) {
+        String path = FileUtil.toSystemDependentName(StringUtil.notNullize(state.filePath));
+        File file = new File(path);
+        myCoverageDataFileProvider = new DefaultCoverageFileProvider(
+            file.exists() ? file : new File(ContainerPathManager.get().getSystemPath(), path),
+            state.sourceProvider != null ? state.sourceProvider : DefaultCoverageFileProvider.class.getName()
+        );
+        myName = state.name != null ? state.name : generateName();
+        myLastCoverageTimeStamp = state.modified;
+        myRunner = CoverageRunner.findById(state.runner);
+        myCoverageByTestEnabled = state.coverageByTestEnabled;
+        myTracingEnabled = state.tracingEnabled;
     }
 
     @Override
-    public void writeExternal(Element element) throws WriteExternalException {
-        String fileName = FileUtil.getRelativePath(
-            new File(ContainerPathManager.get().getSystemPath()),
-            new File(myCoverageDataFileProvider.getCoverageDataFilePath())
-        );
-        element.setAttribute(
-            FILE_PATH,
-            fileName != null ? FileUtil.toSystemIndependentName(fileName) : myCoverageDataFileProvider.getCoverageDataFilePath()
-        );
-        element.setAttribute(NAME_ATTRIBUTE, myName);
-        element.setAttribute(MODIFIED_STAMP, String.valueOf(myLastCoverageTimeStamp));
-        element.setAttribute(
-            SOURCE_PROVIDER,
-            myCoverageDataFileProvider instanceof DefaultCoverageFileProvider defaultCoverageFileProvider
-                ? defaultCoverageFileProvider.getSourceProvider()
-                : myCoverageDataFileProvider.getClass().getName()
-        );
-        // runner
-        if (getRunner() != null) {
-            element.setAttribute(COVERAGE_RUNNER, myRunner.getId());
-        }
-
-        // cover by test
-        element.setAttribute(COVERAGE_BY_TEST_ENABLED_ATTRIBUTE_NAME, String.valueOf(myCoverageByTestEnabled));
-
-        // tracing
-        element.setAttribute(TRACING_ENABLED_ATTRIBUTE_NAME, String.valueOf(myTracingEnabled));
+    public void saveState(CoverageSuiteState state) {
+        String path = myCoverageDataFileProvider.getCoverageDataFilePath();
+        File systemDirectory = new File(ContainerPathManager.get().getSystemPath());
+        String relativePath = FileUtil.isAncestor(systemDirectory, new File(path), true)
+            ? FileUtil.getRelativePath(systemDirectory, new File(path))
+            : null;
+        state.filePath = FileUtil.toSystemIndependentName(relativePath != null ? relativePath : path);
+        state.name = myName;
+        state.modified = myLastCoverageTimeStamp;
+        state.sourceProvider = myCoverageDataFileProvider instanceof DefaultCoverageFileProvider defaultCoverageFileProvider
+            ? defaultCoverageFileProvider.getSourceProvider()
+            : myCoverageDataFileProvider.getClass().getName();
+        state.runner = myRunner == null ? null : myRunner.getId();
+        state.coverageByTestEnabled = myCoverageByTestEnabled;
+        state.tracingEnabled = myTracingEnabled;
     }
 
     @Override

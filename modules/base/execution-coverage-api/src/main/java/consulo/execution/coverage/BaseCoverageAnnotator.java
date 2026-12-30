@@ -4,9 +4,7 @@ import consulo.application.progress.ProgressIndicator;
 import consulo.application.progress.ProgressManager;
 import consulo.application.progress.Task;
 import consulo.execution.coverage.localize.ExecutionCoverageLocalize;
-import consulo.execution.coverage.view.CoverageView;
 import consulo.project.Project;
-import consulo.ui.annotation.RequiredUIAccess;
 
 import org.jspecify.annotations.Nullable;
 
@@ -37,15 +35,6 @@ public abstract class BaseCoverageAnnotator implements CoverageAnnotator {
                 @Override
                 public void run(ProgressIndicator indicator) {
                     request.run();
-                }
-
-                @Override
-                @RequiredUIAccess
-                public void onSuccess() {
-                    CoverageView coverageView = CoverageViewManager.getInstance((Project) myProject).getToolwindow(suite);
-                    if (coverageView != null) {
-                        coverageView.updateParentTitle();
-                    }
                 }
             });
         }

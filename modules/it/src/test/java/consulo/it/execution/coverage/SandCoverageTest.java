@@ -15,7 +15,9 @@
  */
 package consulo.it.execution.coverage;
 
+import consulo.application.Application;
 import consulo.application.ReadAction;
+import consulo.component.persist.StateJsonSerializer;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.execution.coverage.CoverageAnnotator;
@@ -24,26 +26,32 @@ import consulo.execution.coverage.CoverageOptionsProvider;
 import consulo.execution.coverage.CoverageRunner;
 import consulo.execution.coverage.CoverageSuite;
 import consulo.execution.coverage.CoverageSuitesBundle;
+import consulo.execution.coverage.CoverageViewManager;
 import consulo.execution.coverage.DefaultCoverageFileProvider;
 import consulo.execution.coverage.data.CoverageLine;
 import consulo.execution.coverage.data.CoverageProjectData;
+import consulo.execution.coverage.impl.internal.CoverageDataManagerImpl;
+import consulo.execution.coverage.impl.internal.CoverageDataManagerState;
+import consulo.execution.coverage.impl.internal.view.CoverageViewManagerImpl;
+import consulo.execution.coverage.impl.internal.view.UnifiedCoverageView;
 import consulo.it.HeadlessAnswers;
 import consulo.it.HeadlessModules;
 import consulo.it.HeadlessProjectExtension;
 import consulo.it.HeadlessProjects;
 import consulo.it.HeadlessUIThread;
+import consulo.it.TreeTester;
 import consulo.language.psi.PsiDirectory;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiManager;
 import consulo.module.Module;
 import consulo.project.Project;
+import consulo.project.ui.view.tree.AbstractTreeNode;
 import consulo.sandboxPlugin.ide.coverage.SandCoverageRecorder;
 import consulo.sandboxPlugin.ide.coverage.SandCoverageRunner;
 import consulo.sandboxPlugin.ide.coverage.SandExecutableCoverageRunner;
 import consulo.ui.MessageButtonRole;
-import consulo.ui.ex.action.ActionManager;
-import consulo.ui.ex.action.EmptyAction;
-import consulo.ui.ex.action.IdeActions;
+import consulo.util.jdom.JDOMUtil;
+import consulo.util.xml.serializer.XmlSerializer;
 import consulo.virtualFileSystem.LocalFileSystem;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
@@ -52,6 +60,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import java.io.StringReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -115,13 +124,6 @@ public class SandCoverageTest {
         myManager = CoverageDataManager.getInstance(myProject);
         // a headless application cannot activate a tool window
         CoverageOptionsProvider.getInstance(myProject).setActivateViewOnRun(false);
-
-        // the coverage window is still a swing table, its speed search copies the shortcut of this action
-        ActionManager actionManager = ActionManager.getInstance();
-        if (actionManager.getAction(IdeActions.ACTION_SELECT_ALL) == null) {
-            actionManager.registerAction(IdeActions.ACTION_SELECT_ALL, new EmptyAction());
-            Disposer.register(myDisposable, () -> actionManager.unregisterAction(IdeActions.ACTION_SELECT_ALL));
-        }
     }
 
     @AfterEach
@@ -197,6 +199,90 @@ public class SandCoverageTest {
 
         HeadlessUIThread.run(() -> myManager.restoreMergedCoverage(bundle));
         assertThat(lines(bundle.getCoverageData(), "main.sand")).contains("5 NOT_COVERED 0");
+    }
+
+    @Test
+    public void window() throws Exception {
+        CoverageSuitesBundle bundle = new CoverageSuitesBundle(newSuite("a", SandCoverageRunner.class, List.of()));
+        choose(bundle);
+        CoverageAnnotator annotator = bundle.getCoverageEngine().getCoverageAnnotator(myProject);
+        waitFor(() -> fileInformation(annotator, bundle, "main.sand") != null);
+
+        UnifiedCoverageView view = CoverageViewManagerImpl.getInstance(myProject).getToolwindow(bundle);
+        TreeTester<AbstractTreeNode> tester = TreeTester.of(view.getTree()).show();
+        HeadlessUIThread.run(() -> view.getTree().refreshAll());
+        HeadlessUIThread.run(() -> view.getTree().expandAll());
+        tester.settle();
+
+        assertThat(tester.headers()).endsWith(
+            "consulo.execution.coverage.ExecutionCoverageLocalize@coverage.view.column.files",
+            "consulo.execution.coverage.ExecutionCoverageLocalize@coverage.view.column.lines"
+        );
+        // the directory of the project has a random name, and the files of the tests have no coverage
+        assertThat(tester.dump().lines().skip(1)).containsExactly(
+            " -src | 100% (2/2) | 85% (6/7)",
+            "  -sub | 100% (1/1) | 100% (1/1)",
+            "   other.sand | | 100% (1/1)",
+            "  main.sand | | 83% (5/6)"
+        );
+
+        assertThat(view.select(findFile("sub/other.sand")).get(HeadlessProjects.TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        tester.settle();
+        assertThat(tester.dump()).contains("[other.sand]");
+        assertThat(view.select(findFile("CalculatorTests.sand")).get(HeadlessProjects.TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        tester.settle();
+        assertThat(tester.dump()).contains("[src]");
+
+        // the lines, from the least covered
+        tester.sortBy(1, true);
+        assertThat(tester.dump().lines().skip(2).map(line -> line.trim().split(" ")[0])).containsExactly("main.sand", "-sub", "other.sand");
+    }
+
+    @Test
+    public void suitesAreSavedAsJson() throws Exception {
+        newSuite("a", SandCoverageRunner.class, TEST_NAMES);
+        CoverageDataManagerImpl manager = (CoverageDataManagerImpl) myManager;
+        CoverageDataManagerState state = manager.getState();
+        assertThat(state.suites).hasSize(1);
+
+        StateJsonSerializer serializer = Application.get().getInstance(StateJsonSerializer.class);
+        assertThat(serializer.isJsonCapable(CoverageDataManagerState.class)).isTrue();
+        assertThat(serializer.isJsonCapable(CoverageOptionsProvider.State.class)).isTrue();
+        assertThat(serializer.isJsonCapable(CoverageViewManager.StateBean.class)).isTrue();
+
+        CoverageDataManagerState loaded =
+            serializer.deserialize(CoverageDataManagerState.class, serializer.serialize(state));
+        CoverageDataManagerImpl otherManager = new CoverageDataManagerImpl(myProject);
+        otherManager.loadState(loaded);
+        assertThat(List.of(otherManager.getSuites())).singleElement().satisfies(suite -> {
+            assertThat(suite.getPresentableName()).isEqualTo("a.coverage");
+            assertThat(suite.getRunner()).isInstanceOf(SandCoverageRunner.class);
+            assertThat(lines(suite.getCoverageData(otherManager), "main.sand")).contains("2 COVERED 2");
+        });
+    }
+
+    @Test
+    public void suitesOfOldXmlAreRead() throws Exception {
+        CoverageDataManagerState state = XmlSerializer.deserialize(JDOMUtil.load(new StringReader("""
+            <component name="CoverageDataManager">
+              <SUITE FILE_PATH="coverage/demo$A.ic" NAME="A Coverage Results" MODIFIED="1767100000000"
+                     SOURCE_PROVIDER="consulo.execution.coverage.DefaultCoverageFileProvider" RUNNER="idea"
+                     COVERAGE_BY_TEST_ENABLED="true" COVERAGE_TRACING_ENABLED="false">
+                <FILTER>demo.*</FILTER>
+                <FILTER>other.Main</FILTER>
+              </SUITE>
+            </component>
+            """)), CoverageDataManagerState.class);
+
+        assertThat(state.suites).singleElement().satisfies(suite -> {
+            assertThat(suite.filePath).isEqualTo("coverage/demo$A.ic");
+            assertThat(suite.name).isEqualTo("A Coverage Results");
+            assertThat(suite.modified).isEqualTo(1767100000000L);
+            assertThat(suite.runner).isEqualTo("idea");
+            assertThat(suite.coverageByTestEnabled).isTrue();
+            assertThat(suite.tracingEnabled).isFalse();
+            assertThat(suite.filters).containsExactly("demo.*", "other.Main");
+        });
     }
 
     @Test

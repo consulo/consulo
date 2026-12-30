@@ -15,6 +15,7 @@ import consulo.codeEditor.EditorFactory;
 import consulo.codeEditor.event.EditorFactoryEvent;
 import consulo.codeEditor.event.EditorFactoryListener;
 import consulo.colorScheme.event.EditorColorsListener;
+import consulo.component.persist.PersistentStateComponent;
 import consulo.component.persist.State;
 import consulo.component.persist.Storage;
 import consulo.component.persist.StoragePathMacros;
@@ -25,6 +26,7 @@ import consulo.document.Document;
 import consulo.execution.configuration.RunConfigurationBase;
 import consulo.execution.configuration.RunnerSettings;
 import consulo.execution.coverage.*;
+import consulo.execution.coverage.impl.internal.view.CoverageViewManagerImpl;
 import consulo.execution.coverage.impl.internal.view.CoverageViewSuiteListener;
 import consulo.execution.coverage.localize.ExecutionCoverageLocalize;
 import consulo.fileEditor.FileEditor;
@@ -55,13 +57,9 @@ import consulo.ui.ex.awt.util.Alarm;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.Lists;
 import consulo.util.io.FileUtil;
-import consulo.util.xml.serializer.InvalidDataException;
-import consulo.util.xml.serializer.JDOMExternalizable;
-import consulo.util.xml.serializer.WriteExternalException;
 import consulo.virtualFileSystem.VirtualFile;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
-import org.jdom.Element;
 import org.jspecify.annotations.Nullable;
 
 import java.io.DataInputStream;
@@ -70,6 +68,7 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 /**
@@ -78,17 +77,15 @@ import java.util.function.Supplier;
 @Singleton
 @State(name = "CoverageDataManager", storages = @Storage(StoragePathMacros.WORKSPACE_FILE))
 @ServiceImpl
-public class CoverageDataManagerImpl extends CoverageDataManager implements JDOMExternalizable {
+public class CoverageDataManagerImpl extends CoverageDataManager implements PersistentStateComponent<CoverageDataManagerState> {
     private static final LocalizeValue REPLACE_ACTIVE_SUITES = ExecutionCoverageLocalize.coverageReplaceActiveSuites();
     private static final LocalizeValue ADD_TO_ACTIVE_SUITES = ExecutionCoverageLocalize.coverageAddToActiveSuites();
     private static final LocalizeValue DO_NOT_APPLY_COLLECTED_COVERAGE = ExecutionCoverageLocalize.coverageDoNotApplyCollectedCoverage();
 
     private final List<CoverageSuiteListener> myListeners = Lists.newLockFreeCopyOnWriteList();
     private static final Logger LOG = Logger.getInstance(CoverageDataManagerImpl.class);
-    private static final String SUITE = "SUITE";
-
     private final Project myProject;
-    private final Set<CoverageSuite> myCoverageSuites = new HashSet<>();
+    private final Set<CoverageSuite> myCoverageSuites = ConcurrentHashMap.newKeySet();
     private boolean myIsProjectClosing = false;
 
     private final Object myLock = new Object();
@@ -128,17 +125,11 @@ public class CoverageDataManagerImpl extends CoverageDataManager implements JDOM
     }
 
     @Override
-    public void readExternal(Element element) throws InvalidDataException {
-        //noinspection unchecked
-        for (Element suiteElement : element.getChildren(SUITE)) {
-            CoverageRunner coverageRunner = BaseCoverageSuite.readRunnerAttribute(suiteElement);
-            // skip unknown runners
+    public void loadState(CoverageDataManagerState state) {
+        for (CoverageSuiteState suiteState : state.suites) {
+            CoverageRunner coverageRunner = CoverageRunner.findById(suiteState.runner);
+            // the plugin of the runner is gone
             if (coverageRunner == null) {
-                // collect gc
-                CoverageFileProvider fileProvider = BaseCoverageSuite.readDataFileProviderAttribute(suiteElement);
-                if (fileProvider.isValid()) {
-                    //deleteCachedCoverage(fileProvider.getCoverageDataFilePath());
-                }
                 continue;
             }
 
@@ -146,24 +137,21 @@ public class CoverageDataManagerImpl extends CoverageDataManager implements JDOM
                 engine -> coverageRunner.acceptsCoverageEngine(engine) ? engine.createEmptyCoverageSuite(coverageRunner) : null
             );
             if (suite != null) {
-                try {
-                    suite.readExternal(suiteElement);
-                    myCoverageSuites.add(suite);
-                }
-                catch (NumberFormatException e) {
-                    //try next suite
-                }
+                suite.loadState(suiteState);
+                myCoverageSuites.add(suite);
             }
         }
     }
 
     @Override
-    public void writeExternal(Element element) throws WriteExternalException {
-        for (CoverageSuite coverageSuite : myCoverageSuites) {
-            Element suiteElement = new Element(SUITE);
-            element.addContent(suiteElement);
-            coverageSuite.writeExternal(suiteElement);
+    public CoverageDataManagerState getState() {
+        CoverageDataManagerState state = new CoverageDataManagerState();
+        for (CoverageSuite suite : myCoverageSuites) {
+            CoverageSuiteState suiteState = new CoverageSuiteState();
+            suite.saveState(suiteState);
+            state.suites.add(suiteState);
         }
+        return state;
     }
 
     @Override
@@ -406,7 +394,7 @@ public class CoverageDataManagerImpl extends CoverageDataManager implements JDOM
                 return;
             }
             ProjectView.getInstance(myProject).refresh();
-            CoverageViewManager.getInstance(myProject).setReady(true);
+            CoverageViewManagerImpl.getInstance(myProject).updateView();
         });
     }
 
