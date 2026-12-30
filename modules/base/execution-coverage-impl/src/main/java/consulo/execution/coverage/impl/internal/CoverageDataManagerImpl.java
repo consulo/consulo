@@ -44,8 +44,11 @@ import consulo.project.Project;
 import consulo.project.ProjectManager;
 import consulo.project.event.ProjectManagerListener;
 import consulo.project.ui.view.ProjectView;
+import consulo.ui.MessageBoxBuilder;
+import consulo.ui.MessageBoxRemember;
+import consulo.ui.MessageButtonRole;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.DialogWrapper;
 import consulo.ui.ex.awt.Messages;
 import consulo.ui.ex.awt.UIUtil;
 import consulo.ui.ex.awt.util.Alarm;
@@ -66,6 +69,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
 /**
@@ -320,61 +324,78 @@ public class CoverageDataManagerImpl extends CoverageDataManager implements JDOM
             if (myProject.isDisposed()) {
                 return;
             }
-            if (myCurrentSuitesBundle != null) {
-                LocalizeValue message = CodeInsightLocalize.displayCoveragePrompt(suite.getPresentableName());
-
-                CoverageOptionsProvider coverageOptionsProvider = CoverageOptionsProvider.getInstance(myProject);
-                DialogWrapper.DoNotAskOption doNotAskOption = new DialogWrapper.DoNotAskOption() {
-                    @Override
-                    public boolean isToBeShown() {
-                        return coverageOptionsProvider.getOptionToReplace() == 3;
-                    }
-
-                    @Override
-                    public void setToBeShown(boolean value, int exitCode) {
-                        coverageOptionsProvider.setOptionsToReplace(value ? 3 : exitCode);
-                    }
-
-                    @Override
-                    public boolean canBeHidden() {
-                        return true;
-                    }
-
-                    @Override
-                    public boolean shouldSaveOptionsOnCancel() {
-                        return true;
-                    }
-
-
-                    @Override
-                    public LocalizeValue getDoNotShowMessage() {
-                        return CommonLocalize.dialogOptionsDoNotShow();
-                    }
-                };
-                String[] options = myCurrentSuitesBundle.getCoverageEngine() == suite.getCoverageEngine()
-                    ? new String[]{REPLACE_ACTIVE_SUITES.get(), ADD_TO_ACTIVE_SUITES.get(), DO_NOT_APPLY_COLLECTED_COVERAGE.get()}
-                    : new String[]{REPLACE_ACTIVE_SUITES.get(), DO_NOT_APPLY_COLLECTED_COVERAGE.get()};
-                int answer = doNotAskOption.isToBeShown()
-                    ? Messages.showDialog(
-                    message.get(),
-                    CodeInsightLocalize.codeCoverage().get(),
-                    options,
-                    1,
-                    UIUtil.getQuestionIcon(),
-                    doNotAskOption
-                )
-                    : coverageOptionsProvider.getOptionToReplace();
-                if (answer == DialogWrapper.OK_EXIT_CODE) {
-                    chooseSuitesBundle(new CoverageSuitesBundle(suite));
-                }
-                else if (answer == 1) {
-                    chooseSuitesBundle(new CoverageSuitesBundle(ArrayUtil.append(myCurrentSuitesBundle.getSuites(), suite)));
-                }
-            }
-            else {
+            CoverageSuitesBundle currentBundle = myCurrentSuitesBundle;
+            if (currentBundle == null) {
                 chooseSuitesBundle(new CoverageSuitesBundle(suite));
+                return;
             }
+            // suites of different engines cannot be shown together
+            boolean canAdd = currentBundle.getCoverageEngine() == suite.getCoverageEngine();
+            askHowToApply(suite, canAdd).whenCompleteAsync(
+                (option, throwable) -> {
+                    if (throwable != null || option == null || myProject.isDisposed()) {
+                        return;
+                    }
+                    applySuite(suite, option);
+                },
+                UIAccess.current()
+            );
         });
+    }
+
+    @RequiredUIAccess
+    private void applySuite(CoverageSuite suite, int option) {
+        if (option == CoverageOptionsProvider.REPLACE_SUITE) {
+            chooseSuitesBundle(new CoverageSuitesBundle(suite));
+        }
+        else if (option == CoverageOptionsProvider.ADD_SUITE) {
+            CoverageSuitesBundle bundle = myCurrentSuitesBundle;
+            // the active suite may be closed, or replaced, while the question was shown
+            chooseSuitesBundle(
+                bundle != null && bundle.getCoverageEngine() == suite.getCoverageEngine()
+                    ? new CoverageSuitesBundle(ArrayUtil.append(bundle.getSuites(), suite))
+                    : new CoverageSuitesBundle(suite)
+            );
+        }
+    }
+
+    @RequiredUIAccess
+    private CompletableFuture<Integer> askHowToApply(CoverageSuite suite, boolean canAdd) {
+        CoverageOptionsProvider options = CoverageOptionsProvider.getInstance(myProject);
+        MessageBoxBuilder<Integer> builder = MessageBoxBuilder.<Integer>create()
+            .id("coverage.apply.suite")
+            .asQuestion()
+            .title(CodeInsightLocalize.codeCoverage())
+            .text(CodeInsightLocalize.displayCoveragePrompt(suite.getPresentableName()))
+            .button(MessageButtonRole.YES, REPLACE_ACTIVE_SUITES, CoverageOptionsProvider.REPLACE_SUITE);
+        if (canAdd) {
+            builder.button(MessageButtonRole.NO, ADD_TO_ACTIVE_SUITES, CoverageOptionsProvider.ADD_SUITE);
+        }
+        return builder.asDefaultButton()
+            .button(MessageButtonRole.CANCEL, DO_NOT_APPLY_COLLECTED_COVERAGE, CoverageOptionsProvider.IGNORE_SUITE)
+            .asExitButton()
+            .remember(new MessageBoxRemember<>() {
+                @Override
+                public void setValue(Integer value) {
+                    options.setOptionsToReplace(value);
+                }
+
+                @Override
+                public @Nullable Integer getValue() {
+                    int option = options.getOptionToReplace();
+                    return switch (option) {
+                        case CoverageOptionsProvider.REPLACE_SUITE, CoverageOptionsProvider.IGNORE_SUITE -> option;
+                        case CoverageOptionsProvider.ADD_SUITE -> canAdd ? option : null;
+                        default -> null;
+                    };
+                }
+
+                @Override
+                public LocalizeValue getMessageText() {
+                    return CommonLocalize.dialogOptionsDoNotShow();
+                }
+            })
+            .showAsync(myProject);
     }
 
     @Override
@@ -556,20 +577,19 @@ public class CoverageDataManagerImpl extends CoverageDataManager implements JDOM
             }
             List<CoverageLine> lines = new ArrayList<>(Collections.nCopies(maxNumber, (CoverageLine)null));
             for (Integer line : lineNumbers) {
-                int lineIdx = line - 1;
                 String methodSig = null;
-                if (lineIdx < oldLines.size()) {
-                    CoverageLine oldLineData = oldData.getLine(lineIdx);
+                if (line < oldLines.size()) {
+                    CoverageLine oldLineData = oldData.getLine(line);
                     if (oldLineData != null) {
                         methodSig = oldLineData.getMethodSignature();
                     }
                 }
-                CoverageLineImpl lineData = new CoverageLineImpl(lineIdx, methodSig);
+                CoverageLineImpl lineData = new CoverageLineImpl(line, methodSig);
                 if (methodSig != null) {
                     loadedClassData.registerMethodSignature(lineData);
                 }
                 lineData.setStatus(LineStatus.COVERED);
-                lines.set(lineIdx, lineData);
+                lines.set(line, lineData);
             }
             loadedClassData.setLines(lines);
         }

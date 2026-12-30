@@ -29,10 +29,10 @@ import java.util.function.Supplier;
 @ExtensionImpl
 public class CoverageOptionsConfigurable extends SimpleConfigurable<CoverageOptionsConfigurable.Panel>
     implements ProjectConfigurable, SearchableConfigurable, Configurable.NoScroll {
-    private static final int REPLACE = 0;
-    private static final int ADD = 1;
-    private static final int DO_NOT_APPLY = 2;
-    private static final int SHOW_OPTIONS = 3;
+    private static final int REPLACE = CoverageOptionsProvider.REPLACE_SUITE;
+    private static final int ADD = CoverageOptionsProvider.ADD_SUITE;
+    private static final int DO_NOT_APPLY = CoverageOptionsProvider.IGNORE_SUITE;
+    private static final int SHOW_OPTIONS = CoverageOptionsProvider.ASK_ON_NEW_SUITE;
 
     public static class Panel implements Supplier<Component> {
         private final Disposable myUiDisposable;

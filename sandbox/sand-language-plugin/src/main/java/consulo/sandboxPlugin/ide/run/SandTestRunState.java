@@ -70,6 +70,14 @@ public class SandTestRunState implements RunProfileState {
         "##teamcity[testSuiteFinished name='ShapeTest']"
     );
 
+    static final List<String> TEST_NAMES = List.of(
+        "CalculatorTest.add",
+        "CalculatorTest.divide",
+        "CalculatorTest.Nested.zero",
+        "ShapeTest.area",
+        "ShapeTest.perimeter"
+    );
+
     private final ExecutionEnvironment myEnvironment;
 
     public SandTestRunState(ExecutionEnvironment environment) {

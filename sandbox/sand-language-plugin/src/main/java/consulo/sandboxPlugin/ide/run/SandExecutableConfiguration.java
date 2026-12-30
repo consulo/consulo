@@ -25,11 +25,13 @@ import consulo.execution.configuration.fragment.EnvironmentFragmentState;
 import consulo.execution.configuration.fragment.ProgramParametersFragmentState;
 import consulo.execution.configuration.fragment.RunConfigurationFragment;
 import consulo.execution.configuration.fragment.WorkingDirectoryFragmentState;
+import consulo.execution.coverage.CoverageExecutor;
 import consulo.execution.executor.Executor;
 import consulo.execution.runner.ExecutionEnvironment;
 import consulo.localize.LocalizeValue;
 import consulo.process.ExecutionException;
 import consulo.project.Project;
+import consulo.sandboxPlugin.ide.coverage.SandCoverageRunState;
 import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
 
@@ -83,7 +85,10 @@ public class SandExecutableConfiguration extends LocatableConfigurationBase
 
     @Override
     public RunProfileState getState(Executor executor, ExecutionEnvironment env) throws ExecutionException {
-        return new SandExecutableRunState(env, this);
+        SandExecutableRunState state = new SandExecutableRunState(env, this);
+        return CoverageExecutor.EXECUTOR_ID.equals(executor.getId())
+            ? new SandCoverageRunState(env, state, null, List.of(), false)
+            : state;
     }
 
     public String getExecutable() {

@@ -43,6 +43,7 @@ public class CoverageViewManager implements PersistentStateComponent<CoverageVie
     private ContentManager myContentManager;
     private StateBean myStateBean = new StateBean();
     private Map<String, CoverageView> myViews = new HashMap<>();
+    private final Map<CoverageView, Content> myContents = new HashMap<>();
     private boolean myReady;
 
     @Inject
@@ -77,7 +78,7 @@ public class CoverageViewManager implements PersistentStateComponent<CoverageVie
     public void activateToolwindow(CoverageView view, boolean requestFocus) {
         ToolWindow toolWindow = ToolWindowManager.getInstance(myProject).getToolWindow(TOOLWINDOW_ID);
         if (requestFocus) {
-            myContentManager.setSelectedContent(myContentManager.getContent(view));
+            myContentManager.setSelectedContent(myContents.get(view));
             LOG.assertTrue(toolWindow != null);
             toolWindow.activate(null, false);
         }
@@ -94,6 +95,7 @@ public class CoverageViewManager implements PersistentStateComponent<CoverageVie
         CoverageView coverageView = new CoverageView(myProject, myDataManager, myStateBean);
         myViews.put(displayName, coverageView);
         Content content = myContentManager.getFactory().createContent(coverageView, displayName, true);
+        myContents.put(coverageView, content);
         myContentManager.addContent(content);
         myContentManager.setSelectedContent(content);
 
@@ -105,7 +107,7 @@ public class CoverageViewManager implements PersistentStateComponent<CoverageVie
     public void closeView(String displayName) {
         CoverageView oldView = myViews.get(displayName);
         if (oldView != null) {
-            Content content = myContentManager.getContent(oldView);
+            Content content = myContents.remove(oldView);
             myProject.getApplication().invokeLater(() -> {
                 if (content != null) {
                     myContentManager.removeContent(content, true);

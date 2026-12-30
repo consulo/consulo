@@ -25,6 +25,7 @@ import consulo.execution.configuration.fragment.EnvironmentFragmentState;
 import consulo.execution.configuration.fragment.ProgramParametersFragmentState;
 import consulo.execution.configuration.fragment.RunConfigurationFragment;
 import consulo.execution.configuration.fragment.WorkingDirectoryFragmentState;
+import consulo.execution.coverage.CoverageExecutor;
 import consulo.execution.debug.DefaultDebugExecutor;
 import consulo.execution.executor.DefaultRunExecutor;
 import consulo.execution.executor.Executor;
@@ -32,6 +33,8 @@ import consulo.execution.executor.ExecutorGroup;
 import consulo.execution.runner.ExecutionEnvironment;
 import consulo.process.ExecutionException;
 import consulo.project.Project;
+import consulo.sandboxPlugin.ide.coverage.SandCoverageFilterState;
+import consulo.sandboxPlugin.ide.coverage.SandCoverageRunState;
 import consulo.sandboxPlugin.ide.profiler.SandProfilerConfigurationState;
 import consulo.sandboxPlugin.ide.profiler.SandProfilerRunState;
 import org.jspecify.annotations.Nullable;
@@ -101,6 +104,16 @@ public class SandConfiguration extends LocatableConfigurationBase implements Com
         String executorId = executor.getId();
         if (getType() instanceof SandTestsConfigurationType && DefaultRunExecutor.EXECUTOR_ID.equals(executorId)) {
             return new SandTestRunState(env);
+        }
+        if (CoverageExecutor.EXECUTOR_ID.equals(executorId)) {
+            boolean tests = getType() instanceof SandTestsConfigurationType;
+            return new SandCoverageRunState(
+                env,
+                tests ? new SandTestRunState(env) : new SandRunState(env),
+                getFragmentState(SandCoverageFilterState.class).getIncludePattern(),
+                tests ? SandTestRunState.TEST_NAMES : List.of(),
+                !tests
+            );
         }
         if (DefaultRunExecutor.EXECUTOR_ID.equals(executorId) || DefaultDebugExecutor.EXECUTOR_ID.equals(executorId)) {
             return new SandRunState(env);
