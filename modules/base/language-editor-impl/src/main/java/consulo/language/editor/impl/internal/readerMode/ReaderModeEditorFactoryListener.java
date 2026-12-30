@@ -3,6 +3,7 @@ package consulo.language.editor.impl.internal.readerMode;
 
 import consulo.annotation.component.ExtensionImpl;
 import consulo.codeEditor.Editor;
+import consulo.codeEditor.EditorKind;
 import consulo.codeEditor.RealEditor;
 import consulo.codeEditor.event.EditorFactoryEvent;
 import consulo.codeEditor.event.EditorFactoryListener;
@@ -23,7 +24,8 @@ public class ReaderModeEditorFactoryListener implements EditorFactoryListener {
             || !ReaderModeSettings.getInstance(project).isEnabled()) {
             return;
         }
-        if (!(editor instanceof RealEditor)) {
+        // an editor embedded into a component - a text field, a snippet of a review - is not a file being read
+        if (!(editor instanceof RealEditor) || editor.getEditorKind() == EditorKind.UNTYPED) {
             return;
         }
 

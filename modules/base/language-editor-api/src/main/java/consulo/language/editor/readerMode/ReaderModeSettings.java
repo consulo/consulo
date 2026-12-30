@@ -6,7 +6,7 @@ import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.application.Application;
 import consulo.application.ReadAction;
-import consulo.application.util.concurrent.AppExecutorUtil;
+import consulo.application.concurrent.coroutine.ReadLock;
 import consulo.codeEditor.Editor;
 import consulo.language.codeStyle.CodeStyle;
 import consulo.language.codeStyle.CodeStyleScheme;
@@ -17,7 +17,10 @@ import consulo.language.content.FileIndexFacade;
 import consulo.language.editor.readerMode.ReaderModeProvider.ReaderMode;
 import consulo.language.psi.PsiManager;
 import consulo.project.Project;
+import consulo.ui.UIAction;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.util.concurrent.coroutine.CoroutineScope;
 import consulo.util.dataholder.Key;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
@@ -70,23 +73,24 @@ public interface ReaderModeSettings {
             return;
         }
 
-        ReadAction.<Boolean>nonBlocking(() -> {
-                if (!file.isValid()) {
-                    return Boolean.FALSE;
-                }
-                boolean value = matchMode(project, file, editor);
-                file.putUserData(MATCHES_READER_MODE_KEY, value);
-                return value;
-            })
-            .finishOnUiThread(
-                Application::getDefaultModalityState,
-                matchMode -> {
-                    if (matchMode || forceUpdate) {
+        // not a non-blocking read action: a page with many embedded editors creates them all at once, one submission per editor
+        CoroutineScope.launchAsync(project.coroutineContext(), () -> {
+            return Coroutine
+                .first(ReadLock.<Void, Boolean>apply(ignored -> {
+                    if (project.isDisposed() || !file.isValid()) {
+                        return Boolean.FALSE;
+                    }
+                    boolean value = matchMode(project, file, editor);
+                    file.putUserData(MATCHES_READER_MODE_KEY, value);
+                    return value;
+                }))
+                .then(UIAction.<Boolean, Void>apply(matchMode -> {
+                    if (!project.isDisposed() && (matchMode || forceUpdate)) {
                         applyModeChanged(project, editor, matchMode, fileIsOpenAlready);
                     }
-                }
-            )
-            .submit(AppExecutorUtil.getAppExecutorService());
+                    return null;
+                }));
+        });
     }
 
     @RequiredUIAccess

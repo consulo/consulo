@@ -771,6 +771,7 @@ public class DesktopEditorAnalyzeStatusPanel implements Disposable {
     private final ActionToolbar statusToolbar;
     private boolean showToolbar = EditorSettingsExternalizable.getInstance().isShowInspectionWidget();
     private boolean trafficLightVisible = true;
+    private boolean myStatusComponentInstalled;
     private final ComponentListener toolbarComponentListener;
     private Rectangle cachedToolbarBounds = new Rectangle();
     private AnalyzerStatus analyzerStatus;
@@ -806,8 +807,10 @@ public class DesktopEditorAnalyzeStatusPanel implements Disposable {
 
         AnAction statusAction = new StatusAction();
         DefaultActionGroup actions = new DefaultActionGroup();
-        for (AnAction action : InspectionWidgetActions.create(myEditor, this)) {
-            actions.add(action);
+        if (InspectionWidgetActions.isShownIn(myEditor)) {
+            for (AnAction action : InspectionWidgetActions.create(myEditor, this)) {
+                actions.add(action);
+            }
         }
         actions.add(statusAction);
         actions.add(navigateGroup);
@@ -849,6 +852,18 @@ public class DesktopEditorAnalyzeStatusPanel implements Disposable {
     }
 
     public void updateUI() {
+        // an embedded editor has no status at all, unless its error stripe is turned on
+        if (InspectionWidgetActions.isShownIn(myEditor) || myModel.isErrorStripeVisible()) {
+            installStatusComponent();
+        }
+    }
+
+    private void installStatusComponent() {
+        if (myStatusComponentInstalled) {
+            return;
+        }
+        myStatusComponentInstalled = true;
+
         JComponent toolbarComponent = statusToolbar.getComponent();
         toolbarComponent.addComponentListener(toolbarComponentListener);
         toolbarComponent.setBorder(JBUI.Borders.empty(2));
@@ -1011,6 +1026,9 @@ public class DesktopEditorAnalyzeStatusPanel implements Disposable {
     }
 
     public void setTrafficLightIconVisible(boolean value) {
+        if (value) {
+            installStatusComponent();
+        }
         if (value != trafficLightVisible) {
             trafficLightVisible = value;
             updateTrafficLightVisibility();
