@@ -3,7 +3,6 @@ package consulo.language.codeStyle;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
-import consulo.component.extension.ExtensionException;
 import consulo.component.persist.UnknownElementCollector;
 import consulo.component.persist.UnknownElementWriter;
 import consulo.component.util.SimpleModificationTracker;
@@ -23,7 +22,6 @@ import consulo.language.codeStyle.property.CodeStylePropertyGroup;
 import consulo.language.codeStyle.property.CodeStyleValues;
 import consulo.language.codeStyle.property.LanguageCodeStyleProvider;
 import consulo.language.codeStyle.setting.CodeStyleSettingsProvider;
-import consulo.language.codeStyle.setting.FileTypeIndentOptionsProvider;
 import consulo.language.codeStyle.setting.LanguageCodeStyleSettingsProvider;
 import consulo.language.file.LanguageFileType;
 import consulo.language.plain.PlainTextFileType;
@@ -531,9 +529,6 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
         CodeStyleSettings settings = new CodeStyleSettings();
         settings.myFileLayer = layer;
         settings.copyFrom(this);
-        if (!settings.myLoadedAdditionalIndentOptions) {
-            settings.loadAdditionalIndentOptions();
-        }
         CodeStyleBridge.apply(layer, settings.OTHER_INDENT_OPTIONS);
         for (CommonCodeStyleSettings.IndentOptions options : settings.myAdditionalIndentOptions.values()) {
             CodeStyleBridge.apply(layer, options);
@@ -1131,7 +1126,6 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
     //----------------------------------------------------------------------------------------
 
     private CodeStyleSettings myParentSettings;
-    private boolean myLoadedAdditionalIndentOptions;
 
     private Collection<CustomCodeStyleSettings> getCustomSettingsValues() {
         synchronized (myCustomSettings) {
@@ -1211,7 +1205,7 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
                     target = new TempFileType(fileTypeId);
                 }
 
-                CommonCodeStyleSettings.IndentOptions options = getDefaultIndentOptions(target);
+                CommonCodeStyleSettings.IndentOptions options = new CommonCodeStyleSettings.IndentOptions();
                 options.readExternal(additionalIndentElement);
                 registerAdditionalIndentOptions(target, options);
             }
@@ -1256,7 +1250,7 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
             Arrays.sort(fileTypes, Comparator.comparing(FileType::getDefaultExtension));
             for (FileType fileType : fileTypes) {
                 Element additionalIndentOptions = new Element(ADDITIONAL_INDENT_OPTIONS);
-                myAdditionalIndentOptions.get(fileType).serialize(additionalIndentOptions, getDefaultIndentOptions(fileType));
+                myAdditionalIndentOptions.get(fileType).serialize(additionalIndentOptions, new CommonCodeStyleSettings.IndentOptions());
                 additionalIndentOptions.setAttribute(FILETYPE, fileType.getDefaultExtension());
                 if (!additionalIndentOptions.getChildren().isEmpty()) {
                     element.addContent(additionalIndentOptions);
@@ -1274,27 +1268,17 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
         }
     }
 
-    private static CommonCodeStyleSettings.IndentOptions getDefaultIndentOptions(FileType fileType) {
-        for (FileTypeIndentOptionsProvider provider : FileTypeIndentOptionsProvider.EP_NAME.getExtensionList()) {
-            if (provider.getFileType().equals(fileType)) {
-                return getFileTypeIndentOptions(provider);
-            }
-        }
-        return new CommonCodeStyleSettings.IndentOptions();
-    }
-
     @Override
     public CommonCodeStyleSettings.@Nullable IndentOptions getIndentOptions() {
         return OTHER_INDENT_OPTIONS;
     }
 
     /**
-     * If the file type has an associated language and language indent options are defined, returns these options. Otherwise attempts to find
-     * indent options from {@code FileTypeIndentOptionsProvider}. If none are found, other indent options are returned.
+     * If the file type has an associated language and language indent options are defined, returns these options. Otherwise returns the
+     * ones saved for the file type, and if there are none, other indent options.
      *
      * @param fileType The file type to search indent options for.
      * @return File type indent options or {@code OTHER_INDENT_OPTIONS}.
-     * @see FileTypeIndentOptionsProvider
      * @see LanguageCodeStyleSettingsProvider
      */
     public CommonCodeStyleSettings.IndentOptions getIndentOptions(@Nullable FileType fileType) {
@@ -1307,9 +1291,6 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
             return OTHER_INDENT_OPTIONS;
         }
 
-        if (!myLoadedAdditionalIndentOptions) {
-            loadAdditionalIndentOptions();
-        }
         indentOptions = myAdditionalIndentOptions.get(fileType);
         if (indentOptions != null) {
             return indentOptions;
@@ -1326,7 +1307,6 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
      * @param document The document to search indent options for.
      * @return Indent options from the indent options providers or file type indent options or {@code OTHER_INDENT_OPTIONS}.
      * @see FileIndentOptionsProvider
-     * @see FileTypeIndentOptionsProvider
      * @see LanguageCodeStyleSettingsProvider
      */
     @RequiredReadAction
@@ -1578,33 +1558,11 @@ public class CodeStyleSettings extends LegacyCodeStyleSettings implements Clonea
         }
     }
 
-    private void loadAdditionalIndentOptions() {
-        synchronized (myAdditionalIndentOptions) {
-            myLoadedAdditionalIndentOptions = true;
-            for (FileTypeIndentOptionsProvider provider : FileTypeIndentOptionsProvider.EP_NAME.getExtensionList()) {
-                if (!myAdditionalIndentOptions.containsKey(provider.getFileType())) {
-                    registerAdditionalIndentOptions(provider.getFileType(), getFileTypeIndentOptions(provider));
-                }
-            }
-        }
-    }
-
-    private static CommonCodeStyleSettings.IndentOptions getFileTypeIndentOptions(FileTypeIndentOptionsProvider provider) {
-        try {
-            return provider.createIndentOptions();
-        }
-        catch (AbstractMethodError error) {
-            LOG.error("Plugin uses obsolete API.", new ExtensionException(provider.getClass()));
-            return new CommonCodeStyleSettings.IndentOptions();
-        }
-    }
-
     @TestOnly
     public void clearCodeStyleSettings() {
         CodeStyleSettings cleanSettings = new CodeStyleSettings();
         copyFrom(cleanSettings);
         myAdditionalIndentOptions.clear(); //hack
-        myLoadedAdditionalIndentOptions = false;
     }
 
     private static class TempFileType implements FileType {

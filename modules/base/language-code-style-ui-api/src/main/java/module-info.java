@@ -4,16 +4,10 @@
  */
 @SuppressWarnings("module")
 module consulo.language.code.style.ui.api {
-    // TODO remove in future
-    requires java.desktop;
-
     requires transitive consulo.language.code.style.api;
     requires transitive consulo.language.editor.api;
     requires transitive consulo.code.editor.api;
     requires transitive consulo.ui.ex.api;
-    requires transitive consulo.ui.ex.awt.api;
-
-    requires consulo.diff.api;
 
     exports consulo.language.codeStyle.ui.setting;
 

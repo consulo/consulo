@@ -22,27 +22,18 @@ import consulo.codeEditor.EditorFactory;
 import consulo.configurable.*;
 import consulo.configurable.internal.ConfigurableWeight;
 import consulo.disposer.Disposable;
-import consulo.ide.impl.idea.application.options.codeStyle.CodeStyleMainPanel;
-import consulo.ide.impl.idea.application.options.codeStyle.CodeStyleSettingsPanelFactory;
 import consulo.ide.impl.idea.application.options.codeStyle.LanguageCodeStylePanel;
-import consulo.ide.impl.idea.application.options.codeStyle.NewCodeStyleSettingsPanel;
 import consulo.ide.impl.idea.application.options.codeStyle.OtherFileTypesCodeStylePanel;
 import consulo.ide.impl.idea.application.options.codeStyle.SchemeCodeStylePanel;
-import consulo.language.codeStyle.CodeStyleScheme;
 import consulo.language.codeStyle.CodeStyleSettingsManager;
 import consulo.language.codeStyle.impl.internal.CodeStyleSchemesModelImpl;
 import consulo.language.codeStyle.localize.CodeStyleLocalize;
-import consulo.language.Language;
 import consulo.language.codeStyle.property.CodeStyleDescription;
 import consulo.language.codeStyle.property.CodeStylePage;
-import consulo.language.codeStyle.setting.CodeStyleSettingsBase;
-import consulo.language.codeStyle.setting.CodeStyleSettingsProvider;
-import consulo.language.codeStyle.setting.LanguageCodeStyleSettingsProvider;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
 import org.jspecify.annotations.Nullable;
 import jakarta.inject.Inject;
 
@@ -312,31 +303,8 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
         myRootConfigurable = new GeneralConfigurable();
         myPanels.add(myRootConfigurable);
 
-        myProject.getApplication().getExtensionPoint(CodeStyleSettingsProvider.class).forEach(provider -> {
-            if (provider.hasSettingsPage()) {
-                CodeStyleConfigurableWrapper wrapper = buildWrapper(provider);
-                myPanels.add(wrapper);
-                result.add(wrapper);
-            }
-        });
-
-        // a language provider's own page, unless a CodeStyleSettingsProvider already has one for its language
-        Set<Language> languagesWithPages = new HashSet<>();
-        myProject.getApplication().getExtensionPoint(CodeStyleSettingsProvider.class).forEach(provider -> {
-            if (provider.hasSettingsPage() && provider.getLanguage() != null) {
-                languagesWithPages.add(provider.getLanguage());
-            }
-        });
-        for (LanguageCodeStyleSettingsProvider provider : LanguageCodeStyleSettingsProvider.getSettingsPagesProviders()) {
-            if (provider.hasSettingsPage() && languagesWithPages.add(provider.getLanguage())) {
-                CodeStyleConfigurableWrapper wrapper = buildWrapper(provider);
-                myPanels.add(wrapper);
-                result.add(wrapper);
-            }
-        }
-
         for (CodeStyleDescription description : CodeStyleDescription.getAll()) {
-            if (!description.getPages().isEmpty() && languagesWithPages.add(description.getLanguage())) {
+            if (!description.getPages().isEmpty()) {
                 DescribedLanguageConfigurable configurable = new DescribedLanguageConfigurable(description);
                 myPanels.add(configurable);
                 result.add(configurable);
@@ -347,21 +315,6 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
         myPanels.add(otherFileTypes);
         result.add(otherFileTypes);
         return result.toArray(new Configurable[result.size()]);
-    }
-
-    private CodeStyleConfigurableWrapper buildWrapper(CodeStyleSettingsBase provider) {
-        return new CodeStyleConfigurableWrapper(
-            provider,
-            new CodeStyleSettingsPanelFactory() {
-                @Override
-                public NewCodeStyleSettingsPanel createPanel(CodeStyleScheme scheme) {
-                    return new NewCodeStyleSettingsPanel(provider.createSettingsPage(
-                        scheme.getCodeStyleSettings(),
-                        ensureModel().getCloneSettings(scheme)
-                    ));
-                }
-            }
-        );
     }
 
     private CodeStyleSchemesModelImpl ensureModel() {
@@ -658,141 +611,6 @@ public class CodeStyleSchemesConfigurable extends SearchableConfigurable.Parent.
                 }
             }
             return options;
-        }
-    }
-
-    private class CodeStyleConfigurableWrapper implements SchemePanelConfigurable {
-        private boolean myInitialResetInvoked;
-        private CodeStyleMainPanel myPanel;
-        private final CodeStyleSettingsBase myProvider;
-        private final CodeStyleSettingsPanelFactory myFactory;
-
-        public CodeStyleConfigurableWrapper(CodeStyleSettingsBase provider, CodeStyleSettingsPanelFactory factory) {
-            myProvider = provider;
-            myFactory = factory;
-            myInitialResetInvoked = false;
-        }
-
-        @Override
-        @RequiredUIAccess
-        public LocalizeValue getDisplayName() {
-            return myProvider.getConfigurableDisplayName().orIfEmpty(() -> ensurePanel().getDisplayName());
-        }
-
-        @Override
-        @RequiredUIAccess
-        public String getHelpTopic() {
-            return ensurePanel().getHelpTopic();
-        }
-
-        @RequiredUIAccess
-        private CodeStyleMainPanel ensurePanel() {
-            if (myPanel == null) {
-                myPanel = new CodeStyleMainPanel(ensureModel(), myFactory);
-            }
-            return myPanel;
-        }
-
-        @Override
-        @RequiredUIAccess
-        public Component createUIComponent(Disposable uiDisposable) {
-            return TargetAWT.wrap(ensurePanel());
-        }
-
-        @Override
-        @RequiredUIAccess
-        public boolean isModified() {
-            boolean someSchemeModified = isPanelModified() || isSchemeChangedOnSinglePage();
-            if (someSchemeModified) {
-                myApplyCompleted = false;
-                myRevertCompleted = false;
-            }
-            return someSchemeModified;
-        }
-
-        @Override
-        @RequiredUIAccess
-        public void apply() throws ConfigurationException {
-            applyPages(this);
-        }
-
-        @Override
-        @RequiredUIAccess
-        public void resetPanel() {
-            if (myPanel != null) {
-                myPanel.reset();
-            }
-        }
-
-        @Override
-        public String toString() {
-            return myProvider.getClass().getName();
-        }
-
-        @Override
-        @RequiredUIAccess
-        public void reset() {
-            if (!myInitialResetInvoked) {
-                try {
-                    resetFromChild();
-                }
-                finally {
-                    myInitialResetInvoked = true;
-                }
-            }
-            else {
-                revert();
-            }
-        }
-
-        @Override
-        @RequiredUIAccess
-        public String getId() {
-            return "preferences.sourceCode." + getDisplayName().getId();
-        }
-
-        @Override
-        @RequiredUIAccess
-        public void disposeUIResources() {
-            if (myPanel != null) {
-                myPanel.disposeUIResources();
-                myPanel = null;
-            }
-        }
-
-        @Override
-        @RequiredUIAccess
-        public void selectTab(LocalizeValue tabName) {
-            assert myPanel != null;
-            myPanel.showTabOnCurrentPanel(tabName.get());
-        }
-
-        @Override
-        @RequiredUIAccess
-        public boolean isPanelModified() {
-            return myPanel != null && myPanel.isModified();
-        }
-
-        @Override
-        @RequiredUIAccess
-        public void savePanel() {
-            if (myPanel != null) {
-                myPanel.saveShown();
-            }
-        }
-
-        @Override
-        @RequiredUIAccess
-        public void applyPanel() {
-            if (myPanel != null) {
-                myPanel.apply();
-            }
-        }
-
-        @Override
-        @RequiredUIAccess
-        public Set<String> processListOptions() {
-            return ensurePanel().processListOptions();
         }
     }
 }

@@ -8,7 +8,6 @@ import consulo.fileEditor.statusBar.StatusBarEditorBasedWidgetFactory;
 import consulo.language.Language;
 import consulo.language.codeStyle.property.CodeStyleDescription;
 import consulo.language.codeStyle.property.StandardCodeStylePages;
-import consulo.language.codeStyle.setting.LanguageCodeStyleSettingsProvider;
 import consulo.language.codeStyle.ui.internal.CodeStyleSettingsNavigator;
 import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
@@ -50,13 +49,6 @@ public class CodeStyleStatusBarWidgetFactory extends StatusBarEditorBasedWidgetF
             return description.getLanguage().getDisplayName();
         }
 
-        LanguageCodeStyleSettingsProvider provider = LanguageCodeStyleSettingsProvider.findUsingBaseLanguage(language);
-        if (provider != null && provider.getIndentOptionsEditor() != null) {
-            LocalizeValue name = provider.getConfigurableDisplayName();
-            if (name.isNotEmpty()) {
-                return name;
-            }
-        }
         return language.getDisplayName();
     }
 }

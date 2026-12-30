@@ -15,11 +15,9 @@
  */
 package consulo.language.codeStyle.setting;
 
-import consulo.configurable.Configurable;
 import consulo.language.Language;
 import consulo.language.codeStyle.CodeStyleSettings;
 import consulo.language.codeStyle.CustomCodeStyleSettings;
-import consulo.localize.LocalizeValue;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -28,23 +26,6 @@ import org.jspecify.annotations.Nullable;
 public interface CodeStyleSettingsBase {
     default @Nullable CustomCodeStyleSettings createCustomSettings(CodeStyleSettings settings) {
         return null;
-    }
-
-    
-    public abstract Configurable createSettingsPage(CodeStyleSettings settings, CodeStyleSettings originalSettings);
-
-    /**
-     * Returns the name of the configurable page without creating a Configurable instance.
-     *
-     * @return the display name of the configurable page.
-     */
-    default LocalizeValue getConfigurableDisplayName() {
-        Language lang = getLanguage();
-        return lang == null ? LocalizeValue.empty() : lang.getDisplayName();
-    }
-
-    default boolean hasSettingsPage() {
-        return true;
     }
 
     /**

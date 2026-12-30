@@ -4,9 +4,6 @@
  */
 @SuppressWarnings("module")
 module consulo.language.code.style.api {
-    // todo drop this dependency
-    requires java.desktop;
-
     requires transitive consulo.color.scheme.api;
     requires transitive consulo.language.api;
     requires transitive consulo.undo.redo.api;

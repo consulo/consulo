@@ -5,7 +5,6 @@ import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ExtensionAPI;
 import consulo.application.Application;
 import consulo.component.extension.ExtensionPointName;
-import consulo.configurable.Configurable;
 import consulo.language.Language;
 import consulo.language.codeStyle.*;
 import consulo.language.codeStyle.property.CodeStyleDescription;
@@ -18,7 +17,6 @@ import consulo.util.collection.ContainerUtil;
 import org.jspecify.annotations.Nullable;
 
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 
 /**
@@ -170,10 +168,6 @@ public abstract class LanguageCodeStyleSettingsProvider implements CodeStyleSett
             .findFirstSafe(provider -> provider.getLanguage().equals(language));
     }
 
-    public @Nullable IndentOptionsEditor getIndentOptionsEditor() {
-        return null;
-    }
-
     public Set<String> getSupportedFields() {
         return new SupportedFieldCollector().collectFields();
     }
@@ -283,31 +277,5 @@ public abstract class LanguageCodeStyleSettingsProvider implements CodeStyleSett
 
     public @Nullable CodeStyleBean createBean() {
         return null;
-    }
-
-    
-    @Override
-    public Configurable createSettingsPage(CodeStyleSettings settings, CodeStyleSettings modelSettings) {
-        throw new RuntimeException(
-            this.getClass().getCanonicalName() + " for language #" + getLanguage().getID() +
-                " doesn't implement createSettingsPage()"
-        );
-    }
-
-    /**
-     * @return A list of providers implementing {@link #createSettingsPage(CodeStyleSettings, CodeStyleSettings)}
-     */
-    public static List<LanguageCodeStyleSettingsProvider> getSettingsPagesProviders() {
-        return ContainerUtil.filter(EP_NAME.getExtensionList(), LanguageCodeStyleSettingsProvider::implementsSettingsPage);
-    }
-
-    private static boolean implementsSettingsPage(LanguageCodeStyleSettingsProvider provider) {
-        try {
-            return provider.getClass().getMethod("createSettingsPage", CodeStyleSettings.class, CodeStyleSettings.class)
-                .getDeclaringClass() != LanguageCodeStyleSettingsProvider.class;
-        }
-        catch (NoSuchMethodException e) {
-            return false;
-        }
     }
 }
