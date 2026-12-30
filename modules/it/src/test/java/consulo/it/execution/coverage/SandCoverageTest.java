@@ -17,12 +17,22 @@ package consulo.it.execution.coverage;
 
 import consulo.application.Application;
 import consulo.application.ReadAction;
+import consulo.codeEditor.DocumentMarkupModel;
+import consulo.codeEditor.Editor;
+import consulo.codeEditor.EditorFactory;
+import consulo.codeEditor.markup.LineMarkerPresentation;
+import consulo.codeEditor.markup.LineMarkerPresentationProvider;
+import consulo.codeEditor.markup.MarkupModel;
+import consulo.codeEditor.markup.RangeHighlighter;
 import consulo.component.persist.StateJsonSerializer;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
+import consulo.document.Document;
+import consulo.document.FileDocumentManager;
 import consulo.execution.coverage.CoverageAnnotator;
 import consulo.execution.coverage.CoverageDataManager;
 import consulo.execution.coverage.CoverageOptionsProvider;
+import consulo.execution.coverage.CoveragePresentation;
 import consulo.execution.coverage.CoverageRunner;
 import consulo.execution.coverage.CoverageSuite;
 import consulo.execution.coverage.CoverageSuitesBundle;
@@ -32,8 +42,11 @@ import consulo.execution.coverage.data.CoverageLine;
 import consulo.execution.coverage.data.CoverageProjectData;
 import consulo.execution.coverage.impl.internal.CoverageDataManagerImpl;
 import consulo.execution.coverage.impl.internal.CoverageDataManagerState;
+import consulo.execution.coverage.impl.internal.CoverageLineMarkerRenderer;
+import consulo.execution.coverage.impl.internal.CoverageLinePopup;
 import consulo.execution.coverage.impl.internal.view.CoverageViewManagerImpl;
 import consulo.execution.coverage.impl.internal.view.UnifiedCoverageView;
+import consulo.headless.ui.impl.HeadlessPopupBase;
 import consulo.it.HeadlessAnswers;
 import consulo.it.HeadlessModules;
 import consulo.it.HeadlessProjectExtension;
@@ -43,13 +56,22 @@ import consulo.it.TreeTester;
 import consulo.language.psi.PsiDirectory;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiManager;
+import consulo.language.psi.PsiNamedElement;
 import consulo.module.Module;
 import consulo.project.Project;
 import consulo.project.ui.view.tree.AbstractTreeNode;
 import consulo.sandboxPlugin.ide.coverage.SandCoverageRecorder;
 import consulo.sandboxPlugin.ide.coverage.SandCoverageRunner;
 import consulo.sandboxPlugin.ide.coverage.SandExecutableCoverageRunner;
+import consulo.ui.Component;
+import consulo.ui.Label;
+import consulo.ui.LightPopup;
 import consulo.ui.MessageButtonRole;
+import consulo.ui.Point2D;
+import consulo.ui.event.details.ModifiedInputDetails;
+import consulo.ui.event.details.MouseInputDetails;
+import consulo.ui.layout.Layout;
+import consulo.undoRedo.CommandProcessor;
 import consulo.util.jdom.JDOMUtil;
 import consulo.util.xml.serializer.XmlSerializer;
 import consulo.virtualFileSystem.LocalFileSystem;
@@ -63,9 +85,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import java.io.StringReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -238,6 +263,85 @@ public class SandCoverageTest {
     }
 
     @Test
+    public void clickOnAMarkShowsTheReport() throws Exception {
+        CoverageSuitesBundle bundle = new CoverageSuitesBundle(newSuite("a", SandCoverageRunner.class, List.of()));
+        choose(bundle);
+
+        Document document = ReadAction.compute(() -> FileDocumentManager.getInstance().getDocument(findFile("main.sand")));
+        Editor editor = HeadlessUIThread.compute(() -> EditorFactory.getInstance().createEditor(document, myProject));
+        try {
+            waitFor(() -> findMark(myProject, document, 3) != null);
+
+            // the line 4 is covered partially
+            clickMark(editor, document, 3);
+            assertThat(labels(CoverageLinePopup.getActivePopup(editor))).containsExactly(
+                "consulo.execution.coverage.ExecutionCoverageLocalize@hits.title",
+                "\u00A0\u00A0\u00A0\u00A0outcome 1: 1",
+                "\u00A0\u00A0\u00A0\u00A0outcome 2: 0"
+            );
+
+            // another mark takes the place of the first popup, and a line without coverage has no report
+            LightPopup first = CoverageLinePopup.getActivePopup(editor);
+            clickMark(editor, document, 4);
+            assertThat(first.isVisible()).isFalse();
+            assertThat(labels(CoverageLinePopup.getActivePopup(editor))).isEmpty();
+
+            HeadlessUIThread.run(
+                () -> CommandProcessor.getInstance().newCommand().project(myProject).inWriteAction().run(() -> document.insertString(0, "\n"))
+            );
+            HeadlessUIThread.flush();
+            assertThat(CoverageLinePopup.getActivePopup(editor)).isNull();
+        }
+        finally {
+            HeadlessUIThread.run(() -> EditorFactory.getInstance().releaseEditor(editor));
+        }
+    }
+
+    private void clickMark(Editor editor, Document document, int line) throws Exception {
+        LightPopup previous = CoverageLinePopup.getActivePopup(editor);
+        LineMarkerPresentation presentation = new CoveragePresentation(line, line + 1, null, null, line);
+        MouseInputDetails details = new MouseInputDetails(
+            new Point2D(0, 0),
+            new Point2D(0, 0),
+            EnumSet.noneOf(ModifiedInputDetails.Modifier.class),
+            MouseInputDetails.MouseButton.LEFT
+        );
+        LineMarkerPresentationProvider provider = findMark(myProject, document, line);
+        assertThat(provider.canDoAction(presentation, details)).isTrue();
+        HeadlessUIThread.run(() -> provider.doAction(editor, presentation, details));
+        waitFor(() -> CoverageLinePopup.getActivePopup(editor) != null && CoverageLinePopup.getActivePopup(editor) != previous);
+        HeadlessUIThread.flush();
+    }
+
+    private static @Nullable LineMarkerPresentationProvider findMark(Project project, Document document, int line) {
+        return HeadlessUIThread.compute(() -> {
+            MarkupModel markupModel = DocumentMarkupModel.forDocument(document, project, false);
+            for (RangeHighlighter highlighter : markupModel == null ? new RangeHighlighter[0] : markupModel.getAllHighlighters()) {
+                if (highlighter.getLineMarkerPresentationProvider() instanceof CoverageLineMarkerRenderer renderer
+                    && document.getLineNumber(highlighter.getStartOffset()) == line) {
+                    return renderer;
+                }
+            }
+            return null;
+        });
+    }
+
+    private static List<String> labels(LightPopup popup) {
+        List<String> texts = new ArrayList<>();
+        collectLabels(((HeadlessPopupBase) popup).getContent(), texts);
+        return texts;
+    }
+
+    private static void collectLabels(Component component, List<String> texts) {
+        if (component instanceof Label label) {
+            texts.add(label.getText().get());
+        }
+        else if (component instanceof Layout<?> layout) {
+            layout.forEachChild(child -> collectLabels(child, texts));
+        }
+    }
+
+    @Test
     public void suitesAreSavedAsJson() throws Exception {
         newSuite("a", SandCoverageRunner.class, TEST_NAMES);
         CoverageDataManagerImpl manager = (CoverageDataManagerImpl) myManager;
@@ -282,6 +386,19 @@ public class SandCoverageTest {
             assertThat(suite.tracingEnabled).isFalse();
             assertThat(suite.filters).containsExactly("demo.*", "other.Main");
         });
+    }
+
+    @Test
+    public void testsAreFoundByTheNamesOfTheirTraces() throws Exception {
+        CoverageSuite suite = newSuite("a", SandCoverageRunner.class, TEST_NAMES);
+        try (Stream<Path> traces = Files.list(myDataDirectory.resolve("a"))) {
+            String[] names = traces.map(trace -> trace.getFileName().toString().replace(".tr", "")).sorted().toArray(String[]::new);
+            // the project has no class of the second test
+            assertThat(names).containsExactly("CalculatorTest_add", "ShapeTest_area");
+            assertThat(suite.getCoverageEngine().findTestsByNames(names, myProject))
+                .singleElement()
+                .satisfies(test -> assertThat(ReadAction.<String, RuntimeException>compute(((PsiNamedElement) test)::getName)).isEqualTo("CalculatorTest"));
+        }
     }
 
     @Test

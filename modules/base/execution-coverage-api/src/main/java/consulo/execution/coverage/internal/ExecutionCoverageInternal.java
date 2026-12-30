@@ -19,14 +19,10 @@ import consulo.execution.coverage.data.CoverageLine;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.application.Application;
-import consulo.codeEditor.Editor;
 import consulo.colorScheme.TextAttributesKey;
-import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 
-import javax.swing.*;
-import java.awt.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 
@@ -42,15 +38,6 @@ public interface ExecutionCoverageInternal {
 
     @RequiredUIAccess
     CompletableFuture<?> showExportDialog(Project project, String presentableName);
-
-    @RequiredUIAccess
-    void showCoverageHit(
-        JPanel panel,
-        Editor editor,
-        Point point,
-        CoverageLine lineData,
-        LocalizeValue reportText
-    );
 
     @RequiredUIAccess
     void showColorsSettings(

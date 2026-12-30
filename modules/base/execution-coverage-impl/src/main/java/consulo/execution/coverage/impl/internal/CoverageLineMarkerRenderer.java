@@ -16,10 +16,14 @@
 package consulo.execution.coverage.impl.internal;
 
 import consulo.annotation.access.RequiredReadAction;
+import consulo.application.ReadAction;
+import consulo.application.util.concurrent.AppExecutorUtil;
 import consulo.codeEditor.*;
 import consulo.codeEditor.markup.*;
 import consulo.colorScheme.TextAttributes;
 import consulo.colorScheme.TextAttributesKey;
+import consulo.disposer.Disposable;
+import consulo.disposer.Disposer;
 import consulo.document.Document;
 import consulo.execution.coverage.CoveragePresentation;
 import consulo.execution.coverage.CoverageSuitesBundle;
@@ -32,8 +36,10 @@ import consulo.execution.coverage.localize.ExecutionCoverageLocalize;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
+import consulo.logging.Logger;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.Project;
+import consulo.ui.Component;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.color.ColorValue;
@@ -42,23 +48,19 @@ import consulo.ui.event.details.KeyCode;
 import consulo.ui.event.details.KeyStroke;
 import consulo.ui.event.details.ModifiedInputDetails.Modifier;
 import consulo.ui.ex.action.*;
-import consulo.ui.ex.awt.ColoredSideBorder;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.ui.image.Image;
 import it.unimi.dsi.fastutil.ints.Int2IntFunction;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.awt.*;
-import java.awt.event.MouseEvent;
 import java.util.*;
-import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author ven
  */
-public class CoverageLineMarkerRenderer implements ActiveGutterRenderer, LineMarkerPresentationProvider {
-    private static final int THICKNESS = 8;
+public class CoverageLineMarkerRenderer implements LineMarkerPresentationProvider {
+    private static final Logger LOG = Logger.getInstance(CoverageLineMarkerRenderer.class);
+
     private final TextAttributesKey myKey;
     private final String myClassName;
     private final SortedMap<Integer, CoverageLine> myLines;
@@ -148,63 +150,53 @@ public class CoverageLineMarkerRenderer implements ActiveGutterRenderer, LineMar
     }
 
     @Override
-    public @Nullable String getTooltipText() {
-        return null;
-    }
-
-    @Override
     @RequiredUIAccess
     public void doAction(Editor editor, LineMarkerPresentation presentation, InputDetails details) {
-        int y = details.getPosition().y();
-        JComponent gutter = ((EditorGutterComponentEx) editor.getGutter()).getComponent();
-        JRootPane rootPane = gutter.getRootPane();
-        if (rootPane == null) {
-            return;
-        }
-        JLayeredPane layeredPane = rootPane.getLayeredPane();
-        Point point = SwingUtilities.convertPoint(gutter, THICKNESS, y, layeredPane);
-        showHint(editor, point, editor.xyToLogicalPosition(new Point(0, y)).line);
-    }
-
-    @Override
-    public void doAction(Editor editor, MouseEvent e) {
-        // ActiveGutterRenderer is still implemented, so this abstract method must stay. It is now
-        // unreachable because canDoAction(MouseEvent) falls back to the default false.
+        showPopup(editor, presentation.startLine());
     }
 
     @RequiredUIAccess
-    private void showHint(Editor editor, Point point, int lineNumber) {
-        ActionToolbar toolbar = createActionsToolbar(editor, lineNumber);
-        long modificationStamp = editor.getDocument().getModificationStamp();
-        toolbar.updateActionsAsync().whenCompleteAsync(
-            (actions, throwable) -> {
-                if (editor.isDisposed() || !editor.getComponent().isShowing()
-                    || editor.getDocument().getModificationStamp() != modificationStamp) {
-                    return;
-                }
-                JPanel panel = new JPanel(new BorderLayout());
-                panel.add(toolbar.getComponent(), BorderLayout.NORTH);
+    private void showPopup(Editor editor, int lineNumber) {
+        Disposable disposable = Disposable.newDisposable();
+        ActionToolbar toolbar = createActionsToolbar(editor, lineNumber, disposable);
 
-                CoverageLine lineData = getLineData(lineNumber);
-                LocalizeValue reportText = CoverageLine.isSomewhatCovered(lineData) && !mySubCoverageActive
-                    ? getReport(editor, lineNumber)
-                    : LocalizeValue.empty();
-                ExecutionCoverageInternal.getInstance().showCoverageHit(panel, editor, point, lineData, reportText);
+        long modificationStamp = editor.getDocument().getModificationStamp();
+        CompletableFuture<LocalizeValue> report = CompletableFuture.supplyAsync(
+            () -> ReadAction.compute(() -> getReport(editor, lineNumber)),
+            AppExecutorUtil.getAppExecutorService()
+        );
+        toolbar.updateActionsAsync().handle((actions, throwable) -> null).thenCombineAsync(
+            report,
+            (ignored, reportText) -> {
+                if (editor.isDisposed() || editor.getDocument().getModificationStamp() != modificationStamp) {
+                    Disposer.dispose(disposable);
+                }
+                else {
+                    CoverageLinePopup.show(editor, lineNumber, toolbar, reportText, disposable);
+                }
+                return null;
             },
             UIAccess.current()
-        );
+        ).whenComplete((ignored, throwable) -> {
+            if (throwable != null) {
+                LOG.error(throwable);
+            }
+        });
     }
 
     @RequiredReadAction
     private LocalizeValue getReport(Editor editor, int lineNumber) {
         CoverageLine lineData = getLineData(lineNumber);
-
         Document document = editor.getDocument();
         Project project = editor.getProject();
-        assert project != null;
+        if (project == null || mySubCoverageActive || !CoverageLine.isSomewhatCovered(lineData) || lineNumber >= document.getLineCount()) {
+            return LocalizeValue.empty();
+        }
 
         PsiFile psiFile = PsiDocumentManager.getInstance(project).getPsiFile(document);
-        assert psiFile != null;
+        if (psiFile == null) {
+            return LocalizeValue.empty();
+        }
 
         int lineStartOffset = document.getLineStartOffset(lineNumber);
         int lineEndOffset = document.getLineEndOffset(lineNumber);
@@ -214,8 +206,8 @@ public class CoverageLineMarkerRenderer implements ActiveGutterRenderer, LineMar
     }
 
     @RequiredUIAccess
-    protected ActionToolbar createActionsToolbar(Editor editor, int lineNumber) {
-        JComponent editorComponent = editor.getComponent();
+    protected ActionToolbar createActionsToolbar(Editor editor, int lineNumber, Disposable disposable) {
+        Component editorComponent = editor.getContentUIComponent();
 
         ActionGroup.Builder group = ActionGroup.newImmutableBuilder();
         GotoPreviousCoveredLineAction prevAction = new GotoPreviousCoveredLineAction(editor, lineNumber);
@@ -226,11 +218,13 @@ public class CoverageLineMarkerRenderer implements ActiveGutterRenderer, LineMar
 
         prevAction.registerCustomShortcutSet(
             new CustomShortcutSet(KeyStroke.pressed(KeyCode.UP, Modifier.ALT, Modifier.SHIFT)),
-            editorComponent
+            editorComponent,
+            disposable
         );
         nextAction.registerCustomShortcutSet(
             new CustomShortcutSet(KeyStroke.pressed(KeyCode.DOWN, Modifier.ALT, Modifier.SHIFT)),
-            editorComponent
+            editorComponent,
+            disposable
         );
 
         CoverageLine lineData = getLineData(lineNumber);
@@ -245,20 +239,7 @@ public class CoverageLineMarkerRenderer implements ActiveGutterRenderer, LineMar
         group.add(new HideCoverageInfoAction());
 
         ActionToolbar toolbar = ActionManager.getInstance().createActionToolbar(ActionPlaces.FILEHISTORY_VIEW_TOOLBAR, group.build(), true);
-        toolbar.setTargetComponent(editor.getComponent());
-        JComponent toolbarComponent = toolbar.getComponent();
-
-        ColorValue background = ((EditorEx) editor).getBackgroundColor();
-        ColorValue foreground = editor.getColorsScheme().getColor(EditorColors.CARET_COLOR);
-        toolbarComponent.setBackground(TargetAWT.to(background));
-        Color awtForeground = TargetAWT.to(foreground);
-        toolbarComponent.setBorder(new ColoredSideBorder(
-            awtForeground,
-            awtForeground,
-            CoverageLine.isNotCovered(lineData) || mySubCoverageActive ? awtForeground : null,
-            awtForeground,
-            1
-        ));
+        toolbar.setDataContextProvider(editor::getDataContext);
         return toolbar;
     }
 
@@ -267,13 +248,7 @@ public class CoverageLineMarkerRenderer implements ActiveGutterRenderer, LineMar
         editor.getCaretModel().moveToOffset(firstOffset);
         editor.getScrollingModel().scrollToCaret(ScrollType.CENTER);
 
-        editor.getScrollingModel().runActionOnScrollingFinished(() -> {
-            Point p = editor.visualPositionToXY(editor.offsetToVisualPosition(firstOffset));
-            EditorGutterComponentEx editorComponent = (EditorGutterComponentEx) editor.getGutter();
-            JLayeredPane layeredPane = editorComponent.getComponent().getRootPane().getLayeredPane();
-            p = SwingUtilities.convertPoint(editorComponent.getComponent(), THICKNESS, p.y, layeredPane);
-            showHint(editor, p, lineNumber);
-        });
+        editor.getScrollingModel().runActionOnScrollingFinished(() -> showPopup(editor, lineNumber));
     }
 
     public @Nullable CoverageLine getLineData(int lineNumber) {
@@ -284,11 +259,6 @@ public class CoverageLineMarkerRenderer implements ActiveGutterRenderer, LineMar
 
     public ColorValue getErrorStripeColor(Editor editor) {
         return editor.getColorsScheme().getAttributes(myKey).getErrorStripeColor();
-    }
-
-    @Override
-    public Position getPosition() {
-        return Position.LEFT;
     }
 
     private class GotoPreviousCoveredLineAction extends BaseGotoCoveredLineAction {

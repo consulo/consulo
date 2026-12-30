@@ -570,10 +570,17 @@ public class DesktopEditorImpl extends CodeEditorBase
             return true;
         }
         LineMarkerRenderer lineMarkerRenderer = highlighter.getLineMarkerRenderer();
-        if (lineMarkerRenderer == null) {
-            return false;
+        if (lineMarkerRenderer != null && isAreaToBeShown(EditorGutterComponentImpl.toArea(lineMarkerRenderer.getPosition()))) {
+            return true;
         }
-        EditorGutterArea area = EditorGutterComponentImpl.toArea(lineMarkerRenderer.getPosition());
+        LineMarkerPresentationProvider presentationProvider = highlighter.getLineMarkerPresentationProvider();
+        return presentationProvider != null && presentationProvider.getUsedAreas().stream().anyMatch(this::isAreaToBeShown);
+    }
+
+    /**
+     * An area which takes room only while something is drawn in it.
+     */
+    private boolean isAreaToBeShown(EditorGutterArea area) {
         return area == EditorGutterArea.LEFT_FREE_PAINTERS && !myGutterComponent.myForceLeftFreePaintersAreaShown
             || area == EditorGutterArea.RIGHT_FREE_PAINTERS && !myGutterComponent.myForceRightFreePaintersAreaShown;
     }

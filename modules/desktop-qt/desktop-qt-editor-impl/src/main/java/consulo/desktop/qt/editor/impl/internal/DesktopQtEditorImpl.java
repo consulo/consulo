@@ -15,6 +15,9 @@
  */
 package consulo.desktop.qt.editor.impl.internal;
 
+import consulo.codeEditor.markup.RangeHighlighter;
+import consulo.codeEditor.markup.LineMarkerPresentationProvider;
+import consulo.codeEditor.markup.EditorGutterArea;
 import consulo.codeEditor.ComponentInlayRenderer;
 import consulo.codeEditor.impl.internal.inspection.InspectionWidgetActions;
 import consulo.language.editor.highlight.EmptyEditorHighlighter;
@@ -75,6 +78,7 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Point2D;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -129,6 +133,8 @@ public class DesktopQtEditorImpl extends CodeEditorBase implements RealEditor, C
     private final DesktopQtComponentInlays myComponentInlays = new DesktopQtComponentInlays(this);
 
     private final DesktopQtContentFolds myContentFolds = new DesktopQtContentFolds(this);
+
+    private final AtomicBoolean mySideAreasUpdateScheduled = new AtomicBoolean();
 
     public DesktopQtEditorImpl(Document document, boolean viewer, @Nullable Project project, EditorKind kind) {
         super(document, viewer, project, kind);
@@ -810,13 +816,38 @@ public class DesktopQtEditorImpl extends CodeEditorBase implements RealEditor, C
         myGutterComponent.dropRenderersCache();
 
         if (canImpactGutterSize) {
-            widget.updateSideAreas();
+            updateSideAreasLater();
         }
 
         int end = Math.max(0, Math.min(highlighter.getAffectedAreaEndOffset(), document.getTextLength()));
         int start = Math.max(0, Math.min(highlighter.getAffectedAreaStartOffset(), end));
 
         repaintOffsets(widget, start, end);
+    }
+
+    @Override
+    protected boolean canImpactGutterSize(RangeHighlighter highlighter) {
+        LineMarkerPresentationProvider provider = highlighter.getLineMarkerPresentationProvider();
+        return provider != null
+            && (provider.getUsedAreas().contains(EditorGutterArea.LEFT_FREE_PAINTERS)
+            || provider.getUsedAreas().contains(EditorGutterArea.RIGHT_FREE_PAINTERS));
+    }
+
+    /**
+     * The width asks every highlighter of the document, and they are added one by one - so once for all of them.
+     */
+    private void updateSideAreasLater() {
+        UIAccess uiAccess = getContentUIComponent().getUIAccess();
+        if (uiAccess == null || !mySideAreasUpdateScheduled.compareAndSet(false, true)) {
+            return;
+        }
+        uiAccess.give(() -> {
+            mySideAreasUpdateScheduled.set(false);
+            DesktopQtEditorWidget widget = isDisposed() ? null : getSurface();
+            if (widget != null) {
+                widget.updateSideAreas();
+            }
+        });
     }
 
     /**

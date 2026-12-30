@@ -21,7 +21,7 @@ import consulo.application.ReadAction;
 import consulo.application.concurrent.coroutine.ReadLock;
 import consulo.application.progress.ProgressManager;
 import consulo.codeEditor.Editor;
-import consulo.codeEditor.EditorPopupHelper;
+import consulo.language.editor.hint.HintManager;
 import consulo.language.editor.hint.HintColorUtil;
 import consulo.language.editor.ui.awt.HintUtil;
 import consulo.language.editor.ui.navigation.ItemWithPresentation;
@@ -304,7 +304,8 @@ class PsiTargetNavigatorImpl<T extends PsiElement> implements PsiTargetNavigator
             point = RelativePoint.fromScreen(myEvent);
         }
         else if (myEditor != null) {
-            point = RelativePoint.from(EditorPopupHelper.getInstance().guessBestPopupLocation(myEditor));
+            HintManager.getInstance().showErrorHint(myEditor, myEmptyText);
+            return;
         }
         else {
             return;

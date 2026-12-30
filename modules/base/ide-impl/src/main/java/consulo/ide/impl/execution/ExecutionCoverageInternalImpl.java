@@ -15,36 +15,26 @@
  */
 package consulo.ide.impl.execution;
 
-import consulo.execution.coverage.data.CoverageLine;
 import consulo.annotation.component.ServiceImpl;
-import consulo.codeEditor.Editor;
-import consulo.codeEditor.EditorFactory;
 import consulo.colorScheme.TextAttributesKey;
 import consulo.configurable.Configurable;
 import consulo.configurable.SearchableConfigurable;
-import consulo.document.Document;
+import consulo.execution.coverage.data.CoverageLine;
 import consulo.execution.coverage.internal.ExecutionCoverageInternal;
 import consulo.execution.coverage.localize.ExecutionCoverageLocalize;
 import consulo.ide.impl.idea.application.options.colors.ColorAndFontOptions;
 import consulo.ide.impl.idea.application.options.colors.ColorAndFontPanelFactory;
 import consulo.ide.impl.idea.application.options.colors.NewColorAndFontPanel;
 import consulo.ide.impl.idea.application.options.colors.SimpleEditorPreview;
-import consulo.language.editor.ui.internal.EditorFragmentComponent;
-import consulo.ide.impl.idea.codeInsight.hint.HintManagerImpl;
 import consulo.ide.impl.idea.codeInspection.export.ExportToHTMLDialog;
 import consulo.ide.impl.idea.openapi.options.colors.pages.GeneralColorsPage;
-import consulo.ide.impl.idea.ui.LightweightHintImpl;
 import consulo.ide.setting.ShowSettingsUtil;
 import consulo.language.editor.colorScheme.setting.ColorSettingsPage;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.hint.HintHint;
-import consulo.ui.ex.awt.hint.LightweightHint;
 import jakarta.inject.Singleton;
 
-import javax.swing.*;
-import java.awt.*;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CancellationException;
@@ -70,47 +60,6 @@ public class ExecutionCoverageInternalImpl implements ExecutionCoverageInternal 
         }
         dialog.apply();
         return CompletableFuture.completedFuture(null);
-    }
-
-    @Override
-    @RequiredUIAccess
-    public void showCoverageHit(JPanel panel, Editor editor, Point point, CoverageLine lineData, LocalizeValue reportText) {
-        final Editor uEditor;
-        if (reportText.isNotEmpty()) {
-            EditorFactory factory = EditorFactory.getInstance();
-            Document doc = factory.createDocument(reportText.get());
-            doc.setReadOnly(true);
-            uEditor = factory.createEditor(doc, editor.getProject());
-            panel.add(
-                EditorFragmentComponent.createEditorFragmentComponent(uEditor, 0, doc.getLineCount(), false, false),
-                BorderLayout.CENTER
-            );
-        }
-        else {
-            uEditor = null;
-        }
-
-        LightweightHint hint = new LightweightHintImpl(panel) {
-            @Override
-            public void hide() {
-                if (uEditor != null) {
-                    EditorFactory.getInstance().releaseEditor(uEditor);
-                }
-                super.hide();
-            }
-        };
-        HintManagerImpl.getInstanceImpl().showEditorHint(
-            hint,
-            editor,
-            point,
-            HintManagerImpl.HIDE_BY_ANY_KEY
-                | HintManagerImpl.HIDE_BY_TEXT_CHANGE
-                | HintManagerImpl.HIDE_BY_OTHER_HINT
-                | HintManagerImpl.HIDE_BY_SCROLLING,
-            -1,
-            false,
-            new HintHint(editor.getContentComponent(), point)
-        );
     }
 
     @Override

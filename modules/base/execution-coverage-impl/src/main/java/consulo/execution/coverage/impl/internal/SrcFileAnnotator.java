@@ -98,6 +98,9 @@ public class SrcFileAnnotator implements Disposable {
         if (myEditor == null) {
             return;
         }
+        Editor editor = myEditor;
+        myProject.getUIAccess().giveIfNeed(() -> CoverageLinePopup.hide(editor));
+
         FileEditorManager fileEditorManager = FileEditorManager.getInstance(myProject);
         List<RangeHighlighter> highlighters = myEditor.getUserData(COVERAGE_HIGHLIGHTERS);
         if (highlighters != null) {
@@ -501,7 +504,6 @@ public class SrcFileAnnotator implements Disposable {
             oldToNewConverter,
             CoverageDataManager.getInstance(myProject).isSubCoverageActive()
         );
-        highlighter.setLineMarkerRenderer(markerRenderer);
         highlighter.setLineMarkerPresentationProvider(markerRenderer);
 
         int lineIdx = line + 1;

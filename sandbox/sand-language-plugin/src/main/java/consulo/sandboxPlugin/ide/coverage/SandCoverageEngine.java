@@ -30,7 +30,6 @@ import consulo.sandboxPlugin.ide.run.SandTestsConfigurationType;
 import consulo.sandboxPlugin.lang.SandFileType;
 import consulo.sandboxPlugin.lang.psi.SandClass;
 import consulo.sandboxPlugin.lang.psi.SandFile;
-import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
@@ -181,13 +180,13 @@ public class SandCoverageEngine extends CoverageEngine {
     }
 
     /**
-     * A test is named by its class: {@code CalculatorTest.add}.
+     * The names are those of the trace files, {@code CalculatorTest_add} for the test {@code CalculatorTest.add}.
      */
     @Override
     public List<PsiElement> findTestsByNames(String[] testNames, Project project) {
         Set<String> classNames = new HashSet<>();
         for (String testName : testNames) {
-            classNames.add(StringUtil.getPackageName(testName));
+            classNames.add(testName.split("_", 2)[0]);
         }
         return ReadAction.compute(() -> {
             List<PsiElement> tests = new ArrayList<>();

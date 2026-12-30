@@ -132,6 +132,11 @@ public class DesktopQtEditorGutterWidget extends QWidget {
 
     private static final int MARKER_AREA_PADDING = 2;
 
+    /**
+     * The band before the line numbers, as wide as the awt one.
+     */
+    private static final int LEFT_FREE_PAINTERS_WIDTH = 10;
+
     private static final int RIGHT_FREE_PAINTERS_WIDTH = 4;
 
     /**
@@ -160,6 +165,11 @@ public class DesktopQtEditorGutterWidget extends QWidget {
     private boolean myHovered;
 
     private int myPressedLine = -1;
+
+    /**
+     * Kept from the last {@link #preferredWidth()}, since every offset of the gutter starts from it.
+     */
+    private int myLeftFreePaintersWidth;
 
     public DesktopQtEditorGutterWidget(DesktopQtEditorWidget surface, DesktopQtEditorImpl editor) {
         super(surface);
@@ -271,7 +281,9 @@ public class DesktopQtEditorGutterWidget extends QWidget {
 
         GutterIconRenderer renderer = region == null ? gutterRendererAt(event.pos()) : null;
 
-        boolean actionable = region != null || renderer != null && renderer.getClickAction() != null;
+        boolean actionable = region != null
+            || renderer != null && renderer.getClickAction() != null
+            || presentationAt(event.pos(), DesktopQtInputDetails.mouse(editorWidget(), event)) != null;
 
         DesktopQtLineFrameResize lineFrameResize = myEditor.getLineFrameResize();
         int y = event.pos().y() + mySurface.verticalScrollBar().value();
@@ -363,22 +375,31 @@ public class DesktopQtEditorGutterWidget extends QWidget {
             return 0;
         }
 
-        return lineNumberAreaWidth() + iconsAreaWidth() + rightFreePaintersWidth() + markerAreaWidth() + SEPARATOR_AREA_WIDTH;
+        myLeftFreePaintersWidth = isAreaUsed(EditorGutterArea.LEFT_FREE_PAINTERS) ? LEFT_FREE_PAINTERS_WIDTH : 0;
+        int rightFreePaintersWidth = isAreaUsed(EditorGutterArea.RIGHT_FREE_PAINTERS) ? RIGHT_FREE_PAINTERS_WIDTH : 0;
+
+        return myLeftFreePaintersWidth
+            + lineNumberAreaWidth()
+            + iconsAreaWidth()
+            + rightFreePaintersWidth
+            + markerAreaWidth()
+            + SEPARATOR_AREA_WIDTH;
     }
 
     /**
-     * The strip between the icons and the fold anchors, where the version control and a review mark changed lines -
-     * taken only while a presentation is drawn in it, as the awt gutter does.
+     * The bands of the free painters take room only while something is drawn in them, as in the awt gutter: the left one
+     * stands before the line numbers and holds the coverage, the right one between the icons and the fold anchors, where
+     * the version control and a review mark changed lines.
      */
-    private int rightFreePaintersWidth() {
+    private boolean isAreaUsed(EditorGutterArea area) {
         boolean[] used = {false};
         processPresentationHighlighters(highlighter -> {
             LineMarkerPresentationProvider provider = highlighter.getLineMarkerPresentationProvider();
-            if (provider != null && provider.getUsedAreas().contains(EditorGutterArea.RIGHT_FREE_PAINTERS)) {
+            if (!used[0] && provider != null && provider.getUsedAreas().contains(area)) {
                 used[0] = true;
             }
         });
-        return used[0] ? RIGHT_FREE_PAINTERS_WIDTH : 0;
+        return used[0];
     }
 
     private void processPresentationHighlighters(Consumer<RangeHighlighter> consumer) {
@@ -395,11 +416,11 @@ public class DesktopQtEditorGutterWidget extends QWidget {
      * right edge of the line numbers; the whitespace separator is the middle of the fold anchors, as in the awt gutter.
      */
     private int[] areaColumn(EditorGutterArea area) {
-        int annotationsOffset = lineNumberAreaWidth();
+        int annotationsOffset = iconAreaOffset();
         int whitespaceSeparator = markerAreaOffset() + markerAreaWidth() / 2;
         return switch (area) {
             case RIGHT_FREE_PAINTERS -> new int[]{markerAreaOffset() - RIGHT_FREE_PAINTERS_WIDTH, RIGHT_FREE_PAINTERS_WIDTH};
-            case LEFT_FREE_PAINTERS -> new int[]{annotationsOffset, RIGHT_FREE_PAINTERS_WIDTH};
+            case LEFT_FREE_PAINTERS -> new int[]{0, myLeftFreePaintersWidth};
             case ICONS -> new int[]{annotationsOffset, iconsAreaWidth()};
             case ANNOTATIONS -> new int[]{annotationsOffset, 0};
             case BEFORE_ANNOTATIONS -> new int[]{0, annotationsOffset};
@@ -422,6 +443,16 @@ public class DesktopQtEditorGutterWidget extends QWidget {
     }
 
     private void paintLineMarkerPresentations(QPainter painter, int scrollY) {
+        processPresentations(scrollY, (provider, presentation, presentationPainter, bounds) ->
+            presentationPainter.paint(presentation, myEditor, painter, bounds)
+        );
+    }
+
+    /**
+     * Hands over what is drawn on the strip, the topmost last. Painting and hit testing go through here alike, so they
+     * cannot disagree about where a mark is.
+     */
+    private void processPresentations(int scrollY, PresentationProcessor processor) {
         List<RangeHighlighter> highlighters = new ArrayList<>();
         processPresentationHighlighters(highlighter -> {
             if (highlighter.isValid() && highlighter.getLineMarkerPresentationProvider() != null) {
@@ -437,16 +468,49 @@ public class DesktopQtEditorGutterWidget extends QWidget {
             }
             LineMarkerPresentationContext context = new EditorLineMarkerPresentationContext(myEditor, highlighter);
             for (LineMarkerPresentation presentation : provider.buildPresentations(context)) {
-                QtLineMarkerPresentationPainter<LineMarkerPresentation> presentationPainter = QtLineMarkerPresentationPainter.findPainter(presentation);
+                QtLineMarkerPresentationPainter<LineMarkerPresentation> presentationPainter =
+                    QtLineMarkerPresentationPainter.findPainter(presentation);
                 if (presentationPainter == null) {
                     continue;
                 }
                 int top = logicalLineY(presentation.startLine()) - scrollY;
                 int bottom = presentation.endLine() == presentation.startLine() ? top : logicalLineY(presentation.endLine()) - scrollY;
                 int[] column = areaColumn(presentation.area());
-                presentationPainter.paint(presentation, myEditor, painter, new QRect(column[0], top, column[1], bottom - top));
+                processor.process(provider, presentation, presentationPainter, new QRect(column[0], top, column[1], bottom - top));
             }
         }
+    }
+
+    @FunctionalInterface
+    private interface PresentationProcessor {
+        void process(
+            LineMarkerPresentationProvider provider,
+            LineMarkerPresentation presentation,
+            QtLineMarkerPresentationPainter<LineMarkerPresentation> painter,
+            QRect bounds
+        );
+    }
+
+    private record PresentationHit(LineMarkerPresentationProvider provider, LineMarkerPresentation presentation) {
+    }
+
+    /**
+     * The topmost mark under the pointer which does something on a click.
+     */
+    private @Nullable PresentationHit presentationAt(QPoint position, MouseInputDetails details) {
+        int x = logicalX(position.x());
+        int y = position.y();
+        PresentationHit[] hit = {null};
+        processPresentations(mySurface.verticalScrollBar().value(), (provider, presentation, painter, bounds) -> {
+            // a mark between two lines has no height of its own, so it takes the following line
+            int height = bounds.height() == 0 ? myEditor.getLineHeight() : bounds.height();
+            if (x >= bounds.x() && x < bounds.x() + bounds.width()
+                && y >= bounds.y() && y < bounds.y() + height
+                && provider.canDoAction(presentation, details)) {
+                hit[0] = new PresentationHit(provider, presentation);
+            }
+        });
+        return hit[0];
     }
 
     /**
@@ -545,7 +609,7 @@ public class DesktopQtEditorGutterWidget extends QWidget {
     }
 
     private int lineNumberAreaOffset() {
-        return 0;
+        return myLeftFreePaintersWidth;
     }
 
     /**
@@ -1291,6 +1355,17 @@ public class DesktopQtEditorGutterWidget extends QWidget {
                 myPressedLine = -1;
 
                 performClickAction(action, event);
+
+                event.accept();
+                return;
+            }
+
+            MouseInputDetails details = DesktopQtInputDetails.mouse(editorWidget(), event);
+            PresentationHit hit = event.button() == Qt.MouseButton.LeftButton ? presentationAt(event.pos(), details) : null;
+            if (hit != null) {
+                myPressedLine = -1;
+
+                hit.provider().doAction(myEditor, hit.presentation(), details);
 
                 event.accept();
                 return;

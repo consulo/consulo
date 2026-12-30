@@ -1,42 +1,35 @@
 package consulo.execution.coverage.impl.internal.action;
 
-import consulo.application.Application;
-import consulo.application.progress.ProgressManager;
+import consulo.application.util.concurrent.AppExecutorUtil;
 import consulo.codeEditor.Editor;
 import consulo.dataContext.DataContext;
 import consulo.execution.coverage.CoverageDataManager;
 import consulo.execution.coverage.CoverageSuite;
 import consulo.execution.coverage.CoverageSuitesBundle;
 import consulo.execution.coverage.data.CoverageLine;
+import consulo.execution.coverage.impl.internal.CoverageLinePopup;
 import consulo.execution.coverage.localize.ExecutionCoverageLocalize;
 import consulo.language.editor.hint.HintManager;
-import consulo.language.psi.PsiElement;
-import consulo.language.psi.PsiUtilCore;
-import consulo.localize.LocalizeValue;
+import consulo.language.editor.ui.navigation.PsiTargetNavigationService;
 import consulo.logging.Logger;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.Project;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.LegacyAnAction;
-import consulo.ui.ex.action.Presentation;
-import consulo.ui.ex.awt.PanelWithText;
-import consulo.ui.ex.popup.ComponentPopupBuilder;
-import consulo.ui.ex.popup.JBPopup;
-import consulo.ui.ex.popup.JBPopupFactory;
-import consulo.usage.internal.ImplementationViewComponent;
-import consulo.usage.internal.ImplementationViewComponentFactory;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.io.FileUtil;
 import consulo.util.lang.Comparing;
 import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
+import java.io.BufferedInputStream;
 import java.io.DataInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.util.concurrent.CompletableFuture;
 import java.util.*;
 
 /**
@@ -70,80 +63,49 @@ public class ShowCoveringTestsAction extends LegacyAnAction {
         LOG.assertTrue(currentSuite != null);
 
         File[] traceFiles = getTraceFiles(project);
+        if (traceFiles == null) {
+            return;
+        }
 
-        Set<String> tests = new HashSet<>();
-        Runnable runnable = () -> {
-            for (File traceFile : traceFiles) {
-                DataInputStream in = null;
-                try {
-                    in = new DataInputStream(new FileInputStream(traceFile));
-                    extractTests(traceFile, in, tests);
+        CompletableFuture.supplyAsync(() -> findTests(traceFiles), AppExecutorUtil.getAppExecutorService()).whenCompleteAsync(
+            (testNames, throwable) -> {
+                if (editor.isDisposed()) {
+                    return;
                 }
-                catch (Exception ex) {
-                    LOG.error(traceFile.getName(), ex);
+                if (throwable != null || testNames.length == 0) {
+                    HintManager.getInstance().showErrorHint(editor, ExecutionCoverageLocalize.hintTextFailedToLoadCoveredTests());
+                    return;
                 }
-                finally {
-                    try {
-                        in.close();
-                    }
-                    catch (IOException ex) {
-                        LOG.error(ex);
-                    }
-                }
-            }
-        };
+                showTests(project, editor, currentSuite, testNames);
+            },
+            UIAccess.current()
+        );
+    }
 
-        if (ProgressManager.getInstance().runProcessWithProgressSynchronously(
-            runnable,
-            ExecutionCoverageLocalize.extractInformationAboutTests(),
-            false,
-            project
-        )) { //todo cache them? show nothing found message
-            String[] testNames = ArrayUtil.toStringArray(tests);
-            Arrays.sort(testNames);
-            if (testNames.length == 0) {
-                HintManager.getInstance().showErrorHint(editor, ExecutionCoverageLocalize.hintTextFailedToLoadCoveredTests());
-                return;
+    private String[] findTests(File[] traceFiles) {
+        Set<String> tests = new TreeSet<>();
+        for (File traceFile : traceFiles) {
+            try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(traceFile)))) {
+                extractTests(traceFile, in, tests);
             }
-            List<PsiElement> elements = currentSuite.getCoverageEngine().findTestsByNames(testNames, project);
-            ImplementationViewComponent component;
-            LocalizeValue title = ExecutionCoverageLocalize.popupTitleTestsCoveringLine(myClassFQName, myLineData.getLineNumber());
-            ComponentPopupBuilder popupBuilder;
-            if (!elements.isEmpty()) {
-                var factory = Application.get().getInstance(ImplementationViewComponentFactory.class);
-
-                component = factory.create(PsiUtilCore.toPsiElementArray(elements), 0);
-                popupBuilder = JBPopupFactory.getInstance()
-                    .createComponentPopupBuilder(component.getComponent(), component.getPreferredFocusableComponent())
-                    .setDimensionServiceKey(project, "ShowTestsPopup", false)
-                    .setCouldPin(popup -> {
-                        component.showInUsageView();
-                        popup.cancel();
-                        return false;
-                    });
-            }
-            else {
-                component = null;
-                JPanel panel = new PanelWithText(
-                    ExecutionCoverageLocalize.followingTestCouldNotBeFound1(
-                        testNames.length,
-                        StringUtil.join(testNames, ",").replace("_", ".")
-                    ).get()
-                );
-                popupBuilder = JBPopupFactory.getInstance().createComponentPopupBuilder(panel, null);
-            }
-            JBPopup popup = popupBuilder.setRequestFocusCondition(project, NotLookupOrSearchCondition.INSTANCE)
-                .setProject(project)
-                .setResizable(true)
-                .setMovable(true)
-                .setTitle(title)
-                .createPopup();
-            editor.showPopupInBestPositionFor(popup);
-
-            if (component != null) {
-                component.setHint(popup, title);
+            catch (IOException e) {
+                LOG.warn("Cannot read " + traceFile, e);
             }
         }
+        return ArrayUtil.toStringArray(tests);
+    }
+
+    @RequiredUIAccess
+    private void showTests(Project project, Editor editor, CoverageSuitesBundle suite, String[] testNames) {
+        CoverageLinePopup.hide(editor);
+        project.getApplication().getInstance(PsiTargetNavigationService.class)
+            .newNavigator(() -> suite.getCoverageEngine().findTestsByNames(testNames, project))
+            .title(ExecutionCoverageLocalize.popupTitleTestsCoveringLine(myClassFQName, myLineData.getLineNumber()))
+            .emptyText(ExecutionCoverageLocalize.followingTestCouldNotBeFound1(
+                testNames.length,
+                StringUtil.join(testNames, ",").replace("_", ".")
+            ))
+            .navigate(editor, project);
     }
 
     private void extractTests(File traceFile, DataInputStream in, Set<String> tests) throws IOException {
@@ -165,17 +127,16 @@ public class ShowCoveringTestsAction extends LegacyAnAction {
 
     @Override
     public void update(AnActionEvent e) {
-        Presentation presentation = e.getPresentation();
-        presentation.setEnabled(false);
-        if (CoverageLine.isSomewhatCovered(myLineData)) {
-            Project project = e.getData(Project.KEY);
-            if (project != null) {
-                File[] files = getTraceFiles(project);
-                if (files != null && files.length > 0) {
-                    presentation.setEnabled(CoverageDataManager.getInstance(project).getCurrentSuitesBundle().isCoverageByTestEnabled());
-                }
-            }
+        // set once: the presentation belongs to a button which is being clicked, and it must not be off in between
+        e.getPresentation().setEnabled(hasTests(e.getData(Project.KEY)));
+    }
+
+    private boolean hasTests(@Nullable Project project) {
+        if (project == null || !CoverageLine.isSomewhatCovered(myLineData)) {
+            return false;
         }
+        CoverageSuitesBundle suite = CoverageDataManager.getInstance(project).getCurrentSuitesBundle();
+        return suite != null && suite.isCoverageByTestEnabled() && getTraceFiles(project) != null;
     }
 
     private static @Nullable File[] getTraceFiles(Project project) {

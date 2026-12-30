@@ -68,6 +68,7 @@ module consulo.code.editor.api {
         consulo.desktop.qt.ide.impl,
         consulo.desktop.qt.ui.impl,
         consulo.execution.api,
+        consulo.execution.coverage.impl,
         consulo.execution.debug.impl,
         consulo.file.editor.api,
         consulo.file.editor.impl,
