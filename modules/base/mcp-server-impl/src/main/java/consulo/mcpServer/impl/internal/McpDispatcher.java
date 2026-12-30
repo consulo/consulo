@@ -24,9 +24,6 @@ import consulo.application.Application;
 import consulo.application.internal.ApplicationInfo;
 import consulo.application.json.JsonService;
 import consulo.logging.Logger;
-import consulo.util.jsonRpc.JsonRpcErrorCodes;
-import consulo.util.jsonRpc.JsonRpcRequest;
-import consulo.util.jsonRpc.JsonRpcResponse;
 import consulo.mcp.protocol.model.*;
 import consulo.mcp.tool.McpToolCallResult;
 import consulo.mcp.tool.McpToolException;
@@ -37,6 +34,9 @@ import consulo.mcpServer.impl.internal.activity.McpToolCallRecord;
 import consulo.mcpServer.impl.internal.activity.McpToolCallStatus;
 import consulo.mcpServer.impl.internal.setting.McpServerSettings;
 import consulo.project.Project;
+import consulo.util.jsonRpc.JsonRpcErrorCodes;
+import consulo.util.jsonRpc.JsonRpcRequest;
+import consulo.util.jsonRpc.JsonRpcResponse;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import org.jspecify.annotations.Nullable;
@@ -45,6 +45,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 
 /**
  * Turns a decoded JSON-RPC message into a response. Notifications resolve to {@code null}, which the
@@ -106,7 +107,8 @@ public class McpDispatcher {
                 case McpProtocol.METHOD_TOOLS_LIST -> completed(request, listTools(session));
                 case McpProtocol.METHOD_TOOLS_CALL -> callTool(request, session, callProjectPath);
                 default -> CompletableFuture.completedFuture(
-                    JsonRpcResponse.error(request.id, JsonRpcErrorCodes.METHOD_NOT_FOUND, "Unknown method: " + method));
+                    JsonRpcResponse.error(request.id, JsonRpcErrorCodes.METHOD_NOT_FOUND, "Unknown method: " + method)
+                );
             };
         }
         catch (McpToolException e) {
@@ -150,8 +152,8 @@ public class McpDispatcher {
         ServerCapabilities capabilities = new ServerCapabilities();
         capabilities.tools = new ServerCapabilities.Tools(false);
 
-        ImplementationInfo serverInfo = new ImplementationInfo(myApplication.getName().get(),
-                                                              ApplicationInfo.getInstance().getFullVersion());
+        ImplementationInfo serverInfo =
+            new ImplementationInfo(myApplication.getName().get(), ApplicationInfo.getInstance().getFullVersion());
         return new InitializeResult(negotiated, capabilities, serverInfo);
     }
 
@@ -283,15 +285,15 @@ public class McpDispatcher {
             }
             List<ContentBlock> content = new ArrayList<>();
             for (String text : result.getContent()) {
-                content.add(ContentBlock.text(text));
+                content.add(ContentBlock.text(McpToolResults.clip(text)));
             }
-            myCallLog.finish(record, result.isError() ? McpToolCallStatus.FAILED : McpToolCallStatus.SUCCEEDED, String.join("\n", result.getContent()));
+            myCallLog.finish(record, result.isError() ? McpToolCallStatus.FAILED : McpToolCallStatus.SUCCEEDED, McpToolResults.join(result));
             return JsonRpcResponse.success(request.id, new ToolsCallResult(content, result.isError()));
         });
     }
 
     private static String describe(String toolName, Throwable throwable) {
-        Throwable cause = throwable instanceof java.util.concurrent.CompletionException && throwable.getCause() != null
+        Throwable cause = throwable instanceof CompletionException && throwable.getCause() != null
             ? throwable.getCause()
             : throwable;
         if (cause instanceof McpToolException) {

@@ -27,6 +27,7 @@ import consulo.mcp.tool.McpToolSchema;
 import consulo.mcpServer.impl.internal.McpToolCallContextImpl;
 import consulo.mcpServer.impl.internal.McpToolRegistration;
 import consulo.mcpServer.impl.internal.McpToolRegistry;
+import consulo.mcpServer.impl.internal.McpToolResults;
 import consulo.project.Project;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -105,6 +106,6 @@ public class LocalToolsetAIToolProvider implements AIToolProvider {
         if (throwable != null) {
             return AIToolResult.error(String.valueOf(throwable.getMessage()));
         }
-        return new AIToolResult(String.join("\n", result.getContent()), result.isError());
+        return new AIToolResult(McpToolResults.join(result), result.isError());
     }
 }

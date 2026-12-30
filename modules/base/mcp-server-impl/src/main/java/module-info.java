@@ -9,6 +9,7 @@ import org.jspecify.annotations.NullMarked;
 module consulo.mcp.server.impl {
     requires transitive consulo.mcp.server.api;
     requires consulo.builtin.web.server.api;
+    requires consulo.util.lang;
     requires consulo.ai.api;
     requires consulo.configurable.api;
     requires consulo.component.store.api;

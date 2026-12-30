@@ -11,6 +11,7 @@ module consulo.mcp.server.api {
     requires consulo.ui.api;
 
     exports consulo.mcpServer;
-    exports consulo.mcpServer.skill;
+    exports consulo.mcpServer.internal to consulo.ide.impl;
     exports consulo.mcpServer.localize;
+    exports consulo.mcpServer.skill;
 }
