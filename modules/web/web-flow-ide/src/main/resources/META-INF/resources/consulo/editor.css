@@ -303,7 +303,13 @@
   border-radius: 2px;
 }
 
-.arquill-gutter-band-clickable:hover
+/* the band before the line numbers: the marks of lines next to each other make one stripe */
+.arquill-gutter-band-left
+{
+  border-radius: 0;
+}
+
+.arquill-gutter-band-clickable:not(.arquill-gutter-band-left):hover
 {
   left: calc(var(--arquill-band-left) - 2px);
   width: calc(var(--arquill-band-width) + 4px);
@@ -529,6 +535,13 @@
   font-size: var(--arquill-editor-font-size);
   min-width: calc(1em + 2px);
   z-index: 2;
+  margin-left: var(--arquill-gutter-left-band-width, 0px);
+}
+
+.arquill-mirrored .textviewLeftRuler .ruler.lines
+{
+  margin-left: 0;
+  margin-right: var(--arquill-gutter-left-band-width, 0px);
 }
 
 /* the ruler rows are laid out at the height of a text row but keep the default line height, so the number is

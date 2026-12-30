@@ -22,8 +22,7 @@ import consulo.execution.coverage.CoveragePresentation;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Coverage marks the strip left of the icons. The icon a presentation may carry is not drawn yet - the strip
- * is a few pixels wide and the awt gutter only shows it on hover, which the browser does not report.
+ * Coverage marks the band before the line numbers. The icon a presentation may carry is not drawn yet.
  *
  * @author VISTALL
  * @since 2026-08-01

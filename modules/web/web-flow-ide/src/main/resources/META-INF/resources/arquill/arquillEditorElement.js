@@ -14,6 +14,8 @@
     const LINES_PER_NOTCH = 3;
 
     const BAND_WIDTH = 3;
+    // the band before the line numbers, as wide as the awt one
+    const LEFT_BAND_WIDTH = 10;
     const DELETION_HEIGHT = 4;
     const BAND_HIT_EXTRA = 6;
     const FOLDING_ANNOTATION_TYPE = 'orion.annotation.folding';
@@ -1724,7 +1726,7 @@
         // the vcs change bars, a strip of its own - the awt gutter paints them in the free painters
         // area right of the icons, so they must not land in the marker column
         // the line marker presentations, one absolutely positioned layer per gutter area. the areas the
-        // browser gutter can tell apart are the strip at the start of the icons column, the icons column and the
+        // browser gutter can tell apart are the band before the line numbers, the icons column and the
         // strip right of the folding ruler - the wider awt bands all resolve onto the whole gutter
         const gutterBands = document.createElement('div');
         gutterBands.className = 'arquill-gutter-bands';
@@ -1733,14 +1735,32 @@
         gutterBands.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1';
         element.appendChild(gutterBands);
 
+        // the band before the line numbers takes room only while something is drawn in it, as in the awt gutter
+        let leftBandWidth = 0;
+
+        const reserveLeftBand = bands => {
+            const width = bands.some(band => band.area === 'LEFT_FREE_PAINTERS') ? LEFT_BAND_WIDTH : 0;
+            if (width === leftBandWidth) {
+                return;
+            }
+
+            leftBandWidth = width;
+            element.style.setProperty('--arquill-gutter-left-band-width', width + 'px');
+            // orion keeps the width of the rulers it measured before
+            textView.update(true);
+            scheduleOverlayRender();
+        };
+
         const bandBounds = (area, hostRect) => {
+            const linesRuler = element.querySelector('.textviewLeftRuler .ruler.lines');
             const annotationRuler = element.querySelector('.textviewLeftRuler .ruler.annotations');
             const marksRuler = element.querySelector('.textviewLeftRuler .ruler.marks');
             const foldingRuler = element.querySelector('.textviewLeftRuler .ruler.folding');
-            if (!annotationRuler || !marksRuler || !foldingRuler) {
+            if (!linesRuler || !annotationRuler || !marksRuler || !foldingRuler) {
                 return null;
             }
 
+            const lines = linesRuler.getBoundingClientRect();
             const left = annotationRuler.getBoundingClientRect();
             const marks = marksRuler.getBoundingClientRect();
             const right = foldingRuler.getBoundingClientRect();
@@ -1748,7 +1768,7 @@
             if (element.$arquillMirrored) {
                 switch (area) {
                     case 'LEFT_FREE_PAINTERS':
-                        return { left: marks.right - hostRect.left - BAND_WIDTH, width: BAND_WIDTH };
+                        return { left: lines.right - hostRect.left, width: leftBandWidth };
                     case 'RIGHT_FREE_PAINTERS':
                         return { left: right.left - hostRect.left + 1, width: BAND_WIDTH };
                     case 'ICONS':
@@ -1760,7 +1780,7 @@
 
             switch (area) {
                 case 'LEFT_FREE_PAINTERS':
-                    return { left: marks.left - hostRect.left, width: BAND_WIDTH };
+                    return { left: lines.left - hostRect.left - leftBandWidth, width: leftBandWidth };
                 case 'RIGHT_FREE_PAINTERS':
                     return { left: right.right - hostRect.left - BAND_WIDTH - 1, width: BAND_WIDTH };
                 case 'ICONS':
@@ -1996,7 +2016,9 @@
                 }
 
                 const bar = document.createElement('div');
-                bar.className = 'arquill-gutter-band';
+                bar.className = band.area === 'LEFT_FREE_PAINTERS'
+                    ? 'arquill-gutter-band arquill-gutter-band-left'
+                    : 'arquill-gutter-band';
                 bar.style.position = 'absolute';
                 bar.style.boxSizing = 'border-box';
                 bar.style.setProperty('--arquill-band-left', bounds.left + 'px');
@@ -3839,6 +3861,7 @@
 
             setGutterBands: bands => {
                 element.$arquillGutterBands = bands;
+                reserveLeftBand(bands || []);
                 renderGutterBands();
             },
 
