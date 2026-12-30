@@ -15,13 +15,32 @@
  */
 package consulo.configurable;
 
+import consulo.disposer.Disposable;
+import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.layout.TabbedLayout;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 
-public abstract class CompositeConfigurable<T extends UnnamedConfigurable> implements Configurable {
+/**
+ * Several pages shown as one, each on a tab of its own.
+ */
+public abstract class CompositeConfigurable<T extends Configurable> implements Configurable, Configurable.NoScroll {
   private @Nullable List<T> myConfigurables = null;
+
+  @RequiredUIAccess
+  @Override
+  public Component createUIComponent(Disposable uiDisposable) {
+    TabbedLayout layout = TabbedLayout.create();
+    for (T configurable : getConfigurables()) {
+      Component component = configurable.createUIComponent(uiDisposable);
+      if (component != null) {
+        layout.addTab(configurable.getDisplayName(), component);
+      }
+    }
+    return layout;
+  }
 
   @RequiredUIAccess
   @Override
