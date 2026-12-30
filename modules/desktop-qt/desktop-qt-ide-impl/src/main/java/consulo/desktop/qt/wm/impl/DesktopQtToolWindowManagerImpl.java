@@ -78,7 +78,8 @@ public class DesktopQtToolWindowManagerImpl extends ToolWindowManagerBase {
             @Override
             public void projectClosed(Project project, UIAccess uiAccess) {
                 if (project == myProject) {
-                    DesktopQtToolWindowManagerImpl.this.projectClosed();
+                    // told from a background thread, and the window has to be free before the next project asks for it
+                    uiAccess.giveAndWaitIfNeed(DesktopQtToolWindowManagerImpl.this::projectClosed);
                 }
             }
         });
@@ -108,6 +109,7 @@ public class DesktopQtToolWindowManagerImpl extends ToolWindowManagerBase {
         }
     }
 
+    @RequiredUIAccess
     private void projectClosed() {
         WindowManagerEx windowManager = (WindowManagerEx) myWindowManager.get();
 
