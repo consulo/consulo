@@ -1116,6 +1116,25 @@ public class StringUtilTest {
     }
 
     @Test
+    void testSplitByLines() {
+        assertThat(StringUtil.splitByLines("a\r\nb\rc\nd")).containsExactly("a", "b", "c", "d");
+        assertThat(StringUtil.splitByLines("a\r\n\r\nb")).containsExactly("a", "b");
+        assertThat(StringUtil.splitByLines("a\r\nb", false)).containsExactly("a", "b");
+        assertThat(StringUtil.splitByLines("a\r\n\r\nb", false)).containsExactly("a", "", "b");
+        assertThat(StringUtil.splitByLines("a\r\r\nb", false)).containsExactly("a", "", "b");
+        assertThat(StringUtil.splitByLines("a\n\rb", false)).containsExactly("a", "", "b");
+
+        assertThat(StringUtil.splitByLines(" a \r\n b ", false)).containsExactly("a", "b");
+        assertThat(StringUtil.splitByLines("  a  ")).containsExactly("a");
+        assertThat(StringUtil.splitByLines("\r\na")).containsExactly("a");
+        assertThat(StringUtil.splitByLines(" \r\n\r\n a \r\n b \r\n")).containsExactly("a", "b");
+        assertThat(StringUtil.splitByLines("\r\na", false)).containsExactly("", "a");
+        assertThat(StringUtil.splitByLines(" \r\n a", false)).containsExactly("", "a");
+        assertThat(StringUtil.splitByLines("a\r\n\r\n", false)).containsExactly("a");
+        assertThat(StringUtil.splitByLines("\r\n")).isEmpty();
+    }
+
+    @Test
     void testStartsWith() {
         assertThat(StringUtil.startsWith("foo", "foobar")).isFalse();
         assertThat(StringUtil.startsWith("foobar", "foo")).isTrue();
