@@ -22,6 +22,7 @@ import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.util.VirtualFileUtil;
 
 import java.io.IOException;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -29,7 +30,7 @@ import java.util.regex.Pattern;
  * @author UNV
  * @since 2026-12-30
  */
-public class FileSearcher implements FileProcessor {
+public class FileSearcher implements Predicate<VirtualFile> {
     private static final int MAX_FILE_LENGTH = 1024 * 1024;
     private static final int MAX_RESULT_LENGTH = 90_000;
 
@@ -46,7 +47,7 @@ public class FileSearcher implements FileProcessor {
     }
 
     @Override
-    public boolean process(VirtualFile file) {
+    public boolean test(VirtualFile file) {
         if (file.getLength() > MAX_FILE_LENGTH || file.getFileType().isBinary()) {
             return true;
         }

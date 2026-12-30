@@ -24,17 +24,18 @@ import consulo.mcpServer.McpToolCallContext;
 import consulo.mcpServer.McpToolGroup;
 import consulo.mcpServer.McpToolRegistrar;
 import consulo.mcpServer.McpToolset;
-import consulo.mcpServer.internal.FileProcessor;
 import consulo.mcpServer.internal.FileSearcher;
 import consulo.mcpServer.internal.SearchMatcher;
 import consulo.module.content.ProjectFileIndex;
 import consulo.project.Project;
 import consulo.util.lang.MathUtil;
+import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.util.VirtualFileUtil;
 import jakarta.inject.Singleton;
 
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 /**
@@ -152,13 +153,13 @@ public class SearchToolset implements McpToolset {
      * Walks project content only, so libraries, excluded roots and ignored directories stay out of results.
      * A processor returning false aborts the whole walk, which is what makes the result limits real.
      */
-    private static void visitContent(Project project, FileProcessor processor) {
+    private static void visitContent(Project project, Predicate<VirtualFile> processor) {
         ProjectFileIndex fileIndex = ProjectFileIndex.getInstance(project);
 
         VirtualFileUtil.iterateChildrenRecursively(
             McpProjectPaths.baseDir(project),
             file -> !fileIndex.isExcluded(file) && !fileIndex.isUnderIgnored(file),
-            file -> file.isDirectory() || processor.process(file)
+            file -> file.isDirectory() || processor.test(file)
         );
     }
 }

@@ -74,7 +74,7 @@ public class FileSearcherTest {
         }
 
         boolean process(VirtualFile file) {
-            boolean proceed = mySearcher.process(file);
+            boolean proceed = mySearcher.test(file);
             walkAborted &= !proceed;
             return proceed;
         }
