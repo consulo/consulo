@@ -1,10 +1,11 @@
 package consulo.execution.coverage.impl.internal.action;
 
-import consulo.application.Application;
+import consulo.annotation.access.RequiredReadAction;
+import consulo.application.ReadAction;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.execution.action.Location;
-import consulo.execution.configuration.ModuleBasedConfiguration;
+import consulo.execution.configuration.RunConfigurationBase;
 import consulo.execution.configuration.RunProfile;
 import consulo.execution.coverage.CoverageDataManager;
 import consulo.execution.coverage.CoverageEnabledConfiguration;
@@ -17,14 +18,16 @@ import consulo.execution.test.AbstractTestProxy;
 import consulo.execution.test.TestConsoleProperties;
 import consulo.execution.test.TestFrameworkRunningModel;
 import consulo.execution.test.action.ToggleModelAction;
-import consulo.language.psi.PsiElement;
 import consulo.project.Project;
+import consulo.ui.UIAccess;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnActionEvent;
-import consulo.ui.ex.awt.util.Alarm;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * @author anna
@@ -32,8 +35,9 @@ import java.util.List;
  */
 public class TrackCoverageAction extends ToggleModelAction {
     private final TestConsoleProperties myProperties;
-    private TestFrameworkRunningModel myModel;
+    private @Nullable TestFrameworkRunningModel myModel;
     private @Nullable Disposable myModelListenerDisposable;
+    private @Nullable ScheduledFuture<?> mySelectionUpdate;
 
     public TrackCoverageAction(TestConsoleProperties properties) {
         super(
@@ -47,6 +51,7 @@ public class TrackCoverageAction extends ToggleModelAction {
     }
 
     @Override
+    @RequiredUIAccess
     public void setSelected(AnActionEvent e, boolean state) {
         super.setSelected(e, state);
         if (!TestConsoleProperties.TRACK_CODE_COVERAGE.value(myProperties)) {
@@ -83,8 +88,12 @@ public class TrackCoverageAction extends ToggleModelAction {
             Disposable listenerDisposable = Disposable.newDisposable();
             Disposer.register(model, listenerDisposable);
             myModelListenerDisposable = listenerDisposable;
-            SelectionListener selectionListener = new SelectionListener();
-            model.addSelectionListener(test -> selectionListener.selectionChanged(), listenerDisposable);
+            model.addSelectionListener(test -> selectionChanged(), listenerDisposable);
+            Disposer.register(listenerDisposable, () -> {
+                if (mySelectionUpdate != null) {
+                    mySelectionUpdate.cancel(false);
+                }
+            });
             Disposer.register(model, this::restoreMergedCoverage);
         }
     }
@@ -106,69 +115,66 @@ public class TrackCoverageAction extends ToggleModelAction {
             return null;
         }
 
-        RunProfile runConf = myModel.getProperties().getConfiguration();
-        if (runConf instanceof ModuleBasedConfiguration) {
-            // if coverage supported for run configuration
-            if (CoverageEnabledConfiguration.isApplicableTo((ModuleBasedConfiguration) runConf)) {
-                // Get coverage settings
-                Executor executor = myProperties.getExecutor();
-                if (executor != null && executor.getId().equals(CoverageExecutor.EXECUTOR_ID)) {
-                    return CoverageDataManager.getInstance(myProperties.getProject()).getCurrentSuitesBundle();
-                }
-            }
+        RunProfile configuration = myModel.getProperties().getConfiguration();
+        Executor executor = myProperties.getExecutor();
+        if (configuration instanceof RunConfigurationBase configurationBase
+            && CoverageEnabledConfiguration.isApplicableTo(configurationBase)
+            && executor != null
+            && CoverageExecutor.EXECUTOR_ID.equals(executor.getId())) {
+            return CoverageDataManager.getInstance(myProperties.getProject()).getCurrentSuitesBundle();
         }
         return null;
     }
 
+    @RequiredUIAccess
     private void selectSubCoverage() {
-        CoverageDataManager coverageDataManager = CoverageDataManager.getInstance(myProperties.getProject());
-        CoverageSuitesBundle currentSuite = coverageDataManager.getCurrentSuitesBundle();
-        if (currentSuite != null) {
-            AbstractTestProxy test = myModel.getSelectedTest();
-            List<String> testMethods = new ArrayList<>();
-            if (test != null && !test.isInProgress()) {
-                List<? extends AbstractTestProxy> list = test.getAllTests();
-                for (AbstractTestProxy proxy : list) {
-                    Location location = proxy.getLocation(myProperties.getProject(), myProperties.getScope());
-                    if (location != null) {
-                        PsiElement element = location.getPsiElement();
-                        String name = currentSuite.getCoverageEngine().getTestMethodName(element, proxy);
-                        if (name != null) {
-                            testMethods.add(name);
-                        }
-                    }
-                }
-            }
-            coverageDataManager.selectSubCoverage(currentSuite, testMethods);
+        TestFrameworkRunningModel model = myModel;
+        Project project = myProperties.getProject();
+        CoverageSuitesBundle suite = CoverageDataManager.getInstance(project).getCurrentSuitesBundle();
+        if (model == null || suite == null) {
+            return;
         }
+
+        AbstractTestProxy test = model.getSelectedTest();
+        List<AbstractTestProxy> tests = test == null || test.isInProgress() ? List.of() : new ArrayList<>(test.getAllTests());
+        ReadAction.nonBlocking(() -> findTestMethodNames(suite, tests))
+            .expireWith(model)
+            .coalesceBy(this)
+            .submitDefault()
+            .onSuccess(testMethods -> project.getUIAccess().giveIfNeed(() -> {
+                CoverageDataManager coverageDataManager = CoverageDataManager.getInstance(project);
+                if (coverageDataManager.getCurrentSuitesBundle() == suite && TestConsoleProperties.TRACK_CODE_COVERAGE.value(myProperties)) {
+                    coverageDataManager.selectSubCoverage(suite, testMethods);
+                }
+            }));
     }
 
-    private class SelectionListener {
-        private final Alarm myUpdateCoverageAlarm;
-
-        public SelectionListener() {
-            myUpdateCoverageAlarm = new Alarm(myModel);
+    @RequiredReadAction
+    private List<String> findTestMethodNames(CoverageSuitesBundle suite, List<AbstractTestProxy> tests) {
+        List<String> testMethods = new ArrayList<>();
+        for (AbstractTestProxy proxy : tests) {
+            Location location = proxy.getLocation(myProperties.getProject(), myProperties.getScope());
+            if (location != null) {
+                String name = suite.getCoverageEngine().getTestMethodName(location.getPsiElement(), proxy);
+                if (name != null) {
+                    testMethods.add(name);
+                }
+            }
         }
+        return testMethods;
+    }
 
-        public void selectionChanged() {
-            if (myUpdateCoverageAlarm.isDisposed()) {
-                return;
-            }
-            if (!TestConsoleProperties.TRACK_CODE_COVERAGE.value(myModel.getProperties()) || !isEnabled()) {
-                return;
-            }
-            myUpdateCoverageAlarm.cancelAllRequests();
-            Project project = myModel.getProperties().getProject();
-            CoverageDataManager coverageDataManager = CoverageDataManager.getInstance(project);
-            CoverageSuitesBundle currentSuite = coverageDataManager.getCurrentSuitesBundle();
-            if (currentSuite != null) {
-                if (Application.get().isDispatchThread()) {
-                    myUpdateCoverageAlarm.addRequest(TrackCoverageAction.this::selectSubCoverage, 300);
-                }
-                else if (coverageDataManager.isSubCoverageActive()) {
-                    coverageDataManager.restoreMergedCoverage(currentSuite);
-                }
-            }
+    /**
+     * Waits for the selection to settle, the coverage is shown again for every test it stops at.
+     */
+    @RequiredUIAccess
+    private void selectionChanged() {
+        if (mySelectionUpdate != null) {
+            mySelectionUpdate.cancel(false);
+            mySelectionUpdate = null;
+        }
+        if (TestConsoleProperties.TRACK_CODE_COVERAGE.value(myProperties) && isEnabled()) {
+            mySelectionUpdate = UIAccess.current().getScheduler().schedule(this::selectSubCoverage, 300, TimeUnit.MILLISECONDS);
         }
     }
 }

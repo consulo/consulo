@@ -26,18 +26,18 @@ import consulo.ide.impl.idea.application.options.colors.ColorAndFontOptions;
 import consulo.ide.impl.idea.application.options.colors.ColorAndFontPanelFactory;
 import consulo.ide.impl.idea.application.options.colors.NewColorAndFontPanel;
 import consulo.ide.impl.idea.application.options.colors.SimpleEditorPreview;
-import consulo.ide.impl.idea.codeInspection.export.ExportToHTMLDialog;
+import consulo.ide.impl.idea.codeInspection.export.ExportReportDialogDescriptor;
 import consulo.ide.impl.idea.openapi.options.colors.pages.GeneralColorsPage;
 import consulo.ide.setting.ShowSettingsUtil;
 import consulo.language.editor.colorScheme.setting.ColorSettingsPage;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.ex.dialog.DialogService;
 import jakarta.inject.Singleton;
 
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 
@@ -51,15 +51,10 @@ public class ExecutionCoverageInternalImpl implements ExecutionCoverageInternal 
     @Override
     @RequiredUIAccess
     public CompletableFuture<?> showExportDialog(Project project, String presentableName) {
-        ExportToHTMLDialog dialog = new ExportToHTMLDialog(project, true);
-        dialog.setTitle(ExecutionCoverageLocalize.generateCoverageReportFor(presentableName));
-        dialog.reset();
-        dialog.show();
-        if (!dialog.isOK()) {
-            return CompletableFuture.failedFuture(new CancellationException());
-        }
-        dialog.apply();
-        return CompletableFuture.completedFuture(null);
+        LocalizeValue title = ExecutionCoverageLocalize.generateCoverageReportFor(presentableName);
+        return project.getApplication().getInstance(DialogService.class)
+            .build(project, new ExportReportDialogDescriptor(project, title, true))
+            .showAsync();
     }
 
     @Override

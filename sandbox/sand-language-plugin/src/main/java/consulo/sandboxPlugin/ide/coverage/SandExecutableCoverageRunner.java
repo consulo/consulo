@@ -26,7 +26,7 @@ import consulo.execution.coverage.CoverageEngine;
 public class SandExecutableCoverageRunner extends SandCoverageRunner {
     @Override
     public String getPresentableName() {
-        return "Sand Executable Coverage";
+        return "Sand Executable";
     }
 
     @Override

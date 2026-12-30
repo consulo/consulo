@@ -144,6 +144,8 @@ coverage.view.title:
     text: Coverage
 delete.file:
     text: Delete File
+dialog.message.would.you.like.to.delete.file.and.traces.on.disk:
+    text: Would you like to delete file ''{0}'' and traces directory ''{1}'' on disk?
 dialog.message.would.you.like.to.delete.file.on.disk:
     text: Would you like to delete file ''{0}'' on disk?
 dialog.title.find.tests.by.names:
@@ -174,6 +176,8 @@ lines.covered.info.percent.lines.covered:
     text: '% lines covered'
 link.label.close:
     text: Close
+local.suites.node:
+    text: Local
 marker.code.coverage:
     text: 'marker: code coverage'
 no.coverage.runner.available.for:

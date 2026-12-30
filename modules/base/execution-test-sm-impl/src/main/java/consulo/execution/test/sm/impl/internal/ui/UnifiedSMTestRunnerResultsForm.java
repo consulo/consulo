@@ -15,6 +15,7 @@
  */
 package consulo.execution.test.sm.impl.internal.ui;
 
+import consulo.execution.test.action.ToggleModelActionProvider;
 import consulo.navigation.NavigationRunner;
 import consulo.execution.test.sm.ui.PropagateSelectionHandler;
 import consulo.execution.test.sm.ui.SMTestRunnerResultsViewer;
@@ -122,6 +123,11 @@ public class UnifiedSMTestRunnerResultsForm implements SMTestRunnerResultsViewer
         actionGroup.addSeparator();
         actionGroup.add(new ExpandAllAction());
         actionGroup.add(new CollapseAllAction());
+        myProperties.getProject().getApplication().getExtensionPoint(ToggleModelActionProvider.class).forEach(provider -> {
+            ToggleModelAction action = provider.createToggleModelAction(myProperties);
+            myModelActions.add(action);
+            actionGroup.add(action);
+        });
 
         DefaultActionGroup secondaryGroup = new DefaultActionGroup();
         secondaryGroup.setPopup(true);

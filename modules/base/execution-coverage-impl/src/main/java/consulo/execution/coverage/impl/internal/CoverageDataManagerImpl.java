@@ -46,13 +46,13 @@ import consulo.project.Project;
 import consulo.project.ProjectManager;
 import consulo.project.event.ProjectManagerListener;
 import consulo.project.ui.view.ProjectView;
+import consulo.ui.Component;
 import consulo.ui.MessageBoxBuilder;
 import consulo.ui.MessageBoxRemember;
+import consulo.ui.MessageBoxes;
 import consulo.ui.MessageButtonRole;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.Messages;
-import consulo.ui.ex.awt.UIUtil;
 import consulo.ui.ex.awt.util.Alarm;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.Lists;
@@ -84,6 +84,8 @@ public class CoverageDataManagerImpl extends CoverageDataManager implements Pers
 
     private final List<CoverageSuiteListener> myListeners = Lists.newLockFreeCopyOnWriteList();
     private static final Logger LOG = Logger.getInstance(CoverageDataManagerImpl.class);
+
+    public static final String DELETE_DATA_QUESTION_ID = "coverage.delete.data";
     private final Project myProject;
     private final Set<CoverageSuite> myCoverageSuites = ConcurrentHashMap.newKeySet();
     private boolean myIsProjectClosing = false;
@@ -177,7 +179,7 @@ public class CoverageDataManagerImpl extends CoverageDataManager implements Pers
             tracingEnabled
         );
         if (suiteToMergeWith == null || !name.equals(suiteToMergeWith)) {
-            removeCoverageSuite(suite);
+            removeReplacedSuite(suite);
         }
         myCoverageSuites.remove(suite); // remove previous instance
         myCoverageSuites.add(suite); // add new instance
@@ -219,7 +221,7 @@ public class CoverageDataManagerImpl extends CoverageDataManager implements Pers
         CoverageSuite suite = createCoverageSuite(config, name, coverageRunner, fileProvider);
 
         // remove previous instance
-        removeCoverageSuite(suite);
+        removeReplacedSuite(suite);
 
         // add new instance
         myCoverageSuites.add(suite);
@@ -227,29 +229,64 @@ public class CoverageDataManagerImpl extends CoverageDataManager implements Pers
     }
 
     @Override
-    @RequiredUIAccess
     public void removeCoverageSuite(CoverageSuite suite) {
-        String fileName = suite.getCoverageDataFileName();
+        removeCoverageSuite(suite, null);
+    }
 
+    /**
+     * The suite is gone at once. A data file outside of the caches is deleted only if the user agrees to that.
+     *
+     * @param parent what the question is shown over, the window of the project if null
+     */
+    public void removeCoverageSuite(CoverageSuite suite, @Nullable Component parent) {
+        String fileName = suite.getCoverageDataFileName();
         boolean deleteTraces = suite.isTracingEnabled();
-        if (!FileUtil.isAncestor(ContainerPathManager.get().getSystemPath(), fileName, false)) {
-            String message = ExecutionCoverageLocalize.dialogMessageWouldYouLikeToDeleteFileOnDisk(fileName).get();
-            if (deleteTraces) {
-                message += " And traces directory \'" + FileUtil.getNameWithoutExtension(new File(fileName)) + "\' as well.";
-            }
-            if (Messages.showYesNoDialog(
-                myProject,
-                message,
-                CommonLocalize.titleWarning().get(),
-                UIUtil.getWarningIcon()
-            ) == Messages.YES) {
-                deleteCachedCoverage(fileName, deleteTraces);
-            }
-        }
-        else {
+        if (isCachedData(fileName)) {
             deleteCachedCoverage(fileName, deleteTraces);
         }
+        else if (new File(fileName).exists()) {
+            myProject.getUIAccess().giveIfNeed(() -> askToDeleteData(fileName, deleteTraces, parent));
+        }
+        forgetSuite(suite);
+    }
 
+    /**
+     * Drops a suite another one takes the place of, a data file of the user is left to be overwritten.
+     */
+    private void removeReplacedSuite(CoverageSuite suite) {
+        String fileName = suite.getCoverageDataFileName();
+        if (isCachedData(fileName)) {
+            deleteCachedCoverage(fileName, suite.isTracingEnabled());
+        }
+        forgetSuite(suite);
+    }
+
+    private static boolean isCachedData(String fileName) {
+        return FileUtil.isAncestor(ContainerPathManager.get().getSystemPath(), fileName, false);
+    }
+
+    @RequiredUIAccess
+    private void askToDeleteData(String fileName, boolean deleteTraces, @Nullable Component parent) {
+        LocalizeValue message = deleteTraces
+            ? ExecutionCoverageLocalize.dialogMessageWouldYouLikeToDeleteFileAndTracesOnDisk(
+                fileName,
+                getTracesDirectory(fileName).getName()
+            )
+            : ExecutionCoverageLocalize.dialogMessageWouldYouLikeToDeleteFileOnDisk(fileName);
+        MessageBoxBuilder<Boolean> question = MessageBoxes.yesNo()
+            .id(DELETE_DATA_QUESTION_ID)
+            .asWarning()
+            .title(CommonLocalize.titleWarning())
+            .text(message);
+        CompletableFuture<Boolean> answer = parent == null ? question.showAsync(myProject) : question.showAsync(parent);
+        answer.whenComplete((delete, error) -> {
+            if (Boolean.TRUE.equals(delete)) {
+                deleteCachedCoverage(fileName, deleteTraces);
+            }
+        });
+    }
+
+    private void forgetSuite(CoverageSuite suite) {
         myCoverageSuites.remove(suite);
         if (myCurrentSuitesBundle != null && myCurrentSuitesBundle.contains(suite)) {
             CoverageSuite[] suites = myCurrentSuitesBundle.getSuites();

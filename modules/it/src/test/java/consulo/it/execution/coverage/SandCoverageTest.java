@@ -44,10 +44,12 @@ import consulo.execution.coverage.impl.internal.CoverageDataManagerImpl;
 import consulo.execution.coverage.impl.internal.CoverageDataManagerState;
 import consulo.execution.coverage.impl.internal.CoverageLineMarkerRenderer;
 import consulo.execution.coverage.impl.internal.CoverageLinePopup;
+import consulo.execution.coverage.impl.internal.action.CoverageSuiteChooserDialogDescriptor;
 import consulo.execution.coverage.impl.internal.view.CoverageViewManagerImpl;
 import consulo.execution.coverage.impl.internal.view.UnifiedCoverageView;
 import consulo.headless.ui.impl.HeadlessPopupBase;
 import consulo.it.HeadlessAnswers;
+import consulo.it.HeadlessDialog;
 import consulo.it.HeadlessModules;
 import consulo.it.HeadlessProjectExtension;
 import consulo.it.HeadlessProjects;
@@ -63,13 +65,16 @@ import consulo.project.ui.view.tree.AbstractTreeNode;
 import consulo.sandboxPlugin.ide.coverage.SandCoverageRecorder;
 import consulo.sandboxPlugin.ide.coverage.SandCoverageRunner;
 import consulo.sandboxPlugin.ide.coverage.SandExecutableCoverageRunner;
+import consulo.ui.CheckBoxTree;
 import consulo.ui.Component;
 import consulo.ui.Label;
 import consulo.ui.LightPopup;
 import consulo.ui.MessageButtonRole;
 import consulo.ui.Point2D;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.event.details.ModifiedInputDetails;
 import consulo.ui.event.details.MouseInputDetails;
+import consulo.ui.ex.dialog.DialogService;
 import consulo.ui.layout.Layout;
 import consulo.undoRedo.CommandProcessor;
 import consulo.util.jdom.JDOMUtil;
@@ -399,6 +404,110 @@ public class SandCoverageTest {
                 .singleElement()
                 .satisfies(test -> assertThat(ReadAction.<String, RuntimeException>compute(((PsiNamedElement) test)::getName)).isEqualTo("CalculatorTest"));
         }
+    }
+
+    @Test
+    public void chooserShowsTheCheckedSuites() throws Exception {
+        CoverageSuite first = newSuite("first", SandCoverageRunner.class, List.of());
+        CoverageSuite second = newSuite("second", SandCoverageRunner.class, List.of());
+        choose(new CoverageSuitesBundle(first));
+
+        HeadlessAnswers answers = HeadlessAnswers.of(myDisposable);
+        answers.dialog(CoverageSuiteChooserDialogDescriptor.class, dialog -> {
+            CheckBoxTree<Object> tree = suitesTree(dialog);
+            assertThat(tree.getCheckedValues()).containsExactly(first);
+            tree.setChecked(first, false);
+            tree.setChecked(second, true);
+            dialog.pressOk();
+        });
+        showChooser(answers);
+
+        assertThat(myManager.getCurrentSuitesBundle().getSuites()).containsExactly(second);
+    }
+
+    @Test
+    public void chooserRejectsSuitesOfSeveralEngines() throws Exception {
+        CoverageSuite first = newSuite("first", SandCoverageRunner.class, List.of());
+        CoverageSuite second = newSuite("second", SandExecutableCoverageRunner.class, List.of());
+        choose(new CoverageSuitesBundle(first));
+
+        HeadlessAnswers answers = HeadlessAnswers.of(myDisposable);
+        answers.messageBox(CoverageSuiteChooserDialogDescriptor.DIFFERENT_ENGINES_MESSAGE_ID, MessageButtonRole.OK);
+        answers.dialog(CoverageSuiteChooserDialogDescriptor.class, dialog -> {
+            suitesTree(dialog).setChecked(second, true);
+            dialog.pressOk();
+            dialog.pressCancel();
+        });
+        showChooser(answers);
+
+        assertThat(myManager.getCurrentSuitesBundle().getSuites()).containsExactly(first);
+    }
+
+    @SuppressWarnings("unchecked")
+    @RequiredUIAccess
+    private static CheckBoxTree<Object> suitesTree(HeadlessDialog dialog) {
+        return dialog.find(CoverageSuiteChooserDialogDescriptor.TREE_ID, CheckBoxTree.class);
+    }
+
+    private void showChooser(HeadlessAnswers answers) throws Exception {
+        HeadlessUIThread.run(() -> {
+            Application.get().getInstance(DialogService.class)
+                .build(myProject, new CoverageSuiteChooserDialogDescriptor(myProject, (CoverageDataManagerImpl) myManager))
+                .showAsync();
+        });
+        answers.awaitAllAnswered();
+        HeadlessUIThread.flush();
+        HeadlessProjects.awaitIdle(myProject);
+    }
+
+    @Test
+    public void dataFileOfARemovedSuiteIsKept() throws Exception {
+        assertThat(removeSuite(MessageButtonRole.NO)).exists();
+    }
+
+    @Test
+    public void dataFileOfARemovedSuiteIsDeleted() throws Exception {
+        assertThat(removeSuite(MessageButtonRole.YES)).doesNotExist();
+    }
+
+    /**
+     * @return the data file of the suite
+     */
+    private Path removeSuite(MessageButtonRole answer) throws Exception {
+        CoverageSuite suite = newSuite("a", SandCoverageRunner.class, List.of());
+        choose(new CoverageSuitesBundle(suite));
+
+        HeadlessAnswers answers = HeadlessAnswers.of(myDisposable).messageBox(CoverageDataManagerImpl.DELETE_DATA_QUESTION_ID, answer);
+        HeadlessUIThread.run(() -> myManager.removeCoverageSuite(suite));
+        assertThat(myManager.getSuites()).isEmpty();
+        assertThat(myManager.getCurrentSuitesBundle()).isNull();
+        answers.awaitAllAnswered();
+        HeadlessUIThread.flush();
+        return myDataDirectory.resolve("a.coverage");
+    }
+
+    /**
+     * A run writes to the file of the previous one, a question answered later would delete the new data.
+     */
+    @Test
+    public void replacedSuiteIsNotAskedAbout() throws Exception {
+        CoverageSuite suite = newSuite("a", SandCoverageRunner.class, List.of());
+        HeadlessAnswers answers = HeadlessAnswers.of(myDisposable);
+        HeadlessUIThread.run(() -> myManager.addCoverageSuite(
+            "a.coverage",
+            suite.getCoverageDataFileProvider(),
+            new String[0],
+            System.currentTimeMillis(),
+            null,
+            suite.getRunner(),
+            false,
+            false
+        ));
+        HeadlessUIThread.flush();
+
+        assertThat(answers.shown()).isEmpty();
+        assertThat(myManager.getSuites()).hasSize(1);
+        assertThat(myDataDirectory.resolve("a.coverage")).exists();
     }
 
     @Test

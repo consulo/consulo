@@ -25,7 +25,7 @@ import consulo.container.boot.ContainerPathManager;
 import consulo.ide.impl.idea.codeEditor.printing.ExportToHTMLSettings;
 import consulo.ide.impl.idea.codeInspection.InspectionApplication;
 import consulo.ide.impl.idea.codeInspection.ex.GlobalInspectionContextImpl;
-import consulo.ide.impl.idea.codeInspection.export.ExportToHTMLDialog;
+import consulo.ide.impl.idea.codeInspection.export.ExportReportDialogDescriptor;
 import consulo.ide.impl.idea.codeInspection.export.HTMLExportFrameMaker;
 import consulo.ide.impl.idea.codeInspection.export.HTMLExportUtil;
 import consulo.ide.impl.idea.codeInspection.ui.InspectionNode;
@@ -42,12 +42,14 @@ import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
 import consulo.language.editor.inspection.scheme.Tools;
 import consulo.language.editor.internal.inspection.ScopeToolState;
 import consulo.localize.LocalizeValue;
+import consulo.project.Project;
 import consulo.project.macro.ProjectPathMacroManager;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.awt.Messages;
 import consulo.ui.ex.awt.tree.TreeUtil;
+import consulo.ui.ex.dialog.DialogService;
 import consulo.ui.ex.popup.BaseListPopupStep;
 import consulo.ui.ex.popup.JBPopupFactory;
 import consulo.ui.ex.popup.ListPopup;
@@ -95,25 +97,34 @@ public class ExportHTMLAction extends AnAction implements DumbAware {
             new BaseListPopupStep<String>(InspectionLocalize.inspectionActionExportPopupTitle().get(), new String[]{HTML, XML}) {
                 @Override
                 public PopupStep onChosen(String selectedValue, boolean finalChoice) {
-                    return doFinalStep(() -> exportHTML(Comparing.strEqual(selectedValue, HTML)));
+                    return doFinalStep(() -> showExportDialog(Comparing.strEqual(selectedValue, HTML)));
                 }
             });
         InspectionResultsView.showPopup(e, popup);
     }
 
-    private void exportHTML(boolean exportToHTML) {
-        ExportToHTMLDialog exportToHTMLDialog = new ExportToHTMLDialog(myView.getProject(), exportToHTML);
-        ExportToHTMLSettings exportToHTMLSettings = ExportToHTMLSettings.getInstance(myView.getProject());
+    @RequiredUIAccess
+    private void showExportDialog(boolean exportToHTML) {
+        Project project = myView.getProject();
+        ExportToHTMLSettings exportToHTMLSettings = ExportToHTMLSettings.getInstance(project);
         if (exportToHTMLSettings.OUTPUT_DIRECTORY == null) {
             exportToHTMLSettings.OUTPUT_DIRECTORY = ContainerPathManager.get().getHomePath() + File.separator + "inspections";
         }
-        exportToHTMLDialog.reset();
-        exportToHTMLDialog.show();
-        if (!exportToHTMLDialog.isOK()) {
-            return;
-        }
-        exportToHTMLDialog.apply();
+        project.getApplication().getInstance(DialogService.class)
+            .build(
+                project,
+                new ExportReportDialogDescriptor(project, InspectionLocalize.inspectionExportDialogTitle(), exportToHTML)
+            )
+            .showAsync()
+            .whenComplete((value, error) -> {
+                if (error == null) {
+                    exportHTML(exportToHTML);
+                }
+            });
+    }
 
+    private void exportHTML(boolean exportToHTML) {
+        ExportToHTMLSettings exportToHTMLSettings = ExportToHTMLSettings.getInstance(myView.getProject());
         String outputDirectoryName = exportToHTMLSettings.OUTPUT_DIRECTORY;
         Application application = Application.get();
         application.invokeLater(() -> {

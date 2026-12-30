@@ -33,7 +33,7 @@ public class SandCoverageRunner extends CoverageRunner {
 
     @Override
     public String getPresentableName() {
-        return "Sand Coverage";
+        return "Sand";
     }
 
     @Override

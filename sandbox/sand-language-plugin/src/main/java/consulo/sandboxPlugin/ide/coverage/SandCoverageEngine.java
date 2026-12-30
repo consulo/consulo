@@ -1,5 +1,6 @@
 package consulo.sandboxPlugin.ide.coverage;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.ReadAction;
 import consulo.codeEditor.Editor;
@@ -188,23 +189,29 @@ public class SandCoverageEngine extends CoverageEngine {
         for (String testName : testNames) {
             classNames.add(testName.split("_", 2)[0]);
         }
-        return ReadAction.compute(() -> {
-            List<PsiElement> tests = new ArrayList<>();
-            PsiManager psiManager = PsiManager.getInstance(project);
-            ProjectRootManager.getInstance(project).getFileIndex().iterateContent(file -> {
-                if (!file.isDirectory()
-                    && file.getFileType() == SandFileType.INSTANCE
-                    && psiManager.findFile(file) instanceof SandFile sandFile) {
-                    for (SandClass sandClass : PsiTreeUtil.getChildrenOfTypeAsList(sandFile, SandClass.class)) {
-                        if (classNames.contains(sandClass.getName())) {
-                            tests.add(sandClass);
-                        }
+        return ReadAction.compute(() -> findClasses(classNames, project));
+    }
+
+    /**
+     * @return the classes of the names, wherever in the content of the project they are
+     */
+    @RequiredReadAction
+    public static List<PsiElement> findClasses(Set<String> classNames, Project project) {
+        List<PsiElement> tests = new ArrayList<>();
+        PsiManager psiManager = PsiManager.getInstance(project);
+        ProjectRootManager.getInstance(project).getFileIndex().iterateContent(file -> {
+            if (!file.isDirectory()
+                && file.getFileType() == SandFileType.INSTANCE
+                && psiManager.findFile(file) instanceof SandFile sandFile) {
+                for (SandClass sandClass : PsiTreeUtil.getChildrenOfTypeAsList(sandFile, SandClass.class)) {
+                    if (classNames.contains(sandClass.getName())) {
+                        tests.add(sandClass);
                     }
                 }
-                return true;
-            });
-            return tests;
+            }
+            return true;
         });
+        return tests;
     }
 
     @Override

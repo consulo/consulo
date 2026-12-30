@@ -1,11 +1,14 @@
 package consulo.execution.coverage.impl.internal.action;
 
 import consulo.annotation.component.ActionImpl;
+import consulo.execution.coverage.CoverageDataManager;
+import consulo.execution.coverage.impl.internal.CoverageDataManagerImpl;
 import consulo.execution.coverage.localize.ExecutionCoverageLocalize;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.LegacyAnAction;
+import consulo.ui.ex.dialog.DialogService;
 
 /**
  * @author ven
@@ -20,7 +23,10 @@ public class SwitchCoverageSuiteAction extends LegacyAnAction {
     @RequiredUIAccess
     public void actionPerformed(AnActionEvent e) {
         Project project = e.getRequiredData(Project.KEY);
-        new CoverageSuiteChooserDialog(project).show();
+        CoverageDataManagerImpl coverageManager = (CoverageDataManagerImpl) CoverageDataManager.getInstance(project);
+        project.getApplication().getInstance(DialogService.class)
+            .build(project, new CoverageSuiteChooserDialogDescriptor(project, coverageManager))
+            .showAsync();
     }
 
     @Override
