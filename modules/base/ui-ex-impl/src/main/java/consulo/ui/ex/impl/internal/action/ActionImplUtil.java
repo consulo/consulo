@@ -20,6 +20,7 @@ import consulo.application.Application;
 import consulo.application.dumb.IndexNotReadyException;
 import consulo.application.ui.UISettings;
 import consulo.application.util.registry.Registry;
+import consulo.dataContext.AsyncDataContext;
 import consulo.dataContext.DataContext;
 import consulo.dataContext.DataManager;
 import consulo.disposer.Disposable;
@@ -211,13 +212,19 @@ public class ActionImplUtil {
      * session, attach a self-contained one built from the event's data context and place.
      */
     public static void ensureUpdateSession(AnActionEvent e) {
+        if (e.getUpdateSession() == ActionUpdateSession.EMPTY) {
+            ensureUpdateSession(e, DataManager.getInstance().createAsyncDataContext(e.getDataContext()));
+        }
+    }
+
+    public static void ensureUpdateSession(AnActionEvent e, AsyncDataContext context) {
         if (e.getUpdateSession() != ActionUpdateSession.EMPTY) {
             return;
         }
         ActionUpdater updater = new ActionUpdater(
             ActionManager.getInstance(),
             new BasePresentationFactory(),
-            DataManager.getInstance().createAsyncDataContext(e.getDataContext()),
+            context,
             e.getPlace(),
             e.isFromContextMenu(),
             e.isFromActionToolbar(),

@@ -21,6 +21,10 @@ import consulo.application.progress.ProgressIndicator;
 import consulo.application.progress.ProgressIndicatorListener;
 import consulo.application.progress.ProgressManager;
 import consulo.component.ProcessCanceledException;
+import consulo.dataContext.AsyncDataContext;
+import consulo.dataContext.DataContext;
+import consulo.dataContext.DataContextWrapper;
+import consulo.dataContext.DataManager;
 import consulo.project.DumbService;
 import consulo.project.Project;
 import consulo.ui.UIAccess;
@@ -33,6 +37,8 @@ import consulo.util.concurrent.coroutine.CoroutineContext;
 import consulo.util.concurrent.coroutine.CoroutineContextOwner;
 import consulo.util.concurrent.coroutine.CoroutineException;
 import consulo.util.concurrent.coroutine.CoroutineScope;
+import consulo.util.dataholder.Key;
+import org.jspecify.annotations.Nullable;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -124,11 +130,9 @@ public final class ActionRunnerAsync {
     }
 
     private static CompletableFuture<?> launchUpdateAsync(AnAction action, AnActionEvent e) {
-        // a single-action update outside an expansion still needs an update session so group actions can resolve
-        // their children/presentations
-        ActionImplUtil.ensureUpdateSession(e);
+        AnActionEvent updateEvent = createUpdateEvent(e);
 
-        Coroutine<?, ?> coroutine = ActionUpdateInvoker.createUpdateCoroutine(action, e);
+        Coroutine<?, ?> coroutine = ActionUpdateInvoker.createUpdateCoroutine(action, updateEvent);
         if (coroutine == null) {
             return CompletableFuture.completedFuture(null);
         }
@@ -152,6 +156,48 @@ public final class ActionRunnerAsync {
         }
 
         return coroutine.runAsync(scope, null).toFuture();
+    }
+
+    /**
+     * The update runs outside the ui thread, where a live context has no answer for what only the ui thread knows, like the selection of
+     * a tree: an action which needs it would be disabled. So the update asks a snapshot, as the update of a menu does.
+     *
+     * @return an event with the same presentation
+     */
+    private static AnActionEvent createUpdateEvent(AnActionEvent e) {
+        DataContext context = e.getDataContext();
+        AsyncDataContext snapshot = DataManager.getInstance().createAsyncDataContext(context);
+
+        // a single-action update outside an expansion still needs an update session so group actions can resolve
+        // their children/presentations
+        ActionImplUtil.ensureUpdateSession(e, snapshot);
+        if (snapshot == context) {
+            return e;
+        }
+
+        DataContext updateContext = new DataContextWrapper(context) {
+            @Override
+            public <T> @Nullable T getData(Key<T> key) {
+                T data = snapshot.getData(key);
+                // the snapshot has only what the components provide, a caller may have added its own data
+                return data != null ? data : super.getData(key);
+            }
+        };
+
+        AnActionEvent updateEvent = new AnActionEvent(
+            e.getInputEvent(),
+            updateContext,
+            e.getPlace(),
+            e.getPresentation(),
+            e.getActionManager(),
+            e.getModifiers(),
+            e.isFromContextMenu(),
+            e.isFromActionToolbar(),
+            e.getUIEvent()
+        );
+        updateEvent.setInjectedContext(e.isInInjectedContext());
+        updateEvent.setUpdateSession(e.getUpdateSession());
+        return updateEvent;
     }
 
     private static Throwable unwrapCoroutineException(Throwable throwable) {
