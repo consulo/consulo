@@ -13,6 +13,8 @@ module consulo.file.editor.impl {
     requires consulo.language.editor.impl;
 
     requires consulo.ide.api;
+    requires consulo.http.api;
+    requires consulo.virtual.file.system.http.api;
     requires consulo.project.ui.impl;
     requires consulo.ui.ex.impl;
     requires consulo.ui.impl;

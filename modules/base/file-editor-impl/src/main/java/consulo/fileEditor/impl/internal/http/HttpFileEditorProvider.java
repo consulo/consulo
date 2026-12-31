@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.ide.impl.idea.openapi.fileEditor.impl.http;
+package consulo.fileEditor.impl.internal.http;
 
 import org.jspecify.annotations.Nullable;
 import consulo.util.concurrent.coroutine.Coroutine;
@@ -42,26 +42,26 @@ public class HttpFileEditorProvider implements FileEditorProvider<FileEditorRequ
   }
 
   @RequiredUIAccess
-  
   @Override
   public FileEditor create(FileEditorRequest<HttpVirtualFile> request) {
     return new HttpFileEditor(request.project(), request.file());
   }
 
-  
+  @Override
   public FileEditorState readState(Element sourceElement, Project project, VirtualFile file) {
     return new TextEditorState();
   }
 
+  @Override
   public void writeState(FileEditorState state, Project project, Element targetElement) {
   }
 
-  
+  @Override
   public String getEditorTypeId() {
     return "httpFileEditor";
   }
 
-  
+  @Override
   public FileEditorPolicy getPolicy() {
     return FileEditorPolicy.HIDE_DEFAULT_EDITOR;
   }

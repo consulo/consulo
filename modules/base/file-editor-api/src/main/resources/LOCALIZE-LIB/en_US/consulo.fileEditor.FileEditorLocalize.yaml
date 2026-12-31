@@ -142,3 +142,11 @@ unsaved.files.restore.restore:
     text: Restore
 unsaved.files.restore.title:
     text: Unsaved changes of the last session
+remote.file.cannot.find.local.message:
+    text: "Cannot find local file for ''{0}''"
+remote.file.find.local.action.text:
+    text: Find Local File
+remote.file.reload.action.text:
+    text: Reload File
+remote.file.select.target.popup.title:
+    text: Select Target File

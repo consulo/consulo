@@ -13,23 +13,21 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.ide.impl.idea.openapi.fileEditor.impl.http;
+package consulo.fileEditor.impl.internal.http;
 
-import consulo.annotation.component.ComponentScope;
-import consulo.annotation.component.ExtensionAPI;
+import consulo.annotation.component.ExtensionImpl;
 import consulo.ui.ex.action.AnAction;
-import consulo.component.extension.ExtensionPointName;
 import consulo.project.Project;
 import consulo.virtualFileSystem.http.HttpVirtualFile;
 
 /**
  * @author nik
  */
-@ExtensionAPI(ComponentScope.APPLICATION)
-public abstract class RemoteFileEditorActionProvider {
-    public static final ExtensionPointName<RemoteFileEditorActionProvider> EP_NAME =
-        ExtensionPointName.create(RemoteFileEditorActionProvider.class);
-
-    
-    public abstract AnAction[] createToolbarActions(Project project, HttpVirtualFile file);
+@ExtensionImpl
+public class LangRemoteFileEditorActionProvider extends RemoteFileEditorActionProvider {
+  
+  @Override
+  public AnAction[] createToolbarActions(Project project, HttpVirtualFile file) {
+    return new AnAction[] {new JumpFromRemoteFileToLocalAction(file, project)};
+  }
 }

@@ -13,11 +13,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.ide.impl.idea.openapi.fileEditor.impl.http;
+package consulo.fileEditor.impl.internal.http;
 
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ExtensionAPI;
-import consulo.component.extension.ExtensionPointName;
 import consulo.project.Project;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
@@ -27,7 +26,5 @@ import org.jspecify.annotations.Nullable;
  */
 @ExtensionAPI(ComponentScope.APPLICATION)
 public abstract class LocalFileFinder {
-    public static final ExtensionPointName<LocalFileFinder> EP_NAME = ExtensionPointName.create(LocalFileFinder.class);
-
     public abstract @Nullable VirtualFile findLocalFile(String url, Project project);
 }

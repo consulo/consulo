@@ -79,7 +79,7 @@ public class RemoteFileInfoImpl implements RemoteFileInfo {
     @Override
     public void restartDownloading() {
         synchronized (myLock) {
-            myErrorMessage = null;
+            myErrorMessage = LocalizeValue.empty();
             myPrevLocalFile = myLocalVirtualFile;
             myLocalVirtualFile = null;
             myState = RemoteFileState.DOWNLOADING_NOT_STARTED;
@@ -163,7 +163,7 @@ public class RemoteFileInfoImpl implements RemoteFileInfo {
             myLocalVirtualFile = localFile;
             myPrevLocalFile = null;
             myState = RemoteFileState.DOWNLOADED;
-            myErrorMessage = null;
+            myErrorMessage = LocalizeValue.empty();
         }
         for (FileDownloadingListener listener : myListeners) {
             listener.fileDownloaded(localFile);
@@ -241,7 +241,7 @@ public class RemoteFileInfoImpl implements RemoteFileInfo {
                 myLocalVirtualFile = myPrevLocalFile;
                 myLocalFile = VirtualFileUtil.virtualToIoFile(myLocalVirtualFile);
                 myState = RemoteFileState.DOWNLOADED;
-                myErrorMessage = null;
+                myErrorMessage = LocalizeValue.empty();
             }
             else {
                 myState = RemoteFileState.ERROR_OCCURRED;
