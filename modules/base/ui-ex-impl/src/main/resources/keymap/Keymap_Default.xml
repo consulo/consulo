@@ -1073,9 +1073,6 @@
     <keyboard-shortcut first-keystroke="control M"/>
     <keyboard-shortcut first-keystroke="control E"/>
   </action>
-  <action id="AddToFavoritesPopup">
-    <keyboard-shortcut first-keystroke="alt shift F"/>
-  </action>
   <action id="CodeInspection.OnEditor">
     <keyboard-shortcut first-keystroke="alt shift I"/>
   </action>

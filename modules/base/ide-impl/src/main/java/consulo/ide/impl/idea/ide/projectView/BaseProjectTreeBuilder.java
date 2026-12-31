@@ -5,7 +5,6 @@ package consulo.ide.impl.idea.ide.projectView;
 import consulo.application.progress.ProgressIndicator;
 import consulo.application.ui.wm.FocusRequestor;
 import consulo.application.util.registry.Registry;
-import consulo.bookmark.ui.view.FavoritesTreeNodeDescriptor;
 import consulo.language.psi.PsiDirectory;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
@@ -116,9 +115,6 @@ public abstract class BaseProjectTreeBuilder extends AbstractTreeBuilder {
             DefaultMutableTreeNode defaultMutableTreeNode = (DefaultMutableTreeNode)childAt;
             if (defaultMutableTreeNode.getUserObject() instanceof AbstractTreeNode abstractTreeNode) {
                 result.add(abstractTreeNode);
-            }
-            else if (defaultMutableTreeNode.getUserObject() instanceof FavoritesTreeNodeDescriptor favTreeNodeDescr) {
-                result.add(favTreeNodeDescr.getElement());
             }
         }
         return result;

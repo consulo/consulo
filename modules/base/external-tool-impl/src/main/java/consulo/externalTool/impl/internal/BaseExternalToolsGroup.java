@@ -36,7 +36,7 @@ public abstract class BaseExternalToolsGroup<T extends Tool> extends SimpleActio
         ActionPlaces.TYPE_HIERARCHY_VIEW_POPUP,
         ActionPlaces.CALL_HIERARCHY_VIEW_POPUP,
         ActionPlaces.METHOD_HIERARCHY_VIEW_POPUP,
-        ActionPlaces.FAVORITES_VIEW_POPUP,
+        ActionPlaces.BOOKMARKS_VIEW_POPUP,
         ActionPlaces.SCOPE_VIEW_POPUP,
         ActionPlaces.NAVIGATION_BAR_POPUP
     );

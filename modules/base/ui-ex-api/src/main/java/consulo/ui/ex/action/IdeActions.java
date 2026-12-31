@@ -324,20 +324,6 @@ public interface IdeActions {
 
     String GROUP_TESTSTATISTICS_POPUP = "TestStatisticsTablePopupMenu";
 
-    String GROUP_FAVORITES_VIEW_POPUP = "FavoritesViewPopupMenu";
-
-    String ADD_TO_FAVORITES = "AddToFavorites";
-
-    String REMOVE_FROM_FAVORITES = "RemoveFromFavorites";
-
-    String ADD_NEW_FAVORITES_LIST = "AddNewFavoritesList";
-
-    String RENAME_FAVORITES_LIST = "RenameFavoritesList";
-
-    String REMOVE_FAVORITES_LIST = "RemoveFavoritesList";
-
-    String REMOVE_ALL_FAVORITES_LISTS_BUT_THIS = "RemoveAllFavoritesListsButThis";
-
     String GROUP_SCOPE_VIEW_POPUP = "ScopeViewPopupMenu";
 
     String GROUP_J2EE_VIEW_POPUP = "J2EEViewPopupMenu";

@@ -15,12 +15,12 @@
  */
 package consulo.ide.impl.projectView;
 
-import consulo.navigation.NavigationRunner;
 import consulo.annotation.access.RequiredReadAction;
+import consulo.bookmark.event.BookmarksListener;
+import consulo.bookmark.event.FileBookmarksListener;
 import consulo.dataContext.DataSink;
 import consulo.disposer.Disposer;
 import consulo.ide.impl.idea.ide.projectView.impl.AbstractProjectViewPSIPane;
-import consulo.ide.impl.idea.ide.projectView.impl.GroupByTypeComparator;
 import consulo.ide.impl.idea.ide.projectView.impl.ProjectAbstractTreeStructureBase;
 import consulo.ide.impl.idea.ide.util.DeleteHandler;
 import consulo.language.content.ProjectRootsUtil;
@@ -36,11 +36,13 @@ import consulo.module.Module;
 import consulo.module.content.ModuleRootManager;
 import consulo.module.content.ProjectRootManager;
 import consulo.navigation.Navigatable;
+import consulo.navigation.NavigationRunner;
 import consulo.project.Project;
 import consulo.project.ui.view.ProjectView;
 import consulo.project.ui.view.internal.node.LibraryGroupElement;
 import consulo.project.ui.view.internal.node.NamedLibraryElement;
 import consulo.project.ui.view.tree.AbstractTreeNode;
+import consulo.project.ui.view.tree.GroupByTypeComparator;
 import consulo.project.ui.view.tree.ModuleGroup;
 import consulo.project.ui.view.tree.ProjectViewNode;
 import consulo.ui.Component;
@@ -170,6 +172,9 @@ public class UnifiedProjectViewTreePaneView implements UnifiedProjectViewPaneVie
                 refreshLoadedPresentations(file, false);
             }
         }, this);
+
+        project.getMessageBus().connect(this)
+            .subscribe(BookmarksListener.class, new FileBookmarksListener(file -> refreshLoadedPresentations(file, false)));
 
         UiThreadPsiTreeChangeListener.register(project, new MyPsiTreeChangeListener(), this);
     }

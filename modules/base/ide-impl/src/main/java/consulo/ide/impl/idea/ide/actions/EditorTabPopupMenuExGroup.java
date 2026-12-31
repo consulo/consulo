@@ -18,8 +18,6 @@ package consulo.ide.impl.idea.ide.actions;
 import consulo.annotation.component.ActionImpl;
 import consulo.annotation.component.ActionRef;
 import consulo.application.dumb.DumbAware;
-import consulo.ide.impl.idea.ide.favoritesTreeView.actions.AddAllToFavoritesActionGroup;
-import consulo.ide.impl.idea.ide.favoritesTreeView.actions.AddToFavoritesActionGroup;
 import consulo.platform.base.localize.ActionLocalize;
 import consulo.ui.ex.action.AnSeparator;
 import consulo.ui.ex.action.DefaultActionGroup;
@@ -33,8 +31,8 @@ import consulo.ui.ex.action.IdeActions;
     id = "EditorTabPopupMenuEx",
     children = {
         @ActionRef(type = AnSeparator.class),
-        @ActionRef(type = AddToFavoritesActionGroup.class),
-        @ActionRef(type = AddAllToFavoritesActionGroup.class),
+        @ActionRef(id = "popup@ExpandableBookmarkContextMenu"),
+        @ActionRef(id = "BookmarkOpenTabs"),
         @ActionRef(type = AnSeparator.class),
         @ActionRef(type = RunContextPopupGroup.class),
         @ActionRef(id = IdeActions.GROUP_VERSION_CONTROLS),

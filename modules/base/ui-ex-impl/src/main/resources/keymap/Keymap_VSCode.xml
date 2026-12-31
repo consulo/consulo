@@ -15,7 +15,6 @@
   <action id="ActivateVersionControlToolWindow">
     <keyboard-shortcut first-keystroke="shift ctrl g"/>
   </action>
-  <action id="AddToFavoritesPopup"/>
   <action id="Back">
     <keyboard-shortcut first-keystroke="alt left"/>
   </action>

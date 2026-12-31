@@ -358,8 +358,6 @@ tool.window.name.dependency.viewer:
     text: Dependency Viewer
 tool.window.name.documentation:
     text: Documentation
-tool.window.name.favorites:
-    text: Favorites
 tool.window.name.find:
     text: Find
 tool.window.name.hierarchy:

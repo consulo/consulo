@@ -454,7 +454,7 @@
             <separator/>
             <reference ref="ProjectViewPopupMenuRefactoringGroup"/>
             <separator/>
-            <reference ref="AddToFavorites"/>
+            <reference ref="popup@ExpandableBookmarkContextMenu"/>
             <separator/>
             <reference ref="ProjectViewPopupMenuModifyGroup"/>
             <separator/>
@@ -486,7 +486,7 @@
             <separator/>
             <reference ref="ProjectViewPopupMenuRefactoringGroup"/>
             <separator/>
-            <reference ref="AddToFavorites"/>
+            <reference ref="popup@ExpandableBookmarkContextMenu"/>
             <separator/>
             <reference ref="ProjectViewPopupMenuModifyGroup"/>
             <separator/>
@@ -494,44 +494,6 @@
             <separator/>
             <reference ref="VersionControlsGroup"/>
             <reference ref="SynchronizeCurrentFile"/>
-            <separator/>
-            <reference ref="ExternalToolsGroup"/>
-            <separator/>
-            <reference ref="ProjectViewPopupMenuSettingsGroup"/>
-        </group>
-
-        <group id="FavoritesViewPopupMenu">
-            <reference ref="NewGroup"/>
-            <reference ref="AssociateWithFileType"/>
-            <separator/>
-            <reference ref="CutCopyPasteGroup"/>
-            <reference ref="EditSource"/>
-            <separator/>
-            <reference ref="FindUsages"/>
-            <reference ref="FindInPath"/>
-            <reference ref="ReplaceInPath"/>
-            <separator/>
-            <reference ref="ProjectViewPopupMenuRefactoringGroup"/>
-            <separator/>
-            <action id="RenameFavoritesList" class="consulo.ide.impl.idea.ide.favoritesTreeView.actions.RenameFavoritesListAction"
-                    use-shortcut-of="RenameElement"/>
-            <action id="RemoveFromFavorites" class="consulo.ide.impl.idea.ide.favoritesTreeView.actions.DeleteFromFavoritesAction"/>
-            <action id="EditFavorites" class="consulo.ide.impl.idea.ide.favoritesTreeView.actions.EditFavoritesAction"/>
-            <reference ref="AddToFavorites"/>
-            <reference ref="SendToFavoritesGroup"/>
-            <separator/>
-            <reference ref="ProjectViewPopupMenuModifyGroup"/>
-            <separator/>
-            <reference ref="ProjectViewPopupMenuRunGroup"/>
-            <separator/>
-            <reference ref="VersionControlsGroup"/>
-            <reference ref="SynchronizeCurrentFile"/>
-            <separator/>
-            <reference ref="RevealIn"/>
-            <reference ref="ShowFilePath"/>
-            <separator/>
-            <reference ref="CompareTwoFiles"/>
-            <reference ref="CompareFileWithEditor"/>
             <separator/>
             <reference ref="ExternalToolsGroup"/>
             <separator/>
@@ -550,7 +512,7 @@
             <reference ref="FindUsages"/>
             <reference ref="RefactoringMenu"/>
             <separator/>
-            <reference ref="AddToFavorites"/>
+            <reference ref="popup@ExpandableBookmarkContextMenu"/>
             <separator/>
             <reference ref="CutCopyPasteGroup"/>
             <separator/>
@@ -765,7 +727,6 @@
         <reference ref="AnalyzeMenu">
             <add-to-group group-id="ProjectViewPopupMenu" anchor="after" relative-to-action="ReplaceInPath"/>
             <add-to-group group-id="NavbarPopupMenu" anchor="after" relative-to-action="ReplaceInPath"/>
-            <add-to-group group-id="FavoritesViewPopupMenu" anchor="after" relative-to-action="ReplaceInPath"/>
             <add-to-group group-id="EditorPopupMenu1" anchor="after" relative-to-action="FindUsages"/>
         </reference>
 
@@ -788,7 +749,6 @@
         <action id="PackageFile" class="consulo.compiler.impl.internal.action.PackageFileAction" use-shortcut-of="Compile">
             <add-to-group group-id="EditorPopupMenu" anchor="after" relative-to-action="Compile"/>
             <add-to-group group-id="ProjectViewPopupMenu" anchor="before" relative-to-action="MakeModule"/>
-            <add-to-group group-id="FavoritesViewPopupMenu" anchor="before" relative-to-action="MakeModule"/>
             <add-to-group group-id="ScopeViewPopupMenu" anchor="before" relative-to-action="MakeModule"/>
         </action>
 
@@ -815,7 +775,7 @@
             <reference ref="FindUsages"/>
             <reference ref="RefactoringMenu"/>
             <separator/>
-            <reference ref="AddToFavorites"/>
+            <reference ref="popup@ExpandableBookmarkContextMenu"/>
             <separator/>
             <reference ref="RunContextPopupGroup"/>
             <separator/>
@@ -840,7 +800,7 @@
             <reference ref="FindUsages"/>
             <reference ref="RefactoringMenu"/>
             <separator/>
-            <reference ref="AddToFavorites"/>
+            <reference ref="popup@ExpandableBookmarkContextMenu"/>
             <separator/>
             <reference ref="Compile"/>
             <reference ref="RunContextPopupGroup"/>
@@ -862,7 +822,7 @@
             <reference ref="FindUsages"/>
             <reference ref="RefactoringMenu"/>
             <separator/>
-            <reference ref="AddToFavorites"/>
+            <reference ref="popup@ExpandableBookmarkContextMenu"/>
             <separator/>
             <reference ref="Compile"/>
             <reference ref="RunAPT"/>
@@ -897,7 +857,7 @@
             <reference ref="ShowPackageDepsGroup"/>
             <reference ref="RefactoringMenu"/>
             <separator/>
-            <reference ref="AddToFavorites"/>
+            <reference ref="popup@ExpandableBookmarkContextMenu"/>
             <separator/>
             <reference ref="TypeHierarchy"/>
             <reference ref="ReformatCode"/>

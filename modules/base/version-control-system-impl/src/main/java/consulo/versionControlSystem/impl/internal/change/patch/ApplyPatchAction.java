@@ -92,11 +92,6 @@ import static consulo.versionControlSystem.impl.internal.patch.PatchFileType.isP
             anchor = ActionRefAnchor.AFTER,
             relatedToAction = @ActionRef(id = IdeActions.ACTION_EDIT_SOURCE)
         ),
-        @ActionParentRef(
-            value = @ActionRef(id = "FavoritesViewPopupMenu"),
-            anchor = ActionRefAnchor.AFTER,
-            relatedToAction = @ActionRef(id = IdeActions.ACTION_EDIT_SOURCE)
-        ),
     }
 )
 public class ApplyPatchAction extends LegacyDumbAwareAction {

@@ -54,8 +54,7 @@ public abstract class ActionPlaces {
     public static final String PROJECT_VIEW_POPUP = "ProjectViewPopup";
     public static final String PROJECT_VIEW_TOOLBAR = "ProjectViewToolbar";
 
-    public static final String FAVORITES_VIEW_POPUP = "FavoritesPopup";
-    public static final String FAVORITES_VIEW_TOOLBAR = "FavoritesViewToolbar";
+    public static final String BOOKMARKS_VIEW_POPUP = "BookmarksPopup";
 
     public static final String STATUS_BAR_PLACE = "StatusBarPlace";
 
@@ -192,7 +191,7 @@ public abstract class ActionPlaces {
         EDITOR_TAB_POPUP,
         COMMANDER_POPUP,
         PROJECT_VIEW_POPUP,
-        FAVORITES_VIEW_POPUP,
+        BOOKMARKS_VIEW_POPUP,
         SCOPE_VIEW_POPUP,
         TESTTREE_VIEW_POPUP,
         TESTSTATISTICS_VIEW_POPUP,

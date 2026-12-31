@@ -2,16 +2,13 @@
 package consulo.ide.impl.idea.ide.projectView.impl;
 
 import consulo.application.util.registry.Registry;
+import consulo.bookmark.event.BookmarksListener;
+import consulo.bookmark.event.FileBookmarksListener;
 import consulo.component.messagebus.MessageBusConnection;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.ide.impl.idea.ide.CopyPasteUtil;
-import consulo.bookmark.Bookmark;
-import consulo.bookmark.event.BookmarksListener;
 import consulo.ide.impl.idea.ide.projectView.ProjectViewPsiTreeChangeListener;
-import consulo.project.ui.view.ProjectViewPaneSelectionHelper;
-import consulo.project.ui.view.ProjectViewPaneSelectionHelper.SelectionDescriptor;
-import consulo.ui.ex.awt.tree.RestoreSelectionListener;
 import consulo.ide.impl.idea.ui.tree.TreeCollector;
 import consulo.ide.impl.idea.ui.tree.project.ProjectFileNodeUpdater;
 import consulo.language.editor.wolfAnalyzer.ProblemListener;
@@ -20,8 +17,11 @@ import consulo.language.psi.PsiManager;
 import consulo.language.psi.PsiUtilCore;
 import consulo.logging.Logger;
 import consulo.project.Project;
+import consulo.project.ui.view.ProjectViewPaneSelectionHelper;
+import consulo.project.ui.view.ProjectViewPaneSelectionHelper.SelectionDescriptor;
 import consulo.project.ui.view.tree.AbstractTreeNode;
 import consulo.ui.ex.awt.tree.*;
+import consulo.ui.ex.awt.tree.RestoreSelectionListener;
 import consulo.ui.ex.tree.AbstractTreeStructure;
 import consulo.ui.ex.tree.NodeDescriptor;
 import consulo.util.collection.SmartList;
@@ -30,12 +30,12 @@ import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.status.FileStatusListener;
 import consulo.virtualFileSystem.status.FileStatusManager;
 
-import javax.swing.*;
-import javax.swing.tree.DefaultMutableTreeNode;
-import javax.swing.tree.TreePath;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import javax.swing.*;
+import javax.swing.tree.DefaultMutableTreeNode;
+import javax.swing.tree.TreePath;
 
 import static consulo.ide.impl.idea.ui.tree.project.ProjectFileNode.findArea;
 import static consulo.ui.ex.awt.tree.TreeState.expand;
@@ -72,22 +72,7 @@ class AsyncProjectViewSupport {
     };
     setModel(tree, myAsyncTreeModel);
     MessageBusConnection connection = project.getMessageBus().connect(parent);
-    connection.subscribe(BookmarksListener.class, new BookmarksListener() {
-      @Override
-      public void bookmarkAdded(Bookmark bookmark) {
-        updateByFile(bookmark.getFile(), false);
-      }
-
-      @Override
-      public void bookmarkRemoved(Bookmark bookmark) {
-        updateByFile(bookmark.getFile(), false);
-      }
-
-      @Override
-      public void bookmarkChanged(Bookmark bookmark) {
-        updateByFile(bookmark.getFile(), false);
-      }
-    });
+    connection.subscribe(BookmarksListener.class, new FileBookmarksListener(file -> updateByFile(file, false)));
     // the node updater and the tree model queue the updates to their own threads: runs in place, by the thread changing the PSI
     PsiManager.getInstance(project).addPsiTreeChangeListenerBackgroundable(new ProjectViewPsiTreeChangeListener(project) {
       @Override

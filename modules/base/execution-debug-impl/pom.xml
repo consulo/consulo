@@ -63,7 +63,7 @@
 
         <dependency>
             <groupId>${project.groupId}</groupId>
-            <artifactId>consulo-bookmark-ui-view-api</artifactId>
+            <artifactId>consulo-bookmark-api</artifactId>
             <version>${project.version}</version>
         </dependency>
 

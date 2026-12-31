@@ -32,7 +32,7 @@ import consulo.ui.ex.action.DefaultActionGroup;
         @ActionRef(type = AnSeparator.class),
         @ActionRef(type = ExportToHTMLAction.class),
         @ActionRef(type = PrintAction.class),
-        @ActionRef(id = "AddToFavorites")
+        @ActionRef(id = "ToggleBookmark")
     }
 )
 public class PrintExportGroup extends DefaultActionGroup implements DumbAware {

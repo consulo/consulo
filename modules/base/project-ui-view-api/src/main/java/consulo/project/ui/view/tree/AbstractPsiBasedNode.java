@@ -11,8 +11,6 @@ import consulo.navigation.NonNavigatable;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
 import consulo.application.dumb.IndexNotReadyException;
-import consulo.bookmark.Bookmark;
-import consulo.bookmark.BookmarkManager;
 import consulo.codeEditor.CodeInsightColors;
 import consulo.component.util.Iconable;
 import consulo.language.editor.ui.PopupNavigationUtil;
@@ -160,7 +158,7 @@ public abstract class AbstractPsiBasedNode<Value> extends ProjectViewNode<Value>
             }
 
             updateImpl(data);
-            data.setIcon(patchIcon(myProject, data.getIcon(), getVirtualFile()));
+            data.setIcon(patchIcon(data.getIcon(), getVirtualFile()));
 
             for (ProjectViewNodeDecorator decorator : ProjectViewNodeDecorator.EP_NAME.getExtensionList(myProject)) {
                 decorator.decorate(AbstractPsiBasedNode.this, data);
@@ -168,17 +166,12 @@ public abstract class AbstractPsiBasedNode<Value> extends ProjectViewNode<Value>
         });
     }
 
-    public static @Nullable Image patchIcon(Project project, @Nullable Image original, @Nullable VirtualFile file) {
+    public static @Nullable Image patchIcon(@Nullable Image original, @Nullable VirtualFile file) {
         if (file == null || original == null) {
             return original;
         }
 
         IconDescriptor iconDescriptor = new IconDescriptor(original);
-
-        Bookmark bookmarkAtFile = BookmarkManager.getInstance(project).findFileBookmark(file);
-        if (bookmarkAtFile != null) {
-            iconDescriptor.setRightIcon(bookmarkAtFile.getIcon(false));
-        }
 
         if (!file.isWritable()) {
             iconDescriptor.addLayerIcon(PlatformIconGroup.nodesLocked());

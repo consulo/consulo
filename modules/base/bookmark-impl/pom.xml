@@ -53,10 +53,14 @@
             <version>${project.version}</version>
         </dependency>
 
-        <!--TODO remove in future-->
         <dependency>
             <groupId>${project.groupId}</groupId>
-            <artifactId>consulo-ui-ex-awt-api</artifactId>
+            <artifactId>consulo-document-impl</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>consulo-usage-api</artifactId>
             <version>${project.version}</version>
         </dependency>
     </dependencies>

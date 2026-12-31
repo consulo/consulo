@@ -36,12 +36,8 @@ action.abbreviate.qualified.package.names:
     text: Abbreviate Qualified Package Names
 action.add:
     text: Add
-action.add.all.open.tabs.to.new.favorites.list:
-    text: Add All Open Tabs To New Favorites List
 action.add.repository:
     text: Add repository
-action.add.to.new.favorites.list:
-    text: Add To _New Favorites List
 action.append:
     text: Append
 action.base.on.this.class:
@@ -108,12 +104,8 @@ action.create.template:
     text: Create Template
 action.delete:
     text: _Delete
-action.delete.all.favorites.lists.but.this:
-    text: Delete All User-Defined Lists Except ''{0}''
 action.delete.ellipsis:
     text: _Delete...
-action.delete.favorites.list:
-    text: Delete Favorites List ''{0}''
 action.description.create.new.module.group:
     text: Create New Module Group
 action.description.create.new.package:
@@ -232,20 +224,14 @@ action.refresh:
     text: Refresh
 action.remove:
     text: Remove
-action.remove.from.current.favorites:
-    text: Remove From Current Favorites
 action.remove.repository.from.list:
     text: Remove repository from list
 action.remove.template:
     text: Remove Template
-action.rename.favorites.list:
-    text: Rename favorites list
 action.reset.to.default:
     text: Reset To Default
 action.select.none:
     text: Select &None
-action.send.to.new.favorites.list:
-    text: Send To New Favorites List
 action.show.classes:
     text: Show Classes
 action.show.compact.empty.middle.packages:
@@ -322,8 +308,6 @@ action.toolwindow.cvs:
     text: C&VS
 action.toolwindow.debug:
     text: Debug
-action.toolwindow.favorites:
-    text: Favorites
 action.toolwindow.find:
     text: F&ind
 action.toolwindow.hierarchy:
@@ -835,8 +819,6 @@ error.correct.pattern.syntax.errors.first:
     text: Correct pattern syntax errors first
 error.failed.to.create.directory:
     text: Failed to create directory "{0}"
-error.favorites.list.already.exists:
-    text: Favorites list with name ''{0}'' already exists
 error.file.contains.no.settings.to.import:
     text: |-
         The file {0} contains no settings to import.
@@ -969,10 +951,6 @@ failed.to.install.package.dialog.title:
     text: Failed to install package ''{0}''
 failed.to.install.packages.dialog.title:
     text: Failed to install packages
-favorites.empty.screen:
-    text: 'There is nothing to display. To add item to favorites list use: Main Menu -> View -> Add To Favorites'
-favorites.list.unnamed:
-    text: Unnamed{0}
 file.changed.externally.message:
     text: File was changed on disk.
 file.changed.externally.reload:
@@ -1802,10 +1780,6 @@ prompt.gotofile.enter.file.name:
     text: 'Enter file name:'
 prompt.gotosymbol.enter.symbol.name:
     text: 'Enter symbol name:'
-prompt.input.favorites.list.new.name:
-    text: 'Rename favorite list ''''{0}'''' to:'
-prompt.input.new.favorites.list.name:
-    text: Input new favorites list name
 prompt.new.project.file.name:
     text: Enter a file name to create a new {0} {1}
 prompt.open.project.in.new.frame:
@@ -2022,8 +1996,6 @@ select.in.aspects:
     text: Aspects
 select.in.commander:
     text: Commander
-select.in.favorites:
-    text: Favorites
 select.in.file.structure:
     text: File Structure
 select.in.nav.bar:
@@ -2098,8 +2070,6 @@ text.not.applicable:
     text: <N/A>
 title.add.module:
     text: New Module
-title.add.new.favorites.list:
-    text: Add New Favorites List
 title.add.new.keyword:
     text: Add New Keyword
 title.appearance:
@@ -2264,8 +2234,6 @@ title.question:
     text: Question
 title.reload.file:
     text: Reload File
-title.rename.favorites.list:
-    text: Rename
 title.rename.library:
     text: Rename Library
 title.rename.macro:
@@ -2306,8 +2274,6 @@ title.tip.of.the.day:
     text: Tip of the Day
 title.unable.to.add.action.without.icon.to.toolbar:
     text: Unable to add action without icon to the toolbar
-title.unable.to.add.favorites.list:
-    text: Unable To Add Favorites List
 title.unable.to.save.data:
     text: Unable to Save Data
 title.upgrade.needed:

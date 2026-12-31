@@ -23,6 +23,7 @@ module consulo.document.impl {
         consulo.test.impl;
 
     exports consulo.document.impl.event to
+        consulo.bookmark.impl,
         consulo.code.editor.impl,
         consulo.desktop.awt.editor.impl,
         consulo.desktop.awt.ide.impl,

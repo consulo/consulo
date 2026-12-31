@@ -18,10 +18,10 @@ package consulo.ide.impl.idea.ide.projectView.impl;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.impl.internal.IdeaModalityState;
+import consulo.bookmark.event.BookmarksListener;
+import consulo.bookmark.event.FileBookmarksListener;
 import consulo.component.messagebus.MessageBusConnection;
 import consulo.ide.impl.idea.ide.CopyPasteUtil;
-import consulo.bookmark.Bookmark;
-import consulo.bookmark.event.BookmarksListener;
 import consulo.ide.impl.idea.ide.projectView.BaseProjectTreeBuilder;
 import consulo.ide.impl.idea.ide.projectView.ProjectViewPsiTreeChangeListener;
 import consulo.language.editor.wolfAnalyzer.ProblemListener;
@@ -40,12 +40,12 @@ import consulo.util.collection.SmartList;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.status.FileStatusListener;
 import consulo.virtualFileSystem.status.FileStatusManager;
-
 import org.jspecify.annotations.Nullable;
+
+import java.util.*;
 import javax.swing.*;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeModel;
-import java.util.*;
 
 public class ProjectTreeBuilder extends BaseProjectTreeBuilder {
   public ProjectTreeBuilder(Project project,
@@ -64,7 +64,7 @@ public class ProjectTreeBuilder extends BaseProjectTreeBuilder {
       }
     });
 
-    connection.subscribe(BookmarksListener.class, new MyBookmarksListener());
+    connection.subscribe(BookmarksListener.class, new FileBookmarksListener(this::updateForFile));
 
     UiThreadPsiTreeChangeListener.register(project, createPsiTreeChangeListener(project), this);
     FileStatusManager.getInstance(project).addFileStatusListener(new MyFileStatusListener(), this);
@@ -109,27 +109,10 @@ public class ProjectTreeBuilder extends BaseProjectTreeBuilder {
     }
   }
 
-  private final class MyBookmarksListener implements BookmarksListener {
-    @Override
-    public void bookmarkAdded(Bookmark b) {
-      updateForFile(b.getFile());
-    }
-
-    @Override
-    public void bookmarkRemoved(Bookmark b) {
-      updateForFile(b.getFile());
-    }
-
-    @Override
-    public void bookmarkChanged(Bookmark b) {
-      updateForFile(b.getFile());
-    }
-
-    private void updateForFile(VirtualFile file) {
-      PsiElement element = findPsi(file);
-      if (element != null) {
-        queueUpdateFrom(element, false);
-      }
+  private void updateForFile(VirtualFile file) {
+    PsiElement element = findPsi(file);
+    if (element != null) {
+      queueUpdateFrom(element, false);
     }
   }
 

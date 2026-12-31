@@ -19,7 +19,6 @@
   <action id="ActivateVersionControlToolWindow">
     <keyboard-shortcut first-keystroke="shift ctrl g"/>
   </action>
-  <action id="AddToFavoritesPopup"/>
   <action id="Back">
     <keyboard-shortcut first-keystroke="ctrl minus"/>
     <mouse-shortcut keystroke="button4"/>

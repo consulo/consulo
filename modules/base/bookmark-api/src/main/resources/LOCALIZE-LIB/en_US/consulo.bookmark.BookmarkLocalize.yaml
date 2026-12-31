@@ -1,21 +1,31 @@
-action.bookmark.delete:
-    text: Delete Bookmark
+action.add.another.bookmark.text:
+    text: 'Add Another Bookmark...'
+action.ask.before.deleting.lists.text:
+    text: 'Ask Before Deleting Lists'
+action.autoscroll.to.source.text:
+    text: 'Autoscroll to Source'
 action.bookmark.edit.description:
     text: Edit Description
 action.bookmark.edit.description.description:
     text: Assign short description for the bookmark to be shown along the file name
-action.bookmark.goto.0.text:
-    text: Go to Bookmark {0}
 action.bookmark.goto.next.description:
     text: Navigate to the next bookmark in the active editor
+action.bookmark.goto.next.in.editor.text:
+    text: 'Next Bookmark in Editor'
 action.bookmark.goto.next.text:
     text: Ne_xt Bookmark
 action.bookmark.goto.previous.description:
     text: Navigate to the previous bookmark in the active editor
+action.bookmark.goto.previous.in.editor.text:
+    text: 'Previous Bookmark in Editor'
 action.bookmark.goto.previous.text:
     text: P_revious Bookmark
-action.bookmark.toggle.0.text:
-    text: Toggle Bookmark {0}
+action.bookmark.move.down.text:
+    text: 'Move Down'
+action.bookmark.move.up.text:
+    text: 'Move Up'
+action.bookmark.open.tabs.text:
+    text: 'Bookmark Open Tabs...'
 action.bookmark.toggle.description:
     text: Toggle bookmark at the current location
 action.bookmark.toggle.text:
@@ -24,23 +34,147 @@ action.bookmark.toggle.with.mnemonic.text:
     text: Toggle Bookmark With Mnemonic
 action.bookmarks.show.description:
     text: Show list of all bookmarks
-action.bookmarks.show.text:
-    text: _Show Bookmarks
-bookmark.file.X.line.Y:
-    text: '{0}, line {1}'
-dialog.bookmark.add.with.mnemonic.title:
-    text: Add Mnemonic Bookmark
+action.delete.mnemonic.text:
+    text: 'Delete Mnemonic'
+action.group.create.text:
+    text: 'Create New Bookmark List...'
+action.group.line.bookmarks.text:
+    text: 'Group Line Bookmarks'
+action.open.bookmark.group.text:
+    text: 'Open All in Tabs'
+action.rewrite.bookmark.type.text:
+    text: 'Ask Before Rewriting Mnemonics'
+action.show.preview.text:
+    text: 'Show Preview'
+action.show.type.bookmarks.text:
+    text: 'Go to Mnemonic...'
+action.sort.group.bookmarks.text:
+    text: 'Sort Bookmarks'
+bookmark.add.action.text:
+    text: 'Add _Bookmark'
+bookmark.add.multiple.action.text:
+    text: 'Add Bookmarks…'
+bookmark.delete.action.text:
+    text: 'Delete _Bookmark'
+bookmark.go.to.next.occurence.action.text:
+    text: 'Next Bookmark'
+bookmark.go.to.previous.occurence.action.text:
+    text: 'Previous Bookmark'
+bookmark.group.delete.action.text:
+    text: 'Delete Bookmark List'
+bookmark.group.rename.action.text:
+    text: 'Rename Bookmark List…'
+bookmark.scratches.and.consoles:
+    text: 'Scratches and Consoles'
+bookmark.shortcut.to.jump:
+    text: '{0} to jump to'
+bookmark.shortcut.to.toggle:
+    text: '{0} to toggle'
+bookmark.shortcut.to.toggle.and.jump:
+    text: '{0} to toggle, {1} to jump to'
+bookmark.text:
+    text: 'Bookmark'
+bookmark.type.confirmation.bookmark:
+    text: '<html>‘{0}’ mnemonic is already taken. Do you want to rewrite it?'
+bookmark.type.confirmation.button:
+    text: 'Rewrite'
+bookmark.type.confirmation.file.bookmark:
+    text: '<html>‘{0}’ mnemonic is already taken by ‘{1}’. Do you want to rewrite it?'
+bookmark.type.confirmation.line.bookmark:
+    text: '<html>‘{0}’ mnemonic is already taken by ‘{1}:{2}’. Do you want to rewrite it?'
+bookmark.type.confirmation.title:
+    text: 'Rewrite Mnemonic'
+bookmark.type.toggle.action.text:
+    text: 'Toggle Bookmark {0}'
+default.bookmark.group.mark.action.text:
+    text: 'Mark List as Default'
+default.bookmark.group.unmark.action.text:
+    text: 'Unmark List as Default'
+default.group.marker:
+    text: 'Default'
+dialog.bookmark.add.button:
+    text: 'Add'
+dialog.bookmark.add.title:
+    text: 'Add Bookmark'
 dialog.bookmark.edit.description.message:
     text: Enter short bookmark description
 dialog.bookmark.edit.description.title:
     text: Bookmark Description
-tooltip.bookmark:
-    text: Bookmark
-tooltip.bookmark.0:
-    text: Bookmark {0}
-tooltip.bookmark.0.with.description:
-    text: 'Bookmark {0}: {1}'
-tooltip.bookmark.with.description:
-    text: 'Bookmark: {0}'
+dialog.group.checkbox.label:
+    text: 'Use as default list'
+dialog.group.create.button:
+    text: 'Create'
+dialog.group.create.title:
+    text: 'Create Bookmark List'
+dialog.group.help.tooltip:
+    text: '<html>New bookmarks will be added here<br>automatically. You can change the<br>default list at any time in the<br>Bookmarks tool window'
+dialog.group.message.label:
+    text: 'Bookmark list:'
+dialog.group.new.group.name:
+    text: 'New List'
+dialog.group.rename.button:
+    text: 'Rename'
+dialog.group.rename.title:
+    text: 'Rename Bookmark List'
+dialog.group.select.button:
+    text: 'Select'
+dialog.group.select.title:
+    text: 'Select Bookmark List'
+dialog.message.delete.button:
+    text: 'Delete'
+dialog.message.delete.multiple.lists:
+    text: 'Are you sure you want to delete the selected bookmark lists? This action can''t be undone.'
+dialog.message.delete.multiple.lists.title:
+    text: 'Delete Bookmark Lists'
+dialog.message.delete.multiple.nodes:
+    text: 'Are you sure you want to delete the selected bookmark nodes? This action can''t be undone.'
+dialog.message.delete.multiple.nodes.title:
+    text: 'Delete Bookmark Nodes'
+dialog.message.delete.single.list:
+    text: 'Are you sure you want to delete ''''{0}'''' bookmark list? This action can''''t be undone.'
+dialog.message.delete.single.list.title:
+    text: 'Delete Bookmark List'
+dialog.message.delete.single.node:
+    text: 'Are you sure you want to delete {0} bookmarks in ''''{1}''''? This action can''''t be undone.'
+dialog.message.delete.single.node.title:
+    text: 'Delete Bookmark Node'
+dialog.name.exists.error:
+    text: 'A list with the specified name already exists'
+goto.bookmark.type.action.text:
+    text: 'Go to Bookmark {0}'
+group.bookmarks.goto.text:
+    text: 'Go to Bookmark by Mnemonic'
+group.bookmarks.toggle.text:
+    text: 'Toggle Bookmark with Mnemonic'
+mnemonic.chooser.bookmark.create.action.text:
+    text: 'Add Mnemonic Bookmark…'
+mnemonic.chooser.bookmark.create.popup.title:
+    text: 'Add Mnemonic Bookmark'
+mnemonic.chooser.comment:
+    text: '<ul><li>Quickly set: type or double-click mnemonic</li><li>Provide note: select mnemonic, add description,<br>and press Enter</li></ul>'
+mnemonic.chooser.description:
+    text: 'Description (Optional)'
+mnemonic.chooser.description.for:
+    text: 'Description of {0} (Optional)'
+mnemonic.chooser.legend.assigned.bookmark:
+    text: 'Already used'
+mnemonic.chooser.mnemonic.assign.action.text:
+    text: 'Assign Mnemonic…'
+mnemonic.chooser.mnemonic.assign.popup.title:
+    text: 'Assign Mnemonic'
+mnemonic.chooser.mnemonic.change.action.text:
+    text: 'Change Mnemonic...'
+mnemonic.chooser.mnemonic.change.popup.title:
+    text: 'Change Mnemonic'
+popup.title.bookmarks:
+    text: 'Bookmarks'
+popup.title.type.bookmarks:
+    text: 'Go to Mnemonic'
+scope.bookmark.group:
+    text: 'Bookmarks: {0}'
+select.in.target.name:
+    text: 'Bookmarks'
+show.line.bookmarks.action.text:
+    text: 'Show Line Bookmarks…'
 toolwindow.bookmarks.display.name:
     text: Bookmarks

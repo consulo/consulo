@@ -231,7 +231,8 @@ public class WebCanvasSvgWriter implements Canvas2D {
             .append(" fill-opacity=\"").append(number(opacity(rgb))).append('"');
 
         if (font != null) {
-            myBody.append(" font-family=\"").append(escape(font.getFamily())).append('"')
+            // a picture has no access to the fonts of the page, the family may be unknown there
+            myBody.append(" font-family=\"'").append(escape(font.getFamily())).append("', sans-serif\"")
                 .append(" font-size=\"").append(font.getFontSize()).append('"');
             if ((font.getFontStyle() & Font.BOLD) != 0) {
                 myBody.append(" font-weight=\"bold\"");

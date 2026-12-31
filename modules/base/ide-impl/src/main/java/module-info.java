@@ -148,7 +148,7 @@ open module consulo.ide.impl {
     requires consulo.color.scheme.ui.api;
     requires consulo.search.everywhere.api;
     requires consulo.version.control.system.api;
-    requires consulo.bookmark.ui.view.api;
+    requires consulo.bookmark.api;
     requires consulo.task.api;
     requires consulo.virtual.file.system.http.api;
     requires consulo.repository.ui.api;
@@ -280,13 +280,10 @@ open module consulo.ide.impl {
     exports consulo.ide.impl.idea.ide.actions.runAnything.ui;
     exports consulo.ide.impl.idea.ide.actions.searcheverywhere;
     exports consulo.ide.impl.idea.ide.actions.tree;
-    exports consulo.ide.impl.idea.ide.bookmarks.actions;
     exports consulo.ide.impl.idea.ide.dnd;
     exports consulo.ide.impl.idea.ide.errorTreeView;
     exports consulo.ide.impl.idea.ide.errorTreeView.actions;
     exports consulo.ide.impl.idea.ide.errorTreeView.impl;
-    exports consulo.ide.impl.idea.ide.favoritesTreeView;
-    exports consulo.ide.impl.idea.ide.favoritesTreeView.actions;
     exports consulo.ide.impl.idea.ide.fileTemplates.actions;
     exports consulo.ide.impl.idea.ide.highlighter;
     exports consulo.ide.impl.idea.ide.highlighter.custom;
@@ -439,7 +436,6 @@ open module consulo.ide.impl {
     exports consulo.ide.impl.psi.impl;
     exports consulo.ide.impl.psi.impl.source.codeStyle;
     exports consulo.ide.impl.psi.impl.source.resolve.reference.impl.providers;
-    exports consulo.ide.impl.psi.search;
     exports consulo.ide.impl.psi.search.scope;
     exports consulo.ide.impl.psi.search.scope.impl;
     exports consulo.ide.impl.psi.search.scope.packageSet;

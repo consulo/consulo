@@ -40,8 +40,6 @@ select.in.aspects:
     text: Aspects
 select.in.commander:
     text: Commander
-select.in.favorites:
-    text: Favorites
 select.in.nav.bar:
     text: Navigation Bar
 select.in.packages:

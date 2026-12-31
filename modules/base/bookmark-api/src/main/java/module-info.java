@@ -12,6 +12,7 @@ module consulo.bookmark.api {
     requires transitive consulo.project.api;
     requires transitive consulo.navigation.api;
     requires transitive consulo.code.editor.api;
+    requires transitive consulo.project.ui.view.api;
 
     exports consulo.bookmark;
     exports consulo.bookmark.event;
@@ -19,7 +20,5 @@ module consulo.bookmark.api {
     exports consulo.bookmark.localize;
 
     exports consulo.bookmark.internal to
-        consulo.bookmark.impl,
-        consulo.bookmark.ui.view.impl,
-        consulo.ide.impl;
+        consulo.bookmark.impl;
 }

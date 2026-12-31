@@ -19,8 +19,6 @@ package consulo.ide.impl.idea.application.options.colors;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.Application;
 import consulo.application.localize.ApplicationLocalize;
-import consulo.bookmark.BookmarkManager;
-import consulo.bookmark.internal.BookmarkManagerInternal;
 import consulo.codeEditor.EditorFactory;
 import consulo.colorScheme.*;
 import consulo.colorScheme.impl.internal.EditorColorsSchemeImpl;
@@ -413,7 +411,6 @@ public class ColorAndFontOptions extends SearchableConfigurable.Parent.Abstract 
         for (Project openProject : openProjects) {
             FileStatusManager.getInstance(openProject).fileStatusesChanged();
             DaemonCodeAnalyzer.getInstance(openProject).restart();
-            ((BookmarkManagerInternal) BookmarkManager.getInstance(openProject)).colorsChanged();
         }
     }
 

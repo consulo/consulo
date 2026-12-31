@@ -15,6 +15,7 @@
  */
 package consulo.desktop.awt.wm.impl;
 
+import consulo.desktop.awt.ui.impl.action.DesktopActionPopupMenuImpl;
 import consulo.desktop.awt.wm.impl.content.DesktopToolWindowContentUi;
 import consulo.disposer.Disposable;
 import consulo.ui.ex.content.event.ContentManagerEvent;
@@ -61,6 +62,12 @@ public abstract class DesktopToolWindowHeader extends JPanel implements Disposab
                 myGearProducer.get(),
                 new MenuItemPresentationFactory(true)
             );
+            if (popupMenu instanceof DesktopActionPopupMenuImpl menu) {
+                // the actions work with the content of the window, not with the header
+                menu.setDataContextProvider(
+                    ActionToolbarContexts.forSelectedContent(myContentUi.getContentManager(), myToolbar.getComponent())
+                );
+            }
 
             int x = 0;
             int y = 0;

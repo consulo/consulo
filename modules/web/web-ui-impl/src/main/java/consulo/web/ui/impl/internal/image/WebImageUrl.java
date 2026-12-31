@@ -133,9 +133,11 @@ public class WebImageUrl {
                 List<WebImageSpec> children = new ArrayList<>();
                 for (Image layer : layered.getImages()) {
                     WebImageSpec child = toSpec(layer);
-                    if (child != null) {
-                        children.add(child);
+                    if (child == null) {
+                        // the image is composed here, see #toComposedImage
+                        return null;
                     }
+                    children.add(child);
                 }
                 return children.isEmpty() ? null : new WebImageSpec.Layered(children);
             }
@@ -207,6 +209,11 @@ public class WebImageUrl {
             return WebRenderedImage.svg(writer.toSVG()).toDataURI();
         }
 
+        WebRenderedImage composed = toComposedImage(image);
+        if (composed != null) {
+            return composed.toDataURI();
+        }
+
         if (image instanceof WebImageImpl external) {
             URL url = external.getURL();
             String protocol = url.getProtocol();
@@ -220,6 +227,28 @@ public class WebImageUrl {
             return inlined.isEmpty() ? null : inlined;
         }
 
+        return null;
+    }
+
+    /**
+     * @return the picture of an image which has parts the servlet cannot rebuild, like the drawn ones. Null if there are none
+     */
+    static @Nullable WebRenderedImage toComposedImage(Image image) {
+        if (image instanceof WebLayeredImageImpl layered && toSpec(layered) == null) {
+            WebCanvasSvgWriter writer = new WebCanvasSvgWriter(layered.getWidth(), layered.getHeight());
+            for (Image layer : layered.getImages()) {
+                writer.drawImage(layer, 0, 0, layer.getWidth(), layer.getHeight());
+            }
+            return WebRenderedImage.svg(writer.toSVG());
+        }
+        if (image instanceof WebAppendImageImpl appended && toSpec(appended) == null) {
+            Image left = appended.getLeft();
+            Image right = appended.getRight();
+            WebCanvasSvgWriter writer = new WebCanvasSvgWriter(appended.getWidth(), appended.getHeight());
+            writer.drawImage(left, 0, 0, left.getWidth(), left.getHeight());
+            writer.drawImage(right, left.getWidth(), 0, right.getWidth(), right.getHeight());
+            return WebRenderedImage.svg(writer.toSVG());
+        }
         return null;
     }
 

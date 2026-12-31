@@ -91,6 +91,10 @@ public class WebImageRenderer {
             canvas.getConsumer().accept(writer);
             return WebRenderedImage.svg(writer.toSVG());
         }
+        WebRenderedImage composed = WebImageUrl.toComposedImage(image);
+        if (composed != null) {
+            return composed;
+        }
         WebImageSpec spec = WebImageUrl.toSpec(image);
         return spec == null ? null : render(spec, libraryId);
     }

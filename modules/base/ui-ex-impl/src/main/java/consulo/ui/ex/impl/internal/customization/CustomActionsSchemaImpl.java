@@ -88,7 +88,7 @@ public class CustomActionsSchemaImpl implements CustomActionsSchema, PersistentS
         myIdToNameList.put(IdeActions.GROUP_EDITOR_TAB_POPUP, KeyMapLocalize.editorTabPopupMenuTitle());
         myIdToNameList.put(IdeActions.GROUP_PROJECT_VIEW_POPUP, KeyMapLocalize.projectViewPopupMenuTitle());
         myIdToNameList.put(IdeActions.GROUP_SCOPE_VIEW_POPUP, LocalizeValue.localizeTODO("Scope View Popup Menu"));
-        myIdToNameList.put(IdeActions.GROUP_FAVORITES_VIEW_POPUP, KeyMapLocalize.favoritesPopupTitle());
+        myIdToNameList.put("Bookmarks.ToolWindow.PopupMenu", KeyMapLocalize.favoritesPopupTitle());
         myIdToNameList.put(IdeActions.GROUP_COMMANDER_POPUP, KeyMapLocalize.commenderViewPopupMenuTitle());
         myIdToNameList.put(IdeActions.GROUP_J2EE_VIEW_POPUP, KeyMapLocalize.j2eeViewPopupMenuTitle());
         myIdToNameList.put(IdeActions.GROUP_NAVBAR_POPUP, LocalizeValue.localizeTODO("Navigation Bar"));

@@ -5,12 +5,11 @@
 module consulo.bookmark.impl {
     requires consulo.bookmark.api;
 
-    requires consulo.language.api;
-
+    requires consulo.document.impl;
     requires consulo.file.editor.api;
-    
+    requires consulo.language.api;
     requires consulo.language.editor.api;
+    requires consulo.usage.api;
 
-    // TODO remove in future
-    requires consulo.ui.ex.awt.api;
+    opens consulo.bookmark.impl.internal.state to consulo.util.xml.serializer;
 }

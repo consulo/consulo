@@ -83,8 +83,6 @@
     <module>modules/base/application-ui-impl</module>
     <module>modules/base/bookmark-api</module>
     <module>modules/base/bookmark-impl</module>
-    <module>modules/base/bookmark-ui-view-api</module>
-    <module>modules/base/bookmark-ui-view-impl</module>
     <module>modules/base/configurable-api</module>
     <module>modules/base/configurable-impl</module>
     <module>modules/base/configuration-editor-api</module>

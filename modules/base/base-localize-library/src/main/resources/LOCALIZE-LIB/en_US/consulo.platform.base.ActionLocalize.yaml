@@ -36,14 +36,6 @@ action.Add to migration roots.text:
     text: _Add to migration roots
 action.AddFrameworkSupport.text:
     text: Add Framework Support…
-action.AddNewFavoritesList.description:
-    text: Add New Favorites List
-action.AddNewFavoritesList.text:
-    text: Add New Favorites List
-action.AddToFavoritesPopup.description:
-    text: Add selected node to favorites
-action.AddToFavoritesPopup.text:
-    text: Add to Favorites
 action.Annotate.description:
     text: Show information about last modification date and author for each line
 action.Annotate.text:
@@ -498,10 +490,6 @@ action.DumpPsiMemoryCaches.text:
     text: Dump what is cached in PSI
 action.EditBreakpoint.text:
     text: Edit Breakpoint
-action.EditFavorites.description:
-    text: Edit
-action.EditFavorites.text:
-    text: Edit
 action.EditMacros.description:
     text: Configure existing macros
 action.EditMacros.text:
@@ -1318,18 +1306,6 @@ action.ReloadFromDisk.text:
     text: Reload from Dis_k
 action.ReloadProjectAction.text:
     text: Reload project
-action.RemoveAllFavoritesListsButThis.description:
-    text: Delete all favorites except these
-action.RemoveAllFavoritesListsButThis.text:
-    text: Delete All Favorites List But This
-action.RemoveFavoritesList.description:
-    text: Delete all favorites the selected node belongs to
-action.RemoveFavoritesList.text:
-    text: Delete Favorites List
-action.RemoveFromFavorites.description:
-    text: Remove selected node from favorites
-action.RemoveFromFavorites.text:
-    text: Remove From Favorites
 action.RemoveStripeButton.description:
     text: Remove tool window button from sidebar
 action.RemoveStripeButton.text:
@@ -1338,10 +1314,6 @@ action.RenameElement.description:
     text: Rename the selected symbol and correct all references
 action.RenameElement.text:
     text: _Rename…
-action.RenameFavoritesList.description:
-    text: Rename the favorites list the selected node belongs to
-action.RenameFavoritesList.text:
-    text: Rename Favorites List
 action.ReopenClosedTab.text:
     text: Reopen Closed Tab
 action.Replace.description:
@@ -2028,10 +2000,6 @@ group.$LRU.text:
     text: Open _Recent
 group.ActiveToolwindowGroup.text:
     text: Active Tool Window
-group.AddAllToFavorites.text:
-    text: Add A_ll To Favorites
-group.AddToFavorites.text:
-    text: Add to F_avorites
 group.AnalyzeJavaMenu.description:
     text: Analyze Java Menu
 group.AnalyzeJavaMenu.text:
@@ -2128,8 +2096,6 @@ group.ExportImportGroup.text:
     text: Export/Import Actions
 group.ExternalToolsGroup.text:
     text: External Tools
-group.FavoritesViewPopupMenu.text:
-    text: Favorites View Popup Menu
 group.FilSettingsGroup.text:
     text: Settings Actions
 group.FileMainSettingsGroup.text:
@@ -2262,8 +2228,6 @@ group.RunnerActions.text:
     text: Run/Debug
 group.RunnerActionsTouchbar.text:
     text: Touchbar Run/Debug Actions
-group.SendToFavoritesGroup.text:
-    text: _Send to Favorites
 group.ServiceView.AddService.text:
     text: Add Service
 group.ServiceView.Filter.text:
