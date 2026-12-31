@@ -4,6 +4,7 @@ package consulo.virtualFileSystem.impl.internal.refresh;
 import consulo.application.Application;
 import consulo.application.progress.ProgressManager;
 import consulo.application.util.registry.Registry;
+import consulo.component.ProcessCanceledException;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.logging.Logger;
@@ -16,6 +17,7 @@ import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.SmartList;
 import consulo.util.io.FileAttributes;
 import consulo.util.io.FileUtil;
+import consulo.util.lang.ThreeState;
 import consulo.util.lang.ref.SimpleReference;
 import consulo.virtualFileSystem.InvalidVirtualFileAccessException;
 import consulo.virtualFileSystem.NewVirtualFile;
@@ -101,23 +103,34 @@ public final class TransientChildScanner implements ChildScanner {
     }
 
     /**
-     * Using project in the application scope, may lead to {@link CancellationException} because project is disposed
+     * Using project in the application scope, may lead to an exception because project is disposed.
      * However, the vfs refresh should continue in this case if the application is not disposed
      */
     private static <T> @Nullable T useProject(@Nullable Project project,
                                               Runnable checkCanceled,
                                               Function<? super Project, ? extends @Nullable T> action) {
-        if (project == null || project.isDisposed()) {
+        if (project == null || isDisposing(project)) {
             return null;
         }
         try {
             return action.apply(project);
         }
-        catch (CancellationException e) {
+        catch (CancellationException | ProcessCanceledException e) {
             checkCanceled.run();
             ProgressManager.checkCanceled();
             return null;
         }
+        catch (RuntimeException e) {
+            // the services of a project which is being disposed cannot be created
+            if (isDisposing(project)) {
+                return null;
+            }
+            throw e;
+        }
+    }
+
+    private static boolean isDisposing(Project project) {
+        return project.getDisposeState().get() != ThreeState.NO;
     }
 
     /**
@@ -128,7 +141,7 @@ public final class TransientChildScanner implements ChildScanner {
     private record ProjectState(SimpleReference<Project> projectRef, TraverseState traverseState, @Nullable VirtualFileUrl vfu) {
         private <T> @Nullable T useProject(Runnable checkCanceled, Function<? super Project, ? extends @Nullable T> action) {
             var project = projectRef.get();
-            if (project != null && project.isDisposed()) {
+            if (project != null && isDisposing(project)) {
                 projectRef.set(null);
                 return null;
             }
