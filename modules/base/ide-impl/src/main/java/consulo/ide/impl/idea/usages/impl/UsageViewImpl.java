@@ -45,6 +45,7 @@ import consulo.ui.ex.OccurenceNavigator;
 import consulo.ui.ex.TextCopyProvider;
 import consulo.ui.ex.TreeExpander;
 import consulo.ui.ex.action.*;
+import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.ui.ex.awt.*;
 import consulo.ui.ex.awt.tree.SmartExpander;
 import consulo.ui.ex.awt.tree.Tree;
@@ -1230,6 +1231,12 @@ public class UsageViewImpl implements UsageViewInternal {
     public JComponent getPreferredFocusableComponent() {
         UIAccess.assertIsUIThread();
         return myTree != null ? myTree : getComponent();
+    }
+
+    @Override
+    @RequiredUIAccess
+    public consulo.ui.Component getUIComponent() {
+        return TargetAWT.wrap(getComponent());
     }
 
     @Override

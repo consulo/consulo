@@ -236,6 +236,7 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
         return content;
     }
 
+    @Override
     @RequiredUIAccess
     public Component getUIComponent() {
         DockLayout rootLayout = myRootLayout;

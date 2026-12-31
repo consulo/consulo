@@ -29,7 +29,6 @@ import consulo.ui.ex.content.Content;
 import consulo.ui.ex.content.ContentFactory;
 import consulo.ui.annotation.RequiredUIAccess;
 
-import javax.swing.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -106,18 +105,14 @@ public abstract class DependenciesHandlerBase {
   }
 
   private void onSuccess(final List<DependenciesBuilder> builders) {
-    //noinspection SSBasedInspection
-    SwingUtilities.invokeLater(new Runnable() {
-      @Override
-      public void run() {
-        if (shouldShowDependenciesPanel(builders)) {
-          String displayName = getPanelDisplayName(builders.get(0).getScope());
-          DependenciesPanel panel = new DependenciesPanel(myProject, builders, myExcluded);
-          Content content = ContentFactory.getInstance().createContent(panel, displayName, false);
-          content.setDisposer(panel);
-          panel.setContent(content);
-          DependenciesToolWindow.getInstance(myProject).addContent(content);
-        }
+    myProject.getUIAccess().give(() -> {
+      if (shouldShowDependenciesPanel(builders)) {
+        String displayName = getPanelDisplayName(builders.get(0).getScope());
+        DependenciesPanel panel = new DependenciesPanel(myProject, builders, myExcluded);
+        Content content = ContentFactory.getInstance().createUIContent(panel.getUIComponent(), displayName, false);
+        content.setDisposer(panel);
+        panel.setContent(content);
+        DependenciesToolWindow.getInstance(myProject).addContent(content);
       }
     });
   }

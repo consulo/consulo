@@ -196,14 +196,7 @@ public class FileTreeModelBuilder {
     }
 
     static void update(ProgressIndicator indicator, boolean indeterminate, double fraction) {
-        if (indicator instanceof PanelProgressIndicator panelProgressIndicator) {
-            panelProgressIndicator.update(
-                AnalysisScopeLocalize.packageDependenciesBuildProgressText().get(),
-                indeterminate,
-                fraction
-            );
-        }
-        else if (fraction != -1) {
+        if (fraction != -1) {
             indicator.setFraction(fraction);
         }
     }

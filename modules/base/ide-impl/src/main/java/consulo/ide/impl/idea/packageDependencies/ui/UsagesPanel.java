@@ -16,105 +16,171 @@
 
 package consulo.ide.impl.idea.packageDependencies.ui;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.application.HelpManager;
-import consulo.application.progress.ProgressIndicator;
+import consulo.application.ReadAction;
+import consulo.application.util.concurrent.AppExecutorUtil;
 import consulo.component.ProcessCanceledException;
 import consulo.dataContext.DataSink;
 import consulo.dataContext.UiDataProvider;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
+import consulo.ide.impl.idea.usages.impl.UsageViewInternal;
 import consulo.language.editor.scope.localize.AnalysisScopeLocalize;
 import consulo.language.psi.PsiElement;
+import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.Project;
-import consulo.ui.ex.awt.util.Alarm;
-import consulo.usage.*;
+import consulo.ui.Component;
+import consulo.ui.HorizontalAlignment;
+import consulo.ui.Label;
+import consulo.ui.LabelOptions;
+import consulo.ui.Space;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.layout.DockLayout;
+import consulo.usage.Usage;
+import consulo.usage.UsageInfo;
+import consulo.usage.UsageInfoToUsageConverter;
+import consulo.usage.UsageTarget;
+import consulo.usage.UsageViewManager;
+import consulo.usage.UsageViewPresentation;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.awt.*;
+import java.util.Arrays;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CancellationException;
 
-public abstract class UsagesPanel extends JPanel implements Disposable, UiDataProvider {
-  protected static final Logger LOG = Logger.getInstance(UsagesPanel.class);
+/**
+ * Shows usages, or a text while there are none. The usages are searched in background, the last search wins.
+ *
+ * @author max
+ */
+public abstract class UsagesPanel implements Disposable, UiDataProvider {
+    protected static final Logger LOG = Logger.getInstance(UsagesPanel.class);
 
-  protected final Project myProject;
-  protected ProgressIndicator myCurrentProgress;
-  private JComponent myCurrentComponent;
-  private UsageView myCurrentUsageView;
-  protected final Alarm myAlarm = new Alarm(Alarm.ThreadToUse.SWING_THREAD);
+    private static final int MAX_USAGES_TO_EXPAND = 100;
 
-  public UsagesPanel(Project project) {
-    super(new BorderLayout());
-    myProject = project;
-  }
-
-  public void setToInitialPosition() {
-    cancelCurrentFindRequest();
-    setToComponent(createLabel(getInitialPositionText()));
-  }
-
-  public abstract String getInitialPositionText();
-
-  public abstract String getCodeUsagesString();
-
-  void cancelCurrentFindRequest() {
-    if (myCurrentProgress != null) {
-      myCurrentProgress.cancel();
+    /**
+     * @param primaryElements what the usages belong to
+     */
+    public record FoundUsages(PsiElement[] primaryElements, UsageInfo[] usages) {
     }
-  }
 
-  protected void showUsages(PsiElement[] primaryElements, UsageInfo[] usageInfos) {
-    if (myCurrentUsageView != null) {
-      Disposer.dispose(myCurrentUsageView);
-    }
-    try {
-      Usage[] usages = UsageInfoToUsageConverter.convert(primaryElements, usageInfos);
-      UsageViewPresentation presentation = new UsageViewPresentation();
-      presentation.setCodeUsagesString(getCodeUsagesString());
-      myCurrentUsageView = UsageViewManager.getInstance(myProject).createUsageView(UsageTarget.EMPTY_ARRAY, usages, presentation, null);
-      setToComponent(myCurrentUsageView.getComponent());
-    }
-    catch (ProcessCanceledException e) {
-      setToCanceled();
-    }
-  }
+    protected final Project myProject;
+    private final DockLayout myLayout = DockLayout.create(Space.NONE);
 
-  private void setToCanceled() {
-    setToComponent(createLabel(AnalysisScopeLocalize.usageViewCanceled().get()));
-  }
+    private @Nullable Component myCurrentComponent;
+    private @Nullable UsageViewInternal myCurrentUsageView;
+    private int myRequest;
+    private boolean myDisposed;
 
-  void setToComponent(JComponent cmp) {
-    SwingUtilities.invokeLater(() -> {
-      if (myProject.isDisposed()) return;
-      if (myCurrentComponent != null) {
-        if (myCurrentUsageView != null && myCurrentComponent == myCurrentUsageView.getComponent()) {
-          Disposer.dispose(myCurrentUsageView);
-          myCurrentUsageView = null;
+    public UsagesPanel(Project project) {
+        myProject = project;
+        myLayout.putUserData(UiDataProvider.KEY, this);
+    }
+
+    public Component getUIComponent() {
+        return myLayout;
+    }
+
+    @RequiredUIAccess
+    public void setToInitialPosition() {
+        myRequest++;
+        setToText(LocalizeValue.of(getInitialPositionText()));
+    }
+
+    public abstract String getInitialPositionText();
+
+    public abstract String getCodeUsagesString();
+
+    /**
+     * @param search runs in background, and again if a write action interrupts it
+     */
+    @RequiredUIAccess
+    protected void searchUsages(@RequiredReadAction Callable<FoundUsages> search) {
+        int request = ++myRequest;
+        setToText(AnalysisScopeLocalize.packageDependenciesProgressText());
+        ReadAction.nonBlocking(() -> {
+                FoundUsages found = search.call();
+                return UsageInfoToUsageConverter.convert(found.primaryElements(), found.usages());
+            })
+            .expireWith(this)
+            .coalesceBy(this)
+            .submitDefault()
+            .onSuccess(usages -> myProject.getUIAccess().give(() -> {
+                if (request == myRequest && !myDisposed) {
+                    showUsages(usages);
+                }
+            }))
+            .onError(error -> {
+                // another search has replaced this one
+                if (error instanceof CancellationException || error instanceof ProcessCanceledException) {
+                    return;
+                }
+                LOG.error(error);
+                myProject.getUIAccess().give(() -> {
+                    if (request == myRequest && !myDisposed) {
+                        setToText(AnalysisScopeLocalize.usageViewCanceled());
+                    }
+                });
+            });
+    }
+
+    @RequiredUIAccess
+    private void showUsages(Usage[] usages) {
+        UsageViewPresentation presentation = new UsageViewPresentation();
+        presentation.setCodeUsagesString(getCodeUsagesString());
+        UsageViewInternal usageView = (UsageViewInternal) UsageViewManager.getInstance(myProject)
+            .createUsageView(UsageTarget.EMPTY_ARRAY, Usage.EMPTY_ARRAY, presentation, null);
+        setToComponent(usageView.getUIComponent());
+        myCurrentUsageView = usageView;
+        usageView.appendUsagesInBulk(Arrays.asList(usages))
+            // the groups can be opened only when the usages are in the tree
+            .thenRunAsync(usageView::drainQueuedUsageNodes, AppExecutorUtil.getAppExecutorService())
+            .thenRunAsync(() -> {
+                if (usageView.isDisposed()) {
+                    return;
+                }
+                if (usages.length <= MAX_USAGES_TO_EXPAND) {
+                    usageView.expandAll();
+                }
+                else {
+                    usageView.expandRoot();
+                }
+            }, myProject.getUIAccess());
+    }
+
+    @RequiredUIAccess
+    private void setToText(LocalizeValue text) {
+        setToComponent(Label.create(text, LabelOptions.builder().horizontalAlignment(HorizontalAlignment.CENTER).build()));
+    }
+
+    @RequiredUIAccess
+    private void setToComponent(Component component) {
+        if (myCurrentComponent != null) {
+            myLayout.remove(myCurrentComponent);
         }
-        remove(myCurrentComponent);
-      }
-      myCurrentComponent = cmp;
-      add(cmp, BorderLayout.CENTER);
-      revalidate();
-    });
-  }
-
-  @Override
-  public void dispose() {
-    if (myCurrentUsageView != null) {
-      Disposer.dispose(myCurrentUsageView);
-      myCurrentUsageView = null;
+        myCurrentComponent = component;
+        myLayout.center(component);
+        disposeUsageView();
     }
-  }
 
-  private static JComponent createLabel(String text) {
-    JLabel label = new JLabel(text);
-    label.setHorizontalAlignment(SwingConstants.CENTER);
-    return label;
-  }
+    private void disposeUsageView() {
+        UsageViewInternal usageView = myCurrentUsageView;
+        if (usageView != null) {
+            myCurrentUsageView = null;
+            Disposer.dispose(usageView);
+        }
+    }
 
-  @Override
-  public void uiDataSnapshot(DataSink sink) {
-    sink.set(HelpManager.HELP_ID, "ideaInterface.find");
-  }
+    @Override
+    public void dispose() {
+        myDisposed = true;
+        disposeUsageView();
+    }
+
+    @Override
+    public void uiDataSnapshot(DataSink sink) {
+        sink.set(HelpManager.HELP_ID, "ideaInterface.find");
+    }
 }

@@ -15,17 +15,25 @@
  */
 package consulo.ide.impl.idea.packageDependencies.ui;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.application.HelpManager;
 import consulo.application.dumb.DumbAware;
+import consulo.application.progress.ProgressIndicator;
 import consulo.application.progress.ProgressManager;
+import consulo.application.progress.Task;
 import consulo.content.scope.NamedScope;
 import consulo.content.scope.PackageSet;
+import consulo.dataContext.DataContext;
 import consulo.dataContext.DataSink;
 import consulo.dataContext.UiDataProvider;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.ide.impl.idea.analysis.PerformAnalysisInBackgroundOption;
-import consulo.ide.impl.idea.packageDependencies.*;
+import consulo.ide.impl.idea.packageDependencies.BackwardDependenciesBuilder;
+import consulo.ide.impl.idea.packageDependencies.DependenciesBuilder;
+import consulo.ide.impl.idea.packageDependencies.DependenciesToolWindow;
+import consulo.ide.impl.idea.packageDependencies.DependencyUISettings;
+import consulo.ide.impl.idea.packageDependencies.ForwardDependenciesBuilder;
 import consulo.ide.impl.idea.packageDependencies.actions.AnalyzeDependenciesHandler;
 import consulo.ide.impl.idea.packageDependencies.actions.BackwardDependenciesHandler;
 import consulo.ide.setting.ShowSettingsUtil;
@@ -33,7 +41,6 @@ import consulo.language.editor.packageDependency.DependencyRule;
 import consulo.language.editor.packageDependency.DependencyValidationManager;
 import consulo.language.editor.scope.AnalysisScope;
 import consulo.language.editor.scope.localize.AnalysisScopeLocalize;
-import consulo.language.editor.ui.awt.HintUtil;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiFileSystemItem;
@@ -44,178 +51,412 @@ import consulo.module.ModuleManager;
 import consulo.module.content.ProjectFileIndex;
 import consulo.module.content.ProjectRootManager;
 import consulo.navigation.Navigatable;
+import consulo.navigation.NavigationRunner;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
 import consulo.project.macro.ProjectPathMacroManager;
+import consulo.ui.Component;
+import consulo.ui.HtmlView;
+import consulo.ui.Label;
+import consulo.ui.MessageBoxes;
+import consulo.ui.Space;
+import consulo.ui.Tree;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.JBColor;
-import consulo.ui.ex.SimpleTextAttributes;
+import consulo.ui.event.ContextMenuEvent;
 import consulo.ui.ex.action.*;
-import consulo.ui.ex.awt.*;
-import consulo.ui.ex.awt.action.ComboBoxAction;
-import consulo.ui.ex.awt.speedSearch.TreeSpeedSearch;
-import consulo.ui.ex.awt.tree.ColoredTreeCellRenderer;
-import consulo.ui.ex.awt.tree.SmartExpander;
-import consulo.ui.ex.awt.tree.Tree;
-import consulo.ui.ex.awt.tree.TreeUtil;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
+import consulo.ui.ex.action.coroutine.ActionSafeReadLock;
 import consulo.ui.ex.content.Content;
 import consulo.ui.ex.popup.JBPopupFactory;
-import consulo.usage.localize.UsageLocalize;
-import consulo.util.dataholder.Key;
+import consulo.ui.image.Image;
+import consulo.ui.layout.DockLayout;
+import consulo.ui.layout.ScrollableLayout;
+import consulo.ui.layout.SplitLayoutPosition;
+import consulo.ui.layout.TwoComponentSplitLayout;
+import consulo.ui.style.StandardColors;
+import consulo.util.concurrent.coroutine.Coroutine;
 import consulo.util.jdom.JDOMUtil;
 import consulo.util.lang.StringUtil;
 import consulo.util.lang.SystemProperties;
 import consulo.util.lang.xml.XmlStringUtil;
 import consulo.virtualFileSystem.VirtualFile;
-import org.jspecify.annotations.Nullable;
 import org.jdom.Document;
 import org.jdom.Element;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.tree.DefaultTreeModel;
-import javax.swing.tree.TreePath;
-import java.awt.*;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Enumeration;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.*;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
-public class DependenciesPanel extends JPanel implements Disposable, UiDataProvider {
-    private final Map<PsiFile, Set<PsiFile>> myDependencies;
-    private Map<PsiFile, Map<DependencyRule, Set<PsiFile>>> myIllegalDependencies;
-    private final MyTree myLeftTree = new MyTree();
-    private final MyTree myRightTree = new MyTree();
-    private final DependenciesUsagesPanel myUsagesPanel;
+/**
+ * The files at the left depend on the files at the right, or are used by them. The usages of what is selected are below.
+ */
+public class DependenciesPanel implements Disposable, UiDataProvider {
+    private static final Logger LOG = Logger.getInstance(DependenciesPanel.class);
 
-    private static final HashSet<PsiFile> EMPTY_FILE_SET = new HashSet<>(0);
-    private final TreeExpansionMonitor myRightTreeExpansionMonitor;
-    private final TreeExpansionMonitor myLeftTreeExpansionMonitor;
+    private static final String HELP_ID = "dependency.viewer.tool.window";
 
-    private final Marker myRightTreeMarker;
-    private final Marker myLeftTreeMarker;
-    private Set<PsiFile> myIllegalsInRightTree = new HashSet<>();
+    /**
+     * What the right tree shows for the files selected at the left.
+     *
+     * @param violatedRules the text about the rules which these files break, empty if there are none
+     */
+    private record RightContent(PackageDependenciesNode root, LocalizeValue violatedRules) {
+    }
 
     private final Project myProject;
-    private List<DependenciesBuilder> myBuilders;
+    // they are read in background while an action changes them
+    private final Map<PsiFile, Set<PsiFile>> myDependencies = new ConcurrentHashMap<>();
+    private volatile Map<VirtualFile, Map<DependencyRule, Set<PsiFile>>> myIllegalDependencies = Map.of();
+    private final List<DependenciesBuilder> myBuilders;
     private final Set<PsiFile> myExcluded;
-    private Content myContent;
     private final DependencyPanelSettings mySettings = new DependencyPanelSettings();
-    private static final Logger LOG = Logger.getInstance(DependenciesPanel.class);
 
     private final boolean myForward;
     private final AnalysisScope myScopeOfInterest;
     private final int myTransitiveBorder;
 
-    public DependenciesPanel(Project project, DependenciesBuilder builder) {
-        this(project, Collections.singletonList(builder), new HashSet<>());
-    }
+    private final DependenciesTree myLeftTree;
+    private final DependenciesTree myRightTree;
+    private final DependenciesUsagesPanel myUsagesPanel;
+    private final Label myViolatedRulesLabel = Label.create();
+    private final DockLayout myRootLayout;
 
+    private @Nullable Content myContent;
+    private int myRightTreeRequest;
+    private volatile boolean myDisposed;
+
+    @RequiredUIAccess
     public DependenciesPanel(Project project, List<DependenciesBuilder> builders, Set<PsiFile> excluded) {
-        super(new BorderLayout());
+        myProject = project;
         myBuilders = builders;
         myExcluded = excluded;
         DependenciesBuilder main = myBuilders.get(0);
         myForward = !main.isBackward();
         myScopeOfInterest = main.getScopeOfInterest();
         myTransitiveBorder = main.getTransitiveBorder();
-        myDependencies = new HashMap<>();
-        myIllegalDependencies = new HashMap<>();
         for (DependenciesBuilder builder : builders) {
             myDependencies.putAll(builder.getDependencies());
-            myIllegalDependencies.putAll(builder.getIllegalDependencies());
         }
         exclude(excluded);
-        myProject = project;
+
         myUsagesPanel = new DependenciesUsagesPanel(myProject, myBuilders);
         Disposer.register(this, myUsagesPanel);
+        myLeftTree = new DependenciesTree(project, this);
+        myRightTree = new DependenciesTree(project, this);
 
-        Splitter treeSplitter = new Splitter();
-        Disposer.register(this, treeSplitter::dispose);
-        treeSplitter.setFirstComponent(ScrollPaneFactory.createScrollPane(myLeftTree));
-        treeSplitter.setSecondComponent(ScrollPaneFactory.createScrollPane(myRightTree));
+        TwoComponentSplitLayout treeSplitLayout = TwoComponentSplitLayout.create(SplitLayoutPosition.HORIZONTAL);
+        treeSplitLayout.setFirstComponent(createTreeComponent(myLeftTree, false));
+        treeSplitLayout.setSecondComponent(createTreeComponent(myRightTree, true));
 
-        Splitter splitter = new Splitter(true);
-        Disposer.register(this, splitter::dispose);
-        splitter.setFirstComponent(treeSplitter);
-        splitter.setSecondComponent(myUsagesPanel);
-        add(splitter, BorderLayout.CENTER);
-        ActionToolbar toolbar = createToolbar();
-        toolbar.setTargetComponent(treeSplitter);
-        add(toolbar.getComponent(), BorderLayout.NORTH);
+        myViolatedRulesLabel.setForegroundColor(StandardColors.RED);
+        myViolatedRulesLabel.setVisible(false);
+        DockLayout treesLayout = DockLayout.create(Space.NONE);
+        treesLayout.center(treeSplitLayout);
+        treesLayout.bottom(myViolatedRulesLabel);
 
-        myRightTreeExpansionMonitor = PackageTreeExpansionMonitor.install(myRightTree, myProject);
-        myLeftTreeExpansionMonitor = PackageTreeExpansionMonitor.install(myLeftTree, myProject);
+        TwoComponentSplitLayout splitLayout = TwoComponentSplitLayout.create(SplitLayoutPosition.VERTICAL);
+        splitLayout.setFirstComponent(treesLayout);
+        splitLayout.setSecondComponent(myUsagesPanel.getUIComponent());
 
-        myRightTreeMarker = file -> myIllegalsInRightTree.contains(file);
-        myLeftTreeMarker = file -> myIllegalDependencies.containsKey(file);
+        ActionToolbar toolbar = ActionToolbarFactory.getInstance()
+            .createActionToolbar("DependenciesToolbar", createActions(), ActionToolbar.Style.HORIZONTAL);
+        toolbar.setTargetUIComponent(treesLayout);
 
-        updateLeftTreeModel();
-        updateRightTreeModel();
+        myRootLayout = DockLayout.create(Space.NONE);
+        myRootLayout.top(toolbar.getUIComponent());
+        myRootLayout.center(splitLayout);
+        myRootLayout.putUserData(UiDataProvider.KEY, this);
+        new RerunAction().registerCustomShortcutSet(CommonShortcuts.getRerun(), myRootLayout, this);
 
-        myLeftTree.getSelectionModel().addTreeSelectionListener(e -> {
-            updateRightTreeModel();
-            StringBuffer denyRules = new StringBuffer();
-            StringBuffer allowRules = new StringBuffer();
-            TreePath[] paths = myLeftTree.getSelectionPaths();
-            if (paths == null) {
-                return;
+        PsiFile singleFile = builders.size() == 1
+            && main.getScope().getScopeType() == AnalysisScope.FILE
+            && myDependencies.size() == 1 ? myDependencies.keySet().iterator().next() : null;
+        rebuild(singleFile);
+    }
+
+    public Component getUIComponent() {
+        return myRootLayout;
+    }
+
+    public void setContent(Content content) {
+        myContent = content;
+    }
+
+    private UIAccess getUIAccess() {
+        return myProject.getUIAccess();
+    }
+
+    // region components
+
+    @RequiredUIAccess
+    private Component createTreeComponent(DependenciesTree tree, boolean isRightTree) {
+        Tree<PackageDependenciesNode> component = tree.getComponent();
+        component.addSelectListener(event -> {
+            if (isRightTree) {
+                updateUsages();
             }
-            for (TreePath path : paths) {
-                PackageDependenciesNode selectedNode = (PackageDependenciesNode) path.getLastPathComponent();
-                traverseToLeaves(selectedNode, denyRules, allowRules);
+            else {
+                updateRightTree();
             }
         });
+        component.addDoubleClickListener(event -> {
+            if (event.getValue().isLeaf()) {
+                navigateToSelected(tree, true);
+            }
+        });
+        component.addContextMenuListener(event -> showContextMenu(event, component, isRightTree));
+        DumbAwareAction.create(event -> navigateToSelected(tree, false)).registerCustomShortcutSet(CommonShortcuts.ENTER, component, this);
 
-        myRightTree.getSelectionModel().addTreeSelectionListener(e -> SwingUtilities.invokeLater(new Runnable() {
-            @Override
-            public void run() {
-                Set<PsiFile> searchIn = getSelectedScope(myLeftTree);
-                Set<PsiFile> searchFor = getSelectedScope(myRightTree);
-                if (searchIn.isEmpty() || searchFor.isEmpty()) {
-                    myUsagesPanel.setToInitialPosition();
-                    //todo do not show too many usages
-                    processDependencies(
-                        searchIn,
-                        searchFor,
-                        path -> {
-                            searchFor.add(path.get(1));
-                            return true;
-                        }
-                    );
+        ScrollableLayout layout = ScrollableLayout.create(component);
+        layout.putUserData(UiDataProvider.KEY, sink -> {
+            PackageDependenciesNode node = tree.getSelectedNode();
+            if (node != null) {
+                sink.set(Navigatable.KEY, node);
+                sink.lazy(PsiElement.KEY, () -> getValidElement(node));
+            }
+        });
+        return layout;
+    }
+
+    @RequiredUIAccess
+    private void navigateToSelected(DependenciesTree tree, boolean requestFocus) {
+        PackageDependenciesNode node = tree.getSelectedNode();
+        if (node != null) {
+            NavigationRunner.navigate(myProject, node, requestFocus);
+        }
+    }
+
+    @RequiredReadAction
+    private static @Nullable PsiElement getValidElement(PackageDependenciesNode node) {
+        PsiElement element = node.getPsiElement();
+        return element != null && element.isValid() ? element : null;
+    }
+
+    private ActionGroup createActions() {
+        ActionGroup.Builder group = ActionGroup.newImmutableBuilder();
+        group.add(new CloseAction());
+        group.add(new RerunAction());
+        group.add(new FlattenPackagesAction());
+        group.add(new ShowFilesAction());
+        if (ModuleManager.getInstance(myProject).getModules().length > 1) {
+            group.add(new ShowModulesAction());
+            group.add(new ShowModuleGroupsAction());
+        }
+        group.add(new GroupByScopeTypeAction());
+        group.add(new FilterLegalsAction());
+        group.add(new MarkAsIllegalAction());
+        group.add(new ChooseScopeTypeAction());
+        group.add(new EditDependencyRulesAction());
+        group.add(CommonActionsManager.getInstance().createExportToTextFileAction(new DependenciesExporterToTextFile()));
+        group.add(new ContextHelpAction(HELP_ID));
+        return group.build();
+    }
+
+    @RequiredUIAccess
+    private void showContextMenu(ContextMenuEvent event, Component tree, boolean isRightTree) {
+        ActionManager actionManager = ActionManager.getInstance();
+        ActionGroup.Builder group = ActionGroup.newImmutableBuilder();
+        group.add(actionManager.getAction(IdeActions.ACTION_EDIT_SOURCE));
+        group.add(actionManager.getAction(IdeActions.GROUP_VERSION_CONTROLS));
+        if (isRightTree) {
+            group.add(actionManager.getAction(IdeActions.GROUP_ANALYZE));
+            group.add(new AddToScopeAction());
+            group.add(new SelectInLeftTreeAction());
+            group.add(new ShowDetailedInformationAction());
+        }
+        else {
+            group.add(new RemoveFromScopeAction());
+        }
+
+        ActionPopupMenu menu = actionManager.createActionPopupMenu("DependenciesPopup", group.build());
+        menu.setTargetComponent(tree);
+        menu.show(event.getComponent(), event.getInputDetails().getX(), event.getInputDetails().getY());
+    }
+
+    // endregion
+
+    // region content
+
+    private void exclude(Collection<PsiFile> excluded) {
+        myDependencies.keySet().removeAll(excluded);
+    }
+
+    /**
+     * Runs the task in background with a read lock.
+     */
+    private <T> CompletableFuture<T> compute(@RequiredReadAction Supplier<T> task) {
+        return myLeftTree.getExecutor().execute(myLeftTree.getComponent(), task);
+    }
+
+    @RequiredUIAccess
+    private void rebuild() {
+        rebuild(null);
+    }
+
+    /**
+     * Checks the rules again and builds both trees.
+     *
+     * @param toSelect what to select at the left then
+     */
+    @RequiredUIAccess
+    private void rebuild(@Nullable PsiElement toSelect) {
+        if (myDisposed) {
+            return;
+        }
+        List<DependenciesBuilder> builders = List.copyOf(myBuilders);
+        compute(() -> {
+            Map<VirtualFile, Map<DependencyRule, Set<PsiFile>>> illegalDependencies = new HashMap<>();
+            for (DependenciesBuilder builder : builders) {
+                builder.getIllegalDependencies().forEach((file, rules) -> illegalDependencies.put(file.getVirtualFile(), rules));
+            }
+            myIllegalDependencies = illegalDependencies;
+            return buildRoot(new HashSet<>(myDependencies.keySet()), illegalDependencies::containsKey);
+        })
+            .thenComposeAsync(root -> myLeftTree.setRoot(root).thenApply(ignored -> root), getUIAccess())
+            .thenComposeAsync(root -> {
+                if (toSelect != null) {
+                    return selectInLeftTree(root, toSelect);
                 }
-                else {
-                    myUsagesPanel.findUsages(searchIn, searchFor);
+                return myLeftTree.getSelectedNodes().isEmpty() && root.getChildCount() > 0
+                    ? myLeftTree.select((PackageDependenciesNode) root.getChildAt(0))
+                    : CompletableFuture.completedFuture(null);
+            }, getUIAccess())
+            .whenCompleteAsync((ignored, error) -> {
+                if (error != null) {
+                    logError(error);
+                }
+                updateRightTree();
+            }, getUIAccess());
+    }
+
+    private void logError(Throwable error) {
+        if (!myDisposed) {
+            LOG.error(error);
+        }
+    }
+
+    @RequiredReadAction
+    private PackageDependenciesNode buildRoot(Set<PsiFile> files, Marker marker) {
+        PatternDialectProvider provider = Objects.requireNonNull(PatternDialectProvider.findById(mySettings.SCOPE_TYPE));
+        return (PackageDependenciesNode) provider.createTreeModel(myProject, files, marker, mySettings).getRoot();
+    }
+
+    @RequiredUIAccess
+    private CompletableFuture<Void> selectInLeftTree(PackageDependenciesNode root, PsiElement element) {
+        return compute(() -> {
+            PsiManager manager = PsiManager.getInstance(myProject);
+            Enumeration<?> nodes = root.breadthFirstEnumeration();
+            while (nodes.hasMoreElements()) {
+                PackageDependenciesNode node = (PackageDependenciesNode) nodes.nextElement();
+                if (manager.areElementsEquivalent(node.getPsiElement(), element)) {
+                    return node;
                 }
             }
-        }));
+            return null;
+        }).thenComposeAsync(
+            node -> node == null || node == root ? CompletableFuture.completedFuture(null) : myLeftTree.select(node),
+            getUIAccess()
+        );
+    }
 
-        initTree(myLeftTree, false);
-        initTree(myRightTree, true);
+    @RequiredUIAccess
+    private void updateRightTree() {
+        if (myDisposed) {
+            return;
+        }
+        int request = ++myRightTreeRequest;
+        List<PackageDependenciesNode> selected = myLeftTree.getSelectedNodes();
+        compute(() -> createRightContent(getFiles(selected))).thenComposeAsync(content -> {
+            if (request != myRightTreeRequest || myDisposed) {
+                return CompletableFuture.completedFuture(null);
+            }
+            myViolatedRulesLabel.setText(content.violatedRules());
+            myViolatedRulesLabel.setVisible(content.violatedRules().isNotEmpty());
+            return myRightTree.setRoot(content.root()).thenRunAsync(this::updateUsages, getUIAccess());
+        }, getUIAccess()).whenComplete((ignored, error) -> {
+            if (error != null) {
+                logError(error);
+            }
+        });
+    }
 
-        if (builders.size() == 1) {
-            AnalysisScope scope = builders.get(0).getScope();
-            if (scope.getScopeType() == AnalysisScope.FILE) {
-                Set<PsiFile> oneFileSet = myDependencies.keySet();
-                if (oneFileSet.size() == 1) {
-                    selectElementInLeftTree(oneFileSet.iterator().next());
-                    return;
+    @RequiredReadAction
+    private RightContent createRightContent(Set<PsiFile> scope) {
+        Map<VirtualFile, Map<DependencyRule, Set<PsiFile>>> allIllegalDependencies = myIllegalDependencies;
+        Set<PsiFile> dependencies = new HashSet<>();
+        Set<VirtualFile> illegalDependencies = new HashSet<>();
+        Set<String> rules = new LinkedHashSet<>();
+        for (PsiFile file : scope) {
+            allIllegalDependencies.getOrDefault(file.getVirtualFile(), Map.of()).forEach((rule, files) -> {
+                rules.add(rule.getDisplayText());
+                for (PsiFile illegalFile : files) {
+                    illegalDependencies.add(illegalFile.getVirtualFile());
+                }
+            });
+            for (PsiFile dependency : myDependencies.getOrDefault(file, Set.of())) {
+                if (dependency != null && dependency.isValid()) {
+                    dependencies.add(dependency);
                 }
             }
         }
-        TreeUtil.selectFirstNode(myLeftTree);
+        dependencies.removeAll(scope);
+        return new RightContent(
+            buildRoot(dependencies, illegalDependencies::contains),
+            rules.isEmpty()
+                ? LocalizeValue.empty()
+                : AnalysisScopeLocalize.statusBarRuleViolationMessage(rules.size(), String.join("; ", rules))
+        );
     }
 
+    @RequiredUIAccess
+    private void updateUsages() {
+        if (myDisposed) {
+            return;
+        }
+        List<PackageDependenciesNode> searchIn = myLeftTree.getSelectedNodes();
+        List<PackageDependenciesNode> searchFor = myRightTree.getSelectedNodes();
+        if (searchIn.isEmpty() || searchFor.isEmpty()) {
+            myUsagesPanel.setToInitialPosition();
+        }
+        else {
+            myUsagesPanel.findUsages(() -> getFiles(searchIn), () -> getFiles(searchFor));
+        }
+    }
+
+    @RequiredReadAction
+    private Set<PsiFile> getFiles(List<PackageDependenciesNode> nodes) {
+        Set<PsiFile> result = new HashSet<>();
+        for (PackageDependenciesNode node : nodes) {
+            node.fillFiles(result, !mySettings.UI_FLATTEN_PACKAGES);
+        }
+        return result;
+    }
+
+    @RequiredReadAction
     private void processDependencies(Set<PsiFile> searchIn, Set<PsiFile> searchFor, Predicate<List<PsiFile>> processor) {
         if (myTransitiveBorder == 0) {
             return;
         }
-        Set<PsiFile> initialSearchFor = new HashSet<>(searchFor);
-        for (DependenciesBuilder builder : myBuilders) {
+        for (DependenciesBuilder builder : List.copyOf(myBuilders)) {
             for (PsiFile from : searchIn) {
-                for (PsiFile to : initialSearchFor) {
+                for (PsiFile to : searchFor) {
                     List<List<PsiFile>> paths = builder.findPaths(from, to);
-                    Collections.sort(paths, (p1, p2) -> p1.size() - p2.size());
+                    paths.sort(Comparator.comparingInt(List::size));
                     for (List<PsiFile> path : paths) {
                         if (!path.isEmpty()) {
                             path.add(0, from);
@@ -230,236 +471,34 @@ public class DependenciesPanel extends JPanel implements Disposable, UiDataProvi
         }
     }
 
-    private void exclude(Set<PsiFile> excluded) {
-        for (PsiFile psiFile : excluded) {
-            myDependencies.remove(psiFile);
-            myIllegalDependencies.remove(psiFile);
+    // endregion
+
+    @Override
+    public void uiDataSnapshot(DataSink sink) {
+        sink.set(Project.KEY, myProject);
+        sink.set(HelpManager.HELP_ID, HELP_ID);
+        PackageDependenciesNode node = myRightTree.getSelectedNode();
+        if (node != null) {
+            sink.lazy(PsiElement.KEY, () -> getValidElement(node));
         }
-    }
-
-    private void traverseToLeaves(PackageDependenciesNode treeNode, StringBuffer denyRules, StringBuffer allowRules) {
-        Enumeration enumeration = treeNode.breadthFirstEnumeration();
-        while (enumeration.hasMoreElements()) {
-            PsiElement childPsiElement = ((PackageDependenciesNode) enumeration.nextElement()).getPsiElement();
-            if (myIllegalDependencies.containsKey(childPsiElement)) {
-                Map<DependencyRule, Set<PsiFile>> illegalDeps = myIllegalDependencies.get(childPsiElement);
-                for (DependencyRule rule : illegalDeps.keySet()) {
-                    if (rule.isDenyRule()) {
-                        if (denyRules.indexOf(rule.getDisplayText()) == -1) {
-                            denyRules.append(rule.getDisplayText());
-                            denyRules.append("\n");
-                        }
-                    }
-                    else {
-                        if (allowRules.indexOf(rule.getDisplayText()) == -1) {
-                            allowRules.append(rule.getDisplayText());
-                            allowRules.append("\n");
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    @RequiredUIAccess
-    private ActionToolbar createToolbar() {
-        DefaultActionGroup group = new DefaultActionGroup();
-        group.add(new CloseAction());
-        group.add(new RerunAction(this));
-        group.add(new FlattenPackagesAction());
-        group.add(new ShowFilesAction());
-        if (ModuleManager.getInstance(myProject).getModules().length > 1) {
-            group.add(new ShowModulesAction());
-            group.add(new ShowModuleGroupsAction());
-        }
-        group.add(new GroupByScopeTypeAction());
-        //group.add(new GroupByFilesAction());
-        group.add(new FilterLegalsAction());
-        group.add(new MarkAsIllegalAction());
-        group.add(new ChooseScopeTypeAction());
-        group.add(new EditDependencyRulesAction());
-        group.add(CommonActionsManager.getInstance().createExportToTextFileAction(new DependenciesExporterToTextFile()));
-        group.add(new ContextHelpAction("dependency.viewer.tool.window"));
-
-        return ActionManager.getInstance().createActionToolbar(ActionPlaces.UNKNOWN, group, true);
-    }
-
-    private void rebuild() {
-        myIllegalDependencies = new HashMap<>();
-        for (DependenciesBuilder builder : myBuilders) {
-            myIllegalDependencies.putAll(builder.getIllegalDependencies());
-        }
-        updateLeftTreeModel();
-        updateRightTreeModel();
-    }
-
-    private void initTree(MyTree tree, boolean isRightTree) {
-        tree.setCellRenderer(new MyTreeCellRenderer());
-        tree.setRootVisible(false);
-        tree.setShowsRootHandles(true);
-        UIUtil.setLineStyleAngled(tree);
-
-        TreeUtil.installActions(tree);
-        SmartExpander.installOn(tree);
-        EditSourceOnDoubleClickHandler.install(tree);
-        new TreeSpeedSearch(tree);
-
-        PopupHandler.installUnknownPopupHandler(tree, createTreePopupActions(isRightTree), ActionManager.getInstance());
-    }
-
-    private void updateRightTreeModel() {
-        Set<PsiFile> deps = new HashSet<>();
-        Set<PsiFile> scope = getSelectedScope(myLeftTree);
-        myIllegalsInRightTree = new HashSet<>();
-        for (PsiFile psiFile : scope) {
-            Map<DependencyRule, Set<PsiFile>> illegalDeps = myIllegalDependencies.get(psiFile);
-            if (illegalDeps != null) {
-                for (DependencyRule rule : illegalDeps.keySet()) {
-                    myIllegalsInRightTree.addAll(illegalDeps.get(rule));
-                }
-            }
-            Set<PsiFile> psiFiles = myDependencies.get(psiFile);
-            if (psiFiles != null) {
-                for (PsiFile file : psiFiles) {
-                    if (file != null && file.isValid()) {
-                        deps.add(file);
-                    }
-                }
-            }
-        }
-        deps.removeAll(scope);
-        myRightTreeExpansionMonitor.freeze();
-        myRightTree.setModel(buildTreeModel(deps, myRightTreeMarker));
-        myRightTreeExpansionMonitor.restore();
-        expandFirstLevel(myRightTree);
-    }
-
-    @RequiredUIAccess
-    private ActionGroup createTreePopupActions(boolean isRightTree) {
-        DefaultActionGroup group = new DefaultActionGroup();
-        ActionManager actionManager = ActionManager.getInstance();
-        group.add(actionManager.getAction(IdeActions.ACTION_EDIT_SOURCE));
-        group.add(actionManager.getAction(IdeActions.GROUP_VERSION_CONTROLS));
-
-        if (isRightTree) {
-            group.add(actionManager.getAction(IdeActions.GROUP_ANALYZE));
-            group.add(new AddToScopeAction());
-            group.add(new SelectInLeftTreeAction());
-            group.add(new ShowDetailedInformationAction());
-        }
-        else {
-            group.add(new RemoveFromScopeAction());
-        }
-
-        return group;
-    }
-
-    private TreeModel buildTreeModel(Set<PsiFile> deps, Marker marker) {
-        return PatternDialectProvider.findById(mySettings.SCOPE_TYPE).createTreeModel(myProject, deps, marker, mySettings);
-    }
-
-    private void updateLeftTreeModel() {
-        Set<PsiFile> psiFiles = myDependencies.keySet();
-        myLeftTreeExpansionMonitor.freeze();
-        myLeftTree.setModel(buildTreeModel(psiFiles, myLeftTreeMarker));
-        myLeftTreeExpansionMonitor.restore();
-        expandFirstLevel(myLeftTree);
-    }
-
-    private static void expandFirstLevel(Tree tree) {
-        PackageDependenciesNode root = (PackageDependenciesNode) tree.getModel().getRoot();
-        int count = root.getChildCount();
-        if (count < 10) {
-            for (int i = 0; i < count; i++) {
-                PackageDependenciesNode child = (PackageDependenciesNode) root.getChildAt(i);
-                expandNodeIfNotTooWide(tree, child);
-            }
-        }
-    }
-
-    private static void expandNodeIfNotTooWide(Tree tree, PackageDependenciesNode node) {
-        int count = node.getChildCount();
-        if (count > 5) {
-            return;
-        }
-        //another level of nesting
-        if (count == 1 && node.getChildAt(0).getChildCount() > 5) {
-            return;
-        }
-        tree.expandPath(new TreePath(node.getPath()));
-    }
-
-    private Set<PsiFile> getSelectedScope(Tree tree) {
-        TreePath[] paths = tree.getSelectionPaths();
-        if (paths == null) {
-            return EMPTY_FILE_SET;
-        }
-        Set<PsiFile> result = new HashSet<>();
-        for (TreePath path : paths) {
-            PackageDependenciesNode node = (PackageDependenciesNode) path.getLastPathComponent();
-            node.fillFiles(result, !mySettings.UI_FLATTEN_PACKAGES);
-        }
-        return result;
-    }
-
-    public void setContent(Content content) {
-        myContent = content;
-    }
-
-    public JTree getLeftTree() {
-        return myLeftTree;
-    }
-
-    public JTree getRightTree() {
-        return myRightTree;
     }
 
     @Override
     public void dispose() {
+        myDisposed = true;
         FileTreeModelBuilder.clearCaches(myProject);
     }
 
-    @Override
-    public void uiDataSnapshot(DataSink sink) {
-        sink.lazy(PsiElement.KEY, () -> {
-            PackageDependenciesNode selectedNode = myRightTree.getSelectedNode();
-            if (selectedNode != null) {
-                PsiElement element = selectedNode.getPsiElement();
-                return element != null && element.isValid() ? element : null;
-            }
-            return null;
-        });
-        sink.set(HelpManager.HELP_ID, "dependency.viewer.tool.window");
-    }
-
-    private static class MyTreeCellRenderer extends ColoredTreeCellRenderer {
-        @Override
-        public void customizeCellRenderer(
-            JTree tree,
-            Object value,
-            boolean selected,
-            boolean expanded,
-            boolean leaf,
-            int row,
-            boolean hasFocus
-        ) {
-            PackageDependenciesNode node = (PackageDependenciesNode) value;
-            if (node.isValid()) {
-                setIcon(node.getIcon());
-            }
-            else {
-                append(UsageLocalize.nodeInvalid() + " ", SimpleTextAttributes.ERROR_ATTRIBUTES);
-            }
-            append(
-                node.toString(),
-                node.hasMarked() && !selected ? SimpleTextAttributes.ERROR_ATTRIBUTES : SimpleTextAttributes.REGULAR_ATTRIBUTES
-            );
-            append(node.getPresentableFilesCount(), SimpleTextAttributes.GRAYED_ATTRIBUTES);
+    @RequiredUIAccess
+    private void close() {
+        if (myContent != null) {
+            DependenciesToolWindow.getInstance(myProject).closeContent(myContent);
         }
+        mySettings.copyToApplicationDependencySettings();
     }
 
     private final class CloseAction extends AnAction implements DumbAware {
-        public CloseAction() {
+        private CloseAction() {
             super(
                 CommonLocalize.actionClose(),
                 AnalysisScopeLocalize.actionCloseDependencyDescription(),
@@ -470,14 +509,30 @@ public class DependenciesPanel extends JPanel implements Disposable, UiDataProvi
         @RequiredUIAccess
         @Override
         public void actionPerformed(AnActionEvent e) {
-            Disposer.dispose(myUsagesPanel);
-            DependenciesToolWindow.getInstance(myProject).closeContent(myContent);
-            mySettings.copyToApplicationDependencySettings();
+            close();
         }
     }
 
-    private final class FlattenPackagesAction extends ToggleAction {
-        FlattenPackagesAction() {
+    /**
+     * Changes how the files are shown.
+     */
+    private abstract class SettingAction extends ToggleAction {
+        private SettingAction(LocalizeValue text, LocalizeValue description, Image icon) {
+            super(text, description, icon);
+        }
+
+        protected abstract void change(boolean flag);
+
+        @RequiredUIAccess
+        @Override
+        public final void setSelected(AnActionEvent event, boolean flag) {
+            change(flag);
+            rebuild();
+        }
+    }
+
+    private final class FlattenPackagesAction extends SettingAction {
+        private FlattenPackagesAction() {
             super(
                 AnalysisScopeLocalize.actionFlattenPackages(),
                 AnalysisScopeLocalize.actionFlattenPackages(),
@@ -491,15 +546,14 @@ public class DependenciesPanel extends JPanel implements Disposable, UiDataProvi
         }
 
         @Override
-        public void setSelected(AnActionEvent event, boolean flag) {
+        protected void change(boolean flag) {
             DependencyUISettings.getInstance().UI_FLATTEN_PACKAGES = flag;
             mySettings.UI_FLATTEN_PACKAGES = flag;
-            rebuild();
         }
     }
 
-    private final class ShowFilesAction extends ToggleAction {
-        ShowFilesAction() {
+    private final class ShowFilesAction extends SettingAction {
+        private ShowFilesAction() {
             super(
                 AnalysisScopeLocalize.actionShowFiles(),
                 AnalysisScopeLocalize.actionShowFilesDescription(),
@@ -513,39 +567,14 @@ public class DependenciesPanel extends JPanel implements Disposable, UiDataProvi
         }
 
         @Override
-        public void setSelected(AnActionEvent event, boolean flag) {
+        protected void change(boolean flag) {
             DependencyUISettings.getInstance().UI_SHOW_FILES = flag;
             mySettings.UI_SHOW_FILES = flag;
-            if (!flag && myLeftTree.getSelectionPath() != null
-                && myLeftTree.getSelectionPath().getLastPathComponent() instanceof FileNode) {
-                TreeUtil.selectPath(myLeftTree, myLeftTree.getSelectionPath().getParentPath());
-            }
-            rebuild();
         }
     }
 
-  /*private final class GroupByFilesAction extends ToggleAction {
-        private GroupByFilesAction() {
-            super(
-                IdeBundle.message("action.show.file.structure"),
-                IdeBundle.message("action.description.show.file.structure"),
-                IconLoader.getIcon("/objectBrowser/showGlobalInspections.png")
-            );
-        }
-
-        public boolean isSelected(AnActionEvent e) {
-            return mySettings.SCOPE_TYPE;
-        }
-
-        public void setSelected(AnActionEvent e, boolean state) {
-            mySettings.SCOPE_TYPE = state;
-            mySettings.copyToApplicationDependencySettings();
-            rebuild();
-        }
-    }*/
-
-    private final class ShowModulesAction extends ToggleAction {
-        ShowModulesAction() {
+    private final class ShowModulesAction extends SettingAction {
+        private ShowModulesAction() {
             super(
                 AnalysisScopeLocalize.actionShowModules(),
                 AnalysisScopeLocalize.actionShowModulesDescription(),
@@ -559,15 +588,14 @@ public class DependenciesPanel extends JPanel implements Disposable, UiDataProvi
         }
 
         @Override
-        public void setSelected(AnActionEvent event, boolean flag) {
+        protected void change(boolean flag) {
             DependencyUISettings.getInstance().UI_SHOW_MODULES = flag;
             mySettings.UI_SHOW_MODULES = flag;
-            rebuild();
         }
     }
 
-    private final class ShowModuleGroupsAction extends ToggleAction {
-        ShowModuleGroupsAction() {
+    private final class ShowModuleGroupsAction extends SettingAction {
+        private ShowModuleGroupsAction() {
             super(
                 LocalizeValue.localizeTODO("Show module groups"),
                 LocalizeValue.localizeTODO("Show module groups"),
@@ -581,10 +609,9 @@ public class DependenciesPanel extends JPanel implements Disposable, UiDataProvi
         }
 
         @Override
-        public void setSelected(AnActionEvent event, boolean flag) {
+        protected void change(boolean flag) {
             DependencyUISettings.getInstance().UI_SHOW_MODULE_GROUPS = flag;
             mySettings.UI_SHOW_MODULE_GROUPS = flag;
-            rebuild();
         }
 
         @Override
@@ -594,8 +621,8 @@ public class DependenciesPanel extends JPanel implements Disposable, UiDataProvi
         }
     }
 
-    private final class GroupByScopeTypeAction extends ToggleAction {
-        GroupByScopeTypeAction() {
+    private final class GroupByScopeTypeAction extends SettingAction {
+        private GroupByScopeTypeAction() {
             super(
                 AnalysisScopeLocalize.actionGroupByScopeType(),
                 AnalysisScopeLocalize.actionGroupByScopeTypeDescription(),
@@ -609,16 +636,14 @@ public class DependenciesPanel extends JPanel implements Disposable, UiDataProvi
         }
 
         @Override
-        public void setSelected(AnActionEvent event, boolean flag) {
+        protected void change(boolean flag) {
             DependencyUISettings.getInstance().UI_GROUP_BY_SCOPE_TYPE = flag;
             mySettings.UI_GROUP_BY_SCOPE_TYPE = flag;
-            rebuild();
         }
     }
 
-
-    private final class FilterLegalsAction extends ToggleAction {
-        FilterLegalsAction() {
+    private final class FilterLegalsAction extends SettingAction {
+        private FilterLegalsAction() {
             super(
                 AnalysisScopeLocalize.actionShowIllegalsOnly(),
                 AnalysisScopeLocalize.actionShowIllegalsOnlyDescription(),
@@ -632,15 +657,14 @@ public class DependenciesPanel extends JPanel implements Disposable, UiDataProvi
         }
 
         @Override
-        public void setSelected(AnActionEvent event, boolean flag) {
+        protected void change(boolean flag) {
             DependencyUISettings.getInstance().UI_FILTER_LEGALS = flag;
             mySettings.UI_FILTER_LEGALS = flag;
-            rebuild();
         }
     }
 
     private final class EditDependencyRulesAction extends AnAction {
-        public EditDependencyRulesAction() {
+        private EditDependencyRulesAction() {
             super(
                 AnalysisScopeLocalize.actionEditRules(),
                 AnalysisScopeLocalize.actionEditRulesDescription(),
@@ -652,15 +676,14 @@ public class DependenciesPanel extends JPanel implements Disposable, UiDataProvi
         @RequiredUIAccess
         public void actionPerformed(AnActionEvent e) {
             ShowSettingsUtil.getInstance()
-                .editConfigurable(TargetAWT.wrap(DependenciesPanel.this), new DependencyConfigurable(myProject))
-                .whenComplete((value, error) -> {
+                .editConfigurable(myRootLayout, new DependencyConfigurable(myProject))
+                .whenCompleteAsync((value, error) -> {
                     if (error == null) {
-                        DependenciesPanel.this.rebuild();
+                        rebuild();
                     }
-                });
+                }, getUIAccess());
         }
     }
-
 
     private class DependenciesExporterToTextFile implements ExporterToTextFile {
         @Override
@@ -707,15 +730,14 @@ public class DependenciesPanel extends JPanel implements Disposable, UiDataProvi
 
 
     private class RerunAction extends LegacyAnAction {
-        public RerunAction(JComponent comp) {
+        private RerunAction() {
             super(CommonLocalize.actionRerun(), AnalysisScopeLocalize.actionRerunDependency(), PlatformIconGroup.actionsRerun());
-            registerCustomShortcutSet(CommonShortcuts.getRerun(), comp);
         }
 
         @Override
         public void update(AnActionEvent e) {
             boolean enabled = true;
-            for (DependenciesBuilder builder : myBuilders) {
+            for (DependenciesBuilder builder : List.copyOf(myBuilders)) {
                 enabled &= builder.getScope().isValid();
             }
             e.getPresentation().setEnabled(enabled);
@@ -724,188 +746,176 @@ public class DependenciesPanel extends JPanel implements Disposable, UiDataProvi
         @Override
         @RequiredUIAccess
         public void actionPerformed(AnActionEvent e) {
-            DependenciesToolWindow.getInstance(myProject).closeContent(myContent);
-            mySettings.copyToApplicationDependencySettings();
-            SwingUtilities.invokeLater(() -> {
-                List<AnalysisScope> scopes = new ArrayList<>();
-                for (DependenciesBuilder builder : myBuilders) {
-                    AnalysisScope scope = builder.getScope();
-                    scope.invalidate();
-                    scopes.add(scope);
-                }
-                if (!myForward) {
-                    new BackwardDependenciesHandler(myProject, scopes, myScopeOfInterest, myExcluded).analyze();
-                }
-                else {
-                    new AnalyzeDependenciesHandler(myProject, scopes, myTransitiveBorder, myExcluded).analyze();
-                }
-            });
-        }
-    }
-
-    private static class MyTree extends Tree implements UiDataProvider {
-        @Override
-        public void uiDataSnapshot(DataSink sink) {
-            PackageDependenciesNode node = getSelectedNode();
-            sink.set(Navigatable.KEY, node);
-            sink.lazy(PsiElement.KEY, () -> {
-                PackageDependenciesNode n = getSelectedNode();
-                if (n != null) {
-                    PsiElement element = n.getPsiElement();
-                    return element != null && element.isValid() ? element : null;
-                }
-                return null;
-            });
-        }
-
-        public @Nullable PackageDependenciesNode getSelectedNode() {
-            TreePath[] paths = getSelectionPaths();
-            if (paths == null || paths.length != 1) {
-                return null;
+            close();
+            List<AnalysisScope> scopes = new ArrayList<>();
+            for (DependenciesBuilder builder : myBuilders) {
+                AnalysisScope scope = builder.getScope();
+                scope.invalidate();
+                scopes.add(scope);
             }
-            return (PackageDependenciesNode) paths[0].getLastPathComponent();
-        }
-    }
-
-    private class ShowDetailedInformationAction extends LegacyAnAction {
-        private ShowDetailedInformationAction() {
-            super(LocalizeValue.localizeTODO("Show indirect dependencies"));
-        }
-
-        @Override
-        @RequiredUIAccess
-        public void actionPerformed(AnActionEvent e) {
-            String delim = "&nbsp;-&gt;&nbsp;";
-            StringBuffer buf = new StringBuffer();
-            processDependencies(
-                getSelectedScope(myLeftTree),
-                getSelectedScope(myRightTree),
-                path -> {
-                    if (buf.length() > 0) {
-                        buf.append("<br>");
-                    }
-                    buf.append(StringUtil.join(path, PsiFileSystemItem::getName, delim));
-                    return true;
-                }
-            );
-            JEditorPane pane = new JEditorPane(UIUtil.HTML_MIME, XmlStringUtil.wrapInHtml(buf));
-            pane.setForeground(JBColor.foreground());
-            pane.setBackground(HintUtil.INFORMATION_COLOR);
-            pane.setOpaque(true);
-            JScrollPane scrollPane = ScrollPaneFactory.createScrollPane(pane);
-            Dimension dimension = pane.getPreferredSize();
-            scrollPane.setMinimumSize(new Dimension(dimension.width, dimension.height + 20));
-            scrollPane.setPreferredSize(new Dimension(dimension.width, dimension.height + 20));
-            JBPopupFactory.getInstance()
-                .createComponentPopupBuilder(scrollPane, pane)
-                .setTitle("Dependencies")
-                .setMovable(true)
-                .createPopup()
-                .showInBestPositionFor(e.getDataContext());
-        }
-
-        @Override
-        public void update(AnActionEvent e) {
-            boolean[] direct = new boolean[]{true};
-            processDependencies(
-                getSelectedScope(myLeftTree),
-                getSelectedScope(myRightTree),
-                path -> {
-                    direct[0] = false;
-                    return false;
-                }
-            );
-            e.getPresentation().setEnabled(!direct[0]);
-        }
-    }
-
-    private class RemoveFromScopeAction extends LegacyAnAction {
-        private RemoveFromScopeAction() {
-            super(LocalizeValue.localizeTODO("Remove from scope"));
-        }
-
-        @Override
-        public void update(AnActionEvent e) {
-            e.getPresentation().setEnabled(!getSelectedScope(myLeftTree).isEmpty());
-        }
-
-        @Override
-        @RequiredUIAccess
-        public void actionPerformed(AnActionEvent e) {
-            Set<PsiFile> selectedScope = getSelectedScope(myLeftTree);
-            exclude(selectedScope);
-            myExcluded.addAll(selectedScope);
-            TreePath[] paths = myLeftTree.getSelectionPaths();
-            for (TreePath path : paths) {
-                TreeUtil.removeLastPathComponent(myLeftTree, path);
-            }
-        }
-    }
-
-    private class AddToScopeAction extends LegacyAnAction {
-        private AddToScopeAction() {
-            super(LocalizeValue.localizeTODO("Add to scope"));
-        }
-
-        @Override
-        public void update(AnActionEvent e) {
-            e.getPresentation().setEnabled(getScope() != null);
-        }
-
-        @Override
-        @RequiredUIAccess
-        public void actionPerformed(AnActionEvent e) {
-            AnalysisScope scope = getScope();
-            LOG.assertTrue(scope != null);
-            DependenciesBuilder builder;
-            if (!myForward) {
-                builder = new BackwardDependenciesBuilder(myProject, scope, myScopeOfInterest);
+            if (myForward) {
+                new AnalyzeDependenciesHandler(myProject, scopes, myTransitiveBorder, myExcluded).analyze();
             }
             else {
-                builder = new ForwardDependenciesBuilder(myProject, scope, myTransitiveBorder);
+                new BackwardDependenciesHandler(myProject, scopes, myScopeOfInterest, myExcluded).analyze();
             }
-            ProgressManager.getInstance().runProcessWithProgressAsynchronously(
-                myProject,
-                AnalysisScopeLocalize.packageDependenciesProgressTitle().get(),
-                builder::analyze,
-                () -> {
-                    myBuilders.add(builder);
-                    myDependencies.putAll(builder.getDependencies());
-                    myIllegalDependencies.putAll(builder.getIllegalDependencies());
-                    exclude(myExcluded);
-                    rebuild();
-                },
-                null,
-                new PerformAnalysisInBackgroundOption(myProject)
-            );
+        }
+    }
+
+    /**
+     * An action on what is selected in the trees. Whether it is possible is found in background.
+     */
+    private abstract class SelectionAction extends AnAction implements AnActionWithAsyncUpdate {
+        private SelectionAction(LocalizeValue text, LocalizeValue description, @Nullable Image icon) {
+            super(text, description, icon);
         }
 
-        private @Nullable AnalysisScope getScope() {
-            Set<PsiFile> selectedScope = getSelectedScope(myRightTree);
-            Set<PsiFile> result = new HashSet<>();
-            ((PackageDependenciesNode) myLeftTree.getModel().getRoot()).fillFiles(result, !mySettings.UI_FLATTEN_PACKAGES);
-            selectedScope.removeAll(result);
-            if (selectedScope.isEmpty()) {
-                return null;
-            }
+        @RequiredReadAction
+        protected abstract boolean isEnabled();
+
+        @Override
+        public Coroutine<?, ?> updateAsync(AnActionEvent e) {
+            return ActionSafeReadLock.run(e, presentation -> {
+            }, presentation -> presentation.setEnabled(isEnabled())).toCoroutine();
+        }
+    }
+
+    private final class ShowDetailedInformationAction extends SelectionAction {
+        private ShowDetailedInformationAction() {
+            super(LocalizeValue.localizeTODO("Show indirect dependencies"), LocalizeValue.empty(), null);
+        }
+
+        @RequiredReadAction
+        @Override
+        protected boolean isEnabled() {
+            boolean[] found = {false};
+            processDependencies(getFiles(myLeftTree.getSelectedNodes()), getFiles(myRightTree.getSelectedNodes()), path -> {
+                found[0] = true;
+                return false;
+            });
+            return found[0];
+        }
+
+        @Override
+        @RequiredUIAccess
+        public void actionPerformed(AnActionEvent e) {
+            List<PackageDependenciesNode> left = myLeftTree.getSelectedNodes();
+            List<PackageDependenciesNode> right = myRightTree.getSelectedNodes();
+            DataContext dataContext = e.getDataContext();
+            compute(() -> {
+                List<String> lines = new ArrayList<>();
+                processDependencies(getFiles(left), getFiles(right), path -> {
+                    lines.add(XmlStringUtil.escapeString(StringUtil.join(path, PsiFileSystemItem::getName, " -> ")));
+                    return true;
+                });
+                return String.join("<br>", lines);
+            }).thenAcceptAsync(text -> {
+                HtmlView view = HtmlView.create();
+                view.setSizeToContent(true);
+                view.render(new HtmlView.RenderData(XmlStringUtil.wrapInHtml(text))).thenRunAsync(
+                    () -> JBPopupFactory.getInstance()
+                        .createComponentPopupBuilder(view, view)
+                        .setTitle("Dependencies")
+                        .setMovable(true)
+                        .createPopup()
+                        .showInBestPositionFor(dataContext),
+                    getUIAccess()
+                );
+            }, getUIAccess());
+        }
+    }
+
+    private final class RemoveFromScopeAction extends SelectionAction {
+        private RemoveFromScopeAction() {
+            super(LocalizeValue.localizeTODO("Remove from scope"), LocalizeValue.empty(), null);
+        }
+
+        @RequiredReadAction
+        @Override
+        protected boolean isEnabled() {
+            return !getFiles(myLeftTree.getSelectedNodes()).isEmpty();
+        }
+
+        @Override
+        @RequiredUIAccess
+        public void actionPerformed(AnActionEvent e) {
+            List<PackageDependenciesNode> left = myLeftTree.getSelectedNodes();
+            compute(() -> getFiles(left)).thenAcceptAsync(files -> {
+                myExcluded.addAll(files);
+                exclude(files);
+                rebuild();
+            }, getUIAccess());
+        }
+    }
+
+    private final class AddToScopeAction extends SelectionAction {
+        private AddToScopeAction() {
+            super(LocalizeValue.localizeTODO("Add to scope"), LocalizeValue.empty(), null);
+        }
+
+        @RequiredReadAction
+        @Override
+        protected boolean isEnabled() {
+            return getScope(myRightTree.getSelectedNodes()) != null;
+        }
+
+        @Override
+        @RequiredUIAccess
+        public void actionPerformed(AnActionEvent e) {
+            List<PackageDependenciesNode> right = myRightTree.getSelectedNodes();
+            compute(() -> getScope(right)).thenAcceptAsync(scope -> {
+                if (scope != null) {
+                    analyze(scope);
+                }
+            }, getUIAccess());
+        }
+
+        @RequiredUIAccess
+        private void analyze(AnalysisScope scope) {
+            DependenciesBuilder builder = myForward
+                ? new ForwardDependenciesBuilder(myProject, scope, myTransitiveBorder)
+                : new BackwardDependenciesBuilder(myProject, scope, myScopeOfInterest);
+            ProgressManager.getInstance().run(new Task.Backgroundable(
+                myProject,
+                AnalysisScopeLocalize.packageDependenciesProgressTitle(),
+                true,
+                new PerformAnalysisInBackgroundOption(myProject)
+            ) {
+                @Override
+                public void run(ProgressIndicator indicator) {
+                    builder.analyze();
+                }
+
+                @RequiredUIAccess
+                @Override
+                public void onSuccess() {
+                    myBuilders.add(builder);
+                    myDependencies.putAll(builder.getDependencies());
+                    exclude(myExcluded);
+                    rebuild();
+                }
+            });
+        }
+
+        @RequiredReadAction
+        private @Nullable AnalysisScope getScope(List<PackageDependenciesNode> nodes) {
+            Set<PsiFile> selectedFiles = getFiles(nodes);
+            selectedFiles.removeAll(myDependencies.keySet());
+
             List<VirtualFile> files = new ArrayList<>();
             ProjectFileIndex fileIndex = ProjectRootManager.getInstance(myProject).getFileIndex();
-            for (PsiFile psiFile : selectedScope) {
+            for (PsiFile psiFile : selectedFiles) {
                 VirtualFile file = psiFile.getVirtualFile();
-                LOG.assertTrue(file != null);
-                if (fileIndex.isInContent(file)) {
+                if (file != null && fileIndex.isInContent(file)) {
                     files.add(file);
                 }
             }
-            if (!files.isEmpty()) {
-                return new AnalysisScope(myProject, files);
-            }
-            return null;
+            return files.isEmpty() ? null : new AnalysisScope(myProject, files);
         }
     }
 
-    private class SelectInLeftTreeAction extends LegacyAnAction {
-        public SelectInLeftTreeAction() {
+    private final class SelectInLeftTreeAction extends SelectionAction {
+        private SelectInLeftTreeAction() {
             super(
                 AnalysisScopeLocalize.actionSelectInLeftTree(),
                 AnalysisScopeLocalize.actionSelectInLeftTreeDescription(),
@@ -913,44 +923,38 @@ public class DependenciesPanel extends JPanel implements Disposable, UiDataProvi
             );
         }
 
+        @RequiredReadAction
         @Override
-        public void update(AnActionEvent e) {
+        protected boolean isEnabled() {
             PackageDependenciesNode node = myRightTree.getSelectedNode();
-            e.getPresentation().setEnabled(node != null && node.canSelectInLeftTree(myDependencies));
+            return node != null && node.canSelectInLeftTree(myDependencies);
         }
 
         @Override
         @RequiredUIAccess
         public void actionPerformed(AnActionEvent e) {
             PackageDependenciesNode node = myRightTree.getSelectedNode();
-            if (node != null) {
-                PsiElement elt = node.getPsiElement();
-                if (elt != null) {
+            if (node == null) {
+                return;
+            }
+            compute(() -> getValidElement(node)).thenAcceptAsync(element -> {
+                if (element != null) {
                     DependencyUISettings.getInstance().UI_FILTER_LEGALS = false;
                     mySettings.UI_FILTER_LEGALS = false;
-                    selectElementInLeftTree(elt);
-
+                    rebuild(element);
                 }
-            }
+            }, getUIAccess());
         }
     }
 
-    private void selectElementInLeftTree(PsiElement elt) {
-        PsiManager manager = PsiManager.getInstance(myProject);
-
-        PackageDependenciesNode root = (PackageDependenciesNode) myLeftTree.getModel().getRoot();
-        Enumeration enumeration = root.breadthFirstEnumeration();
-        while (enumeration.hasMoreElements()) {
-            PackageDependenciesNode child = (PackageDependenciesNode) enumeration.nextElement();
-            if (manager.areElementsEquivalent(child.getPsiElement(), elt)) {
-                myLeftTree.setSelectionPath(new TreePath(((DefaultTreeModel) myLeftTree.getModel()).getPathToRoot(child)));
-                break;
-            }
+    private final class MarkAsIllegalAction extends SelectionAction {
+        /**
+         * @param hasDirectDependencies whether something at the left depends on something at the right not only through other files
+         */
+        private record NewRule(PackageSet left, PackageSet right, boolean hasDirectDependencies) {
         }
-    }
 
-    private class MarkAsIllegalAction extends LegacyAnAction {
-        public MarkAsIllegalAction() {
+        private MarkAsIllegalAction() {
             super(
                 AnalysisScopeLocalize.markDependencyIllegalText(),
                 AnalysisScopeLocalize.markDependencyIllegalText(),
@@ -958,110 +962,103 @@ public class DependenciesPanel extends JPanel implements Disposable, UiDataProvi
             );
         }
 
+        @RequiredReadAction
+        private @Nullable PackageSet createPackageSet(@Nullable PackageDependenciesNode node) {
+            PatternDialectProvider provider = PatternDialectProvider.findById(mySettings.SCOPE_TYPE);
+            if (node == null || provider == null) {
+                return null;
+            }
+            PackageSet packageSet = provider.createPackageSet(node, true);
+            return packageSet == null ? provider.createPackageSet(node, false) : packageSet;
+        }
+
+        @RequiredReadAction
+        @Override
+        protected boolean isEnabled() {
+            return createPackageSet(myLeftTree.getSelectedNode()) != null && createPackageSet(myRightTree.getSelectedNode()) != null;
+        }
+
+        @RequiredReadAction
+        private boolean hasDirectDependencies(Set<PsiFile> searchIn, Set<PsiFile> searchFor) {
+            if (myTransitiveBorder == 0) {
+                return true;
+            }
+            for (DependenciesBuilder builder : List.copyOf(myBuilders)) {
+                for (PsiFile from : searchIn) {
+                    for (PsiFile to : searchFor) {
+                        for (List<PsiFile> path : builder.findPaths(from, to)) {
+                            if (path.isEmpty()) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
         @Override
         @RequiredUIAccess
         public void actionPerformed(AnActionEvent e) {
             PackageDependenciesNode leftNode = myLeftTree.getSelectedNode();
             PackageDependenciesNode rightNode = myRightTree.getSelectedNode();
-            if (leftNode != null && rightNode != null) {
-                boolean hasDirectDependencies = myTransitiveBorder == 0;
-                if (myTransitiveBorder > 0) {
-                    Set<PsiFile> searchIn = getSelectedScope(myLeftTree);
-                    Set<PsiFile> searchFor = getSelectedScope(myRightTree);
-                    for (DependenciesBuilder builder : myBuilders) {
-                        if (hasDirectDependencies) {
-                            break;
-                        }
-                        for (PsiFile from : searchIn) {
-                            if (hasDirectDependencies) {
-                                break;
-                            }
-                            for (PsiFile to : searchFor) {
-                                if (hasDirectDependencies) {
-                                    break;
-                                }
-                                List<List<PsiFile>> paths = builder.findPaths(from, to);
-                                for (List<PsiFile> path : paths) {
-                                    if (path.isEmpty()) {
-                                        hasDirectDependencies = true;
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                PatternDialectProvider provider = PatternDialectProvider.findById(mySettings.SCOPE_TYPE);
-                PackageSet leftPackageSet = provider.createPackageSet(leftNode, true);
-                if (leftPackageSet == null) {
-                    leftPackageSet = provider.createPackageSet(leftNode, false);
-                }
-                LOG.assertTrue(leftPackageSet != null);
-                PackageSet rightPackageSet = provider.createPackageSet(rightNode, true);
-                if (rightPackageSet == null) {
-                    rightPackageSet = provider.createPackageSet(rightNode, false);
-                }
-                LOG.assertTrue(rightPackageSet != null);
-                if (hasDirectDependencies) {
-                    DependencyValidationManager.getInstance(myProject)
-                        .addRule(new DependencyRule(
-                            new NamedScope.UnnamedScope(leftPackageSet),
-                            new NamedScope.UnnamedScope(rightPackageSet),
-                            true
-                        ));
-                    rebuild();
-                }
-                else {
-                    Messages.showErrorDialog(
-                        DependenciesPanel.this,
-                        "Rule was not added.\n There is no direct dependency between \'" + leftPackageSet.getText() + "\'" +
-                            " and \'" + rightPackageSet.getText() + "\'",
-                        AnalysisScopeLocalize.markDependencyIllegalText().get()
-                    );
-                }
+            if (leftNode == null || rightNode == null) {
+                return;
             }
+            compute(() -> {
+                PackageSet left = createPackageSet(leftNode);
+                PackageSet right = createPackageSet(rightNode);
+                return left == null || right == null
+                    ? null
+                    : new NewRule(left, right, hasDirectDependencies(getFiles(List.of(leftNode)), getFiles(List.of(rightNode))));
+            }).thenAcceptAsync(this::addRule, getUIAccess());
         }
 
-        @Override
-        public void update(AnActionEvent e) {
-            Presentation presentation = e.getPresentation();
-            presentation.setEnabled(false);
-            PackageDependenciesNode leftNode = myLeftTree.getSelectedNode();
-            PackageDependenciesNode rightNode = myRightTree.getSelectedNode();
-            if (leftNode != null && rightNode != null) {
-                PatternDialectProvider provider = PatternDialectProvider.findById(mySettings.SCOPE_TYPE);
-                presentation.setEnabled(
-                    (provider.createPackageSet(leftNode, true) != null || provider.createPackageSet(leftNode, false) != null)
-                        && (provider.createPackageSet(rightNode, true) != null || provider.createPackageSet(rightNode, false) != null)
-                );
+        @RequiredUIAccess
+        private void addRule(@Nullable NewRule rule) {
+            if (rule == null) {
+                return;
             }
+            if (!rule.hasDirectDependencies()) {
+                MessageBoxes.okError(LocalizeValue.localizeTODO(
+                        "Rule was not added.\n There is no direct dependency between '" + rule.left().getText() + "'" +
+                            " and '" + rule.right().getText() + "'"
+                    ))
+                    .title(AnalysisScopeLocalize.markDependencyIllegalText())
+                    .showAsync(myProject);
+                return;
+            }
+            DependencyValidationManager.getInstance(myProject).addRule(new DependencyRule(
+                new NamedScope.UnnamedScope(rule.left()),
+                new NamedScope.UnnamedScope(rule.right()),
+                true
+            ));
+            rebuild();
         }
     }
 
     private final class ChooseScopeTypeAction extends ComboBoxAction {
         @Override
-        public DefaultActionGroup createPopupActionGroup(JComponent component) {
-            DefaultActionGroup group = new DefaultActionGroup();
-            for (PatternDialectProvider provider : PatternDialectProvider.EP_NAME.getExtensionList()) {
-                group.add(new AnAction(provider.getDisplayName()) {
-                    @Override
-                    @RequiredUIAccess
-                    public void actionPerformed(AnActionEvent e) {
-                        mySettings.SCOPE_TYPE = provider.getId();
-                        DependencyUISettings.getInstance().setScopeType(provider.getId());
-                        rebuild();
-                    }
-                });
-            }
-            return group;
+        protected ActionGroup createPopupActionGroup(DataContext context) {
+            ActionGroup.Builder group = ActionGroup.newImmutableBuilder();
+            myProject.getApplication().getExtensionPoint(PatternDialectProvider.class).forEach(
+                provider -> group.add(DumbAwareAction.create(LocalizeValue.of(provider.getDisplayName()), event -> {
+                    mySettings.SCOPE_TYPE = provider.getId();
+                    DependencyUISettings.getInstance().setScopeType(provider.getId());
+                    rebuild();
+                }))
+            );
+            return group.build();
         }
 
         @Override
         public void update(AnActionEvent e) {
             super.update(e);
             PatternDialectProvider provider = PatternDialectProvider.findById(mySettings.SCOPE_TYPE);
-            e.getPresentation().setText(provider.getDisplayName());
-            e.getPresentation().setIcon(provider.getIcon());
+            if (provider != null) {
+                e.getPresentation().setText(LocalizeValue.of(provider.getDisplayName()));
+                e.getPresentation().setIcon(provider.getIcon());
+            }
         }
     }
 
