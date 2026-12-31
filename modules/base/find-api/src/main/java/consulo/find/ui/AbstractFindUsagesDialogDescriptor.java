@@ -17,16 +17,13 @@ package consulo.find.ui;
 
 import consulo.content.scope.ScopeDescriptor;
 import consulo.content.scope.SearchScope;
-import consulo.dataContext.DataContext;
 import consulo.disposer.Disposable;
 import consulo.find.FindSettings;
 import consulo.find.FindUsagesOptions;
 import consulo.find.PersistentFindUsagesOptions;
-import consulo.find.internal.FindApiInternal;
 import consulo.find.localize.FindLocalize;
 import consulo.language.psi.scope.GlobalSearchScope;
 import consulo.localize.LocalizeValue;
-import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.Project;
 import consulo.ui.AdvancedLabel;
 import consulo.ui.CheckBox;
@@ -34,29 +31,18 @@ import consulo.ui.ComboBox;
 import consulo.ui.Component;
 import consulo.ui.Space;
 import consulo.ui.TextItemPresentation;
-import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.StateRestoringCheckBoxWrapper;
-import consulo.ui.ex.action.ActionGroup;
-import consulo.ui.ex.action.ActionToolbar;
-import consulo.ui.ex.action.ActionToolbarFactory;
 import consulo.ui.ex.action.AnAction;
-import consulo.ui.ex.action.AnActionEvent;
-import consulo.ui.ex.action.DumbAwareAction;
 import consulo.ui.ex.dialog.DialogDescriptor;
 import consulo.ui.ex.dialog.DialogValue;
 import consulo.ui.ex.dialog.action.DialogOkAction;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.LabeledLayout;
 import consulo.ui.layout.VerticalLayout;
-import consulo.ui.model.FlatDataModel;
-import consulo.ui.model.MutableFlatDataModel;
 import consulo.usage.UsageViewContentManager;
-import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.function.Consumer;
 
 /**
@@ -80,8 +66,7 @@ public abstract class AbstractFindUsagesDialogDescriptor extends DialogDescripto
     protected @Nullable StateRestoringCheckBoxWrapper myCbToSearchForTextOccurrences;
     protected @Nullable StateRestoringCheckBoxWrapper myCbToSkipResultsWhenOneUsage;
 
-    private @Nullable ComboBox<ScopeDescriptor> myScopeCombo;
-    private @Nullable MutableFlatDataModel<ScopeDescriptor> myScopeModel;
+    private @Nullable ScopeChooserBox myScopeBox;
 
     private final VerticalLayout myFindWhatLayout = VerticalLayout.create();
     private final VerticalLayout myOptionsLayout = VerticalLayout.create();
@@ -247,10 +232,9 @@ public abstract class AbstractFindUsagesDialogDescriptor extends DialogDescripto
     protected void doOKAction() {
         FindSettings settings = FindSettings.getInstance();
 
-        ComboBox<ScopeDescriptor> scopeCombo = myScopeCombo;
-        ScopeDescriptor selectedScope = scopeCombo == null ? null : scopeCombo.getValue();
-        if (selectedScope != null) {
-            settings.setDefaultScopeName(selectedScope.getDisplayName());
+        String selectedScopeName = myScopeBox == null ? null : myScopeBox.getSelectedScopeName();
+        if (selectedScopeName != null) {
+            settings.setDefaultScopeName(selectedScopeName);
         }
 
         StateRestoringCheckBoxWrapper searchForTextOccurrences = myCbToSearchForTextOccurrences;
@@ -268,7 +252,7 @@ public abstract class AbstractFindUsagesDialogDescriptor extends DialogDescripto
     @Override
     public boolean canHandle(AnAction action, @Nullable DialogValue value) {
         if (value == DialogValue.OK_VALUE) {
-            if (myScopeCombo != null && getSelectedScope() == null) {
+            if (myScopeBox != null && getSelectedScope() == null) {
                 return false;
             }
             doOKAction();
@@ -292,8 +276,8 @@ public abstract class AbstractFindUsagesDialogDescriptor extends DialogDescripto
     @Override
     @RequiredUIAccess
     public @Nullable Component getPreferredFocusedComponent() {
-        if (myScopeCombo != null) {
-            return myScopeCombo;
+        if (myScopeBox != null) {
+            return myScopeBox.getComponent();
         }
         return getPreferredFocusedControl();
     }
@@ -344,93 +328,17 @@ public abstract class AbstractFindUsagesDialogDescriptor extends DialogDescripto
     }
 
     private @Nullable SearchScope getSelectedScope() {
-        ComboBox<ScopeDescriptor> scopeCombo = myScopeCombo;
-        ScopeDescriptor descriptor = scopeCombo == null ? null : scopeCombo.getValue();
-        return descriptor == null ? null : descriptor.getScope();
+        return myScopeBox == null ? null : myScopeBox.getSelectedScope();
     }
 
     @RequiredUIAccess
     private ComboBox<ScopeDescriptor> createScopeCombo() {
-        MutableFlatDataModel<ScopeDescriptor> model = FlatDataModel.of(collectScopes());
-        ComboBox<ScopeDescriptor> scopeCombo = ComboBox.create(model);
-        scopeCombo.setRenderer((presentation, item) -> {
-            ScopeDescriptor descriptor = item.getValue();
-            if (descriptor != null) {
-                presentation.withIcon(descriptor.getIcon());
-                presentation.append(StringUtil.notNullize(descriptor.getDisplayName()));
-            }
-        });
-        myScopeModel = model;
-        myScopeCombo = scopeCombo;
-        selectScope(myFindUsagesOptions.searchScope.getDisplayName());
-
-        ActionToolbar toolbar = ActionToolbarFactory.getInstance().createActionToolbar(
-            "FindUsagesScope",
-            ActionGroup.newImmutableBuilder().add(new EditScopesAction()).build(),
-            ActionToolbar.Style.INPLACE
-        );
-        toolbar.setTargetUIComponent(scopeCombo);
-        toolbar.updateActionsAsync();
-        scopeCombo.setSuffixComponent(toolbar.getUIComponent());
-        return scopeCombo;
-    }
-
-    private List<ScopeDescriptor> collectScopes() {
-        int options = ScopeChooserCombo.OPT_FROM_SELECTION | ScopeChooserCombo.OPT_USAGE_VIEW | ScopeChooserCombo.OPT_SEARCH_RESULTS;
+        int options = ScopeChooserBox.OPT_FROM_SELECTION | ScopeChooserBox.OPT_USAGE_VIEW | ScopeChooserBox.OPT_SEARCH_RESULTS;
         if (mySearchInLibrariesAvailable) {
-            options |= ScopeChooserCombo.OPT_LIBRARIES;
+            options |= ScopeChooserBox.OPT_LIBRARIES;
         }
-
-        DataContext dataContext = DataContext.builder().add(Project.KEY, myProject).build();
-        List<ScopeDescriptor> scopes = new ArrayList<>();
-        ScopeChooserCombo.processScopes(myProject, dataContext, options, descriptor -> {
-            if (!ScopeChooserCombo.isSeparator(descriptor)) {
-                scopes.add(descriptor);
-            }
-            return true;
-        });
-        return scopes;
-    }
-
-    @RequiredUIAccess
-    private void selectScope(@Nullable Object selection) {
-        ComboBox<ScopeDescriptor> scopeCombo = myScopeCombo;
-        if (scopeCombo == null) {
-            return;
-        }
-        if (selection instanceof SearchScope scope) {
-            scopeCombo.setValueByCondition(descriptor -> descriptor.scopeEquals(scope));
-        }
-        else if (selection instanceof String name) {
-            scopeCombo.setValueByCondition(descriptor -> name.equals(descriptor.getDisplayName()));
-        }
-        if (scopeCombo.getValue() == null) {
-            scopeCombo.selectFirst();
-        }
-    }
-
-    private final class EditScopesAction extends DumbAwareAction {
-        private EditScopesAction() {
-            super(FindLocalize.findScopeLabel(), LocalizeValue.empty(), PlatformIconGroup.generalEllipsis());
-        }
-
-        @Override
-        @RequiredUIAccess
-        public void actionPerformed(AnActionEvent e) {
-            ComboBox<ScopeDescriptor> scopeCombo = myScopeCombo;
-            ScopeDescriptor selected = scopeCombo == null ? null : scopeCombo.getValue();
-            SearchScope selectedScope = selected == null ? null : selected.getScope();
-            UIAccess uiAccess = UIAccess.current();
-            myProject.getApplication().getInstance(FindApiInternal.class)
-                .openScopeConfigurable(myProject, selected == null ? null : selected.getDisplayName())
-                .whenCompleteAsync((value, error) -> {
-                    MutableFlatDataModel<ScopeDescriptor> model = myScopeModel;
-                    if (error != null || model == null) {
-                        return;
-                    }
-                    model.replaceAll(collectScopes());
-                    selectScope(selectedScope);
-                }, uiAccess);
-        }
+        ScopeChooserBox scopeBox = new ScopeChooserBox(myProject, options, myFindUsagesOptions.searchScope.getDisplayName());
+        myScopeBox = scopeBox;
+        return scopeBox.getComponent();
     }
 }

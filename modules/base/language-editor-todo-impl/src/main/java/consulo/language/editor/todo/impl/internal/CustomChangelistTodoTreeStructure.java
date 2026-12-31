@@ -45,11 +45,6 @@ public class CustomChangelistTodoTreeStructure extends TodoTreeStructure {
   }
 
   @Override
-  Object getFirstSelectableElement() {
-    return ((ToDoRootNode)myRootElement).getSummaryNode();
-  }
-
-  @Override
   protected AbstractTreeNode createRootElement() {
     return new ToDoRootNode(myProject, new Object(), myBuilder, mySummaryElement);
   }

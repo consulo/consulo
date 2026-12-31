@@ -18,11 +18,10 @@ package consulo.language.editor.todo.impl.internal;
 
 import consulo.project.Project;
 
-import javax.swing.*;
 
 public class ChangeListTodosTreeBuilder extends TodoTreeBuilder {
-  public ChangeListTodosTreeBuilder(JTree tree, Project project) {
-    super(tree, project);
+  public ChangeListTodosTreeBuilder(Project project) {
+    super(project);
   }
 
   @Override

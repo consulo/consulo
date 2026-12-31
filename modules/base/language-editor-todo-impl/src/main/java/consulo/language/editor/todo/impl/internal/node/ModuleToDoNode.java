@@ -27,6 +27,7 @@ import consulo.language.psi.search.TodoItem;
 import consulo.language.util.ModuleUtilCore;
 import consulo.module.Module;
 import consulo.module.content.ModuleRootManager;
+import consulo.module.content.ProjectFileIndex;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.DumbService;
 import consulo.project.Project;
@@ -69,6 +70,11 @@ public class ModuleToDoNode extends BaseToDoNode<Module> {
     }
     return children;
 
+  }
+
+  @Override
+  public boolean contains(VirtualFile file) {
+    return super.canRepresent(ProjectFileIndex.getInstance(getProject()).getModuleForFile(file));
   }
 
   @Override

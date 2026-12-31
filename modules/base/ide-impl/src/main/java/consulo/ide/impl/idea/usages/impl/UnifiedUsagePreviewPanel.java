@@ -21,7 +21,6 @@ import consulo.codeEditor.EditorFactory;
 import consulo.codeEditor.EditorKind;
 import consulo.codeEditor.EditorSettings;
 import consulo.codeEditor.markup.HighlighterLayer;
-import consulo.disposer.Disposable;
 import consulo.document.Document;
 import consulo.language.inject.InjectedLanguageManager;
 import consulo.language.psi.PsiDocumentManager;
@@ -40,6 +39,7 @@ import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.style.ComponentColors;
 import consulo.usage.UsageInfo;
+import consulo.usage.UsagePreview;
 import consulo.usage.localize.UsageLocalize;
 import consulo.util.lang.Comparing;
 import org.jspecify.annotations.Nullable;
@@ -50,7 +50,7 @@ import java.util.List;
  * @author VISTALL
  * @since 2026-10-02
  */
-public class UnifiedUsagePreviewPanel implements Disposable {
+public class UnifiedUsagePreviewPanel implements UsagePreview {
     private final Project myProject;
     private final boolean myIsEditor;
     private final UIAccess myUIAccess;
@@ -81,7 +81,8 @@ public class UnifiedUsagePreviewPanel implements Disposable {
         myCenterComponent = myEmptyLabel;
     }
 
-    public Component getComponent() {
+    @Override
+    public Component getUIComponent() {
         return myLayout;
     }
 
@@ -90,6 +91,7 @@ public class UnifiedUsagePreviewPanel implements Disposable {
     }
 
     @RequiredUIAccess
+    @Override
     public void updateLayout(@Nullable List<? extends UsageInfo> infos) {
         if (myDisposed) {
             return;

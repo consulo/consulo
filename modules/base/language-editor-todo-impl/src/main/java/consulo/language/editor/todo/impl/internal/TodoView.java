@@ -4,11 +4,8 @@ package consulo.language.editor.todo.impl.internal;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.annotation.component.ServiceImpl;
-import consulo.application.Application;
 import consulo.application.ApplicationManager;
-import consulo.application.ReadAction;
 import consulo.application.ui.util.TodoPanelSettings;
-import consulo.component.ProcessCanceledException;
 import consulo.component.messagebus.MessageBusConnection;
 import consulo.component.persist.PersistentStateComponent;
 import consulo.component.persist.State;
@@ -20,15 +17,19 @@ import consulo.language.editor.todo.TodoConfiguration;
 import consulo.language.editor.todo.TodoConfigurationListener;
 import consulo.language.editor.todo.impl.internal.localize.LanguageTodoLocalize;
 import consulo.language.editor.todo.impl.internal.node.TodoTreeBuilderFactory;
-import consulo.project.DumbService;
+import consulo.localize.LocalizeValue;
 import consulo.project.Project;
+import consulo.project.ui.wm.ToolWindowManager;
+import consulo.project.ui.wm.ToolWindowManagerListener;
 import consulo.ui.ModalityState;
-import consulo.ui.ex.action.DefaultActionGroup;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.ex.action.ActionGroup;
 import consulo.ui.ex.content.Content;
 import consulo.ui.ex.content.ContentFactory;
 import consulo.ui.ex.content.ContentManager;
+import consulo.ui.ex.content.event.ContentManagerEvent;
+import consulo.ui.ex.content.event.ContentManagerListener;
 import consulo.ui.ex.toolWindow.ToolWindow;
-import consulo.util.lang.ObjectUtil;
 import consulo.util.lang.StringUtil;
 import consulo.util.xml.serializer.annotation.Attribute;
 import consulo.util.xml.serializer.annotation.OptionTag;
@@ -37,14 +38,17 @@ import consulo.versionControlSystem.ProjectLevelVcsManager;
 import consulo.versionControlSystem.VcsListener;
 import consulo.versionControlSystem.VcsMappingListener;
 import consulo.versionControlSystem.change.ChangeListManager;
-import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.fileType.FileTypeEvent;
 import consulo.virtualFileSystem.fileType.FileTypeListener;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 
-import javax.swing.*;
+import org.jspecify.annotations.Nullable;
 import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 @Singleton
 @State(name = "TodoView", storages = @Storage(StoragePathMacros.WORKSPACE_FILE))
@@ -53,14 +57,14 @@ import java.util.*;
 public class TodoView implements PersistentStateComponent<TodoView.State>, Disposable {
     private final Project myProject;
 
-    private ContentManager myContentManager;
-    private TodoPanel myAllTodos;
-    private final List<TodoPanel> myPanels = new ArrayList<>();
+    private @Nullable ToolWindow myToolWindow;
+    private @Nullable ContentManager myContentManager;
+    private final Map<Content, TodoPanel> myPanels = new LinkedHashMap<>();
     private final List<Content> myNotAddedContent = new ArrayList<>();
 
     private State state = new State();
 
-    private Content myChangeListTodosContent;
+    private @Nullable Content myChangeListTodosContent;
 
     private final MyVcsListener myVcsListener = new MyVcsListener();
 
@@ -72,6 +76,9 @@ public class TodoView implements PersistentStateComponent<TodoView.State>, Dispo
         state.all.isAutoScrollToSource = true;
 
         state.current.isAutoScrollToSource = true;
+
+        state.changeList.arePackagesShown = true;
+        state.changeList.isAutoScrollToSource = true;
 
         MessageBusConnection connection = project.getMessageBus().connect(this);
         connection.subscribe(TodoConfigurationListener.class, new MyTodoConfigurationListener());
@@ -92,6 +99,15 @@ public class TodoView implements PersistentStateComponent<TodoView.State>, Dispo
 
         @OptionTag(value = "default-changelist", nameAttribute = "id", tag = "todo-panel", valueAttribute = "")
         public TodoPanelSettings changeList = new TodoPanelSettings();
+
+        @OptionTag(value = "scope", nameAttribute = "id", tag = "todo-panel", valueAttribute = "")
+        public TodoPanelSettings scope = new TodoPanelSettings();
+
+        State() {
+            // not in the states which were saved before it had settings of its own
+            scope.arePackagesShown = true;
+            scope.isAutoScrollToSource = true;
+        }
     }
 
     @Override
@@ -113,86 +129,98 @@ public class TodoView implements PersistentStateComponent<TodoView.State>, Dispo
     public void dispose() {
     }
 
+    @RequiredUIAccess
     public void initToolWindow(ToolWindow toolWindow) {
         // Create panels
-        ContentFactory contentFactory = ContentFactory.getInstance();
-        Content allTodosContent = contentFactory.createContent(null, LanguageTodoLocalize.titleProject().get(), false);
-        myAllTodos = new TodoPanel(myProject, state.all, false, allTodosContent) {
-            @Override
-            protected TodoTreeBuilder createTreeBuilder(JTree tree, Project project) {
-                AllTodosTreeBuilder builder = createAllTodoBuilder(tree, project);
-                builder.init();
-                return builder;
-            }
-        };
-        allTodosContent.setComponent(myAllTodos);
-        Disposer.register(this, myAllTodos);
-        DefaultActionGroup group = new DefaultActionGroup() {
-            {
-                getTemplatePresentation().setText(LanguageTodoLocalize.groupViewOptions());
-                setPopup(true);
-                add(myAllTodos.createAutoScrollToSourceAction());
-                addSeparator();
-                addAll(myAllTodos.createGroupByActionGroup());
-            }
-        };
-        toolWindow.setAdditionalGearActions(group);
+        Content allTodosContent = createContent(LanguageTodoLocalize.titleProject());
+        TodoPanel allTodos = addPanel(
+            allTodosContent,
+            new TodoPanel(myProject, state.all, false, allTodosContent, new AllTodosTreeBuilder(myProject))
+        );
 
-        Content currentFileTodosContent = contentFactory.createContent(null, LanguageTodoLocalize.titleTodoCurrentFile().get(), false);
-        CurrentFileTodosPanel currentFileTodos = new CurrentFileTodosPanel(myProject, state.current, currentFileTodosContent) {
-            @Override
-            protected TodoTreeBuilder createTreeBuilder(JTree tree, Project project) {
-                CurrentFileTodosTreeBuilder builder = new CurrentFileTodosTreeBuilder(tree, project);
-                builder.init();
-                return builder;
-            }
-        };
-        Disposer.register(this, currentFileTodos);
-        currentFileTodosContent.setComponent(currentFileTodos);
+        ActionGroup gearActions = ActionGroup.newImmutableBuilder()
+            .text(LanguageTodoLocalize.groupViewOptions())
+            .setPopup()
+            .add(allTodos.createAutoScrollToSourceAction())
+            .addSeparator()
+            .addAll(TodoPanel.createGroupByActionGroup())
+            .build();
+        toolWindow.setAdditionalGearActions(gearActions);
+
+        Content currentFileTodosContent = createContent(LanguageTodoLocalize.titleTodoCurrentFile());
+        addPanel(currentFileTodosContent, new CurrentFileTodosPanel(myProject, state.current, currentFileTodosContent));
 
         String tabName = getTabNameForChangeList(ChangeListManager.getInstance(myProject).getDefaultChangeList().getName());
-        myChangeListTodosContent = contentFactory.createContent(null, tabName, false);
-        ChangeListTodosPanel changeListTodos = new ChangeListTodosPanel(myProject, state.current, myChangeListTodosContent) {
-            @Override
-            protected TodoTreeBuilder createTreeBuilder(JTree tree, Project project) {
-                ChangeListTodosTreeBuilder builder = new ChangeListTodosTreeBuilder(tree, project);
-                builder.init();
-                return builder;
-            }
-        };
-        Disposer.register(this, changeListTodos);
-        myChangeListTodosContent.setComponent(changeListTodos);
+        Content changeListTodosContent = createContent(LocalizeValue.of(tabName));
+        myChangeListTodosContent = changeListTodosContent;
+        addPanel(
+            changeListTodosContent,
+            new ChangeListTodosPanel(myProject, state.changeList, changeListTodosContent, new ChangeListTodosTreeBuilder(myProject))
+        );
 
-        Content scopeBasedTodoContent = contentFactory.createContent(null, "Scope Based", false);
-        ScopeBasedTodosPanel scopeBasedTodos = new ScopeBasedTodosPanel(myProject, state.current, scopeBasedTodoContent);
-        Disposer.register(this, scopeBasedTodos);
-        scopeBasedTodoContent.setComponent(scopeBasedTodos);
+        Content scopeBasedTodoContent = createContent(LanguageTodoLocalize.titleTodoScopeBased());
+        addPanel(scopeBasedTodoContent, new ScopeBasedTodosPanel(myProject, state.scope, scopeBasedTodoContent));
 
-        myContentManager = toolWindow.getContentManager();
+        myToolWindow = toolWindow;
+        ContentManager contentManager = toolWindow.getContentManager();
+        myContentManager = contentManager;
 
-        myContentManager.addContent(allTodosContent);
-        myContentManager.addContent(currentFileTodosContent);
-        myContentManager.addContent(scopeBasedTodoContent);
+        contentManager.addContent(allTodosContent);
+        contentManager.addContent(currentFileTodosContent);
+        contentManager.addContent(scopeBasedTodoContent);
 
         if (ProjectLevelVcsManager.getInstance(myProject).hasActiveVcss()) {
             myVcsListener.myIsVisible = true;
-            myContentManager.addContent(myChangeListTodosContent);
+            contentManager.addContent(changeListTodosContent);
         }
         for (Content content : myNotAddedContent) {
-            myContentManager.addContent(content);
+            contentManager.addContent(content);
         }
+        myNotAddedContent.clear();
 
-        myChangeListTodosContent.setCloseable(false);
-        allTodosContent.setCloseable(false);
-        currentFileTodosContent.setCloseable(false);
-        scopeBasedTodoContent.setCloseable(false);
-        Content content = myContentManager.getContent(state.selectedIndex);
-        myContentManager.setSelectedContent(content == null ? allTodosContent : content);
+        Content content = contentManager.getContent(state.selectedIndex);
+        contentManager.setSelectedContent(content == null ? allTodosContent : content);
 
-        myPanels.add(myAllTodos);
-        myPanels.add(changeListTodos);
-        myPanels.add(currentFileTodos);
-        myPanels.add(scopeBasedTodos);
+        contentManager.addContentManagerListener(new ContentManagerListener() {
+            @Override
+            public void selectionChanged(ContentManagerEvent event) {
+                updateVisiblePanels();
+            }
+        });
+        myProject.getMessageBus().connect(this).subscribe(ToolWindowManagerListener.class, new ToolWindowManagerListener() {
+            @Override
+            public void stateChanged(ToolWindowManager toolWindowManager) {
+                myProject.getUIAccess().giveIfNeed(TodoView.this::updateVisiblePanels);
+            }
+        });
+        updateVisiblePanels();
+    }
+
+    private static Content createContent(LocalizeValue name) {
+        Content content = ContentFactory.getInstance().createUIContent(null, name.get(), false);
+        content.setCloseable(false);
+        return content;
+    }
+
+    private TodoPanel addPanel(Content content, TodoPanel panel) {
+        content.setUIComponent(panel.getUIComponent());
+        Disposer.register(this, panel);
+        myPanels.put(content, panel);
+        return panel;
+    }
+
+    /**
+     * Only the panel which is seen searches for the items.
+     */
+    @RequiredUIAccess
+    private void updateVisiblePanels() {
+        ToolWindow toolWindow = myToolWindow;
+        ContentManager contentManager = myContentManager;
+        if (toolWindow == null || contentManager == null || myProject.isDisposed() || toolWindow.isDisposed()) {
+            return;
+        }
+        Content selected = toolWindow.isVisible() ? contentManager.getSelectedContent() : null;
+        myPanels.forEach((content, panel) -> panel.setUpdatable(content == selected));
     }
 
     
@@ -200,11 +228,6 @@ public class TodoView implements PersistentStateComponent<TodoView.State>, Dispo
         changelistName = changelistName.trim();
         String suffix = "Changelist";
         return StringUtil.endsWithIgnoreCase(changelistName, suffix) ? changelistName : changelistName + " " + suffix;
-    }
-
-    
-    protected AllTodosTreeBuilder createAllTodoBuilder(JTree tree, Project project) {
-        return new AllTodosTreeBuilder(tree, project);
     }
 
     private final class MyVcsListener implements VcsListener {
@@ -235,26 +258,16 @@ public class TodoView implements PersistentStateComponent<TodoView.State>, Dispo
         @Override
         public void propertyChanged(String propertyName, Object oldValue, Object newValue) {
             if (TodoConfiguration.PROP_TODO_PATTERNS.equals(propertyName) || TodoConfiguration.PROP_TODO_FILTERS.equals(propertyName)) {
-                _updateFilters();
+                updateFilters();
             }
-        }
-
-        private void _updateFilters() {
-            try {
-                if (!DumbService.isDumb(myProject)) {
-                    updateFilters();
-                    return;
-                }
-            }
-            catch (ProcessCanceledException ignore) {
-            }
-            DumbService.getInstance(myProject).smartInvokeLater(this::_updateFilters);
         }
 
         private void updateFilters() {
-            for (TodoPanel panel : myPanels) {
-                panel.updateTodoFilter();
-            }
+            myProject.getUIAccess().giveIfNeed(() -> {
+                for (TodoPanel panel : myPanels.values()) {
+                    panel.updateTodoFilter();
+                }
+            });
         }
     }
 
@@ -266,39 +279,22 @@ public class TodoView implements PersistentStateComponent<TodoView.State>, Dispo
     }
 
     public void refresh() {
-        Map<TodoPanel, Set<VirtualFile>> files = new HashMap<>();
-
-        ReadAction.nonBlocking(() -> {
-                if (myAllTodos == null) {
-                    return;
-                }
-                for (TodoPanel panel : myPanels) {
-                    panel.myTodoTreeBuilder.collectFiles(virtualFile -> {
-                        files.computeIfAbsent(panel, p -> new HashSet<>()).add(virtualFile);
-                        return true;
-                    });
-                }
-            }).finishOnUiThread(Application::getDefaultModalityState, unused -> {
-                for (TodoPanel panel : myPanels) {
-                    panel.rebuildCache(ObjectUtil.notNull(files.get(panel), new HashSet<>()));
-                    panel.updateTree();
-                }
-            }).expireWith(myProject)
-            .submitDefault();
+        myProject.getUIAccess().giveIfNeed(() -> {
+            for (TodoPanel panel : myPanels.values()) {
+                panel.getTreeBuilder().rebuildCache();
+            }
+        });
     }
 
-    public void addCustomTodoView(final TodoTreeBuilderFactory factory, String title, final TodoPanelSettings settings) {
-        Content content = ContentFactory.getInstance().createContent(null, title, true);
-        final ChangeListTodosPanel panel = new ChangeListTodosPanel(myProject, settings, content) {
-            @Override
-            protected TodoTreeBuilder createTreeBuilder(JTree tree, Project project) {
-                TodoTreeBuilder todoTreeBuilder = factory.createTreeBuilder(tree, project);
-                todoTreeBuilder.init();
-                return todoTreeBuilder;
-            }
-        };
-        content.setComponent(panel);
-        Disposer.register(this, panel);
+    @RequiredUIAccess
+    public void addCustomTodoView(TodoTreeBuilderFactory factory, String title, TodoPanelSettings settings) {
+        Content content = ContentFactory.getInstance().createUIContent(null, title, true);
+        content.setCloseable(true);
+        TodoPanel panel = addPanel(content, new ChangeListTodosPanel(myProject, settings, content, factory.createTreeBuilder(myProject)));
+        content.setDisposer(() -> {
+            myPanels.remove(content);
+            Disposer.dispose(panel);
+        });
 
         if (myContentManager == null) {
             myNotAddedContent.add(content);
@@ -306,13 +302,5 @@ public class TodoView implements PersistentStateComponent<TodoView.State>, Dispo
         else {
             myContentManager.addContent(content);
         }
-        myPanels.add(panel);
-        content.setCloseable(true);
-        content.setDisposer(new Disposable() {
-            @Override
-            public void dispose() {
-                myPanels.remove(panel);
-            }
-        });
     }
 }

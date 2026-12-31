@@ -16,19 +16,20 @@
 
 package consulo.language.editor.todo.impl.internal;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.language.editor.todo.TodoFilter;
 import consulo.project.ui.view.tree.TreeStructureProvider;
 import consulo.project.ui.view.tree.AbstractTreeNode;
 import consulo.project.ui.view.tree.AbstractTreeStructureBase;
 import consulo.ui.ex.tree.NodeDescriptor;
 import consulo.project.Project;
-import consulo.util.concurrent.ActionCallback;
-import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.search.PsiTodoSearchHelper;
 import consulo.language.psi.search.TodoPattern;
 import consulo.language.psi.PsiPackageSupportProviders;
 
+import org.jspecify.annotations.Nullable;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
@@ -38,18 +39,18 @@ import java.util.List;
  */
 public abstract class TodoTreeStructure extends AbstractTreeStructureBase implements ToDoSettings {
   protected TodoTreeBuilder myBuilder;
-  protected AbstractTreeNode myRootElement;
+  protected volatile AbstractTreeNode myRootElement;
   protected final ToDoSummary mySummaryElement;
 
-  private boolean myFlattenPackages;
-  protected boolean myArePackagesShown;
-  private boolean myAreModulesShown;
+  private volatile boolean myFlattenPackages;
+  protected volatile boolean myArePackagesShown;
+  private volatile boolean myAreModulesShown;
 
   protected final PsiTodoSearchHelper mySearchHelper;
   /**
    * Current {@code TodoFilter}. If no filter is set then this field is {@code null}.
    */
-  protected TodoFilter myTodoFilter;
+  protected volatile @Nullable TodoFilter myTodoFilter;
 
   public TodoTreeStructure(Project project) {
     super(project);
@@ -68,8 +69,9 @@ public abstract class TodoTreeStructure extends AbstractTreeStructureBase implem
   public abstract boolean accept(PsiFile psiFile);
 
   /**
-   * Validate whole the cache
+   * Called when the files were searched or checked again.
    */
+  @RequiredReadAction
   protected void validateCache() {
   }
 
@@ -96,11 +98,6 @@ public abstract class TodoTreeStructure extends AbstractTreeStructureBase implem
   final void setTodoFilter(TodoFilter todoFilter) {
     myTodoFilter = todoFilter;
   }
-
-  /**
-   * @return first element that can be selected in the tree. The method can returns {@code null}.
-   */
-  abstract Object getFirstSelectableElement();
 
   /**
    * @return number of {@code TodoItem}s located in the file.
@@ -130,22 +127,28 @@ public abstract class TodoTreeStructure extends AbstractTreeStructureBase implem
   }
 
   @Override
-  public final void commit() {
-    PsiDocumentManager.getInstance(myProject).commitAllDocuments();
+  public void commit() {
+    // the elements are read once the documents are committed
   }
 
   @Override
   public boolean hasSomethingToCommit() {
-    return PsiDocumentManager.getInstance(myProject).hasUncommitedDocuments();
+    return false;
   }
 
-  
-  @Override
-  public ActionCallback asyncCommit() {
-    return PsiDocumentManager.asyncCommitDocuments(myProject);
+  /**
+   * @return the elements below the given one, in the order they are shown
+   */
+  @RequiredReadAction
+  List<AbstractTreeNode> getChildren(AbstractTreeNode parent) {
+    List<AbstractTreeNode> children = new ArrayList<>();
+    for (Object child : getChildElements(parent)) {
+      children.add((AbstractTreeNode)child);
+    }
+    children.sort(TodoTreeBuilder.NODE_DESCRIPTOR_COMPARATOR);
+    return children;
   }
 
-  
   @Override
   public final Object getRootElement() {
     return myRootElement;

@@ -492,7 +492,7 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
         previewPanel = new UnifiedUsagePreviewPanel(myProject);
         Disposer.register(this, previewPanel);
         myPreviewPanel = previewPanel;
-        splitLayout.setSecondComponent(previewPanel.getComponent());
+        splitLayout.setSecondComponent(previewPanel.getUIComponent());
         splitLayout.setProportion(Math.round(UsageViewSettings.getInstance().getPreviewUsagesSplitterProportion() * 100));
         updatePreview();
     }

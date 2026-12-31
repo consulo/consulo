@@ -17,8 +17,6 @@ package consulo.language.editor.todo.impl.internal.node;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.dumb.IndexNotReadyException;
-import consulo.colorScheme.EditorColorsScheme;
-import consulo.colorScheme.TextAttributes;
 import consulo.language.editor.todo.impl.internal.TodoTreeBuilder;
 import consulo.language.editor.todo.impl.internal.TodoTreeStructure;
 import consulo.language.editor.todo.impl.internal.localize.LanguageTodoLocalize;
@@ -36,22 +34,15 @@ import consulo.project.ui.view.tree.AbstractTreeNode;
 import consulo.project.ui.view.tree.PackageElement;
 import consulo.project.ui.view.tree.PackageElementNode;
 import consulo.project.ui.view.tree.ViewSettings;
-import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.color.ColorValue;
-import consulo.ui.ex.CopyPasteManager;
-import consulo.ui.ex.awt.HighlightedRegion;
 import consulo.ui.ex.tree.PresentationData;
-import consulo.usage.UsageTreeColors;
-import consulo.usage.UsageTreeColorsScheme;
 import consulo.util.collection.ArrayUtil;
 import org.jspecify.annotations.Nullable;
 
 import java.util.*;
 
-public final class TodoPackageNode extends PackageElementNode implements HighlightedRegionProvider {
+public final class TodoPackageNode extends PackageElementNode {
   private static final Logger LOG = Logger.getInstance(TodoPackageNode.class);
 
-  private final ArrayList<HighlightedRegion> myHighlightedRegions;
   private final TodoTreeBuilder myBuilder;
   private final @Nullable String myPresentationName;
 
@@ -67,7 +58,6 @@ public final class TodoPackageNode extends PackageElementNode implements Highlig
                          @Nullable String name) {
     super(project, element, ViewSettings.DEFAULT);
     myBuilder = builder;
-    myHighlightedRegions = new ArrayList<HighlightedRegion>(2);
     if (element != null && name == null){
       PsiPackage aPackage = element.getPackage();
       myPresentationName = aPackage.getName();
@@ -78,12 +68,6 @@ public final class TodoPackageNode extends PackageElementNode implements Highlig
   }
 
   @Override
-  public ArrayList<HighlightedRegion> getHighlightedRegions() {
-    return myHighlightedRegions;
-  }
-
-  @Override
-  @RequiredUIAccess
   protected void update(PresentationData data) {
     super.update(data);
     PackageElement packageElement = getValue();
@@ -109,26 +93,8 @@ public final class TodoPackageNode extends PackageElementNode implements Highlig
         newName = myPresentationName != null ? myPresentationName : "";
       }
 
-      int nameEndOffset = newName.length();
-      int todoItemCount = getTodoItemCount(packageElement);
-      newName = LanguageTodoLocalize.nodeTodoGroup(todoItemCount).get();
-
-      myHighlightedRegions.clear();
-
-      TextAttributes textAttributes = new TextAttributes();
-      ColorValue newColor = null;
-
-      if (CopyPasteManager.getInstance().isCutElement(packageElement)) {
-        newColor = CopyPasteManager.CUT_COLOR;
-      }
-      textAttributes.setForegroundColor(newColor);
-      myHighlightedRegions.add(new HighlightedRegion(0, nameEndOffset, textAttributes));
-
-      EditorColorsScheme colorsScheme = UsageTreeColorsScheme.getInstance().getScheme();
-      myHighlightedRegions.add(
-        new HighlightedRegion(nameEndOffset, newName.length(), colorsScheme.getAttributes(UsageTreeColors.NUMBER_OF_USAGES)));
-
       data.setPresentableText(newName);
+      data.setLocationString(LanguageTodoLocalize.nodeTodoGroup(getTodoItemCount(packageElement)));
     }
     catch (IndexNotReadyException e) {
       LOG.info(e);

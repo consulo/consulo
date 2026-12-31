@@ -25,6 +25,7 @@ module consulo.project.ui.view.api {
         consulo.ide.impl,
         consulo.compiler.impl,
         consulo.bookmark.ui.view.api,
+        consulo.it,
         consulo.project.ui.view.impl;
 
     exports consulo.project.ui.view.internal.node to

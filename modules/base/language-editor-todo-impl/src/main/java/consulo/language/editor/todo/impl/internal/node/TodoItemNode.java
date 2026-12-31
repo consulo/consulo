@@ -11,35 +11,46 @@ import consulo.document.RangeMarker;
 import consulo.document.util.TextRange;
 import consulo.language.editor.todo.TodoAttributesUtil;
 import consulo.language.editor.todo.impl.internal.TodoTreeBuilder;
+import consulo.language.editor.todo.impl.internal.localize.LanguageTodoLocalize;
 import consulo.language.psi.search.TodoItem;
 import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.project.ui.view.tree.AbstractTreeNode;
-import consulo.ui.ex.awt.HighlightedRegion;
+import consulo.ui.TextAttribute;
 import consulo.ui.ex.tree.PresentationData;
+import consulo.ui.ex.util.TextAttributeUtil;
+import consulo.ui.font.Font;
 import consulo.ui.image.Image;
 import consulo.util.lang.CharArrayUtil;
 import consulo.util.lang.Comparing;
 
-import java.awt.*;
+import consulo.util.lang.Pair;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.TreeSet;
 
-public final class TodoItemNode extends BaseToDoNode<SmartTodoItemPointer> implements HighlightedRegionProvider {
+public final class TodoItemNode extends BaseToDoNode<SmartTodoItemPointer> {
   private static final Logger LOG = Logger.getInstance(TodoItemNode.class);
 
-  private final ArrayList<HighlightedRegion> myHighlightedRegions;
-  private final List<HighlightedRegionProvider> myAdditionalLines;
+  private static final int MAX_DISPLAYED_LINES = 10;
+
+  /**
+   * @param end exclusive
+   */
+  private record HighlightedRegion(int start, int end, TextAttributes attributes) {
+  }
+
+  /**
+   * The text with its colors, made by the update and only read by the renderer.
+   */
+  private volatile List<Pair<String, TextAttribute>> myFragments = List.of();
 
   public TodoItemNode(Project project, SmartTodoItemPointer value, TodoTreeBuilder builder) {
     super(project, value, builder);
     RangeMarker rangeMarker = getValue().getRangeMarker();
     LOG.assertTrue(rangeMarker.isValid());
-
-    myHighlightedRegions = new ArrayList<>();
-    myAdditionalLines = new ArrayList<>();
   }
 
   @Override
@@ -64,9 +75,8 @@ public final class TodoItemNode extends BaseToDoNode<SmartTodoItemPointer> imple
     return 1;
   }
 
-  @Override
-  public ArrayList<HighlightedRegion> getHighlightedRegions() {
-    return myHighlightedRegions;
+  public List<Pair<String, TextAttribute>> getFragments() {
+    return myFragments;
   }
 
   @RequiredReadAction
@@ -87,9 +97,6 @@ public final class TodoItemNode extends BaseToDoNode<SmartTodoItemPointer> imple
       setValue(null);
       return;
     }
-
-    myHighlightedRegions.clear();
-    myAdditionalLines.clear();
 
     // Update name
 
@@ -121,20 +128,28 @@ public final class TodoItemNode extends BaseToDoNode<SmartTodoItemPointer> imple
 
     // Update highlighted regions
 
-    myHighlightedRegions.clear();
+    List<HighlightedRegion> regions = new ArrayList<>();
     EditorHighlighter highlighter = myBuilder.getHighlighter(todoItem.getFile(), document);
-    collectHighlights(myHighlightedRegions, highlighter, lineStartOffset, lineEndOffset, lineColumnPrefix.length());
+    collectHighlights(regions, highlighter, lineStartOffset, lineEndOffset, lineColumnPrefix.length());
     TextAttributes attributes = TodoAttributesUtil.getTextAttributes(todoItem.getPattern().getAttributes());
-    myHighlightedRegions.add(new HighlightedRegion(lineColumnPrefix.length() + startOffset - lineStartOffset, lineColumnPrefix.length() + endOffset - lineStartOffset, attributes));
+    regions.add(new HighlightedRegion(lineColumnPrefix.length() + startOffset - lineStartOffset, lineColumnPrefix.length() + endOffset - lineStartOffset, attributes));
 
-    //
+    List<Pair<String, TextAttribute>> fragments = new ArrayList<>();
+    addFragments(fragments, newName, regions);
+    StringBuilder tooltip = new StringBuilder(highlightedText);
 
     presentation.setPresentableText(newName);
     presentation.setIcon(newIcon);
 
+    // a row of the tree has one line, so the lines follow each other in it
+    int lines = 1;
     for (RangeMarker additionalMarker : todoItemPointer.getAdditionalRangeMarkers()) {
       if (!additionalMarker.isValid()) break;
-      ArrayList<HighlightedRegion> highlights = new ArrayList<>();
+      if (lines++ == MAX_DISPLAYED_LINES) {
+        fragments.add(Pair.create(" " + LanguageTodoLocalize.nodeTodoMoreItems().get(), TextAttribute.GRAYED));
+        break;
+      }
+      List<HighlightedRegion> highlights = new ArrayList<>();
       int lineNum = document.getLineNumber(additionalMarker.getStartOffset());
       int lineStart = document.getLineStartOffset(lineNum);
       int lineEnd = document.getLineEndOffset(lineNum);
@@ -145,7 +160,36 @@ public final class TodoItemNode extends BaseToDoNode<SmartTodoItemPointer> imple
       }
       collectHighlights(highlights, highlighter, lineStartNonWs, lineEnd, 0);
       highlights.add(new HighlightedRegion(additionalMarker.getStartOffset() - lineStartNonWs, additionalMarker.getEndOffset() - lineStartNonWs, attributes));
-      myAdditionalLines.add(new AdditionalTodoLine(document.getText(new TextRange(lineStartNonWs, lineEnd)), highlights));
+
+      String line = document.getText(new TextRange(lineStartNonWs, lineEnd));
+      fragments.add(Pair.create("  ", TextAttribute.REGULAR));
+      addFragments(fragments, line, highlights);
+      tooltip.append('\n').append(line);
+    }
+    presentation.setTooltip(lines == 1 ? null : tooltip.toString());
+    myFragments = List.copyOf(fragments);
+  }
+
+  /**
+   * Splits the text where the attributes change. The regions may overlap, the last one of them wins.
+   */
+  private static void addFragments(List<Pair<String, TextAttribute>> fragments, String text, List<HighlightedRegion> regions) {
+    TreeSet<Integer> borders = new TreeSet<>(List.of(0, text.length()));
+    for (HighlightedRegion region : regions) {
+      borders.add(Math.clamp(region.start(), 0, text.length()));
+      borders.add(Math.clamp(region.end(), 0, text.length()));
+    }
+
+    int start = 0;
+    for (int end : borders.tailSet(1)) {
+      TextAttribute attribute = TextAttribute.REGULAR;
+      for (HighlightedRegion region : regions) {
+        if (region.start() <= start && end <= region.end()) {
+          attribute = TextAttributeUtil.toTextAttribute(region.attributes());
+        }
+      }
+      fragments.add(Pair.create(text.substring(start, end), attribute));
+      start = end;
     }
   }
 
@@ -168,10 +212,6 @@ public final class TodoItemNode extends BaseToDoNode<SmartTodoItemPointer> imple
     }
   }
 
-  public int getRowCount() {
-    return myAdditionalLines.size() + 1;
-  }
-
   @Override
   public String getTestPresentation() {
     return "Item: " + getValue().getTodoItem().getTextRange();
@@ -180,30 +220,5 @@ public final class TodoItemNode extends BaseToDoNode<SmartTodoItemPointer> imple
   @Override
   public int getWeight() {
     return 5;
-  }
-
-  
-  public List<HighlightedRegionProvider> getAdditionalLines() {
-    return myAdditionalLines;
-  }
-
-  private static class AdditionalTodoLine implements HighlightedRegionProvider {
-    private final String myText;
-    private final List<HighlightedRegion> myHighlights;
-
-    private AdditionalTodoLine(String text, List<HighlightedRegion> highlights) {
-      myText = text;
-      myHighlights = highlights;
-    }
-
-    @Override
-    public Iterable<HighlightedRegion> getHighlightedRegions() {
-      return myHighlights;
-    }
-
-    @Override
-    public String toString() {
-      return myText;
-    }
   }
 }

@@ -16,46 +16,44 @@
 
 package consulo.language.editor.todo.impl.internal;
 
+import consulo.annotation.access.RequiredReadAction;
+import consulo.language.psi.PsiFile;
+import consulo.language.psi.PsiManager;
 import consulo.project.Project;
 import consulo.virtualFileSystem.VirtualFile;
-import consulo.language.psi.PsiFile;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * @author Vladimir Kondratyev
  */
 public class CurrentFileTodosTreeBuilder extends TodoTreeBuilder {
-  public CurrentFileTodosTreeBuilder(JTree tree, Project project) {
-    super(tree, project);
-  }
-
-  @Override
-  
-  protected TodoTreeStructure createTreeStructure() {
-    return new CurrentFileTodosTreeStructure(myProject);
-  }
-
-  @Override
-  void rebuildCache() {
-    Set<VirtualFile> files = new HashSet<>();
-    CurrentFileTodosTreeStructure treeStructure = (CurrentFileTodosTreeStructure)getTodoTreeStructure();
-    PsiFile psiFile = treeStructure.getFile();
-    if (treeStructure.accept(psiFile)) {
-      files.add(psiFile.getVirtualFile());
+    public CurrentFileTodosTreeBuilder(Project project) {
+        super(project);
     }
-    super.rebuildCache(files);
-  }
 
-  /**
-   * @see consulo.ide.impl.idea.ide.todo.CurrentFileTodosTreeStructure#setFile
-   */
-  public void setFile(PsiFile file) {
-    CurrentFileTodosTreeStructure treeStructure = (CurrentFileTodosTreeStructure)getTodoTreeStructure();
-    treeStructure.setFile(file);
-    rebuildCache();
-    updateTree();
-  }
+    @Override
+    protected TodoTreeStructure createTreeStructure() {
+        return new CurrentFileTodosTreeStructure(myProject);
+    }
+
+    @RequiredReadAction
+    @Override
+    protected void collectFiles(Consumer<? super VirtualFile> collector) {
+        CurrentFileTodosTreeStructure treeStructure = (CurrentFileTodosTreeStructure) getTodoTreeStructure();
+        VirtualFile file = treeStructure.getFile();
+        PsiFile psiFile = file == null || !file.isValid() ? null : PsiManager.getInstance(myProject).findFile(file);
+        if (psiFile != null && treeStructure.accept(psiFile)) {
+            collector.accept(file);
+        }
+    }
+
+    /**
+     * @see CurrentFileTodosTreeStructure#setFile
+     */
+    public void setFile(@Nullable VirtualFile file) {
+        ((CurrentFileTodosTreeStructure) getTodoTreeStructure()).setFile(file);
+        rebuildCache();
+    }
 }

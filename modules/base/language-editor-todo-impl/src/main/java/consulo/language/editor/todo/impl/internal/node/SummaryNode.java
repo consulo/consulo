@@ -135,6 +135,10 @@ public class SummaryNode extends BaseToDoNode<ToDoSummary> {
     return count;
   }
 
+  public boolean isEmpty() {
+    return !myBuilder.getAllFiles().hasNext();
+  }
+
   @Override
   public int getWeight() {
     return 0;

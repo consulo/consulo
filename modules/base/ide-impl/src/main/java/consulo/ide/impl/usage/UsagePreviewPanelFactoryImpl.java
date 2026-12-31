@@ -18,7 +18,10 @@ package consulo.ide.impl.usage;
 import consulo.annotation.component.ServiceImpl;
 import consulo.find.FindModel;
 import consulo.ide.impl.idea.find.impl.FindInProjectUtil;
+import consulo.ide.impl.idea.usages.impl.UnifiedUsagePreviewPanel;
 import consulo.project.Project;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.usage.UsagePreview;
 import consulo.usage.UsagePreviewPanel;
 import consulo.usage.UsagePreviewPanelFactory;
 import consulo.usage.UsageViewPresentation;
@@ -35,6 +38,12 @@ public class UsagePreviewPanelFactoryImpl implements UsagePreviewPanelFactory {
     @Override
     public UsagePreviewPanel createPreviewPanel(Project project, UsageViewPresentation presentation, boolean isEditor) {
         return new consulo.ide.impl.idea.usages.impl.UsagePreviewPanel(project, presentation, isEditor);
+    }
+
+    @RequiredUIAccess
+    @Override
+    public UsagePreview createPreview(Project project) {
+        return new UnifiedUsagePreviewPanel(project);
     }
 
     

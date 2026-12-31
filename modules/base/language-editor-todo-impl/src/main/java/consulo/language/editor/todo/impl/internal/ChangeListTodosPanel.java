@@ -16,52 +16,48 @@
 package consulo.language.editor.todo.impl.internal;
 
 import consulo.application.ui.util.TodoPanelSettings;
+import consulo.disposer.Disposer;
 import consulo.language.editor.todo.impl.internal.localize.LanguageTodoLocalize;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.ex.content.Content;
 import consulo.versionControlSystem.change.Change;
 import consulo.versionControlSystem.change.ChangeList;
 import consulo.versionControlSystem.change.ChangeListAdapter;
 import consulo.versionControlSystem.change.ChangeListManager;
-import consulo.project.ui.util.AppUIUtil;
-import consulo.ui.ex.content.Content;
-import consulo.ui.ex.awt.util.Alarm;
-import consulo.disposer.Disposer;
 
 import java.util.Collection;
 
-/**
- * @author anna
- * @since 2007-07-27
- */
-public abstract class ChangeListTodosPanel extends TodoPanel {
-    private final Alarm myAlarm;
-
+public class ChangeListTodosPanel extends TodoPanel {
     @RequiredUIAccess
-    public ChangeListTodosPanel(Project project, TodoPanelSettings settings, Content content) {
-        super(project, settings, false, content);
+    public ChangeListTodosPanel(Project project, TodoPanelSettings settings, Content content, TodoTreeBuilder treeBuilder) {
+        super(project, settings, false, content, treeBuilder);
+
         ChangeListManager changeListManager = ChangeListManager.getInstance(project);
-        MyChangeListManagerListener myChangeListManagerListener = new MyChangeListManagerListener();
-        changeListManager.addChangeListListener(myChangeListManagerListener);
-        Disposer.register(this, () -> ChangeListManager.getInstance(myProject).removeChangeListListener(myChangeListManagerListener));
-        myAlarm = new Alarm(Alarm.ThreadToUse.POOLED_THREAD, this);
+        MyChangeListManagerListener listener = new MyChangeListManagerListener();
+        changeListManager.addChangeListListener(listener);
+        Disposer.register(this, () -> changeListManager.removeChangeListListener(listener));
+    }
+
+    private void updateDisplayName(ChangeList list) {
+        getUIAccess().giveIfNeed(() -> setDisplayName(LanguageTodoLocalize.changelistTodoTitle(list.getName())));
     }
 
     private final class MyChangeListManagerListener extends ChangeListAdapter {
         @Override
         public void defaultListChanged(ChangeList oldDefaultList, ChangeList newDefaultList) {
-            rebuildWithAlarm(myAlarm);
-            AppUIUtil.invokeOnEdt(() -> setDisplayName(LanguageTodoLocalize.changelistTodoTitle(newDefaultList.getName()).get()));
+            getTreeBuilder().rebuildCache();
+            updateDisplayName(newDefaultList);
         }
 
         @Override
         public void changeListRenamed(ChangeList list, String oldName) {
-            AppUIUtil.invokeOnEdt(() -> setDisplayName(LanguageTodoLocalize.changelistTodoTitle(list.getName()).get()));
+            updateDisplayName(list);
         }
 
         @Override
         public void changesMoved(Collection<Change> changes, ChangeList fromList, ChangeList toList) {
-            rebuildWithAlarm(myAlarm);
+            getTreeBuilder().rebuildCache();
         }
     }
 }

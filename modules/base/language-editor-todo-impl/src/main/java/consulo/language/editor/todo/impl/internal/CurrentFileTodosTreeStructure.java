@@ -16,45 +16,38 @@
 
 package consulo.language.editor.todo.impl.internal;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.language.editor.todo.impl.internal.node.SingleFileToDoNode;
 import consulo.language.editor.todo.impl.internal.node.ToDoRootNode;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiManager;
-import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.project.ui.view.tree.AbstractTreeNode;
 import consulo.ui.ex.tree.NodeDescriptor;
 import consulo.virtualFileSystem.VirtualFile;
+import org.jspecify.annotations.Nullable;
 
 public final class CurrentFileTodosTreeStructure extends TodoTreeStructure {
-  private static final Logger LOG = Logger.getInstance(CurrentFileTodosTreeStructure.class);
-  private static final Object[] ourEmptyArray = new Object[]{};
-
   /**
-   * Current {@code VirtualFile} for which the structure is built. If {@code myFile} is {@code null}
+   * Current file for which the structure is built. If {@code myFile} is {@code null}
    * then the structure is empty (contains only root node).
    */
-  private PsiFile myFile;
+  private volatile @Nullable VirtualFile myFile;
 
   public CurrentFileTodosTreeStructure(Project project) {
     super(project);
   }
 
+  /**
+   * The root node depends on whether the file has any items now.
+   */
+  @RequiredReadAction
   @Override
   protected void validateCache() {
-    super.validateCache();
-    if (myFile != null && !myFile.isValid()) {
-      VirtualFile vFile = myFile.getVirtualFile();
-      if (vFile.isValid()) {
-        myFile = PsiManager.getInstance(myProject).findFile(vFile);
-      }
-      else {
-        myFile = null;
-      }
-    }
+    myRootElement = createRootElement();
   }
 
-  PsiFile getFile() {
+  @Nullable VirtualFile getFile() {
     return myFile;
   }
 
@@ -62,14 +55,13 @@ public final class CurrentFileTodosTreeStructure extends TodoTreeStructure {
    * Sets {@code file} for which the structure is built. Alter this method is invoked caches should
    * be validated.
    */
-  public void setFile(PsiFile file) {
+  void setFile(@Nullable VirtualFile file) {
     myFile = file;
-    myRootElement = createRootElement();
   }
 
   @Override
   public boolean accept(PsiFile psiFile) {
-    if (myFile == null || !myFile.equals(psiFile) || !myFile.isValid()) {
+    if (!psiFile.isValid() || !psiFile.getVirtualFile().equals(myFile)) {
       return false;
     }
     return (myTodoFilter != null && myTodoFilter.accept(mySearchHelper, psiFile)) || (myTodoFilter == null && mySearchHelper.getTodoItemsCount(psiFile) > 0);
@@ -81,7 +73,7 @@ public final class CurrentFileTodosTreeStructure extends TodoTreeStructure {
     if (element instanceof AbstractTreeNode) {
       element = ((AbstractTreeNode)element).getValue();
     }
-    if (element == myFile) {
+    if (element instanceof PsiFile psiFile && psiFile.getVirtualFile().equals(myFile)) {
       return true;
     }
     else {
@@ -90,28 +82,20 @@ public final class CurrentFileTodosTreeStructure extends TodoTreeStructure {
   }
 
   @Override
-  Object getFirstSelectableElement() {
-    if (myRootElement instanceof SingleFileToDoNode) {
-      return ((SingleFileToDoNode)myRootElement).getFileNode();
-    }
-    else {
-      return null;
-    }
-  }
-
-  @Override
   public boolean getIsPackagesShown() {
     return myArePackagesShown;
   }
 
+  @RequiredReadAction
   @Override
   protected AbstractTreeNode createRootElement() {
-    if (!accept(myFile)) {
+    VirtualFile file = myFile;
+    PsiFile psiFile = file == null || !file.isValid() ? null : PsiManager.getInstance(myProject).findFile(file);
+    if (psiFile == null || !accept(psiFile)) {
       return new ToDoRootNode(myProject, new Object(), myBuilder, mySummaryElement);
     }
     else {
-      return new SingleFileToDoNode(myProject, myFile, myBuilder);
+      return new SingleFileToDoNode(myProject, psiFile, myBuilder);
     }
-
   }
 }

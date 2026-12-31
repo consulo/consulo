@@ -18,12 +18,10 @@ package consulo.language.editor.todo.impl.internal.node;
 import consulo.language.editor.todo.impl.internal.TodoTreeBuilder;
 import consulo.project.Project;
 
-import javax.swing.*;
-
 /**
  * @author irengrig
  * @since 2011-02-24
  */
 public interface TodoTreeBuilderFactory {
-  TodoTreeBuilder createTreeBuilder(JTree tree, Project project);
+    TodoTreeBuilder createTreeBuilder(Project project);
 }

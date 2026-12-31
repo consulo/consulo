@@ -208,7 +208,7 @@ public class TodoCheckinHandler extends CheckinHandler implements CommitCheck, D
     static void showTodoItems(Project project, TodoCheckinHandlerWorker worker) {
         String title = VcsLocalize.checkinTitleForCommit0(DateFormatUtil.formatDateTime(System.currentTimeMillis())).get();
         project.getInstance(TodoView.class).addCustomTodoView(
-            (tree, p) -> new CustomChangelistTodosTreeBuilder(tree, project, title, worker.inOneList()),
+            p -> new CustomChangelistTodosTreeBuilder(p, worker.inOneList()),
             title,
             new TodoPanelSettings(VcsConfiguration.getInstance(project).myTodoPanelSettings)
         );

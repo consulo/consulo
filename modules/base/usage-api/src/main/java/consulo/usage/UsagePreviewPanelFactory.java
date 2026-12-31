@@ -19,6 +19,7 @@ import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.application.Application;
 import consulo.project.Project;
+import consulo.ui.annotation.RequiredUIAccess;
 
 /**
  * @author VISTALL
@@ -37,6 +38,9 @@ public interface UsagePreviewPanelFactory {
 
     
     UsagePreviewPanel createPreviewPanel(Project project, UsageViewPresentation presentation, boolean isEditor);
+
+    @RequiredUIAccess
+    UsagePreview createPreview(Project project);
 
     
     UsageViewPresentation createEmpUsageViewPresentation();

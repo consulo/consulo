@@ -16,30 +16,33 @@
 package consulo.language.editor.todo.impl.internal;
 
 import consulo.content.scope.SearchScope;
-import consulo.find.ui.ScopeChooserCombo;
 import consulo.language.editor.todo.impl.internal.node.ToDoRootNode;
 import consulo.language.psi.PsiFile;
 import consulo.project.Project;
 import consulo.project.ui.view.tree.AbstractTreeNode;
 import consulo.virtualFileSystem.VirtualFile;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author anna
  * @since 2007-07-27
  */
 public class ScopeBasedTodosTreeStructure extends TodoTreeStructure {
-  private final ScopeChooserCombo myScopes;
+  private volatile @Nullable SearchScope myScope;
 
-  public ScopeBasedTodosTreeStructure(Project project, ScopeChooserCombo scopes) {
+  public ScopeBasedTodosTreeStructure(Project project) {
     super(project);
-    myScopes = scopes;
+  }
+
+  void setScope(@Nullable SearchScope scope) {
+    myScope = scope;
   }
 
   @Override
   public boolean accept(PsiFile psiFile) {
     if (!psiFile.isValid()) return false;
 
-    SearchScope scope = myScopes.getSelectedScope();
+    SearchScope scope = myScope;
     VirtualFile file = psiFile.getVirtualFile();
     boolean isAffected = scope != null && file != null && scope.contains(file);
     return isAffected && (myTodoFilter != null && myTodoFilter.accept(mySearchHelper, psiFile) ||
@@ -49,11 +52,6 @@ public class ScopeBasedTodosTreeStructure extends TodoTreeStructure {
   @Override
   public boolean getIsPackagesShown() {
     return myArePackagesShown;
-  }
-
-  @Override
-  Object getFirstSelectableElement() {
-    return ((ToDoRootNode)myRootElement).getSummaryNode();
   }
 
   @Override

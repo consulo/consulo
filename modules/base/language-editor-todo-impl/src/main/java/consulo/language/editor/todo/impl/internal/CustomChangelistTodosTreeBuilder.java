@@ -29,7 +29,6 @@ import consulo.versionControlSystem.change.ChangeListManager;
 import consulo.versionControlSystem.change.LocalChangeList;
 import consulo.virtualFileSystem.VirtualFile;
 
-import javax.swing.*;
 import java.util.*;
 
 /**
@@ -37,22 +36,18 @@ import java.util.*;
  */
 public class CustomChangelistTodosTreeBuilder extends TodoTreeBuilder {
   public static final TodoItem[] EMPTY_ITEMS = new TodoItem[0];
-  private final Project myProject;
-  private final String myTitle;
   private final MultiMap<PsiFile, TodoItem> myMap;
   private final Set<PsiFile> myIncludedFiles;
-  private PsiTodoSearchHelper myPsiTodoSearchHelper;
+  private final PsiTodoSearchHelper myPsiTodoSearchHelper;
   private final ChangeListManager myChangeListManager;
 
-  public CustomChangelistTodosTreeBuilder(JTree tree, Project project, String title, Collection<? extends TodoItem> todoItems) {
-    super(tree, project);
-    myProject = project;
-    myTitle = title;
+  public CustomChangelistTodosTreeBuilder(Project project, Collection<? extends TodoItem> todoItems) {
+    super(project);
     myMap = new MultiMap<>();
     myIncludedFiles = new HashSet<>();
     myChangeListManager = ChangeListManager.getInstance(myProject);
     initMap(todoItems);
-    initHelper();
+    myPsiTodoSearchHelper = createSearchHelper();
   }
 
   private void initMap(Collection<? extends TodoItem> todoItems) {
@@ -60,15 +55,15 @@ public class CustomChangelistTodosTreeBuilder extends TodoTreeBuilder {
     myIncludedFiles.addAll(myMap.keySet());
   }
 
-  private void buildMap(Collection<? extends TodoItem> todoItems) {
+  private synchronized void buildMap(Collection<? extends TodoItem> todoItems) {
     myMap.clear();
     for (TodoItem todoItem : todoItems) {
       myMap.putValue(todoItem.getFile(), todoItem);
     }
   }
 
-  private void initHelper() {
-    myPsiTodoSearchHelper = new PsiTodoSearchHelper() {
+  private PsiTodoSearchHelper createSearchHelper() {
+    return new PsiTodoSearchHelper() {
       
       @Override
       public PsiFile[] findFilesWithTodoItems() {
@@ -94,8 +89,7 @@ public class CustomChangelistTodosTreeBuilder extends TodoTreeBuilder {
         worker.execute();
         buildMap(worker.inOneList());
 
-        Set<PsiFile> files = myMap.keySet();
-        return files.toArray(PsiFile.EMPTY_ARRAY);
+        return getFiles();
       }
 
       
@@ -147,7 +141,11 @@ public class CustomChangelistTodosTreeBuilder extends TodoTreeBuilder {
     };
   }
 
-  private TodoItem[] findPatternedTodoItems(PsiFile file, TodoFilter todoFilter) {
+  private synchronized PsiFile[] getFiles() {
+    return myMap.keySet().toArray(PsiFile.EMPTY_ARRAY);
+  }
+
+  private synchronized TodoItem[] findPatternedTodoItems(PsiFile file, TodoFilter todoFilter) {
     if (!myIncludedFiles.contains(file)) return EMPTY_ITEMS;
     if (myDirtyFileSet.contains(file.getVirtualFile())) {
       myMap.remove(file);
@@ -174,16 +172,7 @@ public class CustomChangelistTodosTreeBuilder extends TodoTreeBuilder {
   }
 
   @Override
-  void rebuildCache() {
-    Set<VirtualFile> files = new HashSet<>();
-    TodoTreeStructure treeStructure = getTodoTreeStructure();
-    PsiFile[] psiFiles = myPsiTodoSearchHelper.findFilesWithTodoItems();
-    for (PsiFile psiFile : psiFiles) {
-      if (myPsiTodoSearchHelper.getTodoItemsCount(psiFile) > 0 && treeStructure.accept(psiFile)) {
-        files.add(psiFile.getVirtualFile());
-      }
-    }
-
-    super.rebuildCache(files);
+  protected PsiTodoSearchHelper getSearchHelper() {
+    return myPsiTodoSearchHelper;
   }
 }

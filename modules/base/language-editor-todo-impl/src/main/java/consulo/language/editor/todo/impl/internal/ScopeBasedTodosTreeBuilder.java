@@ -16,23 +16,26 @@
 
 package consulo.language.editor.todo.impl.internal;
 
-import consulo.find.ui.ScopeChooserCombo;
+import consulo.content.scope.SearchScope;
 import consulo.project.Project;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-
+/**
+ * @author irengrig
+ * @since 2011-02-18
+ */
 public class ScopeBasedTodosTreeBuilder extends TodoTreeBuilder {
-  private final ScopeChooserCombo myScopes;
+    public ScopeBasedTodosTreeBuilder(Project project) {
+        super(project);
+    }
 
-  public ScopeBasedTodosTreeBuilder(JTree tree, Project project, ScopeChooserCombo scopes) {
-    super(tree, project);
-    myScopes = scopes;
-  }
+    @Override
+    protected TodoTreeStructure createTreeStructure() {
+        return new ScopeBasedTodosTreeStructure(myProject);
+    }
 
-  @Override
-  
-  protected TodoTreeStructure createTreeStructure() {
-    return new ScopeBasedTodosTreeStructure(myProject, myScopes);
-  }
-
+    void setScope(@Nullable SearchScope scope) {
+        ((ScopeBasedTodosTreeStructure) getTodoTreeStructure()).setScope(scope);
+        rebuildCache();
+    }
 }

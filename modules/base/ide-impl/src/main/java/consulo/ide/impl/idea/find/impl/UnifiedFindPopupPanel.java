@@ -528,7 +528,7 @@ public class UnifiedFindPopupPanel implements FindUI {
         previewTitleLayout.paddingBuilder().allSet(Space.SMALL).apply();
         previewTitleLayout.borderBuilder().topSet().bottomSet().apply();
         previewLayout.top(previewTitleLayout);
-        previewLayout.center(myUsagePreviewPanel.getComponent());
+        previewLayout.center(myUsagePreviewPanel.getUIComponent());
 
         TwoComponentSplitLayout splitLayout = TwoComponentSplitLayout.create(SplitLayoutPosition.VERTICAL);
         splitLayout.setFirstComponent(myResultsList);

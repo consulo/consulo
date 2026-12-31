@@ -10,6 +10,8 @@ action.group.by.packages:
     text: Group By Packages
 action.next.todo:
     text: Next TODO
+action.preview.source:
+    text: Preview Source
 action.previous.todo:
     text: Previous TODO
 action.todo.edit.filters:
@@ -86,3 +88,5 @@ title.todo:
     text: TODO
 title.todo.current.file:
     text: Current File
+title.todo.scope.based:
+    text: Scope Based

@@ -637,6 +637,7 @@ public class WebTreeImpl<NODE> extends VaadinComponentDelegate<WebTreeImpl<NODE>
                     deselectAll();
                 }
                 select(row);
+                scrollToItem(row);
             }
         }
 

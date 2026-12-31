@@ -4,106 +4,210 @@ package consulo.language.editor.todo.impl.internal;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.HelpManager;
 import consulo.application.ui.util.TodoPanelSettings;
-import consulo.dataContext.DataManager;
 import consulo.dataContext.DataSink;
 import consulo.dataContext.UiDataProvider;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
-import consulo.document.Document;
 import consulo.document.RangeMarker;
 import consulo.language.editor.todo.TodoConfiguration;
 import consulo.language.editor.todo.TodoFilter;
 import consulo.language.editor.todo.impl.internal.action.SetTodoFilterAction;
 import consulo.language.editor.todo.impl.internal.localize.LanguageTodoLocalize;
-import consulo.language.editor.todo.impl.internal.node.*;
+import consulo.language.editor.todo.impl.internal.node.SmartTodoItemPointer;
+import consulo.language.editor.todo.impl.internal.node.TodoFileNode;
+import consulo.language.editor.todo.impl.internal.node.TodoItemNode;
+import consulo.language.editor.todo.impl.internal.node.TodoTreeHelper;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
-import consulo.language.psi.PsiNavigationSupport;
+import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.navigation.Navigatable;
+import consulo.navigation.NavigationRunner;
+import consulo.navigation.OpenFileDescriptorFactory;
 import consulo.platform.base.icon.PlatformIconGroup;
-import consulo.project.DumbService;
 import consulo.project.Project;
-import consulo.project.ui.action.NextOccurenceToolbarAction;
-import consulo.project.ui.action.PreviousOccurenceToolbarAction;
-import consulo.ui.ModalityState;
+import consulo.project.ui.view.tree.AbstractTreeNode;
+import consulo.ui.Component;
+import consulo.ui.Tree;
+import consulo.ui.TreeExecutor;
+import consulo.ui.TreeNode;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.event.ContextMenuEvent;
 import consulo.ui.ex.OccurenceNavigator;
-import consulo.ui.ex.OpenSourceUtil;
 import consulo.ui.ex.TreeExpander;
-import consulo.ui.ex.action.*;
-import consulo.ui.ex.awt.*;
-import consulo.ui.ex.awt.speedSearch.TreeSpeedSearch;
-import consulo.ui.ex.awt.tree.*;
-import consulo.ui.ex.awt.util.Alarm;
+import consulo.ui.ex.action.ActionGroup;
+import consulo.ui.ex.action.ActionManager;
+import consulo.ui.ex.action.ActionPlaces;
+import consulo.ui.ex.action.ActionPopupMenu;
+import consulo.ui.ex.action.ActionToolbar;
+import consulo.ui.ex.action.ActionToolbarFactory;
+import consulo.ui.ex.action.AnAction;
+import consulo.ui.ex.action.AnActionEvent;
+import consulo.ui.ex.action.CommonActionsManager;
+import consulo.ui.ex.action.CommonShortcuts;
+import consulo.ui.ex.action.DumbAwareAction;
+import consulo.ui.ex.action.DumbAwareToggleAction;
+import consulo.ui.ex.action.IdeActions;
 import consulo.ui.ex.content.Content;
-import consulo.ui.ex.tree.NodeDescriptor;
+import consulo.ui.ex.localize.UILocalize;
+import consulo.ui.ex.tree.ApplicationTreeExecutorFactory;
+import consulo.ui.layout.DockLayout;
+import consulo.ui.layout.LoadingLayout;
+import consulo.ui.layout.ScrollableLayout;
+import consulo.ui.layout.SplitLayoutPosition;
+import consulo.ui.layout.TwoComponentSplitLayout;
 import consulo.usage.UsageInfo;
-import consulo.usage.UsagePreviewPanel;
+import consulo.usage.UsagePreview;
 import consulo.usage.UsagePreviewPanelFactory;
 import consulo.util.dataholder.Key;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.event.TreeModelEvent;
-import javax.swing.tree.DefaultMutableTreeNode;
-import javax.swing.tree.DefaultTreeModel;
-import javax.swing.tree.TreeNode;
-import javax.swing.tree.TreePath;
-import java.awt.event.KeyAdapter;
-import java.awt.event.KeyEvent;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
-public abstract class TodoPanel extends SimpleToolWindowPanel implements OccurenceNavigator, UiDataProvider, Disposable {
-    protected static final Logger LOG = Logger.getInstance(TodoPanel.class);
-
-    protected Project myProject;
-    private final TodoPanelSettings mySettings;
-    private final boolean myCurrentFileMode;
-    private final Content myContent;
-
-    private final Tree myTree;
-    private final MyTreeExpander myTreeExpander;
-    private final MyOccurenceNavigator myOccurenceNavigator;
-    protected final TodoTreeBuilder myTodoTreeBuilder;
-    private MyVisibilityWatcher myVisibilityWatcher;
-    private JComponent myUsagePreviewPanelComponent;
-    private UsagePreviewPanel myUsagePreviewPanel;
-    private MyAutoScrollToSourceHandler myAutoScrollToSourceHandler;
+/**
+ * A tab of the tool window: the files of one kind with their items, and a preview of the selected item.
+ *
+ * @author Vladimir Kondratyev
+ */
+public class TodoPanel implements UiDataProvider, Disposable {
+    private static final Logger LOG = Logger.getInstance(TodoPanel.class);
 
     public static final Key<TodoPanel> TODO_PANEL_DATA_KEY = Key.create("TodoPanel");
 
+    private static final String HELP_ID = "find.todoList";
+    private static final int SCROLL_DELAY_MILLIS = 500;
+
     /**
-     * @param currentFileMode if {@code true} then view doesn't have "KeymapGroupImpl By Packages" and "Flatten Packages" actions.
+     * The items around the selected element.
+     *
+     * @param nextTarget null if there is no next item
+     */
+    private record Occurrences(
+        List<AbstractTreeNode> next,
+        @Nullable Navigatable nextTarget,
+        List<AbstractTreeNode> previous,
+        @Nullable Navigatable previousTarget
+    ) {
+        private static final Occurrences NONE = new Occurrences(List.of(), null, List.of(), null);
+    }
+
+    protected final Project myProject;
+    private final TodoPanelSettings mySettings;
+    private final boolean myCurrentFileMode;
+    private final Content myContent;
+    private final TodoTreeBuilder myTodoTreeBuilder;
+    private final TodoTreeNavigator myNavigator;
+
+    private final TreeExecutor myExecutor;
+    private final Tree<AbstractTreeNode> myTree;
+    private final TreeExpander myTreeExpander;
+    private final MyOccurenceNavigator myOccurenceNavigator = new MyOccurenceNavigator();
+    private final ActionToolbar myToolbar;
+    private final TwoComponentSplitLayout mySplitLayout;
+    private final LoadingLayout<DockLayout> myLoadingLayout;
+    private final DockLayout myRootLayout;
+
+    private @Nullable UsagePreview myPreview;
+    private Occurrences myOccurrences = Occurrences.NONE;
+    // the element below the root which was opened because it is new
+    private @Nullable AbstractTreeNode myOpenedNode;
+    private @Nullable Future<?> myScrollFuture;
+    private int myOccurrencesRequest;
+    private int myPreviewRequest;
+    private boolean myLoaded;
+    private boolean mySelectedByCode;
+    private volatile boolean myDisposed;
+
+    /**
+     * @param currentFileMode if {@code true} then view doesn't have "Group By Packages" and "Flatten Packages" actions.
      */
     @RequiredUIAccess
-    TodoPanel(Project project, TodoPanelSettings settings, boolean currentFileMode, Content content) {
-        super(false, true);
-
+    public TodoPanel(Project project, TodoPanelSettings settings, boolean currentFileMode, Content content, TodoTreeBuilder treeBuilder) {
         myProject = project;
         mySettings = settings;
         myCurrentFileMode = currentFileMode;
         myContent = content;
+        myTodoTreeBuilder = treeBuilder;
+        Disposer.register(this, treeBuilder);
 
-        DefaultTreeModel model = new DefaultTreeModel(new DefaultMutableTreeNode());
-        myTree = new Tree(model);
-        myTreeExpander = new MyTreeExpander();
-        myOccurenceNavigator = new MyOccurenceNavigator();
-        initUI();
-        myTodoTreeBuilder = setupTreeStructure();
+        treeBuilder.init();
+        TodoTreeStructure structure = treeBuilder.getTodoTreeStructure();
+        structure.setShownPackages(settings.arePackagesShown);
+        structure.setShownModules(settings.areModulesShown);
+        structure.setFlattenPackages(settings.areFlattenPackages);
         updateTodoFilter();
-        myTodoTreeBuilder.setShowPackages(mySettings.arePackagesShown);
-        myTodoTreeBuilder.setShowModules(mySettings.areModulesShown);
-        myTodoTreeBuilder.setFlattenPackages(mySettings.areFlattenPackages);
+        myNavigator = new TodoTreeNavigator(structure);
 
-        myVisibilityWatcher = new MyVisibilityWatcher();
-        myVisibilityWatcher.install(this);
+        myExecutor = project.getApplication().getInstance(ApplicationTreeExecutorFactory.class).forBackgroundThreadWithReadAction(this);
+        myTree = createTree(structure);
+        myTreeExpander = TreeExpander.of(myTree);
+
+        mySplitLayout = TwoComponentSplitLayout.create(SplitLayoutPosition.HORIZONTAL);
+        mySplitLayout.setFirstComponent(ScrollableLayout.create(myTree));
+
+        myLoadingLayout = LoadingLayout.create(DockLayout.create(), this);
+
+        myToolbar = ActionToolbarFactory.getInstance()
+            .createActionToolbar(ActionPlaces.TODO_VIEW_TOOLBAR, createToolbarActions(), ActionToolbar.Style.VERTICAL);
+        myToolbar.setTargetUIComponent(myTree);
+
+        myRootLayout = DockLayout.create();
+        myRootLayout.left(myToolbar.getUIComponent());
+        myRootLayout.center(myLoadingLayout);
+        myRootLayout.putUserData(UiDataProvider.KEY, this);
+
+        updatePreviewPanel();
+        myLoadingLayout.startLoading();
+        treeBuilder.setUpdateListener(() -> getUIAccess().give(this::refreshTree));
     }
+
+    public Component getUIComponent() {
+        return myRootLayout;
+    }
+
+    /**
+     * What is above the tree and its preview.
+     */
+    @RequiredUIAccess
+    protected void setTopComponent(Component component) {
+        myRootLayout.top(component);
+    }
+
+    protected TodoTreeBuilder getTreeBuilder() {
+        return myTodoTreeBuilder;
+    }
+
+    public Tree<AbstractTreeNode> getTree() {
+        return myTree;
+    }
+
+    public OccurenceNavigator getOccurenceNavigator() {
+        return myOccurenceNavigator;
+    }
+
+    /**
+     * The project may be moved to another ui while the panel lives, so the one it has now is always asked for.
+     */
+    protected UIAccess getUIAccess() {
+        return myProject.getUIAccess();
+    }
+
+    /**
+     * @param updatable whether the panel is seen, nothing is searched while it is not
+     */
+    public void setUpdatable(boolean updatable) {
+        myTodoTreeBuilder.setUpdatable(updatable);
+    }
+
+    // region settings
 
     public boolean isModulesShown() {
         return mySettings.areModulesShown;
@@ -112,7 +216,8 @@ public abstract class TodoPanel extends SimpleToolWindowPanel implements Occuren
     @RequiredUIAccess
     public void setModulesShown(boolean state) {
         mySettings.areModulesShown = state;
-        myTodoTreeBuilder.setShowModules(state);
+        myTodoTreeBuilder.getTodoTreeStructure().setShownModules(state);
+        refreshTree();
     }
 
     public boolean isPackagesShown() {
@@ -122,7 +227,8 @@ public abstract class TodoPanel extends SimpleToolWindowPanel implements Occuren
     @RequiredUIAccess
     public void setPackagesShown(boolean state) {
         mySettings.arePackagesShown = state;
-        myTodoTreeBuilder.setShowPackages(state);
+        myTodoTreeBuilder.getTodoTreeStructure().setShownPackages(state);
+        refreshTree();
     }
 
     public boolean isFlattenPackages() {
@@ -132,410 +238,413 @@ public abstract class TodoPanel extends SimpleToolWindowPanel implements Occuren
     @RequiredUIAccess
     public void setFlattenPackages(boolean state) {
         mySettings.areFlattenPackages = state;
-        myTodoTreeBuilder.setFlattenPackages(state);
-    }
-
-    private TodoTreeBuilder setupTreeStructure() {
-        TodoTreeBuilder todoTreeBuilder = createTreeBuilder(myTree, myProject);
-        TodoTreeStructure structure = todoTreeBuilder.getTodoTreeStructure();
-        StructureTreeModel structureTreeModel = new StructureTreeModel(structure, TodoTreeBuilder.NODE_DESCRIPTOR_COMPARATOR, this);
-        AsyncTreeModel asyncTreeModel = new AsyncTreeModel(structureTreeModel, myProject);
-        myTree.setModel(asyncTreeModel);
-        asyncTreeModel.addTreeModelListener(new MyExpandListener(todoTreeBuilder));
-        todoTreeBuilder.setModel(structureTreeModel);
-        Object selectableElement = structure.getFirstSelectableElement();
-        if (selectableElement != null) {
-            todoTreeBuilder.select(selectableElement);
-        }
-        return todoTreeBuilder;
-    }
-
-    private class MyExpandListener extends TreeModelAdapter {
-        private final TodoTreeBuilder myBuilder;
-
-        MyExpandListener(TodoTreeBuilder builder) {
-            myBuilder = builder;
-        }
-
-        @Override
-        public void treeNodesInserted(TreeModelEvent e) {
-            TreePath parentPath = e.getTreePath();
-            if (parentPath == null || parentPath.getPathCount() > 2) {
-                return;
-            }
-            Object[] children = e.getChildren();
-            for (Object o : children) {
-                NodeDescriptor descriptor = TreeUtil.getUserObject(NodeDescriptor.class, o);
-                if (descriptor != null && myBuilder.isAutoExpandNode(descriptor)) {
-                    myBuilder.myProject.getApplication().invokeLater(
-                        () -> {
-                            if (myTree.isVisible(parentPath) && myTree.isExpanded(parentPath)) {
-                                myTree.expandPath(parentPath.pathByAddingChild(o));
-                            }
-                        },
-                        myBuilder.myProject.getDisposed()
-                    );
-                }
-            }
-        }
-    }
-
-    protected abstract TodoTreeBuilder createTreeBuilder(JTree tree, Project project);
-
-    private void initUI() {
-        myTree.setShowsRootHandles(true);
-        myTree.setRootVisible(false);
-        myTree.setRowHeight(0); // enable variable-height rows
-        myTree.setCellRenderer(new TodoCompositeRenderer());
-        EditSourceOnDoubleClickHandler.install(myTree);
-        new TreeSpeedSearch(myTree);
-
-        DefaultActionGroup group = new DefaultActionGroup();
-        group.add(ActionManager.getInstance().getAction(IdeActions.ACTION_EDIT_SOURCE));
-        group.addSeparator();
-        group.add(CommonActionsManager.getInstance().createExpandAllAction(myTreeExpander, this));
-        group.add(CommonActionsManager.getInstance().createCollapseAllAction(myTreeExpander, this));
-        group.addSeparator();
-        group.add(ActionManager.getInstance().getAction(IdeActions.GROUP_VERSION_CONTROLS));
-        PopupHandler.installPopupHandler(myTree, group, ActionPlaces.TODO_VIEW_POPUP, ActionManager.getInstance());
-
-        myTree.addKeyListener(new KeyAdapter() {
-            @Override
-            public void keyPressed(KeyEvent e) {
-                if (!e.isConsumed() && KeyEvent.VK_ENTER == e.getKeyCode()) {
-                    TreePath path = myTree.getSelectionPath();
-                    if (path == null) {
-                        return;
-                    }
-                    Object userObject = ((DefaultMutableTreeNode) path.getLastPathComponent()).getUserObject();
-                    if (!((userObject instanceof NodeDescriptor nodeDescriptor ? nodeDescriptor : null) instanceof TodoItemNode)) {
-                        return;
-                    }
-                    OpenSourceUtil.openSourcesFrom(myProject, DataManager.getInstance().getDataContext(TodoPanel.this), false);
-                }
-            }
-        });
-
-        UsagePreviewPanelFactory panelFactory = UsagePreviewPanelFactory.getInstance();
-
-        myUsagePreviewPanel = panelFactory.createPreviewPanel(
-            myProject,
-            panelFactory.createEmpUsageViewPresentation()
-        );
-        myUsagePreviewPanelComponent = myUsagePreviewPanel.createComponent();
-        Disposer.register(this, myUsagePreviewPanel);
-        myUsagePreviewPanelComponent.setVisible(mySettings.showPreview);
-
-        setContent(createCenterComponent());
-
-        myTree.getSelectionModel().addTreeSelectionListener(e -> myProject.getApplication().invokeLater(
-            () -> {
-                if (myUsagePreviewPanelComponent.isVisible()) {
-                    updatePreviewPanel();
-                }
-            },
-            ModalityState.nonModal(),
-            myProject.getDisposed()
-        ));
-
-        myAutoScrollToSourceHandler = new MyAutoScrollToSourceHandler();
-        myAutoScrollToSourceHandler.install(myTree);
-
-        // Create tool bars and register custom shortcuts
-
-        DefaultActionGroup toolbarGroup = new DefaultActionGroup();
-        toolbarGroup.add(new PreviousOccurenceToolbarAction(myOccurenceNavigator));
-        toolbarGroup.add(new NextOccurenceToolbarAction(myOccurenceNavigator));
-        toolbarGroup.add(new SetTodoFilterAction(myProject, mySettings, this::setTodoFilter));
-        toolbarGroup.add(createAutoScrollToSourceAction());
-
-        if (!myCurrentFileMode) {
-            DefaultActionGroup groupBy = createGroupByActionGroup();
-            toolbarGroup.add(groupBy);
-        }
-
-        toolbarGroup.add(new MyPreviewAction());
-
-        ActionToolbar toolbar = ActionManager.getInstance().createActionToolbar(ActionPlaces.TODO_VIEW_TOOLBAR, toolbarGroup, false);
-        toolbar.setTargetComponent(this);
-
-        setToolbar(toolbar.getComponent());
-    }
-
-    protected DefaultActionGroup createGroupByActionGroup() {
-        ActionManager actionManager = ActionManager.getInstance();
-        return (DefaultActionGroup) actionManager.getAction("TodoViewGroupByGroup");
-    }
-
-    protected AnAction createAutoScrollToSourceAction() {
-        return myAutoScrollToSourceHandler.createToggleAction();
-    }
-
-    protected JComponent createCenterComponent() {
-        Splitter splitter = new OnePixelSplitter(false);
-        splitter.setSecondComponent(myUsagePreviewPanelComponent);
-        splitter.setFirstComponent(ScrollPaneFactory.createScrollPane(myTree));
-        return splitter;
-    }
-
-    @RequiredReadAction
-    private void updatePreviewPanel() {
-        if (myProject.isDisposed()) {
-            return;
-        }
-        List<UsageInfo> infos = new ArrayList<>();
-        TreePath path = myTree.getSelectionPath();
-        if (path != null) {
-            DefaultMutableTreeNode node = (DefaultMutableTreeNode) path.getLastPathComponent();
-            if (node.getUserObject() instanceof NodeDescriptor nodeDescriptor) {
-                Object element = nodeDescriptor.getElement();
-                TodoItemNode pointer = myTodoTreeBuilder.getFirstPointerForElement(element);
-                if (pointer != null) {
-                    SmartTodoItemPointer value = pointer.getValue();
-                    Document document = value.getDocument();
-                    PsiFile psiFile = PsiDocumentManager.getInstance(myProject).getPsiFile(document);
-                    RangeMarker rangeMarker = value.getRangeMarker();
-                    if (psiFile != null) {
-                        infos.add(new UsageInfo(psiFile, rangeMarker.getStartOffset(), rangeMarker.getEndOffset()));
-                        for (RangeMarker additionalMarker : value.getAdditionalRangeMarkers()) {
-                            if (additionalMarker.isValid()) {
-                                infos.add(new UsageInfo(psiFile, additionalMarker.getStartOffset(), additionalMarker.getEndOffset()));
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        myUsagePreviewPanel.updateLayout(infos.isEmpty() ? null : infos);
-    }
-
-    @Override
-    public void dispose() {
-        if (myVisibilityWatcher != null) {
-            myVisibilityWatcher.deinstall(this);
-            myVisibilityWatcher = null;
-        }
-    }
-
-    @RequiredUIAccess
-    void rebuildCache() {
-        myTodoTreeBuilder.rebuildCache();
-    }
-
-    @RequiredUIAccess
-    void rebuildCache(Set<VirtualFile> files) {
-        myTodoTreeBuilder.rebuildCache(files);
-    }
-
-    /**
-     * Immediately updates tree.
-     */
-    @RequiredUIAccess
-    void updateTree() {
-        myTodoTreeBuilder.updateTree();
+        myTodoTreeBuilder.getTodoTreeStructure().setFlattenPackages(state);
+        refreshTree();
     }
 
     /**
      * Updates current filter. If previously set filter was removed then empty filter is set.
-     *
-     * @see TodoTreeBuilder#setTodoFilter
      */
     @RequiredUIAccess
     void updateTodoFilter() {
-        TodoFilter filter = TodoConfiguration.getInstance().getTodoFilter(mySettings.todoFilterName);
-        setTodoFilter(filter);
+        setTodoFilter(TodoConfiguration.getInstance().getTodoFilter(mySettings.todoFilterName));
     }
 
     /**
      * Sets specified {@code TodoFilter}. The method also updates window's title.
-     *
-     * @see TodoTreeBuilder#setTodoFilter
      */
     @RequiredUIAccess
-    private void setTodoFilter(TodoFilter filter) {
+    private void setTodoFilter(@Nullable TodoFilter filter) {
         // Clear name of current filter if it was removed from configuration.
         String filterName = filter != null ? filter.getName() : null;
         mySettings.todoFilterName = filterName;
         // Update filter
-        myTodoTreeBuilder.setTodoFilter(filter);
+        myTodoTreeBuilder.getTodoTreeStructure().setTodoFilter(filter);
+        myTodoTreeBuilder.rebuildCache();
         // Update content's title
         myContent.setDescription(filterName);
     }
 
+    protected void setDisplayName(LocalizeValue tabName) {
+        myContent.setDisplayName(tabName.get());
+    }
+
+    // endregion
+
+    // region components
+
+    @RequiredUIAccess
+    private Tree<AbstractTreeNode> createTree(TodoTreeStructure structure) {
+        Tree<AbstractTreeNode> tree = Tree.create(null, new TodoTreeModel(structure), myExecutor);
+        Disposer.register(this, tree.destroyHook());
+        tree.setSpeedSearchConverter(node -> node.getValue() == null ? "" : node.getValue().getPresentation().getPresentableText().get());
+        tree.addSelectListener(event -> selectionChanged());
+        tree.addDoubleClickListener(event -> {
+            if (event.getValue().getValue() instanceof TodoItemNode) {
+                navigateToSelected(true);
+            }
+        });
+        tree.addContextMenuListener(this::showContextMenu);
+        DumbAwareAction.create(e -> {
+            if (getSelectedNode() instanceof TodoItemNode) {
+                navigateToSelected(false);
+            }
+        }).registerCustomShortcutSet(CommonShortcuts.ENTER, tree, this);
+        return tree;
+    }
+
+    private ActionGroup createToolbarActions() {
+        CommonActionsManager actionsManager = CommonActionsManager.getInstance();
+        ActionGroup.Builder group = ActionGroup.newImmutableBuilder();
+        group.add(actionsManager.createPrevOccurenceAction(myOccurenceNavigator));
+        group.add(actionsManager.createNextOccurenceAction(myOccurenceNavigator));
+        group.add(new SetTodoFilterAction(myProject, mySettings, this::setTodoFilter));
+        group.add(createAutoScrollToSourceAction());
+        if (!myCurrentFileMode) {
+            group.add(createGroupByActionGroup());
+        }
+        group.add(new MyPreviewAction());
+        return group.build();
+    }
+
+    static ActionGroup createGroupByActionGroup() {
+        return (ActionGroup) Objects.requireNonNull(ActionManager.getInstance().getAction("TodoViewGroupByGroup"));
+    }
+
+    AnAction createAutoScrollToSourceAction() {
+        return new MyAutoScrollToSourceAction();
+    }
+
+    @RequiredUIAccess
+    private void showContextMenu(ContextMenuEvent event) {
+        ActionManager actionManager = ActionManager.getInstance();
+        CommonActionsManager actionsManager = CommonActionsManager.getInstance();
+        ActionGroup group = ActionGroup.newImmutableBuilder()
+            .add(actionManager.getAction(IdeActions.ACTION_EDIT_SOURCE))
+            .addSeparator()
+            .add(actionsManager.createExpandAllAction(myTreeExpander))
+            .add(actionsManager.createCollapseAllAction(myTreeExpander))
+            .addSeparator()
+            .add(actionManager.getAction(IdeActions.GROUP_VERSION_CONTROLS))
+            .build();
+        ActionPopupMenu menu = actionManager.createActionPopupMenu(ActionPlaces.TODO_VIEW_POPUP, group);
+        menu.setTargetComponent(myTree);
+        menu.show(event.getComponent(), event.getInputDetails().getX(), event.getInputDetails().getY());
+    }
+
+    // endregion
+
+    // region tree
+
     /**
-     * @return list of all selected virtual files.
+     * Reads the elements again. What is open stays so, and the selected item is found again if it is in another place now.
      */
-    protected @Nullable PsiFile getSelectedFile() {
-        TreePath path = myTree.getSelectionPath();
-        if (path == null) {
-            return null;
+    @RequiredUIAccess
+    private void refreshTree() {
+        if (myDisposed) {
+            return;
         }
-        DefaultMutableTreeNode node = (DefaultMutableTreeNode) path.getLastPathComponent();
-        LOG.assertTrue(node != null);
-        if (node.getUserObject() == null) {
-            return null;
+        if (!myLoaded) {
+            myLoaded = true;
+            // a tree which is not on the screen may put off reading its elements
+            myLoadingLayout.stopLoading(layout -> layout.center(mySplitLayout));
         }
-        return TodoTreeBuilder.getFileForNode(node);
+        AbstractTreeNode selected = getSelectedNode();
+        myTree.refreshAll()
+            .thenComposeAsync(ignored -> openNewNode(), getUIAccess())
+            .whenCompleteAsync((ignored, error) -> {
+                if (error != null) {
+                    LOG.warn("The tree is not updated", error);
+                }
+                if (myDisposed) {
+                    return;
+                }
+                if (selected != null && getSelectedNode() == null) {
+                    selectAgain(selected);
+                }
+                updateOccurrences();
+                updatePreview();
+            }, getUIAccess());
     }
 
-    protected void setDisplayName(String tabName) {
-        myContent.setDisplayName(tabName);
+    @RequiredUIAccess
+    private CompletableFuture<?> openNewNode() {
+        TreeNode<AbstractTreeNode> root = myDisposed ? null : myTree.getRootNode();
+        List<TreeNode<AbstractTreeNode>> nodes = root == null ? List.of() : root.getLoadedChildren();
+        TreeNode<AbstractTreeNode> node = nodes.isEmpty() || nodes.getFirst().isLeaf() ? null : nodes.getFirst();
+        AbstractTreeNode value = node == null ? null : node.getValue();
+        if (value == null) {
+            myOpenedNode = null;
+            return CompletableFuture.completedFuture(null);
+        }
+        if (value.equals(myOpenedNode) || !myTodoTreeBuilder.getTodoTreeStructure().isAutoExpandNode(value)) {
+            return CompletableFuture.completedFuture(null);
+        }
+        myOpenedNode = value;
+        if (myTree.getSelectedNode() == null) {
+            mySelectedByCode = true;
+            myTree.select(node);
+        }
+        return myTree.expand(node);
     }
 
-    private @Nullable PsiElement getSelectedElement() {
-        if (myTree == null) {
-            return null;
-        }
-        TreePath path = myTree.getSelectionPath();
-        if (path == null) {
-            return null;
-        }
-        DefaultMutableTreeNode node = (DefaultMutableTreeNode) path.getLastPathComponent();
-        Object userObject = node.getUserObject();
-        PsiElement selectedElement = TodoTreeHelper.getSelectedElement(userObject);
-        if (selectedElement != null) {
-            return selectedElement;
-        }
-        return getSelectedFile();
+    @RequiredUIAccess
+    private void selectAgain(AbstractTreeNode selected) {
+        myExecutor.execute(myTree, () -> findPath(selected)).whenCompleteAsync((path, error) -> {
+            if (path != null && !path.isEmpty() && !myDisposed && myTree.getSelectedNode() == null) {
+                select(path);
+            }
+        }, getUIAccess());
     }
+
+    @RequiredReadAction
+    private List<AbstractTreeNode> findPath(AbstractTreeNode node) {
+        if (node instanceof TodoItemNode itemNode) {
+            SmartTodoItemPointer pointer = itemNode.getValue();
+            return pointer == null ? List.of() : myNavigator.findPath(getFile(pointer), pointer.getTodoItem());
+        }
+        if (node instanceof TodoFileNode fileNode) {
+            PsiFile file = fileNode.getValue();
+            return file == null || !file.isValid() ? List.of() : myNavigator.findPath(file.getVirtualFile(), null);
+        }
+        return List.of();
+    }
+
+    @RequiredUIAccess
+    private CompletableFuture<?> select(List<AbstractTreeNode> path) {
+        TreeNode<AbstractTreeNode> root = myTree.getRootNode();
+        if (root == null) {
+            return CompletableFuture.completedFuture(null);
+        }
+        return findNode(root, path, 0).whenCompleteAsync((node, error) -> {
+            if (node != null && !myDisposed) {
+                mySelectedByCode = true;
+                myTree.select(node);
+            }
+        }, getUIAccess());
+    }
+
+    private static CompletableFuture<@Nullable TreeNode<AbstractTreeNode>> findNode(
+        TreeNode<AbstractTreeNode> parent,
+        List<AbstractTreeNode> path,
+        int index
+    ) {
+        AbstractTreeNode value = path.get(index);
+        return parent.findChild(value::equals).thenCompose(
+            node -> node == null || index == path.size() - 1 ? CompletableFuture.completedFuture(node) : findNode(node, path, index + 1)
+        );
+    }
+
+    private @Nullable AbstractTreeNode getSelectedNode() {
+        TreeNode<AbstractTreeNode> node = myTree.getSelectedNode();
+        return node == null ? null : node.getValue();
+    }
+
+    private List<AbstractTreeNode> getSelectedPath() {
+        List<AbstractTreeNode> path = new ArrayList<>();
+        for (TreeNode<AbstractTreeNode> node : myTree.getSelectedPath()) {
+            // the root is not shown
+            if (node.getValue() != null) {
+                path.add(node.getValue());
+            }
+        }
+        return path;
+    }
+
+    // endregion
+
+    // region selection
+
+    @RequiredUIAccess
+    private void selectionChanged() {
+        updateOccurrences();
+        updatePreview();
+
+        boolean selectedByCode = mySelectedByCode;
+        mySelectedByCode = false;
+        if (myScrollFuture != null) {
+            myScrollFuture.cancel(false);
+            myScrollFuture = null;
+        }
+        if (!selectedByCode && mySettings.isAutoScrollToSource && myTree.hasFocus()) {
+            myScrollFuture = getUIAccess().getScheduler().schedule(() -> {
+                if (!myDisposed && !myProject.isDisposed()) {
+                    navigateToSelected(false);
+                }
+            }, SCROLL_DELAY_MILLIS, TimeUnit.MILLISECONDS);
+        }
+    }
+
+    /**
+     * Finds the items around the selected one, so the actions have nothing to read when they are asked.
+     */
+    @RequiredUIAccess
+    private void updateOccurrences() {
+        int request = ++myOccurrencesRequest;
+        List<AbstractTreeNode> path = getSelectedPath();
+        myExecutor.execute(myTree, () -> {
+            List<AbstractTreeNode> next = myNavigator.findNext(path);
+            List<AbstractTreeNode> previous = myNavigator.findPrevious(path);
+            return new Occurrences(next, createNavigatable(next), previous, createNavigatable(previous));
+        }).whenCompleteAsync((occurrences, error) -> {
+            if (request == myOccurrencesRequest && !myDisposed) {
+                myOccurrences = occurrences == null ? Occurrences.NONE : occurrences;
+                myToolbar.updateActionsAsync();
+            }
+        }, getUIAccess());
+    }
+
+    private @Nullable Navigatable createNavigatable(List<AbstractTreeNode> path) {
+        return !path.isEmpty() && path.getLast() instanceof TodoItemNode itemNode ? createNavigatable(itemNode) : null;
+    }
+
+    private @Nullable Navigatable createNavigatable(TodoItemNode itemNode) {
+        SmartTodoItemPointer pointer = itemNode.getValue();
+        if (pointer == null || !pointer.getRangeMarker().isValid()) {
+            return null;
+        }
+        return OpenFileDescriptorFactory.getInstance(myProject)
+            .newBuilder(getFile(pointer))
+            .offset(pointer.getRangeMarker().getStartOffset())
+            .build();
+    }
+
+    private static VirtualFile getFile(SmartTodoItemPointer pointer) {
+        return pointer.getTodoItem().getFile().getVirtualFile();
+    }
+
+    /**
+     * @return the item, or the first one of the file
+     */
+    @RequiredReadAction
+    private @Nullable TodoItemNode findItem(List<AbstractTreeNode> path) {
+        if (path.isEmpty()) {
+            return null;
+        }
+        List<AbstractTreeNode> itemPath = myNavigator.findFirst(path);
+        return !itemPath.isEmpty() && itemPath.getLast() instanceof TodoItemNode itemNode ? itemNode : null;
+    }
+
+    @RequiredUIAccess
+    private void navigateToSelected(boolean requestFocus) {
+        AbstractTreeNode node = getSelectedNode();
+        if (!(node instanceof TodoItemNode || node instanceof TodoFileNode)) {
+            return;
+        }
+        List<AbstractTreeNode> path = getSelectedPath();
+        myExecutor.execute(myTree, () -> {
+            TodoItemNode itemNode = findItem(path);
+            return itemNode == null ? null : createNavigatable(itemNode);
+        }).whenCompleteAsync((navigatable, error) -> {
+            if (navigatable != null && !myDisposed) {
+                NavigationRunner.navigate(myProject, navigatable, requestFocus);
+            }
+        }, getUIAccess());
+    }
+
+    // endregion
+
+    // region preview
+
+    @RequiredUIAccess
+    private void updatePreviewPanel() {
+        UsagePreview preview = myPreview;
+        if (mySettings.showPreview == (preview != null)) {
+            return;
+        }
+        if (preview != null) {
+            myPreview = null;
+            mySplitLayout.setSecondComponent(null);
+            Disposer.dispose(preview);
+            return;
+        }
+        preview = UsagePreviewPanelFactory.getInstance().createPreview(myProject);
+        Disposer.register(this, preview);
+        myPreview = preview;
+        mySplitLayout.setSecondComponent(preview.getUIComponent());
+        updatePreview();
+    }
+
+    @RequiredUIAccess
+    private void updatePreview() {
+        if (myPreview == null) {
+            return;
+        }
+        int request = ++myPreviewRequest;
+        List<AbstractTreeNode> path = getSelectedPath();
+        myExecutor.execute(myTree, () -> createUsages(findItem(path))).whenCompleteAsync((usages, error) -> {
+            UsagePreview preview = myPreview;
+            if (request == myPreviewRequest && preview != null && !myDisposed) {
+                preview.updateLayout(usages == null || usages.isEmpty() ? null : usages);
+            }
+        }, getUIAccess());
+    }
+
+    @RequiredReadAction
+    private List<UsageInfo> createUsages(@Nullable TodoItemNode itemNode) {
+        SmartTodoItemPointer pointer = itemNode == null ? null : itemNode.getValue();
+        PsiFile file = pointer == null ? null : PsiDocumentManager.getInstance(myProject).getPsiFile(pointer.getDocument());
+        if (file == null) {
+            return List.of();
+        }
+        List<RangeMarker> markers = new ArrayList<>();
+        markers.add(pointer.getRangeMarker());
+        markers.addAll(pointer.getAdditionalRangeMarkers());
+
+        List<UsageInfo> usages = new ArrayList<>();
+        for (RangeMarker marker : markers) {
+            if (marker.isValid()) {
+                usages.add(new UsageInfo(file, marker.getStartOffset(), marker.getEndOffset()));
+            }
+        }
+        return usages;
+    }
+
+    // endregion
 
     @Override
     public void uiDataSnapshot(DataSink sink) {
-        super.uiDataSnapshot(sink);
-        sink.set(HelpManager.HELP_ID, "find.todoList");
+        sink.set(Project.KEY, myProject);
+        sink.set(HelpManager.HELP_ID, HELP_ID);
         sink.set(TODO_PANEL_DATA_KEY, this);
-        sink.lazy(Navigatable.KEY, () -> {
-            TreePath path = myTree.getSelectionPath();
-            if (path == null) {
-                return null;
-            }
-            DefaultMutableTreeNode node = (DefaultMutableTreeNode) path.getLastPathComponent();
-            if (!(node.getUserObject() instanceof NodeDescriptor nodeDescriptor)) {
-                return null;
-            }
-            Object element = nodeDescriptor.getElement();
-            if (!(element instanceof TodoFileNode || element instanceof TodoItemNode)) {
-                return null;
-            }
-            TodoItemNode pointer = myTodoTreeBuilder.getFirstPointerForElement(element);
-            if (pointer != null) {
-                return PsiNavigationSupport.getInstance().createNavigatable(
-                    myProject,
-                    pointer.getValue().getTodoItem().getFile().getVirtualFile(),
-                    pointer.getValue().getRangeMarker().getStartOffset()
-                );
-            }
-            return null;
-        });
-        sink.lazy(VirtualFile.KEY, () -> {
-            PsiFile file = getSelectedFile();
-            return file != null ? file.getVirtualFile() : null;
-        });
-        sink.lazy(PsiElement.KEY, () -> getSelectedElement());
-        sink.lazy(VirtualFile.KEY_OF_ARRAY, () -> {
-            PsiFile file = getSelectedFile();
-            if (file != null) {
-                return new VirtualFile[]{file.getVirtualFile()};
-            }
-            return VirtualFile.EMPTY_ARRAY;
-        });
-    }
+        sink.set(OccurenceNavigator.KEY, myOccurenceNavigator);
 
-    @Override
-    public @Nullable OccurenceInfo goPreviousOccurence() {
-        return myOccurenceNavigator.goPreviousOccurence();
-    }
-
-    @Override
-    public String getNextOccurenceActionName() {
-        return myOccurenceNavigator.getNextOccurenceActionName();
-    }
-
-    @Override
-    public @Nullable OccurenceInfo goNextOccurence() {
-        return myOccurenceNavigator.goNextOccurence();
-    }
-
-    @Override
-    public boolean hasNextOccurence() {
-        return myOccurenceNavigator.hasNextOccurence();
-    }
-
-    @Override
-    public String getPreviousOccurenceActionName() {
-        return myOccurenceNavigator.getPreviousOccurenceActionName();
-    }
-
-    @Override
-    public boolean hasPreviousOccurence() {
-        return myOccurenceNavigator.hasPreviousOccurence();
-    }
-
-    protected void rebuildWithAlarm(Alarm alarm) {
-        alarm.cancelAllRequests();
-        alarm.addRequest(() -> {
-            Set<VirtualFile> files = new HashSet<>();
-            DumbService.getInstance(myProject).runReadActionInSmartMode(() -> {
-                if (myTodoTreeBuilder.isDisposed()) {
-                    return;
-                }
-                myTodoTreeBuilder.collectFiles(virtualFile -> {
-                    files.add(virtualFile);
-                    return true;
-                });
-                Runnable runnable = () -> {
-                    if (myTodoTreeBuilder.isDisposed()) {
-                        return;
-                    }
-                    myTodoTreeBuilder.rebuildCache(files);
-                    updateTree();
-                };
-                myProject.getApplication().invokeLater(runnable);
+        AbstractTreeNode node = getSelectedNode();
+        List<AbstractTreeNode> path = getSelectedPath();
+        if (node instanceof TodoItemNode itemNode) {
+            sink.set(Navigatable.KEY, createNavigatable(itemNode));
+        }
+        else if (node instanceof TodoFileNode) {
+            sink.lazy(Navigatable.KEY, () -> {
+                TodoItemNode itemNode = findItem(path);
+                return itemNode == null ? null : createNavigatable(itemNode);
             });
-        }, 300);
+        }
+
+        PsiFile file = getFile(node);
+        if (file != null && file.getVirtualFile() != null) {
+            sink.set(VirtualFile.KEY, file.getVirtualFile());
+            sink.set(VirtualFile.KEY_OF_ARRAY, new VirtualFile[]{file.getVirtualFile()});
+        }
+        sink.lazy(PsiElement.KEY, () -> {
+            PsiElement element = TodoTreeHelper.getSelectedElement(node);
+            return element == null ? file : element;
+        });
     }
 
-    TreeExpander getTreeExpander() {
-        return myTreeExpander;
+    private static @Nullable PsiFile getFile(@Nullable AbstractTreeNode node) {
+        if (node instanceof TodoFileNode fileNode) {
+            return fileNode.getValue();
+        }
+        SmartTodoItemPointer pointer = node instanceof TodoItemNode itemNode ? itemNode.getValue() : null;
+        return pointer == null ? null : pointer.getTodoItem().getFile();
     }
 
-    private final class MyTreeExpander implements TreeExpander {
-        @Override
-        public boolean canCollapse() {
-            return true;
-        }
-
-        @Override
-        public boolean canExpand() {
-            return true;
-        }
-
-        @Override
-        public void collapseAll() {
-            TreeUtil.collapseAll(myTree, 0);
-        }
-
-        @Override
-        public void expandAll() {
-            TreeUtil.expandAll(myTree);
-        }
-    }
-
-    /**
-     * Provides support for "auto scroll to source" functionality
-     */
-    private final class MyAutoScrollToSourceHandler extends AutoScrollToSourceHandler {
-        MyAutoScrollToSourceHandler() {
-        }
-
-        @Override
-        protected boolean isAutoScrollMode() {
-            return mySettings.isAutoScrollToSource;
-        }
-
-        @Override
-        protected void setAutoScrollMode(boolean state) {
-            mySettings.isAutoScrollToSource = state;
+    @Override
+    public void dispose() {
+        myDisposed = true;
+        if (myScrollFuture != null) {
+            myScrollFuture.cancel(false);
         }
     }
 
@@ -545,46 +654,35 @@ public abstract class TodoPanel extends SimpleToolWindowPanel implements Occuren
     private final class MyOccurenceNavigator implements OccurenceNavigator {
         @Override
         public boolean hasNextOccurence() {
-            TreePath path = myTree.getSelectionPath();
-            if (path == null) {
-                return false;
-            }
-            DefaultMutableTreeNode node = (DefaultMutableTreeNode) path.getLastPathComponent();
-            Object userObject = node.getUserObject();
-            if (userObject == null) {
-                return false;
-            }
-            if (userObject instanceof NodeDescriptor nodeDescriptor && nodeDescriptor.getElement() instanceof TodoItemNode) {
-                return myTree.getRowCount() != myTree.getRowForPath(path) + 1;
-            }
-            else {
-                return node.getChildCount() > 0;
-            }
+            return myOccurrences.nextTarget() != null;
         }
 
         @Override
         public boolean hasPreviousOccurence() {
-            TreePath path = myTree.getSelectionPath();
-            if (path == null) {
-                return false;
-            }
-            DefaultMutableTreeNode node = (DefaultMutableTreeNode) path.getLastPathComponent();
-            return node.getUserObject() instanceof NodeDescriptor && !isFirst(node);
+            return myOccurrences.previousTarget() != null;
         }
 
-        private boolean isFirst(TreeNode node) {
-            TreeNode parent = node.getParent();
-            return parent == null || parent.getIndex(node) == 0 && isFirst(parent);
-        }
-
+        @RequiredUIAccess
         @Override
         public @Nullable OccurenceInfo goNextOccurence() {
-            return goToPointer(getNextPointer());
+            return go(myOccurrences.next(), myOccurrences.nextTarget());
         }
 
+        @RequiredUIAccess
         @Override
         public @Nullable OccurenceInfo goPreviousOccurence() {
-            return goToPointer(getPreviousPointer());
+            return go(myOccurrences.previous(), myOccurrences.previousTarget());
+        }
+
+        @RequiredUIAccess
+        private @Nullable OccurenceInfo go(List<AbstractTreeNode> path, @Nullable Navigatable target) {
+            if (target == null) {
+                return null;
+            }
+            // they are around the old place until the new item is selected
+            myOccurrences = Occurrences.NONE;
+            select(path);
+            return new OccurenceInfo(target, -1, -1);
         }
 
         @Override
@@ -596,73 +694,35 @@ public abstract class TodoPanel extends SimpleToolWindowPanel implements Occuren
         public String getPreviousOccurenceActionName() {
             return LanguageTodoLocalize.actionPreviousTodo().get();
         }
+    }
 
-        private @Nullable OccurenceInfo goToPointer(TodoItemNode pointer) {
-            if (pointer == null) {
-                return null;
-            }
-            myTodoTreeBuilder.select(pointer);
-            return new OccurenceInfo(
-                PsiNavigationSupport.getInstance().createNavigatable(
-                    myProject,
-                    pointer.getValue().getTodoItem().getFile().getVirtualFile(),
-                    pointer.getValue().getRangeMarker().getStartOffset()
-                ),
-                -1,
-                -1
+    private final class MyAutoScrollToSourceAction extends DumbAwareToggleAction {
+        private MyAutoScrollToSourceAction() {
+            super(
+                UILocalize.autoscrollToSourceActionName(),
+                UILocalize.autoscrollToSourceActionDescription(),
+                PlatformIconGroup.generalAutoscrolltosource()
             );
         }
 
-        private @Nullable TodoItemNode getNextPointer() {
-            TreePath path = myTree.getSelectionPath();
-            if (path == null) {
-                return null;
-            }
-            DefaultMutableTreeNode node = (DefaultMutableTreeNode) path.getLastPathComponent();
-            if (!(node.getUserObject() instanceof NodeDescriptor nodeDescriptor)) {
-                return null;
-            }
-            Object element = nodeDescriptor.getElement();
-            return element instanceof TodoItemNode todoItemNode
-                ? myTodoTreeBuilder.getNextPointer(todoItemNode)
-                : myTodoTreeBuilder.getFirstPointerForElement(element);
-        }
-
-        private @Nullable TodoItemNode getPreviousPointer() {
-            TreePath path = myTree.getSelectionPath();
-            if (path == null) {
-                return null;
-            }
-            DefaultMutableTreeNode node = (DefaultMutableTreeNode) path.getLastPathComponent();
-            if (!(node.getUserObject() instanceof NodeDescriptor nodeDescriptor)) {
-                return null;
-            }
-            Object element = nodeDescriptor.getElement();
-            if (element instanceof TodoItemNode todoItemNode) {
-                return myTodoTreeBuilder.getPreviousPointer(todoItemNode);
-            }
-            else {
-                Object sibling = myTodoTreeBuilder.getPreviousSibling(element);
-                if (sibling == null) {
-                    return null;
-                }
-                return myTodoTreeBuilder.getLastPointerForElement(sibling);
-            }
-        }
-    }
-
-    private final class MyVisibilityWatcher extends VisibilityWatcher {
         @Override
-        public void visibilityChanged() {
-            if (myProject.isOpen()) {
-                PsiDocumentManager.getInstance(myProject).performWhenAllCommitted(() -> myTodoTreeBuilder.setUpdatable(isShowing()));
+        public boolean isSelected(AnActionEvent e) {
+            return mySettings.isAutoScrollToSource;
+        }
+
+        @RequiredUIAccess
+        @Override
+        public void setSelected(AnActionEvent e, boolean state) {
+            mySettings.isAutoScrollToSource = state;
+            if (state) {
+                navigateToSelected(false);
             }
         }
     }
 
-    private final class MyPreviewAction extends ToggleAction {
-        MyPreviewAction() {
-            super("Preview Source", null, PlatformIconGroup.actionsPreviewdetails());
+    private final class MyPreviewAction extends DumbAwareToggleAction {
+        private MyPreviewAction() {
+            super(LanguageTodoLocalize.actionPreviewSource(), LocalizeValue.empty(), PlatformIconGroup.actionsPreviewdetails());
         }
 
         @Override
@@ -670,14 +730,11 @@ public abstract class TodoPanel extends SimpleToolWindowPanel implements Occuren
             return mySettings.showPreview;
         }
 
-        @Override
         @RequiredUIAccess
+        @Override
         public void setSelected(AnActionEvent e, boolean state) {
             mySettings.showPreview = state;
-            myUsagePreviewPanelComponent.setVisible(state);
-            if (state) {
-                updatePreviewPanel();
-            }
+            updatePreviewPanel();
         }
     }
 }
