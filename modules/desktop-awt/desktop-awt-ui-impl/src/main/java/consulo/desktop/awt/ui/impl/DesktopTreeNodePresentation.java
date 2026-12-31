@@ -20,10 +20,14 @@ import consulo.localize.LocalizeValue;
 import consulo.ui.TextAttribute;
 import consulo.ui.TextItemPresentation;
 import consulo.ui.color.ColorValue;
+import consulo.ui.ex.SimpleTextAttributes;
 import consulo.ui.ex.tree.PresentationData;
 import consulo.ui.font.Font;
 import consulo.ui.image.Image;
 import org.jspecify.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * @author VISTALL
@@ -35,6 +39,7 @@ class DesktopTreeNodePresentation implements TextItemPresentation {
     private @Nullable Font myFont;
     private LocalizeValue mySuffixText = LocalizeValue.empty();
     private @Nullable Image mySuffixIcon;
+    private final List<DesktopTreeRowDecoration.Line> myLines = new ArrayList<>();
 
     DesktopTreeNodePresentation(PresentationData presentation) {
         myPresentation = presentation;
@@ -43,6 +48,7 @@ class DesktopTreeNodePresentation implements TextItemPresentation {
     @Override
     public void clearText() {
         myPresentation.clearText();
+        myLines.clear();
     }
 
     @Override
@@ -78,19 +84,37 @@ class DesktopTreeNodePresentation implements TextItemPresentation {
 
     @Override
     public void append(LocalizeValue text, TextAttribute textAttribute) {
-        myPresentation.addText(text, DesktopAWTTargetAWTImpl.from(textAttribute));
+        SimpleTextAttributes attributes = DesktopAWTTargetAWTImpl.from(textAttribute);
+        if (myLines.isEmpty()) {
+            myPresentation.addText(text, attributes);
+        }
+        else {
+            myLines.getLast().fragments().add(new DesktopTreeRowDecoration.Fragment(text, attributes, null));
+        }
+    }
+
+    @Override
+    public TextItemPresentation newLine(int alignedWith) {
+        myLines.add(new DesktopTreeRowDecoration.Line(alignedWith, new ArrayList<>()));
+        return this;
     }
 
     @Override
     public TextItemPresentation appendIcon(Image icon) {
-        myPresentation.addIcon(icon);
+        if (myLines.isEmpty()) {
+            myPresentation.addIcon(icon);
+        }
+        else {
+            myLines.getLast().fragments()
+                .add(new DesktopTreeRowDecoration.Fragment(LocalizeValue.empty(), SimpleTextAttributes.REGULAR_ATTRIBUTES, icon));
+        }
         return this;
     }
 
     DesktopTreeRowDecoration toDecoration() {
-        if (myFont == null && mySuffixText.isEmpty() && mySuffixIcon == null) {
+        if (myFont == null && mySuffixText.isEmpty() && mySuffixIcon == null && myLines.isEmpty()) {
             return DesktopTreeRowDecoration.EMPTY;
         }
-        return new DesktopTreeRowDecoration(myFont, mySuffixText, mySuffixIcon);
+        return new DesktopTreeRowDecoration(myFont, mySuffixText, mySuffixIcon, List.copyOf(myLines));
     }
 }

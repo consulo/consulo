@@ -433,7 +433,6 @@ open module consulo.ide.impl {
     exports consulo.ide.impl.language.codeStyle;
     exports consulo.ide.impl.language.editor;
     exports consulo.ide.impl.language.editor.refactoring;
-    exports consulo.ide.impl.language.psi.search.scope;
     exports consulo.ide.impl.newProject.actions;
     exports consulo.ide.impl.packageDependencies;
     exports consulo.ide.impl.projectView;

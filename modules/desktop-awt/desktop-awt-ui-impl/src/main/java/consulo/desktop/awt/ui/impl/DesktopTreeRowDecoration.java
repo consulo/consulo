@@ -16,14 +16,28 @@
 package consulo.desktop.awt.ui.impl;
 
 import consulo.localize.LocalizeValue;
+import consulo.ui.ex.SimpleTextAttributes;
 import consulo.ui.font.Font;
 import consulo.ui.image.Image;
 import org.jspecify.annotations.Nullable;
+
+import java.util.List;
 
 /**
  * @author VISTALL
  * @since 2026-10-10
  */
-record DesktopTreeRowDecoration(@Nullable Font font, LocalizeValue suffixText, @Nullable Image suffixIcon) {
-    static final DesktopTreeRowDecoration EMPTY = new DesktopTreeRowDecoration(null, LocalizeValue.empty(), null);
+record DesktopTreeRowDecoration(@Nullable Font font, LocalizeValue suffixText, @Nullable Image suffixIcon, List<Line> lines) {
+    static final DesktopTreeRowDecoration EMPTY = new DesktopTreeRowDecoration(null, LocalizeValue.empty(), null, List.of());
+
+    /**
+     * A line below the first one.
+     *
+     * @param alignedWith the part of the first line this one starts under
+     */
+    record Line(int alignedWith, List<Fragment> fragments) {
+    }
+
+    record Fragment(LocalizeValue text, SimpleTextAttributes attributes, @Nullable Image icon) {
+    }
 }

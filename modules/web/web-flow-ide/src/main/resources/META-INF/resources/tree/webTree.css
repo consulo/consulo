@@ -94,6 +94,39 @@ vaadin-grid.web-tree .web-tree-cell
   background-image: linear-gradient(var(--consulo-tree-row-selection), var(--consulo-tree-row-selection));
 }
 
+/* the rows of such a tree are as tall as their lines, the ones with one line stay as they are in the other trees */
+vaadin-grid.web-tree.web-tree-unstable-height::part(body-cell)
+{
+  height: auto;
+  min-height: var(--consulo-tree-row-height, 30px);
+}
+
+vaadin-grid.web-tree.web-tree-unstable-height vaadin-grid-tree-toggle,
+vaadin-grid.web-tree.web-tree-unstable-height .web-tree-cell
+{
+  height: auto;
+  min-height: var(--consulo-tree-row-height, 30px);
+}
+
+vaadin-grid.web-tree .web-item-lines
+{
+  display: inline-flex;
+  flex-direction: column;
+  padding: 5px 0;
+}
+
+vaadin-grid.web-tree .web-item-line
+{
+  display: block;
+  white-space: pre;
+  line-height: 20px;
+}
+
+vaadin-grid.web-tree .web-item-line-indent
+{
+  visibility: hidden;
+}
+
 vaadin-grid.web-tree .web-tree-cell
 {
   display: flex;

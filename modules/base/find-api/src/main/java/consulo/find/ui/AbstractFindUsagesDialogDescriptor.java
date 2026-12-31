@@ -311,7 +311,7 @@ public abstract class AbstractFindUsagesDialogDescriptor extends DialogDescripto
         }
 
         if (!isInFileOnly()) {
-            layout.add(LabeledLayout.create(FindLocalize.findScopeLabel(), createScopeCombo()));
+            layout.add(LabeledLayout.create(FindLocalize.findScopeLabel(), createScopeCombo(uiDisposable)));
         }
 
         if (myIsShowInNewTabVisible) {
@@ -332,12 +332,12 @@ public abstract class AbstractFindUsagesDialogDescriptor extends DialogDescripto
     }
 
     @RequiredUIAccess
-    private ComboBox<ScopeDescriptor> createScopeCombo() {
+    private ComboBox<ScopeDescriptor> createScopeCombo(Disposable uiDisposable) {
         int options = ScopeChooserBox.OPT_FROM_SELECTION | ScopeChooserBox.OPT_USAGE_VIEW | ScopeChooserBox.OPT_SEARCH_RESULTS;
         if (mySearchInLibrariesAvailable) {
             options |= ScopeChooserBox.OPT_LIBRARIES;
         }
-        ScopeChooserBox scopeBox = new ScopeChooserBox(myProject, options, myFindUsagesOptions.searchScope.getDisplayName());
+        ScopeChooserBox scopeBox = new ScopeChooserBox(myProject, options, myFindUsagesOptions.searchScope.getDisplayName(), uiDisposable);
         myScopeBox = scopeBox;
         return scopeBox.getComponent();
     }

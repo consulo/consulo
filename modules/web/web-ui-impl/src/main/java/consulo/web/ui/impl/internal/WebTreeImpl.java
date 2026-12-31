@@ -1279,6 +1279,7 @@ public class WebTreeImpl<NODE> extends VaadinComponentDelegate<WebTreeImpl<NODE>
         }
 
         if (style == TreeStyle.UNSTABLE_HEIGHT) {
+            getVaadinComponent().addClassName("web-tree-unstable-height");
             return;
         }
 

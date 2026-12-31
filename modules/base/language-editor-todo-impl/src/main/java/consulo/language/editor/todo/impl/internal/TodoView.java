@@ -260,6 +260,13 @@ public class TodoView implements PersistentStateComponent<TodoView.State>, Dispo
             if (TodoConfiguration.PROP_TODO_PATTERNS.equals(propertyName) || TodoConfiguration.PROP_TODO_FILTERS.equals(propertyName)) {
                 updateFilters();
             }
+            else if (TodoConfiguration.PROP_MULTILINE.equals(propertyName)) {
+                myProject.getUIAccess().giveIfNeed(() -> {
+                    for (TodoPanel panel : myPanels.values()) {
+                        panel.rebuildCache();
+                    }
+                });
+            }
         }
 
         private void updateFilters() {

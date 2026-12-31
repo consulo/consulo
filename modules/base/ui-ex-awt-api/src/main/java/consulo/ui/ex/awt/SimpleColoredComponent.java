@@ -505,11 +505,28 @@ public class SimpleColoredComponent extends JComponent implements Accessible, Co
         return new Dimension(width, height);
     }
 
+    /**
+     * @return where the fragment starts, from the left edge of the component whose text is not aligned to the right
+     */
+    public final synchronized int getFragmentOffset(int index) {
+        // the text is painted without the insets of the component
+        int offset = myIpad.left;
+        if (myIcon != null) {
+            offset += myIcon.getWidth() + myIconTextGap;
+        }
+        Font font = getFont();
+        return offset + computeTextWidth(font == null ? UIUtil.getLabelFont() : font, false, Math.min(index, myAttributes.size()));
+    }
+
     private int computeTextWidth(Font font, boolean mainTextOnly) {
+        return computeTextWidth(font, mainTextOnly, myAttributes.size());
+    }
+
+    private int computeTextWidth(Font font, boolean mainTextOnly, int fragmentCount) {
         int result = 0;
         int baseSize = font.getSize();
         boolean wasSmaller = false;
-        for (int i = 0; i < myAttributes.size(); i++) {
+        for (int i = 0; i < fragmentCount; i++) {
             SimpleTextAttributes attributes = myAttributes.get(i);
             boolean isSmaller = attributes.isSmaller();
             if (font.getStyle() != attributes.getFontStyle() || isSmaller != wasSmaller) { // derive font only if it is necessary

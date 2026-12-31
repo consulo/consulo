@@ -15,7 +15,10 @@
  */
 package consulo.desktop.awt.ui.impl;
 
+import consulo.ui.ex.SimpleTextAttributes;
 import consulo.ui.ex.awt.CellRendererPanel;
+import consulo.ui.ex.awt.JBUI;
+import consulo.ui.ex.awt.SimpleColoredComponent;
 import consulo.ui.ex.awt.UIUtil;
 import consulo.ui.ex.awt.tree.NodeRenderer;
 import consulo.ui.ex.awt.tree.TreeUtil;
@@ -26,8 +29,12 @@ import org.jspecify.annotations.Nullable;
 import javax.swing.JTree;
 import javax.swing.tree.TreeCellRenderer;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Component;
+import java.awt.GridLayout;
+import java.awt.Insets;
 import java.awt.event.MouseEvent;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -37,6 +44,7 @@ import java.util.Objects;
 class DesktopTreeCellRenderer extends CellRendererPanel implements TreeCellRenderer {
     private final NodeRenderer myTextRenderer = new NodeRenderer();
     private final DesktopTextItemSuffixComponent mySuffixComponent = new DesktopTextItemSuffixComponent();
+    private final CellRendererPanel myLinesPanel = new CellRendererPanel(new GridLayout(0, 1));
 
     private @Nullable Font myTextFont;
 
@@ -45,6 +53,7 @@ class DesktopTreeCellRenderer extends CellRendererPanel implements TreeCellRende
 
         add(myTextRenderer, BorderLayout.CENTER);
         add(mySuffixComponent, BorderLayout.EAST);
+        add(myLinesPanel, BorderLayout.SOUTH);
     }
 
     @Override
@@ -76,7 +85,39 @@ class DesktopTreeCellRenderer extends CellRendererPanel implements TreeCellRende
             tree.getFont()
         );
 
+        updateLines(tree, decoration.lines(), selected && hasFocus ? UIUtil.getTreeSelectionForeground(true) : null);
+
         return this;
+    }
+
+    private void updateLines(JTree tree, List<DesktopTreeRowDecoration.Line> lines, @Nullable Color selectionForeground) {
+        myLinesPanel.removeAll();
+        myLinesPanel.setVisible(!lines.isEmpty());
+        if (lines.isEmpty()) {
+            return;
+        }
+
+        for (DesktopTreeRowDecoration.Line line : lines) {
+            SimpleColoredComponent component = new SimpleColoredComponent();
+            component.setOpaque(false);
+            component.setFont(myTextFont == null ? tree.getFont() : TargetAWT.to(myTextFont));
+            component.setForeground(myTextRenderer.getForeground());
+            component.setIpad(new Insets(0, myTextRenderer.getFragmentOffset(line.alignedWith()), 0, 0));
+            for (DesktopTreeRowDecoration.Fragment fragment : line.fragments()) {
+                if (fragment.icon() != null) {
+                    component.appendIcon(fragment.icon());
+                    continue;
+                }
+                component.append(
+                    fragment.text(),
+                    selectionForeground == null
+                        ? fragment.attributes()
+                        : new SimpleTextAttributes(fragment.attributes().getStyle(), selectionForeground)
+                );
+            }
+            myLinesPanel.add(component);
+        }
+        myLinesPanel.setBorder(JBUI.Borders.emptyBottom(2));
     }
 
     private static DesktopTreeRowDecoration decorationOf(Object value) {

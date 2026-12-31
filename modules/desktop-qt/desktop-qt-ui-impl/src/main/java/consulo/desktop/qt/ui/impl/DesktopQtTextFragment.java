@@ -20,14 +20,27 @@ import consulo.ui.TextAttribute;
 import consulo.ui.image.Image;
 import org.jspecify.annotations.Nullable;
 
-public record DesktopQtTextFragment(LocalizeValue text, TextAttribute attribute, @Nullable Image icon) {
+/**
+ * @param lineAlignment for a fragment which starts a new line, the number of the fragment of the first line this
+ *                      line starts under, otherwise {@link #NO_LINE}
+ */
+public record DesktopQtTextFragment(LocalizeValue text, TextAttribute attribute, @Nullable Image icon, int lineAlignment) {
+    public static final int NO_LINE = -1;
     public static final int ICON_GAP = 1;
 
     public DesktopQtTextFragment(LocalizeValue text, TextAttribute attribute) {
-        this(text, attribute, null);
+        this(text, attribute, null, NO_LINE);
     }
 
     public static DesktopQtTextFragment icon(Image icon) {
-        return new DesktopQtTextFragment(LocalizeValue.empty(), TextAttribute.REGULAR, icon);
+        return new DesktopQtTextFragment(LocalizeValue.empty(), TextAttribute.REGULAR, icon, NO_LINE);
+    }
+
+    public static DesktopQtTextFragment newLine(int alignedWith) {
+        return new DesktopQtTextFragment(LocalizeValue.of("\n"), TextAttribute.REGULAR, null, alignedWith);
+    }
+
+    public boolean isNewLine() {
+        return lineAlignment != NO_LINE;
     }
 }

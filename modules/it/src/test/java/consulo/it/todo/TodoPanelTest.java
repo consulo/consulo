@@ -17,6 +17,9 @@ package consulo.it.todo;
 
 import consulo.application.ReadAction;
 import consulo.application.ui.util.TodoPanelSettings;
+import consulo.content.scope.AbstractPackageSet;
+import consulo.content.scope.NamedScope;
+import consulo.content.scope.NamedScopesHolder;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.document.Document;
@@ -26,12 +29,16 @@ import consulo.it.HeadlessProjectExtension;
 import consulo.it.HeadlessProjects;
 import consulo.it.HeadlessUIThread;
 import consulo.it.TreeTester;
+import consulo.language.editor.scope.NamedScopeManager;
+import consulo.language.editor.todo.TodoConfiguration;
 import consulo.language.editor.todo.impl.internal.AllTodosTreeBuilder;
 import consulo.language.editor.todo.impl.internal.CurrentFileTodosTreeBuilder;
+import consulo.language.editor.todo.impl.internal.ScopeBasedTodosPanel;
 import consulo.language.editor.todo.impl.internal.TodoPanel;
 import consulo.language.editor.todo.impl.internal.TodoTreeBuilder;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.project.Project;
+import consulo.project.ProjectPropertiesComponent;
 import consulo.project.ui.view.tree.AbstractTreeNode;
 import consulo.ui.TreeNode;
 import consulo.ui.ex.OccurenceNavigator;
@@ -40,6 +47,7 @@ import consulo.ui.ex.content.ContentFactory;
 import consulo.undoRedo.CommandProcessor;
 import consulo.virtualFileSystem.LocalFileSystem;
 import consulo.virtualFileSystem.VirtualFile;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,6 +60,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -172,10 +181,66 @@ public class TodoPanelTest {
         assertThat(rows(panel)).isEmpty();
     }
 
+    @Test
+    public void itemWithSeveralLines() throws Exception {
+        AllTodosTreeBuilder builder = new AllTodosTreeBuilder(myProject);
+        TodoPanel panel = createPanel(new TodoPanelSettings(), builder);
+        waitFor(() -> rows(panel).size() == 5);
+
+        edit("dir/b.txt", "text\n  FIXME three\n    second line\n     third line\n  not of it\n");
+        String lines = "(2, 3) FIXME three\nsecond line\nthird line";
+        waitFor(() -> dump(panel).contains(lines));
+        assertThat(dump(panel)).contains(lines).doesNotContain("not of it");
+
+        HeadlessUIThread.run(() -> TodoConfiguration.getInstance().setMultiLine(false));
+        try {
+            HeadlessUIThread.run(builder::rebuildCache);
+            waitFor(() -> !dump(panel).contains("second line"));
+            assertThat(dump(panel)).contains("(2, 3) FIXME three").doesNotContain("second line");
+        }
+        finally {
+            HeadlessUIThread.run(() -> TodoConfiguration.getInstance().setMultiLine(true));
+        }
+    }
+
+    @Test
+    public void scopeIsFollowed() throws Exception {
+        NamedScopeManager scopes = NamedScopeManager.getInstance(myProject);
+        HeadlessUIThread.run(() -> scopes.setScopes(new NamedScope[]{scope("a.txt")}));
+        ProjectPropertiesComponent.getInstance(myProject).setValue("TODO_SCOPE", "Test Scope");
+        TodoPanel panel = createPanel(content -> new ScopeBasedTodosPanel(myProject, new TodoPanelSettings(), content));
+        waitFor(() -> rows(panel).size() == 3);
+        assertThat(rows(panel)).containsExactly("a.txt", "(2, 1) TODO one", "(4, 3) TODO two");
+
+        // the scope is edited in the settings, and stays selected
+        HeadlessUIThread.run(() -> scopes.setScopes(new NamedScope[]{scope("b.txt")}));
+        waitFor(() -> rows(panel).size() == 2);
+        assertThat(rows(panel)).containsExactly("b.txt", "(1, 1) FIXME three");
+        assertThat(ProjectPropertiesComponent.getInstance(myProject).getValue("TODO_SCOPE")).isEqualTo("Test Scope");
+    }
+
+    private static NamedScope scope(String fileName) {
+        return new NamedScope("Test Scope", new AbstractPackageSet("file:" + fileName) {
+            @Override
+            public boolean contains(VirtualFile file, Project project, @Nullable NamedScopesHolder holder) {
+                return file.getName().equals(fileName);
+            }
+        });
+    }
+
+    private String dump(TodoPanel panel) {
+        rows(panel);
+        return TreeTester.of(panel.getTree()).dump();
+    }
+
     private TodoPanel createPanel(TodoPanelSettings settings, TodoTreeBuilder builder) throws Exception {
+        return createPanel(content -> new TodoPanel(myProject, settings, false, content, builder));
+    }
+
+    private TodoPanel createPanel(Function<Content, TodoPanel> factory) throws Exception {
         TodoPanel panel = HeadlessUIThread.compute(() -> {
             Content content = ContentFactory.getInstance().createUIContent(null, "todo", false);
-            TodoPanel result = new TodoPanel(myProject, settings, false, content, builder);
+            TodoPanel result = factory.apply(content);
             Disposer.register(myDisposable, result);
             result.setUpdatable(true);
             return result;

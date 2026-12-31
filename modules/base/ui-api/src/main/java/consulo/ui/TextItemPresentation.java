@@ -83,6 +83,18 @@ public interface TextItemPresentation {
     void append(LocalizeValue text, TextAttribute textAttribute);
 
     /**
+     * What is appended next stands on a new line of the item, for the items of a tree with
+     * {@link TreeStyle#UNSTABLE_HEIGHT}. An item which has only one line shows a space instead of the break.
+     *
+     * @param alignedWith the number of the appended part, from zero and with the icons counted, of the first line
+     *                    under which the new line starts
+     */
+    default TextItemPresentation newLine(int alignedWith) {
+        append(" ");
+        return this;
+    }
+
+    /**
      * An icon drawn in the flow of the text, between the runs appended before and after it - a marker which belongs
      * to the words around it rather than to the item as a whole.
      */

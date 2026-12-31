@@ -114,6 +114,12 @@ public class DesktopQtTextItemPresentation implements TextItemPresentation {
     }
 
     @Override
+    public TextItemPresentation newLine(int alignedWith) {
+        myFragments.add(DesktopQtTextFragment.newLine(alignedWith));
+        return this;
+    }
+
+    @Override
     public TextItemPresentation appendIcon(Image icon) {
         myFragments.add(DesktopQtTextFragment.icon(icon));
         return this;

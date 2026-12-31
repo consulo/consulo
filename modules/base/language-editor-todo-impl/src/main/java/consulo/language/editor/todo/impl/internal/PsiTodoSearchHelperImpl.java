@@ -18,12 +18,14 @@ package consulo.language.editor.todo.impl.internal;
 
 import consulo.annotation.component.ServiceImpl;
 import consulo.document.util.TextRange;
+import consulo.language.editor.todo.TodoConfiguration;
 import consulo.language.editor.todo.impl.internal.node.TodoIndexPatternProvider;
 import consulo.language.editor.todo.impl.internal.search.TodoItemsCreator;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiManager;
 import consulo.language.psi.search.*;
 import consulo.language.psi.stub.todo.TodoCacheManager;
+import consulo.util.collection.ContainerUtil;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 
@@ -57,7 +59,11 @@ public class PsiTodoSearchHelperImpl extends PsiTodoSearchHelper {
   @Override
   
   public TodoItem[] findTodoItems(PsiFile file, int startOffset, int endOffset) {
-    Collection<IndexPatternOccurrence> occurrences = IndexPatternSearch.search(file, TodoIndexPatternProvider.getInstance()).findAll();
+    Collection<IndexPatternOccurrence> occurrences = IndexPatternSearch.search(
+      file,
+      TodoIndexPatternProvider.getInstance(),
+      TodoConfiguration.getInstance().isMultiLine()
+    ).findAll();
     if (occurrences.isEmpty()) {
       return EMPTY_TODO_ITEMS;
     }
@@ -71,8 +77,8 @@ public class PsiTodoSearchHelperImpl extends PsiTodoSearchHelper {
     TextRange textRange = new TextRange(startOffset, endOffset);
     TodoItemsCreator todoItemsCreator = new TodoItemsCreator();
     for(IndexPatternOccurrence occurrence: occurrences) {
-      TextRange occurrenceRange = occurrence.getTextRange();
-      if (textRange.contains(occurrenceRange)) {
+      if (textRange.contains(occurrence.getTextRange())
+          || ContainerUtil.exists(occurrence.getAdditionalTextRanges(), textRange::contains)) {
         items.add(todoItemsCreator.createTodo(occurrence));
       }
     }
@@ -90,7 +96,11 @@ public class PsiTodoSearchHelperImpl extends PsiTodoSearchHelper {
   @Override
   public TodoItem[] findTodoItemsLight(PsiFile file, int startOffset, int endOffset) {
     Collection<IndexPatternOccurrence> occurrences =
-            LightIndexPatternSearch.SEARCH.createQuery(new IndexPatternSearch.SearchParameters(file, TodoIndexPatternProvider.getInstance())).findAll();
+            LightIndexPatternSearch.SEARCH.createQuery(new IndexPatternSearch.SearchParameters(
+              file,
+              TodoIndexPatternProvider.getInstance(),
+              TodoConfiguration.getInstance().isMultiLine()
+            )).findAll();
 
     if (occurrences.isEmpty()) {
       return EMPTY_TODO_ITEMS;

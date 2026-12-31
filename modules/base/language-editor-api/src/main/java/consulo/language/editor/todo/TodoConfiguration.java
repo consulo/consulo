@@ -47,9 +47,11 @@ public class TodoConfiguration implements PersistentStateComponent<Element> {
     public static final String PROP_MULTILINE = "multiLine";
     public static final String PROP_TODO_PATTERNS = "todoPatterns";
     public static final String PROP_TODO_FILTERS = "todoFilters";
+    private static final String ELEMENT_MULTILINE = "multiLine";
     private static final String ELEMENT_PATTERN = "pattern";
     private static final String ELEMENT_FILTER = "filter";
 
+    private boolean myMultiLine = true;
     private TodoPattern[] myTodoPatterns;
     private TodoFilter[] myTodoFilters;
     private IndexPattern[] myIndexPatterns;
@@ -119,6 +121,20 @@ public class TodoConfiguration implements PersistentStateComponent<Element> {
     }
 
     /**
+     * @return whether indented text on the lines after an item is a part of this item
+     */
+    public boolean isMultiLine() {
+        return myMultiLine;
+    }
+
+    public void setMultiLine(boolean multiLine) {
+        if (multiLine != myMultiLine) {
+            myMultiLine = multiLine;
+            myTopic.propertyChanged(PROP_MULTILINE, !multiLine, multiLine);
+        }
+    }
+
+    /**
      * @return <code>TodoFilter</code> with specified <code>name</code>. Method returns
      * <code>null</code> if there is no filter with <code>name</code>.
      */
@@ -146,6 +162,9 @@ public class TodoConfiguration implements PersistentStateComponent<Element> {
 
     @Override
     public void loadState(Element state) {
+        String multiLine = state.getChildText(ELEMENT_MULTILINE);
+        setMultiLine(multiLine == null || Boolean.parseBoolean(multiLine));
+
         List<TodoPattern> patternsList = new ArrayList<>();
         List<TodoFilter> filtersList = new ArrayList<>();
         for (Element child : state.getChildren()) {
@@ -168,6 +187,9 @@ public class TodoConfiguration implements PersistentStateComponent<Element> {
     @Override
     public @Nullable Element getState() {
         Element stateElement = new Element("state");
+        if (!myMultiLine) {
+            stateElement.addContent(new Element(ELEMENT_MULTILINE).setText(Boolean.FALSE.toString()));
+        }
         TodoPattern[] todoPatterns = myTodoPatterns;
         for (TodoPattern pattern : todoPatterns) {
             Element child = new Element(ELEMENT_PATTERN);

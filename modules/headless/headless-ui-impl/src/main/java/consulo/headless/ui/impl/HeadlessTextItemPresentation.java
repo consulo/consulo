@@ -74,6 +74,12 @@ public class HeadlessTextItemPresentation implements TextItemPresentation {
         myAttributes.add(textAttribute);
     }
 
+    @Override
+    public TextItemPresentation newLine(int alignedWith) {
+        append("\n");
+        return this;
+    }
+
     public String getText() {
         StringBuilder builder = new StringBuilder();
         for (LocalizeValue text : myTexts) {

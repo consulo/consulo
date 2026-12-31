@@ -32,6 +32,7 @@ import consulo.ui.Component;
 import consulo.ui.Tree;
 import consulo.ui.TreeExecutor;
 import consulo.ui.TreeNode;
+import consulo.ui.TreeStyle;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.event.ContextMenuEvent;
@@ -119,6 +120,7 @@ public class TodoPanel implements UiDataProvider, Disposable {
     private Occurrences myOccurrences = Occurrences.NONE;
     // the element below the root which was opened because it is new
     private @Nullable AbstractTreeNode myOpenedNode;
+    private int myRefreshCount;
     private @Nullable Future<?> myScrollFuture;
     private int myOccurrencesRequest;
     private int myPreviewRequest;
@@ -242,6 +244,10 @@ public class TodoPanel implements UiDataProvider, Disposable {
         refreshTree();
     }
 
+    void rebuildCache() {
+        myTodoTreeBuilder.rebuildCache();
+    }
+
     /**
      * Updates current filter. If previously set filter was removed then empty filter is set.
      */
@@ -277,6 +283,8 @@ public class TodoPanel implements UiDataProvider, Disposable {
     private Tree<AbstractTreeNode> createTree(TodoTreeStructure structure) {
         Tree<AbstractTreeNode> tree = Tree.create(null, new TodoTreeModel(structure), myExecutor);
         Disposer.register(this, tree.destroyHook());
+        // an item with several lines shows all of them
+        tree.addStyle(TreeStyle.UNSTABLE_HEIGHT);
         tree.setSpeedSearchConverter(node -> node.getValue() == null ? "" : node.getValue().getPresentation().getPresentableText().get());
         tree.addSelectListener(event -> selectionChanged());
         tree.addDoubleClickListener(event -> {
@@ -349,9 +357,10 @@ public class TodoPanel implements UiDataProvider, Disposable {
             // a tree which is not on the screen may put off reading its elements
             myLoadingLayout.stopLoading(layout -> layout.center(mySplitLayout));
         }
+        myRefreshCount++;
         AbstractTreeNode selected = getSelectedNode();
         myTree.refreshAll()
-            .thenComposeAsync(ignored -> openNewNode(), getUIAccess())
+            .thenComposeAsync(ignored -> openFirstNode(), getUIAccess())
             .whenCompleteAsync((ignored, error) -> {
                 if (error != null) {
                     LOG.warn("The tree is not updated", error);
@@ -368,11 +377,21 @@ public class TodoPanel implements UiDataProvider, Disposable {
     }
 
     @RequiredUIAccess
-    private CompletableFuture<?> openNewNode() {
+    private CompletableFuture<?> openFirstNode() {
         TreeNode<AbstractTreeNode> root = myDisposed ? null : myTree.getRootNode();
-        List<TreeNode<AbstractTreeNode>> nodes = root == null ? List.of() : root.getLoadedChildren();
-        TreeNode<AbstractTreeNode> node = nodes.isEmpty() || nodes.getFirst().isLeaf() ? null : nodes.getFirst();
-        AbstractTreeNode value = node == null ? null : node.getValue();
+        if (root == null) {
+            return CompletableFuture.completedFuture(null);
+        }
+        // a tree which was not on the screen before the refresh may have no children yet
+        return root.findChild(value -> true).thenComposeAsync(this::openNewNode, getUIAccess());
+    }
+
+    @RequiredUIAccess
+    private CompletableFuture<?> openNewNode(@Nullable TreeNode<AbstractTreeNode> node) {
+        if (myDisposed) {
+            return CompletableFuture.completedFuture(null);
+        }
+        AbstractTreeNode value = node == null || node.isLeaf() ? null : node.getValue();
         if (value == null) {
             myOpenedNode = null;
             return CompletableFuture.completedFuture(null);
@@ -380,12 +399,17 @@ public class TodoPanel implements UiDataProvider, Disposable {
         if (value.equals(myOpenedNode) || !myTodoTreeBuilder.getTodoTreeStructure().isAutoExpandNode(value)) {
             return CompletableFuture.completedFuture(null);
         }
-        myOpenedNode = value;
         if (myTree.getSelectedNode() == null) {
             mySelectedByCode = true;
             myTree.select(node);
         }
-        return myTree.expand(node);
+        int refreshCount = myRefreshCount;
+        return myTree.expand(node).whenCompleteAsync((ignored, error) -> {
+            // another refresh may have replaced the node before it was open, then this one opens it again
+            if (error == null && refreshCount == myRefreshCount) {
+                myOpenedNode = value;
+            }
+        }, getUIAccess());
     }
 
     @RequiredUIAccess

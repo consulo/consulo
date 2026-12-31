@@ -38,7 +38,12 @@ public class ScopeBasedTodosPanel extends TodoPanel {
         super(project, settings, false, content, new ScopeBasedTodosTreeBuilder(project));
 
         ProjectPropertiesComponent properties = ProjectPropertiesComponent.getInstance(project);
-        ScopeChooserBox scopes = new ScopeChooserBox(project, ScopeChooserBox.OPT_SEARCH_RESULTS, properties.getValue(SELECTED_SCOPE));
+        ScopeChooserBox scopes = new ScopeChooserBox(
+            project,
+            ScopeChooserBox.OPT_SEARCH_RESULTS,
+            properties.getValue(SELECTED_SCOPE),
+            this
+        );
         ScopeBasedTodosTreeBuilder builder = (ScopeBasedTodosTreeBuilder) getTreeBuilder();
         builder.setScope(scopes.getSelectedScope());
         scopes.getComponent().addValueListener(event -> {

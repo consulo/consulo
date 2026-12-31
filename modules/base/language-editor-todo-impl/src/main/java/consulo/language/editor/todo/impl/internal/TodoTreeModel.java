@@ -27,7 +27,6 @@ import consulo.ui.TreeModel;
 import consulo.ui.TreeNode;
 import consulo.ui.ex.tree.PresentationData;
 import consulo.ui.ex.util.TextAttributeUtil;
-import consulo.util.lang.Pair;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -83,9 +82,7 @@ class TodoTreeModel implements TreeModel<AbstractTreeNode> {
         itemPresentation.withIcon(presentation.getIcon());
         itemPresentation.withBackgroundColor(presentation.getBackground());
         if (node instanceof TodoItemNode itemNode) {
-            for (Pair<String, TextAttribute> fragment : itemNode.getFragments()) {
-                itemPresentation.append(fragment.getFirst(), fragment.getSecond());
-            }
+            itemNode.render(itemPresentation);
             return;
         }
 

@@ -93,10 +93,13 @@ public class WebItemPresentationImpl implements TextItemPresentation {
     /**
      * What each run says and how it is drawn, kept beside the span built from it - a consumer which owns its spans
      * already can bind these onto the ones it has rather than take new ones.
+     *
+     * @param lineAlignment for a break of the line, the number of the fragment of the first line the next one starts
+     *                      under. Its text is a space, for a consumer which has only one line.
      */
-    public record Fragment(String text, @Nullable TextAttribute attribute, @Nullable Image icon) {
+    public record Fragment(String text, @Nullable TextAttribute attribute, @Nullable Image icon, @Nullable Integer lineAlignment) {
         public Fragment(String text, @Nullable TextAttribute attribute) {
-            this(text, attribute, null);
+            this(text, attribute, null, null);
         }
     }
 
@@ -125,7 +128,15 @@ public class WebItemPresentationImpl implements TextItemPresentation {
 
     @Override
     public TextItemPresentation appendIcon(Image icon) {
-        myFragmentModels.add(new Fragment("", null, icon));
+        myFragmentModels.add(new Fragment("", null, icon, null));
+
+        after();
+        return this;
+    }
+
+    @Override
+    public TextItemPresentation newLine(int alignedWith) {
+        myFragmentModels.add(new Fragment(" ", null, null, alignedWith));
 
         after();
         return this;
@@ -273,6 +284,7 @@ public class WebItemPresentationImpl implements TextItemPresentation {
     }
 
     private Component buildComponent() {
+        List<Component> lines = new ArrayList<>();
         Span span = new Span();
         span.addClassName("web-icon");
         if (myIcon != null) {
@@ -282,27 +294,25 @@ public class WebItemPresentationImpl implements TextItemPresentation {
         }
 
         boolean hasSuffix = mySuffixText.isNotEmpty() || mySuffixIcon != null;
+        Span line = span;
         for (Fragment fragment : myFragmentModels) {
-            Image fragmentIcon = fragment.icon();
-            if (fragmentIcon != null) {
-                Component image = WebImageConverter.getImage(fragmentIcon);
-                image.getElement().getStyle()
-                    .set("vertical-align", "middle")
-                    .set("margin-right", "1px")
-                    .set("flex", "none");
-                span.add(image);
+            if (fragment.lineAlignment() != null) {
+                line = new Span();
+                line.addClassNames("web-icon", "web-item-line");
+                line.add(createLineIndent(fragment.lineAlignment()));
+                lines.add(line);
                 continue;
             }
-            Span text = new Span();
-            applyRun(text, fragment.text(), fragment.attribute());
-            if (hasSuffix) {
-                text.getStyle()
-                    .set("min-width", "0")
-                    .set("overflow", "hidden")
-                    .set("text-overflow", "ellipsis")
-                    .set("white-space", "nowrap");
-            }
-            span.add(text);
+            addFragment(line, fragment, hasSuffix);
+        }
+
+        if (!lines.isEmpty()) {
+            Span column = new Span();
+            column.addClassName("web-item-lines");
+            span.addClassName("web-item-line");
+            column.add(span);
+            column.add(lines);
+            span = column;
         }
 
         if (!hasSuffix) {
@@ -343,6 +353,46 @@ public class WebItemPresentationImpl implements TextItemPresentation {
 
         row.add(span, suffix);
         return row;
+    }
+
+    /**
+     * As wide as the part of the first line before the fragment, which is not known here - so it is this part, not seen.
+     */
+    private Component createLineIndent(int alignedWith) {
+        Span indent = new Span();
+        indent.addClassNames("web-icon", "web-item-line-indent");
+        if (myIcon != null) {
+            Component image = WebImageConverter.getImage(myIcon);
+            image.addClassName(AuraUtility.Margin.Right.SMALL);
+            indent.add(image);
+        }
+        for (Fragment fragment : myFragmentModels.subList(0, Math.min(alignedWith, myFragmentModels.size()))) {
+            addFragment(indent, fragment, false);
+        }
+        return indent;
+    }
+
+    private static void addFragment(Span line, Fragment fragment, boolean hasSuffix) {
+        Image fragmentIcon = fragment.icon();
+        if (fragmentIcon != null) {
+            Component image = WebImageConverter.getImage(fragmentIcon);
+            image.getElement().getStyle()
+                .set("vertical-align", "middle")
+                .set("margin-right", "1px")
+                .set("flex", "none");
+            line.add(image);
+            return;
+        }
+        Span text = new Span();
+        applyRun(text, fragment.text(), fragment.attribute());
+        if (hasSuffix) {
+            text.getStyle()
+                .set("min-width", "0")
+                .set("overflow", "hidden")
+                .set("text-overflow", "ellipsis")
+                .set("white-space", "nowrap");
+        }
+        line.add(text);
     }
 
     protected void after() {

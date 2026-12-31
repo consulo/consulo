@@ -54,6 +54,8 @@ label.todo.filters:
     text: Filters
 label.todo.icon:
     text: 'Icon:'
+label.todo.multiline:
+    text: Treat indented text on the following lines as part of the same TODO
 label.todo.pattern:
     text: 'Pattern:'
 label.todo.patterns:

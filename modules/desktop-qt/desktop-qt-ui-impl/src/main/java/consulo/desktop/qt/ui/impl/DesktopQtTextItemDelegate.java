@@ -35,6 +35,7 @@ import io.qt.gui.QColor;
 import io.qt.gui.QFont;
 import io.qt.gui.QFontMetrics;
 import io.qt.gui.QFontMetricsF;
+import io.qt.gui.QIcon;
 import io.qt.gui.QPainter;
 import io.qt.gui.QPalette;
 import io.qt.widgets.QApplication;
@@ -47,7 +48,9 @@ import io.qt.widgets.QTreeWidgetItem;
 import io.qt.widgets.QWidget;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -203,7 +206,25 @@ public class DesktopQtTextItemDelegate extends QStyledItemDelegate {
         int left = textRect.left() + leadingPadding(style, styleOption, widget, presentation);
         int right = textRect.right() - reservedTrailingWidth(option, index) - TRAILING_PADDING;
 
+        // the style puts an icon in the middle of the item, while it belongs to the first line
+        int lineCount = lineCount(presentation);
+        boolean iconAtFirstLine = lineCount > 1
+            && presentation.getImage() != null
+            && !(presentation.getImage() instanceof DesktopQtCellImage);
+        QRect iconRect = style.subElementRect(QStyle.SubElement.SE_ItemViewItemDecoration, styleOption, widget);
+        if (iconAtFirstLine) {
+            styleOption.setIcon(new QIcon());
+        }
+
         style.drawControl(QStyle.ControlElement.CE_ItemViewItem, styleOption, painter, widget);
+
+        if (iconAtFirstLine) {
+            Image image = presentation.getImage();
+            int lineHeight = new QFontMetrics(styleOption.font()).height();
+            int iconLeft = iconRect.left() + (iconRect.width() - image.getWidth()) / 2;
+            int iconTop = firstLineTop(textRect.top(), textRect.height(), lineHeight, lineCount) + (lineHeight - image.getHeight()) / 2;
+            DesktopQtImage.paint(painter, new QRect(iconLeft, iconTop, image.getWidth(), image.getHeight()), image);
+        }
 
         if (presentation.getImage() instanceof DesktopQtCellImage cellImage) {
             QRect cell = new QRect(left, option.rect().top(), cellImage.getWidth(), option.rect().height());
@@ -239,9 +260,16 @@ public class DesktopQtTextItemDelegate extends QStyledItemDelegate {
 
         QFont presentationFont = toQFont(presentation.getFont());
         QFont font = presentationFont == null ? option.font() : presentationFont;
-        int plainWidth = new QFontMetrics(font).horizontalAdvance(presentation.toString());
+        QFontMetrics metrics = new QFontMetrics(font);
+        int plainWidth = 0;
+        for (String line : presentation.toString().split("\n", -1)) {
+            plainWidth = Math.max(plainWidth, metrics.horizontalAdvance(line));
+        }
 
-        int styledWidth = fragmentsWidth(font, presentation);
+        int styledWidth = 0;
+        for (Line line : linesOf(font, presentation)) {
+            styledWidth = Math.max(styledWidth, line.offset() + fragmentsWidth(font, line.fragments()));
+        }
         if (presentation.hasSuffix()) {
             styledWidth += SUFFIX_GAP + suffixWidth(font, presentation);
         }
@@ -284,7 +312,7 @@ public class DesktopQtTextItemDelegate extends QStyledItemDelegate {
         }
 
         for (DesktopQtTextFragment fragment : presentation.getFragments()) {
-            if (fragment.icon() != null) {
+            if (fragment.icon() != null || fragment.isNewLine()) {
                 return true;
             }
             TextAttribute attribute = fragment.attribute();
@@ -326,19 +354,46 @@ public class DesktopQtTextItemDelegate extends QStyledItemDelegate {
             fragmentsRight = suffixLeft - SUFFIX_GAP;
         }
 
+        List<Line> lines = linesOf(baseFont, presentation);
+        if (lines.size() > 1) {
+            int lineHeight = new QFontMetrics(baseFont).height();
+            int lineTop = firstLineTop(top, height, lineHeight, lines.size());
+            for (Line line : lines) {
+                int lineLeft = left + line.offset();
+                paintFragments(painter, line.fragments(), baseFont, defaultColor, selected, lineLeft, fragmentsRight, lineTop, lineHeight);
+                lineTop += lineHeight;
+            }
+            return;
+        }
+
         int x = left;
 
         Qt.Alignment alignment = option.displayAlignment();
         boolean alignRight = alignment.testFlag(Qt.AlignmentFlag.AlignRight);
         if (alignRight || alignment.testFlag(Qt.AlignmentFlag.AlignHCenter)) {
-            int free = fragmentsRight - left + 1 - fragmentsWidth(baseFont, presentation);
+            int free = fragmentsRight - left + 1 - fragmentsWidth(baseFont, presentation.getFragments());
             if (free > 0) {
                 x += alignRight ? free : free / 2;
             }
         }
 
-        for (DesktopQtTextFragment fragment : presentation.getFragments()) {
-            int available = fragmentsRight - x + 1;
+        paintFragments(painter, presentation.getFragments(), baseFont, defaultColor, selected, x, fragmentsRight, top, height);
+    }
+
+    private static void paintFragments(
+        QPainter painter,
+        List<DesktopQtTextFragment> fragments,
+        QFont baseFont,
+        QColor defaultColor,
+        boolean selected,
+        int left,
+        int right,
+        int top,
+        int height
+    ) {
+        int x = left;
+        for (DesktopQtTextFragment fragment : fragments) {
+            int available = right - x + 1;
             if (available <= 0) {
                 break;
             }
@@ -427,9 +482,49 @@ public class DesktopQtTextItemDelegate extends QStyledItemDelegate {
         );
     }
 
-    private static int fragmentsWidth(QFont font, DesktopQtTextItemPresentation presentation) {
-        int width = 0;
+    /**
+     * @param offset where the line starts, from the left edge of the first one
+     */
+    private record Line(int offset, List<DesktopQtTextFragment> fragments) {
+    }
+
+    private static int firstLineTop(int top, int height, int lineHeight, int lineCount) {
+        return top + Math.max(0, (height - lineHeight * lineCount) / 2);
+    }
+
+    private static int lineCount(DesktopQtTextItemPresentation presentation) {
+        int count = 1;
         for (DesktopQtTextFragment fragment : presentation.getFragments()) {
+            if (fragment.isNewLine()) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private static List<Line> linesOf(QFont font, DesktopQtTextItemPresentation presentation) {
+        if (lineCount(presentation) == 1) {
+            return List.of(new Line(0, presentation.getFragments()));
+        }
+
+        List<Line> lines = new ArrayList<>();
+        lines.add(new Line(0, new ArrayList<>()));
+        for (DesktopQtTextFragment fragment : presentation.getFragments()) {
+            if (fragment.isNewLine()) {
+                List<DesktopQtTextFragment> first = lines.getFirst().fragments();
+                int offset = fragmentsWidth(font, first.subList(0, Math.min(fragment.lineAlignment(), first.size())));
+                lines.add(new Line(offset, new ArrayList<>()));
+            }
+            else {
+                lines.getLast().fragments().add(fragment);
+            }
+        }
+        return lines;
+    }
+
+    private static int fragmentsWidth(QFont font, List<DesktopQtTextFragment> fragments) {
+        int width = 0;
+        for (DesktopQtTextFragment fragment : fragments) {
             Image icon = fragment.icon();
             if (icon != null) {
                 width += icon.getWidth() + DesktopQtTextFragment.ICON_GAP;

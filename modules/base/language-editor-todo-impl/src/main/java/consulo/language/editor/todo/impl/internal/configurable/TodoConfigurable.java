@@ -49,6 +49,7 @@ import consulo.ui.ex.toolbar.ToolbarAction;
 import consulo.ui.ex.toolbar.ToolbarDecoratorBuilder;
 import consulo.ui.ex.toolbar.ToolbarDecoratorBuilderFactory;
 import consulo.ui.ex.toolbar.UpMoveAction;
+import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.LabeledLayout;
 import consulo.ui.layout.LabeledLayoutStyle;
 import consulo.ui.layout.SplitLayoutPosition;
@@ -104,25 +105,32 @@ public class TodoConfigurable implements SearchableConfigurable, Configurable.No
         private final Table<PatternRow> myPatternsTable;
         private final MutableFlatDataModel<FilterRow> myFilters = FlatDataModel.of(List.of());
         private final Table<FilterRow> myFiltersTable;
-        private final TwoComponentSplitLayout myRootLayout;
+        private final CheckBox myMultiLineBox;
+        private final DockLayout myRootLayout;
 
         @RequiredUIAccess
         private UI() {
             myPatternsTable = createPatternsTable();
             myFiltersTable = createFiltersTable();
 
-            myRootLayout = TwoComponentSplitLayout.create(SplitLayoutPosition.VERTICAL);
-            myRootLayout.setFirstComponent(LabeledLayout.create(
+            TwoComponentSplitLayout tables = TwoComponentSplitLayout.create(SplitLayoutPosition.VERTICAL);
+            tables.setFirstComponent(LabeledLayout.create(
                 LanguageTodoLocalize.labelTodoPatterns(),
                 decorate(myPatternsTable, new AddPatternAction(), new RemovePatternAction(), new EditPatternAction()),
                 LabeledLayoutStyle.NO_INDENT
             ));
-            myRootLayout.setSecondComponent(LabeledLayout.create(
+            tables.setSecondComponent(LabeledLayout.create(
                 LanguageTodoLocalize.labelTodoFilters(),
                 decorate(myFiltersTable, new AddFilterAction(), new RemoveFilterAction(), new EditFilterAction()),
                 LabeledLayoutStyle.NO_INDENT
             ));
-            myRootLayout.setProportion(50);
+            tables.setProportion(50);
+
+            myMultiLineBox = CheckBox.create(LanguageTodoLocalize.labelTodoMultiline());
+
+            myRootLayout = DockLayout.create();
+            myRootLayout.top(myMultiLineBox);
+            myRootLayout.center(tables);
         }
 
         @SafeVarargs
@@ -212,6 +220,8 @@ public class TodoConfigurable implements SearchableConfigurable, Configurable.No
 
         @RequiredUIAccess
         private void reset(TodoConfiguration configuration) {
+            myMultiLineBox.setValue(configuration.isMultiLine());
+
             List<PatternRow> patterns = new ArrayList<>();
             for (TodoPattern pattern : configuration.getTodoPatterns()) {
                 patterns.add(new PatternRow(pattern.clone()));
@@ -415,6 +425,11 @@ public class TodoConfigurable implements SearchableConfigurable, Configurable.No
         return ui.myRootLayout;
     }
 
+    @RequiredUIAccess
+    private static boolean isMultiLineModified(UI ui) {
+        return ui.myMultiLineBox.getValueOrError() != TodoConfiguration.getInstance().isMultiLine();
+    }
+
     private static boolean arePatternsModified(UI ui) {
         return !ui.getPatterns().equals(Arrays.asList(TodoConfiguration.getInstance().getTodoPatterns()));
     }
@@ -427,7 +442,7 @@ public class TodoConfigurable implements SearchableConfigurable, Configurable.No
     @Override
     public boolean isModified() {
         UI ui = myUI;
-        return ui != null && (arePatternsModified(ui) || areFiltersModified(ui));
+        return ui != null && (isMultiLineModified(ui) || arePatternsModified(ui) || areFiltersModified(ui));
     }
 
     @RequiredUIAccess
@@ -437,6 +452,8 @@ public class TodoConfigurable implements SearchableConfigurable, Configurable.No
         if (ui == null) {
             return;
         }
+
+        TodoConfiguration.getInstance().setMultiLine(ui.myMultiLineBox.getValueOrError());
 
         // the page goes on editing its own copies
         if (arePatternsModified(ui)) {

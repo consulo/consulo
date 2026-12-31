@@ -15,16 +15,18 @@
  */
 package consulo.find.ui;
 
+import consulo.content.scope.NamedScopesHolder;
 import consulo.content.scope.ScopeDescriptor;
 import consulo.content.scope.SearchScope;
 import consulo.dataContext.DataContext;
+import consulo.disposer.Disposable;
+import consulo.disposer.Disposer;
 import consulo.find.internal.FindApiInternal;
 import consulo.find.localize.FindLocalize;
 import consulo.localize.LocalizeValue;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.Project;
 import consulo.ui.ComboBox;
-import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.ActionGroup;
 import consulo.ui.ex.action.ActionToolbar;
@@ -38,6 +40,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * A box with the search scopes, and a button to edit them.
@@ -56,13 +59,15 @@ public final class ScopeChooserBox {
     private final int myOptions;
     private final MutableFlatDataModel<ScopeDescriptor> myModel;
     private final ComboBox<ScopeDescriptor> myComboBox;
+    private volatile boolean myDisposed;
 
     /**
      * @param options   which scopes are offered, the {@code OPT_} constants together
      * @param selection a {@link SearchScope} or the name of a scope, the first one is selected if there is no such scope
+     * @param parentDisposable the box follows the changes of the scopes until it is disposed
      */
     @RequiredUIAccess
-    public ScopeChooserBox(Project project, int options, @Nullable Object selection) {
+    public ScopeChooserBox(Project project, int options, @Nullable Object selection, Disposable parentDisposable) {
         myProject = project;
         myOptions = options;
         myModel = FlatDataModel.of(collectScopes());
@@ -75,6 +80,11 @@ public final class ScopeChooserBox {
             }
         });
         select(selection);
+
+        for (NamedScopesHolder holder : NamedScopesHolder.getAllNamedScopeHolders(project)) {
+            holder.addScopeListener(() -> project.getUIAccess().giveIfNeed(this::reload), parentDisposable);
+        }
+        Disposer.register(parentDisposable, () -> myDisposed = true);
 
         ActionToolbar toolbar = ActionToolbarFactory.getInstance().createActionToolbar(
             "FindUsagesScope",
@@ -112,17 +122,31 @@ public final class ScopeChooserBox {
         return scopes;
     }
 
+    /**
+     * The selection stays on the scope with the same name, even when what the scope contains is another now.
+     */
+    @RequiredUIAccess
+    private void reload() {
+        if (myDisposed) {
+            return;
+        }
+        String name = getSelectedScopeName();
+        myModel.replaceAll(collectScopes());
+        select(name);
+    }
+
     @RequiredUIAccess
     private void select(@Nullable Object selection) {
-        if (selection instanceof SearchScope scope) {
-            myComboBox.setValueByCondition(descriptor -> descriptor.scopeEquals(scope));
+        for (ScopeDescriptor descriptor : myModel) {
+            boolean found = selection instanceof SearchScope scope
+                ? descriptor.scopeEquals(scope)
+                : Objects.equals(selection, descriptor.getDisplayName());
+            if (found) {
+                myComboBox.setValue(descriptor);
+                return;
+            }
         }
-        else if (selection instanceof String name) {
-            myComboBox.setValueByCondition(descriptor -> name.equals(descriptor.getDisplayName()));
-        }
-        if (myComboBox.getValue() == null) {
-            myComboBox.selectFirst();
-        }
+        myComboBox.selectFirst();
     }
 
     private final class EditScopesAction extends DumbAwareAction {
@@ -133,15 +157,8 @@ public final class ScopeChooserBox {
         @Override
         @RequiredUIAccess
         public void actionPerformed(AnActionEvent e) {
-            SearchScope selectedScope = getSelectedScope();
             myProject.getApplication().getInstance(FindApiInternal.class)
-                .openScopeConfigurable(myProject, getSelectedScopeName())
-                .whenCompleteAsync((value, error) -> {
-                    if (error == null) {
-                        myModel.replaceAll(collectScopes());
-                        select(selectedScope);
-                    }
-                }, UIAccess.current());
+                .openScopeConfigurable(myProject, getSelectedScopeName());
         }
     }
 }
