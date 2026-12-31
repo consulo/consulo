@@ -16,12 +16,8 @@
 package consulo.desktop.awt.versionSystemControl;
 
 import consulo.annotation.component.ServiceImpl;
-import consulo.ide.impl.idea.openapi.editor.impl.FontFallbackIterator;
-import consulo.ui.ex.awt.UIUtil;
 import consulo.versionControlSystem.impl.internal.BaseVersionControlSystemInternal;
 import jakarta.inject.Singleton;
-
-import java.awt.*;
 
 /**
  * @author VISTALL
@@ -30,42 +26,4 @@ import java.awt.*;
 @ServiceImpl
 @Singleton
 public class DesktopAWTVersionControlSystemInternalImpl extends BaseVersionControlSystemInternal {
-    @Override
-    public String getHtmlWithFonts(String input) {
-        Font font = UIUtil.getLabelFont();
-        return getHtmlWithFonts(input, font.getStyle(), font);
-    }
-
-    private static String getHtmlWithFonts(String input, int style, Font baseFont) {
-        int start = baseFont.canDisplayUpTo(input);
-        if (start == -1) {
-            return input;
-        }
-
-        StringBuilder result = new StringBuilder();
-
-        FontFallbackIterator it = new FontFallbackIterator();
-        it.setPreferredFont(baseFont.getFamily(), baseFont.getSize());
-        it.setFontStyle(style);
-
-        it.start(input, 0, input.length());
-        while (!it.atEnd()) {
-            Font font = it.getFont();
-
-            boolean insideFallbackBlock = !font.getFamily().equals(baseFont.getFamily());
-            if (insideFallbackBlock) {
-                result.append("<font face=\"").append(font.getFamily()).append("\">");
-            }
-
-            result.append(input, it.getStart(), it.getEnd());
-
-            if (insideFallbackBlock) {
-                result.append("</font>");
-            }
-
-            it.advance();
-        }
-
-        return result.toString();
-    }
 }

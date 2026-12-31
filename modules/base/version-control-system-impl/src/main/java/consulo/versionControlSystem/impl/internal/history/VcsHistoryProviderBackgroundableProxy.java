@@ -152,8 +152,11 @@ public class VcsHistoryProviderBackgroundableProxy {
         if (myCachesHistory && canUseCache) {
             VcsAbstractHistorySession session = getFullHistoryFromCache(vcsKey, filePath);
             if (session != null) {
-                partner.reportCreatedEmptySession(session);
-                partner.finished();
+                // the partner asks the vcs about the current revision
+                myProject.getApplication().executeOnPooledThread(() -> {
+                    partner.reportCreatedEmptySession(session);
+                    partner.finished();
+                });
                 return;
             }
         }
@@ -163,12 +166,13 @@ public class VcsHistoryProviderBackgroundableProxy {
 
         BackgroundableActionEnabledHandler handler;
         handler = vcsManager.getBackgroundableActionHandler(resultingActionKey);
-        // fo not start same action twice
-        if (handler.isInProgress(resultingActionKey)) {
+        // do not start same action twice
+        Object key = VcsBackgroundableActions.keyFrom(filePath);
+        if (handler.isInProgress(key)) {
             return;
         }
 
-        handler.register(resultingActionKey);
+        handler.register(key);
 
         VcsAppendableHistorySessionPartner cachedPartner;
         if (myCachesHistory && startRevisionNumber == null) {
@@ -185,7 +189,7 @@ public class VcsHistoryProviderBackgroundableProxy {
         else {
             cachedPartner = partner;
         }
-        reportHistory(filePath, startRevisionNumber, vcsKey, resultingActionKey, handler, cachedPartner, canUseLastRevisionCheck);
+        reportHistory(filePath, startRevisionNumber, vcsKey, key, handler, cachedPartner, canUseLastRevisionCheck);
     }
 
     private VcsAbstractHistorySession getFullHistoryFromCache(VcsKey vcsKey, FilePath filePath) {
@@ -207,7 +211,7 @@ public class VcsHistoryProviderBackgroundableProxy {
         final FilePath filePath,
         final @Nullable VcsRevisionNumber startRevisionNumber,
         final VcsKey vcsKey,
-        final VcsBackgroundableActions resultingActionKey,
+        final Object actionKey,
         final BackgroundableActionEnabledHandler handler,
         final VcsAppendableHistorySessionPartner cachedPartner, final boolean canUseLastRevisionCheck
     ) {
@@ -235,7 +239,7 @@ public class VcsHistoryProviderBackgroundableProxy {
                 }
                 finally {
                     cachedPartner.finished();
-                    Application.get().invokeLater(() -> handler.completed(resultingActionKey), ModalityState.nonModal());
+                    Application.get().invokeLater(() -> handler.completed(actionKey), ModalityState.nonModal());
                 }
             }
         });

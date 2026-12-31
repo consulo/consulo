@@ -13,30 +13,41 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+/*
+ * Copyright 2013-2026 consulo.io
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package consulo.versionControlSystem.impl.internal.history;
 
-import consulo.application.AllIcons;
+import consulo.annotation.access.RequiredReadAction;
+import consulo.application.HelpManager;
+import consulo.application.concurrent.ApplicationConcurrency;
 import consulo.application.dumb.DumbAware;
 import consulo.application.progress.ProgressIndicator;
 import consulo.application.progress.ProgressManager;
 import consulo.application.progress.Task;
-import consulo.application.ui.wm.IdeFocusManager;
 import consulo.application.util.DateFormatUtil;
-import consulo.application.util.function.AsynchConsumer;
 import consulo.codeEditor.Editor;
-import consulo.colorScheme.EditorColorsScheme;
-import consulo.colorScheme.event.EditorColorsListener;
-import consulo.component.ProcessCanceledException;
 import consulo.dataContext.DataContext;
+import consulo.dataContext.DataManager;
 import consulo.dataContext.DataSink;
-import consulo.disposer.Disposer;
-import consulo.document.Document;
+import consulo.dataContext.UiDataProvider;
+import consulo.disposer.Disposable;
 import consulo.document.FileDocumentManager;
 import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorManager;
 import consulo.fileEditor.TextEditor;
-import consulo.localHistory.LocalHistory;
-import consulo.localHistory.LocalHistoryAction;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.navigation.Navigatable;
@@ -44,27 +55,25 @@ import consulo.navigation.OpenFileDescriptorFactory;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
+import consulo.ui.Component;
+import consulo.ui.Label;
+import consulo.ui.Table;
+import consulo.ui.Tree;
+import consulo.ui.TreeModel;
+import consulo.ui.TreeNode;
+import consulo.ui.TreeTable;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.event.ContextMenuEvent;
+import consulo.ui.event.details.InputDetails;
 import consulo.ui.ex.CopyProvider;
-import consulo.ui.ex.JBColor;
 import consulo.ui.ex.action.*;
-import consulo.ui.ex.awt.*;
-import consulo.ui.ex.awt.dualView.CellWrapper;
-import consulo.ui.ex.awt.dualView.DualView;
-import consulo.ui.ex.awt.dualView.DualViewColumnInfo;
-import consulo.ui.ex.awt.dualView.TreeTableView;
-import consulo.ui.ex.awt.speedSearch.SpeedSearchComparator;
-import consulo.ui.ex.awt.speedSearch.TableSpeedSearch;
-import consulo.ui.ex.awt.table.TableView;
-import consulo.ui.ex.awt.table.TableViewModel;
-import consulo.ui.ex.awt.util.Alarm;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
-import consulo.ui.ex.content.ContentManager;
-import consulo.ui.image.Image;
-import consulo.undoRedo.CommandProcessor;
-import consulo.util.collection.ContainerUtil;
-import consulo.util.io.FileUtil;
-import consulo.util.lang.Clock;
+import consulo.ui.layout.DockLayout;
+import consulo.ui.layout.PlaceholderLayout;
+import consulo.ui.layout.ScrollableLayout;
+import consulo.ui.layout.SplitLayoutPosition;
+import consulo.ui.layout.TwoComponentSplitLayout;
+import consulo.ui.model.FlatDataModel;
+import consulo.ui.model.MutableFlatDataModel;
 import consulo.util.lang.Comparing;
 import consulo.util.lang.StringUtil;
 import consulo.util.lang.TreeItem;
@@ -74,38 +83,40 @@ import consulo.versionControlSystem.history.*;
 import consulo.versionControlSystem.impl.internal.AbstractVcsHelperImpl;
 import consulo.versionControlSystem.impl.internal.annotate.AnnotateRevisionActionBase;
 import consulo.versionControlSystem.impl.internal.change.action.CreatePatchFromChangesAction;
-import consulo.versionControlSystem.impl.internal.ui.awt.PanelWithActionsAndCloseButton;
 import consulo.versionControlSystem.internal.FileHistoryRefresherI;
 import consulo.versionControlSystem.localize.VcsLocalize;
-import consulo.versionControlSystem.ui.awt.IssueLinkRenderer;
-import consulo.versionControlSystem.ui.awt.TableLinkMouseListener;
 import consulo.versionControlSystem.versionBrowser.CommittedChangeList;
 import consulo.versionControlSystem.virtualFileSystem.VcsFileSystem;
 import consulo.versionControlSystem.virtualFileSystem.VcsVirtualFile;
 import consulo.versionControlSystem.virtualFileSystem.VcsVirtualFolder;
-import consulo.virtualFileSystem.ReadonlyStatusHandler;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.table.TableCellRenderer;
-import javax.swing.table.TableModel;
-import javax.swing.tree.TreeCellRenderer;
-import javax.swing.tree.TreePath;
-import java.awt.*;
-import java.awt.datatransfer.StringSelection;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
-import java.util.*;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
+import java.util.function.Function;
 
 /**
  * @author lesya
  */
-public class FileHistoryPanelImpl extends PanelWithActionsAndCloseButton implements EditorColorsListener, CopyProvider {
+public class FileHistoryPanelImpl implements Disposable, UiDataProvider, CopyProvider {
     private static final Logger LOG = Logger.getInstance(FileHistoryPanelImpl.class);
     private static final String VCS_HISTORY_ACTIONS_GROUP = "VcsHistoryActionsGroup";
+
+    private static final String SPLITTER_KEY = "vcs.history.splitter.proportion";
+    private static final String DETAILS_SPLITTER_KEY = "vcs.history.details.splitter.proportion";
+    private static final int REFRESH_DELAY_SECONDS = 20;
 
     private final Project myProject;
     private final AbstractVcs myVcs;
@@ -114,381 +125,217 @@ public class FileHistoryPanelImpl extends PanelWithActionsAndCloseButton impleme
     private final DiffFromHistoryHandler myDiffHandler;
     private final FilePath myFilePath;
     private final @Nullable VcsRevisionNumber myStartingRevision;
-    private final AsynchConsumer<VcsHistorySession> myHistoryPanelRefresh;
     private final Map<VcsRevisionNumber, Integer> myRevisionsOrder = new HashMap<>();
     private final Map<VcsFileRevision, VirtualFile> myRevisionToVirtualFile = new HashMap<>();
     private final Comparator<VcsFileRevision> myRevisionsInOrderComparator = (o1, o2) -> {
         // descending
         return Comparing.compare(myRevisionsOrder.get(o2.getRevisionNumber()), myRevisionsOrder.get(o1.getRevisionNumber()));
     };
-    private final DetailsPanel myDetails;
-    private final DualView myDualView;
-    private final @Nullable JComponent myAdditionalDetails;
     private final @Nullable Consumer<VcsFileRevision> myRevisionSelectionListener;
-    private VcsHistorySession myHistorySession;
-    private VcsFileRevision myBottomRevisionForShowDiff;
-    private volatile boolean myInRefresh;
-    private List<Object> myTargetSelection;
-    private boolean myIsStaticAndEmbedded;
-    private Splitter myDetailsSplitter;
-    private Splitter mySplitter;
+    private final boolean myIsStaticAndEmbedded;
 
+    private final MutableFlatDataModel<VcsFileRevision> myModel = FlatDataModel.lazyOf(List.of());
+    private final Table<VcsFileRevision> myTable;
+    private final @Nullable TreeTable<TreeItem<VcsFileRevision>> myTreeTable;
+    private List<TreeItem<VcsFileRevision>> myRoots = List.of();
+
+    private final Label myEmptyLabel = Label.create(CommonLocalize.treeNodeLoading());
+    private final PlaceholderLayout myViewLayout = PlaceholderLayout.create();
+    private final DetailsPanel myDetails;
+    private final TwoComponentSplitLayout myDetailsSplitter;
+    private final TwoComponentSplitLayout mySplitter;
+    private final DockLayout myRootLayout = DockLayout.create();
+
+    private final MyDiffAction myDiffAction = new MyDiffAction();
+    private final ActionGroup myPopupGroup;
+    private final ScheduledFuture<?> myRefreshTimer;
+
+    private volatile VcsHistorySession myHistorySession;
+    private volatile boolean myInRefresh;
+    private volatile boolean myDisposed;
+    private @Nullable VcsFileRevision myBottomRevisionForShowDiff;
+
+    @RequiredUIAccess
     public FileHistoryPanelImpl(
         AbstractVcs vcs,
         FilePath filePath,
         VcsHistorySession session,
         VcsHistoryProvider provider,
-        ContentManager contentManager,
         FileHistoryRefresherI refresherI,
         boolean isStaticEmbedded
     ) {
-        this(vcs, filePath, null, session, provider, contentManager, refresherI, isStaticEmbedded);
+        this(vcs, filePath, null, session, provider, refresherI, isStaticEmbedded);
     }
 
+    @RequiredUIAccess
     public FileHistoryPanelImpl(
         AbstractVcs vcs,
         FilePath filePath,
         @Nullable VcsRevisionNumber startingRevision,
         VcsHistorySession session,
         VcsHistoryProvider provider,
-        ContentManager contentManager,
         FileHistoryRefresherI refresherI,
         boolean isStaticEmbedded
     ) {
-        super(
-            contentManager,
-            provider.getHelpId() != null ? provider.getHelpId() : "reference.versionControl.toolwindow.history",
-            !isStaticEmbedded
-        );
         myProject = vcs.getProject();
-        myIsStaticAndEmbedded = false;
+        myIsStaticAndEmbedded = isStaticEmbedded;
         myVcs = vcs;
         myProvider = provider;
         myRefresherI = refresherI;
         myHistorySession = session;
         myFilePath = filePath;
         myStartingRevision = startingRevision;
+        // it is created when the loading starts
+        myInRefresh = !isStaticEmbedded;
 
         DiffFromHistoryHandler customDiffHandler = provider.getHistoryDiffHandler();
         myDiffHandler = customDiffHandler == null ? new StandardDiffFromHistoryHandler() : customDiffHandler;
 
-        myDetails = new DetailsPanel(myProject);
-
-        refreshRevisionsOrder();
-
         VcsDependentHistoryComponents components = provider.getUICustomization(session);
-        consulo.ui.Component additionalDetails = components.getDetailsComponent();
-        myAdditionalDetails = additionalDetails == null ? null : (JComponent) TargetAWT.to(additionalDetails);
         myRevisionSelectionListener = components.getRevisionListener();
 
-        DualViewColumnInfo[] columns = createColumnList(myProject, provider, components.getColumns());
-        String storageKey = "FileHistory." + provider.getClass().getName();
-        final HistoryAsTreeProvider treeHistoryProvider = myHistorySession.getHistoryAsTreeProvider();
-        if (treeHistoryProvider != null) {
-            myDualView = new DualView(
-                new TreeNodeOnVcsRevision(
-                    null,
-                    treeHistoryProvider.createTreeOn(myHistorySession.getRevisionList())
-                ),
-                columns,
-                storageKey,
-                myVcs.getProject()
-            );
-        }
-        else {
-            myDualView = new DualView(
-                new TreeNodeOnVcsRevision(null, ContainerUtil.map(myHistorySession.getRevisionList(), TreeItem::new)),
-                columns,
-                storageKey,
-                myVcs.getProject()
-            );
-            myDualView.switchToTheFlatMode();
-        }
-        new TableSpeedSearch(myDualView.getFlatView()).setComparator(new SpeedSearchComparator(false));
-        TableLinkMouseListener listener = new TableLinkMouseListener();
-        listener.installOn(myDualView.getFlatView());
-        listener.installOn(myDualView.getTreeView());
-        setEmptyText(CommonLocalize.treeNodeLoading());
+        myTable = createTable(components.getColumns());
+        myTreeTable = session.getHistoryAsTreeProvider() == null ? null : createTreeTable(components.getColumns());
+        myViewLayout.setPlaceholder(DockLayout.create().center(myEmptyLabel));
+        myViewLayout.setPlaceholderVisibility(() -> myModel.getSize() == 0);
 
-        setupDualView(addToGroup(true, new DefaultActionGroup()));
-        if (isStaticEmbedded) {
-            setIsStaticAndEmbedded(true);
-        }
+        myDetails = new DetailsPanel(myProject);
+        myDetailsSplitter = VcsSplitters.create(SplitLayoutPosition.HORIZONTAL, DETAILS_SPLITTER_KEY, 0.5f);
+        myDetailsSplitter.setFirstComponent(myDetails.getComponent());
+        myDetailsSplitter.setSecondComponent(components.getDetailsComponent());
 
-        myHistoryPanelRefresh = new AsynchConsumer<>() {
-            @Override
-            public void finished() {
-                if (treeHistoryProvider != null) {
-                    // scroll tree view to most recent change
-                    TreeTableView treeView = myDualView.getTreeView();
-                    int lastRow = treeView.getRowCount() - 1;
-                    if (lastRow >= 0) {
-                        treeView.scrollRectToVisible(treeView.getCellRect(lastRow, 0, true));
-                    }
-                }
-                myInRefresh = false;
-                myTargetSelection = null;
-
-                mySplitter.revalidate();
-                mySplitter.repaint();
-            }
-
-            @Override
-            public void accept(VcsHistorySession vcsHistorySession) {
-                FileHistoryPanelImpl.this.refresh(vcsHistorySession);
-            }
-        };
-
-        Alarm updateAlarm = new Alarm(Alarm.ThreadToUse.POOLED_THREAD, this);
-        // todo react to event?
-        updateAlarm.addRequest(
-            new Runnable() {
-                @Override
-                public void run() {
-                    if (myVcs.getProject().isDisposed()) {
-                        return;
-                    }
-                    boolean refresh = myProject.getApplication().isActive() && !myInRefresh && myHistorySession.shouldBeRefreshed();
-
-                    updateAlarm.cancelAllRequests();
-                    if (updateAlarm.isDisposed()) {
-                        return;
-                    }
-                    updateAlarm.addRequest(this, 20000);
-
-                    if (refresh) {
-                        refreshUiAndScheduleDataRefresh(true);
-                    }
-                }
-            },
-            20000
-        );
-
-        init();
-
+        mySplitter = VcsSplitters.create(SplitLayoutPosition.VERTICAL, SPLITTER_KEY, 0.6f);
+        mySplitter.setFirstComponent(myViewLayout);
+        setupDetails();
         chooseView();
 
-        Disposer.register(myProject, this);
+        myPopupGroup = createActions(true);
+        ActionGroup toolbarGroup = createActions(false);
+        ActionToolbar toolbar = ActionToolbarFactory.getInstance().createActionToolbar(
+            ActionPlaces.FILEHISTORY_VIEW_TOOLBAR,
+            toolbarGroup,
+            isStaticEmbedded ? ActionToolbar.Style.HORIZONTAL : ActionToolbar.Style.VERTICAL
+        );
+        toolbar.setTargetUIComponent(mySplitter);
+        for (AnAction action : toolbarGroup.getChildren(null)) {
+            action.registerCustomShortcutSet(mySplitter, this);
+        }
+
+        if (isStaticEmbedded) {
+            myRootLayout.top(toolbar.getUIComponent());
+        }
+        else {
+            myRootLayout.left(toolbar.getUIComponent());
+        }
+        myRootLayout.center(mySplitter);
+        myRootLayout.putUserData(UiDataProvider.KEY, this);
+
+        setRevisions(session);
+
+        myRefreshTimer = myProject.getApplication()
+            .getInstance(ApplicationConcurrency.class)
+            .getScheduledExecutorService()
+            .scheduleWithFixedDelay(this::refreshIfChanged, REFRESH_DELAY_SECONDS, REFRESH_DELAY_SECONDS, TimeUnit.SECONDS);
     }
 
-    private static void makeBold(Component component) {
-        if (component instanceof JComponent jComponent) {
-            Font font = jComponent.getFont();
-            if (font != null) {
-                jComponent.setFont(font.deriveFont(Font.BOLD));
-            }
-        }
-        else if (component instanceof Container container) {
-            for (int i = 0; i < container.getComponentCount(); i++) {
-                makeBold(container.getComponent(i));
-            }
-        }
+    public Component getUIComponent() {
+        return myRootLayout;
     }
 
-    public static String getPresentableText(VcsFileRevision revision, boolean withMessage) {
-        // implementation reflected by consulo.versionControlSystem.log.impl.internal.ui.VcsLogGraphTable.getPresentableText()
-        StringBuilder sb = new StringBuilder();
-        sb.append(FileHistoryPanelImpl.RevisionColumnInfo.toString(revision, true)).append(" ");
-        sb.append(revision.getAuthor());
-        long time = revision.getRevisionDate().getTime();
-        sb.append(" on ").append(DateFormatUtil.formatDate(time)).append(" at ").append(DateFormatUtil.formatTime(time));
-        if (revision instanceof VcsFileRevisionEx vcsFileRevision
-            && !Comparing.equal(revision.getAuthor(), vcsFileRevision.getCommitterName())) {
-            sb.append(" (committed by ").append(vcsFileRevision.getCommitterName()).append(")");
-        }
-        if (withMessage) {
-            sb.append(" ").append(MessageColumnInfo.getSubject(revision));
-        }
-        return sb.toString();
-    }
+    // region components
 
-    /**
-     * Checks if the given historyPanel shows the history for given path and revision number.
-     */
-    public static boolean sameHistories(
-        FileHistoryPanelImpl historyPanel,
-        FilePath path,
-        @Nullable VcsRevisionNumber startingRevisionNumber
-    ) {
-        String existingRevision = historyPanel.getStartingRevision() == null ? null : historyPanel.getStartingRevision().asString();
-        String newRevision = startingRevisionNumber == null ? null : startingRevisionNumber.asString();
-        return historyPanel.getFilePath().equals(path) && Comparing.equal(existingRevision, newRevision);
+    @RequiredUIAccess
+    private Table<VcsFileRevision> createTable(List<VcsHistoryColumn> additionalColumns) {
+        Table<VcsFileRevision> table = Table.create(myModel);
+        table.setAllowMultipleSelect(true);
+        FileHistoryColumns<VcsFileRevision> columns =
+            new FileHistoryColumns<>(table::addColumn, revision -> revision, this::isCurrentRevision, true);
+        addColumns(columns, true, additionalColumns);
+        table.setSpeedSearchConverter(FileHistoryPanelImpl::getSearchText);
+        table.addSelectListener(event -> onSelectionChanged());
+        table.addDoubleClickListener(event -> showDiff());
+        table.addContextMenuListener(this::showContextMenu);
+        return table;
     }
 
     @RequiredUIAccess
-    public void scheduleRefresh(boolean canUseLastRevision) {
-        refreshUiAndScheduleDataRefresh(canUseLastRevision);
+    private TreeTable<TreeItem<VcsFileRevision>> createTreeTable(List<VcsHistoryColumn> additionalColumns) {
+        TreeTable<TreeItem<VcsFileRevision>> table = TreeTable.create(new RevisionTreeModel());
+        table.setAllowMultipleSelect(true);
+        table.setTreeColumnHeader(VcsLocalize.columnNameRevisionVersion());
+        FileHistoryColumns<TreeItem<VcsFileRevision>> columns =
+            new FileHistoryColumns<>(table::addColumn, TreeItem::getData, this::isCurrentRevision, false);
+        addColumns(columns, false, additionalColumns);
+        table.setSpeedSearchConverter(node -> {
+            TreeItem<VcsFileRevision> item = node.getValue();
+            return item == null ? "" : getSearchText(item.getData());
+        });
+        table.addSelectListener(event -> onSelectionChanged());
+        table.addContextMenuListener(this::showContextMenu);
+        return table;
     }
 
-    public @Nullable VcsRevisionNumber getStartingRevision() {
-        return myStartingRevision;
+    private void addColumns(FileHistoryColumns<?> columns, boolean addRevision, List<VcsHistoryColumn> additionalColumns) {
+        if (addRevision) {
+            columns.addRevision(myRevisionsInOrderComparator);
+        }
+        if (!myProvider.isDateOmittable()) {
+            columns.addDate();
+        }
+        columns.addAuthor();
+        columns.addAdditional(additionalColumns);
+        columns.addMessage();
     }
 
-    private DualViewColumnInfo[] createColumnList(
-        Project project,
-        VcsHistoryProvider provider,
-        List<VcsHistoryColumn> additionalColumns
-    ) {
-        ArrayList<DualViewColumnInfo> columns = new ArrayList<>();
-        columns.add(new RevisionColumnInfo(myRevisionsInOrderComparator));
-        if (!provider.isDateOmittable()) {
-            columns.add(new DateColumnInfo());
-        }
-        columns.add(new AuthorColumnInfo());
-        ArrayList<DualViewColumnInfo> additionalColumnInfo = new ArrayList<>();
-        for (VcsHistoryColumn additionalColumn : additionalColumns) {
-            additionalColumnInfo.add(new TreeNodeColumnInfoWrapper(new VcsHistoryColumnInfo(additionalColumn)));
-        }
-        columns.addAll(additionalColumnInfo);
-        columns.add(new MessageColumnInfo(project));
-        return columns.toArray(new DualViewColumnInfo[columns.size()]);
+    private static String getSearchText(VcsFileRevision revision) {
+        return FileHistoryColumns.getRevisionText(revision) + " " + StringUtil.notNullize(revision.getAuthor()) + " " +
+            FileHistoryColumns.getSubject(revision);
     }
 
-    private void refresh(VcsHistorySession session) {
-        myHistorySession = session;
-        refreshRevisionsOrder();
-        HistoryAsTreeProvider treeHistoryProvider = session.getHistoryAsTreeProvider();
-
-        if (myHistorySession.getRevisionList().isEmpty()) {
-            adjustEmptyText();
-        }
-
-        if (treeHistoryProvider != null) {
-            myDualView.setRoot(
-                new TreeNodeOnVcsRevision(null, treeHistoryProvider.createTreeOn(myHistorySession.getRevisionList())),
-                myTargetSelection
-            );
-        }
-        else {
-            myDualView.setRoot(
-                new TreeNodeOnVcsRevision(null, ContainerUtil.map(myHistorySession.getRevisionList(), TreeItem::new)),
-                myTargetSelection
-            );
-        }
-
-        myDualView.expandAll();
-        myDualView.repaint();
-    }
-
-    private void adjustEmptyText() {
-        VirtualFile virtualFile = myFilePath.getVirtualFile();
-        if ((virtualFile == null || !virtualFile.isValid()) && !myFilePath.getIOFile().exists()) {
-            setEmptyText(LocalizeValue.localizeTODO("File " + myFilePath.getName() + " not found"));
-        }
-        else if (myInRefresh) {
-            setEmptyText(CommonLocalize.treeNodeLoading());
-        }
-        else {
-            setEmptyText(StatusText.DEFAULT_EMPTY_TEXT);
-        }
-    }
-
-    private void setEmptyText(LocalizeValue emptyText) {
-        myDualView.setEmptyText(emptyText.get());
-    }
-
-    @Override
-    protected void addActionsTo(DefaultActionGroup group) {
-        addToGroup(false, group);
-    }
-
-    private void setupDualView(DefaultActionGroup group) {
-        myDualView.setShowGrid(true);
-        PopupHandler.installPopupHandler(myDualView.getTreeView(), group, ActionPlaces.UPDATE_POPUP, ActionManager.getInstance());
-        PopupHandler.installPopupHandler(myDualView.getFlatView(), group, ActionPlaces.UPDATE_POPUP, ActionManager.getInstance());
-        IdeFocusManager.getGlobalInstance().doForceFocusWhenFocusSettlesDown(myDualView);
-
-        myDualView.addListSelectionListener(e -> updateMessage());
-
-        myDualView.setRootVisible(false);
-
-        myDualView.expandAll();
-
-        TreeCellRenderer defaultCellRenderer = myDualView.getTree().getCellRenderer();
-
-        Supplier<VcsHistorySession> sessionGetter = () -> myHistorySession;
-        myDualView.setTreeCellRenderer(new MyTreeCellRenderer(defaultCellRenderer, sessionGetter));
-
-        myDualView.setCellWrapper(new MyCellWrapper(sessionGetter));
-
-        myDualView.installDoubleClickHandler(new MyDiffAction());
-
-        TableView flatView = myDualView.getFlatView();
-        TableViewModel sortableModel = flatView.getTableViewModel();
-        sortableModel.setSortable(true);
-
-        RowSorter<? extends TableModel> rowSorter = flatView.getRowSorter();
-        if (rowSorter != null) {
-            rowSorter.setSortKeys(Collections.singletonList(new RowSorter.SortKey(0, SortOrder.DESCENDING)));
-        }
-    }
-
-    private void updateMessage() {
-        List<TreeNodeOnVcsRevision> selection = getSelection();
-        myDetails.update(selection);
-        if (selection.isEmpty()) {
-            return;
-        }
-        if (myRevisionSelectionListener != null) {
-            myRevisionSelectionListener.accept(selection.get(0).getRevision());
-        }
-    }
-
-    @Override
-    protected JComponent createCenterPanel() {
-        mySplitter =
-            new OnePixelSplitter(true, "vcs.history.splitter.proportion", getConfiguration().FILE_HISTORY_SPLITTER_PROPORTION);
-        mySplitter.setFirstComponent(myDualView);
-
-        JScrollPane scrollPane = ScrollPaneFactory.createScrollPane(myDetails);
-        scrollPane.setBorder(IdeBorderFactory.createBorder(SideBorder.LEFT));
-
-        myDetailsSplitter = new OnePixelSplitter(false, "vcs.history.details.splitter.proportion", 0.5f);
-        myDetailsSplitter.setFirstComponent(scrollPane);
-        myDetailsSplitter.setSecondComponent(myAdditionalDetails);
-
-        setupDetails();
-        return mySplitter;
-    }
-
+    @RequiredUIAccess
     private void setupDetails() {
         boolean showDetails = !myIsStaticAndEmbedded && getConfiguration().SHOW_FILE_HISTORY_DETAILS;
-        myDualView.setViewBorder(IdeBorderFactory.createBorder(SideBorder.LEFT));
         mySplitter.setSecondComponent(showDetails ? myDetailsSplitter : null);
     }
 
+    private boolean isTreeShown() {
+        return myTreeTable != null && getConfiguration().SHOW_FILE_HISTORY_AS_TREE;
+    }
+
+    @RequiredUIAccess
     private void chooseView() {
-        if (getConfiguration().SHOW_FILE_HISTORY_AS_TREE) {
-            myDualView.switchToTheTreeMode();
-        }
-        else {
-            myDualView.switchToTheFlatMode();
-        }
+        Component view = isTreeShown() ? Objects.requireNonNull(myTreeTable) : myTable;
+        myViewLayout.setContent(ScrollableLayout.create(view));
+        myViewLayout.testPlaceholder();
     }
 
-    private VcsConfiguration getConfiguration() {
-        return VcsConfiguration.getInstance(myVcs.getProject());
+    @RequiredUIAccess
+    private void showContextMenu(ContextMenuEvent event) {
+        ActionPopupMenu menu = ActionManager.getInstance().createActionPopupMenu(ActionPlaces.UPDATE_POPUP, myPopupGroup);
+        menu.setTargetComponent(mySplitter);
+        InputDetails details = event.getInputDetails();
+        menu.show(event.getComponent(), details.getX(), details.getY());
     }
 
-    private DefaultActionGroup addToGroup(boolean popup, DefaultActionGroup result) {
+    private ActionGroup createActions(boolean popup) {
+        ActionManager actionManager = ActionManager.getInstance();
+        ActionGroup.Builder result = ActionGroup.newImmutableBuilder();
         if (popup) {
-            result.add(ActionManager.getInstance().getAction(IdeActions.ACTION_EDIT_SOURCE));
+            result.add(actionManager.getAction(IdeActions.ACTION_EDIT_SOURCE));
         }
 
-        MyDiffAction diffAction = new MyDiffAction();
-        diffAction.setShortcutSet(CommonShortcuts.getDiff());
-        result.add(diffAction);
+        result.add(myDiffAction);
+        result.add(actionManager.getAction("Vcs.ShowDiffWithLocal"));
 
-        result.add(ActionManager.getInstance().getAction("Vcs.ShowDiffWithLocal"));
-
-        AnAction diffGroup = ActionManager.getInstance().getAction(VCS_HISTORY_ACTIONS_GROUP);
+        AnAction diffGroup = actionManager.getAction(VCS_HISTORY_ACTIONS_GROUP);
         if (diffGroup != null) {
             result.add(diffGroup);
         }
         result.add(new MyCreatePatch());
-        result.add(new MyGetVersionAction());
+        result.add(new GetVersionAction());
         result.add(new MyAnnotateAction());
-        AnAction[] additionalActions = myProvider.getAdditionalActions(() -> refreshUiAndScheduleDataRefresh(true));
+        AnAction[] additionalActions =
+            myProvider.getAdditionalActions(() -> myProject.getUIAccess().giveIfNeed(() -> scheduleRefresh(true)));
         if (additionalActions != null) {
             for (AnAction additionalAction : additionalActions) {
                 if (popup || additionalAction.getTemplatePresentation().getIcon() != null) {
@@ -501,198 +348,295 @@ public class FileHistoryPanelImpl extends PanelWithActionsAndCloseButton impleme
             result.add(new MyShowDetailsAction());
         }
 
-        if (!popup && myHistorySession != null && myHistorySession.getHistoryAsTreeProvider() != null) {
-            result.add(new MyShowAsTreeAction());
+        if (!popup) {
+            if (myTreeTable != null) {
+                result.add(new MyShowAsTreeAction());
+            }
+            result.add(actionManager.getAction(IdeActions.ACTION_CONTEXT_HELP));
         }
+        return result.build();
+    }
 
-        return result;
+    // endregion
+
+    // region history
+
+    /**
+     * Shows a newer state of the history, the revisions may be still loading.
+     */
+    @RequiredUIAccess
+    public void setHistorySession(VcsHistorySession session) {
+        if (!myDisposed) {
+            setRevisions(session);
+        }
     }
 
     @RequiredUIAccess
-    private void refreshUiAndScheduleDataRefresh(boolean canUseLastRevisionCheck) {
-        myProject.getApplication().invokeAndWait(() -> {
-            if (myInRefresh) {
-                return;
-            }
-            myInRefresh = true;
-            myTargetSelection = myDualView.getFlatView().getSelectedObjects();
-
-            mySplitter.revalidate();
-            mySplitter.repaint();
-
-            myRefresherI.run(true, canUseLastRevisionCheck);
-        });
-    }
-
-    public AsynchConsumer<VcsHistorySession> getHistoryPanelRefresh() {
-        return myHistoryPanelRefresh;
-    }
-
-    @Override
-    public void uiDataSnapshot(DataSink sink) {
-        super.uiDataSnapshot(sink);
-        sink.lazy(Navigatable.KEY, () -> {
-            VcsFileRevision firstSelectedRevision = getFirstSelectedRevision();
-            List selectedItems = getSelection();
-            if (selectedItems.size() != 1) {
-                return null;
-            }
-            if (!myHistorySession.isContentAvailable(firstSelectedRevision)) {
-                return null;
-            }
-            VirtualFile virtualFileForRevision = createVirtualFileForRevision(firstSelectedRevision);
-            if (virtualFileForRevision != null) {
-                return OpenFileDescriptorFactory.getInstance(myVcs.getProject()).newBuilder(virtualFileForRevision).build();
-            }
-            return null;
-        });
-        sink.set(Project.KEY, myVcs.getProject());
-        sink.lazy(VcsDataKeys.VCS_FILE_REVISION, () -> getFirstSelectedRevision());
-        sink.lazy(VcsDataKeys.VCS_NON_LOCAL_HISTORY_SESSION, () -> myHistorySession != null ? !myHistorySession.hasLocalSource() : null);
-        sink.set(VcsDataKeys.VCS, myVcs.getKeyInstanceMethod());
-        sink.lazy(VcsDataKeys.VCS_FILE_REVISIONS, () -> getSelectedRevisions());
-        sink.set(VcsDataKeys.REMOTE_HISTORY_CHANGED_LISTENER, (Consumer<String>) s -> myDualView.rebuild());
-        sink.lazy(VcsDataKeys.CHANGES, () -> getChanges());
-        sink.lazy(VcsDataKeys.VCS_VIRTUAL_FILE, () -> {
-            VcsFileRevision firstSelectedRevision = getFirstSelectedRevision();
-            if (firstSelectedRevision == null) {
-                return null;
-            }
-            return createVirtualFileForRevision(firstSelectedRevision);
-        });
-        sink.set(VcsDataKeys.FILE_PATH, myFilePath);
-        sink.set(VcsDataKeys.IO_FILE, myFilePath.getIOFile());
-        sink.lazy(VirtualFile.KEY, () -> {
-            VirtualFile virtualFile = getVirtualFile();
-            return virtualFile == null || !virtualFile.isValid() ? null : virtualFile;
-        });
-        sink.set(VcsDataKeys.FILE_HISTORY_PANEL, this);
-        sink.set(VcsDataKeys.HISTORY_SESSION, myHistorySession);
-        sink.set(VcsDataKeys.HISTORY_PROVIDER, myProvider);
-        sink.set(CopyProvider.KEY, this);
-    }
-
-    private @Nullable Change[] getChanges() {
-        VcsFileRevision[] revisions = getSelectedRevisions();
-
-        if (revisions.length > 0) {
-            Arrays.sort(revisions, (o1, o2) -> o1.getRevisionNumber().compareTo(o2.getRevisionNumber()));
-
-            for (VcsFileRevision revision : revisions) {
-                if (!myHistorySession.isContentAvailable(revision)) {
-                    return null;
-                }
-            }
-
-            ContentRevision startRevision = new LoadedContentRevision(myFilePath, revisions[0], myVcs.getProject());
-            ContentRevision endRevision = (revisions.length == 1)
-                ? new CurrentContentRevision(myFilePath)
-                : new LoadedContentRevision(myFilePath, revisions[revisions.length - 1], myVcs.getProject());
-
-            return new Change[]{new Change(startRevision, endRevision)};
+    public void finishRefresh() {
+        if (myDisposed) {
+            return;
         }
-        return null;
-    }
-
-    private VirtualFile createVirtualFileForRevision(VcsFileRevision revision) {
-        if (!myRevisionToVirtualFile.containsKey(revision)) {
-            FilePath filePath = (revision instanceof VcsFileRevisionEx vcsFileRevision ? vcsFileRevision.getPath() : myFilePath);
-            myRevisionToVirtualFile.put(revision, filePath.isDirectory()
-                ? new VcsVirtualFolder(filePath.getPath(), null, VcsFileSystem.getInstance())
-                : new VcsVirtualFile(filePath.getPath(), revision, VcsFileSystem.getInstance()));
+        myInRefresh = false;
+        updateEmptyText();
+        TreeTable<TreeItem<VcsFileRevision>> treeTable = myTreeTable;
+        if (treeTable != null) {
+            treeTable.expandAll();
         }
-        return myRevisionToVirtualFile.get(revision);
     }
 
-    private List<TreeNodeOnVcsRevision> getSelection() {
-        //noinspection unchecked
-        return myDualView.getSelection();
-    }
+    @RequiredUIAccess
+    private void setRevisions(VcsHistorySession session) {
+        List<VcsFileRevision> shown = new ArrayList<>(myModel.getSize());
+        myModel.forEach(shown::add);
+        List<VcsFileRevision> revisions = List.copyOf(session.getRevisionList());
+        boolean sameCurrentRevision =
+            Objects.equals(myHistorySession.getCurrentRevisionNumber(), session.getCurrentRevisionNumber());
 
-    private @Nullable VcsFileRevision getFirstSelectedRevision() {
-        List<TreeNodeOnVcsRevision> selection = getSelection();
-        if (selection.isEmpty()) {
-            return null;
+        myHistorySession = session;
+        refreshRevisionsOrder(revisions);
+
+        if (!shown.isEmpty() && sameCurrentRevision && revisions.size() >= shown.size() && revisions.subList(0, shown.size()).equals(shown)) {
+            // while the history is loading only new revisions come, the selection and the scroll position are kept
+            for (VcsFileRevision revision : revisions.subList(shown.size(), revisions.size())) {
+                myModel.add(revision);
+            }
         }
-        return selection.get(0).getRevision();
-    }
-
-    public VcsFileRevision[] getSelectedRevisions() {
-        List<TreeNodeOnVcsRevision> selection = getSelection();
-        VcsFileRevision[] result = new VcsFileRevision[selection.size()];
-        for (int i = 0; i < selection.size(); i++) {
-            result[i] = selection.get(i).getRevision();
+        else {
+            replaceRevisions(revisions);
         }
-        return result;
+
+        HistoryAsTreeProvider treeProvider = session.getHistoryAsTreeProvider();
+        if (myTreeTable != null && treeProvider != null && !revisions.equals(shown)) {
+            myRoots = treeProvider.createTreeOn(revisions);
+            myTreeTable.refreshAll();
+        }
+        updateEmptyText();
     }
 
-    @Override
-    public void dispose() {
-        myDualView.dispose();
+    @RequiredUIAccess
+    private void replaceRevisions(List<VcsFileRevision> revisions) {
+        Set<VcsRevisionNumber> selected = new HashSet<>();
+        for (VcsFileRevision revision : myTable.getSelectedItems()) {
+            selected.add(revision.getRevisionNumber());
+        }
+        myModel.replaceAll(revisions);
+        if (!selected.isEmpty()) {
+            myTable.selectItems(revisions.stream().filter(revision -> selected.contains(revision.getRevisionNumber())).toList());
+        }
+    }
+
+    @RequiredUIAccess
+    private void updateEmptyText() {
+        myEmptyLabel.setText(getEmptyText());
+        myViewLayout.testPlaceholder();
+    }
+
+    private LocalizeValue getEmptyText() {
+        VirtualFile virtualFile = myFilePath.getVirtualFile();
+        if ((virtualFile == null || !virtualFile.isValid()) && !myFilePath.getIOFile().exists()) {
+            return VcsLocalize.historyFileNotFound(myFilePath.getName());
+        }
+        return myInRefresh ? CommonLocalize.treeNodeLoading() : VcsLocalize.historyEmpty();
+    }
+
+    private void refreshIfChanged() {
+        try {
+            if (!myDisposed && !myInRefresh && myProject.getApplication().isActive() && myHistorySession.shouldBeRefreshed()) {
+                myProject.getUIAccess().give(() -> scheduleRefresh(true));
+            }
+        }
+        catch (Exception e) {
+            LOG.warn(e);
+        }
+    }
+
+    @RequiredUIAccess
+    public void scheduleRefresh(boolean canUseLastRevision) {
+        if (myInRefresh || myDisposed) {
+            return;
+        }
+        myInRefresh = true;
+        myRefresherI.run(true, canUseLastRevision);
+    }
+
+    private void refreshRevisionsOrder(List<VcsFileRevision> revisions) {
+        myRevisionsOrder.clear();
+
+        int cnt = 0;
+        for (VcsFileRevision revision : revisions) {
+            myRevisionsOrder.put(revision.getRevisionNumber(), cnt);
+            ++cnt;
+        }
+    }
+
+    private boolean isCurrentRevision(VcsFileRevision revision) {
+        return myHistorySession.isCurrentRevision(revision.getRevisionNumber());
+    }
+
+    // endregion
+
+    public static String getPresentableText(VcsFileRevision revision, boolean withMessage) {
+        // implementation reflected by consulo.versionControlSystem.log.impl.internal.ui.VcsLogGraphTable.getPresentableText()
+        StringBuilder sb = new StringBuilder();
+        sb.append(FileHistoryColumns.getRevisionText(revision)).append(" ");
+        sb.append(revision.getAuthor());
+        long time = revision.getRevisionDate().getTime();
+        sb.append(" on ").append(DateFormatUtil.formatDate(time)).append(" at ").append(DateFormatUtil.formatTime(time));
+        if (revision instanceof VcsFileRevisionEx vcsFileRevision
+            && !Objects.equals(revision.getAuthor(), vcsFileRevision.getCommitterName())) {
+            sb.append(" (committed by ").append(vcsFileRevision.getCommitterName()).append(")");
+        }
+        if (withMessage) {
+            sb.append(" ").append(FileHistoryColumns.getSubject(revision));
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Checks if the given historyPanel shows the history for given path and revision number.
+     */
+    public static boolean sameHistories(
+        FileHistoryPanelImpl historyPanel,
+        FilePath path,
+        @Nullable VcsRevisionNumber startingRevisionNumber
+    ) {
+        String existingRevision = historyPanel.myStartingRevision == null ? null : historyPanel.myStartingRevision.asString();
+        String newRevision = startingRevisionNumber == null ? null : startingRevisionNumber.asString();
+        return historyPanel.myFilePath.equals(path) && Objects.equals(existingRevision, newRevision);
     }
 
     public FileHistoryRefresherI getRefresher() {
         return myRefresherI;
     }
 
-    public FilePath getFilePath() {
-        return myFilePath;
-    }
-
-    public @Nullable VirtualFile getVirtualFile() {
-        return myFilePath.getVirtualFile();
-    }
-
-    private void refreshRevisionsOrder() {
-        List<VcsFileRevision> list = myHistorySession.getRevisionList();
-        myRevisionsOrder.clear();
-
-        int cnt = 0;
-        for (VcsFileRevision revision : list) {
-            myRevisionsOrder.put(revision.getRevisionNumber(), cnt);
-            ++cnt;
-        }
-    }
-
-    public void setIsStaticAndEmbedded(boolean isStaticAndEmbedded) {
-        myIsStaticAndEmbedded = isStaticAndEmbedded;
-        myDualView.setZipByHeight(isStaticAndEmbedded);
-        myDualView.getFlatView().updateColumnSizes();
-        if (myIsStaticAndEmbedded) {
-            disableClose();
-            myDualView.getFlatView().getTableHeader().setBorder(IdeBorderFactory.createBorder(SideBorder.TOP));
-            myDualView.getTreeView().getTableHeader().setBorder(IdeBorderFactory.createBorder(SideBorder.TOP));
-            myDualView.getFlatView().setBorder(null);
-            myDualView.getTreeView().setBorder(null);
-        }
-    }
-
     public void setBottomRevisionForShowDiff(VcsFileRevision bottomRevisionForShowDiff) {
         myBottomRevisionForShowDiff = bottomRevisionForShowDiff;
     }
 
-    @Override
-    public boolean equals(Object obj) {
-        return obj instanceof FileHistoryPanelImpl fileHistoryPanel && sameHistories(fileHistoryPanel, myFilePath, myStartingRevision);
+    private VcsConfiguration getConfiguration() {
+        return VcsConfiguration.getInstance(myProject);
     }
 
     @Override
-    public int hashCode() {
-        int result = myFilePath.hashCode();
-        result =
-            31 * result + (myStartingRevision != null ? myStartingRevision.asString().hashCode() : 0); // NB: asString to conform to equals
+    public void dispose() {
+        myDisposed = true;
+        myRefreshTimer.cancel(false);
+    }
+
+    // region selection
+
+    @RequiredUIAccess
+    private void onSelectionChanged() {
+        List<VcsFileRevision> selection = getSelection();
+        myDetails.update(selection);
+        if (!selection.isEmpty() && myRevisionSelectionListener != null) {
+            myRevisionSelectionListener.accept(selection.get(0));
+        }
+    }
+
+    private List<VcsFileRevision> getSelection() {
+        TreeTable<TreeItem<VcsFileRevision>> treeTable = myTreeTable;
+        if (treeTable == null || !isTreeShown()) {
+            return myTable.getSelectedItems();
+        }
+        List<VcsFileRevision> result = new ArrayList<>();
+        for (TreeNode<TreeItem<VcsFileRevision>> node : treeTable.getSelectedNodes()) {
+            TreeItem<VcsFileRevision> item = node.getValue();
+            if (item != null) {
+                result.add(item.getData());
+            }
+        }
         return result;
+    }
+
+    public VcsFileRevision[] getSelectedRevisions() {
+        return getSelection().toArray(new VcsFileRevision[0]);
+    }
+
+    @Override
+    public void uiDataSnapshot(DataSink sink) {
+        VcsFileRevision[] revisions = getSelectedRevisions();
+        VcsFileRevision firstRevision = revisions.length == 0 ? null : revisions[0];
+        VcsHistorySession session = myHistorySession;
+
+        sink.set(HelpManager.HELP_ID, StringUtil.notNullize(myProvider.getHelpId(), "reference.versionControl.toolwindow.history"));
+        sink.set(Project.KEY, myProject);
+        sink.set(VcsDataKeys.VCS, myVcs.getKeyInstanceMethod());
+        sink.set(VcsDataKeys.VCS_FILE_REVISION, firstRevision);
+        sink.set(VcsDataKeys.VCS_FILE_REVISIONS, revisions);
+        sink.set(VcsDataKeys.VCS_NON_LOCAL_HISTORY_SESSION, !session.hasLocalSource());
+        sink.set(VcsDataKeys.REMOTE_HISTORY_CHANGED_LISTENER, s -> myProject.getUIAccess().giveIfNeed(this::redraw));
+        if (firstRevision != null) {
+            VirtualFile revisionFile = createVirtualFileForRevision(firstRevision);
+            sink.set(VcsDataKeys.VCS_VIRTUAL_FILE, revisionFile);
+            sink.lazy(Navigatable.KEY, () -> {
+                if (revisions.length != 1 || !session.isContentAvailable(firstRevision)) {
+                    return null;
+                }
+                return OpenFileDescriptorFactory.getInstance(myProject).newBuilder(revisionFile).build();
+            });
+            sink.lazy(VcsDataKeys.CHANGES, () -> getChanges(session, revisions));
+        }
+        sink.set(VcsDataKeys.FILE_PATH, myFilePath);
+        sink.set(VcsDataKeys.IO_FILE, myFilePath.getIOFile());
+        sink.lazy(VirtualFile.KEY, () -> {
+            VirtualFile virtualFile = myFilePath.getVirtualFile();
+            return virtualFile == null || !virtualFile.isValid() ? null : virtualFile;
+        });
+        sink.set(VcsDataKeys.HISTORY_SESSION, session);
+        sink.set(VcsDataKeys.HISTORY_PROVIDER, myProvider);
+        sink.set(CopyProvider.KEY, this);
+    }
+
+    @RequiredUIAccess
+    private void redraw() {
+        myModel.forEach(myModel::update);
+        if (myTreeTable != null) {
+            myTreeTable.refreshAll();
+        }
+    }
+
+    private Change @Nullable [] getChanges(VcsHistorySession session, VcsFileRevision[] selected) {
+        VcsFileRevision[] revisions = selected.clone();
+        Arrays.sort(revisions, Comparator.comparing(VcsFileRevision::getRevisionNumber));
+
+        for (VcsFileRevision revision : revisions) {
+            if (!session.isContentAvailable(revision)) {
+                return null;
+            }
+        }
+
+        ContentRevision startRevision = new LoadedContentRevision(myFilePath, revisions[0], myProject);
+        ContentRevision endRevision = revisions.length == 1
+            ? new CurrentContentRevision(myFilePath)
+            : new LoadedContentRevision(myFilePath, revisions[revisions.length - 1], myProject);
+
+        return new Change[]{new Change(startRevision, endRevision)};
+    }
+
+    private VirtualFile createVirtualFileForRevision(VcsFileRevision revision) {
+        return myRevisionToVirtualFile.computeIfAbsent(revision, key -> {
+            FilePath filePath = key instanceof VcsFileRevisionEx vcsFileRevision ? vcsFileRevision.getPath() : myFilePath;
+            return filePath.isDirectory()
+                ? new VcsVirtualFolder(filePath.getPath(), null, VcsFileSystem.getInstance())
+                : new VcsVirtualFile(filePath.getPath(), key, VcsFileSystem.getInstance());
+        });
     }
 
     @Override
     public void performCopy(DataContext dataContext) {
-        String text = StringUtil.join(getSelectedRevisions(), revision -> getPresentableText(revision, true), "\n");
-        CopyPasteManager.getInstance().setContents(new StringSelection(text));
+        VcsFileRevision[] revisions = dataContext.getData(VcsDataKeys.VCS_FILE_REVISIONS);
+        if (revisions != null) {
+            myProject.getUIAccess().getClipboard().setText(
+                StringUtil.join(revisions, revision -> getPresentableText(revision, true), "\n")
+            );
+        }
     }
 
     @Override
     public boolean isCopyEnabled(DataContext dataContext) {
-        return getSelection().size() > 0;
+        VcsFileRevision[] revisions = dataContext.getData(VcsDataKeys.VCS_FILE_REVISIONS);
+        return revisions != null && revisions.length > 0;
     }
 
     @Override
@@ -700,213 +644,28 @@ public class FileHistoryPanelImpl extends PanelWithActionsAndCloseButton impleme
         return true;
     }
 
-    @Override
-    public void globalSchemeChange(EditorColorsScheme scheme) {
-        updateMessage();
+    // endregion
+
+    // region diff
+
+    @RequiredUIAccess
+    private void showDiff() {
+        DataContext dataContext = DataManager.getInstance().getDataContext(mySplitter);
+        AnActionEvent event = AnActionEvent.createFromDataContext(ActionPlaces.UPDATE_POPUP, null, dataContext);
+        myDiffAction.actionPerformed(event);
     }
 
-    public static class RevisionColumnInfo extends VcsColumnInfo<VcsRevisionNumber> {
-        private final Comparator<VcsFileRevision> myComparator;
-
-        public RevisionColumnInfo(Comparator<VcsFileRevision> comparator) {
-            super(VcsLocalize.columnNameRevisionVersion());
-            myComparator = comparator;
+    private VcsFileRevision getPreviousRevision(VcsFileRevision revision) {
+        // the order of the history, the table may be sorted by the author
+        List<VcsFileRevision> revisions = myHistorySession.getRevisionList();
+        int index = revisions.indexOf(revision);
+        if (index >= 0 && index + 1 < revisions.size()) {
+            return revisions.get(index + 1);
         }
-
-        static String toString(VcsFileRevision o, boolean shortVersion) {
-            VcsRevisionNumber number = o.getRevisionNumber();
-            return shortVersion && number instanceof ShortVcsRevisionNumber shortVcsRevisionNumber
-                ? shortVcsRevisionNumber.toShortString()
-                : number.asString();
-        }
-
-        @Override
-        protected VcsRevisionNumber getDataOf(VcsFileRevision object) {
-            return object.getRevisionNumber();
-        }
-
-        @Override
-        public Comparator<VcsFileRevision> getComparator() {
-            return myComparator;
-        }
-
-        @Override
-        public String valueOf(VcsFileRevision object) {
-            return toString(object, true);
-        }
-
-        @Override
-        public String getPreferredStringValue() {
-            return StringUtil.repeatSymbol('m', 10);
-        }
+        return myBottomRevisionForShowDiff != null ? myBottomRevisionForShowDiff : VcsFileRevision.NULL;
     }
 
-    public static class DateColumnInfo extends VcsColumnInfo<String> {
-        public DateColumnInfo() {
-            super(VcsLocalize.columnNameRevisionDate());
-        }
-
-        static String toString(VcsFileRevision object) {
-            Date date = object.getRevisionDate();
-            if (date == null) {
-                return "";
-            }
-            return DateFormatUtil.formatPrettyDateTime(date);
-        }
-
-        @Override
-        protected String getDataOf(VcsFileRevision object) {
-            return toString(object);
-        }
-
-        @Override
-        public int compare(VcsFileRevision o1, VcsFileRevision o2) {
-            return Comparing.compare(o1.getRevisionDate(), o2.getRevisionDate());
-        }
-
-        @Override
-        public String getPreferredStringValue() {
-            return DateFormatUtil.formatPrettyDateTime(Clock.getTime() + 1000);
-        }
-    }
-
-    private static class AuthorCellRenderer extends ColoredTableCellRenderer {
-        private String myTooltipText;
-
-        /**
-         * @noinspection MethodNamesDifferingOnlyByCase
-         */
-        public void setTooltipText(String text) {
-            myTooltipText = text;
-        }
-
-        @Override
-        protected void customizeCellRenderer(
-            JTable table,
-            @Nullable Object value,
-            boolean selected,
-            boolean hasFocus,
-            int row,
-            int column
-        ) {
-            setToolTipText(myTooltipText);
-            if (selected || hasFocus) {
-                setBackground(table.getSelectionBackground());
-                setForeground(table.getSelectionForeground());
-            }
-            else {
-                setBackground(table.getBackground());
-                setForeground(table.getForeground());
-            }
-            if (value != null) {
-                append(value.toString());
-            }
-        }
-    }
-
-    public static class AuthorColumnInfo extends VcsColumnInfo<String> {
-        private final TableCellRenderer AUTHOR_RENDERER = new AuthorCellRenderer();
-
-        public AuthorColumnInfo() {
-            super(VcsLocalize.columnNameRevisionListAuthor());
-        }
-
-        static String toString(VcsFileRevision o) {
-            VcsFileRevision rev = o;
-            if (o instanceof TreeNodeOnVcsRevision treeNodeOnVcsRevision) {
-                rev = treeNodeOnVcsRevision.getRevision();
-            }
-            if (rev instanceof VcsFileRevisionEx vcsFileRevision && !Objects.equals(rev.getAuthor(), vcsFileRevision.getCommitterName())) {
-                return o.getAuthor() + "*";
-            }
-            return o.getAuthor();
-        }
-
-        @Override
-        protected String getDataOf(VcsFileRevision object) {
-            return toString(object);
-        }
-
-        @Override
-        public TableCellRenderer getRenderer(VcsFileRevision revision) {
-            return AUTHOR_RENDERER;
-        }
-
-        @Override
-        public TableCellRenderer getCustomizedRenderer(VcsFileRevision value, TableCellRenderer renderer) {
-            if (renderer instanceof AuthorCellRenderer authorCellRenderer) {
-                VcsFileRevision revision = value;
-                if (value instanceof TreeNodeOnVcsRevision treeNodeOnVcsRevision) {
-                    revision = treeNodeOnVcsRevision.getRevision();
-                }
-
-                if (revision instanceof VcsFileRevisionEx ex) {
-                    StringBuilder sb = new StringBuilder(StringUtil.notNullize(ex.getAuthor()));
-                    if (ex.getAuthorEmail() != null) {
-                        sb.append(" &lt;").append(ex.getAuthorEmail()).append("&gt;");
-                    }
-                    if (ex.getCommitterName() != null && !Comparing.equal(ex.getAuthor(), ex.getCommitterName())) {
-                        sb.append(", via ").append(ex.getCommitterName());
-                        if (ex.getCommitterEmail() != null) {
-                            sb.append(" &lt;").append(ex.getCommitterEmail()).append("&gt;");
-                        }
-                    }
-                    authorCellRenderer.setTooltipText(sb.toString());
-                }
-            }
-
-            return renderer;
-        }
-
-        @Override
-        public String getPreferredStringValue() {
-            return StringUtil.repeatSymbol('m', 14);
-        }
-    }
-
-    public static class MessageColumnInfo extends VcsColumnInfo<String> {
-        private final ColoredTableCellRenderer myRenderer;
-        private final IssueLinkRenderer myIssueLinkRenderer;
-
-        public MessageColumnInfo(Project project) {
-            super(VcsLocalize.labelSelectedRevisionCommitMessage());
-            myRenderer = new ColoredTableCellRenderer() {
-                @Override
-                protected void customizeCellRenderer(JTable table, Object value, boolean selected, boolean hasFocus, int row, int column) {
-                    setOpaque(selected);
-                    if (value instanceof String message) {
-                        myIssueLinkRenderer.appendTextWithLinks(message);
-                    }
-                }
-            };
-            myIssueLinkRenderer = new IssueLinkRenderer(project, myRenderer);
-        }
-
-        public static String getSubject(VcsFileRevision object) {
-            String originalMessage = object.getCommitMessage();
-            if (originalMessage == null) {
-                return "";
-            }
-
-            int index = StringUtil.indexOfAny(originalMessage, "\n\r");
-            return index == -1 ? originalMessage : originalMessage.substring(0, index);
-        }
-
-        @Override
-        protected String getDataOf(VcsFileRevision object) {
-            return getSubject(object);
-        }
-
-        @Override
-        public String getPreferredStringValue() {
-            return StringUtil.repeatSymbol('m', 80);
-        }
-
-        @Override
-        public TableCellRenderer getRenderer(VcsFileRevision p0) {
-            return myRenderer;
-        }
-    }
+    // endregion
 
     private static class LoadedContentRevision implements ByteBackedContentRevision {
         private final FilePath myFile;
@@ -950,164 +709,13 @@ public class FileHistoryPanelImpl extends PanelWithActionsAndCloseButton impleme
         }
     }
 
-    abstract static class AbstractActionForSomeSelection extends LegacyDumbAwareAction {
-        private final int mySuitableSelectedElements;
-        private final FileHistoryPanelImpl mySelectionProvider;
-
-        public AbstractActionForSomeSelection(
-            LocalizeValue name,
-            LocalizeValue description,
-            Image icon,
-            int suitableSelectionSize,
-            FileHistoryPanelImpl tableProvider
-        ) {
-            super(name, description, icon);
-            mySuitableSelectedElements = suitableSelectionSize;
-            mySelectionProvider = tableProvider;
-        }
-
-        protected abstract void executeAction(AnActionEvent e);
-
-        public boolean isEnabled() {
-            return mySelectionProvider.getSelection().size() == mySuitableSelectedElements;
-        }
-
-        @Override
-        @RequiredUIAccess
-        public void actionPerformed(AnActionEvent e) {
-            if (!isEnabled()) {
-                return;
-            }
-            executeAction(e);
-        }
-
-        @Override
-        @RequiredUIAccess
-        public void update(AnActionEvent e) {
-            Presentation presentation = e.getPresentation();
-            presentation.setVisible(true);
-            presentation.setEnabled(isEnabled());
-        }
-    }
-
-    abstract static class VcsColumnInfo<T extends Comparable<T>> extends DualViewColumnInfo<VcsFileRevision, String>
-        implements Comparator<VcsFileRevision> {
-        public VcsColumnInfo(LocalizeValue name) {
-            super(name);
-        }
-
-        protected abstract T getDataOf(VcsFileRevision o);
-
-        @Override
-        public Comparator<VcsFileRevision> getComparator() {
-            return this;
-        }
-
-        @Override
-        public String valueOf(VcsFileRevision object) {
-            T result = getDataOf(object);
-            return result == null ? "" : result.toString();
-        }
-
-        @Override
-        public int compare(VcsFileRevision o1, VcsFileRevision o2) {
-            return Comparing.compare(getDataOf(o1), getDataOf(o2));
-        }
-
-        @Override
-        public boolean shouldBeShownIsTheTree() {
-            return true;
-        }
-
-        @Override
-        public boolean shouldBeShownIsTheTable() {
-            return true;
-        }
-    }
-
-    private static class MyTreeCellRenderer implements TreeCellRenderer {
-        private final TreeCellRenderer myDefaultCellRenderer;
-        private final Supplier<VcsHistorySession> myHistorySession;
-
-        public MyTreeCellRenderer(TreeCellRenderer defaultCellRenderer, Supplier<VcsHistorySession> historySession) {
-            myDefaultCellRenderer = defaultCellRenderer;
-            myHistorySession = historySession;
-        }
-
-        @Override
-        public Component getTreeCellRendererComponent(
-            JTree tree,
-            Object value,
-            boolean selected,
-            boolean expanded,
-            boolean leaf,
-            int row,
-            boolean hasFocus
-        ) {
-            Component result =
-                myDefaultCellRenderer.getTreeCellRendererComponent(tree, value, selected, expanded, leaf, row, hasFocus);
-
-            TreePath path = tree.getPathForRow(row);
-            if (path == null) {
-                return result;
-            }
-            VcsFileRevision revision = row >= 0 ? (VcsFileRevision) path.getLastPathComponent() : null;
-
-            if (revision != null) {
-                if (myHistorySession.get().isCurrentRevision(revision.getRevisionNumber())) {
-                    makeBold(result);
-                }
-                if (!selected && myHistorySession.get().isCurrentRevision(revision.getRevisionNumber())) {
-                    result.setBackground(new JBColor(new Color(188, 227, 231), new Color(188, 227, 231)));
-                }
-                ((JComponent) result).setOpaque(false);
-            }
-            else if (selected) {
-                result.setBackground(UIUtil.getTableSelectionBackground());
-            }
-            else {
-                result.setBackground(UIUtil.getTableBackground());
-            }
-
-            return result;
-        }
-    }
-
-    private static class MyCellWrapper implements CellWrapper {
-        private final Supplier<VcsHistorySession> myHistorySession;
-
-        public MyCellWrapper(Supplier<VcsHistorySession> historySession) {
-            myHistorySession = historySession;
-        }
-
-        @Override
-        public void wrap(
-            Component component,
-            JTable table,
-            Object value,
-            boolean isSelected,
-            boolean hasFocus,
-            int row,
-            int column,
-            Object treeNode
-        ) {
-            VcsFileRevision revision = (VcsFileRevision) treeNode;
-            if (revision == null) {
-                return;
-            }
-            if (myHistorySession.get().isCurrentRevision(revision.getRevisionNumber())) {
-                makeBold(component);
-            }
-        }
-    }
-
     private static class FolderPatchCreationTask extends Task.Backgroundable {
         private final AbstractVcs myVcs;
-        private final TreeNodeOnVcsRevision myRevision;
+        private final VcsFileRevision myRevision;
         private CommittedChangeList myList;
         private VcsException myException;
 
-        private FolderPatchCreationTask(AbstractVcs vcs, TreeNodeOnVcsRevision revision) {
+        private FolderPatchCreationTask(AbstractVcs vcs, VcsFileRevision revision) {
             super(vcs.getProject(), VcsLocalize.createPatchLoadingContentProgress(), true);
             myVcs = vcs;
             myRevision = revision;
@@ -1124,7 +732,7 @@ public class FileHistoryPanelImpl extends PanelWithActionsAndCloseButton impleme
                 return;
             }
             VcsVirtualFile vf =
-                new VcsVirtualFile(changedRepositoryPath.toPresentableString(), myRevision.getRevision(), VcsFileSystem.getInstance());
+                new VcsVirtualFile(changedRepositoryPath.toPresentableString(), myRevision, VcsFileSystem.getInstance());
             try {
                 myList = AbstractVcsHelperImpl.getRemoteList(myVcs, myRevision.getRevisionNumber(), vf);
                 //myList = provider.getOneList(vf, myRevision.getRevisionNumber());
@@ -1150,8 +758,34 @@ public class FileHistoryPanelImpl extends PanelWithActionsAndCloseButton impleme
         }
     }
 
+    private final class RevisionTreeModel implements TreeModel<TreeItem<VcsFileRevision>> {
+        @Override
+        public void buildChildren(
+            Function<TreeItem<VcsFileRevision>, TreeNode<TreeItem<VcsFileRevision>>> nodeFactory,
+            @Nullable TreeItem<VcsFileRevision> parentValue
+        ) {
+            for (TreeItem<VcsFileRevision> item : parentValue == null ? myRoots : parentValue.getChildren()) {
+                TreeNode<TreeItem<VcsFileRevision>> node = nodeFactory.apply(item);
+                node.setLeaf(item.getChildren().isEmpty());
+                node.setRenderer((value, presentation) -> {
+                    VcsFileRevision revision = value.getData();
+                    presentation.append(
+                        FileHistoryColumns.getRevisionText(revision),
+                        FileHistoryColumns.getAttribute(isCurrentRevision(revision))
+                    );
+                });
+            }
+        }
+
+        @Override
+        public boolean onDoubleClick(Tree<TreeItem<VcsFileRevision>> tree, TreeNode<TreeItem<VcsFileRevision>> node) {
+            showDiff();
+            return false;
+        }
+    }
+
     private class MyShowAsTreeAction extends ToggleAction implements DumbAware {
-        public MyShowAsTreeAction() {
+        private MyShowAsTreeAction() {
             super(VcsLocalize.actionNameShowFilesAsTree(), LocalizeValue.empty(), PlatformIconGroup.actionsShowastree());
         }
 
@@ -1161,235 +795,47 @@ public class FileHistoryPanelImpl extends PanelWithActionsAndCloseButton impleme
         }
 
         @Override
+        @RequiredUIAccess
         public void setSelected(AnActionEvent e, boolean state) {
             getConfiguration().SHOW_FILE_HISTORY_AS_TREE = state;
             chooseView();
+            onSelectionChanged();
         }
     }
 
-    private class MyDiffAction extends AbstractActionForSomeSelection {
-        public MyDiffAction() {
-            super(
-                VcsLocalize.actionNameCompare(),
-                VcsLocalize.actionDescriptionCompare(),
-                PlatformIconGroup.actionsDiff(),
-                2,
-                FileHistoryPanelImpl.this
-            );
+    private class MyDiffAction extends FileHistoryAction {
+        private MyDiffAction() {
+            super(VcsLocalize.actionNameCompare(), VcsLocalize.actionDescriptionCompare(), PlatformIconGroup.actionsDiff());
+            setShortcutSet(CommonShortcuts.getDiff());
         }
 
         @Override
-        protected void executeAction(AnActionEvent e) {
-            List<TreeNodeOnVcsRevision> sel = getSelection();
+        @RequiredReadAction
+        protected boolean isEnabled(AnActionEvent e) {
+            VcsFileRevision[] revisions = e.getData(VcsDataKeys.VCS_FILE_REVISIONS);
+            return revisions != null && isEnabled(revisions);
+        }
 
-            int selectionSize = sel.size();
-            if (selectionSize > 1) {
-                List<VcsFileRevision> selectedRevisions =
-                    ContainerUtil.sorted(ContainerUtil.map(sel, TreeNodeOnVcsRevision::getRevision), myRevisionsInOrderComparator);
-                VcsFileRevision olderRevision = selectedRevisions.get(0);
-                VcsFileRevision newestRevision = selectedRevisions.get(sel.size() - 1);
-                myDiffHandler.showDiffForTwo(e.getRequiredData(Project.KEY), myFilePath, olderRevision, newestRevision);
-            }
-            else if (selectionSize == 1) {
-                TableView<TreeNodeOnVcsRevision> flatView = myDualView.getFlatView();
-                int selectedRow = flatView.getSelectedRow();
-                VcsFileRevision revision = getFirstSelectedRevision();
-
-                VcsFileRevision previousRevision;
-                if (selectedRow == (flatView.getRowCount() - 1)) {
-                    // no previous
-                    previousRevision = myBottomRevisionForShowDiff != null ? myBottomRevisionForShowDiff : VcsFileRevision.NULL;
-                }
-                else {
-                    previousRevision = flatView.getRow(selectedRow + 1).getRevision();
-                }
-
-                if (revision != null) {
-                    myDiffHandler.showDiffForOne(e, e.getRequiredData(Project.KEY), myFilePath, previousRevision, revision);
-                }
-            }
+        private boolean isEnabled(VcsFileRevision[] revisions) {
+            return revisions.length > 0
+                && myHistorySession.isContentAvailable(revisions[0])
+                && myHistorySession.isContentAvailable(revisions[revisions.length - 1]);
         }
 
         @Override
-        public void update(AnActionEvent e) {
-            super.update(e);
-            int selectionSize = getSelection().size();
-            e.getPresentation().setEnabled(selectionSize > 0 && isEnabled());
-        }
-
-        @Override
-        public boolean isEnabled() {
-            int selectionSize = getSelection().size();
-            if (selectionSize == 1) {
-                List<TreeNodeOnVcsRevision> sel = getSelection();
-                return myHistorySession.isContentAvailable(sel.get(0));
-            }
-            else if (selectionSize > 1) {
-                return isDiffEnabled();
-            }
-            return false;
-        }
-
-        private boolean isDiffEnabled() {
-            List<TreeNodeOnVcsRevision> sel = getSelection();
-            return myHistorySession.isContentAvailable(sel.get(0)) && myHistorySession.isContentAvailable(sel.get(sel.size() - 1));
-        }
-    }
-
-    private class MyGetVersionAction extends AbstractActionForSomeSelection {
-        public MyGetVersionAction() {
-            super(
-                VcsLocalize.actionNameGetFileContentFromRepository(),
-                VcsLocalize.actionDescriptionGetFileContentFromRepository(),
-                PlatformIconGroup.actionsDownload(),
-                1,
-                FileHistoryPanelImpl.this
-            );
-        }
-
-        @Override
-        public boolean isEnabled() {
-            return super.isEnabled() && myFilePath.getVirtualFileParent() != null &&
-                myHistorySession.isContentAvailable(getFirstSelectedRevision()) && !myFilePath.isDirectory();
-        }
-
-        @Override
-        protected void executeAction(AnActionEvent e) {
-            if (ChangeListManager.getInstance(myVcs.getProject()).isFreezedWithNotification(null)) {
+        @RequiredUIAccess
+        public void actionPerformed(AnActionEvent e) {
+            VcsFileRevision[] revisions = getSelectedRevisions();
+            if (!isEnabled(revisions)) {
                 return;
             }
-            VcsFileRevision revision = getFirstSelectedRevision();
-            VirtualFile virtualFile = getVirtualFile();
-            if (virtualFile != null) {
-                if (!new ReplaceFileConfirmationDialog(myVcs.getProject(), VcsLocalize.actonNameGetRevision().get())
-                    .confirmFor(new VirtualFile[]{virtualFile})) {
-                    return;
-                }
-            }
-
-            getVersion(revision);
-            refreshFile(revision);
-        }
-
-        private void refreshFile(VcsFileRevision revision) {
-            Runnable refresh = null;
-            VirtualFile vf = getVirtualFile();
-            if (vf == null) {
-                LocalHistoryAction action = startLocalHistoryAction(revision);
-                VirtualFile vp = myFilePath.getVirtualFileParent();
-                if (vp != null) {
-                    refresh = () -> vp.refresh(false, true, action::finish);
-                }
+            if (revisions.length > 1) {
+                Arrays.sort(revisions, myRevisionsInOrderComparator);
+                myDiffHandler.showDiffForTwo(myProject, myFilePath, revisions[0], revisions[revisions.length - 1]);
             }
             else {
-                refresh = () -> vf.refresh(false, false);
+                myDiffHandler.showDiffForOne(e, myProject, myFilePath, getPreviousRevision(revisions[0]), revisions[0]);
             }
-            if (refresh != null) {
-                ProgressManager.getInstance()
-                    .runProcessWithProgressSynchronously(refresh, "Refreshing Files…", false, myVcs.getProject());
-            }
-        }
-
-        private void getVersion(final VcsFileRevision revision) {
-            final VirtualFile file = getVirtualFile();
-            final Project project = myVcs.getProject();
-
-            new Task.Backgroundable(project, VcsLocalize.showDiffProgressTitle()) {
-                @Override
-                public void run(ProgressIndicator indicator) {
-                    LocalHistoryAction action = file != null ? startLocalHistoryAction(revision) : LocalHistoryAction.NULL;
-                    byte[] revisionContent;
-                    try {
-                        revisionContent = VcsHistoryUtil.loadRevisionContent(revision);
-                    }
-                    catch (IOException | VcsException e) {
-                        LOG.info(e);
-                        project.getApplication().invokeLater(() -> Messages.showMessageDialog(
-                            VcsLocalize.messageTextCannotLoadRevision(e.getLocalizedMessage()).get(),
-                            VcsLocalize.messageTitleGetRevisionContent().get(),
-                            UIUtil.getInformationIcon()
-                        ));
-                        return;
-                    }
-                    catch (ProcessCanceledException ex) {
-                        return;
-                    }
-
-                    project.getApplication().invokeLater(() -> {
-                        try {
-                            CommandProcessor.getInstance().newCommand()
-                                .project(project)
-                                .inWriteAction()
-                                .run(() -> {
-                                    if (file != null && !file.isWritable()
-                                        && ReadonlyStatusHandler.getInstance(project).ensureFilesWritable(file).hasReadonlyFiles()) {
-                                        return;
-                                    }
-
-                                    try {
-                                        write(revisionContent);
-                                    }
-                                    catch (IOException e) {
-                                        Messages.showMessageDialog(
-                                            VcsLocalize.messageTextCannotSaveContent(e.getLocalizedMessage()).get(),
-                                            VcsLocalize.messageTitleGetRevisionContent().get(),
-                                            UIUtil.getErrorIcon()
-                                        );
-                                    }
-                                });
-                            if (file != null) {
-                                VcsDirtyScopeManager.getInstance(project).fileDirty(file);
-                            }
-                        }
-                        finally {
-                            action.finish();
-                        }
-                    });
-                }
-            }.queue();
-        }
-
-        private LocalHistoryAction startLocalHistoryAction(VcsFileRevision revision) {
-            return LocalHistory.getInstance().startAction(createGetActionTitle(revision));
-        }
-
-        private String createGetActionTitle(VcsFileRevision revision) {
-            return VcsLocalize.actionNameForFileGetVersion(myFilePath.getPath(), revision.getRevisionNumber()).get();
-        }
-
-        @RequiredUIAccess
-        private void write(byte[] revision) throws IOException {
-            VirtualFile virtualFile = getVirtualFile();
-            if (virtualFile == null) {
-                writeContentToIOFile(revision);
-            }
-            else {
-                Document document = null;
-                if (!virtualFile.getFileType().isBinary()) {
-                    document = FileDocumentManager.getInstance().getDocument(virtualFile);
-                }
-                if (document == null) {
-                    virtualFile.setBinaryContent(revision);
-                }
-                else {
-                    writeContentToDocument(document, revision);
-                }
-            }
-        }
-
-        private void writeContentToIOFile(byte[] revisionContent) throws IOException {
-            FileUtil.writeToFile(myFilePath.getIOFile(), revisionContent);
-        }
-
-        @RequiredUIAccess
-        private void writeContentToDocument(Document document, byte[] revisionContent) throws IOException {
-            String content = StringUtil.convertLineSeparators(new String(revisionContent, myFilePath.getCharset().name()));
-
-            CommandProcessor.getInstance().newCommand()
-                .project(myVcs.getProject())
-                .document(document)
-                .name(VcsLocalize.messageTitleGetVersion())
-                .run(() -> document.replaceString(0, document.getTextLength(), content));
         }
     }
 
@@ -1405,7 +851,7 @@ public class FileHistoryPanelImpl extends PanelWithActionsAndCloseButton impleme
 
         @Override
         protected @Nullable Editor getEditor(AnActionEvent e) {
-            VirtualFile virtualFile = getVirtualFile();
+            VirtualFile virtualFile = myFilePath.getVirtualFile();
             if (virtualFile == null) {
                 return null;
             }
@@ -1448,7 +894,7 @@ public class FileHistoryPanelImpl extends PanelWithActionsAndCloseButton impleme
         protected @Nullable VcsFileRevision getFileRevision(AnActionEvent e) {
             VcsFileRevision revision = e.getData(VcsDataKeys.VCS_FILE_REVISION);
 
-            if (!myHistorySession.isContentAvailable(revision)) {
+            if (revision == null || !myHistorySession.isContentAvailable(revision)) {
                 return null;
             }
 
@@ -1456,49 +902,44 @@ public class FileHistoryPanelImpl extends PanelWithActionsAndCloseButton impleme
         }
     }
 
-    private class RefreshFileHistoryAction extends RefreshAction implements DumbAware {
-        public RefreshFileHistoryAction() {
+    private class RefreshFileHistoryAction extends FileHistoryAction {
+        private RefreshFileHistoryAction() {
             super(VcsLocalize.actionNameRefresh(), VcsLocalize.actionDesctiptionRefresh(), PlatformIconGroup.actionsRefresh());
-            registerShortcutOn(FileHistoryPanelImpl.this);
+            setShortcutSet(ActionManager.getInstance().getAction(IdeActions.ACTION_REFRESH).getShortcutSet());
         }
 
         @Override
         @RequiredUIAccess
         public void actionPerformed(AnActionEvent e) {
-            if (myInRefresh) {
-                return;
-            }
-            refreshUiAndScheduleDataRefresh(false);
+            scheduleRefresh(false);
         }
 
         @Override
-        public void update(AnActionEvent e) {
-            super.update(e);
-            e.getPresentation().setEnabled(!myInRefresh);
+        @RequiredReadAction
+        protected boolean isEnabled(AnActionEvent e) {
+            return !myInRefresh;
         }
     }
 
-    public class MyCreatePatch extends LegacyDumbAwareAction {
-        private final CreatePatchFromChangesAction myUsualDelegate;
+    private class MyCreatePatch extends FileHistoryAction {
+        private final CreatePatchFromChangesAction myUsualDelegate = new CreatePatchFromChangesAction();
 
-        public MyCreatePatch() {
+        private MyCreatePatch() {
             super(
                 VcsLocalize.actionNameCreatePatchForSelectedRevisions(),
                 VcsLocalize.actionDescriptionCreatePatchForSelectedRevisions(),
                 PlatformIconGroup.filetypesPatch()
             );
-            myUsualDelegate = new CreatePatchFromChangesAction();
         }
 
         @Override
         @RequiredUIAccess
         public void actionPerformed(AnActionEvent e) {
             if (myFilePath.isDirectory()) {
-                List<TreeNodeOnVcsRevision> selection = getSelection();
-                if (selection.size() != 1) {
-                    return;
+                VcsFileRevision[] revisions = getSelectedRevisions();
+                if (revisions.length == 1) {
+                    ProgressManager.getInstance().run(new FolderPatchCreationTask(myVcs, revisions[0]));
                 }
-                ProgressManager.getInstance().run(new FolderPatchCreationTask(myVcs, selection.get(0)));
             }
             else {
                 myUsualDelegate.actionPerformed(e);
@@ -1506,28 +947,29 @@ public class FileHistoryPanelImpl extends PanelWithActionsAndCloseButton impleme
         }
 
         @Override
-        public void update(AnActionEvent e) {
-            e.getPresentation().setVisible(true);
-            if (myFilePath.isNonLocal()) {
-                e.getPresentation().setEnabled(false);
-                return;
+        @RequiredReadAction
+        protected boolean isEnabled(AnActionEvent e) {
+            VcsFileRevision[] revisions = e.getData(VcsDataKeys.VCS_FILE_REVISIONS);
+            if (revisions == null || myFilePath.isNonLocal()) {
+                return false;
             }
-            boolean enabled = (!myFilePath.isDirectory()) || myProvider.supportsHistoryForDirectories();
-            int selectionSize = getSelection().size();
-            if (enabled && (!myFilePath.isDirectory())) {
-                // in order to do not load changes only for action update
-                enabled = (selectionSize > 0) && (selectionSize < 3);
+            if (myFilePath.isDirectory()) {
+                return myProvider.supportsHistoryForDirectories()
+                    && revisions.length == 1
+                    && revisions[0].getChangedRepositoryPath() != null;
             }
-            else if (enabled) {
-                enabled = selectionSize == 1 && getSelection().get(0).getChangedRepositoryPath() != null;
-            }
-            e.getPresentation().setEnabled(enabled);
+            // in order to do not load changes only for action update
+            return revisions.length > 0 && revisions.length < 3;
         }
     }
 
     private class MyShowDetailsAction extends ToggleAction implements DumbAware {
-        public MyShowDetailsAction() {
-            super("Show Details", "Display details panel", AllIcons.Actions.Preview);
+        private MyShowDetailsAction() {
+            super(
+                VcsLocalize.actionShowHistoryDetailsText(),
+                VcsLocalize.actionShowHistoryDetailsDescription(),
+                PlatformIconGroup.actionsPreview()
+            );
         }
 
         @Override
@@ -1536,20 +978,10 @@ public class FileHistoryPanelImpl extends PanelWithActionsAndCloseButton impleme
         }
 
         @Override
+        @RequiredUIAccess
         public void setSelected(AnActionEvent e, boolean state) {
             getConfiguration().SHOW_FILE_HISTORY_DETAILS = state;
             setupDetails();
-        }
-    }
-
-    private class TreeNodeColumnInfoWrapper<T extends Comparable<T>> extends FileHistoryColumnWrapper<T> {
-        TreeNodeColumnInfoWrapper(ColumnInfo<VcsFileRevision, T> additionalColumn) {
-            super(additionalColumn);
-        }
-
-        @Override
-        protected DualView getDualView() {
-            return myDualView;
         }
     }
 }

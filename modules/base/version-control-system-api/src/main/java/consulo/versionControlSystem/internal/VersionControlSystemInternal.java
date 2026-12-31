@@ -39,7 +39,6 @@ public interface VersionControlSystemInternal {
         return Application.get().getInstance(VersionControlSystemInternal.class);
     }
 
-    String getHtmlWithFonts(String input);
 
     // TODO remove in future, exists until LineStatusTracker not moved to vcs impl
     void moveToRange(VcsRange range, Editor editor, LineStatusTrackerI tracker);

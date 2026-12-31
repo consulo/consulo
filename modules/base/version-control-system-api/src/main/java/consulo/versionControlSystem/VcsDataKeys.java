@@ -32,7 +32,6 @@ import consulo.virtualFileSystem.status.FileStatus;
 import java.io.File;
 import java.util.List;
 import java.util.function.Consumer;
-import java.util.stream.Stream;
 
 /**
  * @author yole
@@ -48,7 +47,6 @@ public interface VcsDataKeys {
     Key<VirtualFile> VCS_VIRTUAL_FILE = Key.create("VCS_VIRTUAL_FILE");
     Key<FilePath> FILE_PATH = Key.create("FILE_PATH");
     Key<FilePath[]> FILE_PATH_ARRAY = Key.create("FILE_PATH_ARRAY");
-    Key<Object> FILE_HISTORY_PANEL = Key.create("FILE_HISTORY_PANEL");
     Key<ChangeList[]> CHANGE_LISTS = Key.create("vcs.ChangeList");
     Key<Change> CURRENT_CHANGE = Key.create("vcs.CurrentChange");
     Key<VirtualFile> CURRENT_UNVERSIONED = Key.create("ChangeListView.CurrentUnversionedFile");

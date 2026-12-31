@@ -39,10 +39,6 @@ import java.util.Collection;
  * @since 2026-10-18
  */
 public abstract class BaseVersionControlSystemInternal implements VersionControlSystemInternal {
-    @Override
-    public String getHtmlWithFonts(String input) {
-        return input;
-    }
 
     @Override
     public void moveToRange(VcsRange range, Editor editor, LineStatusTrackerI tracker) {

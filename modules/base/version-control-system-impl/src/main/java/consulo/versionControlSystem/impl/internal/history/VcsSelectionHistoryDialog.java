@@ -13,11 +13,29 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+/*
+ * Copyright 2013-2026 consulo.io
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package consulo.versionControlSystem.impl.internal.history;
 
+import consulo.annotation.access.RequiredReadAction;
+import consulo.application.Application;
 import consulo.application.HelpManager;
 import consulo.application.internal.BackgroundTaskUtil;
 import consulo.application.progress.ProgressManager;
+import consulo.application.util.DebouncedUpdates;
 import consulo.dataContext.DataSink;
 import consulo.dataContext.UiDataProvider;
 import consulo.diff.Block;
@@ -31,37 +49,37 @@ import consulo.diff.request.NoDiffRequest;
 import consulo.diff.request.SimpleDiffRequest;
 import consulo.diff.util.IntPair;
 import consulo.disposer.Disposable;
+import consulo.disposer.Disposer;
 import consulo.document.Document;
 import consulo.localize.LocalizeValue;
-import consulo.logging.Logger;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.Project;
-import consulo.ui.NotificationType;
+import consulo.ui.CheckBox;
+import consulo.ui.Component;
+import consulo.ui.Label;
+import consulo.ui.Table;
+import consulo.ui.WidthAndHeight;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.event.ContextMenuEvent;
+import consulo.ui.event.details.InputDetails;
 import consulo.ui.ex.action.*;
-import consulo.ui.ex.awt.*;
-import consulo.ui.ex.awt.table.ListTableModel;
-import consulo.ui.ex.awt.table.TableView;
-import consulo.ui.ex.awt.util.MergingUpdateQueue;
-import consulo.ui.ex.awt.util.PopupUtil;
-import consulo.ui.ex.awt.util.Update;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
-import consulo.util.collection.ArrayUtil;
-import consulo.util.collection.ContainerUtil;
-import consulo.util.lang.function.Predicates;
+import consulo.ui.ex.dialog.DialogDescriptor;
+import consulo.ui.ex.dialog.DialogService;
+import consulo.ui.layout.DockLayout;
+import consulo.ui.layout.PlaceholderLayout;
+import consulo.ui.layout.ScrollableLayout;
+import consulo.ui.layout.SplitLayoutPosition;
+import consulo.ui.layout.TwoComponentSplitLayout;
+import consulo.ui.model.FlatDataModel;
+import consulo.ui.model.MutableFlatDataModel;
 import consulo.versionControlSystem.*;
 import consulo.versionControlSystem.action.VcsActions;
 import consulo.versionControlSystem.history.*;
 import consulo.versionControlSystem.localize.VcsLocalize;
-import consulo.versionControlSystem.ui.awt.IssueLinkHtmlRenderer;
-import consulo.versionControlSystem.ui.awt.TableLinkMouseListener;
 import consulo.versionControlSystem.util.VcsUtil;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.event.ListSelectionListener;
-import java.awt.*;
 import java.io.IOException;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
@@ -70,9 +88,10 @@ import java.util.List;
 
 import static consulo.util.lang.ObjectUtil.notNull;
 
-public class VcsSelectionHistoryDialog extends FrameWrapper implements UiDataProvider {
-    private static final Logger LOG = Logger.getInstance(VcsSelectionHistoryDialog.class);
-
+/**
+ * How the selected lines of a file were changed, shown in a window of its own.
+ */
+public class VcsSelectionHistoryDialog extends DialogDescriptor implements UiDataProvider {
     private static final VcsRevisionNumber LOCAL_REVISION_NUMBER = new VcsRevisionNumber() {
         @Override
         public String asString() {
@@ -90,10 +109,12 @@ public class VcsSelectionHistoryDialog extends FrameWrapper implements UiDataPro
         }
     };
 
-    private static final float DIFF_SPLITTER_PROPORTION = 0.5f;
-    private static final float COMMENTS_SPLITTER_PROPORTION = 0.8f;
     private static final String DIFF_SPLITTER_PROPORTION_KEY = "file.history.selection.diff.splitter.proportion";
     private static final String COMMENTS_SPLITTER_PROPORTION_KEY = "file.history.selection.comments.splitter.proportion";
+    private static final String DETAILS_SPLITTER_PROPORTION_KEY = "file.history.selection.details.splitter.proportion";
+
+    private static final WidthAndHeight DEFAULT_SIZE = WidthAndHeight.ofFont(60, 42);
+    private static final int UPDATE_DELAY = 300;
 
     private static final Block EMPTY_BLOCK = new Block("", 0, 0);
 
@@ -101,26 +122,38 @@ public class VcsSelectionHistoryDialog extends FrameWrapper implements UiDataPro
     private final VirtualFile myFile;
     private final AbstractVcs myActiveVcs;
     private final String myHelpId;
-
+    private final VcsDependentHistoryComponents myComponents;
     private final List<VcsFileRevision> myRevisions = new ArrayList<>();
     private final CurrentRevision myLocalRevision;
-
-    private final ListTableModel<VcsFileRevision> myListModel;
-    private final TableView<VcsFileRevision> myList;
-
-    private final Splitter mySplitter;
-    private final DiffRequestPanel myDiffPanel;
-    private final JCheckBox myChangesOnlyCheckBox = new JCheckBox(VcsLocalize.checkboxShowChangedRevisionsOnly().get());
-    private final JLabel myStatusLabel = new JBLabel();
-    private final AnimatedIconComponent myStatusSpinner = new AsyncProcessIcon("VcsSelectionHistoryDialog");
-    private final JEditorPane myComments;
-
-    private final MergingUpdateQueue myUpdateQueue;
     private final BlockLoader myBlockLoader;
 
-    private boolean myIsDuringUpdate = false;
-    private boolean myIsDisposed = false;
+    private final MutableFlatDataModel<VcsFileRevision> myListModel = FlatDataModel.of(List.of());
+    private @Nullable Ui myUi;
 
+    /**
+     * What is alive while the window is shown.
+     */
+    private record Ui(
+        Table<VcsFileRevision> table,
+        CheckBox changesOnly,
+        Label status,
+        DetailsPanel comments,
+        DiffRequestPanel diffPanel,
+        Component root
+    ) {
+    }
+
+    /**
+     * What the user has chosen, the list may not have it yet while the revisions are loading.
+     */
+    private List<VcsFileRevision> myChosenRevisions;
+    /**
+     * The event about a selection made here may come later, it is not a choice of the user.
+     */
+    private @Nullable List<VcsFileRevision> mySelectedByCode;
+    private boolean myIsDuringUpdate = false;
+
+    @RequiredUIAccess
     public VcsSelectionHistoryDialog(
         Project project,
         VirtualFile file,
@@ -132,200 +165,262 @@ public class VcsSelectionHistoryDialog extends FrameWrapper implements UiDataPro
         int selectionEnd,
         LocalizeValue title
     ) {
-        super(project);
+        super(title);
         myProject = project;
         myFile = file;
         myActiveVcs = vcs;
         myHelpId = notNull(vcsHistoryProvider.getHelpId(), "reference.dialogs.vcs.selection.history");
-
-        myComments = new JEditorPane(UIUtil.HTML_MIME, "");
-        myComments.setPreferredSize(new Dimension(150, 100));
-        myComments.setEditable(false);
-        myComments.addHyperlinkListener(BrowserHyperlinkListener.INSTANCE);
-
-        VcsDependentHistoryComponents components = vcsHistoryProvider.getUICustomization(session);
-
-        ColumnInfo[] defaultColumns = new ColumnInfo[]{
-            new FileHistoryPanelImpl.RevisionColumnInfo(null),
-            new FileHistoryPanelImpl.DateColumnInfo(),
-            new FileHistoryPanelImpl.AuthorColumnInfo(),
-            new FileHistoryPanelImpl.MessageColumnInfo(project)};
-        ColumnInfo[] additionalColumns = components.getColumns().stream().map(VcsHistoryColumnInfo::new).toArray(ColumnInfo[]::new);
-        myListModel = new ListTableModel<>(ArrayUtil.mergeArrays(defaultColumns, additionalColumns));
-        myListModel.setSortable(false);
-        myList = new TableView<>(myListModel);
-        new TableLinkMouseListener().installOn(myList);
-
-        myList.getEmptyText().setText(VcsLocalize.historyEmpty());
-
-        myDiffPanel = DiffManager.getInstance().createRequestPanel(myProject, this, TargetAWT.from(getFrame()));
-        myUpdateQueue = new MergingUpdateQueue("VcsSelectionHistoryDialog", 300, true, myList, this);
+        myComponents = vcsHistoryProvider.getUICustomization(session);
 
         myLocalRevision = new CurrentRevision(file, LOCAL_REVISION_NUMBER);
         myRevisions.add(myLocalRevision);
         myRevisions.addAll(session.getRevisionList());
+        myChosenRevisions = List.of(myLocalRevision);
 
-        mySplitter = new JBSplitter(true, DIFF_SPLITTER_PROPORTION_KEY, DIFF_SPLITTER_PROPORTION);
+        myBlockLoader = new BlockLoader(myRevisions, myFile, document, selectionStart, selectionEnd);
+    }
 
-        mySplitter.setFirstComponent((JComponent) TargetAWT.to(myDiffPanel.getComponent()));
-        consulo.ui.Component details = components.getDetailsComponent();
-        mySplitter.setSecondComponent(createBottomPanel(details == null ? null : (JComponent) TargetAWT.to(details)));
+    @RequiredUIAccess
+    public void show() {
+        Application.get().getInstance(DialogService.class).build(myProject, this).showAsync();
+    }
 
-        ListSelectionListener selectionListener = e -> {
-            VcsFileRevision revision;
-            if (myList.getSelectedRowCount() == 1 && !myList.isEmpty()) {
-                revision = myList.getItems().get(myList.getSelectedRow());
-                String message = IssueLinkHtmlRenderer.formatTextIntoHtml(myProject, revision.getCommitMessage());
-                myComments.setText(message);
-                myComments.setCaretPosition(0);
-            }
-            else {
-                revision = null;
-                myComments.setText("");
-            }
-            if (components.getRevisionListener() != null) {
-                components.getRevisionListener().accept(revision);
-            }
-            updateDiff();
-        };
-        myList.getSelectionModel().addListSelectionListener(selectionListener);
+    @Override
+    @RequiredUIAccess
+    public Component createCenterComponent(Disposable uiDisposable) {
+        Table<VcsFileRevision> table = Table.create(myListModel);
+        table.setAllowMultipleSelect(true);
+        FileHistoryColumns<VcsFileRevision> columns =
+            new FileHistoryColumns<>(table::addColumn, revision -> revision, revision -> false, false);
+        columns.addRevision((o1, o2) -> 0);
+        columns.addDate();
+        columns.addAuthor();
+        columns.addAdditional(myComponents.getColumns());
+        columns.addMessage();
+        table.addSelectListener(event -> onSelectionChanged());
 
         VcsConfiguration configuration = VcsConfiguration.getInstance(myProject);
-        myChangesOnlyCheckBox.setSelected(configuration.SHOW_ONLY_CHANGED_IN_SELECTION_DIFF);
-        myChangesOnlyCheckBox.addActionListener(e -> {
-            configuration.SHOW_ONLY_CHANGED_IN_SELECTION_DIFF = myChangesOnlyCheckBox.isSelected();
+        CheckBox changesOnly =
+            CheckBox.create(VcsLocalize.checkboxShowChangedRevisionsOnly(), configuration.SHOW_ONLY_CHANGED_IN_SELECTION_DIFF);
+        changesOnly.addValueListener(event -> {
+            configuration.SHOW_ONLY_CHANGED_IN_SELECTION_DIFF = changesOnly.getValue();
             updateRevisionsList();
         });
 
-        DefaultActionGroup popupActions = new DefaultActionGroup();
-        popupActions.add(new MyDiffAction());
-        popupActions.add(new MyDiffLocalAction());
-        ActionManager actionManager = ActionManager.getInstance();
-        popupActions.add(actionManager.getAction(VcsActions.ACTION_SHOW_ALL_AFFECTED));
-        popupActions.add(actionManager.getAction(VcsActions.ACTION_COPY_REVISION_NUMBER));
-        PopupHandler.installPopupHandler(myList, popupActions, ActionPlaces.UPDATE_POPUP, actionManager);
+        Label status = Label.create();
+        DetailsPanel comments = new DetailsPanel(myProject);
+        DiffRequestPanel diffPanel = DiffManager.getInstance().createRequestPanel(myProject, uiDisposable, null);
 
-        for (AnAction action : popupActions.getChildren(null)) {
-            action.registerCustomShortcutSet(action.getShortcutSet(), mySplitter);
-        }
+        PlaceholderLayout tableLayout = PlaceholderLayout.create();
+        tableLayout.setPlaceholder(DockLayout.create().center(Label.create(VcsLocalize.historyEmpty())));
+        tableLayout.setContent(ScrollableLayout.create(table));
+        tableLayout.setPlaceholderVisibility(() -> myRevisions.isEmpty());
 
-        setTitle(title.get());
-        setComponent(mySplitter);
-        setPreferredFocusedComponent(myList);
-        setDimensionKey("VCS.FileHistoryDialog");
-        closeOnEsc();
+        DockLayout tablePanel = DockLayout.create();
+        tablePanel.top(DockLayout.create().left(changesOnly).right(status));
+        tablePanel.center(tableLayout);
 
-        myBlockLoader = new BlockLoader(myRevisions, myFile, document, selectionStart, selectionEnd) {
-            @Override
-            protected void notifyError(VcsException e) {
-                SwingUtilities.invokeLater(() -> {
-                    VcsSelectionHistoryDialog dialog = VcsSelectionHistoryDialog.this;
-                    if (dialog.isDisposed() || !dialog.getFrame().isShowing()) {
-                        return;
-                    }
-                    PopupUtil.showBalloonForComponent(mySplitter, canNoLoadMessage(e), NotificationType.ERROR, true, myProject);
-                });
-            }
+        TwoComponentSplitLayout commentsSplitter =
+            VcsSplitters.create(SplitLayoutPosition.HORIZONTAL, DETAILS_SPLITTER_PROPORTION_KEY, 0.5f);
+        commentsSplitter.setFirstComponent(comments.getComponent());
+        commentsSplitter.setSecondComponent(myComponents.getDetailsComponent());
 
-            @Override
-            protected void notifyUpdate() {
-                myUpdateQueue.queue(new Update(this) {
-                    @Override
-                    public void run() {
-                        updateStatusPanel();
-                        updateRevisionsList();
-                    }
-                });
-            }
-        };
-        myBlockLoader.start(this);
+        TwoComponentSplitLayout bottomSplitter =
+            VcsSplitters.create(SplitLayoutPosition.VERTICAL, COMMENTS_SPLITTER_PROPORTION_KEY, 0.8f);
+        bottomSplitter.setFirstComponent(tablePanel);
+        bottomSplitter.setSecondComponent(commentsSplitter);
+
+        TwoComponentSplitLayout root = VcsSplitters.create(SplitLayoutPosition.VERTICAL, DIFF_SPLITTER_PROPORTION_KEY, 0.5f);
+        root.setFirstComponent(diffPanel.getComponent());
+        root.setSecondComponent(bottomSplitter);
+        root.putUserData(UiDataProvider.KEY, this);
+
+        installActions(table, root, uiDisposable);
+
+        myUi = new Ui(table, changesOnly, status, comments, diffPanel, root);
+        Disposer.register(uiDisposable, () -> myUi = null);
 
         updateRevisionsList();
-        myList.getSelectionModel().setSelectionInterval(0, 0);
+
+        DebouncedUpdates<Object> updates = new DebouncedUpdates<>(
+            uiDisposable,
+            "VcsSelectionHistoryDialog",
+            UPDATE_DELAY,
+            false,
+            ignored -> myProject.getUIAccess().give(() -> {
+                updateStatus();
+                updateRevisionsList();
+            })
+        );
+        myBlockLoader.start(uiDisposable, () -> updates.queue(this));
+        return root;
     }
 
-    private static String canNoLoadMessage(@Nullable VcsException e) {
-        return "Can not load revision contents" + (e != null ? ": " + e.getMessage() : "");
+    @RequiredUIAccess
+    private void installActions(Table<VcsFileRevision> table, Component root, Disposable uiDisposable) {
+        ActionManager actionManager = ActionManager.getInstance();
+        ActionGroup.Builder popupActions = ActionGroup.newImmutableBuilder();
+        popupActions.add(new MyDiffAction());
+        popupActions.add(new MyDiffLocalAction());
+        popupActions.add(actionManager.getAction(VcsActions.ACTION_SHOW_ALL_AFFECTED));
+        popupActions.add(actionManager.getAction(VcsActions.ACTION_COPY_REVISION_NUMBER));
+
+        ActionGroup group = popupActions.build();
+        for (AnAction action : group.getChildren(null)) {
+            action.registerCustomShortcutSet(root, uiDisposable);
+        }
+        table.addContextMenuListener(event -> showContextMenu(event, group, root));
     }
 
-    private void updateRevisionsList() {
-        if (myIsDuringUpdate) {
+    @RequiredUIAccess
+    private static void showContextMenu(ContextMenuEvent event, ActionGroup group, Component root) {
+        ActionPopupMenu menu = ActionManager.getInstance().createActionPopupMenu(ActionPlaces.UPDATE_POPUP, group);
+        menu.setTargetComponent(root);
+        InputDetails details = event.getInputDetails();
+        menu.show(event.getComponent(), details.getX(), details.getY());
+    }
+
+    @Override
+    public AnAction[] createActions(boolean inverseOrder) {
+        return AnAction.EMPTY_ARRAY;
+    }
+
+    @Override
+    public boolean isModal() {
+        return false;
+    }
+
+    @Override
+    public boolean hasDefaultContentBorder() {
+        return false;
+    }
+
+    @Override
+    public String getDimensionServiceKey() {
+        return "VCS.FileHistoryDialog";
+    }
+
+    @Override
+    public WidthAndHeight getInitialSize() {
+        return DEFAULT_SIZE;
+    }
+
+    @Override
+    @RequiredUIAccess
+    public @Nullable Component getPreferredFocusedComponent() {
+        Ui ui = myUi;
+        return ui == null ? null : ui.table();
+    }
+
+    private static LocalizeValue cannotLoadMessage(@Nullable VcsException e) {
+        return e == null
+            ? VcsLocalize.selectionHistoryCannotLoadRevision()
+            : VcsLocalize.selectionHistoryCannotLoadRevisionReason(e.getMessage());
+    }
+
+    @RequiredUIAccess
+    private void onSelectionChanged() {
+        Ui ui = myUi;
+        if (ui == null || myIsDuringUpdate) {
             return;
         }
-        try {
-            myIsDuringUpdate = true;
-
-            List<VcsFileRevision> newItems;
-            if (myChangesOnlyCheckBox.isSelected()) {
-                newItems = filteredRevisions();
-            }
-            else {
-                newItems = myRevisions;
-            }
-
-            IntPair range = getSelectedRevisionsRange();
-            List<VcsFileRevision> oldSelection = myRevisions.subList(range.val1(), range.val2());
-
-            myListModel.setItems(newItems);
-
-            myList.setSelection(oldSelection);
-            if (myList.getSelectedRowCount() == 0) {
-                int index = getNearestVisibleRevision(ContainerUtil.getFirstItem(oldSelection));
-                myList.getSelectionModel().setSelectionInterval(index, index);
-            }
+        List<VcsFileRevision> selection = ui.table().getSelectedItems();
+        if (selection.equals(mySelectedByCode)) {
+            return;
         }
-        finally {
-            myIsDuringUpdate = false;
+        mySelectedByCode = null;
+        if (!selection.isEmpty()) {
+            myChosenRevisions = List.copyOf(selection);
         }
+        updateSelected(ui, selection);
+    }
 
+    @RequiredUIAccess
+    private void updateSelected(Ui ui, List<VcsFileRevision> selection) {
+        ui.comments().update(selection.size() == 1 ? selection : List.of());
+        if (myComponents.getRevisionListener() != null && selection.size() == 1) {
+            myComponents.getRevisionListener().accept(selection.get(0));
+        }
         updateDiff();
     }
 
-    private void updateStatusPanel() {
-        BlockData data = myBlockLoader.getLoadedData();
-
-        if (data.isLoading()) {
-            VcsFileRevision revision = data.getCurrentLoadingRevision();
-            if (revision != null) {
-                myStatusLabel.setText("<html>Loading revision <tt>" + revision.getRevisionNumber() + "</tt></html>");
+    @RequiredUIAccess
+    private void updateRevisionsList() {
+        Ui ui = myUi;
+        if (ui == null || myIsDuringUpdate) {
+            return;
+        }
+        List<VcsFileRevision> newItems = ui.changesOnly().getValue() ? filteredRevisions() : myRevisions;
+        List<VcsFileRevision> shown = new ArrayList<>(myListModel.getSize());
+        myListModel.forEach(shown::add);
+        if (!shown.equals(newItems)) {
+            List<VcsFileRevision> selection = myChosenRevisions.stream().filter(newItems::contains).toList();
+            if (selection.isEmpty()) {
+                selection = List.of(getNearestVisibleRevision(newItems, myChosenRevisions.get(0)));
             }
-            else {
-                myStatusLabel.setText("Loading…");
+            mySelectedByCode = selection;
+            myIsDuringUpdate = true;
+            try {
+                myListModel.replaceAll(newItems);
+                ui.table().selectItems(selection);
             }
-
-            myStatusSpinner.resume();
-            myStatusSpinner.setVisible(true);
+            finally {
+                myIsDuringUpdate = false;
+            }
+            updateSelected(ui, selection);
         }
         else {
-            myStatusLabel.setText("");
-            myStatusSpinner.suspend();
-            myStatusSpinner.setVisible(false);
+            updateDiff();
         }
+    }
+
+    @RequiredUIAccess
+    private void updateStatus() {
+        Ui ui = myUi;
+        if (ui == null) {
+            return;
+        }
+        BlockData data = myBlockLoader.getLoadedData();
+        if (data.isLoading()) {
+            VcsFileRevision revision = data.getCurrentLoadingRevision();
+            ui.status().setText(
+                revision == null
+                    ? VcsLocalize.selectionHistoryLoading()
+                    : VcsLocalize.selectionHistoryLoadingRevision(FileHistoryColumns.getRevisionText(revision))
+            );
+        }
+        else {
+            ui.status().setText(data.getException() == null ? LocalizeValue.empty() : cannotLoadMessage(data.getException()));
+        }
+    }
+
+    private List<VcsFileRevision> getSelection() {
+        Ui ui = myUi;
+        return ui == null ? List.of() : ui.table().getSelectedItems();
     }
 
     private IntPair getSelectedRevisionsRange() {
-        List<VcsFileRevision> selection = myList.getSelectedObjects();
+        List<VcsFileRevision> selection = getSelection();
         if (selection.isEmpty()) {
             return new IntPair(0, 0);
         }
-        int startIndex = myRevisions.indexOf(ContainerUtil.getFirstItem(selection));
-        int endIndex = myRevisions.indexOf(ContainerUtil.getLastItem(selection));
+        int startIndex = Integer.MAX_VALUE;
+        int endIndex = -1;
+        for (VcsFileRevision revision : selection) {
+            int index = myRevisions.indexOf(revision);
+            startIndex = Math.min(startIndex, index);
+            endIndex = Math.max(endIndex, index);
+        }
         return new IntPair(startIndex, endIndex + 1);
     }
 
-    private int getNearestVisibleRevision(@Nullable VcsFileRevision anchor) {
-        int anchorIndex = myRevisions.indexOf(anchor);
-        if (anchorIndex == -1) {
-            return 0;
-        }
-
-        for (int i = anchorIndex - 1; i > 0; i--) {
-            int index = myListModel.indexOf(myRevisions.get(i));
-            if (index != -1) {
-                return index;
+    private VcsFileRevision getNearestVisibleRevision(List<VcsFileRevision> visible, VcsFileRevision anchor) {
+        for (int i = myRevisions.indexOf(anchor) - 1; i > 0; i--) {
+            if (visible.contains(myRevisions.get(i))) {
+                return myRevisions.get(i);
             }
         }
-        return 0;
+        return visible.get(0);
     }
 
     private List<VcsFileRevision> filteredRevisions() {
@@ -365,23 +460,21 @@ public class VcsSelectionHistoryDialog extends FrameWrapper implements UiDataPro
         return result;
     }
 
+    @RequiredUIAccess
     private void updateDiff() {
-        if (myIsDisposed || myIsDuringUpdate) {
+        Ui ui = myUi;
+        if (ui == null || myIsDuringUpdate) {
             return;
         }
 
-        if (myList.getSelectedRowCount() == 0) {
-            myDiffPanel.setRequest(NoDiffRequest.INSTANCE);
-            return;
-        }
-
+        DiffRequestPanel diffPanel = ui.diffPanel();
         int count = myRevisions.size();
         IntPair range = getSelectedRevisionsRange();
         int revIndex1 = range.val2();
         int revIndex2 = range.val1();
 
-        if (revIndex1 == count && revIndex2 == count) {
-            myDiffPanel.setRequest(NoDiffRequest.INSTANCE);
+        if (getSelection().isEmpty() || revIndex1 == count && revIndex2 == count) {
+            diffPanel.setRequest(NoDiffRequest.INSTANCE);
             return;
         }
 
@@ -391,15 +484,15 @@ public class VcsSelectionHistoryDialog extends FrameWrapper implements UiDataPro
         String title1 = createDiffContentTitle(revIndex1);
         String title2 = createDiffContentTitle(revIndex2);
         if (content1 != null && content2 != null) {
-            myDiffPanel.setRequest(new SimpleDiffRequest(null, content1, content2, title1, title2), new IntPair(revIndex1, revIndex2));
+            diffPanel.setRequest(new SimpleDiffRequest(null, content1, content2, title1, title2), new IntPair(revIndex1, revIndex2));
             return;
         }
 
         if (blockData.isLoading()) {
-            myDiffPanel.setRequest(new LoadingDiffRequest());
+            diffPanel.setRequest(new LoadingDiffRequest());
         }
         else {
-            myDiffPanel.setRequest(new MessageDiffRequest(canNoLoadMessage(blockData.getException())));
+            diffPanel.setRequest(new MessageDiffRequest(cannotLoadMessage(blockData.getException()).get()));
         }
     }
 
@@ -425,79 +518,42 @@ public class VcsSelectionHistoryDialog extends FrameWrapper implements UiDataPro
     }
 
     @Override
-    public void dispose() {
-        myIsDisposed = true;
-        super.dispose();
-    }
-
-    private JComponent createBottomPanel(JComponent addComp) {
-        JBSplitter splitter = new JBSplitter(true, COMMENTS_SPLITTER_PROPORTION_KEY, COMMENTS_SPLITTER_PROPORTION);
-        splitter.setDividerWidth(4);
-
-        JPanel tablePanel = new JPanel(new BorderLayout());
-        tablePanel.add(ScrollPaneFactory.createScrollPane(myList), BorderLayout.CENTER);
-
-        JPanel statusPanel = new JPanel(new FlowLayout());
-        statusPanel.add(myStatusSpinner);
-        statusPanel.add(myStatusLabel);
-
-        JPanel separatorPanel = new JPanel(new BorderLayout());
-        separatorPanel.add(myChangesOnlyCheckBox, BorderLayout.WEST);
-        separatorPanel.add(statusPanel, BorderLayout.EAST);
-
-        tablePanel.add(separatorPanel, BorderLayout.NORTH);
-
-        splitter.setFirstComponent(tablePanel);
-        splitter.setSecondComponent(createComments(addComp));
-
-        return splitter;
-    }
-
-    private JComponent createComments(JComponent addComp) {
-        JPanel panel = new JPanel(new BorderLayout(4, 4));
-        panel.add(new JLabel("Commit ReflectionMessage:"), BorderLayout.NORTH);
-        panel.add(ScrollPaneFactory.createScrollPane(myComments), BorderLayout.CENTER);
-
-        Splitter splitter = new Splitter(false);
-        splitter.setFirstComponent(panel);
-        splitter.setSecondComponent(addComp);
-        return splitter;
-    }
-
-    @Override
     public void uiDataSnapshot(DataSink sink) {
+        List<VcsFileRevision> selection = getSelection();
+        VcsFileRevision first = selection.isEmpty() ? null : selection.get(0);
+
         sink.set(Project.KEY, myProject);
         sink.set(VcsDataKeys.VCS_VIRTUAL_FILE, myFile);
-        sink.lazy(VcsDataKeys.VCS_FILE_REVISION, () -> {
-            VcsFileRevision selectedObject = myList.getSelectedObject();
-            return selectedObject instanceof CurrentRevision ? null : selectedObject;
-        });
-        sink.lazy(VcsDataKeys.VCS_FILE_REVISIONS, () -> {
-            List<VcsFileRevision> revisions = ContainerUtil.filter(myList.getSelectedObjects(), Predicates.notEqualTo(myLocalRevision));
-            return ArrayUtil.toObjectArray(revisions, VcsFileRevision.class);
-        });
+        sink.set(VcsDataKeys.VCS_FILE_REVISION, first == myLocalRevision ? null : first);
+        sink.set(
+            VcsDataKeys.VCS_FILE_REVISIONS,
+            selection.stream().filter(revision -> revision != myLocalRevision).toArray(VcsFileRevision[]::new)
+        );
         sink.set(VcsDataKeys.VCS, myActiveVcs.getKeyInstanceMethod());
         sink.set(HelpManager.HELP_ID, myHelpId);
     }
 
-    private class MyDiffAction extends LegacyDumbAwareAction {
-        public MyDiffAction() {
+    private class MyDiffAction extends FileHistoryAction {
+        private MyDiffAction() {
             super(VcsLocalize.actionNameCompare(), VcsLocalize.actionDescriptionCompare(), PlatformIconGroup.actionsDiff());
             setShortcutSet(CommonShortcuts.getDiff());
         }
 
         @Override
-        public void update(AnActionEvent e) {
-            e.getPresentation().setEnabled(
-                myList.getSelectedRowCount() > 1 || myList.getSelectedRowCount() == 1 && myList.getSelectedObject() != myLocalRevision
-            );
+        @RequiredReadAction
+        protected boolean isEnabled(AnActionEvent e) {
+            VcsFileRevision[] revisions = e.getData(VcsDataKeys.VCS_FILE_REVISIONS);
+            // the local revision is not among them
+            return revisions != null && revisions.length > 0;
         }
 
         @Override
         @RequiredUIAccess
         public void actionPerformed(AnActionEvent e) {
             IntPair range = getSelectedRevisionsRange();
-
+            if (range.val1() == range.val2()) {
+                return;
+            }
             VcsFileRevision beforeRevision = range.val2() < myRevisions.size() ? myRevisions.get(range.val2()) : VcsFileRevision.NULL;
             VcsFileRevision afterRevision = myRevisions.get(range.val1());
 
@@ -512,8 +568,8 @@ public class VcsSelectionHistoryDialog extends FrameWrapper implements UiDataPro
         }
     }
 
-    private class MyDiffLocalAction extends LegacyDumbAwareAction {
-        public MyDiffLocalAction() {
+    private class MyDiffLocalAction extends FileHistoryAction {
+        private MyDiffLocalAction() {
             super(
                 VcsLocalize.showDiffWithLocalActionText(),
                 VcsLocalize.showDiffWithLocalActionDescription(),
@@ -523,21 +579,19 @@ public class VcsSelectionHistoryDialog extends FrameWrapper implements UiDataPro
         }
 
         @Override
-        public void update(AnActionEvent e) {
-            e.getPresentation().setEnabled(myList.getSelectedRowCount() == 1 && myList.getSelectedObject() != myLocalRevision);
+        @RequiredReadAction
+        protected boolean isEnabled(AnActionEvent e) {
+            VcsFileRevision[] revisions = e.getData(VcsDataKeys.VCS_FILE_REVISIONS);
+            return revisions != null && revisions.length == 1 && e.hasData(VcsDataKeys.VCS_FILE_REVISION);
         }
 
         @Override
         @RequiredUIAccess
         public void actionPerformed(AnActionEvent e) {
-            VcsFileRevision revision = myList.getSelectedObject();
-            if (revision == null) {
-                return;
+            VcsFileRevision revision = e.getData(VcsDataKeys.VCS_FILE_REVISION);
+            if (revision != null) {
+                getDiffHandler().showDiffForTwo(myProject, VcsUtil.getFilePath(myFile), revision, myLocalRevision);
             }
-
-            FilePath filePath = VcsUtil.getFilePath(myFile);
-
-            getDiffHandler().showDiffForTwo(myProject, filePath, revision, myLocalRevision);
         }
     }
 
@@ -547,7 +601,7 @@ public class VcsSelectionHistoryDialog extends FrameWrapper implements UiDataPro
         return handler != null ? handler : new StandardDiffFromHistoryHandler();
     }
 
-    private abstract static class BlockLoader {
+    private static class BlockLoader {
         private final Object LOCK = new Object();
 
         private final List<VcsFileRevision> myRevisions;
@@ -578,7 +632,7 @@ public class VcsSelectionHistoryDialog extends FrameWrapper implements UiDataPro
             }
         }
 
-        public void start(Disposable disposable) {
+        public void start(Disposable disposable, Runnable notifyUpdate) {
             BackgroundTaskUtil.executeOnPooledThread(disposable, () -> {
                 try {
                     // first block is loaded in constructor
@@ -591,35 +645,30 @@ public class VcsSelectionHistoryDialog extends FrameWrapper implements UiDataPro
                         synchronized (LOCK) {
                             myCurrentLoadingRevision = revision;
                         }
-                        notifyUpdate();
+                        notifyUpdate.run();
 
                         Block previousBlock = createBlock(block, revision);
 
                         synchronized (LOCK) {
                             myBlocks.add(previousBlock);
                         }
-                        notifyUpdate();
+                        notifyUpdate.run();
                     }
                 }
                 catch (VcsException e) {
                     synchronized (LOCK) {
                         myException = e;
                     }
-                    notifyError(e);
                 }
                 finally {
                     synchronized (LOCK) {
                         myIsLoading = false;
                         myCurrentLoadingRevision = null;
                     }
-                    notifyUpdate();
+                    notifyUpdate.run();
                 }
             });
         }
-
-        protected abstract void notifyError(VcsException e);
-
-        protected abstract void notifyUpdate();
 
         private Block createBlock(Block block, VcsFileRevision revision) throws VcsException {
             if (block == EMPTY_BLOCK) {

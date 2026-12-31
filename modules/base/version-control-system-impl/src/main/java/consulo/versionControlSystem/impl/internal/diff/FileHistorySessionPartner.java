@@ -13,18 +13,36 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+/*
+ * Copyright 2013-2026 consulo.io
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package consulo.versionControlSystem.impl.internal.diff;
 
-import consulo.application.Application;
 import consulo.application.util.BufferedListConsumer;
+import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.project.ui.notification.NotificationType;
 import consulo.project.ui.wm.ToolWindowId;
 import consulo.project.ui.wm.ToolWindowManager;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.ex.content.Content;
+import consulo.ui.ex.content.ContentFactory;
 import consulo.ui.ex.content.ContentManager;
 import consulo.ui.ex.content.ContentUtilEx;
 import consulo.ui.ex.toolWindow.ToolWindow;
+import consulo.util.dataholder.Key;
 import consulo.versionControlSystem.AbstractVcs;
 import consulo.versionControlSystem.FilePath;
 import consulo.versionControlSystem.VcsException;
@@ -32,35 +50,30 @@ import consulo.versionControlSystem.history.*;
 import consulo.versionControlSystem.impl.internal.history.FileHistoryPanelImpl;
 import consulo.versionControlSystem.impl.internal.history.LimitHistoryCheck;
 import consulo.versionControlSystem.internal.FileHistoryRefresherI;
-import consulo.versionControlSystem.internal.ProjectLevelVcsManagerEx;
 import consulo.versionControlSystem.localize.VcsLocalize;
 import consulo.versionControlSystem.ui.VcsBalloonProblemNotifier;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.function.Consumer;
-import javax.swing.*;
 
-import static consulo.versionControlSystem.impl.internal.history.FileHistoryPanelImpl.sameHistories;
-
+/**
+ * Shows the revisions in a tab of the version control tool window while they are loaded.
+ */
 public class FileHistorySessionPartner implements VcsAppendableHistorySessionPartner {
-
+    private static final Key<FileHistoryPanelImpl> PANEL_KEY = Key.create("FileHistorySessionPartner.panel");
 
     private final AbstractVcs myVcs;
-
     private final VcsHistoryProvider myVcsHistoryProvider;
-
     private final FilePath myPath;
     private final @Nullable VcsRevisionNumber myStartingRevisionNumber;
-
     private final LimitHistoryCheck myLimitHistoryCheck;
-
     private final FileHistoryRefresherI myRefresherI;
-
     private final BufferedListConsumer<VcsFileRevision> myBuffer;
 
-    private FileHistoryPanelImpl myFileHistoryPanel;
-    private volatile VcsAbstractHistorySession mySession;
+    // only for the ui thread
+    private @Nullable FileHistoryPanelImpl myFileHistoryPanel;
+    private volatile @Nullable VcsAbstractHistorySession mySession;
 
     public FileHistorySessionPartner(
         VcsHistoryProvider vcsHistoryProvider,
@@ -76,10 +89,13 @@ public class FileHistorySessionPartner implements VcsAppendableHistorySessionPar
         myVcs = vcs;
         myRefresherI = refresherI;
         Consumer<List<VcsFileRevision>> sessionRefresher = vcsFileRevisions -> {
-            // TODO: Logic should be revised to just append some revisions to history panel instead of creating and showing new history session
-            mySession.getRevisionList().addAll(vcsFileRevisions);
-            VcsHistorySession copy = mySession.copyWithCachedRevision();
-            Application.get().invokeAndWait(() -> ensureHistoryPanelCreated().getHistoryPanelRefresh().accept(copy));
+            VcsAbstractHistorySession session = mySession;
+            if (session != null) {
+                // TODO: Logic should be revised to just append some revisions to history panel instead of creating and showing new history session
+                session.getRevisionList().addAll(vcsFileRevisions);
+                VcsHistorySession copy = session.copyWithCachedRevision();
+                giveToUI(() -> showSession(copy));
+            }
         };
         myBuffer = new BufferedListConsumer<>(5, sessionRefresher, 1000) {
             @Override
@@ -92,15 +108,31 @@ public class FileHistorySessionPartner implements VcsAppendableHistorySessionPar
         };
     }
 
+    @RequiredUIAccess
     public static @Nullable FileHistoryRefresherI findExistingHistoryRefresher(
         Project project,
         FilePath path,
         @Nullable VcsRevisionNumber startingRevisionNumber
     ) {
-        JComponent component = ContentUtilEx.findContentComponent(getToolWindow(project).getContentManager(), comp ->
-            comp instanceof FileHistoryPanelImpl &&
-                sameHistories((FileHistoryPanelImpl) comp, path, startingRevisionNumber));
-        return component == null ? null : ((FileHistoryPanelImpl) component).getRefresher();
+        for (Content content : getToolWindow(project).getContentManager().getContents()) {
+            FileHistoryPanelImpl panel = content.getUserData(PANEL_KEY);
+            if (panel != null && FileHistoryPanelImpl.sameHistories(panel, path, startingRevisionNumber)) {
+                return panel.getRefresher();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * What is given is run in the same order.
+     */
+    private void giveToUI(@RequiredUIAccess Runnable runnable) {
+        Project project = myVcs.getProject();
+        project.getUIAccess().give(() -> {
+            if (!project.isDisposed()) {
+                runnable.run();
+            }
+        });
     }
 
     @Override
@@ -109,52 +141,40 @@ public class FileHistorySessionPartner implements VcsAppendableHistorySessionPar
         myBuffer.consumeOne(revision);
     }
 
-    @RequiredUIAccess
-    private FileHistoryPanelImpl ensureHistoryPanelCreated() {
-        if (myFileHistoryPanel == null) {
-            myFileHistoryPanel = createFileHistoryPanel(mySession.copyWithCachedRevision());
-        }
-        return myFileHistoryPanel;
-    }
-
-
-    private FileHistoryPanelImpl createFileHistoryPanel(VcsHistorySession copy) {
-        ContentManager contentManager = ProjectLevelVcsManagerEx.getInstanceEx(myVcs.getProject()).getContentManager();
-        return new FileHistoryPanelImpl(
-            myVcs,
-            myPath,
-            myStartingRevisionNumber,
-            copy,
-            myVcsHistoryProvider,
-            contentManager,
-            myRefresherI,
-            false
-        );
-    }
-
     @Override
-    @RequiredUIAccess
     public void reportCreatedEmptySession(VcsAbstractHistorySession session) {
-        if (mySession != null && session != null && mySession.getRevisionList().equals(session.getRevisionList())) {
+        VcsAbstractHistorySession oldSession = mySession;
+        if (oldSession != null && session != null && oldSession.getRevisionList().equals(session.getRevisionList())) {
             return;
         }
         mySession = session;
-        if (mySession != null) {
-            mySession.shouldBeRefreshed();  // to init current revision!
+        if (session != null) {
+            session.shouldBeRefreshed();  // to init current revision!
+            VcsHistorySession copy = session.copyWithCachedRevision();
+            giveToUI(() -> showSession(copy));
         }
-
-        Application.get().invokeAndWait(() -> {
-            VcsHistorySession copy = mySession.copyWithCachedRevision();
-            if (myFileHistoryPanel == null) {
-                myFileHistoryPanel = createFileHistoryPanel(copy);
-                createOrSelectContentIfNeeded();
-            }
-            else if (session != null && !session.getRevisionList().isEmpty()) {
-                myFileHistoryPanel.getHistoryPanelRefresh().accept(copy);
-            }
-        });
     }
 
+    @RequiredUIAccess
+    private void showSession(VcsHistorySession session) {
+        FileHistoryPanelImpl panel = myFileHistoryPanel;
+        if (panel == null) {
+            panel = new FileHistoryPanelImpl(
+                myVcs,
+                myPath,
+                myStartingRevisionNumber,
+                session,
+                myVcsHistoryProvider,
+                myRefresherI,
+                false
+            );
+            myFileHistoryPanel = panel;
+            addContent(panel);
+        }
+        else if (!session.getRevisionList().isEmpty()) {
+            panel.setHistorySession(session);
+        }
+    }
 
     private static ToolWindow getToolWindow(Project project) {
         ToolWindow toolWindow = ToolWindowManager.getInstance(project).getToolWindow(ToolWindowId.VCS);
@@ -164,9 +184,10 @@ public class FileHistorySessionPartner implements VcsAppendableHistorySessionPar
 
     @Override
     public void reportException(VcsException exception) {
-        VcsBalloonProblemNotifier.showOverVersionControlView(myVcs.getProject(),
-            VcsLocalize.messageTitleCouldNotLoadFileHistory().get() + ": " +
-                exception.getMessage(), NotificationType.ERROR
+        VcsBalloonProblemNotifier.showOverVersionControlView(
+            myVcs.getProject(),
+            VcsLocalize.messageTitleCouldNotLoadFileHistory().get() + ": " + exception.getMessage(),
+            NotificationType.ERROR
         );
     }
 
@@ -174,57 +195,63 @@ public class FileHistorySessionPartner implements VcsAppendableHistorySessionPar
     @RequiredUIAccess
     public void beforeRefresh() {
         myLimitHistoryCheck.reset();
-        if (myFileHistoryPanel != null) {
-            createOrSelectContentIfNeeded();
+        FileHistoryPanelImpl panel = myFileHistoryPanel;
+        if (panel != null && myRefresherI.isFirstTime()) {
+            selectContent(panel);
         }
     }
 
     @RequiredUIAccess
-    private void createOrSelectContentIfNeeded() {
+    private void addContent(FileHistoryPanelImpl panel) {
+        LocalizeValue groupName = VcsLocalize.fileHistoryTabName();
+        Content content = ContentFactory.getInstance()
+            .createUIContent(panel.getUIComponent(), ContentUtilEx.getFullName(groupName.get(), getTabName()), true);
+        content.putUserData(PANEL_KEY, panel);
+        content.setDisposer(panel);
+        content.setCloseable(true);
+        getToolWindow(myVcs.getProject()).getContentManager().addContent(content);
+        selectContent(panel);
+    }
+
+    @RequiredUIAccess
+    private void selectContent(FileHistoryPanelImpl panel) {
         ToolWindow toolWindow = getToolWindow(myVcs.getProject());
-        if (myRefresherI.isFirstTime()) {
-            ContentManager manager = toolWindow.getContentManager();
-            boolean selectedExistingContent = ContentUtilEx.selectContent(manager, myFileHistoryPanel, true);
-            if (!selectedExistingContent) {
-                String tabName = myPath.getName();
-                if (myStartingRevisionNumber != null) {
-                    tabName += " (";
-                    if (myStartingRevisionNumber instanceof ShortVcsRevisionNumber) {
-                        tabName += ((ShortVcsRevisionNumber) myStartingRevisionNumber).toShortString();
-                    }
-                    else {
-                        tabName += myStartingRevisionNumber.asString();
-                    }
-                    tabName += ")";
-                }
-                ContentUtilEx.addTabbedContent(manager, myFileHistoryPanel, "History", tabName, true);
+        ContentManager manager = toolWindow.getContentManager();
+        for (Content content : manager.getContents()) {
+            if (content.getUserData(PANEL_KEY) == panel) {
+                manager.setSelectedContent(content, true);
             }
-            toolWindow.activate(null);
         }
+        toolWindow.activate(null);
+    }
+
+    private String getTabName() {
+        VcsRevisionNumber number = myStartingRevisionNumber;
+        if (number == null) {
+            return myPath.getName();
+        }
+        String revision = number instanceof ShortVcsRevisionNumber shortNumber ? shortNumber.toShortString() : number.asString();
+        return myPath.getName() + " (" + revision + ")";
     }
 
     @Override
-    @RequiredUIAccess
     public void finished() {
         myBuffer.flush();
-        Application.get().invokeAndWait(() -> {
-            if (mySession == null) {
-                // nothing to be done, exit
-                return;
+        giveToUI(() -> {
+            FileHistoryPanelImpl panel = myFileHistoryPanel;
+            if (panel != null) {
+                panel.finishRefresh();
             }
-            ensureHistoryPanelCreated().getHistoryPanelRefresh().finished();
         });
     }
 
     @Override
-    @RequiredUIAccess
     public void forceRefresh() {
-        Application.get().invokeAndWait(() -> {
-            if (mySession == null) {
-                // nothing to be done, exit
-                return;
+        giveToUI(() -> {
+            FileHistoryPanelImpl panel = myFileHistoryPanel;
+            if (panel != null) {
+                panel.scheduleRefresh(false);
             }
-            ensureHistoryPanelCreated().scheduleRefresh(false);
         });
     }
 }

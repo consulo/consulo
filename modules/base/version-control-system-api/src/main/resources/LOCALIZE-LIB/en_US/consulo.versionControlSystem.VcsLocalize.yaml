@@ -148,6 +148,10 @@ action.revert.selected.changes.text:
     text: Revert Selected Changes
 action.show.current.revision.text:
     text: Show Current Revision
+action.show.history.details.description:
+    text: Display details panel
+action.show.history.details.text:
+    text: Show Details
 action.show.local.changes.text:
     text: Show Local Changes
 action.show.message.history.description:
@@ -844,6 +848,8 @@ exception.text.internal.errror.could.not.implement.method:
     text: Could not implement
 exception.text.unknown.error:
     text: Unknown error
+file.history.tab.name:
+    text: History
 file.status.name.added:
     text: Added
 file.status.name.deleted:
@@ -938,6 +944,8 @@ history.copy.revision.number:
     text: Copy Revision Number
 history.empty:
     text: History is empty
+history.file.not.found:
+    text: 'File {0} not found'
 ignored.configure.item.directory:
     text: 'Directory: {0}'
 ignored.configure.item.file:
@@ -1458,6 +1466,14 @@ settings.changelist.conflicts.configurable.name:
     text: Changelist Conflicts
 settings.changes.configurable.name:
     text: Changes
+selection.history.cannot.load.revision:
+    text: Cannot load revision contents
+selection.history.cannot.load.revision.reason:
+    text: 'Cannot load revision contents: {0}'
+selection.history.loading:
+    text: Loading…
+selection.history.loading.revision:
+    text: 'Loading revision {0}'
 settings.check.commit.message.spelling:
     text: Check commit message spelling
 settings.clear.ignored.conflicts:

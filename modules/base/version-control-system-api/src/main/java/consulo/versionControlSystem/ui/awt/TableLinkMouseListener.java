@@ -16,7 +16,6 @@
 package consulo.versionControlSystem.ui.awt;
 
 import consulo.ui.ex.awt.ColoredTableCellRenderer;
-import consulo.ui.ex.awt.dualView.DualView;
 import consulo.ui.ex.awt.dualView.TreeTableView;
 import org.jspecify.annotations.Nullable;
 
@@ -38,9 +37,6 @@ public class TableLinkMouseListener extends AbstractBaseTagMouseListener {
     int column = table.columnAtPoint(e.getPoint());
     if (row == -1 || column == -1) return null;
     TableCellRenderer cellRenderer = table.getCellRenderer(row, column);
-    if (cellRenderer instanceof DualView.TableCellRendererWrapper) {
-      cellRenderer = ((DualView.TableCellRendererWrapper) cellRenderer).getRenderer();
-    }
     if (cellRenderer instanceof TreeTableView.CellRendererWrapper) {
       cellRenderer = ((TreeTableView.CellRendererWrapper) cellRenderer).getBaseRenderer();
     }
