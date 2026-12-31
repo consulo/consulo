@@ -47,6 +47,10 @@ public abstract class BaseCoverageAnnotator implements CoverageAnnotator {
     public static class FileCoverageInfo {
         public int totalLineCount;
         public int coveredLineCount;
+        /**
+         * Those of the covered lines which have a branch that was not taken.
+         */
+        public int partiallyCoveredLineCount;
     }
 
     public static class DirCoverageInfo extends FileCoverageInfo {

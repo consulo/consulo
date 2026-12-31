@@ -46,8 +46,10 @@ import consulo.execution.coverage.impl.internal.CoverageLineMarkerRenderer;
 import consulo.execution.coverage.impl.internal.CoverageLinePopup;
 import consulo.execution.coverage.impl.internal.action.CoverageSuiteChooserDialogDescriptor;
 import consulo.execution.coverage.impl.internal.action.ExternalReportImportManager;
+import consulo.execution.coverage.impl.internal.view.CoverageNodeFilter;
 import consulo.execution.coverage.impl.internal.view.CoverageViewManagerImpl;
 import consulo.execution.coverage.impl.internal.view.UnifiedCoverageView;
+import consulo.execution.coverage.view.CoverageViewExtension;
 import consulo.headless.ui.impl.HeadlessPopupBase;
 import consulo.it.HeadlessAnswers;
 import consulo.it.HeadlessDialog;
@@ -88,7 +90,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import java.io.IOException;
 import java.io.StringReader;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -266,6 +270,109 @@ public class SandCoverageTest {
         // the lines, from the least covered
         tester.sortBy(1, true);
         assertThat(tester.dump().lines().skip(2).map(line -> line.trim().split(" ")[0])).containsExactly("main.sand", "-sub", "other.sand");
+    }
+
+    @Test
+    public void filtersOfTheWindow() throws Exception {
+        CoverageSuitesBundle bundle = new CoverageSuitesBundle(newSuite("a", SandCoverageRunner.class, List.of()));
+        choose(bundle);
+        CoverageAnnotator annotator = bundle.getCoverageEngine().getCoverageAnnotator(myProject);
+        waitFor(() -> fileInformation(annotator, bundle, "main.sand") != null);
+
+        // main.sand has a line which is not covered, and sub/other.sand has none
+        CoverageViewManager.StateBean state = new CoverageViewManager.StateBean();
+        assertThat(filtered(bundle, state)).containsExactlyInAnyOrder("src", "src/sub", "src/sub/other.sand", "src/main.sand");
+        state.myHideFullyCovered = true;
+        assertThat(filtered(bundle, state)).containsExactlyInAnyOrder("src", "src/main.sand");
+        // only sub/other.sand is modified
+        state.myShowOnlyModified = true;
+        assertThat(filtered(bundle, state)).isEmpty();
+        state.myHideFullyCovered = false;
+        assertThat(filtered(bundle, state)).containsExactlyInAnyOrder("src", "src/sub", "src/sub/other.sand");
+    }
+
+    @Test
+    public void windowIsFilledAgainWhenAFilterIsOff() throws Exception {
+        CoverageSuitesBundle bundle = new CoverageSuitesBundle(newSuite("a", SandCoverageRunner.class, List.of()));
+        choose(bundle);
+        CoverageAnnotator annotator = bundle.getCoverageEngine().getCoverageAnnotator(myProject);
+        waitFor(() -> fileInformation(annotator, bundle, "main.sand") != null);
+        CoverageViewManager.StateBean state = CoverageViewManagerImpl.getInstance(myProject).getState();
+        UnifiedCoverageView view = CoverageViewManagerImpl.getInstance(myProject).getToolwindow(bundle);
+        TreeTester<AbstractTreeNode> tester = TreeTester.of(view.getTree()).show();
+        tester.settle();
+
+        // the last file with a gap is gone
+        delete("main.sand");
+        state.myHideFullyCovered = true;
+        rebuild(view);
+        tester.settle();
+        assertThat(HeadlessUIThread.<Boolean>compute(view::isEmpty)).isTrue();
+
+        state.myHideFullyCovered = false;
+        rebuild(view);
+        tester.settle();
+        assertThat(HeadlessUIThread.<Boolean>compute(view::isEmpty)).isFalse();
+        assertThat(tester.dump()).contains("src");
+    }
+
+    private void delete(String name) {
+        VirtualFile file = findFile(name);
+        HeadlessUIThread.run(() -> CommandProcessor.getInstance().newCommand().project(myProject).inWriteAction().run(() -> {
+            try {
+                file.delete(this);
+            }
+            catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }));
+    }
+
+    private static void rebuild(UnifiedCoverageView view) throws Exception {
+        HeadlessUIThread.compute(view::rebuild).get(HeadlessProjects.TIMEOUT_SECONDS, TimeUnit.SECONDS);
+    }
+
+    /**
+     * All of its lines are run, but one of them has a branch which is not taken.
+     */
+    @Test
+    public void fileWithAPartialLineIsNotFullyCovered() throws Exception {
+        VirtualFile file = findFile("sub/other.sand");
+        HeadlessUIThread.run(() -> CommandProcessor.getInstance().newCommand().project(myProject).inWriteAction().run(
+            () -> FileDocumentManager.getInstance().getDocument(file).setText("class C {\n    \"covered\"\n    \"partial\"\n}\n")
+        ));
+        CoverageSuitesBundle bundle = new CoverageSuitesBundle(newSuite("a", SandCoverageRunner.class, List.of()));
+        assertThat(lines(bundle.getCoverageData(), "sub/other.sand")).noneMatch(line -> line.contains("NOT_COVERED")).anyMatch(
+            line -> line.contains("PARTIALLY_COVERED")
+        );
+        choose(bundle);
+        CoverageAnnotator annotator = bundle.getCoverageEngine().getCoverageAnnotator(myProject);
+        waitFor(() -> fileInformation(annotator, bundle, "sub/other.sand") != null);
+
+        CoverageViewManager.StateBean state = new CoverageViewManager.StateBean();
+        state.myHideFullyCovered = true;
+        assertThat(filtered(bundle, state)).contains("src/sub/other.sand");
+    }
+
+    /**
+     * @return paths of the elements which are left when only {@code other.sand} is modified
+     */
+    private List<String> filtered(CoverageSuitesBundle bundle, CoverageViewManager.StateBean state) {
+        CoverageViewExtension extension = bundle.getCoverageEngine().createCoverageViewExtension(myProject, bundle, state);
+        CoverageNodeFilter filter = new CoverageNodeFilter(extension, state, file -> file.getName().equals("other.sand"));
+        return ReadAction.compute(() -> {
+            List<String> paths = new ArrayList<>();
+            collectNodes(filter, extension.createRootNode(), "", paths);
+            return paths;
+        });
+    }
+
+    private static void collectNodes(CoverageNodeFilter filter, AbstractTreeNode<?> parent, String prefix, List<String> paths) {
+        for (AbstractTreeNode<?> node : filter.getChildren(parent)) {
+            String path = prefix + ((PsiNamedElement) node.getValue()).getName();
+            paths.add(path);
+            collectNodes(filter, node, path + "/", paths);
+        }
     }
 
     @Test

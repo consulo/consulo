@@ -29,6 +29,10 @@ public record CoverageRatio(int covered, int total) implements Comparable<Covera
         return total == 0 ? 100 : (int) (100L * covered / total);
     }
 
+    public boolean isFull() {
+        return covered >= total;
+    }
+
     @Override
     public int compareTo(CoverageRatio other) {
         int result = Integer.compare(getPercentage(), other.getPercentage());

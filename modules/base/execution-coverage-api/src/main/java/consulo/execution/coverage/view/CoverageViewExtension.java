@@ -4,10 +4,12 @@ import consulo.annotation.access.RequiredReadAction;
 import consulo.execution.coverage.CoverageDataManager;
 import consulo.execution.coverage.CoverageSuitesBundle;
 import consulo.execution.coverage.CoverageViewManager;
+import consulo.execution.coverage.localize.ExecutionCoverageLocalize;
 import consulo.language.psi.PsiDirectory;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiManager;
+import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.project.ui.view.tree.AbstractTreeNode;
 import consulo.virtualFileSystem.VirtualFile;
@@ -85,5 +87,35 @@ public abstract class CoverageViewExtension {
 
     public boolean supportFlattenPackages() {
         return false;
+    }
+
+    /**
+     * Whether the element is left out when the fully covered ones are hidden. Not asked for the elements which only hold other ones,
+     * those are left out together with everything in them.
+     */
+    @RequiredReadAction
+    public boolean isFullyCovered(AbstractTreeNode node) {
+        boolean hasCoverage = false;
+        for (CoverageViewColumn column : createColumns()) {
+            CoverageRatio ratio = column.getValue(node);
+            if (ratio != null) {
+                if (!ratio.isFull()) {
+                    return false;
+                }
+                hasCoverage = true;
+            }
+        }
+        return hasCoverage;
+    }
+
+    /**
+     * What the elements with a coverage of their own are, in the plural: files, classes.
+     */
+    public LocalizeValue getElementsName() {
+        return ExecutionCoverageLocalize.coverageFiles();
+    }
+
+    public LocalizeValue getElementsCapitalisedName() {
+        return ExecutionCoverageLocalize.coverageFilesCapitalised();
     }
 }

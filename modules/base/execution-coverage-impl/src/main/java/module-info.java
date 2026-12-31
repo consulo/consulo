@@ -4,6 +4,7 @@
  */
 module consulo.execution.coverage.impl {
     requires consulo.execution.coverage.api;
+    requires consulo.version.control.system.api;
     
     requires it.unimi.dsi.fastutil;
 

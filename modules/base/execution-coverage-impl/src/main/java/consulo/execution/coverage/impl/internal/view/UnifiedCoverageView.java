@@ -73,6 +73,7 @@ import consulo.ui.ex.action.ActionToolbarFactory;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.CloseTabToolbarAction;
 import consulo.ui.ex.action.ContextHelpAction;
+import consulo.ui.ex.action.DefaultActionGroup;
 import consulo.ui.ex.action.IdeActions;
 import consulo.ui.ex.action.ToggleAction;
 import consulo.ui.ex.localize.UILocalize;
@@ -89,7 +90,9 @@ import consulo.ui.layout.ScrollableLayout;
 import consulo.ui.layout.VerticalLayout;
 import consulo.util.dataholder.Key;
 import consulo.util.lang.StringUtil;
+import consulo.versionControlSystem.ProjectLevelVcsManager;
 import consulo.virtualFileSystem.VirtualFile;
+import consulo.virtualFileSystem.status.FileStatus;
 import consulo.virtualFileSystem.status.FileStatusListener;
 import consulo.virtualFileSystem.status.FileStatusManager;
 import org.jspecify.annotations.Nullable;
@@ -118,6 +121,8 @@ public class UnifiedCoverageView implements UiDataProvider, Disposable {
     private static final String POPUP_PLACE = "CoverageViewPopup";
     private static final String HELP_ID = "reference.toolWindows.Coverage";
 
+    // the root with its elements
+    private static final int OPENED_LEVELS = 2;
     private static final int COLUMN_WIDTH = 110;
     private static final int UPDATE_DELAY_MILLIS = 200;
     private static final int SCROLL_DELAY_MILLIS = 500;
@@ -126,10 +131,13 @@ public class UnifiedCoverageView implements UiDataProvider, Disposable {
     private final CoverageSuitesBundle mySuitesBundle;
     private final CoverageViewManager.StateBean myStateBean;
     private final CoverageViewExtension myExtension;
+    private volatile CoverageNodeFilter myNodeFilter;
     private final Consumer<UnifiedCoverageView> myDisposeHandler;
     private final TreeExecutor myExecutor;
     private final TreeTable<AbstractTreeNode> myTree;
     private final PlaceholderLayout myContentLayout;
+    private final Hyperlink myShowUnmodifiedLink;
+    private final Hyperlink myShowFullyCoveredLink;
     private final DockLayout myRootLayout;
 
     private volatile @Nullable AbstractTreeNode myRootNode;
@@ -150,10 +158,20 @@ public class UnifiedCoverageView implements UiDataProvider, Disposable {
         myStateBean = stateBean;
         myDisposeHandler = disposeHandler;
         myExtension = suitesBundle.getCoverageEngine().createCoverageViewExtension(project, suitesBundle, stateBean);
+        myNodeFilter = createNodeFilter();
 
         myExecutor = project.getApplication().getInstance(ApplicationTreeExecutorFactory.class).forBackgroundThreadWithReadAction(this);
         myTree = createTree();
         Disposer.register(this, myTree.destroyHook());
+
+        myShowUnmodifiedLink = createFilterLink(
+            ExecutionCoverageLocalize.coverageShowUnmodifiedElements(myExtension.getElementsName()),
+            () -> myStateBean.myShowOnlyModified = false
+        );
+        myShowFullyCoveredLink = createFilterLink(
+            ExecutionCoverageLocalize.coverageShowFullyCoveredElements(myExtension.getElementsName()),
+            () -> myStateBean.myHideFullyCovered = false
+        );
 
         myContentLayout = PlaceholderLayout.create();
         myContentLayout.setPlaceholder(createEmptyComponent());
@@ -170,8 +188,7 @@ public class UnifiedCoverageView implements UiDataProvider, Disposable {
         myRootLayout.putUserData(UiDataProvider.KEY, this);
 
         installListeners();
-        // the root with its elements
-        whenUpdated(myTree.expandAll(2));
+        whenUpdated(myTree.expandAll(OPENED_LEVELS));
     }
 
     public Component getUIComponent() {
@@ -231,7 +248,20 @@ public class UnifiedCoverageView implements UiDataProvider, Disposable {
             line.add(Label.create(ExecutionCoverageLocalize.coverageViewEditRunConfiguration2()));
             layout.add(line);
         }
+        layout.add(myShowUnmodifiedLink);
+        layout.add(myShowFullyCoveredLink);
         return layout;
+    }
+
+    @RequiredUIAccess
+    private Hyperlink createFilterLink(LocalizeValue text, Runnable filterReset) {
+        Hyperlink link = Hyperlink.create(text);
+        link.addHyperlinkListener(event -> {
+            filterReset.run();
+            rebuild();
+        });
+        link.setVisible(false);
+        return link;
     }
 
     @RequiredUIAccess
@@ -280,7 +310,9 @@ public class UnifiedCoverageView implements UiDataProvider, Disposable {
                 }
             }
         ));
+        group.add(createFilterActions());
         group.add(actionManager.getAction("GenerateCoverageReport"));
+        group.add(actionManager.getAction("ImportCoverage"));
         group.add(new CloseTabToolbarAction() {
             @Override
             @RequiredUIAccess
@@ -290,6 +322,61 @@ public class UnifiedCoverageView implements UiDataProvider, Disposable {
         });
         group.add(new ContextHelpAction(HELP_ID));
         return group.build();
+    }
+
+    private ActionGroup createFilterActions() {
+        DefaultActionGroup group = new DefaultActionGroup(ExecutionCoverageLocalize.coverageViewFiltersGroup(), true);
+        group.getTemplatePresentation().setIcon(PlatformIconGroup.generalFilter());
+        group.add(new SettingToggleAction(
+            ExecutionCoverageLocalize.coverageShowOnlyModifiedElements(myExtension.getElementsCapitalisedName()),
+            LocalizeValue.empty(),
+            null,
+            () -> myStateBean.myShowOnlyModified,
+            state -> {
+                myStateBean.myShowOnlyModified = state;
+                rebuild();
+            }
+        ) {
+            @Override
+            public void update(AnActionEvent e) {
+                super.update(e);
+                e.getPresentation().setVisible(hasVcs());
+            }
+        });
+        group.add(new SettingToggleAction(
+            ExecutionCoverageLocalize.coverageHideFullyCoveredElements(myExtension.getElementsCapitalisedName()),
+            LocalizeValue.empty(),
+            null,
+            () -> myStateBean.myHideFullyCovered,
+            state -> {
+                myStateBean.myHideFullyCovered = state;
+                rebuild();
+            }
+        ));
+        return group;
+    }
+
+    private CoverageNodeFilter createNodeFilter() {
+        return new CoverageNodeFilter(myExtension, myStateBean, this::isModified);
+    }
+
+    private boolean hasVcs() {
+        return ProjectLevelVcsManager.getInstance(myProject).hasActiveVcss();
+    }
+
+    /**
+     * Nothing is told about the changes without a version control, so every file is shown then.
+     */
+    private boolean isModified(VirtualFile file) {
+        FileStatus status = FileStatusManager.getInstance(myProject).getStatus(file);
+        return status == FileStatus.MODIFIED
+            || status == FileStatus.ADDED
+            || status == FileStatus.UNKNOWN
+            || status == FileStatus.MERGE
+            || status == FileStatus.MERGED_WITH_CONFLICTS
+            || status == FileStatus.MERGED_WITH_BOTH_CONFLICTS
+            || status == FileStatus.MERGED_WITH_PROPERTY_CONFLICTS
+            || !hasVcs();
     }
 
     // endregion
@@ -336,18 +423,28 @@ public class UnifiedCoverageView implements UiDataProvider, Disposable {
      * Reads the elements and their coverage again. What is open and selected stays so, as far as it is still there.
      */
     @RequiredUIAccess
-    void rebuild() {
+    public CompletableFuture<?> rebuild() {
         if (!myDisposed) {
-            whenUpdated(myTree.refreshAll());
+            // a new one, as the elements may still be read with the old one
+            myNodeFilter = createNodeFilter();
+            // a root without elements is closed, and it stays so when it gets them
+            return whenUpdated(
+                isEmpty()
+                    ? myTree.refreshAll().thenComposeAsync(ignored -> myTree.expandAll(OPENED_LEVELS), getUIAccess())
+                    : myTree.refreshAll()
+            );
         }
+        return CompletableFuture.completedFuture(null);
     }
 
-    private void whenUpdated(CompletableFuture<?> future) {
-        future.whenCompleteAsync((ignored, error) -> {
+    private CompletableFuture<?> whenUpdated(CompletableFuture<?> future) {
+        return future.whenCompleteAsync((ignored, error) -> {
             if (error != null) {
                 LOG.warn("The coverage view is not updated", error);
             }
             if (!myDisposed) {
+                myShowUnmodifiedLink.setVisible(myStateBean.myShowOnlyModified && hasVcs());
+                myShowFullyCoveredLink.setVisible(myStateBean.myHideFullyCovered);
                 myContentLayout.testPlaceholder();
             }
         }, getUIAccess());
@@ -356,7 +453,7 @@ public class UnifiedCoverageView implements UiDataProvider, Disposable {
     /**
      * @return {@code true} if the elements are read, and there are none of them below the root
      */
-    private boolean isEmpty() {
+    public boolean isEmpty() {
         TreeNode<AbstractTreeNode> invisibleRoot = myTree == null ? null : myTree.getRootNode();
         if (invisibleRoot == null) {
             return false;
@@ -443,10 +540,9 @@ public class UnifiedCoverageView implements UiDataProvider, Disposable {
     }
 
     @RequiredReadAction
-    @SuppressWarnings("unchecked")
-    private static @Nullable AbstractTreeNode findChild(AbstractTreeNode parent, @Nullable PsiElement element, @Nullable VirtualFile file) {
+    private @Nullable AbstractTreeNode findChild(AbstractTreeNode parent, @Nullable PsiElement element, @Nullable VirtualFile file) {
         AbstractTreeNode holder = null;
-        for (AbstractTreeNode child : (Iterable<AbstractTreeNode>) parent.getChildren()) {
+        for (AbstractTreeNode child : myNodeFilter.getChildren(parent)) {
             if (element != null && child.canRepresent(element)) {
                 return child;
             }
@@ -570,7 +666,7 @@ public class UnifiedCoverageView implements UiDataProvider, Disposable {
         @Override
         @RequiredReadAction
         public Object[] getChildElements(@Nullable Object element) {
-            return element == null ? new Object[]{getRootElement()} : ((AbstractTreeNode<?>) element).getChildren().toArray();
+            return element == null ? new Object[]{getRootElement()} : myNodeFilter.getChildren((AbstractTreeNode<?>) element).toArray();
         }
 
         @Override
@@ -618,7 +714,7 @@ public class UnifiedCoverageView implements UiDataProvider, Disposable {
         private SettingToggleAction(
             LocalizeValue text,
             LocalizeValue description,
-            Image icon,
+            @Nullable Image icon,
             Supplier<Boolean> getter,
             @RequiredUIAccess Consumer<Boolean> setter
         ) {

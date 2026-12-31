@@ -38,5 +38,7 @@ public abstract class CoverageViewManager {
         public boolean myFlattenPackages = false;
         public boolean myAutoScrollToSource = false;
         public boolean myAutoScrollFromSource = false;
+        public boolean myHideFullyCovered = false;
+        public boolean myShowOnlyModified = false;
     }
 }

@@ -17,6 +17,7 @@ package consulo.execution.coverage.impl.internal.action;
 
 import consulo.annotation.component.ActionImpl;
 import consulo.execution.coverage.localize.ExecutionCoverageLocalize;
+import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnActionEvent;
@@ -30,7 +31,11 @@ import consulo.ui.ex.action.DumbAwareAction;
 @ActionImpl(id = "ImportCoverage")
 public class ExternalReportImportAction extends DumbAwareAction implements AnActionWithSyncUpdate {
     public ExternalReportImportAction() {
-        super(ExecutionCoverageLocalize.actionImportcoverageText(), ExecutionCoverageLocalize.actionImportcoverageDescription());
+        super(
+            ExecutionCoverageLocalize.actionImportcoverageText(),
+            ExecutionCoverageLocalize.actionImportcoverageDescription(),
+            PlatformIconGroup.actionsImport()
+        );
     }
 
     @RequiredUIAccess

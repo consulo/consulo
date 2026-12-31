@@ -426,6 +426,9 @@ public abstract class SimpleCoverageAnnotator extends BaseCoverageAnnotator {
             if (status != LineStatus.NOT_COVERED) {
                 coveredLinesCount++;
             }
+            if (status == LineStatus.PARTIALLY_COVERED) {
+                info.partiallyCoveredLineCount++;
+            }
             srcLinesCount++;
         }
         info.totalLineCount = srcLinesCount;

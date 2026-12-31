@@ -96,6 +96,14 @@ public class DirectoryCoverageViewExtension extends CoverageViewExtension {
         return children;
     }
 
+    @Override
+    @RequiredReadAction
+    public boolean isFullyCovered(AbstractTreeNode node) {
+        BaseCoverageAnnotator.FileCoverageInfo info =
+            node.getValue() instanceof PsiFile file ? myAnnotator.getFileCoverageInfo(file, getSuitesBundle()) : null;
+        return info != null && info.partiallyCoveredLineCount == 0 && info.coveredLineCount >= info.totalLineCount;
+    }
+
     private class FilesColumn implements CoverageViewColumn {
         @Override
         public LocalizeValue getHeader() {
