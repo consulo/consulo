@@ -274,6 +274,11 @@ public class DesktopQtTableImpl<Item> extends QtComponentDelegate<QTableView>
     private List<Item> myPendingSelection = List.of();
 
     private final DesktopQtSpeedSearch<Item> mySpeedSearch;
+    /**
+     * The cell editor whose value is being committed right now.
+     */
+    private @Nullable QWidget myCommittingWidget;
+
     private @Nullable Function<Item, Length> myItemHeightGetter;
 
     private @Nullable TableModel myTableModel;
@@ -754,6 +759,11 @@ public class DesktopQtTableImpl<Item> extends QtComponentDelegate<QTableView>
 
             for (int row = 0; row < myOrder.size(); row++) {
                 QModelIndex index = tableModel.index(viewRowOf(row), column.getIndex());
+                // the user still types in it, a new one would take the focus and the rest of the text away
+                QWidget committing = myCommittingWidget;
+                if (committing != null && committing == component.indexWidget(index)) {
+                    continue;
+                }
                 QWidget widget = createCellWidget(component, row, myOrder.get(row), column);
                 component.setIndexWidget(index, widget);
             }
@@ -814,7 +824,16 @@ public class DesktopQtTableImpl<Item> extends QtComponentDelegate<QTableView>
         if (editor != null && editor.isEditable(item)) {
             ValueComponent<Value> valueComponent = editor.createComponent(item);
             valueComponent.setValue(value, false);
-            valueComponent.addValueListener(event -> editor.commit(item, event.getValue()));
+            valueComponent.addValueListener(event -> {
+                QWidget previous = myCommittingWidget;
+                myCommittingWidget = valueComponent instanceof QtComponentDelegate<?> delegate ? delegate.toQtComponent() : null;
+                try {
+                    editor.commit(item, event.getValue());
+                }
+                finally {
+                    myCommittingWidget = previous;
+                }
+            });
             return toQtWidget(table, valueComponent);
         }
 
