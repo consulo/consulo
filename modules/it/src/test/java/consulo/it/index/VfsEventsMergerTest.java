@@ -63,6 +63,19 @@ public class VfsEventsMergerTest {
         assertFalse(merger.hasChanges());
     }
 
+    /**
+     * A file without an id, a remote one for example, is never indexed.
+     */
+    @Test
+    public void fileWithoutIdIsNotQueued() {
+        VfsEventsMerger merger = new VfsEventsMerger();
+        LightVirtualFile file = new LightVirtualFile("remote.txt");
+        merger.recordFileEvent(file, false);
+        merger.recordFileRemovedEvent(file);
+        merger.recordTransientStateChangeEvent(file);
+        assertFalse(merger.hasChanges());
+    }
+
     private static class TestVirtualFile extends LightVirtualFile implements VirtualFileWithId {
         TestVirtualFile(String name) {
             super(name);

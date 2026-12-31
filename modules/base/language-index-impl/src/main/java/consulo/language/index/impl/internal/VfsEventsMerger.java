@@ -20,6 +20,7 @@ import consulo.component.ProcessCanceledException;
 import consulo.util.collection.primitive.ints.ConcurrentIntObjectMap;
 import consulo.util.collection.primitive.ints.IntMaps;
 import consulo.virtualFileSystem.VirtualFile;
+import consulo.virtualFileSystem.VirtualFileWithId;
 import org.jspecify.annotations.Nullable;
 import org.intellij.lang.annotations.MagicConstant;
 
@@ -32,23 +33,29 @@ public final class VfsEventsMerger {
 
   public void recordFileEvent(VirtualFile file, boolean contentChange) {
     if (DEBUG) System.out.println("Request build indices for file:" + file.getPath() + ", contentChange:" + contentChange);
-    updateChange(FileBasedIndexImpl.getIdMaskingNonIdBasedFile(file), file, contentChange ? FILE_CONTENT_CHANGED : FILE_ADDED);
+    updateChange(file, contentChange ? FILE_CONTENT_CHANGED : FILE_ADDED);
   }
 
   public void recordFileRemovedEvent(VirtualFile file) {
     if (DEBUG) System.out.println("Request invalidate indices for file:" + file.getPath() + ", deletion");
-    updateChange(FileBasedIndexImpl.getIdMaskingNonIdBasedFile(file), file, FILE_REMOVED);
+    updateChange(file, FILE_REMOVED);
   }
 
   public void recordTransientStateChangeEvent(VirtualFile file) {
     if (DEBUG) System.out.println("Transient state changed for file:" + file.getPath());
-    updateChange(FileBasedIndexImpl.getIdMaskingNonIdBasedFile(file), file, FILE_TRANSIENT_STATE_CHANGED);
+    updateChange(file, FILE_TRANSIENT_STATE_CHANGED);
   }
 
   private final AtomicInteger myPublishedEventIndex = new AtomicInteger();
 
   int getPublishedEventIndex() {
     return myPublishedEventIndex.get();
+  }
+
+  private void updateChange(VirtualFile file, @EventMask short mask) {
+    if (file instanceof VirtualFileWithId virtualFileWithId) {
+      updateChange(virtualFileWithId.getId(), file, mask);
+    }
   }
 
   // NB: this code is executed not only during vfs events dispatch (in write action) but also during requestReindex (in read action)
