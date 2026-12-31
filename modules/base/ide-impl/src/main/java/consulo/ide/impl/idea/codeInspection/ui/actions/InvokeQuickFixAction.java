@@ -34,8 +34,6 @@ import consulo.util.concurrent.coroutine.Coroutine;
 import consulo.util.concurrent.coroutine.step.CompletableFutureStep;
 import org.jspecify.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -74,7 +72,7 @@ public class InvokeQuickFixAction extends AnAction implements AnActionWithAsyncU
                 }
 
                 QuickFixAction[] quickFixes = provider.getQuickFixes(toolWrapper, myView.getTree());
-                if (quickFixes == null || quickFixes.length == 0) {
+                if (quickFixes.length == 0) {
                     presentation.setEnabled(false);
                     return null;
                 }
@@ -86,20 +84,8 @@ public class InvokeQuickFixAction extends AnAction implements AnActionWithAsyncU
                     .thenAccept(empty -> e.getPresentation().setEnabled(!Boolean.TRUE.equals(empty)))));
     }
 
-    private static ActionGroup getFixes(final QuickFixAction[] quickFixes) {
-        return new ActionGroup() {
-            @Override
-            
-            public AnAction[] getChildren(@Nullable AnActionEvent e) {
-                List<QuickFixAction> children = new ArrayList<QuickFixAction>();
-                for (QuickFixAction fix : quickFixes) {
-                    if (fix != null) {
-                        children.add(fix);
-                    }
-                }
-                return children.toArray(new AnAction[children.size()]);
-            }
-        };
+    private static ActionGroup getFixes(QuickFixAction[] quickFixes) {
+        return ActionGroup.of(quickFixes);
     }
 
     @Override
@@ -108,7 +94,7 @@ public class InvokeQuickFixAction extends AnAction implements AnActionWithAsyncU
         InspectionToolWrapper toolWrapper = myView.getTree().getSelectedToolWrapper();
         assert toolWrapper != null;
         QuickFixAction[] quickFixes = myView.getProvider().getQuickFixes(toolWrapper, myView.getTree());
-        if (quickFixes == null || quickFixes.length == 0) {
+        if (quickFixes.length == 0) {
             MessageBoxes.okInfo(LocalizeValue.localizeTODO("There are no applicable quickfixes"))
                 .title(LocalizeValue.localizeTODO("Nothing found to fix"))
                 .showAsync(myView.getProject());

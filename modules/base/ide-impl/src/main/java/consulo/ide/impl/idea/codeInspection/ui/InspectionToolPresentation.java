@@ -15,21 +15,26 @@
  */
 package consulo.ide.impl.idea.codeInspection.ui;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.ide.impl.idea.codeInspection.ex.GlobalInspectionContextImpl;
 import consulo.ide.impl.idea.codeInspection.ex.InspectionRVContentProvider;
 import consulo.ide.impl.idea.codeInspection.ex.QuickFixAction;
+import consulo.language.editor.annotation.HighlightSeverity;
 import consulo.language.editor.impl.inspection.GlobalInspectionContextBase;
 import consulo.language.editor.inspection.CommonProblemDescriptor;
 import consulo.language.editor.inspection.HTMLComposerBase;
 import consulo.language.editor.inspection.InspectionProblemSink;
 import consulo.language.editor.inspection.QuickFix;
+import consulo.language.editor.inspection.reference.RefElement;
 import consulo.language.editor.inspection.reference.RefEntity;
 import consulo.language.editor.inspection.reference.RefModule;
 import consulo.language.editor.intention.IntentionAction;
+import consulo.ui.Component;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.virtualFileSystem.status.FileStatus;
 import org.jdom.Element;
-
 import org.jspecify.annotations.Nullable;
+
 import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
@@ -41,6 +46,17 @@ public interface InspectionToolPresentation extends InspectionProblemSink {
                                 InspectionRVContentProvider provider,
                                 InspectionTreeNode parentNode,
                                 boolean showStructure);
+
+  /**
+   * The page of an element which this tool found, instead of its code.
+   */
+  @RequiredUIAccess
+  default @Nullable Component getCustomPreviewPanel(RefElementNode node, InspectionResultsView view) {
+    return null;
+  }
+
+  @RequiredReadAction
+  @Nullable HighlightSeverity getSeverity(RefElement element);
 
   void updateContent();
 

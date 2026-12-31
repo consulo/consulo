@@ -92,6 +92,7 @@ import consulo.project.ui.wm.ToolWindowId;
 import consulo.project.ui.wm.ToolWindowManager;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.ex.action.ActionGroup;
 import consulo.ui.ex.action.Presentation;
 import consulo.ui.ex.action.ToggleAction;
 import consulo.ui.ex.content.Content;
@@ -99,6 +100,7 @@ import consulo.ui.ex.content.ContentFactory;
 import consulo.ui.ex.content.ContentManager;
 import consulo.ui.ex.content.event.ContentManagerAdapter;
 import consulo.ui.ex.content.event.ContentManagerEvent;
+import consulo.ui.ex.toolWindow.ToolWindow;
 import consulo.undoRedo.CommandProcessor;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.Maps;
@@ -159,6 +161,13 @@ public class GlobalInspectionContextImpl extends GlobalInspectionContextBase imp
                     myContent = null;
                 }
             }
+
+            @Override
+            public void selectionChanged(ContentManagerEvent event) {
+                if (event.getContent() == myContent && event.getOperation() == ContentManagerEvent.ContentOperation.add) {
+                    getToolWindow().setAdditionalGearActions(ActionGroup.of(createToggleAutoscrollAction()));
+                }
+            }
         });
 
         myView = view;
@@ -171,7 +180,11 @@ public class GlobalInspectionContextImpl extends GlobalInspectionContextBase imp
         contentManager.setSelectedContent(myContent);
         InspectionContextManager.getInstance(getProject()).resultsShown(this);
 
-        ToolWindowManager.getInstance(getProject()).getToolWindow(ToolWindowId.INSPECTION).activate(null);
+        getToolWindow().activate(null);
+    }
+
+    private ToolWindow getToolWindow() {
+        return Objects.requireNonNull(ToolWindowManager.getInstance(getProject()).getToolWindow(ToolWindowId.INSPECTION));
     }
 
     @RequiredUIAccess

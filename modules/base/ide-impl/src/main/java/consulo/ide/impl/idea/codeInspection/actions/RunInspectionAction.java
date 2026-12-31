@@ -103,7 +103,7 @@ public class RunInspectionAction extends GotoActionBase {
         );
     }
 
-    private static void runInspection(
+    public static void runInspection(
         Project project,
         String shortName,
         @Nullable VirtualFile virtualFile,

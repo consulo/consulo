@@ -106,6 +106,11 @@ public class QuickFixAction extends AnAction implements AnActionWithAsyncUpdate 
         }
     }
 
+    @Override
+    public boolean displayTextInToolbar() {
+        return true;
+    }
+
     protected boolean isProblemDescriptorsAcceptable() {
         return false;
     }

@@ -81,7 +81,7 @@ public class InspectionTree {
     private final Project myProject;
     private final GlobalInspectionContextImpl myContext;
     private final TreeExecutor myExecutor;
-    private final InspectionTreeModel myModel = new InspectionTreeModel();
+    private final InspectionTreeModel myModel;
     private final Tree<InspectionTreeNode> myTree;
 
     private volatile List<InspectionTreeNode> mySelectedNodes = List.of();
@@ -93,6 +93,7 @@ public class InspectionTree {
     InspectionTree(Project project, GlobalInspectionContextImpl context, Disposable parentDisposable) {
         myProject = project;
         myContext = context;
+        myModel = new InspectionTreeModel(context);
         myModel.setRoot(new InspectionRootNode(project));
         myExecutor = Application.get().getInstance(ApplicationTreeExecutorFactory.class).forBackgroundThreadWithReadAction(parentDisposable);
 
@@ -286,6 +287,45 @@ public class InspectionTree {
             return refElementNode.getElement();
         }
         return node instanceof ProblemDescriptionNode problemDescriptionNode ? problemDescriptionNode.getElement() : null;
+    }
+
+    /**
+     * @return the element which contains everything what is selected
+     */
+    @Nullable RefEntity getCommonSelectedElement() {
+        List<InspectionTreeNode> common = null;
+        for (InspectionTreeNode node : mySelectedNodes) {
+            List<InspectionTreeNode> path = node.getPath();
+            if (common == null) {
+                common = path;
+                continue;
+            }
+            int size = 0;
+            while (size < Math.min(common.size(), path.size()) && common.get(size) == path.get(size)) {
+                size++;
+            }
+            common = common.subList(0, size);
+        }
+        return common != null && !common.isEmpty() && common.getLast() instanceof RefElementNode node ? node.getElement() : null;
+    }
+
+    @RequiredReadAction
+    int getSelectedProblemCount() {
+        int count = 0;
+        for (InspectionTreeNode node : mySelectedNodes) {
+            // it is counted with the parent
+            if (Collections.disjoint(mySelectedNodes, getParents(node))) {
+                for (int levelCount : node.getProblemLevels().values()) {
+                    count += levelCount;
+                }
+            }
+        }
+        return count;
+    }
+
+    private static List<InspectionTreeNode> getParents(InspectionTreeNode node) {
+        List<InspectionTreeNode> path = node.getPath();
+        return path.subList(0, path.size() - 1);
     }
 
     @RequiredReadAction

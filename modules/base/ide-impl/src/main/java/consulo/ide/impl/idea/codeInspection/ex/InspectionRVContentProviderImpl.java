@@ -48,13 +48,6 @@ public class InspectionRVContentProviderImpl extends InspectionRVContentProvider
   }
 
   @Override
-  public @Nullable QuickFixAction[] getQuickFixes(InspectionToolWrapper toolWrapper, InspectionTree tree) {
-    RefEntity[] refEntities = tree.getSelectedElements();
-    InspectionToolPresentation presentation = tree.getContext().getPresentation(toolWrapper);
-    return refEntities.length == 0 ? null : presentation.getQuickFixes(refEntities);
-  }
-
-  @Override
   public void appendToolNodeContent(GlobalInspectionContextImpl context,
                                     InspectionNode toolNode,
                                     InspectionTreeNode parentNode,

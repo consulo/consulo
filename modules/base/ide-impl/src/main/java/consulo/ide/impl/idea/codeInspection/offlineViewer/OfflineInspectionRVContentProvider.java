@@ -59,43 +59,6 @@ public class OfflineInspectionRVContentProvider extends InspectionRVContentProvi
     }
 
     @Override
-    @RequiredReadAction
-    public @Nullable QuickFixAction[] getQuickFixes(InspectionToolWrapper toolWrapper, InspectionTree tree) {
-        List<RefEntity> selectedElements = new ArrayList<>();
-        Map<RefEntity, Set<QuickFix>> actions = new HashMap<>();
-        for (InspectionTreeNode selectedNode : tree.getSelectedNodes()) {
-            selectedNode.traverse(node -> {
-                if (!node.isValid()) {
-                    return;
-                }
-                if (node instanceof OfflineProblemDescriptorNode descriptorNode) {
-                    RefEntity element = descriptorNode.getElement();
-                    selectedElements.add(element);
-                    Set<QuickFix> quickFixes = actions.computeIfAbsent(element, key -> new HashSet<>());
-                    CommonProblemDescriptor descriptor = descriptorNode.getDescriptor();
-                    QuickFix[] fixes = descriptor == null ? null : descriptor.getFixes();
-                    if (fixes != null) {
-                        ContainerUtil.addAll(quickFixes, fixes);
-                    }
-                }
-                else if (node instanceof RefElementNode refElementNode) {
-                    selectedElements.add(refElementNode.getElement());
-                }
-            });
-        }
-
-        if (selectedElements.isEmpty()) {
-            return null;
-        }
-
-        RefEntity[] selectedRefElements = selectedElements.toArray(new RefEntity[selectedElements.size()]);
-
-        GlobalInspectionContextImpl context = tree.getContext();
-        InspectionToolPresentation presentation = context.getPresentation(toolWrapper);
-        return presentation.extractActiveFixes(selectedRefElements, actions);
-    }
-
-    @Override
     public boolean isContentLoaded() {
         return false;
     }

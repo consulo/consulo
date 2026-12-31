@@ -17,6 +17,8 @@
 package consulo.ide.impl.idea.codeInspection.ui;
 
 import consulo.annotation.access.RequiredReadAction;
+import consulo.language.editor.inspection.reference.RefEntity;
+import consulo.language.editor.rawHighlight.HighlightDisplayLevel;
 import consulo.ui.image.Image;
 import consulo.virtualFileSystem.status.FileStatus;
 import org.jspecify.annotations.Nullable;
@@ -25,7 +27,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 import java.util.function.Consumer;
 
 /**
@@ -143,6 +147,41 @@ public abstract class InspectionTreeNode {
             sum += child.getProblemCount();
         }
         return sum;
+    }
+
+    /**
+     * @return how many problems of every level are here, the worst level goes first
+     */
+    @RequiredReadAction
+    public Map<HighlightDisplayLevel, Integer> getProblemLevels() {
+        Map<HighlightDisplayLevel, Integer> levels = new TreeMap<>(
+            Comparator.comparing(HighlightDisplayLevel::getSeverity).reversed().thenComparing(HighlightDisplayLevel::toString)
+        );
+        collectProblemLevels(levels);
+        return levels;
+    }
+
+    @RequiredReadAction
+    protected void collectProblemLevels(Map<HighlightDisplayLevel, Integer> levels) {
+        for (InspectionTreeNode child : myChildren) {
+            child.collectProblemLevels(levels);
+        }
+    }
+
+    /**
+     * @return the element all the problems here belong to, null if there are several
+     */
+    @RequiredReadAction
+    public @Nullable RefEntity getContainingFileLocalEntity() {
+        RefEntity current = null;
+        for (InspectionTreeNode child : myChildren) {
+            RefEntity entity = child.getContainingFileLocalEntity();
+            if (entity == null || current != null && current != entity) {
+                return null;
+            }
+            current = entity;
+        }
+        return current;
     }
 
     @RequiredReadAction

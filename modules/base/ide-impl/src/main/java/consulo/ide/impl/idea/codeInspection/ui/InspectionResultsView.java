@@ -20,7 +20,6 @@ import consulo.application.Application;
 import consulo.application.HelpManager;
 import consulo.application.ReadAction;
 import consulo.application.concurrent.ApplicationConcurrency;
-import consulo.application.dumb.DumbAware;
 import consulo.codeEditor.EditorColors;
 import consulo.dataContext.DataSink;
 import consulo.dataContext.UiDataProvider;
@@ -63,7 +62,6 @@ import consulo.logging.Logger;
 import consulo.navigation.Navigatable;
 import consulo.navigation.NavigationRunner;
 import consulo.platform.base.icon.PlatformIconGroup;
-import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
 import consulo.project.ui.wm.ToolWindowId;
 import consulo.project.ui.wm.ToolWindowManager;
@@ -78,7 +76,6 @@ import consulo.ui.ex.TreeExpander;
 import consulo.ui.ex.action.*;
 import consulo.ui.ex.popup.JBPopup;
 import consulo.ui.layout.DockLayout;
-import consulo.ui.layout.HorizontalLayout;
 import consulo.ui.layout.ScrollableLayout;
 import consulo.ui.layout.SplitLayoutPosition;
 import consulo.ui.layout.TwoComponentSplitLayout;
@@ -99,7 +96,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * The results of an inspection: the problems, and the description of the selected one.
+ * The results of an inspection: the problems, and the code of the selected ones.
  * <p>
  * The nodes are built in background, and the tree gets them all together.
  *
@@ -130,7 +127,7 @@ public class InspectionResultsView implements Disposable, UiDataProvider {
     private final Project myProject;
     private final InspectionTree myTree;
     private final TreeExpander myTreeExpander;
-    private final Browser myBrowser;
+    private final InspectionPreviewPanel myPreviewPanel;
     private final AnalysisScope myScope;
     private final GlobalInspectionContextImpl myGlobalInspectionContext;
     private final InspectionRVContentProvider myProvider;
@@ -138,7 +135,7 @@ public class InspectionResultsView implements Disposable, UiDataProvider {
     private final AnAction myIncludeAction;
     private final AnAction myExcludeAction;
     private final DockLayout myRootLayout;
-    private final List<ActionToolbar> myToolbars = new ArrayList<>();
+    private final ActionToolbar myToolbar;
     private final Set<QuickFixAction> myFixesWithShortcut = Collections.newSetFromMap(new IdentityHashMap<>());
 
     // one at a time, the content of a tool is not made for two readers
@@ -175,12 +172,13 @@ public class InspectionResultsView implements Disposable, UiDataProvider {
 
         myTree = new InspectionTree(project, globalInspectionContext, this);
         myTreeExpander = TreeExpander.of(myTree.getComponent());
-        myBrowser = new Browser(this);
+        myPreviewPanel = new InspectionPreviewPanel(this);
+        Disposer.register(this, myPreviewPanel);
 
         TwoComponentSplitLayout splitLayout = TwoComponentSplitLayout.create(SplitLayoutPosition.HORIZONTAL);
         splitLayout.setProportion(Math.round(AnalysisUIOptions.getInstance(myProject).SPLITTER_PROPORTION * 100));
         splitLayout.setFirstComponent(ScrollableLayout.create(myTree.getComponent()));
-        splitLayout.setSecondComponent(myBrowser.getComponent());
+        splitLayout.setSecondComponent(myPreviewPanel.getComponent());
         splitLayout.addSplitProportionChangedListener(
             event -> myGlobalInspectionContext.setSplitterProportion(event.getProportion() / 100f)
         );
@@ -188,12 +186,12 @@ public class InspectionResultsView implements Disposable, UiDataProvider {
         myIncludeAction = new IncludeAction();
         myExcludeAction = new ExcludeAction();
 
-        HorizontalLayout toolbars = HorizontalLayout.create();
-        toolbars.add(createToolbar(createLeftActions()));
-        toolbars.add(createToolbar(createRightActions()));
+        myToolbar = ActionToolbarFactory.getInstance()
+            .createActionToolbar(ActionPlaces.CODE_INSPECTION, createActions(), ActionToolbar.Style.VERTICAL);
+        myToolbar.setTargetUIComponent(myTree.getComponent());
 
         myRootLayout = DockLayout.create();
-        myRootLayout.left(toolbars);
+        myRootLayout.left(myToolbar.getUIComponent());
         myRootLayout.center(splitLayout);
         myRootLayout.putUserData(UiDataProvider.KEY, this);
 
@@ -227,42 +225,35 @@ public class InspectionResultsView implements Disposable, UiDataProvider {
         );
     }
 
-    private ActionGroup createRightActions() {
-        AnalysisUIOptions options = myGlobalInspectionContext.getUIOptions();
-        return ActionGroup.newImmutableBuilder()
-            .add(options.createGroupBySeverityAction(this::updateLater))
-            .add(options.createGroupByDirectoryAction(this::updateLater))
-            .add(options.createFilterResolvedItemsAction(this::updateLater))
-            .add(options.createShowOutdatedProblemsAction(this::updateLater))
-            .add(options.createShowDiffOnlyAction(this::updateLater))
-            .add(new EditSettingsAction())
-            .add(new InvokeQuickFixAction(this))
-            .add(new InspectionsOptionsToolbarAction(this))
-            .build();
-    }
-
-    private ActionGroup createLeftActions() {
+    private ActionGroup createActions() {
         CommonActionsManager actionsManager = CommonActionsManager.getInstance();
+        AnalysisUIOptions options = myGlobalInspectionContext.getUIOptions();
+
+        DefaultActionGroup viewOptions =
+            new DefaultActionGroup(InspectionLocalize.inspectionActionViewOptions(), LocalizeValue.empty(), PlatformIconGroup.actionsShow());
+        viewOptions.setPopup(true);
+        viewOptions.add(AnSeparator.create(InspectionLocalize.inspectionActionViewOptionsGroupBy()));
+        viewOptions.add(options.createGroupByDirectoryAction(this::updateLater));
+        viewOptions.add(options.createGroupBySeverityAction(this::updateLater));
+        viewOptions.addSeparator();
+        viewOptions.add(options.createFilterResolvedItemsAction(this::updateLater));
+        viewOptions.add(options.createShowOutdatedProblemsAction(this::updateLater));
+        viewOptions.add(options.createShowDiffOnlyAction(this::updateLater));
+
         return ActionGroup.newImmutableBuilder()
             .add(new RerunAction())
-            .add(new CloseAction())
-            .add(actionsManager.createExpandAllAction(myTreeExpander))
-            .add(actionsManager.createCollapseAllAction(myTreeExpander))
             .add(actionsManager.createPrevOccurenceAction(myOccurrenceNavigator))
             .add(actionsManager.createNextOccurenceAction(myOccurrenceNavigator))
-            .add(myGlobalInspectionContext.createToggleAutoscrollAction())
+            .add(new InvokeQuickFixAction(this))
+            .addSeparator()
+            .add(new EditSettingsAction())
+            .add(viewOptions)
+            .addSeparator()
+            .add(actionsManager.createExpandAllAction(myTreeExpander))
+            .add(actionsManager.createCollapseAllAction(myTreeExpander))
+            .addSeparator()
             .add(new ExportHTMLAction(this))
-            .add(new ContextHelpAction(HELP_ID))
             .build();
-    }
-
-    @RequiredUIAccess
-    private Component createToolbar(ActionGroup group) {
-        ActionToolbar toolbar =
-            ActionToolbarFactory.getInstance().createActionToolbar(ActionPlaces.CODE_INSPECTION, group, ActionToolbar.Style.VERTICAL);
-        toolbar.setTargetUIComponent(myTree.getComponent());
-        myToolbars.add(toolbar);
-        return toolbar.getUIComponent();
     }
 
     @RequiredUIAccess
@@ -273,13 +264,13 @@ public class InspectionResultsView implements Disposable, UiDataProvider {
 
         InspectionToolWrapper toolWrapper = myTree.getSelectedToolWrapper();
         myTree.getExecutor()
-            .execute(myTree.getComponent(), () -> toolWrapper == null ? null : myProvider.getQuickFixes(toolWrapper, myTree))
+            .execute(myTree.getComponent(), () -> toolWrapper == null ? new QuickFixAction[0] : myProvider.getQuickFixes(toolWrapper, myTree))
             .whenCompleteAsync((quickFixes, error) -> {
                 if (error != null) {
                     LOG.warn("Quick fixes are not collected", error);
                 }
                 if (!myDisposed) {
-                    showContextMenu(event, toolWrapper, quickFixes);
+                    showContextMenu(event, toolWrapper, quickFixes == null ? new QuickFixAction[0] : quickFixes);
                 }
             }, getUIAccess());
     }
@@ -288,7 +279,7 @@ public class InspectionResultsView implements Disposable, UiDataProvider {
     private void showContextMenu(
         ContextMenuEvent event,
         @Nullable InspectionToolWrapper toolWrapper,
-        @Nullable QuickFixAction @Nullable [] quickFixes
+        QuickFixAction[] quickFixes
     ) {
         ActionManager actionManager = ActionManager.getInstance();
         ActionGroup.Builder actions = ActionGroup.newImmutableBuilder();
@@ -301,12 +292,8 @@ public class InspectionResultsView implements Disposable, UiDataProvider {
         actions.addSeparator();
 
         if (toolWrapper != null) {
-            if (quickFixes != null) {
-                for (QuickFixAction quickFix : quickFixes) {
-                    if (quickFix != null) {
-                        actions.add(quickFix);
-                    }
-                }
+            for (QuickFixAction quickFix : quickFixes) {
+                actions.add(quickFix);
             }
 
             //options
@@ -440,7 +427,7 @@ public class InspectionResultsView implements Disposable, UiDataProvider {
             }
             if (!myDisposed) {
                 updateOccurrences();
-                syncBrowser();
+                myPreviewPanel.update();
             }
         }, getUIAccess());
     }
@@ -533,7 +520,7 @@ public class InspectionResultsView implements Disposable, UiDataProvider {
 
     @RequiredUIAccess
     private void selectionChanged() {
-        syncBrowser();
+        myPreviewPanel.update();
         updateOccurrences();
         if (!myTree.takeSelectedByCode() && isAutoScrollMode()) {
             navigateToSelected(false);
@@ -561,26 +548,6 @@ public class InspectionResultsView implements Disposable, UiDataProvider {
         }, getUIAccess());
     }
 
-    @RequiredUIAccess
-    private void syncBrowser() {
-        List<InspectionTreeNode> nodes = myTree.getSelectedNodes();
-        if (nodes.size() != 1) {
-            myBrowser.showEmpty();
-            return;
-        }
-
-        InspectionTreeNode node = nodes.getFirst();
-        if (node instanceof RefElementNode || node instanceof ProblemDescriptionNode) {
-            myBrowser.showPageFor(node);
-        }
-        else if (node instanceof InspectionNode inspectionNode) {
-            myBrowser.showDescription(inspectionNode.getToolWrapper());
-        }
-        else {
-            myBrowser.showEmpty();
-        }
-    }
-
     /**
      * Finds the problems around the selected one, so the actions have nothing to read when they are asked.
      */
@@ -593,9 +560,7 @@ public class InspectionResultsView implements Disposable, UiDataProvider {
         myTree.getExecutor().execute(myTree.getComponent(), () -> findOccurrences(root, node)).whenCompleteAsync((occurrences, error) -> {
             if (request == myOccurrencesRequest && !myDisposed) {
                 myOccurrences = occurrences == null ? Occurrences.NONE : occurrences;
-                for (ActionToolbar toolbar : myToolbars) {
-                    toolbar.updateActionsAsync();
-                }
+                myToolbar.updateActionsAsync();
             }
         }, getUIAccess());
     }
@@ -876,18 +841,6 @@ public class InspectionResultsView implements Disposable, UiDataProvider {
         @Override
         public void update(AnActionEvent e) {
             e.getPresentation().setEnabled(!myTree.getSelectedNodes().isEmpty());
-        }
-    }
-
-    private class CloseAction extends AnAction implements DumbAware {
-        private CloseAction() {
-            super(CommonLocalize.actionClose(), LocalizeValue.empty(), PlatformIconGroup.actionsCancel());
-        }
-
-        @Override
-        @RequiredUIAccess
-        public void actionPerformed(AnActionEvent e) {
-            myGlobalInspectionContext.close(true);
         }
     }
 

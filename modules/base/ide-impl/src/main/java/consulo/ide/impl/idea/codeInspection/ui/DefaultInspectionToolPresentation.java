@@ -114,8 +114,9 @@ public class DefaultInspectionToolPresentation implements ProblemDescriptionsPro
         return description;
     }
 
+    @Override
     @RequiredReadAction
-    protected HighlightSeverity getSeverity(RefElement element) {
+    public @Nullable HighlightSeverity getSeverity(RefElement element) {
         PsiElement psiElement = element.getPointer().getContainingFile();
         if (psiElement != null) {
             GlobalInspectionContextImpl context = (GlobalInspectionContextImpl) getContext();

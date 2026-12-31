@@ -603,11 +603,12 @@ public class UnifiedActionRow {
 
     @RequiredUIAccess
     private Button createButton(UnifiedActionMenuExpander.MenuNode node, boolean showText) {
-        LocalizeValue text = showText ? node.text() : LocalizeValue.empty();
-
-        // an icon action is shown by its icon, its text is what the user gets on hover
         Boolean checked = node.checked();
         AnAction action = node.action();
+
+        // an icon action is shown by its icon, its text is what the user gets on hover - unless it asks for the text
+        boolean textInToolbar = showText || action != null && action.displayTextInToolbar();
+        LocalizeValue text = textInToolbar ? node.text() : LocalizeValue.empty();
 
         Button button;
         if (checked == null) {

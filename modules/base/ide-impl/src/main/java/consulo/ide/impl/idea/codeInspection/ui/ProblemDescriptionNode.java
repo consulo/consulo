@@ -17,18 +17,23 @@
 package consulo.ide.impl.idea.codeInspection.ui;
 
 import consulo.annotation.access.RequiredReadAction;
+import consulo.language.editor.annotation.HighlightSeverity;
+import consulo.language.editor.impl.internal.rawHighlight.SeverityRegistrarImpl;
 import consulo.language.editor.inspection.*;
-import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
 import consulo.language.editor.inspection.reference.RefElement;
 import consulo.language.editor.inspection.reference.RefEntity;
-import consulo.platform.base.icon.PlatformIconGroup;
-import consulo.virtualFileSystem.status.FileStatus;
+import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
+import consulo.language.editor.rawHighlight.HighlightDisplayLevel;
+import consulo.language.editor.rawHighlight.HighlightInfoType;
+import consulo.language.editor.rawHighlight.SeverityRegistrar;
 import consulo.language.psi.PsiElement;
+import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.ui.image.Image;
-
+import consulo.virtualFileSystem.status.FileStatus;
 import org.jspecify.annotations.Nullable;
 
-import static consulo.language.editor.inspection.ProblemDescriptorUtil.APPEND_LINE_NUMBER;
+import java.util.Map;
+
 import static consulo.language.editor.inspection.ProblemDescriptorUtil.TRIM_AT_TREE_END;
 
 /**
@@ -151,6 +156,34 @@ public class ProblemDescriptionNode extends InspectionTreeNode {
         }
         PsiElement element = descriptor instanceof ProblemDescriptor descriptor1 ? descriptor1.getPsiElement() : null;
 
-        return ProblemDescriptorUtil.renderDescriptionMessage(descriptor, element, APPEND_LINE_NUMBER | TRIM_AT_TREE_END).get();
+        return ProblemDescriptorUtil.renderDescriptionMessage(descriptor, element, TRIM_AT_TREE_END).get();
+    }
+
+    @Override
+    @RequiredReadAction
+    protected void collectProblemLevels(Map<HighlightDisplayLevel, Integer> levels) {
+        if (isValid() && !isResolved()) {
+            levels.merge(getLevel(), 1, Integer::sum);
+        }
+    }
+
+    @RequiredReadAction
+    private HighlightDisplayLevel getLevel() {
+        HighlightSeverity severity = getElement() instanceof RefElement element ? myPresentation.getSeverity(element) : null;
+        if (severity == null) {
+            return myToolWrapper.getDefaultLevel();
+        }
+        if (getDescriptor() instanceof ProblemDescriptor descriptor) {
+            SeverityRegistrar registrar = SeverityRegistrarImpl.getSeverityRegistrar(myPresentation.getContext().getProject());
+            HighlightInfoType type = ProblemDescriptorUtil.highlightTypeFromDescriptor(descriptor, severity, registrar);
+            return HighlightDisplayLevel.find(type.getSeverity(descriptor.getPsiElement()));
+        }
+        return HighlightDisplayLevel.find(severity);
+    }
+
+    @Override
+    @RequiredReadAction
+    public @Nullable RefEntity getContainingFileLocalEntity() {
+        return getElement();
     }
 }

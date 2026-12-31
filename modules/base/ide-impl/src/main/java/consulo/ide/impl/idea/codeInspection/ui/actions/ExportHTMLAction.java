@@ -16,7 +16,6 @@
 package consulo.ide.impl.idea.codeInspection.ui.actions;
 
 import consulo.annotation.access.RequiredReadAction;
-import consulo.application.AllIcons;
 import consulo.application.Application;
 import consulo.application.dumb.DumbAware;
 import consulo.application.progress.ProgressIndicator;
@@ -45,22 +44,21 @@ import consulo.language.editor.inspection.scheme.Tools;
 import consulo.language.editor.internal.inspection.ScopeToolState;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
+import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.Project;
 import consulo.project.macro.ProjectPathMacroManager;
 import consulo.ui.MessageBoxes;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.ex.action.ActionGroup;
 import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.action.AnActionEvent;
+import consulo.ui.ex.action.DumbAwareAction;
 import consulo.ui.ex.dialog.DialogService;
-import consulo.ui.ex.popup.BaseListPopupStep;
-import consulo.ui.ex.popup.JBPopupFactory;
-import consulo.ui.ex.popup.ListPopup;
-import consulo.ui.ex.popup.PopupStep;
 import consulo.util.jdom.JDOMUtil;
-import consulo.util.lang.Comparing;
 import consulo.webBrowser.BrowserUtil;
 import org.jdom.Document;
 import org.jdom.Element;
+import org.jspecify.annotations.Nullable;
 
 import java.io.File;
 import java.io.IOException;
@@ -76,34 +74,40 @@ import java.util.Set;
  * @author anna
  * @since 2006-01-11
  */
-public class ExportHTMLAction extends AnAction implements DumbAware {
+public class ExportHTMLAction extends ActionGroup implements DumbAware {
+    private final class ExportAction extends DumbAwareAction {
+        private final boolean myToHTML;
+
+        private ExportAction(String text, boolean toHTML) {
+            super(LocalizeValue.of(text));
+            myToHTML = toHTML;
+        }
+
+        @Override
+        @RequiredUIAccess
+        public void actionPerformed(AnActionEvent e) {
+            showExportDialog(myToHTML);
+        }
+    }
+
     private static final Logger LOG = Logger.getInstance(ExportHTMLAction.class);
 
     private final InspectionResultsView myView;
+    private final AnAction[] myActions = {new ExportAction(HTML, true), new ExportAction(XML, false)};
     private static final String PROBLEMS = "problems";
     private static final String HTML = "HTML";
     private static final String XML = "XML";
 
     public ExportHTMLAction(InspectionResultsView view) {
-        super(
-            InspectionLocalize.inspectionActionExportHtml(),
-            LocalizeValue.empty(),
-            AllIcons.Actions.Export
-        );
+        getTemplatePresentation().setText(InspectionLocalize.inspectionActionExportHtml());
+        getTemplatePresentation().setIcon(PlatformIconGroup.actionsExport());
+        setPopup(true);
         myView = view;
     }
 
-    @RequiredUIAccess
     @Override
-    public void actionPerformed(AnActionEvent e) {
-        ListPopup popup = JBPopupFactory.getInstance().createListPopup(
-            new BaseListPopupStep<String>(InspectionLocalize.inspectionActionExportPopupTitle().get(), new String[]{HTML, XML}) {
-                @Override
-                public PopupStep onChosen(String selectedValue, boolean finalChoice) {
-                    return doFinalStep(() -> showExportDialog(Comparing.strEqual(selectedValue, HTML)));
-                }
-            });
-        InspectionResultsView.showPopup(e, popup);
+    public AnAction[] getChildren(@Nullable AnActionEvent e) {
+        return myActions;
     }
 
     @RequiredUIAccess

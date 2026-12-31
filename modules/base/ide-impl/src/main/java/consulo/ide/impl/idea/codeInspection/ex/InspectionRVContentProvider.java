@@ -15,17 +15,22 @@
  */
 package consulo.ide.impl.idea.codeInspection.ex;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.ide.impl.idea.codeInspection.ui.*;
 import consulo.language.editor.inspection.CommonProblemDescriptor;
+import consulo.language.editor.inspection.QuickFix;
+import consulo.language.editor.internal.intention.ActionClassHolder;
+import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.inspection.reference.RefEntity;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
 import consulo.logging.Logger;
 import consulo.module.Module;
 import consulo.module.ModuleManager;
 import consulo.project.Project;
-
 import org.jspecify.annotations.Nullable;
+
 import java.util.*;
+import java.util.Objects;
 import java.util.function.Function;
 
 /**
@@ -58,7 +63,92 @@ public abstract class InspectionRVContentProvider {
 
   public abstract boolean checkReportedProblems(GlobalInspectionContextImpl context, InspectionToolWrapper toolWrapper);
 
-  public abstract @Nullable QuickFixAction[] getQuickFixes(InspectionToolWrapper toolWrapper, InspectionTree tree);
+  /**
+   * @return the fixes which every selected problem has
+   */
+  @RequiredReadAction
+  public QuickFixAction[] getQuickFixes(InspectionToolWrapper toolWrapper, InspectionTree tree) {
+    InspectionToolPresentation presentation = tree.getContext().getPresentation(toolWrapper);
+    CommonProblemDescriptor[] descriptors = tree.getSelectedDescriptors();
+    if (descriptors.length > 0) {
+      return getCommonFixes(toolWrapper, descriptors);
+    }
+    // the tool found the elements and not places in them
+    RefEntity[] refEntities = tree.getSelectedElements();
+    QuickFixAction[] fixes = refEntities.length == 0 ? null : presentation.getQuickFixes(refEntities);
+    return fixes == null ? new QuickFixAction[0] : Arrays.stream(fixes).filter(Objects::nonNull).toArray(QuickFixAction[]::new);
+  }
+
+  private static QuickFixAction[] getCommonFixes(InspectionToolWrapper toolWrapper, CommonProblemDescriptor[] descriptors) {
+    Map<Class<?>, LocalQuickFixWrapper> result = null;
+    for (CommonProblemDescriptor descriptor : descriptors) {
+      QuickFix[] fixes = descriptor.getFixes();
+      if (fixes == null || fixes.length == 0) {
+        continue;
+      }
+      Map<Class<?>, QuickFix> fixesByClass = new LinkedHashMap<>();
+      for (QuickFix fix : fixes) {
+        if (fix != null) {
+          fixesByClass.putIfAbsent(getFixClass(fix), fix);
+        }
+      }
+      // the fixes of the first problem, and then only the ones which the others have too
+      if (result == null) {
+        result = new LinkedHashMap<>();
+        for (Map.Entry<Class<?>, QuickFix> entry : fixesByClass.entrySet()) {
+          result.put(entry.getKey(), new LocalQuickFixWrapper(entry.getValue(), toolWrapper));
+        }
+      }
+      else {
+        result.keySet().retainAll(fixesByClass.keySet());
+        result.forEach((fixClass, wrapper) -> {
+          if (!wrapper.getFix().getName().equals(fixesByClass.get(fixClass).getName())) {
+            wrapper.setText(InspectionLocalize.inspectionDescriptorProviderApplyFix(""));
+          }
+        });
+      }
+    }
+    return result == null ? new QuickFixAction[0] : result.values().toArray(new QuickFixAction[0]);
+  }
+
+  /**
+   * @return the fixes which only some of the selected problems have, the most common ones go first
+   */
+  @RequiredReadAction
+  public List<QuickFixAction> getPartialQuickFixes(InspectionToolWrapper toolWrapper, InspectionTree tree) {
+    CommonProblemDescriptor[] descriptors = tree.getSelectedDescriptors();
+    Map<Class<?>, QuickFix> fixes = new LinkedHashMap<>();
+    Map<Class<?>, Integer> occurrences = new HashMap<>();
+    for (CommonProblemDescriptor descriptor : descriptors) {
+      QuickFix[] descriptorFixes = descriptor.getFixes();
+      if (descriptorFixes == null) {
+        continue;
+      }
+      Set<Class<?>> classes = new HashSet<>();
+      for (QuickFix fix : descriptorFixes) {
+        if (fix != null && classes.add(getFixClass(fix))) {
+          fixes.putIfAbsent(getFixClass(fix), fix);
+          occurrences.merge(getFixClass(fix), 1, Integer::sum);
+        }
+      }
+    }
+
+    List<QuickFixAction> result = new ArrayList<>();
+    fixes.keySet().stream()
+      .filter(fixClass -> occurrences.get(fixClass) != descriptors.length)
+      .sorted(Comparator.comparing((Class<?> fixClass) -> occurrences.get(fixClass)).reversed())
+      .forEach(fixClass -> {
+        QuickFix fix = fixes.get(fixClass);
+        LocalQuickFixWrapper wrapper = new LocalQuickFixWrapper(fix, toolWrapper);
+        wrapper.setText(InspectionLocalize.inspectionsViewFixNProblems(fix.getName(), occurrences.get(fixClass)));
+        result.add(wrapper);
+      });
+    return result;
+  }
+
+  private static Class<?> getFixClass(QuickFix fix) {
+    return fix instanceof ActionClassHolder holder ? holder.getActionClass() : fix.getClass();
+  }
 
   public void appendToolNodeContent(GlobalInspectionContextImpl context,
                                     InspectionNode toolNode,

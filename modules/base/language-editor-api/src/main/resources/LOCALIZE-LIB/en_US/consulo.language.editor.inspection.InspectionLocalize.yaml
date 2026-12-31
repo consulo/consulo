@@ -4,6 +4,12 @@ annotate.overridden.methods.as.notnull:
     text: Annotate overridden methods as ''@{0}''
 annotate.overridden.methods.parameters:
     text: Annotate overridden method parameters as ''@{0}''
+apply.quick.fixes.action.text:
+    text: Apply quick-fixes
+apply.quick.fixes.partially.action.text:
+    text: Fix partially
+apply.quick.fixes.to.all.action.text:
+    text: Apply quick-fixes to all the problems
 assignment.to.declared.variable.problem.descriptor:
     text: Variable ''{0}'' is initialized with self assignment
 assignment.to.itself.problem.descriptor:
@@ -50,6 +56,8 @@ configure.checker.option.overlap.error.msg:
     text: Configuration conflicts with
 configure.checker.option.overlap.error.title:
     text: Overlapping Check
+custom.severity.count.message:
+    text: '{0} {1}'
 dataflow.message.assigning.null:
     text: <code>null</code> is assigned to a variable that is annotated with @NotNull
 dataflow.message.assigning.nullable:
@@ -160,6 +168,8 @@ empty.inspection.action.description:
     text: Inspection ''{0}'' has no quick-fixes for this problem. Click to edit inspection options, suppress the warning, or disable the inspection completely.
 error.analysis.is.in.progress:
     text: Error analysis is in progress
+error.severity.count.message:
+    text: '{0} {0, choice, 0#errors|1#error|2#errors}'
 errors.single.profile.title:
     text: 'Errors: ''''{0}'''' inspection profile'
 fix.all.inspection.problems.in.file:
@@ -278,6 +288,10 @@ inconsistent.line.separators:
     text: Inconsistent line separators
 inconsistent.resource.bundle.display.name:
     text: Inconsistent Resource Bundle
+info.severity.count.message:
+    text: '{0} {0, choice, 0#infos|1#info|2#infos}'
+information.severity.count.message:
+    text: '{0} information'
 inspection.1.5.display.name:
     text: Usages of API documented as @since 1.5 (1.6|1.7)
 inspection.1.5.problem.descriptor:
@@ -308,6 +322,10 @@ inspection.action.rerun:
     text: Rerun Inspection
 inspection.action.title:
     text: Inspection
+inspection.action.view.options:
+    text: View Options
+inspection.action.view.options.group.by:
+    text: Group By
 inspection.actiongo.prev:
     text: Go Prev Problem
 inspection.annotate.method.quickfix.name:
@@ -778,6 +796,10 @@ inspection.no.problems.dialog.title:
     text: Code Inspection
 inspection.no.problems.message:
     text: No suspicious code found
+inspection.node.disabled.state:
+    text: Disabled
+inspection.node.text:
+    text: '{0} inspection'
 inspection.nullable.problems.NotNull.parameter.overrides.Nullable:
     text: Parameter annotated @NonNull must not override @Nullable parameter
 inspection.nullable.problems.Nullable.NotNull.conflict:
@@ -892,6 +914,8 @@ inspection.required.attributes.display.name:
     text: Missing required attribute
 inspection.results.for.profile.toolwindow.title:
     text: Results for Inspection Profile ''{0}''
+inspection.results.profile:
+    text: '''''{0}'''' profile'
 inspection.results.title:
     text: Results By Editor Settings
 inspection.root.node.title:
@@ -1094,8 +1118,22 @@ inspections.result.view.exclude.action.text:
     text: Exclude
 inspections.result.view.include.action.text:
     text: Include
+inspections.view.fix.n.problems:
+    text: '{0} ({1} {1, choice, 0#problems|1#problem|2#problems})'
+inspections.view.invalid.label:
+    text: '''''{0}'''' is no longer valid.'
+inspections.view.n.problems:
+    text: '{0} {0, choice, 0#problems|1#problem|2#problems}:'
+inspections.view.no.preview.label:
+    text: 'Can''''t open preview for ''''{0}'''''
+inspections.view.nothing.message:
+    text: Select inspection to see problems.
 inspections.view.options.title:
     text: Inspection {0} options
+inspections.view.select.inspection.label:
+    text: 'Select inspection to see problems:'
+inspections.view.suppress:
+    text: Suppress
 introduce.constant.across.the.project:
     text: Introduce Constant Across the Project
 lossy.encoding:
@@ -1188,6 +1226,8 @@ run.with.choosen.profile.dialog.option:
     text: Run with &chosen profile
 run.with.editor.settings.dialog.option:
     text: Run with &editor settings
+server.problem.severity.count.message:
+    text: '{0} {0, choice, 0#server problems|1#server problem|2#server problems}'
 severities.default.settings.message:
     text: Edit Colors and Fonts…
 severities.editor.dialog.title:
@@ -1230,6 +1270,8 @@ suspicious.name.combination.options.prompt:
     text: 'Enter a comma-separated list of names:'
 suspicious.name.combination.options.title:
     text: Groups of names
+typo.severity.count.message:
+    text: '{0} {0, choice, 0#typos|1#typo|2#typos}'
 unchecked.warning:
     text: Unchecked warning
 unhandled.exception.in.jsp.name:
@@ -1254,6 +1296,10 @@ unused.library.roots.problem.descriptor:
     text: Unused roots {0} from library ''{1}''
 unused.symbol:
     text: Unused symbol
+warning.severity.count.message:
+    text: '{0} {0, choice, 0#warnings|1#warning|2#warnings}'
+weak.warning.severity.count.message:
+    text: '{0} {0, choice, 0#weak warnings|1#weak warning|2#weak warnings}'
 wrong.package.statement:
     text: Wrong package statement
 xml.suppressable.all.for.file.title:

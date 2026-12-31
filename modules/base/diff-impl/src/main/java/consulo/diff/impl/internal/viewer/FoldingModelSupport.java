@@ -208,7 +208,7 @@ public class FoldingModelSupport {
         }
     }
 
-    private static @Nullable FoldRegion addFolding(EditorEx editor, int start, int end, boolean expanded) {
+    public static @Nullable FoldRegion addFolding(EditorEx editor, int start, int end, boolean expanded) {
         Document document = editor.getDocument();
         int startOffset = document.getLineStartOffset(start);
         int endOffset = document.getLineEndOffset(end - 1);

@@ -16,8 +16,11 @@
 package consulo.ide.impl.idea.codeInspection.ui;
 
 import consulo.annotation.access.RequiredReadAction;
+import consulo.ide.impl.idea.codeInspection.ex.GlobalInspectionContextImpl;
+import consulo.language.editor.annotation.HighlightSeverity;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.inspection.reference.RefElement;
+import consulo.language.editor.rawHighlight.HighlightDisplayLevel;
 import consulo.localize.LocalizeValue;
 import consulo.ui.TextAttribute;
 import consulo.ui.TextEffect;
@@ -27,10 +30,14 @@ import consulo.ui.TreeNode;
 import consulo.ui.color.ColorValue;
 import consulo.ui.image.Image;
 import consulo.ui.style.StandardColors;
+import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.status.FileStatus;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.function.Function;
 
 /**
@@ -40,33 +47,27 @@ import java.util.function.Function;
  * @since 2026-12-31
  */
 final class InspectionTreeModel implements TreeModel<InspectionTreeNode> {
-    /**
-     * @param problemCount not positive for a node without children
-     */
-    private record RowPresentation(String text, TextAttribute attribute, @Nullable Image icon, int problemCount, boolean valid, boolean resolved) {
+    private static final int MAX_LEVEL_TYPES = 5;
+
+    private record Fragment(LocalizeValue text, TextAttribute attribute) {
+    }
+
+    private record RowPresentation(String text, TextAttribute attribute, @Nullable Image icon, List<Fragment> tail) {
         private void render(TextItemPresentation presentation) {
-            if (valid) {
-                presentation.withIcon(icon);
+            presentation.withIcon(icon);
+            presentation.append(text, attribute);
+            for (Fragment fragment : tail) {
+                presentation.append(fragment.text(), fragment.attribute());
             }
-            presentation.append(text, patchAttribute(attribute));
-            if (problemCount > 0) {
-                append(presentation, InspectionLocalize.inspectionProblemDescriptorCount(problemCount), TextAttribute.GRAYED);
-            }
-            if (!valid) {
-                append(presentation, InspectionLocalize.inspectionInvalidNodeText(), TextAttribute.ERROR);
-            }
-        }
-
-        private void append(TextItemPresentation presentation, LocalizeValue value, TextAttribute textAttribute) {
-            presentation.append(LocalizeValue.join(LocalizeValue.space(), value), patchAttribute(textAttribute));
-        }
-
-        private TextAttribute patchAttribute(TextAttribute textAttribute) {
-            return resolved ? textAttribute.withEffect(TextEffect.STRIKEOUT) : textAttribute;
         }
     }
 
+    private final GlobalInspectionContextImpl myContext;
     private volatile @Nullable InspectionTreeNode myRoot;
+
+    InspectionTreeModel(GlobalInspectionContextImpl context) {
+        myContext = context;
+    }
 
     void setRoot(InspectionTreeNode root) {
         myRoot = root;
@@ -93,15 +94,59 @@ final class InspectionTreeModel implements TreeModel<InspectionTreeNode> {
     }
 
     @RequiredReadAction
-    private static RowPresentation createPresentation(InspectionTreeNode node) {
-        return new RowPresentation(
-            node.toString(),
-            node.appearsBold() ? TextAttribute.REGULAR_BOLD : getMainAttribute(node),
-            node.getIcon(),
-            node.isLeaf() ? 0 : node.getProblemCount(),
-            node.isValid(),
-            node.isResolved()
-        );
+    private RowPresentation createPresentation(InspectionTreeNode node) {
+        TextAttribute attribute = node.appearsBold() ? TextAttribute.REGULAR_BOLD : getMainAttribute(node);
+        if (node.isResolved()) {
+            attribute = attribute.withEffect(TextEffect.STRIKEOUT);
+        }
+        else if (!node.isValid()) {
+            attribute = TextAttribute.GRAYED;
+        }
+        return new RowPresentation(node.toString(), attribute, node.getIcon(), node.isLeaf() ? List.of() : createTail(node));
+    }
+
+    @RequiredReadAction
+    private List<Fragment> createTail(InspectionTreeNode node) {
+        List<Fragment> tail = new ArrayList<>();
+        if (node instanceof InspectionRootNode) {
+            String profile = myContext.getCurrentProfile().getDisplayName();
+            if (!StringUtil.isEmpty(profile)) {
+                addTail(tail, InspectionLocalize.inspectionResultsProfile(profile), TextAttribute.GRAYED);
+            }
+        }
+
+        Map<HighlightDisplayLevel, Integer> levels = node.getProblemLevels();
+        if (levels.size() > MAX_LEVEL_TYPES) {
+            int sum = levels.values().stream().mapToInt(Integer::intValue).sum();
+            addTail(tail, InspectionLocalize.inspectionProblemDescriptorCount(sum), TextAttribute.GRAYED);
+        }
+        else {
+            levels.forEach((level, count) -> addTail(
+                tail,
+                getCountMessage(level.getSeverity(), count),
+                level == HighlightDisplayLevel.ERROR && !myContext.getUIOptions().GROUP_BY_SEVERITY
+                    ? TextAttribute.ERROR
+                    : TextAttribute.GRAYED
+            ));
+        }
+        return tail;
+    }
+
+    private static void addTail(List<Fragment> tail, LocalizeValue text, TextAttribute attribute) {
+        tail.add(new Fragment(LocalizeValue.join(LocalizeValue.space(), LocalizeValue.space(), text), attribute));
+    }
+
+    private static LocalizeValue getCountMessage(HighlightSeverity severity, int count) {
+        return switch (severity.myName) {
+            case "ERROR" -> InspectionLocalize.errorSeverityCountMessage(count);
+            case "WARNING" -> InspectionLocalize.warningSeverityCountMessage(count);
+            case "WEAK WARNING" -> InspectionLocalize.weakWarningSeverityCountMessage(count);
+            case "INFO" -> InspectionLocalize.infoSeverityCountMessage(count);
+            case "INFORMATION" -> InspectionLocalize.informationSeverityCountMessage(count);
+            case "SERVER PROBLEM" -> InspectionLocalize.serverProblemSeverityCountMessage(count);
+            case "TYPO" -> InspectionLocalize.typoSeverityCountMessage(count);
+            default -> InspectionLocalize.customSeverityCountMessage(count, severity.myName.toLowerCase(Locale.ROOT));
+        };
     }
 
     private static TextAttribute getMainAttribute(InspectionTreeNode node) {

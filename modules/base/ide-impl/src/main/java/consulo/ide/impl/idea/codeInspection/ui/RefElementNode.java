@@ -15,14 +15,19 @@
  */
 package consulo.ide.impl.idea.codeInspection.ui;
 
+import consulo.annotation.access.RequiredReadAction;
+import consulo.language.editor.annotation.HighlightSeverity;
 import consulo.language.editor.inspection.CommonProblemDescriptor;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
+import consulo.language.editor.inspection.reference.RefDirectory;
 import consulo.language.editor.inspection.reference.RefElement;
 import consulo.language.editor.inspection.reference.RefEntity;
+import consulo.language.editor.rawHighlight.HighlightDisplayLevel;
 import consulo.ui.image.Image;
 import consulo.virtualFileSystem.status.FileStatus;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Map;
 
 /**
  * @author max
@@ -112,5 +117,24 @@ public class RefElementNode extends InspectionTreeNode {
 
   public CommonProblemDescriptor getProblem() {
     return mySingleDescriptor;
+  }
+
+  @RequiredReadAction
+  @Override
+  protected void collectProblemLevels(Map<HighlightDisplayLevel, Integer> levels) {
+    if (!isLeaf()) {
+      super.collectProblemLevels(levels);
+    }
+    else if (!isResolved() && getElement() instanceof RefElement element && element.isValid()) {
+      HighlightSeverity severity = myToolPresentation.getSeverity(element);
+      levels.merge(severity == null ? HighlightDisplayLevel.WARNING : HighlightDisplayLevel.find(severity), 1, Integer::sum);
+    }
+  }
+
+  @RequiredReadAction
+  @Override
+  public @Nullable RefEntity getContainingFileLocalEntity() {
+    RefEntity element = getElement();
+    return element instanceof RefElement && !(element instanceof RefDirectory) ? element : super.getContainingFileLocalEntity();
   }
 }
