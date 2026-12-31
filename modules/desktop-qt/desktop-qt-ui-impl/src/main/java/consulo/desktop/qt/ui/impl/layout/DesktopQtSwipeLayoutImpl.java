@@ -40,6 +40,8 @@ public class DesktopQtSwipeLayoutImpl extends DesktopQtLayoutComponent<LayoutCon
 
         private @Nullable Layout myLayout;
 
+        private boolean myAdded;
+
         LayoutInfo(Supplier<Layout> layoutSupplier) {
             myLayoutSupplier = layoutSupplier;
         }
@@ -55,6 +57,11 @@ public class DesktopQtSwipeLayoutImpl extends DesktopQtLayoutComponent<LayoutCon
 
     private final Map<String, LayoutInfo> myLayoutInfos = new LinkedHashMap<>();
 
+    /**
+     * The page swiped to last, which may be before the stack is bound.
+     */
+    private @Nullable String myCurrentId;
+
     @Override
     protected QWidget createQt(QWidget parent) {
         return new QStackedWidget(parent);
@@ -67,17 +74,22 @@ public class DesktopQtSwipeLayoutImpl extends DesktopQtLayoutComponent<LayoutCon
 
     /**
      * A page is only built when it is first swiped to, so a stack bound before any swipe would hold nothing
-     * at all - the carousel the web frontend uses shows its first slide on its own, and this matches that.
+     * at all - the carousel the web frontend uses shows its first slide on its own, and this matches that. A stack
+     * which was swiped before it was bound opens on the page it was swiped to.
      */
     @Override
     protected void initialize(QWidget component) {
         super.initialize(component);
 
-        if (((QStackedWidget) component).count() == 0) {
-            Iterator<String> ids = myLayoutInfos.keySet().iterator();
-            if (ids.hasNext()) {
-                swipeTo(ids.next());
-            }
+        String currentId = myCurrentId;
+        if (currentId != null) {
+            swipeTo(currentId);
+            return;
+        }
+
+        Iterator<String> ids = myLayoutInfos.keySet().iterator();
+        if (ids.hasNext()) {
+            swipeTo(ids.next());
         }
     }
 
@@ -123,13 +135,16 @@ public class DesktopQtSwipeLayoutImpl extends DesktopQtLayoutComponent<LayoutCon
             throw new IllegalArgumentException("There no layout with id: " + id);
         }
 
+        myCurrentId = id;
+
         Layout layout = info.get();
 
         if (!(layout instanceof QtComponentDelegate<?> delegate)) {
             return layout;
         }
 
-        if (delegate.toQtComponent() == null) {
+        if (!info.myAdded) {
+            info.myAdded = true;
             addImpl(layout, id);
         }
 
