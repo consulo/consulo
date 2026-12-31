@@ -291,7 +291,7 @@ public final class ObjectTree {
 
     public boolean tryRegister(Disposable parent, Disposable child) {
         synchronized (treeLock) {
-            if (isDisposed(parent)) {
+            if (isDisposed(parent) || isDisposing(parent)) {
                 return false;
             }
             register(parent, child);
