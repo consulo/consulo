@@ -33,7 +33,6 @@ import consulo.ui.CheckBox;
 import consulo.ui.Component;
 import consulo.ui.Label;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.HorizontalLayout;
 import consulo.ui.layout.VerticalLayout;
@@ -81,7 +80,7 @@ public class XLightBreakpointPropertiesPanel implements XSuspendPolicyPanel.Dele
 
         XBreakpointCustomPropertiesPanel customTopPropertiesPanel = breakpointType.createCustomTopPropertiesPanel(project);
         if (customTopPropertiesPanel != null) {
-            myMainPanel.add(toUIComponent(customTopPropertiesPanel));
+            myMainPanel.add(customTopPropertiesPanel.getUIComponent());
             myCustomPanels.add(customTopPropertiesPanel);
         }
 
@@ -124,7 +123,7 @@ public class XLightBreakpointPropertiesPanel implements XSuspendPolicyPanel.Dele
 
         XBreakpointCustomPropertiesPanel customConditionPanel = breakpointType.createCustomConditionsPanel();
         if (customConditionPanel != null) {
-            myMainPanel.add(toUIComponent(customConditionPanel));
+            myMainPanel.add(customConditionPanel.getUIComponent());
             myCustomPanels.add(customConditionPanel);
         }
 
@@ -141,7 +140,7 @@ public class XLightBreakpointPropertiesPanel implements XSuspendPolicyPanel.Dele
                 actionsRow.add(myActionsPanel.getComponent());
             }
             if (showRight) {
-                actionsRow.add(toUIComponent(customRightConditionPanel));
+                actionsRow.add(customRightConditionPanel.getUIComponent());
                 myCustomPanels.add(customRightConditionPanel);
             }
             myMainPanel.add(actionsRow);
@@ -162,21 +161,11 @@ public class XLightBreakpointPropertiesPanel implements XSuspendPolicyPanel.Dele
 
         XBreakpointCustomPropertiesPanel customPropertiesPanel = breakpointType.createCustomPropertiesPanel(project);
         if (customPropertiesPanel != null) {
-            myMainPanel.add(toUIComponent(customPropertiesPanel));
+            myMainPanel.add(customPropertiesPanel.getUIComponent());
             myCustomPanels.add(customPropertiesPanel);
         }
 
         myEnabledCheckbox.addValueListener(event -> saveProperties());
-    }
-
-    @RequiredUIAccess
-    private static Component toUIComponent(XBreakpointCustomPropertiesPanel<?> panel) {
-        try {
-            return panel.getUIComponent();
-        }
-        catch (AbstractMethodError e) {
-            return TargetAWT.wrap(panel.getComponent());
-        }
     }
 
     public boolean showMoreOptions() {

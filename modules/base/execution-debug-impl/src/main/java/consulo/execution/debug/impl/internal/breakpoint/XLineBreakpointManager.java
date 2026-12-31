@@ -26,8 +26,8 @@ import consulo.codeEditor.event.EditorMouseEvent;
 import consulo.codeEditor.event.EditorMouseEventArea;
 import consulo.codeEditor.event.EditorMouseListener;
 import consulo.codeEditor.event.EditorMouseMotionAdapter;
+import consulo.codeEditor.markup.GutterIconRenderer;
 import consulo.codeEditor.markup.RangeHighlighter;
-import consulo.codeEditor.util.AWTEditorUtil;
 import consulo.colorScheme.EditorColorsScheme;
 import consulo.colorScheme.event.EditorColorsListener;
 import consulo.component.messagebus.MessageBusConnection;
@@ -52,11 +52,11 @@ import consulo.project.Project;
 import consulo.project.startup.StartupManager;
 import consulo.project.ui.wm.MergingQueue;
 import consulo.ui.ModalityState;
-import consulo.ui.Point2D;
+import consulo.ui.RelativePoint2D;
 import consulo.ui.UIAccess;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.event.details.MouseInputDetails;
 import consulo.ui.ex.action.IdeActions;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.ui.ex.internal.ActionManagerEx;
 import consulo.util.collection.BidirectionalMap;
 import consulo.util.collection.SmartList;
@@ -70,7 +70,8 @@ import consulo.virtualFileSystem.event.BulkVirtualFileListenerAdapter;
 import consulo.virtualFileSystem.event.VirtualFileEvent;
 import consulo.virtualFileSystem.event.VirtualFileUrlChangeAdapter;
 
-import java.awt.event.MouseEvent;
+import org.jspecify.annotations.Nullable;
+
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -253,20 +254,14 @@ public class XLineBreakpointManager {
     }
 
     @Override
+    @RequiredUIAccess
     public void mouseClicked(EditorMouseEvent e) {
       Editor editor = e.getEditor();
-      MouseEvent mouseEvent = e.getMouseEvent();
-      MouseInputDetails details = e.getInputDetails() instanceof MouseInputDetails mouseDetails ? mouseDetails : null;
-
-      boolean altDown = details != null ? details.withAlt() : mouseEvent.isAltDown();
-      boolean shiftDown = details != null ? details.withShift() : mouseEvent.isShiftDown();
-
-      if (e.isPopupTrigger() ||
-        (details != null ? details.withMeta() : mouseEvent.isMetaDown()) ||
-        (details != null ? details.withCtrl() : mouseEvent.isControlDown()) ||
-        (details != null
-          ? details.getButton() != MouseInputDetails.MouseButton.LEFT
-          : mouseEvent.getButton() != MouseEvent.BUTTON1) ||
+      if (!(e.getInputDetails() instanceof MouseInputDetails details) ||
+        e.isPopupTrigger() ||
+        details.withMeta() ||
+        details.withCtrl() ||
+        details.getButton() != MouseInputDetails.MouseButton.LEFT ||
         editor.getEditorKind() == EditorKind.DIFF ||
         !isInsideClickableGutterArea(e, editor) ||
         ConsoleViewUtil.isConsoleViewEditor(editor) ||
@@ -276,16 +271,17 @@ public class XLineBreakpointManager {
       }
 
       PsiDocumentManager.getInstance(myProject).commitAllDocuments();
-      int line = details != null ? e.getLogicalPosition().line : AWTEditorUtil.yPositionToLogicalLine(editor, mouseEvent);
+      int line = e.getLogicalPosition().line;
       Document document = editor.getDocument();
       VirtualFile file = FileDocumentManager.getInstance().getFile(document);
       if (line >= 0 && line < document.getLineCount() && file != null) {
         ActionManagerEx.getInstanceEx().fireBeforeActionPerformed(IdeActions.ACTION_TOGGLE_LINE_BREAKPOINT, e.getMouseEvent());
 
+        boolean altDown = details.withAlt();
         AsyncResult<XLineBreakpoint> lineBreakpoint =
           XBreakpointUtil.toggleLineBreakpoint(myProject, XSourcePositionImpl.create(file, line), editor, altDown, false);
         lineBreakpoint.doWhenDone(breakpoint -> {
-          if (details == null && !altDown && shiftDown && breakpoint != null) {
+          if (!altDown && details.withShift() && breakpoint != null) {
             breakpoint.setSuspendPolicy(SuspendPolicy.NONE);
             String selection = editor.getSelectionModel().getSelectedText();
             if (selection != null) {
@@ -294,15 +290,29 @@ public class XLineBreakpointManager {
             else {
               breakpoint.setLogMessage(true);
             }
-            // edit breakpoint
-            DebuggerUIImplUtil.showXBreakpointEditorBalloon(myProject,
-                                                        TargetAWT.wrap(((EditorEx)editor).getGutterComponentEx().getComponent()),
-                                                        new Point2D(mouseEvent.getX(), mouseEvent.getY()),
-                                                        false,
-                                                        breakpoint);
+            editBreakpoint(editor, breakpoint);
           }
         });
       }
+    }
+
+    @RequiredUIAccess
+    private void editBreakpoint(Editor editor, XLineBreakpoint<?> breakpoint) {
+      RelativePoint2D point = getBreakpointPosition(editor, breakpoint);
+      if (point == null) {
+        DebuggerUIImplUtil.showXBreakpointEditorBalloon(myProject, editor.getUIComponent(), null, false, breakpoint);
+      }
+      else {
+        DebuggerUIImplUtil.showXBreakpointEditorBalloon(myProject, point.getUIComponent(), point.getUIPoint(), false, breakpoint);
+      }
+    }
+
+    private static @Nullable RelativePoint2D getBreakpointPosition(Editor editor, XLineBreakpoint<?> breakpoint) {
+      RangeHighlighter highlighter = breakpoint instanceof XLineBreakpointImpl<?> impl ? impl.getHighlighter() : null;
+      GutterIconRenderer renderer = highlighter == null ? null : highlighter.getGutterIconRenderer();
+      RelativePoint2D center = renderer == null ? null : ((EditorEx)editor).getGutterComponentEx().getIconCenter(renderer);
+      // the frontend may not know yet where the icon is, it was added right now
+      return center != null ? center : DebuggerUIImplUtil.getPositionForPopup(editor, breakpoint.getLine());
     }
 
     private boolean isInsideClickableGutterArea(EditorMouseEvent e, Editor editor) {

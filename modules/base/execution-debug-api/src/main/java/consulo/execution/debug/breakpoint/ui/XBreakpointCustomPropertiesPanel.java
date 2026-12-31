@@ -17,30 +17,16 @@ package consulo.execution.debug.breakpoint.ui;
 
 import consulo.disposer.Disposable;
 import consulo.execution.debug.breakpoint.XBreakpoint;
-import consulo.annotation.DeprecationInfo;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
-
-import javax.swing.*;
 
 /**
  * @author nik
  */
 public abstract class XBreakpointCustomPropertiesPanel<B extends XBreakpoint<?>> implements Disposable {
 
-  
-  @Deprecated
-  @DeprecationInfo("Please implement interface via new UI API")
-  public JComponent getComponent() {
-    return (JComponent)TargetAWT.to(getUIComponent());
-  }
-
-  
   @RequiredUIAccess
-  public Component getUIComponent() {
-    throw new AbstractMethodError();
-  }
+  public abstract Component getUIComponent();
 
   @RequiredUIAccess
   public abstract void saveTo(B breakpoint);
