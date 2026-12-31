@@ -90,10 +90,10 @@ import consulo.project.ui.notification.NotificationGroup;
 import consulo.project.ui.notification.NotificationService;
 import consulo.project.ui.wm.ToolWindowId;
 import consulo.project.ui.wm.ToolWindowManager;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.Presentation;
 import consulo.ui.ex.action.ToggleAction;
-import consulo.ui.ex.awt.UIUtil;
 import consulo.ui.ex.content.Content;
 import consulo.ui.ex.content.ContentFactory;
 import consulo.ui.ex.content.ContentManager;
@@ -128,7 +128,7 @@ public class GlobalInspectionContextImpl extends GlobalInspectionContextBase imp
     static final NotificationGroup NOTIFICATION_GROUP =
         NotificationGroup.toolWindowGroup("inspectionResults", LocalizeValue.localizeTODO("Inspection Results"), ToolWindowId.INSPECTION);
     private final NotNullLazyValue<ContentManager> myContentManager;
-    private InspectionResultsView myView;
+    private volatile @Nullable InspectionResultsView myView;
     private Content myContent;
 
     private AnalysisUIOptions myUIOptions;
@@ -162,7 +162,7 @@ public class GlobalInspectionContextImpl extends GlobalInspectionContextBase imp
         });
 
         myView = view;
-        myContent = ContentFactory.getInstance().createContent(view, title, false);
+        myContent = ContentFactory.getInstance().createUIContent(view.getUIComponent(), title, false);
 
         myContent.setDisposer(myView);
 
@@ -323,7 +323,7 @@ public class GlobalInspectionContextImpl extends GlobalInspectionContextBase imp
         }
     }
 
-    public InspectionResultsView getView() {
+    public @Nullable InspectionResultsView getView() {
         return myView;
     }
 
@@ -358,6 +358,7 @@ public class GlobalInspectionContextImpl extends GlobalInspectionContextBase imp
         myUIOptions = AnalysisUIOptions.getInstance(getProject()).copy();
         myView =
             new InspectionResultsView(getProject(), getCurrentProfile(), scope, this, new InspectionRVContentProviderImpl(getProject()));
+        myView.inspectionStarted();
         super.launchInspections(scope);
     }
 
@@ -372,20 +373,28 @@ public class GlobalInspectionContextImpl extends GlobalInspectionContextBase imp
         if (application.isUnitTestMode()) {
             return;
         }
-        UIUtil.invokeLaterIfNeeded(() -> {
+        UIAccess uiAccess = getProject().getUIAccess();
+        uiAccess.giveIfNeed(() -> {
             LOG.info("Code inspection finished");
 
-            if (myView != null) {
-                if (!myView.update() && !getUIOptions().SHOW_ONLY_DIFF) {
-                    NotificationService.getInstance()
-                        .newSuccess(NOTIFICATION_GROUP)
-                        .content(InspectionLocalize.inspectionNoProblemsMessage())
-                        .notify(getProject());
-                    close(true);
-                }
-                else {
-                    addView(myView);
-                }
+            InspectionResultsView view = myView;
+            if (view != null) {
+                view.inspectionFinished().whenCompleteAsync((resultsFound, error) -> {
+                    // closed, or started again meanwhile
+                    if (error != null || myView != view) {
+                        return;
+                    }
+                    if (!resultsFound && !getUIOptions().SHOW_ONLY_DIFF) {
+                        NotificationService.getInstance()
+                            .newSuccess(NOTIFICATION_GROUP)
+                            .content(InspectionLocalize.inspectionNoProblemsMessage())
+                            .notify(getProject());
+                        close(true);
+                    }
+                    else {
+                        addView(view);
+                    }
+                }, uiAccess);
             }
         });
     }
@@ -863,6 +872,10 @@ public class GlobalInspectionContextImpl extends GlobalInspectionContextBase imp
             ContentManager contentManager = getContentManager();
             contentManager.removeContent(myContent, true);
         }
+        else if (myView != null) {
+            // it was never shown
+            Disposer.dispose(myView);
+        }
         myView = null;
         InspectionContextManager.getInstance(getProject()).resultsClosed(this);
         super.close(noSuspiciousCodeFound);
@@ -881,7 +894,8 @@ public class GlobalInspectionContextImpl extends GlobalInspectionContextBase imp
 
     public void refreshViews() {
         if (myView != null) {
-            myView.updateView(false);
+            InspectionResultsView view = myView;
+            getProject().getUIAccess().giveIfNeed(view::updateResolved);
         }
     }
 
@@ -1017,7 +1031,7 @@ public class GlobalInspectionContextImpl extends GlobalInspectionContextBase imp
         });
 
         if (results.isEmpty()) {
-            UIUtil.invokeLaterIfNeeded(() -> {
+            getProject().getUIAccess().giveIfNeed(() -> {
                 if (commandName != null) {
                     NotificationService.getInstance()
                         .newSuccess(NOTIFICATION_GROUP)

@@ -39,27 +39,30 @@ import consulo.localize.LocalizeValue;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.event.details.KeyStroke;
+import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.action.AnActionEvent;
-import consulo.ui.ex.action.LegacyAnAction;
+import consulo.ui.ex.action.AnActionWithAsyncUpdate;
 import consulo.ui.ex.action.CustomShortcutSet;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
+import consulo.ui.ex.action.coroutine.ActionSafeReadLock;
 import consulo.ui.image.Image;
 import consulo.undoRedo.CommandProcessor;
+import consulo.util.concurrent.coroutine.Coroutine;
 import consulo.util.lang.ref.SimpleReference;
 import consulo.virtualFileSystem.ReadonlyStatusHandler;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.util.VirtualFileUtil;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
 import java.util.*;
 
 /**
  * @author max
  */
-public class QuickFixAction extends LegacyAnAction {
+public class QuickFixAction extends AnAction implements AnActionWithAsyncUpdate {
     protected final InspectionToolWrapper myToolWrapper;
 
-    public static InspectionResultsView getInvoker(AnActionEvent e) {
+    public static @Nullable InspectionResultsView getInvoker(AnActionEvent e) {
         return e.getData(InspectionResultsView.DATA_KEY);
     }
 
@@ -67,16 +70,22 @@ public class QuickFixAction extends LegacyAnAction {
         this(text, PlatformIconGroup.actionsIntentionbulb(), null, toolWrapper);
     }
 
-    protected QuickFixAction(LocalizeValue text, Image icon, KeyStroke keyStroke, InspectionToolWrapper toolWrapper) {
+    protected QuickFixAction(LocalizeValue text, @Nullable Image icon, @Nullable KeyStroke keyStroke, InspectionToolWrapper toolWrapper) {
         super(text, text, icon);
         myToolWrapper = toolWrapper;
         if (keyStroke != null) {
-            setShortcutSet(new CustomShortcutSet(TargetAWT.from(keyStroke)));
+            setShortcutSet(new CustomShortcutSet(keyStroke));
         }
     }
 
     @Override
-    public void update(AnActionEvent e) {
+    public Coroutine<?, ?> updateAsync(AnActionEvent e) {
+        return ActionSafeReadLock.run(e, presentation -> {
+        }, presentation -> update(e)).toCoroutine();
+    }
+
+    @RequiredReadAction
+    protected void update(AnActionEvent e) {
         InspectionResultsView view = getInvoker(e);
         if (view == null) {
             e.getPresentation().setEnabled(false);
@@ -108,7 +117,7 @@ public class QuickFixAction extends LegacyAnAction {
     @Override
     @RequiredUIAccess
     public void actionPerformed(AnActionEvent e) {
-        InspectionResultsView view = getInvoker(e);
+        InspectionResultsView view = Objects.requireNonNull(getInvoker(e));
         InspectionTree tree = view.getTree();
         if (isProblemDescriptorsAcceptable()) {
             CommonProblemDescriptor[] descriptors = tree.getSelectedDescriptors();

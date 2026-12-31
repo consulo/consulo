@@ -40,24 +40,23 @@ import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.editor.rawHighlight.HighlightDisplayLevel;
 import consulo.language.editor.scope.AnalysisScope;
 import consulo.language.psi.PsiElement;
+import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.platform.base.localize.ActionLocalize;
 import consulo.project.Project;
+import consulo.ui.MessageBoxes;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.ActionPlaces;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.LegacyDumbAwareAction;
 import consulo.ui.ex.action.Presentation;
-import consulo.ui.ex.awt.Messages;
-import consulo.ui.ex.awt.tree.TreeUtil;
 import consulo.ui.image.Image;
 import consulo.virtualFileSystem.VirtualFile;
 import jakarta.inject.Inject;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -133,10 +132,12 @@ public class ViewOfflineResultsAction extends LegacyDumbAwareAction {
                     }
                 }
                 catch (Exception e) {  //all parse exceptions
-                    SwingUtilities.invokeLater(() -> Messages.showInfoMessage(
-                        e.getMessage(),
-                        InspectionLocalize.offlineViewParseExceptionTitle().get()
-                    ));
+                    LOG.warn(e);
+                    project.getUIAccess().give(
+                        () -> MessageBoxes.okInfo(LocalizeValue.ofNullable(e.getMessage()))
+                            .title(InspectionLocalize.offlineViewParseExceptionTitle())
+                            .showAsync(project)
+                    );
                     throw new ProcessCanceledException(); //cancel process
                 }
             };
@@ -144,7 +145,7 @@ public class ViewOfflineResultsAction extends LegacyDumbAwareAction {
                 project,
                 InspectionLocalize.parsingInspectionsDumpProgressTitle().get(),
                 process,
-                () -> SwingUtilities.invokeLater(() -> {
+                () -> project.getUIAccess().give(() -> {
                     String name = profileName[0];
                     showOfflineView(
                         project,
@@ -162,7 +163,7 @@ public class ViewOfflineResultsAction extends LegacyDumbAwareAction {
 
     @RequiredUIAccess
     @SuppressWarnings({"WeakerAccess", "UnusedReturnValue"})
-    public InspectionResultsView showOfflineView(
+    public void showOfflineView(
         Project project,
         final @Nullable String profileName,
         final Map<String, Map<String, Set<OfflineProblemDescriptor>>> resMap,
@@ -210,12 +211,12 @@ public class ViewOfflineResultsAction extends LegacyDumbAwareAction {
                 }
             };
         }
-        return showOfflineView(project, resMap, inspectionProfile, title);
+        showOfflineView(project, resMap, inspectionProfile, title);
     }
 
     
     @RequiredUIAccess
-    public static InspectionResultsView showOfflineView(
+    public static void showOfflineView(
         Project project,
         Map<String, Map<String, Set<OfflineProblemDescriptor>>> resMap,
         InspectionProfile inspectionProfile,
@@ -229,9 +230,7 @@ public class ViewOfflineResultsAction extends LegacyDumbAwareAction {
         InspectionResultsView view =
             new InspectionResultsView(project, inspectionProfile, scope, context, new OfflineInspectionRVContentProvider(resMap, project));
         ((RefManagerImpl) context.getRefManager()).inspectionReadActionStarted();
-        view.update();
-        TreeUtil.selectFirstNode(view.getTree());
         context.addView(view, title);
-        return view;
+        view.inspectionFinished();
     }
 }

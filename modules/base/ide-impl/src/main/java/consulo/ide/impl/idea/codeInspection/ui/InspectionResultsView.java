@@ -18,13 +18,14 @@ package consulo.ide.impl.idea.codeInspection.ui;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
 import consulo.application.HelpManager;
+import consulo.application.ReadAction;
+import consulo.application.concurrent.ApplicationConcurrency;
 import consulo.application.dumb.DumbAware;
 import consulo.codeEditor.EditorColors;
-import consulo.colorScheme.TextAttributesKey;
-import consulo.dataContext.DataManager;
 import consulo.dataContext.DataSink;
 import consulo.dataContext.UiDataProvider;
 import consulo.disposer.Disposable;
+import consulo.disposer.Disposer;
 import consulo.document.util.TextRange;
 import consulo.fileEditor.FileEditorManager;
 import consulo.fileEditor.impl.internal.OpenFileDescriptorImpl;
@@ -35,8 +36,6 @@ import consulo.ide.impl.idea.codeInspection.ex.QuickFixAction;
 import consulo.ide.impl.idea.codeInspection.ui.actions.ExportHTMLAction;
 import consulo.ide.impl.idea.codeInspection.ui.actions.InspectionsOptionsToolbarAction;
 import consulo.ide.impl.idea.codeInspection.ui.actions.InvokeQuickFixAction;
-import consulo.ide.impl.idea.ide.OccurenceNavigatorSupport;
-import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.highlight.HighlightManager;
 import consulo.language.editor.impl.internal.inspection.scheme.InspectionProfileImpl;
 import consulo.language.editor.inspection.CommonProblemDescriptor;
@@ -46,7 +45,9 @@ import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.inspection.reference.RefElement;
 import consulo.language.editor.inspection.reference.RefEntity;
 import consulo.language.editor.inspection.scheme.InspectionProfile;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
+import consulo.language.editor.inspection.scheme.LocalInspectionToolWrapper;
 import consulo.language.editor.inspection.scheme.Tools;
 import consulo.language.editor.internal.inspection.ScopeToolState;
 import consulo.language.editor.rawHighlight.HighlightDisplayKey;
@@ -58,74 +59,100 @@ import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiUtilCore;
 import consulo.localize.LocalizeValue;
+import consulo.logging.Logger;
 import consulo.navigation.Navigatable;
+import consulo.navigation.NavigationRunner;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
 import consulo.project.ui.wm.ToolWindowId;
 import consulo.project.ui.wm.ToolWindowManager;
+import consulo.ui.Component;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.event.ContextMenuEvent;
 import consulo.ui.event.details.KeyCode;
 import consulo.ui.event.details.KeyStroke;
 import consulo.ui.ex.OccurenceNavigator;
-import consulo.ui.ex.OpenSourceUtil;
 import consulo.ui.ex.TreeExpander;
 import consulo.ui.ex.action.*;
-import consulo.ui.ex.awt.PopupHandler;
-import consulo.ui.ex.awt.ScrollPaneFactory;
-import consulo.ui.ex.awt.SideBorder;
-import consulo.ui.ex.awt.Splitter;
-import consulo.ui.ex.awt.event.DoubleClickListener;
-import consulo.ui.ex.awt.tree.SmartExpander;
-import consulo.ui.ex.awt.tree.TreeUtil;
 import consulo.ui.ex.popup.JBPopup;
+import consulo.ui.layout.DockLayout;
+import consulo.ui.layout.HorizontalLayout;
+import consulo.ui.layout.ScrollableLayout;
+import consulo.ui.layout.SplitLayoutPosition;
+import consulo.ui.layout.TwoComponentSplitLayout;
 import consulo.util.dataholder.Key;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.tree.DefaultMutableTreeNode;
-import javax.swing.tree.TreePath;
-import java.awt.*;
-import java.awt.event.InputEvent;
-import java.awt.event.KeyAdapter;
-import java.awt.event.KeyEvent;
-import java.awt.event.MouseEvent;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.*;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
+ * The results of an inspection: the problems, and the description of the selected one.
+ * <p>
+ * The nodes are built in background, and the tree gets them all together.
+ *
  * @author max
  */
-public class InspectionResultsView extends JPanel implements Disposable, OccurenceNavigator, UiDataProvider {
+public class InspectionResultsView implements Disposable, UiDataProvider {
+    private static final Logger LOG = Logger.getInstance(InspectionResultsView.class);
+
     public static final Key<InspectionResultsView> DATA_KEY = Key.create("inspectionView");
 
-    private final Project myProject;
-    private InspectionTree myTree;
-    private final Browser myBrowser;
-    private Map<HighlightDisplayLevel, Map<String, InspectionGroupNode>> myGroups = null;
-    private OccurenceNavigator myOccurrenceNavigator;
-    private InspectionProfile myInspectionProfile;
-    private final AnalysisScope myScope;
     private static final String HELP_ID = "reference.toolWindows.inspections";
-    private final Map<HighlightDisplayLevel, InspectionSeverityGroupNode> mySeverityGroupNodes = new TreeMap<>(
-        (o1, o2) -> {
-            int severityDiff = o1.getSeverity().compareTo(o2.getSeverity());
-            if (severityDiff == 0) {
-                return o1.toString().compareTo(o2.toString());
-            }
-            return severityDiff;
-        }
-    );
+    private static final int ONLINE_UPDATE_DELAY_MILLIS = 500;
+    private static final int MAX_PROBLEMS_FOR_ONLINE_UPDATE = 1000;
 
-    private final Splitter mySplitter;
+    /**
+     * The problems around the selected node.
+     */
+    private record Occurrences(@Nullable Occurrence next, @Nullable Occurrence previous) {
+        private static final Occurrences NONE = new Occurrences(null, null);
+    }
+
+    private record Occurrence(InspectionTreeNode node, Navigatable target, int index, int count) {
+    }
+
+    private record Content(InspectionTreeNode root, boolean resultsFound, List<InspectionToolWrapper> tools) {
+    }
+
+    private final Project myProject;
+    private final InspectionTree myTree;
+    private final TreeExpander myTreeExpander;
+    private final Browser myBrowser;
+    private final AnalysisScope myScope;
     private final GlobalInspectionContextImpl myGlobalInspectionContext;
-    private boolean myRerun = false;
-
     private final InspectionRVContentProvider myProvider;
-    private AnAction myIncludeAction;
-    private AnAction myExcludeAction;
+    private final MyOccurenceNavigator myOccurrenceNavigator = new MyOccurenceNavigator();
+    private final AnAction myIncludeAction;
+    private final AnAction myExcludeAction;
+    private final DockLayout myRootLayout;
+    private final List<ActionToolbar> myToolbars = new ArrayList<>();
+    private final Set<QuickFixAction> myFixesWithShortcut = Collections.newSetFromMap(new IdentityHashMap<>());
+
+    // one at a time, the content of a tool is not made for two readers
+    private final ExecutorService myUpdateExecutor;
+    private final AtomicBoolean myOnlineUpdateRequested = new AtomicBoolean();
+
+    private volatile InspectionProfile myInspectionProfile;
+    // the inspection still runs, only the tools which work file by file have complete results
+    private volatile boolean myOnline;
+    private volatile boolean myTooBigForOnlineUpdate;
+    private volatile boolean myDisposed;
+    private Occurrences myOccurrences = Occurrences.NONE;
+    private int myOccurrencesRequest;
+    private boolean myRerun = false;
 
     @RequiredUIAccess
     public InspectionResultsView(
@@ -135,256 +162,382 @@ public class InspectionResultsView extends JPanel implements Disposable, Occuren
         GlobalInspectionContextImpl globalInspectionContext,
         InspectionRVContentProvider provider
     ) {
-        setLayout(new BorderLayout());
-
         myProject = project;
         myInspectionProfile = inspectionProfile;
         myScope = scope;
         myGlobalInspectionContext = globalInspectionContext;
         myProvider = provider;
+        // it is not in a tool window until there is something to show
+        Disposer.register(project, this);
+        myUpdateExecutor = Application.get()
+            .getInstance(ApplicationConcurrency.class)
+            .createBoundedApplicationPoolExecutor("Inspection results", 1, this);
 
-        myTree = new InspectionTree(project, globalInspectionContext);
-        initTreeListeners();
-
-        myOccurrenceNavigator = initOccurenceNavigator();
-
+        myTree = new InspectionTree(project, globalInspectionContext, this);
+        myTreeExpander = TreeExpander.of(myTree.getComponent());
         myBrowser = new Browser(this);
 
-        mySplitter = new Splitter(false, AnalysisUIOptions.getInstance(myProject).SPLITTER_PROPORTION);
+        TwoComponentSplitLayout splitLayout = TwoComponentSplitLayout.create(SplitLayoutPosition.HORIZONTAL);
+        splitLayout.setProportion(Math.round(AnalysisUIOptions.getInstance(myProject).SPLITTER_PROPORTION * 100));
+        splitLayout.setFirstComponent(ScrollableLayout.create(myTree.getComponent()));
+        splitLayout.setSecondComponent(myBrowser.getComponent());
+        splitLayout.addSplitProportionChangedListener(
+            event -> myGlobalInspectionContext.setSplitterProportion(event.getProportion() / 100f)
+        );
 
-        mySplitter.setFirstComponent(ScrollPaneFactory.createScrollPane(myTree, SideBorder.LEFT | SideBorder.RIGHT));
-        mySplitter.setSecondComponent(myBrowser);
+        myIncludeAction = new IncludeAction();
+        myExcludeAction = new ExcludeAction();
 
-        mySplitter.addPropertyChangeListener(evt -> {
-            if (Splitter.PROP_PROPORTION.equals(evt.getPropertyName())) {
-                myGlobalInspectionContext.setSplitterProportion((Float) evt.getNewValue());
-            }
-        });
-        add(mySplitter, BorderLayout.CENTER);
+        HorizontalLayout toolbars = HorizontalLayout.create();
+        toolbars.add(createToolbar(createLeftActions()));
+        toolbars.add(createToolbar(createRightActions()));
 
-        myBrowser.addClickListener(e -> {
-            if (e.getEventType() == Browser.ClickEvent.REF_ELEMENT) {
-                RefElement refElement = e.getClickedElement();
-                OpenFileDescriptorImpl descriptor = getOpenFileDescriptor(refElement);
-                if (descriptor != null) {
-                    FileEditorManager.getInstance(project).openTextEditorAsync(descriptor, false);
-                }
-            }
-            else if (e.getEventType() == Browser.ClickEvent.FILE_OFFSET) {
-                VirtualFile file = e.getFile();
-                OpenFileDescriptorImpl descriptor = new OpenFileDescriptorImpl(project, file, e.getStartOffset());
-                int startOffset = e.getStartOffset();
-                int endOffset = e.getEndOffset();
-                UIAccess uiAccess = UIAccess.current();
-                FileEditorManager.getInstance(project).openTextEditorAsync(descriptor, true).whenCompleteAsync((editor, error) -> {
-                    if (error != null || editor == null || project.isDisposed() || editor.isDisposed()) {
-                        return;
-                    }
-                    TextAttributesKey selectionAttributesKey = EditorColors.SEARCH_RESULT_ATTRIBUTES;
-                    HighlightManager.getInstance(project)
-                        .addRangeHighlight(editor, startOffset, endOffset, selectionAttributesKey, true, null);
-                }, uiAccess);
-            }
-        });
+        myRootLayout = DockLayout.create();
+        myRootLayout.left(toolbars);
+        myRootLayout.center(splitLayout);
+        myRootLayout.putUserData(UiDataProvider.KEY, this);
 
-        createActionsToolbar();
+        initTreeListeners();
+        new RerunAction().registerCustomShortcutSet(CommonShortcuts.getRerun(), myRootLayout, this);
     }
+
+    public Component getUIComponent() {
+        return myRootLayout;
+    }
+
+    private UIAccess getUIAccess() {
+        return myProject.getUIAccess();
+    }
+
+    // region components
 
     @RequiredUIAccess
     private void initTreeListeners() {
-        myTree.getSelectionModel().addTreeSelectionListener(e -> {
-            syncBrowser();
-            if (isAutoScrollMode()) {
-                OpenSourceUtil.openSourcesFrom(myProject, DataManager.getInstance().getDataContext(InspectionResultsView.this), false);
-            }
-        });
+        myTree.getComponent().addSelectListener(event -> selectionChanged());
+        myTree.getComponent().addDoubleClickListener(event -> navigateToSelected(true));
+        myTree.getComponent().addContextMenuListener(this::showContextMenu);
 
-        new DoubleClickListener() {
-            @Override
-            protected boolean onDoubleClick(MouseEvent e) {
-                OpenSourceUtil.openSourcesFrom(myProject, DataManager.getInstance().getDataContext(InspectionResultsView.this), true);
-                return true;
-            }
-        }.installOn(myTree);
-
-        myTree.addKeyListener(new KeyAdapter() {
-            @Override
-            public void keyPressed(KeyEvent e) {
-                if (e.getKeyCode() == KeyEvent.VK_ENTER) {
-                    OpenSourceUtil.openSourcesFrom(myProject, DataManager.getInstance().getDataContext(InspectionResultsView.this), false);
-                }
-            }
-        });
-
-        myTree.addMouseListener(new PopupHandler() {
-            @Override
-            public void invokePopup(Component comp, int x, int y) {
-                popupInvoked(comp, x, y);
-            }
-        });
-
-        SmartExpander.installOn(myTree);
+        DumbAwareAction.create(event -> navigateToSelected(false))
+            .registerCustomShortcutSet(CommonShortcuts.ENTER, myTree.getComponent(), this);
+        myIncludeAction.registerCustomShortcutSet(CommonShortcuts.INSERT, myTree.getComponent(), this);
+        myExcludeAction.registerCustomShortcutSet(
+            new CustomShortcutSet(KeyStroke.pressed(KeyCode.DELETE)),
+            myTree.getComponent(),
+            this
+        );
     }
 
-    private OccurenceNavigatorSupport initOccurenceNavigator() {
-        return new OccurenceNavigatorSupport(myTree) {
-            @Override
-            @RequiredReadAction
-            protected @Nullable Navigatable createDescriptorForNode(DefaultMutableTreeNode node) {
-                if (node instanceof RefElementNode refNode) {
-                    if (refNode.hasDescriptorsUnder()) {
-                        return null;
-                    }
-                    RefEntity element = refNode.getElement();
-                    if (element == null || !element.isValid()) {
-                        return null;
-                    }
-                    CommonProblemDescriptor problem = refNode.getProblem();
-                    if (problem != null) {
-                        return navigate(problem);
-                    }
-                    if (element instanceof RefElement refElement) {
-                        return getOpenFileDescriptor(refElement);
-                    }
-                }
-                else if (node instanceof ProblemDescriptionNode descriptionNode) {
-                    if (!descriptionNode.isValid()) {
-                        return null;
-                    }
-                    return navigate(descriptionNode.getDescriptor());
-                }
-                return null;
-            }
-
-            @RequiredReadAction
-            private @Nullable Navigatable navigate(CommonProblemDescriptor descriptor) {
-                return getSelectedNavigatable(descriptor);
-            }
-
-            @Override
-            public String getNextOccurenceActionName() {
-                return InspectionLocalize.inspectionActionGoNext().get();
-            }
-
-            @Override
-            public String getPreviousOccurenceActionName() {
-                return InspectionLocalize.inspectionActiongoPrev().get();
-            }
-        };
+    private ActionGroup createRightActions() {
+        AnalysisUIOptions options = myGlobalInspectionContext.getUIOptions();
+        return ActionGroup.newImmutableBuilder()
+            .add(options.createGroupBySeverityAction(this::updateLater))
+            .add(options.createGroupByDirectoryAction(this::updateLater))
+            .add(options.createFilterResolvedItemsAction(this::updateLater))
+            .add(options.createShowOutdatedProblemsAction(this::updateLater))
+            .add(options.createShowDiffOnlyAction(this::updateLater))
+            .add(new EditSettingsAction())
+            .add(new InvokeQuickFixAction(this))
+            .add(new InspectionsOptionsToolbarAction(this))
+            .build();
     }
 
-    private void createActionsToolbar() {
-        JComponent leftActionsToolbar = createLeftActionsToolbar();
-        JComponent rightActionsToolbar = createRightActionsToolbar();
-
-        JPanel westPanel = new JPanel(new BorderLayout());
-        westPanel.add(leftActionsToolbar, BorderLayout.WEST);
-        westPanel.add(rightActionsToolbar, BorderLayout.EAST);
-        add(westPanel, BorderLayout.WEST);
-    }
-
-    @SuppressWarnings({"NonStaticInitializer"})
-    private JComponent createRightActionsToolbar() {
-        myIncludeAction = new LegacyAnAction(InspectionLocalize.inspectionsResultViewIncludeActionText()) {
-            {
-                registerCustomShortcutSet(CommonShortcuts.INSERT, myTree);
-            }
-
-            @Override
-            @RequiredUIAccess
-            public void actionPerformed(AnActionEvent e) {
-                ((InspectionTreeNode) myTree.getSelectionPath().getLastPathComponent()).amnesty();
-                updateView(false);
-            }
-
-            @Override
-            public void update(AnActionEvent e) {
-                TreePath path = myTree.getSelectionPath();
-                e.getPresentation().setEnabled(path != null && !myGlobalInspectionContext.getUIOptions().FILTER_RESOLVED_ITEMS);
-            }
-        };
-
-        myExcludeAction = new LegacyAnAction(InspectionLocalize.inspectionsResultViewExcludeActionText()) {
-            {
-                registerCustomShortcutSet(new CustomShortcutSet(KeyStroke.pressed(KeyCode.DELETE)), myTree);
-            }
-
-            @Override
-            @RequiredUIAccess
-            public void actionPerformed(AnActionEvent e) {
-                ((InspectionTreeNode) myTree.getSelectionPath().getLastPathComponent()).ignoreElement();
-                updateView(false);
-            }
-
-            @Override
-            public void update(AnActionEvent e) {
-                TreePath path = myTree.getSelectionPath();
-                e.getPresentation().setEnabled(path != null);
-            }
-        };
-
-        DefaultActionGroup specialGroup = new DefaultActionGroup();
-        specialGroup.add(myGlobalInspectionContext.getUIOptions().createGroupBySeverityAction(this::update));
-        specialGroup.add(myGlobalInspectionContext.getUIOptions().createGroupByDirectoryAction(this::update));
-        specialGroup.add(myGlobalInspectionContext.getUIOptions().createFilterResolvedItemsAction(this::update));
-        specialGroup.add(myGlobalInspectionContext.getUIOptions().createShowOutdatedProblemsAction(this::update));
-        specialGroup.add(myGlobalInspectionContext.getUIOptions().createShowDiffOnlyAction(this::update));
-        specialGroup.add(new EditSettingsAction());
-        specialGroup.add(new InvokeQuickFixAction(this));
-        specialGroup.add(new InspectionsOptionsToolbarAction(this));
-        return createToolbar(specialGroup);
-    }
-
-    private JComponent createLeftActionsToolbar() {
+    private ActionGroup createLeftActions() {
         CommonActionsManager actionsManager = CommonActionsManager.getInstance();
-        DefaultActionGroup group = new DefaultActionGroup();
-        group.add(new RerunAction(this));
-        group.add(new CloseAction());
-        TreeExpander treeExpander = new TreeExpander() {
-            @Override
-            public void expandAll() {
-                TreeUtil.expandAll(myTree);
-            }
-
-            @Override
-            public boolean canExpand() {
-                return true;
-            }
-
-            @Override
-            public void collapseAll() {
-                TreeUtil.collapseAll(myTree, 0);
-            }
-
-            @Override
-            public boolean canCollapse() {
-                return true;
-            }
-        };
-        group.add(actionsManager.createExpandAllAction(treeExpander, myTree));
-        group.add(actionsManager.createCollapseAllAction(treeExpander, myTree));
-        group.add(actionsManager.createPrevOccurenceAction(getOccurenceNavigator()));
-        group.add(actionsManager.createNextOccurenceAction(getOccurenceNavigator()));
-        group.add(myGlobalInspectionContext.createToggleAutoscrollAction());
-        group.add(new ExportHTMLAction(this));
-        group.add(new ContextHelpAction(HELP_ID));
-
-        return createToolbar(group);
+        return ActionGroup.newImmutableBuilder()
+            .add(new RerunAction())
+            .add(new CloseAction())
+            .add(actionsManager.createExpandAllAction(myTreeExpander))
+            .add(actionsManager.createCollapseAllAction(myTreeExpander))
+            .add(actionsManager.createPrevOccurenceAction(myOccurrenceNavigator))
+            .add(actionsManager.createNextOccurenceAction(myOccurrenceNavigator))
+            .add(myGlobalInspectionContext.createToggleAutoscrollAction())
+            .add(new ExportHTMLAction(this))
+            .add(new ContextHelpAction(HELP_ID))
+            .build();
     }
 
-    private JComponent createToolbar(DefaultActionGroup specialGroup) {
-        ActionToolbar toolbar = ActionManager.getInstance().createActionToolbar(ActionPlaces.CODE_INSPECTION, specialGroup, false);
-        toolbar.setTargetComponent(this);
-        return toolbar.getComponent();
+    @RequiredUIAccess
+    private Component createToolbar(ActionGroup group) {
+        ActionToolbar toolbar =
+            ActionToolbarFactory.getInstance().createActionToolbar(ActionPlaces.CODE_INSPECTION, group, ActionToolbar.Style.VERTICAL);
+        toolbar.setTargetUIComponent(myTree.getComponent());
+        myToolbars.add(toolbar);
+        return toolbar.getUIComponent();
     }
 
-    @Override
-    public void dispose() {
-        mySplitter.dispose();
-        myBrowser.dispose();
-        myTree = null;
-        myOccurrenceNavigator = null;
-        myInspectionProfile = null;
+    @RequiredUIAccess
+    private void showContextMenu(ContextMenuEvent event) {
+        if (myTree.getSelectedNodes().isEmpty()) {
+            return;
+        }
+
+        InspectionToolWrapper toolWrapper = myTree.getSelectedToolWrapper();
+        myTree.getExecutor()
+            .execute(myTree.getComponent(), () -> toolWrapper == null ? null : myProvider.getQuickFixes(toolWrapper, myTree))
+            .whenCompleteAsync((quickFixes, error) -> {
+                if (error != null) {
+                    LOG.warn("Quick fixes are not collected", error);
+                }
+                if (!myDisposed) {
+                    showContextMenu(event, toolWrapper, quickFixes);
+                }
+            }, getUIAccess());
+    }
+
+    @RequiredUIAccess
+    private void showContextMenu(
+        ContextMenuEvent event,
+        @Nullable InspectionToolWrapper toolWrapper,
+        @Nullable QuickFixAction @Nullable [] quickFixes
+    ) {
+        ActionManager actionManager = ActionManager.getInstance();
+        ActionGroup.Builder actions = ActionGroup.newImmutableBuilder();
+        actions.add(actionManager.getAction(IdeActions.ACTION_EDIT_SOURCE));
+        actions.add(actionManager.getAction(IdeActions.ACTION_FIND_USAGES));
+
+        actions.add(myIncludeAction);
+        actions.add(myExcludeAction);
+
+        actions.addSeparator();
+
+        if (toolWrapper != null) {
+            if (quickFixes != null) {
+                for (QuickFixAction quickFix : quickFixes) {
+                    if (quickFix != null) {
+                        actions.add(quickFix);
+                    }
+                }
+            }
+
+            //options
+            actions.addSeparator();
+            actions.add(new EditSettingsAction());
+            for (AnAction action : new InspectionsOptionsToolbarAction(this).createActions()) {
+                actions.add(action);
+            }
+        }
+
+        actions.addSeparator();
+        actions.add(actionManager.getAction(IdeActions.GROUP_VERSION_CONTROLS));
+
+        ActionPopupMenu menu = actionManager.createActionPopupMenu(ActionPlaces.CODE_INSPECTION, actions.build());
+        menu.setTargetComponent(myTree.getComponent());
+        menu.show(event.getComponent(), event.getInputDetails().getX(), event.getInputDetails().getY());
+    }
+
+    @RequiredUIAccess
+    public static void showPopup(AnActionEvent e, JBPopup popup) {
+        if (e.getUIEvent() != null) {
+            popup.showUnderneathOf(e);
+        }
+        else {
+            popup.showInBestPositionFor(e.getDataContext());
+        }
+    }
+
+    // endregion
+
+    // region content
+
+    /**
+     * To be called before the inspection starts: until {@link #inspectionFinished()} only the problems of the tools which work
+     * file by file are shown.
+     */
+    public void inspectionStarted() {
+        myOnline = true;
+    }
+
+    /**
+     * @return a future with {@code true} if there are problems to show, it is done on the UI thread
+     */
+    @RequiredUIAccess
+    public CompletableFuture<Boolean> inspectionFinished() {
+        myOnline = false;
+        return update();
+    }
+
+    /**
+     * Shows what is found so far. May be called often and from any thread.
+     */
+    public void updateOnline() {
+        if (!myOnline || myTooBigForOnlineUpdate || myDisposed || !myOnlineUpdateRequested.compareAndSet(false, true)) {
+            return;
+        }
+        getUIAccess().getScheduler().schedule(() -> {
+            myOnlineUpdateRequested.set(false);
+            if (!myOnline || myDisposed) {
+                return;
+            }
+            update().whenCompleteAsync((resultsFound, error) -> {
+                if (Boolean.TRUE.equals(resultsFound) && !myDisposed) {
+                    myGlobalInspectionContext.addView(this);
+                }
+            }, getUIAccess());
+        }, ONLINE_UPDATE_DELAY_MILLIS, TimeUnit.MILLISECONDS);
+    }
+
+    private void updateLater() {
+        getUIAccess().giveIfNeed(this::update);
+    }
+
+    /**
+     * Collects the problems again.
+     *
+     * @return a future with {@code true} if there are problems to show, it is done on the UI thread
+     */
+    @RequiredUIAccess
+    public CompletableFuture<Boolean> update() {
+        if (myDisposed) {
+            return CompletableFuture.completedFuture(false);
+        }
+        boolean online = myOnline;
+        InspectionProfile profile = myInspectionProfile;
+        CompletableFuture<Boolean> result = CompletableFuture
+            .supplyAsync(
+                () -> ReadAction.nonBlocking(() -> new ContentBuilder(profile, online).build()).expireWith(this).executeSynchronously(),
+                myUpdateExecutor
+            )
+            .thenApplyAsync(content -> {
+                // the inspection was finished meanwhile, another update brings everything
+                if (!myDisposed && online == myOnline) {
+                    show(content);
+                }
+                return content.resultsFound();
+            }, getUIAccess());
+        result.whenComplete((ignored, error) -> {
+            if (error != null && !myDisposed) {
+                LOG.error(error);
+            }
+        });
+        return result;
+    }
+
+    /**
+     * To be called when problems were fixed, excluded or included.
+     */
+    @RequiredUIAccess
+    public void updateResolved() {
+        if (myDisposed) {
+            return;
+        }
+        if (myGlobalInspectionContext.getUIOptions().FILTER_RESOLVED_ITEMS) {
+            update();
+        }
+        else {
+            myTree.refresh();
+        }
+    }
+
+    @RequiredUIAccess
+    private void show(Content content) {
+        myTooBigForOnlineUpdate = content.root().getProblemCount() > MAX_PROBLEMS_FOR_ONLINE_UPDATE;
+        for (InspectionToolWrapper tool : content.tools()) {
+            registerActionShortcuts(myGlobalInspectionContext.getPresentation(tool));
+        }
+        myTree.setRoot(content.root()).whenCompleteAsync((ignored, error) -> {
+            if (error != null) {
+                LOG.warn("The tree is not updated", error);
+            }
+            if (!myDisposed) {
+                updateOccurrences();
+                syncBrowser();
+            }
+        }, getUIAccess());
+    }
+
+    @RequiredUIAccess
+    private void registerActionShortcuts(InspectionToolPresentation presentation) {
+        QuickFixAction[] fixes = presentation.getQuickFixes(RefEntity.EMPTY_ELEMENTS_ARRAY);
+        if (fixes == null) {
+            return;
+        }
+        for (QuickFixAction fix : fixes) {
+            if (fix != null && fix.getShortcutSet().getShortcuts().length > 0 && myFixesWithShortcut.add(fix)) {
+                fix.registerCustomShortcutSet(fix.getShortcutSet(), myRootLayout, this);
+            }
+        }
+    }
+
+    private final class ContentBuilder {
+        private final InspectionProfile myProfile;
+        private final boolean myOnlyLocalTools;
+        private final boolean myGroupedBySeverity = myGlobalInspectionContext.getUIOptions().GROUP_BY_SEVERITY;
+        private final boolean myShowStructure = myGlobalInspectionContext.getUIOptions().SHOW_STRUCTURE;
+        private final InspectionTreeNode myRoot = new InspectionRootNode(myProject);
+        private final Map<HighlightDisplayLevel, InspectionSeverityGroupNode> mySeverityGroupNodes = new HashMap<>();
+        // the level is null when the tools are not grouped by it
+        private final Map<@Nullable HighlightDisplayLevel, Map<String, InspectionGroupNode>> myGroups = new HashMap<>();
+
+        private ContentBuilder(InspectionProfile profile, boolean onlyLocalTools) {
+            myProfile = profile;
+            myOnlyLocalTools = onlyLocalTools;
+        }
+
+        @RequiredReadAction
+        private Content build() {
+            List<InspectionToolWrapper> shownTools = new ArrayList<>();
+            for (Tools currentTools : List.copyOf(myGlobalInspectionContext.getTools().values())) {
+                HighlightDisplayKey key = currentTools.getDefaultState().getTool().getHighlightDisplayKey();
+                for (ScopeToolState state : currentTools.getTools()) {
+                    InspectionToolWrapper toolWrapper = state.getTool();
+                    if (myOnlyLocalTools && !(toolWrapper instanceof LocalInspectionToolWrapper)) {
+                        continue;
+                    }
+                    if (myProvider.checkReportedProblems(myGlobalInspectionContext, toolWrapper)) {
+                        addTool(
+                            toolWrapper,
+                            ((InspectionProfileImpl) myProfile).getErrorLevel(key, state.getScope(myProject), myProject)
+                        );
+                        shownTools.add(toolWrapper);
+                    }
+                }
+            }
+            myRoot.sortChildrenDeep(InspectionResultsViewComparator.getInstance());
+            return new Content(myRoot, !shownTools.isEmpty(), shownTools);
+        }
+
+        @RequiredReadAction
+        private void addTool(InspectionToolWrapper toolWrapper, HighlightDisplayLevel errorLevel) {
+            InspectionTreeNode parentNode = getToolParentNode(toolWrapper.getJoinedGroupPath().get(), errorLevel);
+            InspectionNode toolNode = new InspectionNode(toolWrapper);
+            myProvider.appendToolNodeContent(myGlobalInspectionContext, toolNode, parentNode, myShowStructure);
+            myGlobalInspectionContext.getPresentation(toolWrapper)
+                .createToolNode(myGlobalInspectionContext, toolNode, myProvider, parentNode, myShowStructure);
+        }
+
+        private InspectionTreeNode getToolParentNode(String groupName, HighlightDisplayLevel errorLevel) {
+            InspectionTreeNode parent = myGroupedBySeverity
+                ? mySeverityGroupNodes.computeIfAbsent(errorLevel, this::createSeverityNode)
+                : myRoot;
+            if (groupName.isEmpty()) {
+                return parent;
+            }
+            return myGroups.computeIfAbsent(myGroupedBySeverity ? errorLevel : null, level -> new HashMap<>())
+                .computeIfAbsent(groupName, name -> {
+                    InspectionGroupNode group = new InspectionGroupNode(name);
+                    parent.add(group);
+                    return group;
+                });
+        }
+
+        private InspectionSeverityGroupNode createSeverityNode(HighlightDisplayLevel level) {
+            InspectionSeverityGroupNode node = new InspectionSeverityGroupNode(myProject, level);
+            myRoot.add(node);
+            return node;
+        }
+    }
+
+    // endregion
+
+    // region selection
+
+    @RequiredUIAccess
+    private void selectionChanged() {
+        syncBrowser();
+        updateOccurrences();
+        if (!myTree.takeSelectedByCode() && isAutoScrollMode()) {
+            navigateToSelected(false);
+        }
     }
 
     @RequiredUIAccess
@@ -394,347 +547,126 @@ public class InspectionResultsView extends JPanel implements Disposable, Occuren
             && (activeToolWindowId == null || activeToolWindowId.equals(ToolWindowId.INSPECTION));
     }
 
-    private static @Nullable OpenFileDescriptorImpl getOpenFileDescriptor(RefElement refElement) {
-        VirtualFile[] file = new VirtualFile[1];
-        int[] offset = new int[1];
+    @RequiredUIAccess
+    private void navigateToSelected(boolean requestFocus) {
+        List<InspectionTreeNode> nodes = myTree.getSelectedNodes();
+        if (nodes.size() != 1) {
+            return;
+        }
+        InspectionTreeNode node = nodes.getFirst();
+        myTree.getExecutor().execute(myTree.getComponent(), () -> getNavigatable(node)).whenCompleteAsync((navigatable, error) -> {
+            if (navigatable != null && !myDisposed) {
+                NavigationRunner.navigate(myProject, navigatable, requestFocus);
+            }
+        }, getUIAccess());
+    }
 
-        Application.get().runReadAction(() -> {
-            PsiElement psiElement = refElement.getPsiElement();
-            if (psiElement != null) {
-                PsiFile containingFile = psiElement.getContainingFile();
-                if (containingFile != null) {
-                    file[0] = containingFile.getVirtualFile();
-                    offset[0] = psiElement.getTextOffset();
+    @RequiredUIAccess
+    private void syncBrowser() {
+        List<InspectionTreeNode> nodes = myTree.getSelectedNodes();
+        if (nodes.size() != 1) {
+            myBrowser.showEmpty();
+            return;
+        }
+
+        InspectionTreeNode node = nodes.getFirst();
+        if (node instanceof RefElementNode || node instanceof ProblemDescriptionNode) {
+            myBrowser.showPageFor(node);
+        }
+        else if (node instanceof InspectionNode inspectionNode) {
+            myBrowser.showDescription(inspectionNode.getToolWrapper());
+        }
+        else {
+            myBrowser.showEmpty();
+        }
+    }
+
+    /**
+     * Finds the problems around the selected one, so the actions have nothing to read when they are asked.
+     */
+    @RequiredUIAccess
+    private void updateOccurrences() {
+        int request = ++myOccurrencesRequest;
+        List<InspectionTreeNode> selected = myTree.getSelectedNodes();
+        InspectionTreeNode root = myTree.getRoot();
+        InspectionTreeNode node = selected.isEmpty() ? root : selected.getFirst();
+        myTree.getExecutor().execute(myTree.getComponent(), () -> findOccurrences(root, node)).whenCompleteAsync((occurrences, error) -> {
+            if (request == myOccurrencesRequest && !myDisposed) {
+                myOccurrences = occurrences == null ? Occurrences.NONE : occurrences;
+                for (ActionToolbar toolbar : myToolbars) {
+                    toolbar.updateActionsAsync();
                 }
             }
-            else {
-                file[0] = null;
+        }, getUIAccess());
+    }
+
+    @RequiredReadAction
+    private Occurrences findOccurrences(InspectionTreeNode root, InspectionTreeNode selected) {
+        List<InspectionTreeNode> nodes = new ArrayList<>();
+        int[] selectedIndex = {0};
+        root.traverse(node -> {
+            if (node == selected) {
+                selectedIndex[0] = nodes.size();
+            }
+            if (node instanceof ProblemDescriptionNode || node instanceof RefElementNode elementNode && !elementNode.hasDescriptorsUnder()) {
+                nodes.add(node);
             }
         });
+        int index = selectedIndex[0];
+        // an inner node stands before the problems in it
+        boolean onOccurrence = index < nodes.size() && nodes.get(index) == selected;
+        return new Occurrences(findOccurrence(nodes, onOccurrence ? index + 1 : index, 1), findOccurrence(nodes, index - 1, -1));
+    }
 
-        if (file[0] != null && file[0].isValid()) {
-            return new OpenFileDescriptorImpl(refElement.getRefManager().getProject(), file[0], offset[0]);
+    @RequiredReadAction
+    private @Nullable Occurrence findOccurrence(List<InspectionTreeNode> nodes, int start, int step) {
+        for (int i = start; i >= 0 && i < nodes.size(); i += step) {
+            InspectionTreeNode node = nodes.get(i);
+            Navigatable target = getNavigatable(node);
+            if (target != null) {
+                return new Occurrence(node, target, i + 1, nodes.size());
+            }
         }
         return null;
     }
 
-    private void syncBrowser() {
-        if (myTree.getSelectionModel().getSelectionCount() != 1) {
-            myBrowser.showEmpty();
-        }
-        else {
-            TreePath pathSelected = myTree.getSelectionModel().getLeadSelectionPath();
-            if (pathSelected != null) {
-                InspectionTreeNode node = (InspectionTreeNode) pathSelected.getLastPathComponent();
-                if (node instanceof RefElementNode refElementNode) {
-                    CommonProblemDescriptor problem = refElementNode.getProblem();
-                    RefEntity refSelected = refElementNode.getElement();
-                    if (problem != null) {
-                        showInBrowser(refSelected, problem);
-                    }
-                    else {
-                        showInBrowser(refSelected);
-                    }
-                }
-                else if (node instanceof ProblemDescriptionNode problemNode) {
-                    showInBrowser(problemNode.getElement(), problemNode.getDescriptor());
-                }
-                else if (node instanceof InspectionNode inspectionNode) {
-                    showInBrowser(inspectionNode.getToolWrapper());
-                }
-                else {
-                    myBrowser.showEmpty();
-                }
-            }
-        }
-    }
-
     @RequiredReadAction
-    private void showInBrowser(RefEntity refEntity) {
-        Cursor currentCursor = getCursor();
-        setCursor(new Cursor(Cursor.WAIT_CURSOR));
-        myBrowser.showPageFor(refEntity);
-        setCursor(currentCursor);
-    }
-
-    private void showInBrowser(InspectionToolWrapper toolWrapper) {
-        Cursor currentCursor = getCursor();
-        setCursor(new Cursor(Cursor.WAIT_CURSOR));
-        myBrowser.showDescription(toolWrapper);
-        setCursor(currentCursor);
-    }
-
-    @RequiredReadAction
-    private void showInBrowser(RefEntity refEntity, CommonProblemDescriptor descriptor) {
-        Cursor currentCursor = getCursor();
-        setCursor(new Cursor(Cursor.WAIT_CURSOR));
-        myBrowser.showPageFor(refEntity, descriptor);
-        setCursor(currentCursor);
-    }
-
-    public InspectionNode addTool(
-        InspectionToolWrapper toolWrapper,
-        HighlightDisplayLevel errorLevel,
-        boolean groupedBySeverity
-    ) {
-        String groupName = toolWrapper.getJoinedGroupPath().get();
-        InspectionTreeNode parentNode = getToolParentNode(groupName, errorLevel, groupedBySeverity);
-        InspectionNode toolNode = new InspectionNode(toolWrapper);
-        boolean showStructure = myGlobalInspectionContext.getUIOptions().SHOW_STRUCTURE;
-        myProvider.appendToolNodeContent(myGlobalInspectionContext, toolNode, parentNode, showStructure);
-        InspectionToolPresentation presentation = myGlobalInspectionContext.getPresentation(toolWrapper);
-        toolNode = presentation.createToolNode(myGlobalInspectionContext, toolNode, myProvider, parentNode, showStructure);
-        ((DefaultInspectionToolPresentation) presentation).myToolNode = toolNode;
-
-        registerActionShortcuts(presentation);
-        return toolNode;
-    }
-
-    private void registerActionShortcuts(InspectionToolPresentation presentation) {
-        QuickFixAction[] fixes = presentation.getQuickFixes(RefEntity.EMPTY_ELEMENTS_ARRAY);
-        if (fixes != null) {
-            for (QuickFixAction fix : fixes) {
-                fix.registerCustomShortcutSet(fix.getShortcutSet(), this);
-            }
-        }
-    }
-
-    private void clearTree() {
-        myTree.removeAllNodes();
-        mySeverityGroupNodes.clear();
-    }
-
-    public @Nullable String getCurrentProfileName() {
-        return myInspectionProfile == null ? null : myInspectionProfile.getDisplayName();
-    }
-
-    public InspectionProfile getCurrentProfile() {
-        return myInspectionProfile;
-    }
-
-    public boolean update() {
-        return updateView(true);
-    }
-
-    public boolean updateView(boolean strict) {
-        if (!strict && !myGlobalInspectionContext.getUIOptions().FILTER_RESOLVED_ITEMS) {
-            myTree.repaint();
-            return false;
-        }
-        clearTree();
-        boolean resultsFound = buildTree();
-        myTree.restoreExpansionAndSelection();
-        return resultsFound;
-    }
-
-    private boolean buildTree() {
-        InspectionProfile profile = myInspectionProfile;
-        boolean isGroupedBySeverity = myGlobalInspectionContext.getUIOptions().GROUP_BY_SEVERITY;
-        myGroups = new HashMap<>();
-        Map<String, Tools> tools = myGlobalInspectionContext.getTools();
-        boolean resultsFound = false;
-        for (Tools currentTools : tools.values()) {
-            InspectionToolWrapper defaultToolWrapper = currentTools.getDefaultState().getTool();
-            HighlightDisplayKey key = defaultToolWrapper.getHighlightDisplayKey();
-            for (ScopeToolState state : currentTools.getTools()) {
-                InspectionToolWrapper toolWrapper = state.getTool();
-                if (myProvider.checkReportedProblems(myGlobalInspectionContext, toolWrapper)) {
-                    addTool(
-                        toolWrapper,
-                        ((InspectionProfileImpl) profile).getErrorLevel(key, state.getScope(myProject), myProject),
-                        isGroupedBySeverity
-                    );
-                    resultsFound = true;
-                }
-            }
-        }
-        return resultsFound;
-    }
-
-    public InspectionTreeNode getToolParentNode(String groupName, HighlightDisplayLevel errorLevel, boolean groupedBySeverity) {
-        if (groupName.isEmpty()) {
-            return getRelativeRootNode(groupedBySeverity, errorLevel);
-        }
-        if (myGroups == null) {
-            myGroups = new HashMap<>();
-        }
-        Map<String, InspectionGroupNode> map = myGroups.get(errorLevel);
-        if (map == null) {
-            map = new HashMap<>();
-            myGroups.put(errorLevel, map);
-        }
-        Map<String, InspectionGroupNode> searchMap = new HashMap<>(map);
-        if (!groupedBySeverity) {
-            for (Map<String, InspectionGroupNode> groupMap : myGroups.values()) {
-                searchMap.putAll(groupMap);
-            }
-        }
-        InspectionGroupNode group = searchMap.get(groupName);
-        if (group == null) {
-            group = new InspectionGroupNode(groupName);
-            map.put(groupName, group);
-            getRelativeRootNode(groupedBySeverity, errorLevel).add(group);
-        }
-        return group;
-    }
-
-    private InspectionTreeNode getRelativeRootNode(boolean isGroupedBySeverity, HighlightDisplayLevel level) {
-        if (isGroupedBySeverity) {
-            if (mySeverityGroupNodes.containsKey(level)) {
-                return mySeverityGroupNodes.get(level);
-            }
-            InspectionSeverityGroupNode severityGroupNode = new InspectionSeverityGroupNode(myProject, level);
-            mySeverityGroupNodes.put(level, severityGroupNode);
-            myTree.getRoot().add(severityGroupNode);
-            return severityGroupNode;
-        }
-        return myTree.getRoot();
-    }
-
-    private OccurenceNavigator getOccurenceNavigator() {
-        return myOccurrenceNavigator;
-    }
-
-    @Override
-    public boolean hasNextOccurence() {
-        return myOccurrenceNavigator != null && myOccurrenceNavigator.hasNextOccurence();
-    }
-
-    @Override
-    public boolean hasPreviousOccurence() {
-        return myOccurrenceNavigator != null && myOccurrenceNavigator.hasPreviousOccurence();
-    }
-
-    @Override
-    public OccurenceInfo goNextOccurence() {
-        return myOccurrenceNavigator != null ? myOccurrenceNavigator.goNextOccurence() : null;
-    }
-
-    @Override
-    public OccurenceInfo goPreviousOccurence() {
-        return myOccurrenceNavigator != null ? myOccurrenceNavigator.goPreviousOccurence() : null;
-    }
-
-    @Override
-    public String getNextOccurenceActionName() {
-        return myOccurrenceNavigator != null ? myOccurrenceNavigator.getNextOccurenceActionName() : "";
-    }
-
-    @Override
-    public String getPreviousOccurenceActionName() {
-        return myOccurrenceNavigator != null ? myOccurrenceNavigator.getPreviousOccurenceActionName() : "";
-    }
-
-    public Project getProject() {
-        return myProject;
-    }
-
-    @Override
-    public void uiDataSnapshot(DataSink sink) {
-        sink.set(HelpManager.HELP_ID, HELP_ID);
-        sink.set(DATA_KEY, this);
-
-        sink.lazy(PsiElement.KEY_OF_ARRAY, () -> {
-            if (myTree == null) {
-                return null;
-            }
-            TreePath[] paths = myTree.getSelectionPaths();
-            if (paths == null || paths.length <= 1) {
-                return null;
-            }
-            return collectPsiElements();
-        });
-
-        sink.lazy(Navigatable.KEY, () -> {
-            if (myTree == null) {
-                return null;
-            }
-            TreePath[] paths = myTree.getSelectionPaths();
-            if (paths == null || paths.length != 1) {
-                return null;
-            }
-            InspectionTreeNode selectedNode = (InspectionTreeNode) paths[0].getLastPathComponent();
-            if (selectedNode instanceof RefElementNode refElementNode) {
-                RefEntity refElement = refElementNode.getElement();
-                if (refElement == null) {
-                    return null;
-                }
-                RefEntity item = refElement.getRefManager().getRefinedElement(refElement);
-                if (!item.isValid()) {
-                    return null;
-                }
-                PsiElement psiElement = item instanceof RefElement ? ((RefElement) item).getPsiElement() : null;
-                if (psiElement == null) {
-                    return null;
-                }
-                CommonProblemDescriptor problem = refElementNode.getProblem();
-                if (problem != null) {
-                    if (problem instanceof ProblemDescriptor problemDescriptor) {
-                        psiElement = problemDescriptor.getPsiElement();
-                        if (psiElement == null) {
-                            return null;
-                        }
-                    }
-                    else {
-                        return null;
-                    }
-                }
-                return getSelectedNavigatable(problem, psiElement);
-            }
-            else if (selectedNode instanceof ProblemDescriptionNode descriptionNode) {
-                return getSelectedNavigatable(descriptionNode.getDescriptor());
-            }
+    private static @Nullable PsiElement getPsiElement(RefElementNode node) {
+        RefEntity refElement = node.getElement();
+        if (refElement == null) {
             return null;
-        });
-
-        sink.lazy(PsiElement.KEY, () -> {
-            if (myTree == null) {
-                return null;
-            }
-            TreePath[] paths = myTree.getSelectionPaths();
-            if (paths == null || paths.length != 1) {
-                return null;
-            }
-            InspectionTreeNode selectedNode = (InspectionTreeNode) paths[0].getLastPathComponent();
-            if (selectedNode instanceof RefElementNode refElementNode) {
-                RefEntity refElement = refElementNode.getElement();
-                if (refElement == null) {
-                    return null;
-                }
-                RefEntity item = refElement.getRefManager().getRefinedElement(refElement);
-                if (!item.isValid()) {
-                    return null;
-                }
-                PsiElement psiElement = item instanceof RefElement ? ((RefElement) item).getPsiElement() : null;
-                if (psiElement == null) {
-                    return null;
-                }
-                CommonProblemDescriptor problem = refElementNode.getProblem();
-                if (problem != null) {
-                    if (problem instanceof ProblemDescriptor problemDescriptor) {
-                        psiElement = problemDescriptor.getPsiElement();
-                        if (psiElement == null) {
-                            return null;
-                        }
-                    }
-                    else {
-                        return null;
-                    }
-                }
-                return psiElement.isValid() ? psiElement : null;
-            }
+        }
+        RefEntity item = refElement.getRefManager().getRefinedElement(refElement);
+        PsiElement psiElement = item.isValid() && item instanceof RefElement element ? element.getPsiElement() : null;
+        if (psiElement == null) {
             return null;
-        });
+        }
+        CommonProblemDescriptor problem = node.getProblem();
+        if (problem != null) {
+            psiElement = problem instanceof ProblemDescriptor problemDescriptor ? problemDescriptor.getPsiElement() : null;
+        }
+        return psiElement != null && psiElement.isValid() ? psiElement : null;
     }
 
     @RequiredReadAction
-    private @Nullable Navigatable getSelectedNavigatable(CommonProblemDescriptor descriptor) {
+    private @Nullable Navigatable getNavigatable(InspectionTreeNode node) {
+        if (node instanceof RefElementNode elementNode) {
+            PsiElement psiElement = getPsiElement(elementNode);
+            return psiElement == null ? null : getSelectedNavigatable(elementNode.getProblem(), psiElement);
+        }
+        return node instanceof ProblemDescriptionNode descriptionNode && descriptionNode.isValid()
+            ? getSelectedNavigatable(descriptionNode.getDescriptor())
+            : null;
+    }
+
+    @RequiredReadAction
+    private @Nullable Navigatable getSelectedNavigatable(@Nullable CommonProblemDescriptor descriptor) {
         PsiElement psiElement = descriptor instanceof ProblemDescriptor problemDescriptor ? problemDescriptor.getPsiElement() : null;
         return getSelectedNavigatable(descriptor, psiElement);
     }
 
     @RequiredReadAction
-    private @Nullable Navigatable getSelectedNavigatable(CommonProblemDescriptor descriptor, PsiElement psiElement) {
+    private @Nullable Navigatable getSelectedNavigatable(@Nullable CommonProblemDescriptor descriptor, @Nullable PsiElement psiElement) {
         if (descriptor instanceof ProblemDescriptorBase problemDescriptor) {
             Navigatable navigatable = problemDescriptor.getNavigatable();
             if (navigatable != null) {
@@ -763,62 +695,59 @@ public class InspectionResultsView extends JPanel implements Disposable, Occuren
         return null;
     }
 
+    @RequiredUIAccess
+    void navigateTo(VirtualFile file, int startOffset, int endOffset) {
+        UIAccess uiAccess = getUIAccess();
+        FileEditorManager.getInstance(myProject)
+            .openTextEditorAsync(new OpenFileDescriptorImpl(myProject, file, startOffset), true)
+            .whenCompleteAsync((editor, error) -> {
+                if (error != null || editor == null || myProject.isDisposed() || editor.isDisposed()) {
+                    return;
+                }
+                HighlightManager.getInstance(myProject)
+                    .addRangeHighlight(editor, startOffset, endOffset, EditorColors.SEARCH_RESULT_ATTRIBUTES, true, null);
+            }, uiAccess);
+    }
+
     @RequiredReadAction
     private PsiElement[] collectPsiElements() {
-        RefEntity[] refElements = myTree.getSelectedElements();
         List<PsiElement> psiElements = new ArrayList<>();
-        for (RefEntity refElement : refElements) {
-            PsiElement psiElement = refElement instanceof RefElement ? ((RefElement) refElement).getPsiElement() : null;
+        for (RefEntity refElement : myTree.getSelectedElements()) {
+            PsiElement psiElement = refElement instanceof RefElement element ? element.getPsiElement() : null;
             if (psiElement != null && psiElement.isValid()) {
                 psiElements.add(psiElement);
             }
         }
-
         return PsiUtilCore.toPsiElementArray(psiElements);
     }
 
-    private void popupInvoked(Component component, int x, int y) {
-        TreePath path = myTree.getLeadSelectionPath();
+    // endregion
 
-        if (path == null) {
-            return;
+    @Override
+    public void uiDataSnapshot(DataSink sink) {
+        sink.set(Project.KEY, myProject);
+        sink.set(HelpManager.HELP_ID, HELP_ID);
+        sink.set(DATA_KEY, this);
+        sink.set(OccurenceNavigator.KEY, myOccurrenceNavigator);
+
+        List<InspectionTreeNode> nodes = myTree.getSelectedNodes();
+        if (nodes.size() > 1) {
+            sink.lazy(PsiElement.KEY_OF_ARRAY, this::collectPsiElements);
         }
-
-        DefaultActionGroup actions = new DefaultActionGroup();
-        ActionManager actionManager = ActionManager.getInstance();
-        actions.add(actionManager.getAction(IdeActions.ACTION_EDIT_SOURCE));
-        actions.add(actionManager.getAction(IdeActions.ACTION_FIND_USAGES));
-
-        actions.add(myIncludeAction);
-        actions.add(myExcludeAction);
-
-        actions.addSeparator();
-
-        InspectionToolWrapper toolWrapper = myTree.getSelectedToolWrapper();
-        if (toolWrapper != null) {
-            QuickFixAction[] quickFixes = myProvider.getQuickFixes(toolWrapper, myTree);
-            if (quickFixes != null) {
-                for (QuickFixAction quickFix : quickFixes) {
-                    actions.add(quickFix);
-                }
-            }
-
-            HighlightDisplayKey key = toolWrapper.getHighlightDisplayKey();
-
-            //options
-            actions.addSeparator();
-            actions.add(new EditSettingsAction());
-            List<AnAction> options = new InspectionsOptionsToolbarAction(this).createActions();
-            for (AnAction action : options) {
-                actions.add(action);
-            }
+        else if (nodes.size() == 1) {
+            InspectionTreeNode node = nodes.getFirst();
+            sink.lazy(Navigatable.KEY, () -> getNavigatable(node));
+            sink.lazy(PsiElement.KEY, () -> node instanceof RefElementNode elementNode ? getPsiElement(elementNode) : null);
         }
+    }
 
-        actions.addSeparator();
-        actions.add(actionManager.getAction(IdeActions.GROUP_VERSION_CONTROLS));
+    @Override
+    public void dispose() {
+        myDisposed = true;
+    }
 
-        ActionPopupMenu menu = actionManager.createActionPopupMenu(ActionPlaces.CODE_INSPECTION, actions);
-        menu.getComponent().show(component, x, y);
+    public Project getProject() {
+        return myProject;
     }
 
     public InspectionTree getTree() {
@@ -833,8 +762,29 @@ public class InspectionResultsView extends JPanel implements Disposable, Occuren
         return myProvider;
     }
 
+    public AnalysisScope getScope() {
+        return myScope;
+    }
+
+    public @Nullable String getCurrentProfileName() {
+        return myInspectionProfile.getDisplayName();
+    }
+
+    public InspectionProfile getCurrentProfile() {
+        return myInspectionProfile;
+    }
+
+    public void updateCurrentProfile() {
+        String name = myInspectionProfile.getName();
+        myInspectionProfile = (InspectionProfile) myInspectionProfile.getProfileManager().getProfile(name);
+    }
+
+    public boolean isProfileDefined() {
+        return myInspectionProfile.isEditable();
+    }
+
     public boolean isSingleToolInSelection() {
-        return myTree != null && myTree.getSelectedToolWrapper() != null;
+        return myTree.getSelectedToolWrapper() != null;
     }
 
     public boolean isRerun() {
@@ -843,39 +793,90 @@ public class InspectionResultsView extends JPanel implements Disposable, Occuren
         return rerun;
     }
 
-    private InspectionProfile guessProfileToSelect(InspectionProjectProfileManager profileManager) {
-        Set<InspectionProfile> profiles = new HashSet<>();
-        RefEntity[] selectedElements = myTree.getSelectedElements();
-        for (RefEntity selectedElement : selectedElements) {
-            if (selectedElement instanceof RefElement refElement) {
-                PsiElement element = refElement.getPsiElement();
-                if (element != null) {
-                    profiles.add(profileManager.getInspectionProfile());
-                }
+    private final class MyOccurenceNavigator implements OccurenceNavigator {
+        @Override
+        public boolean hasNextOccurence() {
+            return myOccurrences.next() != null;
+        }
+
+        @Override
+        public boolean hasPreviousOccurence() {
+            return myOccurrences.previous() != null;
+        }
+
+        @RequiredUIAccess
+        @Override
+        public @Nullable OccurenceInfo goNextOccurence() {
+            return go(myOccurrences.next());
+        }
+
+        @RequiredUIAccess
+        @Override
+        public @Nullable OccurenceInfo goPreviousOccurence() {
+            return go(myOccurrences.previous());
+        }
+
+        @RequiredUIAccess
+        private @Nullable OccurenceInfo go(@Nullable Occurrence occurrence) {
+            if (occurrence == null) {
+                return null;
             }
+            // they are around the old place until the new problem is selected
+            myOccurrences = Occurrences.NONE;
+            myTree.select(occurrence.node());
+            return new OccurenceInfo(occurrence.target(), occurrence.index(), occurrence.count());
         }
-        if (profiles.isEmpty()) {
-            return (InspectionProfile) profileManager.getInspectionProfile();
-        }
-        return profiles.iterator().next();
-    }
 
-    public boolean isProfileDefined() {
-        return myInspectionProfile != null && myInspectionProfile.isEditable();
-    }
-
-    public static void showPopup(AnActionEvent e, JBPopup popup) {
-        InputEvent event = e.getInputEvent();
-        if (event instanceof MouseEvent) {
-            popup.showUnderneathOf(event.getComponent());
+        @Override
+        public String getNextOccurenceActionName() {
+            return InspectionLocalize.inspectionActionGoNext().get();
         }
-        else {
-            popup.showInBestPositionFor(e.getDataContext());
+
+        @Override
+        public String getPreviousOccurenceActionName() {
+            return InspectionLocalize.inspectionActiongoPrev().get();
         }
     }
 
-    public AnalysisScope getScope() {
-        return myScope;
+    private final class IncludeAction extends LegacyAnAction {
+        private IncludeAction() {
+            super(InspectionLocalize.inspectionsResultViewIncludeActionText());
+        }
+
+        @Override
+        @RequiredUIAccess
+        public void actionPerformed(AnActionEvent e) {
+            for (InspectionTreeNode node : myTree.getSelectedNodes()) {
+                node.amnesty();
+            }
+            updateResolved();
+        }
+
+        @Override
+        public void update(AnActionEvent e) {
+            e.getPresentation()
+                .setEnabled(!myTree.getSelectedNodes().isEmpty() && !myGlobalInspectionContext.getUIOptions().FILTER_RESOLVED_ITEMS);
+        }
+    }
+
+    private final class ExcludeAction extends LegacyAnAction {
+        private ExcludeAction() {
+            super(InspectionLocalize.inspectionsResultViewExcludeActionText());
+        }
+
+        @Override
+        @RequiredUIAccess
+        public void actionPerformed(AnActionEvent e) {
+            for (InspectionTreeNode node : myTree.getSelectedNodes()) {
+                node.ignoreElement();
+            }
+            updateResolved();
+        }
+
+        @Override
+        public void update(AnActionEvent e) {
+            e.getPresentation().setEnabled(!myTree.getSelectedNodes().isEmpty());
+        }
     }
 
     private class CloseAction extends AnAction implements DumbAware {
@@ -904,11 +905,8 @@ public class InspectionResultsView extends JPanel implements Disposable, Occuren
         public void actionPerformed(AnActionEvent e) {
             InspectionProjectProfileManager profileManager = InspectionProjectProfileManager.getInstance(myProject);
             InspectionToolWrapper toolWrapper = myTree.getSelectedToolWrapper();
-            InspectionProfile inspectionProfile = myInspectionProfile;
             boolean profileIsDefined = isProfileDefined();
-            if (!profileIsDefined) {
-                inspectionProfile = guessProfileToSelect(profileManager);
-            }
+            InspectionProfile inspectionProfile = profileIsDefined ? myInspectionProfile : profileManager.getInspectionProfile();
 
             if (toolWrapper != null) {
                 HighlightDisplayKey key = toolWrapper.getHighlightDisplayKey();
@@ -939,33 +937,23 @@ public class InspectionResultsView extends JPanel implements Disposable, Occuren
         }
     }
 
-    public void updateCurrentProfile() {
-        String name = myInspectionProfile.getName();
-        myInspectionProfile = (InspectionProfile) myInspectionProfile.getProfileManager().getProfile(name);
-    }
-
     private class RerunAction extends LegacyAnAction {
-        public RerunAction(JComponent comp) {
+        private RerunAction() {
             super(
                 InspectionLocalize.inspectionActionRerun(),
                 InspectionLocalize.inspectionActionRerun(),
                 PlatformIconGroup.actionsRerun()
             );
-            registerCustomShortcutSet(CommonShortcuts.getRerun(), comp);
         }
 
         @Override
         public void update(AnActionEvent e) {
-            e.getPresentation().setEnabled(myScope.isValid());
+            e.getPresentation().setEnabled(ReadAction.compute(myScope::isValid));
         }
 
         @Override
         @RequiredUIAccess
         public void actionPerformed(AnActionEvent e) {
-            rerun();
-        }
-
-        private void rerun() {
             myRerun = true;
             if (myScope.isValid()) {
                 AnalysisUIOptions.getInstance(myProject).save(myGlobalInspectionContext.getUIOptions());

@@ -42,7 +42,6 @@ import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.project.macro.ProjectPathMacroManager;
-import consulo.ui.ex.awt.UIUtil;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.jdom.JDOMUtil;
@@ -53,7 +52,6 @@ import org.jspecify.annotations.Nullable;
 import org.jdom.Element;
 import org.jdom.IllegalDataException;
 
-import javax.swing.tree.DefaultTreeModel;
 import java.io.*;
 import java.util.*;
 import java.util.regex.Matcher;
@@ -66,7 +64,6 @@ public class DefaultInspectionToolPresentation implements ProblemDescriptionsPro
     
     private final GlobalInspectionContextImpl myContext;
     protected static String ourOutputPath;
-    protected InspectionNode myToolNode;
 
     private static final Object lock = new Object();
     private Map<RefEntity, CommonProblemDescriptor[]> myProblemElements;
@@ -243,40 +240,7 @@ public class DefaultInspectionToolPresentation implements ProblemDescriptionsPro
             if (view == null || !(refElement instanceof RefElement)) {
                 return;
             }
-            InspectionNode toolNode = myToolNode;
-            if (toolNode == null) {
-                HighlightSeverity currentSeverity = getSeverity((RefElement) refElement);
-                view.addTool(myToolWrapper, HighlightDisplayLevel.find(currentSeverity), context.getUIOptions().GROUP_BY_SEVERITY);
-            }
-            else if (toolNode.isTooBigForOnlineRefresh()) {
-                return;
-            }
-            Map<RefEntity, CommonProblemDescriptor[]> problems = new HashMap<>();
-            problems.put(refElement, descriptors);
-            Map<String, Set<RefEntity>> contents = new HashMap<>();
-            String groupName = refElement.getRefManager().getGroupName((RefElement) refElement);
-            Set<RefEntity> content = contents.get(groupName);
-            if (content == null) {
-                content = new HashSet<>();
-                contents.put(groupName, content);
-            }
-            content.add(refElement);
-
-            UIUtil.invokeLaterIfNeeded(() -> {
-                if (!isDisposed()) {
-                    view.getProvider().appendToolNodeContent(
-                        context,
-                        myToolNode,
-                        (InspectionTreeNode) myToolNode.getParent(),
-                        context.getUIOptions().SHOW_STRUCTURE,
-                        contents,
-                        problems,
-                        (DefaultTreeModel) view.getTree().getModel()
-                    );
-                    context.addView(view);
-                }
-            });
-
+            view.updateOnline();
         }
     }
 
@@ -566,29 +530,45 @@ public class DefaultInspectionToolPresentation implements ProblemDescriptionsPro
             || !isDisposed() && context.getUIOptions().SHOW_DIFF_WITH_PREVIOUS_RUN && myOldProblemElements != null && !myOldProblemElements.isEmpty();
     }
 
+    private boolean isEveryProblemIgnored(RefEntity element, CommonProblemDescriptor @Nullable [] problems) {
+        Map<RefEntity, CommonProblemDescriptor[]> ignoredElements = getIgnoredElements();
+        if (!ignoredElements.containsKey(element)) {
+            return false;
+        }
+        CommonProblemDescriptor[] ignored = ignoredElements.get(element);
+        return ignored == null || problems == null || Arrays.asList(ignored).containsAll(Arrays.asList(problems));
+    }
+
     @Override
     public void updateContent() {
-        myContents = new HashMap<>();
-        myModulesProblems = new HashSet<>();
-        Set<RefEntity> elements = getProblemElements().keySet();
+        // the problems may be still coming
+        Map<String, Set<RefEntity>> contents = new HashMap<>();
+        Set<RefModule> modulesProblems = new HashSet<>();
+        Map<RefEntity, CommonProblemDescriptor[]> problemElements = getProblemElements();
+        List<RefEntity> elements;
+        synchronized (problemElements) {
+            elements = new ArrayList<>(problemElements.keySet());
+        }
         GlobalInspectionContextImpl context = (GlobalInspectionContextImpl) getContext();
         for (RefEntity element : elements) {
-            if (context.getUIOptions().FILTER_RESOLVED_ITEMS && getIgnoredElements().containsKey(element)) {
+            if (context.getUIOptions().FILTER_RESOLVED_ITEMS && isEveryProblemIgnored(element, problemElements.get(element))) {
                 continue;
             }
             if (element instanceof RefModule) {
-                myModulesProblems.add((RefModule) element);
+                modulesProblems.add((RefModule) element);
             }
             else {
                 String groupName = element instanceof RefElement ? element.getRefManager().getGroupName((RefElement) element) : null;
-                Set<RefEntity> content = myContents.get(groupName);
+                Set<RefEntity> content = contents.get(groupName);
                 if (content == null) {
                     content = new HashSet<>();
-                    myContents.put(groupName, content);
+                    contents.put(groupName, content);
                 }
                 content.add(element);
             }
         }
+        myModulesProblems = modulesProblems;
+        myContents = contents;
     }
 
     @Override

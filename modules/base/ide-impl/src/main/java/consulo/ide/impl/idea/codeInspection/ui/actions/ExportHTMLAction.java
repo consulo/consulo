@@ -19,7 +19,9 @@ import consulo.annotation.access.RequiredReadAction;
 import consulo.application.AllIcons;
 import consulo.application.Application;
 import consulo.application.dumb.DumbAware;
+import consulo.application.progress.ProgressIndicator;
 import consulo.application.progress.ProgressManager;
+import consulo.application.progress.Task;
 import consulo.component.ProcessCanceledException;
 import consulo.container.boot.ContainerPathManager;
 import consulo.ide.impl.idea.codeEditor.printing.ExportToHTMLSettings;
@@ -42,13 +44,13 @@ import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
 import consulo.language.editor.inspection.scheme.Tools;
 import consulo.language.editor.internal.inspection.ScopeToolState;
 import consulo.localize.LocalizeValue;
+import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.project.macro.ProjectPathMacroManager;
+import consulo.ui.MessageBoxes;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.action.AnActionEvent;
-import consulo.ui.ex.awt.Messages;
-import consulo.ui.ex.awt.tree.TreeUtil;
 import consulo.ui.ex.dialog.DialogService;
 import consulo.ui.ex.popup.BaseListPopupStep;
 import consulo.ui.ex.popup.JBPopupFactory;
@@ -60,7 +62,6 @@ import consulo.webBrowser.BrowserUtil;
 import org.jdom.Document;
 import org.jdom.Element;
 
-import javax.swing.*;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -76,6 +77,8 @@ import java.util.Set;
  * @since 2006-01-11
  */
 public class ExportHTMLAction extends AnAction implements DumbAware {
+    private static final Logger LOG = Logger.getInstance(ExportHTMLAction.class);
+
     private final InspectionResultsView myView;
     private static final String PROBLEMS = "problems";
     private static final String HTML = "HTML";
@@ -137,11 +140,10 @@ public class ExportHTMLAction extends AnAction implements DumbAware {
                     maker.start();
                     try {
                         InspectionTreeNode root = myView.getTree().getRoot();
-                        TreeUtil.traverse(root, node -> {
-                            if (node instanceof InspectionNode) {
-                                application.runReadAction(() -> exportHTML(maker, (InspectionNode) node));
+                        root.traverse(node -> {
+                            if (node instanceof InspectionNode inspectionNode) {
+                                application.runReadAction(() -> exportHTML(maker, inspectionNode));
                             }
-                            return true;
                         });
                     }
                     catch (ProcessCanceledException e) {
@@ -152,20 +154,26 @@ public class ExportHTMLAction extends AnAction implements DumbAware {
                 }
             };
 
-            if (!ProgressManager.getInstance().runProcessWithProgressSynchronously(
-                exportRunnable,
+            ProgressManager.getInstance().run(new Task.Modal(
+                myView.getProject(),
                 exportToHTML
                     ? InspectionLocalize.inspectionGeneratingHtmlProgressTitle()
                     : InspectionLocalize.inspectionGeneratingXmlProgressTitle(),
-                true,
-                myView.getProject()
-            )) {
-                return;
-            }
+                true
+            ) {
+                @Override
+                public void run(ProgressIndicator indicator) {
+                    exportRunnable.run();
+                }
 
-            if (exportToHTML && exportToHTMLSettings.OPEN_IN_BROWSER) {
-                BrowserUtil.browse(new File(exportToHTMLSettings.OUTPUT_DIRECTORY, "index.html"));
-            }
+                @Override
+                @RequiredUIAccess
+                public void onSuccess() {
+                    if (exportToHTML && exportToHTMLSettings.OPEN_IN_BROWSER) {
+                        BrowserUtil.browse(new File(exportToHTMLSettings.OUTPUT_DIRECTORY, "index.html"));
+                    }
+                }
+            });
         });
     }
 
@@ -174,7 +182,7 @@ public class ExportHTMLAction extends AnAction implements DumbAware {
             new File(outputDirectoryName).mkdirs();
             InspectionTreeNode root = myView.getTree().getRoot();
             IOException[] ex = new IOException[1];
-            TreeUtil.traverse(root, node -> {
+            root.traverse(node -> {
                 if (node instanceof InspectionNode toolNode) {
                     Element problems = new Element(PROBLEMS);
                     InspectionToolWrapper toolWrapper = toolNode.getToolWrapper();
@@ -196,7 +204,6 @@ public class ExportHTMLAction extends AnAction implements DumbAware {
                         ex[0] = e;
                     }
                 }
-                return true;
             });
             if (ex[0] != null) {
                 throw ex[0];
@@ -213,7 +220,9 @@ public class ExportHTMLAction extends AnAction implements DumbAware {
             );
         }
         catch (IOException e) {
-            SwingUtilities.invokeLater(() -> Messages.showErrorDialog(myView, e.getMessage()));
+            LOG.warn(e);
+            Project project = myView.getProject();
+            project.getUIAccess().give(() -> MessageBoxes.okError(LocalizeValue.of(e.getMessage())).showAsync(project));
         }
     }
 

@@ -23,7 +23,6 @@ import consulo.ui.image.Image;
 import consulo.virtualFileSystem.status.FileStatus;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.tree.MutableTreeNode;
 
 /**
  * @author max
@@ -100,7 +99,7 @@ public class RefElementNode extends InspectionTreeNode {
   }
 
   @Override
-  public void add(MutableTreeNode newChild) {
+  public void add(InspectionTreeNode newChild) {
     super.add(newChild);
     if (newChild instanceof ProblemDescriptionNode) {
       myHasDescriptorsUnder = true;

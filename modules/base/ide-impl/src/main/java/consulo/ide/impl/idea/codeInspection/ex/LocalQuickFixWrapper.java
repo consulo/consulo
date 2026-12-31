@@ -54,8 +54,9 @@ public class LocalQuickFixWrapper extends QuickFixAction {
         myText = myFix.getName();
     }
 
+    @RequiredReadAction
     @Override
-    public void update(AnActionEvent e) {
+    protected void update(AnActionEvent e) {
         super.update(e);
         getTemplatePresentation().setText(myText);
         e.getPresentation().setText(myText);

@@ -40,15 +40,12 @@ import java.util.Comparator;
  * @author max
  * @since 2001-11-23
  */
-public class InspectionResultsViewComparator implements Comparator {
+public class InspectionResultsViewComparator implements Comparator<InspectionTreeNode> {
     private static final Logger LOG = Logger.getInstance(InspectionResultsViewComparator.class);
 
     @Override
     @RequiredReadAction
-    public int compare(Object o1, Object o2) {
-        InspectionTreeNode node1 = (InspectionTreeNode) o1;
-        InspectionTreeNode node2 = (InspectionTreeNode) o2;
-
+    public int compare(InspectionTreeNode node1, InspectionTreeNode node2) {
         if (node1 instanceof InspectionSeverityGroupNode groupNode1 && node2 instanceof InspectionSeverityGroupNode groupNode2) {
             return -SeverityRegistrarImpl.getSeverityRegistrar(groupNode1.getProject())
                 .compare(groupNode1.getSeverityLevel().getSeverity(), groupNode2.getSeverityLevel().getSeverity());

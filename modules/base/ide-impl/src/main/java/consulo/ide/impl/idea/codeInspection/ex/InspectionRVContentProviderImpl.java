@@ -24,7 +24,6 @@ import consulo.project.Project;
 import consulo.virtualFileSystem.status.FileStatus;
 
 import org.jspecify.annotations.Nullable;
-import javax.swing.tree.DefaultTreeModel;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -61,8 +60,7 @@ public class InspectionRVContentProviderImpl extends InspectionRVContentProvider
                                     InspectionTreeNode parentNode,
                                     boolean showStructure,
                                     Map<String, Set<RefEntity>> contents,
-                                    Map<RefEntity, CommonProblemDescriptor[]> problems,
-                                    DefaultTreeModel model) {
+                                    Map<RefEntity, CommonProblemDescriptor[]> problems) {
     InspectionToolWrapper toolWrapper = toolNode.getToolWrapper();
 
     Function<RefEntity, UserObjectContainer<RefEntity>> computeContainer = refElement -> new RefElementContainer(refElement, problems.get(refElement));
@@ -79,7 +77,7 @@ public class InspectionRVContentProviderImpl extends InspectionRVContentProvider
     List<InspectionTreeNode> list = buildTree(context, contents, false, toolWrapper, computeContainer, showStructure);
 
     for (InspectionTreeNode node : list) {
-      merge(model, node, toolNode, true);
+      merge(node, toolNode, true);
     }
 
     if (presentation.isOldProblemsIncluded()) {
@@ -89,10 +87,10 @@ public class InspectionRVContentProviderImpl extends InspectionRVContentProvider
       list = buildTree(context, presentation.getOldContent(), true, toolWrapper, computeContainer, showStructure);
 
       for (InspectionTreeNode node : list) {
-        merge(model, node, toolNode, true);
+        merge(node, toolNode, true);
       }
     }
-    merge(model, toolNode, parentNode, false);
+    merge(toolNode, parentNode, false);
   }
 
   @Override
@@ -111,6 +109,9 @@ public class InspectionRVContentProviderImpl extends InspectionRVContentProvider
       for (CommonProblemDescriptor problem : problems) {
         assert problem != null;
         if (context.getUIOptions().SHOW_ONLY_DIFF && presentation.getProblemStatus(problem) == FileStatus.NOT_CHANGED) {
+          continue;
+        }
+        if (context.getUIOptions().FILTER_RESOLVED_ITEMS && presentation.isProblemResolved(refElement, problem)) {
           continue;
         }
         elemNode.add(new ProblemDescriptionNode(refElement, problem, toolWrapper,presentation));

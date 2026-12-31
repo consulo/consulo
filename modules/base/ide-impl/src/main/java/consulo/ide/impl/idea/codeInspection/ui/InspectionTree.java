@@ -1,5 +1,5 @@
 /*
- * Copyright 2000-2012 JetBrains s.r.o.
+ * Copyright 2000-2009 JetBrains s.r.o.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,94 +13,232 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+
 package consulo.ide.impl.idea.codeInspection.ui;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.application.Application;
+import consulo.disposer.Disposable;
+import consulo.disposer.Disposer;
+import consulo.ide.impl.idea.codeInspection.ex.GlobalInspectionContextImpl;
 import consulo.language.editor.inspection.CommonProblemDescriptor;
 import consulo.language.editor.inspection.ProblemDescriptor;
-import consulo.ide.impl.idea.codeInspection.ex.*;
-import consulo.language.editor.inspection.localize.InspectionLocalize;
-import consulo.language.editor.inspection.reference.RefElement;
 import consulo.language.editor.inspection.reference.RefEntity;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
-import consulo.localize.LocalizeValue;
 import consulo.project.Project;
-import consulo.virtualFileSystem.status.FileStatus;
-import consulo.ui.ex.awt.tree.ColoredTreeCellRenderer;
-import consulo.ui.ex.JBColor;
-import consulo.ui.ex.SimpleTextAttributes;
-import consulo.ui.ex.awt.speedSearch.TreeSpeedSearch;
-import consulo.ui.ex.awt.tree.Tree;
-import consulo.ui.ex.awt.UIUtil;
-import consulo.ui.ex.awt.tree.TreeUtil;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
-
+import consulo.ui.Tree;
+import consulo.ui.TreeExecutor;
+import consulo.ui.TreeNode;
+import consulo.ui.UIAccess;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.ex.tree.ApplicationTreeExecutorFactory;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.event.TreeExpansionEvent;
-import javax.swing.event.TreeWillExpandListener;
-import javax.swing.tree.DefaultTreeModel;
-import javax.swing.tree.ExpandVetoException;
-import javax.swing.tree.TreeNode;
-import javax.swing.tree.TreePath;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 /**
+ * The tree of the results. The selection can be asked from any thread.
+ *
  * @author max
- * @since 2001-11-04
  */
-public class InspectionTree extends Tree {
-    private final HashSet<Object> myExpandedUserObjects;
-    
+public class InspectionTree {
+    /**
+     * Where a node was, to find the nearest one when it is gone.
+     *
+     * @param indices the place of every node of the path in its parent
+     */
+    private record SelectedPath(List<InspectionTreeNode> path, int[] indices) {
+        private static SelectedPath of(InspectionTreeNode node) {
+            List<InspectionTreeNode> path = node.getPath();
+            int[] indices = new int[path.size()];
+            for (int i = 1; i < indices.length; i++) {
+                indices[i] = path.get(i - 1).getChildren().indexOf(path.get(i));
+            }
+            return new SelectedPath(path, indices);
+        }
+
+        private InspectionTreeNode findIn(InspectionTreeNode root) {
+            InspectionTreeNode result = root;
+            for (int i = 1; i < path.size() && !result.isLeaf(); i++) {
+                List<InspectionTreeNode> children = result.getChildren();
+                int index = children.indexOf(path.get(i));
+                if (index < 0) {
+                    // Exactly same element not found. Trying to select somewhat near.
+                    return children.get(Math.clamp(indices[i], 0, children.size() - 1));
+                }
+                result = children.get(index);
+            }
+            return result;
+        }
+    }
+
+    private final Project myProject;
     private final GlobalInspectionContextImpl myContext;
-    private SelectionPath mySelectionPath;
+    private final TreeExecutor myExecutor;
+    private final InspectionTreeModel myModel = new InspectionTreeModel();
+    private final Tree<InspectionTreeNode> myTree;
 
-    public InspectionTree(Project project, GlobalInspectionContextImpl context) {
-        super(new InspectionRootNode(project));
+    private volatile List<InspectionTreeNode> mySelectedNodes = List.of();
+    private boolean myRootExpanded;
+    private boolean mySelectedByCode;
+    private volatile boolean myDisposed;
+
+    @RequiredUIAccess
+    InspectionTree(Project project, GlobalInspectionContextImpl context, Disposable parentDisposable) {
+        myProject = project;
         myContext = context;
+        myModel.setRoot(new InspectionRootNode(project));
+        myExecutor = Application.get().getInstance(ApplicationTreeExecutorFactory.class).forBackgroundThreadWithReadAction(parentDisposable);
 
-        setCellRenderer(new CellRenderer());
-        setShowsRootHandles(true);
-        UIUtil.setLineStyleAngled(this);
-        addTreeWillExpandListener(new ExpandListener());
-
-        myExpandedUserObjects = new HashSet<>();
-        myExpandedUserObjects.add(project);
-
-        TreeUtil.installActions(this);
-        new TreeSpeedSearch(this, o -> InspectionResultsViewComparator.getDisplayTextToSort(o.getLastPathComponent().toString()));
-
-        addTreeSelectionListener(e -> {
-            TreePath newSelection = e.getNewLeadSelectionPath();
-            if (newSelection != null) {
-                mySelectionPath = new SelectionPath(newSelection);
+        myTree = Tree.create(null, myModel, myExecutor);
+        Disposer.register(parentDisposable, myTree.destroyHook());
+        Disposer.register(parentDisposable, () -> myDisposed = true);
+        myTree.setAllowMultipleSelect(true);
+        myTree.setSpeedSearchConverter(
+            node -> node.getValue() == null ? "" : InspectionResultsViewComparator.getDisplayTextToSort(node.getValue().toString())
+        );
+        myTree.addSelectListener(event -> updateSelection());
+        myTree.addExpandListener(event -> {
+            // Smart expand
+            InspectionTreeNode value = event.getValue().getValue();
+            if (value != null && value.getChildCount() == 1) {
+                event.getValue().findChild(child -> true).thenAcceptAsync(this::expand, getUIAccess());
             }
         });
     }
 
-    public void removeAllNodes() {
-        getRoot().removeAllChildren();
-        nodeStructureChanged(getRoot());
+    public Tree<InspectionTreeNode> getComponent() {
+        return myTree;
+    }
+
+    TreeExecutor getExecutor() {
+        return myExecutor;
+    }
+
+    public GlobalInspectionContextImpl getContext() {
+        return myContext;
     }
 
     public InspectionTreeNode getRoot() {
-        return (InspectionTreeNode) getModel().getRoot();
+        return Objects.requireNonNull(myModel.getRoot());
     }
 
-    public @Nullable InspectionToolWrapper getSelectedToolWrapper() {
-        TreePath[] paths = getSelectionPaths();
-        if (paths == null) {
-            return null;
+    private UIAccess getUIAccess() {
+        return myProject.getUIAccess();
+    }
+
+    @RequiredUIAccess
+    private void updateSelection() {
+        List<InspectionTreeNode> nodes = new ArrayList<>();
+        for (TreeNode<InspectionTreeNode> node : myTree.getSelectedNodes()) {
+            InspectionTreeNode value = node.getValue();
+            if (value != null) {
+                nodes.add(value);
+            }
         }
+        mySelectedNodes = List.copyOf(nodes);
+    }
+
+    /**
+     * Shows other nodes. What was open stays so, and if the selected node is gone, the nearest one is selected.
+     */
+    @RequiredUIAccess
+    CompletableFuture<?> setRoot(InspectionTreeNode root) {
+        List<InspectionTreeNode> selected = mySelectedNodes;
+        SelectedPath path = selected.isEmpty() ? null : SelectedPath.of(selected.getLast());
+        myModel.setRoot(root);
+        return refresh().thenComposeAsync(ignored -> {
+            if (myDisposed || path == null || myModel.getRoot() != root || myTree.getSelectedNode() != null) {
+                return CompletableFuture.completedFuture(null);
+            }
+            return select(path.findIn(root));
+        }, getUIAccess());
+    }
+
+    /**
+     * Reads again what the nodes show.
+     */
+    @RequiredUIAccess
+    CompletableFuture<?> refresh() {
+        return myTree.refreshAll().thenComposeAsync(ignored -> {
+            if (myDisposed) {
+                return CompletableFuture.completedFuture(null);
+            }
+            updateSelection();
+            TreeNode<InspectionTreeNode> root = myTree.getRootNode();
+            if (myRootExpanded || root == null || getRoot().isLeaf()) {
+                return CompletableFuture.completedFuture(null);
+            }
+            myRootExpanded = true;
+            return root.findChild(value -> true).thenAcceptAsync(this::expand, getUIAccess());
+        }, getUIAccess());
+    }
+
+    @RequiredUIAccess
+    private void expand(@Nullable TreeNode<InspectionTreeNode> node) {
+        if (node != null && !node.isLeaf() && !myDisposed) {
+            myTree.expand(node);
+        }
+    }
+
+    /**
+     * Opens the parents of the node and selects it.
+     */
+    @RequiredUIAccess
+    CompletableFuture<?> select(InspectionTreeNode node) {
+        TreeNode<InspectionTreeNode> root = myTree.getRootNode();
+        if (root == null) {
+            return CompletableFuture.completedFuture(null);
+        }
+        return findNode(root, node.getPath(), 0).thenAcceptAsync(treeNode -> {
+            if (treeNode != null && !myDisposed && myTree.getSelectedNode() != treeNode) {
+                mySelectedByCode = true;
+                myTree.select(treeNode);
+            }
+        }, getUIAccess());
+    }
+
+    /**
+     * To be asked once for every change of the selection.
+     *
+     * @return whether it was changed by the view and not by the user
+     */
+    boolean takeSelectedByCode() {
+        boolean selectedByCode = mySelectedByCode;
+        mySelectedByCode = false;
+        return selectedByCode;
+    }
+
+    private static CompletableFuture<@Nullable TreeNode<InspectionTreeNode>> findNode(
+        TreeNode<InspectionTreeNode> parent,
+        List<InspectionTreeNode> path,
+        int index
+    ) {
+        InspectionTreeNode value = path.get(index);
+        return parent.findChild(value::equals).thenCompose(
+            node -> node == null || index == path.size() - 1 ? CompletableFuture.completedFuture(node) : findNode(node, path, index + 1)
+        );
+    }
+
+    public List<InspectionTreeNode> getSelectedNodes() {
+        return mySelectedNodes;
+    }
+
+    /**
+     * @return the tool every selected node belongs to, null if there are several
+     */
+    public @Nullable InspectionToolWrapper getSelectedToolWrapper() {
         InspectionToolWrapper toolWrapper = null;
-        for (TreePath path : paths) {
-            Object[] nodes = path.getPath();
-            for (int j = nodes.length - 1; j >= 0; j--) {
-                Object node = nodes[j];
-                if (node instanceof InspectionNode) {
-                    InspectionToolWrapper wrapper = ((InspectionNode) node).getToolWrapper();
+        for (InspectionTreeNode selectedNode : mySelectedNodes) {
+            for (InspectionTreeNode node = selectedNode; node != null; node = node.getParent()) {
+                if (node instanceof InspectionNode inspectionNode) {
+                    InspectionToolWrapper wrapper = inspectionNode.getToolWrapper();
                     if (toolWrapper == null) {
                         toolWrapper = wrapper;
                     }
@@ -111,297 +249,64 @@ public class InspectionTree extends Tree {
                 }
             }
         }
-
         return toolWrapper;
     }
 
-    
+    @RequiredReadAction
     public RefEntity[] getSelectedElements() {
-        TreePath[] selectionPaths = getSelectionPaths();
-        if (selectionPaths != null) {
-            InspectionToolWrapper toolWrapper = getSelectedToolWrapper();
-            if (toolWrapper == null) {
-                return RefEntity.EMPTY_ELEMENTS_ARRAY;
-            }
-
-            List<RefEntity> result = new ArrayList<>();
-            for (TreePath selectionPath : selectionPaths) {
-                InspectionTreeNode node = (InspectionTreeNode) selectionPath.getLastPathComponent();
-                addElementsInNode(node, result);
-            }
-            return result.toArray(new RefEntity[result.size()]);
+        if (getSelectedToolWrapper() == null) {
+            return RefEntity.EMPTY_ELEMENTS_ARRAY;
         }
-        return RefEntity.EMPTY_ELEMENTS_ARRAY;
+
+        Set<RefEntity> elements = new LinkedHashSet<>();
+        for (InspectionTreeNode node : mySelectedNodes) {
+            addElementsInNode(node, elements);
+        }
+        List<RefEntity> result = new ArrayList<>(elements);
+        Collections.reverse(result);
+        return result.toArray(RefEntity.EMPTY_ELEMENTS_ARRAY);
     }
 
-    private static void addElementsInNode(InspectionTreeNode node, List<RefEntity> out) {
+    @RequiredReadAction
+    private static void addElementsInNode(InspectionTreeNode node, Set<RefEntity> out) {
         if (!node.isValid()) {
             return;
         }
-        if (node instanceof RefElementNode refElementNode) {
-            RefEntity element = refElementNode.getElement();
-            if (!out.contains(element)) {
-                out.add(0, element);
-            }
+        RefEntity element = getElement(node);
+        if (element != null) {
+            out.add(element);
         }
-        if (node instanceof ProblemDescriptionNode problemDescriptionNode) {
-            RefEntity element = problemDescriptionNode.getElement();
-            if (!out.contains(element)) {
-                out.add(0, element);
-            }
-        }
-        Enumeration children = node.children();
-        while (children.hasMoreElements()) {
-            InspectionTreeNode child = (InspectionTreeNode) children.nextElement();
+        for (InspectionTreeNode child : node.getChildren()) {
             addElementsInNode(child, out);
         }
     }
 
-    public CommonProblemDescriptor[] getSelectedDescriptors() {
-        InspectionToolWrapper toolWrapper = getSelectedToolWrapper();
-        if (getSelectionCount() == 0) {
-            return ProblemDescriptor.EMPTY_ARRAY;
+    private static @Nullable RefEntity getElement(InspectionTreeNode node) {
+        if (node instanceof RefElementNode refElementNode) {
+            return refElementNode.getElement();
         }
-        TreePath[] paths = getSelectionPaths();
-        Set<CommonProblemDescriptor> descriptors = new LinkedHashSet<>();
-        for (TreePath path : paths) {
-            Object node = path.getLastPathComponent();
-            traverseDescriptors((InspectionTreeNode) node, descriptors);
-        }
-        return descriptors.toArray(new CommonProblemDescriptor[descriptors.size()]);
-    }
-
-    private static void traverseDescriptors(InspectionTreeNode node, Set<CommonProblemDescriptor> descriptors) {
-        if (node instanceof ProblemDescriptionNode problemDescriptionNode) {
-            descriptors.add(problemDescriptionNode.getDescriptor());
-        }
-        for (int i = node.getChildCount() - 1; i >= 0; i--) {
-            traverseDescriptors((InspectionTreeNode) node.getChildAt(i), descriptors);
-        }
-    }
-
-    private void nodeStructureChanged(InspectionTreeNode node) {
-        ((DefaultTreeModel) getModel()).nodeStructureChanged(node);
-    }
-
-    private class ExpandListener implements TreeWillExpandListener {
-        @Override
-        public void treeWillExpand(TreeExpansionEvent event) throws ExpandVetoException {
-            InspectionTreeNode node = (InspectionTreeNode) event.getPath().getLastPathComponent();
-            Object userObject = node.getUserObject();
-            //TODO: never re-sort
-            if (node.isValid() && !myExpandedUserObjects.contains(userObject)) {
-                sortChildren(node);
-                nodeStructureChanged(node);
-            }
-            myExpandedUserObjects.add(userObject);
-            // Smart expand
-            if (node.getChildCount() == 1) {
-                Application.get().invokeLater(() -> expandPath(new TreePath(node.getPath())));
-            }
-        }
-
-        @Override
-        public void treeWillCollapse(TreeExpansionEvent event) throws ExpandVetoException {
-            InspectionTreeNode node = (InspectionTreeNode) event.getPath().getLastPathComponent();
-            myExpandedUserObjects.remove(node.getUserObject());
-        }
+        return node instanceof ProblemDescriptionNode problemDescriptionNode ? problemDescriptionNode.getElement() : null;
     }
 
     @RequiredReadAction
-    public void restoreExpansionAndSelection() {
-        restoreExpansionStatus((InspectionTreeNode) getModel().getRoot());
-        if (mySelectionPath != null) {
-            mySelectionPath.restore();
+    public CommonProblemDescriptor[] getSelectedDescriptors() {
+        Set<CommonProblemDescriptor> descriptors = new LinkedHashSet<>();
+        for (InspectionTreeNode node : mySelectedNodes) {
+            traverseDescriptors(node, descriptors);
         }
+        return descriptors.isEmpty() ? ProblemDescriptor.EMPTY_ARRAY : descriptors.toArray(new CommonProblemDescriptor[0]);
     }
 
-    private void restoreExpansionStatus(InspectionTreeNode node) {
-        if (myExpandedUserObjects.contains(node.getUserObject())) {
-            sortChildren(node);
-            TreeNode[] pathToNode = node.getPath();
-            expandPath(new TreePath(pathToNode));
-            Enumeration children = node.children();
-            while (children.hasMoreElements()) {
-                InspectionTreeNode childNode = (InspectionTreeNode) children.nextElement();
-                restoreExpansionStatus(childNode);
+    @RequiredReadAction
+    private static void traverseDescriptors(InspectionTreeNode node, Set<CommonProblemDescriptor> descriptors) {
+        if (node instanceof ProblemDescriptionNode problemDescriptionNode) {
+            CommonProblemDescriptor descriptor = problemDescriptionNode.getDescriptor();
+            if (descriptor != null) {
+                descriptors.add(descriptor);
             }
         }
-    }
-
-    private static class CellRenderer extends ColoredTreeCellRenderer {
-    /*  private Project myProject;
-      InspectionManagerEx myManager;
-      public CellRenderer(Project project) {
-        myProject = project;
-        myManager = (InspectionManagerEx)InspectionManager.getInstance(myProject);
-      }*/
-
-        @Override
-        public void customizeCellRenderer(
-            JTree tree,
-            Object value,
-            boolean selected,
-            boolean expanded,
-            boolean leaf,
-            int row,
-            boolean hasFocus
-        ) {
-            InspectionTreeNode node = (InspectionTreeNode) value;
-
-            append(
-                node.toString(),
-                patchAttr(node, appearsBold(node) ? SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES : getMainForegroundAttributes(node))
-            );
-
-            int problemCount = node.getProblemCount();
-            if (!leaf) {
-                append(
-                    LocalizeValue.join(
-                        LocalizeValue.space(),
-                        InspectionLocalize.inspectionProblemDescriptorCount(problemCount)
-                    ),
-                    patchAttr(node, SimpleTextAttributes.GRAYED_ATTRIBUTES)
-                );
-            }
-
-            if (!node.isValid()) {
-                append(
-                    LocalizeValue.join(
-                        LocalizeValue.space(),
-                        InspectionLocalize.inspectionInvalidNodeText()
-                    ),
-                    patchAttr(node, SimpleTextAttributes.ERROR_ATTRIBUTES)
-                );
-            }
-            else {
-                setIcon(node.getIcon());
-            }
+        for (int i = node.getChildCount() - 1; i >= 0; i--) {
+            traverseDescriptors(node.getChildAt(i), descriptors);
         }
-
-        public static SimpleTextAttributes patchAttr(InspectionTreeNode node, SimpleTextAttributes attributes) {
-            if (node.isResolved()) {
-                return new SimpleTextAttributes(
-                    attributes.getBgColor(),
-                    attributes.getFgColor(),
-                    attributes.getWaveColor(),
-                    attributes.getStyle() | SimpleTextAttributes.STYLE_STRIKEOUT
-                );
-            }
-            return attributes;
-        }
-
-        private static SimpleTextAttributes getMainForegroundAttributes(InspectionTreeNode node) {
-            SimpleTextAttributes foreground = SimpleTextAttributes.REGULAR_ATTRIBUTES;
-            if (node instanceof RefElementNode refElemNode
-                && refElemNode.getElement() instanceof RefElement refElem) {
-                RefElement containingEntry = refElem.getContainingEntry();
-                if (containingEntry.isEntry() && containingEntry.isPermanentEntry()) {
-                    foreground = new SimpleTextAttributes(SimpleTextAttributes.STYLE_PLAIN, JBColor.blue);
-                }
-            }
-            FileStatus nodeStatus = node.getNodeStatus();
-            if (nodeStatus != FileStatus.NOT_CHANGED) {
-                foreground = new SimpleTextAttributes(
-                    foreground.getBgColor(),
-                    TargetAWT.to(nodeStatus.getColor()),
-                    foreground.getWaveColor(),
-                    foreground.getStyle()
-                );
-            }
-            return foreground;
-        }
-
-        private static boolean appearsBold(Object node) {
-            return ((InspectionTreeNode) node).appearsBold();
-        }
-    }
-
-    private void sortChildren(InspectionTreeNode node) {
-        List<TreeNode> children = TreeUtil.listChildren(node);
-        Collections.sort(children, InspectionResultsViewComparator.getInstance());
-        node.removeAllChildren();
-        TreeUtil.addChildrenTo(node, children);
-        ((DefaultTreeModel) getModel()).reload(node);
-    }
-
-    private class SelectionPath {
-        private final Object[] myPath;
-        private final int[] myIndices;
-
-        public SelectionPath(TreePath path) {
-            myPath = path.getPath();
-            myIndices = new int[myPath.length];
-            for (int i = 0; i < myPath.length - 1; i++) {
-                InspectionTreeNode node = (InspectionTreeNode) myPath[i];
-                myIndices[i + 1] = getChildIndex(node, (InspectionTreeNode) myPath[i + 1]);
-            }
-        }
-
-        private int getChildIndex(InspectionTreeNode node, InspectionTreeNode child) {
-            int idx = 0;
-            Enumeration children = node.children();
-            while (children.hasMoreElements()) {
-                InspectionTreeNode ch = (InspectionTreeNode) children.nextElement();
-                if (ch == child) {
-                    break;
-                }
-                idx++;
-            }
-            return idx;
-        }
-
-        @RequiredReadAction
-        public void restore() {
-            getSelectionModel().removeSelectionPaths(getSelectionModel().getSelectionPaths());
-            TreeUtil.selectPath(InspectionTree.this, restorePath());
-        }
-
-        @RequiredReadAction
-        private TreePath restorePath() {
-            List<Object> newPath = new ArrayList<>();
-
-            newPath.add(getModel().getRoot());
-            restorePath(newPath, 1);
-
-            return new TreePath(newPath.toArray(new InspectionTreeNode[newPath.size()]));
-        }
-
-        @RequiredReadAction
-        private void restorePath(List<Object> newPath, int idx) {
-            if (idx >= myPath.length) {
-                return;
-            }
-            InspectionTreeNode oldNode = (InspectionTreeNode) myPath[idx];
-
-            InspectionTreeNode newRoot = (InspectionTreeNode) newPath.get(idx - 1);
-
-            InspectionResultsViewComparator comparator = InspectionResultsViewComparator.getInstance();
-            Enumeration children = newRoot.children();
-            while (children.hasMoreElements()) {
-                InspectionTreeNode child = (InspectionTreeNode) children.nextElement();
-                if (comparator.compare(child, oldNode) == 0) {
-                    newPath.add(child);
-                    restorePath(newPath, idx + 1);
-                    return;
-                }
-            }
-
-            // Exactly same element not found. Trying to select somewhat near.
-            int count = newRoot.getChildCount();
-            if (count > 0) {
-                if (myIndices[idx] < count) {
-                    newPath.add(newRoot.getChildAt(myIndices[idx]));
-                }
-                else {
-                    newPath.add(newRoot.getChildAt(count - 1));
-                }
-            }
-        }
-    }
-
-    
-    public GlobalInspectionContextImpl getContext() {
-        return myContext;
     }
 }

@@ -35,14 +35,11 @@ import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.AnActionWithSyncUpdate;
 import consulo.ui.ex.action.LegacyAnAction;
 import consulo.ui.ex.action.CompactActionGroup;
-import consulo.ui.ex.awt.tree.TreeUtil;
 import consulo.undoRedo.CommandProcessor;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.lang.Pair;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.tree.TreeNode;
-import javax.swing.tree.TreePath;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -63,21 +60,16 @@ public class SuppressActionWrapper extends ActionGroup implements CompactActionG
     public SuppressActionWrapper(
         Project project,
         InspectionToolWrapper toolWrapper,
-        TreePath[] paths
+        List<InspectionTreeNode> nodes
     ) {
         super(InspectionLocalize.suppressInspectionProblem(), false);
         myProject = project;
-        for (TreePath path : paths) {
-            Object node = path.getLastPathComponent();
-            if (!(node instanceof TreeNode)) {
-                continue;
-            }
-            TreeUtil.traverse((TreeNode)node, node1 -> {    //fetch leaves
-                InspectionTreeNode n = (InspectionTreeNode)node1;
-                if (n.isLeaf()) {
-                    myNodesToSuppress.add(n);
+        for (InspectionTreeNode node : nodes) {
+            //fetch leaves
+            node.traverse(child -> {
+                if (child.isLeaf()) {
+                    myNodesToSuppress.add(child);
                 }
-                return true;
             });
         }
         myToolWrapper = toolWrapper;

@@ -32,6 +32,7 @@ public class OfflineRefElementNode extends RefElementNode {
 
   @Override
   public @Nullable RefEntity getElement() {
+    Object userObject = getUserObject();
     if (userObject instanceof RefEntity) {
       return (RefEntity)userObject;
     }
@@ -42,6 +43,7 @@ public class OfflineRefElementNode extends RefElementNode {
   }
 
   public @Nullable OfflineProblemDescriptor getDescriptor() {
+    Object userObject = getUserObject();
     if (userObject instanceof OfflineProblemDescriptor) {
       return (OfflineProblemDescriptor)userObject;
     }

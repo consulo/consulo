@@ -4,7 +4,7 @@ package consulo.ide.impl.idea.codeInsight.daemon.impl;
 import consulo.codeEditor.Editor;
 import consulo.ide.impl.idea.codeInsight.daemon.impl.actions.ShowErrorDescriptionAction;
 import consulo.ide.impl.idea.codeInsight.hint.LineTooltipRenderer;
-import consulo.ide.impl.idea.codeInspection.ui.InspectionNodeInfo;
+import consulo.ide.impl.idea.codeInspection.ui.DefaultInspectionToolPresentation;
 import consulo.language.editor.inspection.TooltipLinkHandlers;
 import consulo.language.editor.localize.DaemonLocalize;
 import consulo.ui.ex.Html;
@@ -51,7 +51,7 @@ class DaemonTooltipRenderer extends LineTooltipRenderer {
                 String description = TooltipLinkHandlers.getDescription(ref, editor);
                 if (description != null) {
                     description =
-                        InspectionNodeInfo.stripUIRefsFromInspectionDescription(UIUtil.getHtmlBody(new Html(description).setKeepFont(true)));
+                        DefaultInspectionToolPresentation.stripUIRefsFromInspectionDescription(UIUtil.getHtmlBody(new Html(description).setKeepFont(true)));
                     text.append(getHtmlForProblemWithLink(problem))
                         .append(END_MARKER)
                         .append("<p>")

@@ -15,19 +15,19 @@
  */
 package consulo.ide.impl.idea.codeInspection.ui.actions;
 
-import consulo.application.ReadAction;
 import consulo.dataContext.DataContext;
 import consulo.ide.impl.idea.codeInspection.ex.InspectionRVContentProvider;
 import consulo.ide.impl.idea.codeInspection.ex.QuickFixAction;
 import consulo.ide.impl.idea.codeInspection.ui.InspectionResultsView;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
+import consulo.localize.LocalizeValue;
 import consulo.platform.base.icon.PlatformIconGroup;
+import consulo.ui.MessageBoxes;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.*;
+import consulo.ui.ex.action.coroutine.ActionSafeReadLock;
 import consulo.ui.ex.action.util.ActionGroupUtil;
-import consulo.ui.ex.awt.Messages;
-import consulo.ui.UIAction;
 import consulo.ui.ex.popup.JBPopupFactory;
 import consulo.ui.ex.popup.ListPopup;
 import consulo.util.concurrent.coroutine.Coroutine;
@@ -36,6 +36,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author anna
@@ -53,39 +54,35 @@ public class InvokeQuickFixAction extends AnAction implements AnActionWithAsyncU
         myView = view;
         registerCustomShortcutSet(
             ActionManager.getInstance().getAction(IdeActions.ACTION_SHOW_INTENTION_ACTIONS).getShortcutSet(),
-            myView.getTree()
+            myView.getTree().getComponent(),
+            myView
         );
     }
 
     @Override
     public Coroutine<?, ?> updateAsync(AnActionEvent e) {
-        // the view/tree checks touch Swing, so run them on the UI thread; produce the fixes group to validate, or
-        // finish early when the presentation is already decided (or the content is not loaded and must be left as is)
-        return Coroutine.<Object, ActionGroup>first(UIAction.apply((input, continuation) -> {
+        return Coroutine.<Object, @Nullable ActionGroup>first(ActionSafeReadLock.apply(e, presentation -> {
                 if (!myView.isSingleToolInSelection()) {
-                    e.getPresentation().setEnabled(false);
-                    continuation.finishEarly(null);
-                    return null;
+                    presentation.setEnabled(false);
                 }
-
-                //noinspection ConstantConditions
+            }, presentation -> {
                 InspectionToolWrapper toolWrapper = myView.getTree().getSelectedToolWrapper();
                 InspectionRVContentProvider provider = myView.getProvider();
-                if (!provider.isContentLoaded()) {
-                    continuation.finishEarly(null);
+                // the content which is not loaded is not read only to know if there are fixes
+                if (toolWrapper == null || !provider.isContentLoaded()) {
                     return null;
                 }
 
-                QuickFixAction[] quickFixes = ReadAction.compute(() -> provider.getQuickFixes(toolWrapper, myView.getTree()));
+                QuickFixAction[] quickFixes = provider.getQuickFixes(toolWrapper, myView.getTree());
                 if (quickFixes == null || quickFixes.length == 0) {
-                    e.getPresentation().setEnabled(false);
-                    continuation.finishEarly(null);
+                    presentation.setEnabled(false);
                     return null;
                 }
                 return getFixes(quickFixes);
             }))
-            .then(CompletableFutureStep.<ActionGroup, Void>await(group ->
-                ActionGroupUtil.isGroupEmptyAsync(group, e.getUpdateSession())
+            .then(CompletableFutureStep.<@Nullable ActionGroup, Void>await(group -> group == null
+                ? CompletableFuture.completedFuture(null)
+                : ActionGroupUtil.isGroupEmptyAsync(group, e.getUpdateSession())
                     .thenAccept(empty -> e.getPresentation().setEnabled(!Boolean.TRUE.equals(empty)))));
     }
 
@@ -112,7 +109,9 @@ public class InvokeQuickFixAction extends AnAction implements AnActionWithAsyncU
         assert toolWrapper != null;
         QuickFixAction[] quickFixes = myView.getProvider().getQuickFixes(toolWrapper, myView.getTree());
         if (quickFixes == null || quickFixes.length == 0) {
-            Messages.showInfoMessage(myView, "There are no applicable quickfixes", "Nothing found to fix");
+            MessageBoxes.okInfo(LocalizeValue.localizeTODO("There are no applicable quickfixes"))
+                .title(LocalizeValue.localizeTODO("Nothing found to fix"))
+                .showAsync(myView.getProject());
             return;
         }
         ActionGroup fixes = getFixes(quickFixes);

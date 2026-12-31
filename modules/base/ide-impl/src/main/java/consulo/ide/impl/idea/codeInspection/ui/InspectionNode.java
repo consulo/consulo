@@ -19,14 +19,11 @@ package consulo.ide.impl.idea.codeInspection.ui;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
 import consulo.ui.image.Image;
 
-import java.util.Enumeration;
 
 /**
  * @author max
  */
 public class InspectionNode extends InspectionTreeNode {
-  private boolean myTooBigForOnlineRefresh = false;
-
   public InspectionNode(InspectionToolWrapper toolWrapper) {
     super(toolWrapper);
   }
@@ -46,17 +43,10 @@ public class InspectionNode extends InspectionTreeNode {
     return null;
   }
 
-  public boolean isTooBigForOnlineRefresh() {
-    if(!myTooBigForOnlineRefresh) myTooBigForOnlineRefresh = getProblemCount()>1000;
-    return myTooBigForOnlineRefresh;
-  }
-
   @Override
   public int getProblemCount() {
     int sum = 0;
-    Enumeration children = children();
-    while (children.hasMoreElements()) {
-      InspectionTreeNode child = (InspectionTreeNode)children.nextElement();
+    for (InspectionTreeNode child : getChildren()) {
       if (child instanceof InspectionNode) continue;
       sum += child.getProblemCount();
     }

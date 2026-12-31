@@ -70,6 +70,7 @@ public class OfflineProblemDescriptorNode extends ProblemDescriptionNode {
     @Override
     @RequiredReadAction
     public @Nullable RefEntity getElement() {
+        Object userObject = getUserObject();
         if (userObject instanceof CommonProblemDescriptor) {
             return myElement;
         }
@@ -83,6 +84,7 @@ public class OfflineProblemDescriptorNode extends ProblemDescriptionNode {
     @Override
     @RequiredReadAction
     public @Nullable CommonProblemDescriptor getDescriptor() {
+        Object userObject = getUserObject();
         if (userObject == null) {
             return null;
         }

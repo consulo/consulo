@@ -31,13 +31,9 @@ import consulo.language.editor.inspection.reference.SmartRefElementPointer;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
 import consulo.language.editor.inspection.scheme.LocalInspectionToolWrapper;
 import consulo.project.Project;
-import consulo.ui.ex.awt.tree.TreeUtil;
 
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.tree.DefaultTreeModel;
-import javax.swing.tree.TreeNode;
-import javax.swing.tree.TreePath;
 import java.util.*;
 import java.util.function.Function;
 
@@ -67,35 +63,25 @@ public class OfflineInspectionRVContentProvider extends InspectionRVContentProvi
     public @Nullable QuickFixAction[] getQuickFixes(InspectionToolWrapper toolWrapper, InspectionTree tree) {
         List<RefEntity> selectedElements = new ArrayList<>();
         Map<RefEntity, Set<QuickFix>> actions = new HashMap<>();
-        for (TreePath selectionPath : tree.getSelectionPaths()) {
-            TreeUtil.traverseDepth(
-                (TreeNode) selectionPath.getLastPathComponent(),
-                node -> {
-                    if (!((InspectionTreeNode) node).isValid()) {
-                        return true;
-                    }
-                    if (node instanceof OfflineProblemDescriptorNode descriptorNode) {
-                        RefEntity element = descriptorNode.getElement();
-                        selectedElements.add(element);
-                        Set<QuickFix> quickFixes = actions.get(element);
-                        if (quickFixes == null) {
-                            quickFixes = new HashSet<>();
-                            actions.put(element, quickFixes);
-                        }
-                        CommonProblemDescriptor descriptor = descriptorNode.getDescriptor();
-                        if (descriptor != null) {
-                            QuickFix[] fixes = descriptor.getFixes();
-                            if (fixes != null) {
-                                ContainerUtil.addAll(quickFixes, fixes);
-                            }
-                        }
-                    }
-                    else if (node instanceof RefElementNode refElementNode) {
-                        selectedElements.add(refElementNode.getElement());
-                    }
-                    return true;
+        for (InspectionTreeNode selectedNode : tree.getSelectedNodes()) {
+            selectedNode.traverse(node -> {
+                if (!node.isValid()) {
+                    return;
                 }
-            );
+                if (node instanceof OfflineProblemDescriptorNode descriptorNode) {
+                    RefEntity element = descriptorNode.getElement();
+                    selectedElements.add(element);
+                    Set<QuickFix> quickFixes = actions.computeIfAbsent(element, key -> new HashSet<>());
+                    CommonProblemDescriptor descriptor = descriptorNode.getDescriptor();
+                    QuickFix[] fixes = descriptor == null ? null : descriptor.getFixes();
+                    if (fixes != null) {
+                        ContainerUtil.addAll(quickFixes, fixes);
+                    }
+                }
+                else if (node instanceof RefElementNode refElementNode) {
+                    selectedElements.add(refElementNode.getElement());
+                }
+            });
         }
 
         if (selectedElements.isEmpty()) {
@@ -121,8 +107,7 @@ public class OfflineInspectionRVContentProvider extends InspectionRVContentProvi
         InspectionTreeNode parentNode,
         boolean showStructure,
         Map<String, Set<RefEntity>> contents,
-        Map<RefEntity, CommonProblemDescriptor[]> problems,
-        DefaultTreeModel model
+        Map<RefEntity, CommonProblemDescriptor[]> problems
     ) {
         InspectionToolWrapper toolWrapper = toolNode.getToolWrapper();
         Map<String, Set<OfflineProblemDescriptor>> filteredContent = getFilteredContent(context, toolWrapper);

@@ -15,7 +15,6 @@
  */
 package consulo.ide.impl.idea.codeInspection.ex;
 
-import consulo.application.ApplicationManager;
 import consulo.ide.impl.idea.codeInspection.ui.*;
 import consulo.language.editor.inspection.CommonProblemDescriptor;
 import consulo.language.editor.inspection.reference.RefEntity;
@@ -24,13 +23,8 @@ import consulo.logging.Logger;
 import consulo.module.Module;
 import consulo.module.ModuleManager;
 import consulo.project.Project;
-import consulo.ui.ex.awt.tree.TreeUtil;
-import consulo.util.lang.ref.Ref;
 
 import org.jspecify.annotations.Nullable;
-import javax.swing.tree.DefaultTreeModel;
-import javax.swing.tree.MutableTreeNode;
-import javax.swing.tree.TreeNode;
 import java.util.*;
 import java.util.function.Function;
 
@@ -75,7 +69,7 @@ public abstract class InspectionRVContentProvider {
     Map<String, Set<RefEntity>> content = presentation.getContent();
     Map<RefEntity, CommonProblemDescriptor[]> problems = presentation.getProblemElements();
     Map<String, Set<RefEntity>> contents = content == null ? new HashMap<String, Set<RefEntity>>() : content;
-    appendToolNodeContent(context, toolNode, parentNode, showStructure, contents, problems, null);
+    appendToolNodeContent(context, toolNode, parentNode, showStructure, contents, problems);
   }
 
   public abstract void appendToolNodeContent(GlobalInspectionContextImpl context,
@@ -83,8 +77,7 @@ public abstract class InspectionRVContentProvider {
                                              InspectionTreeNode parentNode,
                                              boolean showStructure,
                                              Map<String, Set<RefEntity>> contents,
-                                             Map<RefEntity, CommonProblemDescriptor[]> problems,
-                                             @Nullable DefaultTreeModel model);
+                                             Map<RefEntity, CommonProblemDescriptor[]> problems);
 
   protected abstract void appendDescriptor(GlobalInspectionContextImpl context,
                                            InspectionToolWrapper toolWrapper,
@@ -150,7 +143,7 @@ public abstract class InspectionRVContentProvider {
               moduleNode.add(packageNode);
             } else {
               for(int i = packageNode.getChildCount() - 1; i >= 0; i--) {
-                moduleNode.add((MutableTreeNode)packageNode.getChildAt(i));
+                moduleNode.add(packageNode.getChildAt(i));
               }
             }
           }
@@ -162,7 +155,7 @@ public abstract class InspectionRVContentProvider {
       for (Map<String, InspectionPackageNode> packageNodes : module2PackageMap.values()) {
         for (InspectionPackageNode pNode : packageNodes.values()) {
           for (int i = 0; i < pNode.getChildCount(); i++) {
-            TreeNode childNode = pNode.getChildAt(i);
+            InspectionTreeNode childNode = pNode.getChildAt(i);
             if (childNode instanceof ProblemDescriptionNode) {
               content.add(pNode);
               break;
@@ -175,7 +168,7 @@ public abstract class InspectionRVContentProvider {
             } else {
               boolean hasElementNodeUnder = true;
               for(int e = 0; e < elementNode.getChildCount(); e++) {
-                TreeNode grandChildNode = elementNode.getChildAt(e);
+                InspectionTreeNode grandChildNode = elementNode.getChildAt(e);
                 if (grandChildNode instanceof ProblemDescriptionNode) {
                   hasElementNodeUnder = false;
                   break;
@@ -190,13 +183,9 @@ public abstract class InspectionRVContentProvider {
             }
             for (RefElementNode parentNode : parentNodes) {
               final List<ProblemDescriptionNode> nodes = new ArrayList<ProblemDescriptionNode>();
-              TreeUtil.traverse(parentNode, new TreeUtil.Traverse() {
-                @Override
-                public boolean accept(Object node) {
-                  if (node instanceof ProblemDescriptionNode) {
-                    nodes.add((ProblemDescriptionNode)node);
-                  }
-                  return true;
+              parentNode.traverse(node -> {
+                if (node instanceof ProblemDescriptionNode descriptionNode) {
+                  nodes.add(descriptionNode);
                 }
               });
               if (nodes.isEmpty()) continue;  //FilteringInspectionTool == DeadCode
@@ -217,118 +206,73 @@ public abstract class InspectionRVContentProvider {
   protected static RefElementNode addNodeToParent(UserObjectContainer container,
                                                   InspectionToolPresentation presentation,
                                                   InspectionTreeNode parentNode) {
-    final RefElementNode nodeToBeAdded = container.createNode(presentation);
-    final Ref<Boolean> firstLevel = new Ref<Boolean>(true);
+    RefElementNode nodeToBeAdded = container.createNode(presentation);
     RefElementNode prevNode = null;
-    final Ref<RefElementNode> result = new Ref<RefElementNode>();
     while (true) {
-      RefElementNode currentNode = firstLevel.get() ? nodeToBeAdded : container.createNode(presentation);
-      final UserObjectContainer finalContainer = container;
-      final RefElementNode finalPrevNode = prevNode;
-      TreeUtil.traverseDepth(parentNode, new TreeUtil.Traverse() {
-        @Override
-        public boolean accept(Object node) {
-          if (node instanceof RefElementNode) {
-            RefElementNode refElementNode = (RefElementNode)node;
-            if (finalContainer.areEqual(refElementNode.getUserObject(), finalContainer.getUserObject())) {
-              if (firstLevel.get()) {
-                result.set(refElementNode);
-                return false;
-              }
-              else {
-                insertByIndex(finalPrevNode, refElementNode);
-                result.set(nodeToBeAdded);
-                return false;
-              }
-            }
-          }
-          return true;
+      RefElementNode currentNode = prevNode == null ? nodeToBeAdded : container.createNode(presentation);
+      RefElementNode sameNode = findNode(parentNode, container);
+      if (sameNode != null) {
+        if (prevNode == null) {
+          return sameNode;
         }
-      });
-      if(!result.isNull()) return result.get();
+        sameNode.add(prevNode);
+        return nodeToBeAdded;
+      }
 
-      if (!firstLevel.get()) {
-        insertByIndex(prevNode, currentNode);
+      if (prevNode != null) {
+        currentNode.add(prevNode);
       }
       UserObjectContainer owner = container.getOwner();
       if (owner == null) {
-        insertByIndex(currentNode, parentNode);
+        parentNode.add(currentNode);
         return nodeToBeAdded;
       }
       container = owner;
       prevNode = currentNode;
-      firstLevel.set(false);
     }
   }
 
-  @SuppressWarnings({"ConstantConditions"}) //class cast suppression
-  protected static void merge(@Nullable DefaultTreeModel model, InspectionTreeNode child, InspectionTreeNode parent, boolean merge) {
+  @SuppressWarnings("unchecked")
+  private static @Nullable RefElementNode findNode(InspectionTreeNode node, UserObjectContainer container) {
+    for (InspectionTreeNode child : node.getChildren()) {
+      RefElementNode found = findNode(child, container);
+      if (found != null) {
+        return found;
+      }
+    }
+    return node instanceof RefElementNode elementNode && container.areEqual(elementNode.getUserObject(), container.getUserObject())
+      ? elementNode
+      : null;
+  }
+
+  protected static void merge(InspectionTreeNode child, InspectionTreeNode parent, boolean merge) {
     if (merge) {
-      for (int i = 0; i < parent.getChildCount(); i++) {
-        InspectionTreeNode current = (InspectionTreeNode)parent.getChildAt(i);
-        if (child.getClass() != current.getClass()) {
-          continue;
-        }
-        if (current instanceof InspectionPackageNode) {
-          if (((InspectionPackageNode)current).getPackageName().compareTo(((InspectionPackageNode)child).getPackageName()) == 0) {
-            processDepth(model, child, current);
-            return;
+      for (InspectionTreeNode current : parent.getChildren()) {
+        if (child.getClass() == current.getClass() && isSame(child, current)) {
+          for (InspectionTreeNode node : List.copyOf(child.getChildren())) {
+            merge(node, current, true);
           }
-        }
-        else if (current instanceof RefElementNode) {
-          if (((RefElementNode)current).getElement().getName().compareTo(((RefElementNode)child).getElement().getName()) == 0) {
-            processDepth(model, child, current);
-            return;
-          }
-        }
-        else if (current instanceof InspectionNode) {
-          if (((InspectionNode)current).getToolWrapper().getShortName().compareTo(((InspectionNode)child).getToolWrapper().getShortName()) == 0) {
-            processDepth(model, child, current);
-            return;
-          }
-        }
-        else if (current instanceof InspectionModuleNode) {
-          if (((InspectionModuleNode)current).getName().compareTo(((InspectionModuleNode)child).getName()) == 0) {
-            processDepth(model, child, current);
-            return;
-          }
+          return;
         }
       }
     }
-    add(model, child, parent);
+    parent.add(child);
   }
 
-  protected static void add(@Nullable DefaultTreeModel model, InspectionTreeNode child, InspectionTreeNode parent) {
-    if (model == null) {
-      insertByIndex(child, parent);
+  private static boolean isSame(InspectionTreeNode child, InspectionTreeNode current) {
+    if (current instanceof InspectionPackageNode currentPackage && child instanceof InspectionPackageNode childPackage) {
+      return Objects.equals(currentPackage.getPackageName(), childPackage.getPackageName());
     }
-    else {
-      if (parent.getIndex(child) < 0) {
-        model.insertNodeInto(child, parent, child.getParent() == parent ? parent.getChildCount() - 1 : parent.getChildCount());
-      }
+    if (current instanceof RefElementNode currentElement && child instanceof RefElementNode childElement) {
+      RefEntity entity1 = currentElement.getElement();
+      RefEntity entity2 = childElement.getElement();
+      return entity1 != null && entity2 != null && entity1.getName().equals(entity2.getName());
     }
-  }
-
-  private static void insertByIndex(InspectionTreeNode child, InspectionTreeNode parent) {
-    if (ApplicationManager.getApplication().isUnitTestMode()) {
-      parent.add(child);
-      return;
+    if (current instanceof InspectionNode currentTool && child instanceof InspectionNode childTool) {
+      return currentTool.getToolWrapper().getShortName().equals(childTool.getToolWrapper().getShortName());
     }
-    int i = TreeUtil.indexedBinarySearch(parent, child, InspectionResultsViewComparator.getInstance());
-    if (i >= 0){
-      parent.add(child);
-      return;
-    }
-    parent.insert(child, -i -1);
-  }
-
-  private static void processDepth(@Nullable DefaultTreeModel model, InspectionTreeNode child, InspectionTreeNode current) {
-    InspectionTreeNode[] children = new InspectionTreeNode[child.getChildCount()];
-    for (int i = 0; i < children.length; i++) {
-      children[i] = (InspectionTreeNode)child.getChildAt(i);
-    }
-    for (InspectionTreeNode node : children) {
-      merge(model, node, current, true);
-    }
+    return current instanceof InspectionModuleNode currentModule
+      && child instanceof InspectionModuleNode childModule
+      && currentModule.getName().equals(childModule.getName());
   }
 }

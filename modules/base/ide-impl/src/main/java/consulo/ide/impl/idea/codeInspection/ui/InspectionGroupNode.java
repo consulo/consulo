@@ -17,13 +17,12 @@
 package consulo.ide.impl.idea.codeInspection.ui;
 
 import consulo.ui.image.Image;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author max
  */
 public class InspectionGroupNode extends InspectionTreeNode {
-  private static final Image EMPTY = Image.empty(0, Image.DEFAULT_ICON_SIZE);
-
   public InspectionGroupNode(String groupTitle) {
     super(groupTitle);
   }
@@ -33,8 +32,8 @@ public class InspectionGroupNode extends InspectionTreeNode {
   }
 
   @Override
-  public Image getIcon() {
-    return EMPTY;
+  public @Nullable Image getIcon() {
+    return null;
   }
 
   @Override

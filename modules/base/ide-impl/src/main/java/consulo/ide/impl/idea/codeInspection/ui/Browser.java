@@ -17,345 +17,273 @@
 package consulo.ide.impl.idea.codeInspection.ui;
 
 import consulo.annotation.access.RequiredReadAction;
-import consulo.application.Application;
-import consulo.colorScheme.EditorColorsManager;
-import consulo.colorScheme.EditorColorsScheme;
 import consulo.document.util.TextRange;
 import consulo.ide.impl.idea.codeInspection.ex.GlobalInspectionContextImpl;
 import consulo.ide.impl.idea.codeInspection.ex.QuickFixAction;
 import consulo.ide.impl.idea.codeInspection.ui.actions.SuppressActionWrapper;
-import consulo.language.editor.impl.internal.inspection.InspectionProjectProfileManagerImpl;
 import consulo.language.editor.FileModificationService;
+import consulo.language.editor.impl.internal.inspection.InspectionProjectProfileManagerImpl;
 import consulo.language.editor.inspection.*;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.inspection.reference.RefElement;
 import consulo.language.editor.inspection.reference.RefEntity;
 import consulo.language.editor.inspection.scheme.InspectionProfileWrapper;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
-import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiManager;
 import consulo.language.psi.PsiModificationTracker;
+import consulo.logging.Logger;
+import consulo.ui.Component;
+import consulo.ui.HtmlView;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnAction;
-import consulo.ui.ex.awt.ScrollPaneFactory;
-import consulo.ui.ex.awt.UIUtil;
 import consulo.undoRedo.CommandProcessor;
-import consulo.util.collection.Lists;
-import consulo.util.lang.xml.XmlStringUtil;
+import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.VirtualFileManager;
-import consulo.virtualFileSystem.util.VirtualFileUtil;
+import consulo.webBrowser.BrowserUtil;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import javax.swing.event.HyperlinkEvent;
-import javax.swing.event.HyperlinkListener;
-import javax.swing.text.Document;
-import javax.swing.text.Style;
-import javax.swing.text.StyleConstants;
-import javax.swing.text.StyledDocument;
-import javax.swing.text.html.HTMLDocument;
-import javax.swing.text.html.HTMLFrameHyperlinkEvent;
-import java.awt.*;
-import java.io.IOException;
-import java.io.StringReader;
-import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
-class Browser extends JPanel {
-    private final List<ClickListener> myClickListeners = Lists.newLockFreeCopyOnWriteList();
-    private RefEntity myCurrentEntity;
-    private JEditorPane myHTMLViewer;
+/**
+ * The description of the selected problem or tool, with links to the code and to the fixes.
+ */
+class Browser {
+    private static final Logger LOG = Logger.getInstance(Browser.class);
+
+    // a description is a document of its own
+    private static final Pattern HTML_TAGS = Pattern.compile("(?is)<head>.*?</head>|</?(html|body)[^>]*>");
+
     private final InspectionResultsView myView;
+    private final HtmlView myHtmlView = HtmlView.create();
+
+    private @Nullable InspectionTreeNode myCurrentNode;
+    private int myRequest;
+
     @RequiredUIAccess
-    private final HyperlinkListener myHyperLinkListener;
-    private CommonProblemDescriptor myCurrentDescriptor;
-
-    public static class ClickEvent {
-        public static final int REF_ELEMENT = 1;
-        public static final int FILE_OFFSET = 2;
-        private final VirtualFile myFile;
-        private final int myStartPosition;
-        private final int myEndPosition;
-        private final RefElement refElement;
-        private final int myEventType;
-
-        public ClickEvent(VirtualFile myFile, int myStartPosition, int myEndPosition) {
-            this.myFile = myFile;
-            this.myStartPosition = myStartPosition;
-            this.myEndPosition = myEndPosition;
-            myEventType = FILE_OFFSET;
-            refElement = null;
-        }
-
-        public int getEventType() {
-            return myEventType;
-        }
-
-        public VirtualFile getFile() {
-            return myFile;
-        }
-
-        public int getStartOffset() {
-            return myStartPosition;
-        }
-
-        public int getEndOffset() {
-            return myEndPosition;
-        }
-
-        public RefElement getClickedElement() {
-            return refElement;
-        }
-    }
-
-    public void dispose() {
-        removeAll();
-        if (myHTMLViewer != null) {
-            myHTMLViewer.removeHyperlinkListener(myHyperLinkListener);
-            myHTMLViewer = null;
-        }
-        myClickListeners.clear();
-    }
-
-    public interface ClickListener {
-        void referenceClicked(ClickEvent e);
-    }
-
-    @RequiredReadAction
-    private void showPageFromHistory(RefEntity newEntity) {
-        InspectionToolWrapper toolWrapper = getToolWrapper(newEntity);
-        try {
-            String html = generateHTML(newEntity, toolWrapper);
-            myHTMLViewer.read(new StringReader(html), null);
-            setupStyle();
-            myHTMLViewer.setCaretPosition(0);
-        }
-        catch (Exception e) {
-            showEmpty();
-        }
-        finally {
-            myCurrentEntity = newEntity;
-            myCurrentDescriptor = null;
-        }
-    }
-
-    @RequiredReadAction
-    public void showPageFor(RefEntity refEntity, CommonProblemDescriptor descriptor) {
-        try {
-            String html = generateHTML(refEntity, descriptor);
-            myHTMLViewer.read(new StringReader(html), null);
-            setupStyle();
-            myHTMLViewer.setCaretPosition(0);
-        }
-        catch (Exception e) {
-            showEmpty();
-        }
-        finally {
-            myCurrentEntity = refEntity;
-            myCurrentDescriptor = descriptor;
-        }
-    }
-
-    @RequiredReadAction
-    public void showPageFor(RefEntity newEntity) {
-        if (newEntity == null) {
-            showEmpty();
-            return;
-        }
-        //multiple problems for one entity -> refresh browser
-        showPageFromHistory(newEntity.getRefManager().getRefinedElement(newEntity));
-    }
-
-    public Browser(InspectionResultsView view) {
-        super(new BorderLayout());
+    Browser(InspectionResultsView view) {
         myView = view;
+        myHtmlView.addHyperlinkListener(event -> {
+            try {
+                hyperlinkActivated(event.getDescription());
+            }
+            catch (NumberFormatException e) {
+                LOG.warn("Unknown link " + event.getDescription(), e);
+            }
+        });
+        render(InspectionLocalize.inspectionOfflineViewEmptyBrowserText().get());
+    }
 
-        myCurrentEntity = null;
-        myCurrentDescriptor = null;
+    Component getComponent() {
+        return myHtmlView;
+    }
 
-        myHTMLViewer = new JEditorPane(UIUtil.HTML_MIME, InspectionLocalize.inspectionOfflineViewEmptyBrowserText().get());
-        myHTMLViewer.setEditable(false);
-        myHyperLinkListener = Browser.this::hyperlinkUpdate;
-        myHTMLViewer.addHyperlinkListener(myHyperLinkListener);
-
-        JScrollPane pane = ScrollPaneFactory.createScrollPane(myHTMLViewer);
-        pane.setBorder(null);
-        add(pane, BorderLayout.CENTER);
-        setupStyle();
+    private void render(String html) {
+        myHtmlView.render(new HtmlView.RenderData(html));
     }
 
     @RequiredUIAccess
-    private void hyperlinkUpdate(HyperlinkEvent e) {
-        if (e.getEventType() != HyperlinkEvent.EventType.ACTIVATED) {
-            return;
-        }
-        JEditorPane pane = (JEditorPane) e.getSource();
-        if (e instanceof HTMLFrameHyperlinkEvent) {
-            HTMLFrameHyperlinkEvent evt = (HTMLFrameHyperlinkEvent) e;
-            HTMLDocument doc = (HTMLDocument) pane.getDocument();
-            doc.processHTMLFrameHyperlinkEvent(evt);
-            return;
-        }
-        try {
-            URL url = e.getURL();
-            String ref = url.getRef();
-            if (ref.startsWith("pos:")) {
-                int delimiterPos = ref.indexOf(':', "pos:".length() + 1);
-                String startPosition = ref.substring("pos:".length(), delimiterPos);
-                String endPosition = ref.substring(delimiterPos + 1);
-                int textStartOffset = Integer.parseInt(startPosition);
-                int textEndOffset = Integer.parseInt(endPosition);
-                String fileURL = url.toExternalForm();
-                fileURL = fileURL.substring(0, fileURL.indexOf('#'));
-                VirtualFile vFile = VirtualFileManager.getInstance().findFileByUrl(fileURL);
-                if (vFile != null) {
-                    fireClickEvent(vFile, textStartOffset, textEndOffset);
-                }
-            }
-            else if (ref.startsWith("descr:")) {
-                if (myCurrentDescriptor instanceof ProblemDescriptor problemDescriptor) {
-                    PsiElement psiElement = problemDescriptor.getPsiElement();
-                    if (psiElement == null) {
-                        return;
-                    }
-                    VirtualFile vFile = psiElement.getContainingFile().getVirtualFile();
-                    if (vFile != null) {
-                        TextRange range = ((ProblemDescriptorBase) myCurrentDescriptor).getTextRange();
-                        fireClickEvent(vFile, range.getStartOffset(), range.getEndOffset());
-                    }
-                }
-            }
-            else if (ref.startsWith("invoke:")) {
-                int actionNumber = Integer.parseInt(ref.substring("invoke:".length()));
-                InspectionToolWrapper toolWrapper = getToolWrapper();
-                InspectionToolPresentation presentation = myView.getGlobalInspectionContext().getPresentation(toolWrapper);
-                QuickFixAction fixAction = presentation.getQuickFixes(new RefElement[]{(RefElement) myCurrentEntity})[actionNumber];
-                fixAction.doApplyFix(new RefElement[]{(RefElement) myCurrentEntity}, myView);
-            }
-            else if (ref.startsWith("invokelocal:")) {
-                int actionNumber = Integer.parseInt(ref.substring("invokelocal:".length()));
-                if (actionNumber > -1) {
-                    invokeLocalFix(actionNumber);
-                }
-            }
-            else if (ref.startsWith("suppress:")) {
-                SuppressActionWrapper.SuppressTreeAction[] suppressTreeActions =
-                    new SuppressActionWrapper(myView.getProject(), getToolWrapper(), myView.getTree().getSelectionPaths())
-                        .getChildren(null);
-                List<AnAction> activeActions = new ArrayList<>();
-                for (SuppressActionWrapper.SuppressTreeAction suppressTreeAction : suppressTreeActions) {
-                    if (suppressTreeAction.isAvailable()) {
-                        activeActions.add(suppressTreeAction);
-                    }
-                }
-                if (!activeActions.isEmpty()) {
-                    int actionNumber = Integer.parseInt(ref.substring("suppress:".length()));
-                    if (actionNumber > -1 && activeActions.size() > actionNumber) {
-                        activeActions.get(actionNumber).actionPerformed(null);
-                    }
-                }
-            }
-            else {
-                int offset = Integer.parseInt(ref);
-                String fileURL = url.toExternalForm();
-                fileURL = fileURL.substring(0, fileURL.indexOf('#'));
-                VirtualFile vFile = VirtualFileManager.getInstance().findFileByUrl(fileURL);
-                if (vFile == null) {
-                    vFile = VirtualFileUtil.findFileByURL(url);
-                }
-                if (vFile != null) {
-                    fireClickEvent(vFile, offset, offset);
-                }
-            }
-        }
-        catch (Throwable t) {
-            //???
-        }
+    void showEmpty() {
+        myCurrentNode = null;
+        myRequest++;
+        render(InspectionLocalize.inspectionOfflineViewEmptyBrowserText().get());
     }
 
-    private void setupStyle() {
-        Document document = myHTMLViewer.getDocument();
-        if (!(document instanceof StyledDocument)) {
+    /**
+     * @param node an element, or a problem of it
+     */
+    @RequiredUIAccess
+    void showPageFor(InspectionTreeNode node) {
+        show(node, () -> {
+            RefEntity entity = getElement(node);
+            CommonProblemDescriptor descriptor = getDescriptor(node);
+            if (entity == null) {
+                return "";
+            }
+            //multiple problems for one entity -> refresh browser
+            return descriptor == null
+                ? generateHTML(entity.getRefManager().getRefinedElement(entity), null, node)
+                : generateHTML(entity, descriptor, node);
+        });
+    }
+
+    @RequiredUIAccess
+    void showDescription(InspectionToolWrapper toolWrapper) {
+        if (toolWrapper.getShortName().isEmpty()) {
+            showEmpty();
             return;
         }
-
-        StyledDocument styledDocument = (StyledDocument) document;
-
-        EditorColorsManager colorsManager = EditorColorsManager.getInstance();
-        EditorColorsScheme scheme = colorsManager.getGlobalScheme();
-
-        Style style = styledDocument.addStyle("active", null);
-        StyleConstants.setFontFamily(style, scheme.getEditorFontName());
-        StyleConstants.setFontSize(style, scheme.getEditorFontSize());
-        styledDocument.setCharacterAttributes(0, document.getLength(), style, false);
+        show(null, () -> generateDescription(toolWrapper));
     }
 
-    public void addClickListener(ClickListener listener) {
-        myClickListeners.add(listener);
-    }
-
-    private void fireClickEvent(VirtualFile file, int startPosition, int endPosition) {
-        ClickEvent e = new ClickEvent(file, startPosition, endPosition);
-
-        for (ClickListener listener : myClickListeners) {
-            listener.referenceClicked(e);
-        }
+    @RequiredUIAccess
+    private void show(@Nullable InspectionTreeNode node, @RequiredReadAction Supplier<String> html) {
+        myCurrentNode = node;
+        int request = ++myRequest;
+        InspectionTree tree = myView.getTree();
+        tree.getExecutor().execute(tree.getComponent(), html).whenCompleteAsync((text, error) -> {
+            if (error != null) {
+                LOG.warn("The description is not created", error);
+            }
+            if (request == myRequest) {
+                render(StringUtil.notNullize(text));
+            }
+        }, myView.getProject().getUIAccess());
     }
 
     @RequiredReadAction
-    private String generateHTML(RefEntity refEntity, InspectionToolWrapper toolWrapper) {
-        StringBuffer buf = new StringBuffer();
-        HTMLComposerBase htmlComposer = getPresentation(toolWrapper).getComposer();
-        if (refEntity instanceof RefElement) {
-            Application.get().runReadAction(() -> htmlComposer.compose(buf, refEntity));
+    private static @Nullable RefEntity getElement(@Nullable InspectionTreeNode node) {
+        if (node instanceof RefElementNode elementNode) {
+            return elementNode.getElement();
+        }
+        return node instanceof ProblemDescriptionNode problemNode ? problemNode.getElement() : null;
+    }
+
+    @RequiredReadAction
+    private static @Nullable CommonProblemDescriptor getDescriptor(@Nullable InspectionTreeNode node) {
+        if (node instanceof RefElementNode elementNode) {
+            return elementNode.getProblem();
+        }
+        return node instanceof ProblemDescriptionNode problemNode ? problemNode.getDescriptor() : null;
+    }
+
+    /**
+     * @param link what is after the last {@code #} is the command, and what is before it is the file
+     */
+    @RequiredUIAccess
+    private void hyperlinkActivated(String link) {
+        int refIndex = link.lastIndexOf('#');
+        if (refIndex < 0 || link.startsWith("http:") || link.startsWith("https:")) {
+            if (link.startsWith("http:") || link.startsWith("https:")) {
+                BrowserUtil.browse(link);
+            }
+            return;
+        }
+
+        String fileUrl = link.substring(0, refIndex);
+        String ref = link.substring(refIndex + 1);
+        if (ref.startsWith("pos:")) {
+            int delimiterPos = ref.indexOf(':', "pos:".length() + 1);
+            navigateTo(
+                fileUrl,
+                Integer.parseInt(ref.substring("pos:".length(), delimiterPos)),
+                Integer.parseInt(ref.substring(delimiterPos + 1))
+            );
+        }
+        else if (ref.startsWith("descr:")) {
+            navigateToProblem();
+        }
+        else if (ref.startsWith("invoke:")) {
+            invokeFix(Integer.parseInt(ref.substring("invoke:".length())));
+        }
+        else if (ref.startsWith("invokelocal:")) {
+            invokeLocalFix(Integer.parseInt(ref.substring("invokelocal:".length())));
+        }
+        else if (ref.startsWith("suppress:")) {
+            suppress(Integer.parseInt(ref.substring("suppress:".length())));
         }
         else {
-            htmlComposer.compose(buf, refEntity);
+            int offset = Integer.parseInt(ref);
+            navigateTo(fileUrl, offset, offset);
+        }
+    }
+
+    @RequiredUIAccess
+    private void navigateTo(String fileUrl, int startOffset, int endOffset) {
+        VirtualFile file = VirtualFileManager.getInstance().findFileByUrl(fileUrl);
+        if (file != null) {
+            myView.navigateTo(file, startOffset, endOffset);
+        }
+    }
+
+    @RequiredUIAccess
+    private void navigateToProblem() {
+        if (getDescriptor(myCurrentNode) instanceof ProblemDescriptorBase descriptor) {
+            PsiElement psiElement = descriptor.getPsiElement();
+            PsiFile file = psiElement == null ? null : psiElement.getContainingFile();
+            TextRange range = descriptor.getTextRange();
+            if (file != null && file.getVirtualFile() != null && range != null) {
+                myView.navigateTo(file.getVirtualFile(), range.getStartOffset(), range.getEndOffset());
+            }
+        }
+    }
+
+    @RequiredUIAccess
+    private void invokeFix(int index) {
+        InspectionToolWrapper toolWrapper = getToolWrapper();
+        if (toolWrapper != null && getElement(myCurrentNode) instanceof RefElement element) {
+            RefElement[] elements = {element};
+            QuickFixAction[] fixes = getPresentation(toolWrapper).getQuickFixes(elements);
+            QuickFixAction fix = fixes == null || index >= fixes.length ? null : fixes[index];
+            if (fix != null) {
+                fix.doApplyFix(elements, myView);
+            }
+        }
+    }
+
+    @RequiredUIAccess
+    void invokeLocalFix(int index) {
+        CommonProblemDescriptor descriptor = getDescriptor(myCurrentNode);
+        if (index >= 0 && descriptor != null) {
+            invokeFix(getElement(myCurrentNode), descriptor, index);
+        }
+    }
+
+    @RequiredUIAccess
+    private void suppress(int index) {
+        InspectionToolWrapper toolWrapper = getToolWrapper();
+        InspectionTreeNode node = myCurrentNode;
+        if (toolWrapper == null || node == null) {
+            return;
+        }
+        List<AnAction> actions = getSuppressActions(toolWrapper, node);
+        if (index >= 0 && index < actions.size()) {
+            actions.get(index).actionPerformed(null);
+        }
+    }
+
+    @RequiredReadAction
+    private List<AnAction> getSuppressActions(InspectionToolWrapper toolWrapper, InspectionTreeNode node) {
+        List<AnAction> actions = new ArrayList<>();
+        for (SuppressActionWrapper.SuppressTreeAction action :
+            new SuppressActionWrapper(myView.getProject(), toolWrapper, List.of(node)).getChildren(null)) {
+            if (action.isAvailable()) {
+                actions.add(action);
+            }
+        }
+        return actions;
+    }
+
+    @RequiredReadAction
+    private String generateHTML(RefEntity refEntity, @Nullable CommonProblemDescriptor descriptor, InspectionTreeNode node) {
+        StringBuffer buf = new StringBuffer();
+        HTMLComposerBase composer = getPresentation(getToolWrapper(refEntity)).getComposer();
+        if (descriptor == null) {
+            composer.compose(buf, refEntity);
+        }
+        else {
+            composer.compose(buf, refEntity, descriptor);
         }
 
         uppercaseFirstLetter(buf);
 
         if (refEntity instanceof RefElement) {
-            appendSuppressSection(buf);
+            appendSuppressSection(buf, node);
         }
 
-        insertHeaderFooter(buf);
-
-        return buf.toString();
+        return "<html><body>" + buf + "</body></html>";
     }
 
     private InspectionToolPresentation getPresentation(InspectionToolWrapper toolWrapper) {
         return myView.getGlobalInspectionContext().getPresentation(toolWrapper);
     }
 
-    @SuppressWarnings({"HardCodedStringLiteral"})
-    private static void insertHeaderFooter(StringBuffer buf) {
-        buf.insert(0, "<HTML><BODY>");
-        buf.append("</BODY></HTML>");
-    }
-
     @RequiredReadAction
-    private String generateHTML(RefEntity refEntity, CommonProblemDescriptor descriptor) {
-        StringBuffer buf = new StringBuffer();
-        Runnable action = () -> {
-            InspectionToolWrapper toolWrapper = getToolWrapper(refEntity);
-            getPresentation(toolWrapper).getComposer().compose(buf, refEntity, descriptor);
-        };
-        Application.get().runReadAction(action);
-
-        uppercaseFirstLetter(buf);
-
-        if (refEntity instanceof RefElement) {
-            appendSuppressSection(buf);
-        }
-
-        insertHeaderFooter(buf);
-        return buf.toString();
-    }
-
     private InspectionToolWrapper getToolWrapper(RefEntity refEntity) {
         InspectionToolWrapper toolWrapper = getToolWrapper();
         assert toolWrapper != null;
@@ -373,37 +301,24 @@ class Browser extends JPanel {
     }
 
     @RequiredReadAction
-    private void appendSuppressSection(StringBuffer buf) {
+    private void appendSuppressSection(StringBuffer buf, InspectionTreeNode node) {
         InspectionToolWrapper toolWrapper = getToolWrapper();
-        if (toolWrapper != null) {
-            HighlightDisplayKey key = toolWrapper.getHighlightDisplayKey();
-            SuppressActionWrapper.SuppressTreeAction[] suppressActions =
-                new SuppressActionWrapper(myView.getProject(), toolWrapper, myView.getTree().getSelectionPaths()).getChildren(null);
-            if (suppressActions.length > 0) {
-                List<AnAction> activeSuppressActions = new ArrayList<>();
-                for (SuppressActionWrapper.SuppressTreeAction suppressAction : suppressActions) {
-                    if (suppressAction.isAvailable()) {
-                        activeSuppressActions.add(suppressAction);
-                    }
-                }
-                if (!activeSuppressActions.isEmpty()) {
-                    int idx = 0;
-                    String br = "<br>";
-                    buf.append(br);
-                    HTMLComposerBase.appendHeading(buf, InspectionLocalize.inspectionExportResultsSuppress());
-                    for (AnAction suppressAction : activeSuppressActions) {
-                        buf.append(br);
-                        if (idx == activeSuppressActions.size() - 1) {
-                            buf.append(br);
-                        }
-                        HTMLComposer.appendAfterHeaderIndention(buf);
-                        String href = "<a HREF=\"file://bred.txt#suppress:" + idx + "\">" +
-                            suppressAction.getTemplatePresentation().getText() + "</a>";
-                        buf.append(href);
-                        idx++;
-                    }
-                }
+        List<AnAction> actions = toolWrapper == null ? List.of() : getSuppressActions(toolWrapper, node);
+        if (actions.isEmpty()) {
+            return;
+        }
+        String br = "<br>";
+        buf.append(br);
+        HTMLComposerBase.appendHeading(buf, InspectionLocalize.inspectionExportResultsSuppress());
+        for (int i = 0; i < actions.size(); i++) {
+            buf.append(br);
+            if (i == actions.size() - 1) {
+                buf.append(br);
             }
+            HTMLComposer.appendAfterHeaderIndention(buf);
+            buf.append("<a HREF=\"file://bred.txt#suppress:").append(i).append("\">")
+                .append(actions.get(i).getTemplatePresentation().getText())
+                .append("</a>");
         }
     }
 
@@ -415,51 +330,22 @@ class Browser extends JPanel {
         }
     }
 
-    @SuppressWarnings({"HardCodedStringLiteral"})
-    public void showEmpty() {
-        myCurrentEntity = null;
-        try {
-            myHTMLViewer.read(new StringReader("<html><body></body></html>"), null);
-        }
-        catch (IOException e) {
-            //can't be
-        }
-    }
-
-    public void showDescription(InspectionToolWrapper toolWrapper) {
-        if (toolWrapper.getShortName().isEmpty()) {
-            showEmpty();
-            return;
-        }
+    private static String generateDescription(InspectionToolWrapper toolWrapper) {
         StringBuffer page = new StringBuffer();
-        page.append("<table border='0' cellspacing='0' cellpadding='0' width='100%'>");
-        page.append("<tr><td colspan='2'>");
+        page.append("<html><body>");
         HTMLComposer.appendHeading(page, InspectionLocalize.inspectionToolInBrowserIdTitle());
-        page.append("</td></tr>");
-        page.append("<tr><td width='37'></td><td>");
-        page.append(toolWrapper.getShortName());
-        page.append("</td></tr>");
-        page.append("<tr height='10'></tr>");
-        page.append("<tr><td colspan='2'>");
+        page.append("<div style='margin-left: 2em'>").append(toolWrapper.getShortName()).append("</div><br>");
         HTMLComposer.appendHeading(page, InspectionLocalize.inspectionToolInBrowserDescriptionTitle());
-        page.append("</td></tr>");
-        page.append("<tr><td width='37'></td><td>");
-        String underConstruction =
-            "<b>" + InspectionLocalize.inspectionToolDescriptionUnderConstructionText() + "</b></html>";
-        try {
-            String description = toolWrapper.loadDescription();
-            if (description == null) {
-                description = underConstruction;
-            }
-            page.append(UIUtil.getHtmlBody(description));
-
-            page.append("</td></tr></table>");
-            myHTMLViewer.setText(XmlStringUtil.wrapInHtml(page));
-            setupStyle();
+        page.append("<div style='margin-left: 2em'>");
+        String description = toolWrapper.loadDescription();
+        if (description == null) {
+            page.append("<b>").append(InspectionLocalize.inspectionToolDescriptionUnderConstructionText()).append("</b>");
         }
-        finally {
-            myCurrentEntity = null;
+        else {
+            page.append(HTML_TAGS.matcher(description).replaceAll(""));
         }
+        page.append("</div></body></html>");
+        return page.toString();
     }
 
     private @Nullable InspectionToolWrapper getToolWrapper() {
@@ -467,27 +353,7 @@ class Browser extends JPanel {
     }
 
     @RequiredUIAccess
-    public void invokeLocalFix(int idx) {
-        if (myView.getTree().getSelectionCount() != 1) {
-            return;
-        }
-        InspectionTreeNode node = (InspectionTreeNode) myView.getTree().getSelectionPath().getLastPathComponent();
-        if (node instanceof ProblemDescriptionNode problemNode) {
-            CommonProblemDescriptor descriptor = problemNode.getDescriptor();
-            RefEntity element = problemNode.getElement();
-            invokeFix(element, descriptor, idx);
-        }
-        else if (node instanceof RefElementNode elementNode) {
-            RefEntity element = elementNode.getElement();
-            CommonProblemDescriptor descriptor = elementNode.getProblem();
-            if (descriptor != null) {
-                invokeFix(element, descriptor, idx);
-            }
-        }
-    }
-
-    @RequiredUIAccess
-    private void invokeFix(RefEntity element, CommonProblemDescriptor descriptor, int idx) {
+    private void invokeFix(@Nullable RefEntity element, CommonProblemDescriptor descriptor, int idx) {
         QuickFix[] fixes = descriptor.getFixes();
         if (fixes != null && fixes.length > idx && fixes[idx] != null) {
             if (element instanceof RefElement refElem) {
@@ -506,7 +372,7 @@ class Browser extends JPanel {
     }
 
     @RequiredUIAccess
-    private void performFix(RefEntity element, CommonProblemDescriptor descriptor, int idx, QuickFix fix) {
+    private void performFix(@Nullable RefEntity element, CommonProblemDescriptor descriptor, int idx, QuickFix fix) {
         CommandProcessor.getInstance().newCommand()
             .project(myView.getProject())
             .name(fix.getName())
@@ -524,7 +390,7 @@ class Browser extends JPanel {
                             myView.getGlobalInspectionContext().getPresentation(toolWrapper);
                         presentation.ignoreProblem(element, descriptor, idx);
                     }
-                    myView.updateView(false);
+                    myView.updateResolved();
                 }
             });
     }

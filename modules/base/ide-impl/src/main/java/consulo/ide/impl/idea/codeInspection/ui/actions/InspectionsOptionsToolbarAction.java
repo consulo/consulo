@@ -1,6 +1,7 @@
 package consulo.ide.impl.idea.codeInspection.ui.actions;
 
 import consulo.application.AllIcons;
+import consulo.application.ReadAction;
 import consulo.dataContext.DataContext;
 import consulo.ide.impl.idea.codeInspection.actions.RunInspectionIntention;
 import consulo.ide.impl.idea.codeInspection.ui.InspectionResultsView;
@@ -18,12 +19,12 @@ import consulo.language.psi.PsiElement;
 import consulo.localize.LocalizeValue;
 import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
+import consulo.ui.MessageBoxes;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.DefaultActionGroup;
 import consulo.ui.ex.action.LegacyAnAction;
-import consulo.ui.ex.awt.Messages;
 import consulo.ui.ex.popup.JBPopupFactory;
 import consulo.ui.ex.popup.ListPopup;
 import org.jspecify.annotations.Nullable;
@@ -116,7 +117,7 @@ public class InspectionsOptionsToolbarAction extends LegacyAnAction {
 
             @Override
             public void update(AnActionEvent e) {
-                e.getPresentation().setEnabled(getPsiElement(tree) != null);
+                e.getPresentation().setEnabled(ReadAction.compute(() -> getPsiElement(tree)) != null);
             }
 
             private @Nullable PsiElement getPsiElement(InspectionTree tree) {
@@ -133,7 +134,7 @@ public class InspectionsOptionsToolbarAction extends LegacyAnAction {
             }
         });
 
-        result.add(new SuppressActionWrapper(myView.getProject(), toolWrapper, tree.getSelectionPaths()));
+        result.add(new SuppressActionWrapper(myView.getProject(), toolWrapper, tree.getSelectedNodes()));
 
         return result;
     }
@@ -176,7 +177,7 @@ public class InspectionsOptionsToolbarAction extends LegacyAnAction {
                 }
             }
             catch (IOException e1) {
-                Messages.showErrorDialog(myView.getProject(), e1.getMessage(), CommonLocalize.titleError().get());
+                MessageBoxes.okError(LocalizeValue.of(e1.getMessage())).title(CommonLocalize.titleError()).showAsync(myView.getProject());
             }
         }
     }
