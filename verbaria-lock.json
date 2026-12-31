@@ -3,7 +3,7 @@
   "project" : "consulo",
   "projectVersion" : "master",
   "sourceLocale" : "en-US",
-  "generatedAt" : "2026-12-31T14:22:53.075681168Z",
+  "generatedAt" : "2026-12-31T16:10:13.559229257Z",
   "documents" : {
     "consulo.accountManagement.AccountManagementLocalize" : {
       "source" : {
@@ -32,7 +32,7 @@
     },
     "consulo.bookmark.BookmarkLocalize" : {
       "source" : {
-        "sig" : "36ad75f553a9a90272dab65780b973dd"
+        "sig" : "5894ede0bc68b4d1b71e2df5e7283cf7"
       }
     },
     "consulo.build.ui.BuildLocalize" : {
@@ -167,7 +167,7 @@
     },
     "consulo.ide.IdeLocalize" : {
       "source" : {
-        "sig" : "38ab36ef44163fa1c8a8f08d1d8db815"
+        "sig" : "462daf6d038ad527dd612315d2f34b9f"
       }
     },
     "consulo.ide.tipOfDay.impl.TipOfDayLocalize" : {
@@ -302,7 +302,7 @@
     },
     "consulo.platform.base.ActionLocalize" : {
       "source" : {
-        "sig" : "d2bbec944bac19d63f0e86980f9d6166"
+        "sig" : "8830522bfc7e0348349ddd8998ca9d80"
       }
     },
     "consulo.platform.base.CommonLocalize" : {
@@ -332,7 +332,7 @@
     },
     "consulo.project.ui.view.ProjectUIViewLocalize" : {
       "source" : {
-        "sig" : "d6d4083b21d93a6d0794c454b32aa071"
+        "sig" : "4822e40e46af1f4a5d0f238ac22f7d5b"
       }
     },
     "consulo.remoteServer.RemoteServerLocalize" : {
@@ -367,7 +367,7 @@
     },
     "consulo.ui.ex.UILocalize" : {
       "source" : {
-        "sig" : "495963f7c2a77d0b6c19cc6684f2b75f"
+        "sig" : "49c0a4350ddc4ccfdcccac7f2ca37d75"
       }
     },
     "consulo.ui.ex.UnicodeShortcutLocalize" : {
