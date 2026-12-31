@@ -1,8 +1,8 @@
 // Copyright 2000-2023 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package consulo.language.editor.ui.internal.scope;
 
-import consulo.language.editor.internal.ModelScopeItem;
 import consulo.language.editor.scope.AnalysisScope;
+import consulo.language.editor.scope.dialog.ModelScopeItem;
 import consulo.module.Module;
 import consulo.module.ModuleManager;
 import consulo.project.Project;

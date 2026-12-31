@@ -17,20 +17,20 @@ package consulo.ide.impl.idea.packageDependencies.actions;
 
 import consulo.annotation.component.ActionImpl;
 import consulo.content.scope.SearchScope;
-import consulo.disposer.Disposer;
-import consulo.find.ui.ScopeChooserCombo;
+import consulo.disposer.Disposable;
+import consulo.find.ui.ScopeChooserBox;
 import consulo.language.editor.impl.action.BaseAnalysisAction;
 import consulo.language.editor.scope.AnalysisScope;
 import consulo.language.editor.scope.localize.AnalysisScopeLocalize;
-import consulo.language.editor.ui.awt.scope.BaseAnalysisActionDialog;
+import consulo.language.editor.ui.scope.BaseAnalysisActionDialog;
 import consulo.localize.LocalizeValue;
 import consulo.platform.base.localize.ActionLocalize;
 import consulo.project.Project;
 import consulo.ui.Label;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.VerticalLayout;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author anna
@@ -38,7 +38,7 @@ import consulo.ui.layout.VerticalLayout;
  */
 @ActionImpl(id = "ShowBackwardPackageDeps")
 public class BackwardDependenciesAction extends BaseAnalysisAction {
-    private ScopeChooserCombo myScopeChooserCombo;
+    private @Nullable ScopeChooserBox myScopeBox;
 
     public BackwardDependenciesAction() {
         super(
@@ -50,15 +50,16 @@ public class BackwardDependenciesAction extends BaseAnalysisAction {
     }
 
     @Override
+    @RequiredUIAccess
     protected void analyze(Project project, AnalysisScope scope) {
         scope.setSearchInLibraries(true); //find library usages in project
-        SearchScope selectedScope = myScopeChooserCombo.getSelectedScope();
+        SearchScope selectedScope = myScopeBox == null ? null : myScopeBox.getSelectedScope();
+        myScopeBox = null;
         new BackwardDependenciesHandler(
             project,
             scope,
             selectedScope != null ? new AnalysisScope(selectedScope, project) : new AnalysisScope(project)
         ).analyze();
-        dispose();
     }
 
     @Override
@@ -67,26 +68,22 @@ public class BackwardDependenciesAction extends BaseAnalysisAction {
     }
 
     @Override
+    @RequiredUIAccess
     protected void canceled() {
         super.canceled();
-        dispose();
+        myScopeBox = null;
     }
 
     @RequiredUIAccess
     @Override
-    protected void extendMainLayout(BaseAnalysisActionDialog dialog, VerticalLayout layout, Project project) {
+    protected void extendMainLayout(BaseAnalysisActionDialog dialog, VerticalLayout layout, Project project, Disposable uiDisposable) {
         DockLayout dockLayout = DockLayout.create();
         dockLayout.left(Label.create(LocalizeValue.localizeTODO("Scope to Analyze Usages in ")));
 
-        myScopeChooserCombo = new ScopeChooserCombo();
-        myScopeChooserCombo.init(project, null);
+        int options = ScopeChooserBox.OPT_SEARCH_RESULTS | ScopeChooserBox.OPT_FROM_SELECTION | ScopeChooserBox.OPT_USAGE_VIEW;
+        myScopeBox = new ScopeChooserBox(project, options, null, uiDisposable);
 
-        dockLayout.right(TargetAWT.wrap(myScopeChooserCombo));
+        dockLayout.center(myScopeBox.getComponent());
         layout.add(dockLayout);
-    }
-
-    private void dispose() {
-        Disposer.dispose(myScopeChooserCombo);
-        myScopeChooserCombo = null;
     }
 }

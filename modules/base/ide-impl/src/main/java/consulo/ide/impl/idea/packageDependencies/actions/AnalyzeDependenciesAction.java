@@ -19,10 +19,11 @@ import consulo.annotation.component.ActionImpl;
 import consulo.annotation.component.ActionParentRef;
 import consulo.annotation.component.ActionRef;
 import consulo.annotation.component.ActionRefAnchor;
+import consulo.disposer.Disposable;
 import consulo.language.editor.impl.action.BaseAnalysisAction;
 import consulo.language.editor.scope.AnalysisScope;
 import consulo.language.editor.scope.localize.AnalysisScopeLocalize;
-import consulo.language.editor.ui.awt.scope.BaseAnalysisActionDialog;
+import consulo.language.editor.ui.scope.BaseAnalysisActionDialog;
 import consulo.localize.LocalizeValue;
 import consulo.platform.base.localize.ActionLocalize;
 import consulo.project.Project;
@@ -51,6 +52,7 @@ public class AnalyzeDependenciesAction extends BaseAnalysisAction {
     }
 
     @Override
+    @RequiredUIAccess
     protected void analyze(Project project, AnalysisScope scope) {
         new AnalyzeDependenciesHandler(
             project,
@@ -63,7 +65,7 @@ public class AnalyzeDependenciesAction extends BaseAnalysisAction {
 
     @Override
     @RequiredUIAccess
-    protected void extendMainLayout(BaseAnalysisActionDialog dialog, VerticalLayout layout, Project project) {
+    protected void extendMainLayout(BaseAnalysisActionDialog dialog, VerticalLayout layout, Project project, Disposable uiDisposable) {
         DockLayout dockLayout = DockLayout.create();
         layout.add(dockLayout);
 
@@ -77,6 +79,7 @@ public class AnalyzeDependenciesAction extends BaseAnalysisAction {
     }
 
     @Override
+    @RequiredUIAccess
     protected void canceled() {
         super.canceled();
         clear();

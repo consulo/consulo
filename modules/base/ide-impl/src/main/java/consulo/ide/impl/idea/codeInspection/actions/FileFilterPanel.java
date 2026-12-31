@@ -15,22 +15,23 @@
  */
 package consulo.ide.impl.idea.codeInspection.actions;
 
-import com.intellij.uiDesigner.core.GridConstraints;
-import com.intellij.uiDesigner.core.GridLayoutManager;
 import consulo.content.scope.SearchScope;
+import consulo.find.FindSettings;
 import consulo.find.localize.FindLocalize;
 import consulo.ide.impl.idea.find.impl.FindInProjectUtil;
 import consulo.language.psi.scope.GlobalSearchScope;
 import consulo.module.Module;
 import consulo.ui.CheckBox;
+import consulo.ui.Component;
+import consulo.ui.TextBoxWithHistory;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.JBUI;
-import consulo.ui.ex.awt.TitledSeparator;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
+import consulo.ui.layout.DockLayout;
+import consulo.ui.layout.LabeledLayout;
+import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
+import java.util.List;
 import java.util.function.Predicate;
 
 /**
@@ -38,20 +39,43 @@ import java.util.function.Predicate;
  * @since 2011-10-11
  */
 class FileFilterPanel {
-    private CheckBox myUseFileMask;
-    private JComboBox myFileMask;
-    private JPanel myPanel;
+    private final CheckBox myUseFileMask;
+    private final TextBoxWithHistory myFileMask;
+    private final Component myComponent;
 
-    void init() {
-        FindInProjectUtil.initFileFilter(myFileMask, myUseFileMask);
+    @RequiredUIAccess
+    FileFilterPanel() {
+        List<String> fileMasks = List.of(FindSettings.getInstance().getRecentFileMasks()).reversed();
+
+        myUseFileMask = CheckBox.create(FindLocalize.findFilterFileMaskCheckbox());
+        myFileMask = TextBoxWithHistory.create(fileMasks.isEmpty() ? "" : fileMasks.get(0));
+        myFileMask.setHistory(fileMasks);
+        myFileMask.setEnabled(false);
+        myUseFileMask.addValueListener(event -> {
+            boolean useFileMask = myUseFileMask.getValueOrError();
+            myFileMask.setEnabled(useFileMask);
+            if (useFileMask) {
+                myFileMask.selectAll();
+                myFileMask.focus();
+            }
+        });
+
+        myComponent = LabeledLayout.create(
+            FindLocalize.findFilterFileNameGroup(),
+            DockLayout.create().left(myUseFileMask).center(myFileMask)
+        );
+    }
+
+    Component getComponent() {
+        return myComponent;
     }
 
     @Nullable SearchScope getSearchScope() {
-        if (!myUseFileMask.getValue()) {
+        if (!myUseFileMask.getValueOrError()) {
             return null;
         }
-        String text = (String)myFileMask.getSelectedItem();
-        if (text == null) {
+        String text = myFileMask.getValue();
+        if (StringUtil.isEmptyOrSpaces(text)) {
             return null;
         }
 
@@ -77,74 +101,5 @@ class FileFilterPanel {
                 return true;
             }
         };
-    }
-
-    JPanel getPanel() {
-        return myPanel;
-    }
-
-    @RequiredUIAccess
-    FileFilterPanel() {
-        myPanel = new JPanel();
-        myPanel.setLayout(new GridLayoutManager(2, 2, JBUI.emptyInsets(), -1, -1));
-        myUseFileMask = CheckBox.create(FindLocalize.findFilterFileMaskCheckbox());
-        myPanel.add(
-            TargetAWT.to(myUseFileMask),
-            new GridConstraints(
-                1,
-                0,
-                1,
-                1,
-                GridConstraints.ANCHOR_WEST,
-                GridConstraints.FILL_NONE,
-                GridConstraints.SIZEPOLICY_FIXED,
-                GridConstraints.SIZEPOLICY_FIXED,
-                null,
-                null,
-                null,
-                1,
-                false
-            )
-        );
-        myFileMask = new JComboBox();
-        myPanel.add(
-            myFileMask,
-            new GridConstraints(1,
-                1,
-                1,
-                1,
-                GridConstraints.ANCHOR_WEST,
-                GridConstraints.FILL_HORIZONTAL,
-                GridConstraints.SIZEPOLICY_CAN_SHRINK | GridConstraints.SIZEPOLICY_WANT_GROW,
-                GridConstraints.SIZEPOLICY_FIXED,
-                null,
-                null,
-                null,
-                0,
-                false
-            )
-        );
-        TitledSeparator titledSeparator1 = new TitledSeparator(FindLocalize.findFilterFileNameGroup().get());
-        myPanel.add(
-            titledSeparator1,
-            new GridConstraints(0,
-                0,
-                1,
-                2,
-                GridConstraints.ANCHOR_CENTER,
-                GridConstraints.FILL_HORIZONTAL,
-                GridConstraints.SIZEPOLICY_CAN_SHRINK | GridConstraints.SIZEPOLICY_CAN_GROW,
-                GridConstraints.SIZEPOLICY_FIXED,
-                null,
-                null,
-                null,
-                0,
-                false
-            )
-        );
-    }
-
-    public JComponent $$$getRootComponent$$$() {
-        return myPanel;
     }
 }

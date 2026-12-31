@@ -65,6 +65,7 @@ module consulo.language.editor.api {
     exports consulo.language.editor.rawHighlight;
     exports consulo.language.editor.readerMode;
     exports consulo.language.editor.scope;
+    exports consulo.language.editor.scope.dialog;
     exports consulo.language.editor.scope.localize;
     exports consulo.language.editor.scratch;
     exports consulo.language.editor.structureView;

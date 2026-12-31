@@ -20,7 +20,9 @@ import consulo.language.editor.scope.AnalysisScope;
 import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
-import org.jspecify.annotations.Nullable;
+import consulo.ui.annotation.RequiredUIAccess;
+
+import java.util.function.Consumer;
 
 public class CleanupAllIntention extends CleanupIntention {
   public static final CleanupAllIntention INSTANCE = new CleanupAllIntention();
@@ -33,8 +35,9 @@ public class CleanupAllIntention extends CleanupIntention {
     return InspectionLocalize.cleanupInFile();
   }
 
+  @RequiredUIAccess
   @Override
-  protected @Nullable AnalysisScope getScope(Project project, PsiFile file) {
-    return new AnalysisScope(file);
+  protected void chooseScope(Project project, PsiFile file, @RequiredUIAccess Consumer<AnalysisScope> consumer) {
+    consumer.accept(new AnalysisScope(file));
   }
 }

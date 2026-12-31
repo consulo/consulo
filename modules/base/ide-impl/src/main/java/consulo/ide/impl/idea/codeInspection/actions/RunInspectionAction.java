@@ -15,23 +15,27 @@
  */
 package consulo.ide.impl.idea.codeInspection.actions;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ActionImpl;
 import consulo.application.Application;
+import consulo.application.ReadAction;
 import consulo.content.scope.SearchScope;
+import consulo.disposer.Disposable;
 import consulo.externalService.statistic.FeatureUsageTracker;
 import consulo.ide.impl.idea.ide.actions.GotoActionBase;
 import consulo.ide.impl.idea.ide.util.gotoByName.ChooseByNameFilter;
 import consulo.ide.impl.idea.ide.util.gotoByName.ChooseByNamePopup;
-import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.ide.localize.IdeLocalize;
 import consulo.language.InjectableLanguage;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.inspection.scheme.InspectionProfile;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
 import consulo.language.editor.scope.AnalysisScope;
+import consulo.language.editor.scope.dialog.ModelScopeItem;
 import consulo.language.editor.scope.localize.AnalysisScopeLocalize;
-import consulo.language.editor.ui.awt.scope.BaseAnalysisActionDialog;
 import consulo.language.editor.ui.scope.AnalysisUIOptions;
+import consulo.language.editor.ui.scope.BaseAnalysisActionDialog;
 import consulo.language.psi.*;
 import consulo.language.util.ModuleUtilCore;
 import consulo.localize.LocalizeValue;
@@ -40,12 +44,13 @@ import consulo.module.Module;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnActionEvent;
+import consulo.ui.layout.VerticalLayout;
 import consulo.virtualFileSystem.VirtualFile;
-import org.jspecify.annotations.Nullable;
 import jakarta.inject.Inject;
+import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * @author Konstantin Bulenkov
@@ -98,78 +103,102 @@ public class RunInspectionAction extends GotoActionBase {
         );
     }
 
-    @RequiredUIAccess
     private static void runInspection(
         Project project,
         String shortName,
         @Nullable VirtualFile virtualFile,
-        PsiElement psiElement,
-        PsiFile psiFile
+        @Nullable PsiElement psiElement,
+        @Nullable PsiFile psiFile
     ) {
-        final Module module = virtualFile != null ? ModuleUtilCore.findModuleForFile(virtualFile, project) : null;
+        ReadAction.nonBlocking(() -> {
+                AnalysisScope analysisScope = createScope(project, virtualFile, psiFile);
+                Module module = virtualFile != null ? ModuleUtilCore.findModuleForFile(virtualFile, project) : null;
 
-        AnalysisScope analysisScope = null;
+                InspectionProfile currentProfile = InspectionProjectProfileManager.getInstance(project).getInspectionProfile();
+                InspectionToolWrapper toolWrapper = currentProfile.getInspectionTool(shortName, project);
+                LOGGER.assertTrue(toolWrapper != null, "Missed inspection: " + shortName);
+
+                return new DialogData(
+                    toolWrapper,
+                    analysisScope,
+                    BaseAnalysisActionDialog.standardItems(project, analysisScope, module, psiElement)
+                );
+            })
+            .expireWith(project)
+            .submitDefault()
+            .onSuccess(data -> project.getUIAccess().give(() -> {
+                RunInspectionDialog dialog = new RunInspectionDialog(data.toolWrapper(), project, data.items());
+                dialog.showAsync(
+                    data.scope(),
+                    scope -> RunInspectionIntention.rerunInspection(
+                        data.toolWrapper(),
+                        project,
+                        scope,
+                        psiFile == null ? psiElement : psiFile
+                    )
+                );
+            }));
+    }
+
+    @RequiredReadAction
+    private static AnalysisScope createScope(Project project, @Nullable VirtualFile virtualFile, @Nullable PsiFile psiFile) {
         if (psiFile != null) {
-            analysisScope = new AnalysisScope(psiFile);
+            return new AnalysisScope(psiFile);
         }
-        else {
-            if (virtualFile != null && virtualFile.isDirectory()) {
-                PsiDirectory psiDirectory = PsiManager.getInstance(project).findDirectory(virtualFile);
-                if (psiDirectory != null) {
-                    analysisScope = new AnalysisScope(psiDirectory);
-                }
-            }
-            if (analysisScope == null && virtualFile != null) {
-                analysisScope = new AnalysisScope(project, Arrays.asList(virtualFile));
-            }
-            if (analysisScope == null) {
-                analysisScope = new AnalysisScope(project);
+        if (virtualFile != null && virtualFile.isDirectory()) {
+            PsiDirectory psiDirectory = PsiManager.getInstance(project).findDirectory(virtualFile);
+            if (psiDirectory != null) {
+                return new AnalysisScope(psiDirectory);
             }
         }
+        if (virtualFile != null) {
+            return new AnalysisScope(project, Arrays.asList(virtualFile));
+        }
+        return new AnalysisScope(project);
+    }
 
-        final FileFilterPanel fileFilterPanel = new FileFilterPanel();
-        fileFilterPanel.init();
+    private record DialogData(InspectionToolWrapper toolWrapper, AnalysisScope scope, List<ModelScopeItem> items) {
+    }
 
-        BaseAnalysisActionDialog dialog = new BaseAnalysisActionDialog(
-            AnalysisScopeLocalize.specifyAnalysisScope(InspectionLocalize.inspectionActionTitle()).get(),
-            AnalysisScopeLocalize.analysisScopeTitle(InspectionLocalize.inspectionActionNoun()).get(),
-            project,
-            analysisScope,
-            module != null ? module.getName() : null,
-            true,
-            AnalysisUIOptions.getInstance(project), psiElement
-        ) {
+    private static class RunInspectionDialog extends BaseAnalysisActionDialog {
+        private final Project myProject;
+        private @Nullable FileFilterPanel myFileFilterPanel;
 
-            @Override
-            protected JComponent getAdditionalActionSettings(Project project) {
-                return fileFilterPanel.getPanel();
-            }
+        @RequiredUIAccess
+        private RunInspectionDialog(InspectionToolWrapper toolWrapper, Project project, List<ModelScopeItem> items) {
+            super(
+                AnalysisScopeLocalize.specifyAnalysisScope(InspectionLocalize.inspectionActionTitle()),
+                AnalysisScopeLocalize.analysisScopeTitle(InspectionLocalize.inspectionActionNoun()),
+                project,
+                items,
+                AnalysisUIOptions.getInstance(project),
+                true
+            );
+            myProject = project;
 
-            @Override
-            public AnalysisScope getScope(AnalysisScope defaultScope) {
-                AnalysisScope scope = super.getScope(defaultScope);
-                SearchScope filterScope = fileFilterPanel.getSearchScope();
-                if (filterScope == null) {
-                    return scope;
-                }
-                SearchScope filteredScope = filterScope.intersectWith(scope.toSearchScope());
-                return new AnalysisScope(filteredScope, project);
-            }
-        };
-
-        InspectionProfile currentProfile = InspectionProjectProfileManager.getInstance(project).getInspectionProfile();
-        AnalysisUIOptions uiOptions = AnalysisUIOptions.getInstance(project);
-        AnalysisScope scope = dialog.getScope(uiOptions, analysisScope, project, module);
-        PsiElement element = psiFile == null ? psiElement : psiFile;
-        InspectionToolWrapper toolWrapper = currentProfile.getInspectionTool(shortName, project);
-        LOGGER.assertTrue(toolWrapper != null, "Missed inspection: " + shortName);
-
-        dialog.setShowInspectInjectedCode(!(toolWrapper.getLanguage() instanceof InjectableLanguage));
-
-        if (!dialog.showAndGet()) {
-            return;
+            //don't show if called for regexp inspection which makes no sense without injection
+            setShowInspectInjectedCode(!(toolWrapper.getLanguage() instanceof InjectableLanguage));
         }
 
-        RunInspectionIntention.rerunInspection(toolWrapper, project, scope, element);
+        @Override
+        @RequiredUIAccess
+        protected void extendMainLayout(VerticalLayout layout, Project project, Disposable uiDisposable) {
+            myFileFilterPanel = new FileFilterPanel();
+            layout.add(myFileFilterPanel.getComponent());
+        }
+
+        @Override
+        @RequiredUIAccess
+        protected AnalysisScope getScope(AnalysisScope defaultScope) {
+            AnalysisScope scope = super.getScope(defaultScope);
+            SearchScope filterScope = myFileFilterPanel == null ? null : myFileFilterPanel.getSearchScope();
+            if (filterScope == null) {
+                return scope;
+            }
+            AnalysisScope filteredScope = new AnalysisScope(filterScope.intersectWith(scope.toSearchScope()), myProject);
+            filteredScope.setIncludeTestSource(scope.isIncludeTestSource());
+            filteredScope.setAnalyzeInjectedCode(scope.isAnalyzeInjectedCode());
+            return filteredScope;
+        }
     }
 }

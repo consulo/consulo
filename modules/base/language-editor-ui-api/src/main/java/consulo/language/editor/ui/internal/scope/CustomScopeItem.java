@@ -3,8 +3,8 @@ package consulo.language.editor.ui.internal.scope;
 
 import consulo.content.scope.SearchScope;
 import consulo.find.FindSettings;
-import consulo.language.editor.internal.ModelScopeItem;
 import consulo.language.editor.scope.AnalysisScope;
+import consulo.language.editor.scope.dialog.ModelScopeItem;
 import consulo.language.editor.ui.scope.AnalysisUIOptions;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiUtilCore;
@@ -22,7 +22,7 @@ public final class CustomScopeItem implements ModelScopeItem {
   private final Project myProject;
   private boolean mySearchInLib;
   private String myPreselect;
-  private Supplier<? extends SearchScope> mySupplierScope;
+  private @Nullable Supplier<? extends @Nullable SearchScope> mySupplierScope;
 
   public CustomScopeItem(Project project, @Nullable PsiElement context) {
     myProject = project;
@@ -57,13 +57,12 @@ public final class CustomScopeItem implements ModelScopeItem {
   }
 
   @Override
-  public AnalysisScope getScope() {
-    if (mySupplierScope != null)
-      return new AnalysisScope(mySupplierScope.get(), myProject);
-    return null;
+  public @Nullable AnalysisScope getScope() {
+    SearchScope scope = mySupplierScope == null ? null : mySupplierScope.get();
+    return scope == null ? null : new AnalysisScope(scope, myProject);
   }
 
-  public void setSearchScopeSupplier(Supplier<? extends SearchScope> supplier) {
+  public void setSearchScopeSupplier(Supplier<? extends @Nullable SearchScope> supplier) {
     mySupplierScope = supplier;
   }
 }

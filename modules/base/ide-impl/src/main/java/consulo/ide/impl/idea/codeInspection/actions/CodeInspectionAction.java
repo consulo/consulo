@@ -15,22 +15,24 @@
  */
 package consulo.ide.impl.idea.codeInspection.actions;
 
-import consulo.application.Application;
 import consulo.annotation.component.ActionImpl;
+import consulo.application.Application;
+import consulo.disposer.Disposable;
 import consulo.document.FileDocumentManager;
+import consulo.ide.impl.base.BaseShowSettingsUtil;
 import consulo.ide.impl.idea.codeInspection.ex.GlobalInspectionContextImpl;
 import consulo.ide.impl.idea.codeInspection.ex.InspectionContextManager;
-import consulo.language.editor.impl.internal.inspection.InspectionManagerImpl;
-import consulo.ide.impl.idea.openapi.options.ex.SingleConfigurableEditor;
-import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
-import consulo.language.editor.impl.internal.inspection.setting.IDEInspectionToolsConfigurable;
-import consulo.language.editor.impl.internal.inspection.setting.InspectionToolsConfigurable;
+import consulo.ide.impl.ui.app.impl.settings.UnifiedSingleConfigurableEditor;
 import consulo.ide.localize.IdeLocalize;
 import consulo.language.editor.impl.action.BaseAnalysisAction;
+import consulo.language.editor.impl.internal.inspection.InspectionManagerImpl;
+import consulo.language.editor.impl.internal.inspection.setting.IDEInspectionToolsConfigurable;
+import consulo.language.editor.impl.internal.inspection.setting.InspectionToolsConfigurable;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.inspection.scheme.*;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.scope.AnalysisScope;
-import consulo.language.editor.ui.awt.scope.BaseAnalysisActionDialog;
+import consulo.language.editor.ui.scope.BaseAnalysisActionDialog;
 import consulo.localize.LocalizeValue;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.platform.base.localize.ActionLocalize;
@@ -39,14 +41,20 @@ import consulo.ui.ComboBox;
 import consulo.ui.Hyperlink;
 import consulo.ui.Label;
 import consulo.ui.annotation.RequiredUIAccess;
+import consulo.ui.ex.action.AnAction;
+import consulo.ui.ex.dialog.DialogService;
+import consulo.ui.ex.dialog.DialogValue;
+import consulo.ui.ex.dialog.action.DialogOkAction;
 import consulo.ui.layout.DockLayout;
 import consulo.ui.layout.VerticalLayout;
 import consulo.ui.model.FlatDataModel;
 import consulo.ui.model.MutableFlatDataModel;
 import jakarta.inject.Inject;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 @ActionImpl(id = "InspectCode")
 public class CodeInspectionAction extends BaseAnalysisAction {
@@ -73,6 +81,7 @@ public class CodeInspectionAction extends BaseAnalysisAction {
     }
 
     @Override
+    @RequiredUIAccess
     protected void analyze(Project project, AnalysisScope scope) {
         try {
             runInspections(project, scope);
@@ -105,6 +114,7 @@ public class CodeInspectionAction extends BaseAnalysisAction {
     }
 
     @Override
+    @RequiredUIAccess
     protected void canceled() {
         super.canceled();
         myGlobalInspectionContext = null;
@@ -112,13 +122,13 @@ public class CodeInspectionAction extends BaseAnalysisAction {
 
     @Override
     @RequiredUIAccess
-    protected void extendMainLayout(BaseAnalysisActionDialog dialog, VerticalLayout layout, Project project) {
+    protected void extendMainLayout(BaseAnalysisActionDialog dialog, VerticalLayout layout, Project project, Disposable uiDisposable) {
         dialog.setAnalyzeInjectedCode(true);
 
         MutableFlatDataModel<InspectionProfile> model = FlatDataModel.of(List.of());
         ComboBox<InspectionProfile> profiles = ComboBox.create(model);
         profiles.setRenderer((renderer, renderItem) -> {
-            var profile = renderItem.getValue();
+            InspectionProfile profile = renderItem.getValue();
             if (profile != null) {
                 renderer.append(profile.getName());
                 renderer.withIcon(PlatformIconGroup.generalGearplain());
@@ -139,17 +149,29 @@ public class CodeInspectionAction extends BaseAnalysisAction {
             IdeLocalize.buttonConfigureE(),
             event -> {
                 IDEInspectionToolsConfigurable errorConfigurable = createConfigurable(projectProfileManager, profileManager);
-                MySingleConfigurableEditor editor = new MySingleConfigurableEditor(project, errorConfigurable, manager);
-                errorConfigurable.selectProfile(profiles.getValue());
-                if (editor.showAndGet()) {
-                    reloadProfiles(profiles, model, profileManager, projectProfileManager, manager);
+                InspectionProfile selectedProfile = profiles.getValue();
+                MySingleConfigurableEditor editor = new MySingleConfigurableEditor(errorConfigurable, manager);
+
+                CompletableFuture<DialogValue> result = Application.get()
+                    .getInstance(DialogService.class)
+                    .build(layout, editor)
+                    .showAsync();
+                if (selectedProfile != null) {
+                    project.getUIAccess().execute(
+                        () -> editor.runAdvancedInitialization(() -> errorConfigurable.selectProfile(selectedProfile))
+                    );
                 }
-                else {
-                    //if profile was disabled and cancel after apply was pressed
-                    InspectionProfile profile = profiles.getValue();
-                    boolean canExecute = profile != null && profile.isExecutable(project);
-                    dialog.setOKActionEnabled(canExecute);
-                }
+                result.whenCompleteAsync((value, error) -> {
+                    if (error == null) {
+                        reloadProfiles(profiles, model, profileManager, projectProfileManager, manager);
+                    }
+                    else {
+                        //if profile was disabled and cancel after apply was pressed
+                        InspectionProfile profile = profiles.getValue();
+                        boolean canExecute = profile != null && profile.isExecutable(project);
+                        dialog.setOKActionEnabled(canExecute);
+                    }
+                }, project.getUIAccess());
             }
         );
 
@@ -194,27 +216,26 @@ public class CodeInspectionAction extends BaseAnalysisAction {
 
     private static void fillModel(BaseInspectionProfileManager inspectionProfileManager, List<InspectionProfile> model) {
         for (InspectionProfile profile : inspectionProfileManager.getProfiles()) {
-            model.add((InspectionProfile) profile);
+            model.add(profile);
         }
     }
 
-    private static class MySingleConfigurableEditor extends SingleConfigurableEditor {
+    private static class MySingleConfigurableEditor extends UnifiedSingleConfigurableEditor {
         private final InspectionManagerImpl myManager;
 
-        public MySingleConfigurableEditor( Project project, InspectionToolsConfigurable configurable, InspectionManagerImpl manager) {
-            super(project, configurable, createDimensionKey(configurable));
+        private MySingleConfigurableEditor(InspectionToolsConfigurable configurable, InspectionManagerImpl manager) {
+            super(configurable, configurable.getDisplayName(), BaseShowSettingsUtil.createDimensionKey(configurable));
             myManager = manager;
-            setTitle(configurable.getDisplayName());
         }
 
         @Override
         @RequiredUIAccess
-        protected void doOKAction() {
-            Object o = ((InspectionToolsConfigurable) getConfigurable()).getSelectedObject();
-            if (o instanceof InspectionProfile inspectionProfile) {
-                myManager.setProfile(inspectionProfile.getName());
+        public boolean canHandle(AnAction action, @Nullable DialogValue value) {
+            if (action instanceof DialogOkAction
+                && ((InspectionToolsConfigurable) getConfigurable()).getSelectedObject() instanceof InspectionProfile profile) {
+                myManager.setProfile(profile.getName());
             }
-            super.doOKAction();
+            return super.canHandle(action, value);
         }
     }
 }

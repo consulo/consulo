@@ -29,7 +29,9 @@ import consulo.language.psi.PsiFile;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
-import org.jspecify.annotations.Nullable;
+import consulo.ui.annotation.RequiredUIAccess;
+
+import java.util.function.Consumer;
 
 public abstract class CleanupIntention implements SyntheticIntentionAction, LowPriorityAction {
   protected CleanupIntention() {}
@@ -40,19 +42,23 @@ public abstract class CleanupIntention implements SyntheticIntentionAction, LowP
     return InspectionLocalize.cleanupInScope();
   }
 
+  @RequiredUIAccess
   @Override
   public void invoke(Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
     if (!FileModificationService.getInstance().preparePsiElementForWrite(file)) return;
     InspectionManager managerEx = InspectionManager.getInstance(project);
     GlobalInspectionContextBase globalContext = (GlobalInspectionContextBase)managerEx.createNewGlobalContext();
-    AnalysisScope scope = getScope(project, file);
-    if (scope != null) {
+    chooseScope(project, file, scope -> {
       InspectionProfile profile = InspectionProjectProfileManager.getInstance(project).getInspectionProfile();
       globalContext.codeCleanup(project, scope, profile, getText().get(), null, false);
-    }
+    });
   }
 
-  protected abstract @Nullable AnalysisScope getScope(Project project, PsiFile file);
+  /**
+   * @param consumer gets the scope on the UI thread, it is not called if the user cancels
+   */
+  @RequiredUIAccess
+  protected abstract void chooseScope(Project project, PsiFile file, @RequiredUIAccess Consumer<AnalysisScope> consumer);
 
   @Override
   public boolean isAvailable(Project project, Editor editor, PsiFile file) {

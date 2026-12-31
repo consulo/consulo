@@ -16,17 +16,13 @@
 package consulo.ide.impl.idea.codeInsight.daemon.impl;
 
 import consulo.ide.impl.idea.codeInspection.actions.CleanupIntention;
-import consulo.language.editor.inspection.localize.InspectionLocalize;
+import consulo.ide.impl.idea.codeInspection.actions.InspectionScopeChooser;
 import consulo.language.editor.scope.AnalysisScope;
-import consulo.language.editor.scope.localize.AnalysisScopeLocalize;
-import consulo.language.editor.ui.awt.scope.BaseAnalysisActionDialog;
-import consulo.language.editor.ui.scope.AnalysisUIOptions;
 import consulo.language.psi.PsiFile;
-import consulo.module.Module;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.virtualFileSystem.VirtualFile;
-import org.jspecify.annotations.Nullable;
+
+import java.util.function.Consumer;
 
 /**
  * @author anna
@@ -37,28 +33,9 @@ public class CleanupOnScopeIntention extends CleanupIntention {
 
   private CleanupOnScopeIntention() {}
 
-  @Override                               
+  @Override
   @RequiredUIAccess
-  protected @Nullable AnalysisScope getScope(Project project, PsiFile file) {
-    Module module = file.getModule();
-    AnalysisScope analysisScope = new AnalysisScope(file);
-    VirtualFile virtualFile = file.getVirtualFile();
-    if (file.isPhysical() || virtualFile == null || !virtualFile.isInLocalFileSystem()) {
-      analysisScope = new AnalysisScope(project);
-    }
-    BaseAnalysisActionDialog dlg = new BaseAnalysisActionDialog(
-      AnalysisScopeLocalize.specifyAnalysisScope(InspectionLocalize.inspectionActionTitle()).get(),
-      AnalysisScopeLocalize.analysisScopeTitle(InspectionLocalize.inspectionActionNoun()).get(),
-      project,
-      analysisScope,
-      module != null ? module.getName() : null,
-      true,
-      AnalysisUIOptions.getInstance(project),
-      file
-    );
-    dlg.show();
-    if (!dlg.isOK()) return null;
-    AnalysisUIOptions uiOptions = AnalysisUIOptions.getInstance(project);
-    return dlg.getScope(uiOptions, analysisScope, project, module);
+  protected void chooseScope(Project project, PsiFile file, @RequiredUIAccess Consumer<AnalysisScope> consumer) {
+    InspectionScopeChooser.chooseScope(project, file, consumer);
   }
 }

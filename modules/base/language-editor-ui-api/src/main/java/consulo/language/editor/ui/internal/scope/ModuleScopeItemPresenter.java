@@ -3,9 +3,9 @@ package consulo.language.editor.ui.internal.scope;
 
 import consulo.localize.LocalizeValue;
 import consulo.annotation.component.ExtensionImpl;
-import consulo.language.editor.internal.ModelScopeItem;
-import consulo.language.editor.internal.ModelScopeItemPresenter;
 import consulo.language.editor.scope.AnalysisScope;
+import consulo.language.editor.scope.dialog.ModelScopeItem;
+import consulo.language.editor.scope.dialog.ModelScopeItemPresenter;
 import consulo.language.editor.scope.localize.AnalysisScopeLocalize;
 import consulo.language.psi.PsiElement;
 import consulo.module.Module;

@@ -4,29 +4,32 @@ package consulo.versionControlSystem.impl.internal.language;
 import consulo.localize.LocalizeValue;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.disposer.Disposable;
-import consulo.language.editor.internal.ModelScopeItem;
-import consulo.language.editor.internal.ModelScopeItemPresenter;
 import consulo.language.editor.scope.AnalysisScope;
+import consulo.language.editor.scope.dialog.ModelScopeItem;
+import consulo.language.editor.scope.dialog.ModelScopeItemPresenter;
 import consulo.language.editor.scope.localize.AnalysisScopeLocalize;
 import consulo.language.psi.PsiElement;
 import consulo.module.Module;
 import consulo.project.Project;
+import consulo.ui.ComboBox;
 import consulo.ui.Component;
 import consulo.ui.RadioButton;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.ComboBox;
-import consulo.ui.ex.awt.JBLabel;
-import consulo.ui.ex.awt.JBUIScale;
-import consulo.ui.ex.awt.SimpleListCellRenderer;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
+import consulo.ui.model.FlatDataModel;
 import consulo.util.lang.StringUtil;
 import consulo.versionControlSystem.change.LocalChangeList;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
+import java.util.ArrayList;
+import java.util.List;
 
 @ExtensionImpl(id = "vcs_scope", order = "after module_scope")
 public class VcsScopeItemPresenter implements ModelScopeItemPresenter {
+  /**
+   * @param changeList {@code null} for the changes of every change list
+   */
+  private record ChangeListChoice(@Nullable LocalChangeList changeList) {
+  }
 
   @Override
   public int getScopeId() {
@@ -43,31 +46,39 @@ public class VcsScopeItemPresenter implements ModelScopeItemPresenter {
   @Override
   public @Nullable Component getAdditionalComponents(RadioButton button, ModelScopeItem m, Disposable dialogDisposable) {
     VcsScopeItem model = (VcsScopeItem)m;
-    DefaultComboBoxModel<LocalChangeList> comboBoxModel = model.getChangeListsModel();
-    if (comboBoxModel == null) {
+    List<LocalChangeList> changeLists = model.getChangeLists();
+    if (changeLists == null) {
       return null;
     }
 
-    ComboBox<LocalChangeList> comboBox = new ComboBox<>();
-    comboBox.setRenderer(SimpleListCellRenderer.create((JBLabel label, @Nullable LocalChangeList value, int index) -> {
-      int availableWidth = comboBox.getWidth(); // todo, is it correct?
-      if (availableWidth <= 0) {
-        availableWidth = JBUIScale.scale(200);
+    List<ChangeListChoice> choices = new ArrayList<>();
+    choices.add(new ChangeListChoice(null));
+    for (LocalChangeList changeList : changeLists) {
+      choices.add(new ChangeListChoice(changeList));
+    }
+
+    ComboBox<ChangeListChoice> comboBox = ComboBox.create(FlatDataModel.of(choices));
+    comboBox.setRenderer((presentation, item) -> {
+      ChangeListChoice choice = item.getValue();
+      if (choice != null) {
+        LocalChangeList changeList = choice.changeList();
+        if (changeList == null) {
+          presentation.append(AnalysisScopeLocalize.scopeOptionUncommittedFilesAllChangelistsChoice());
+        }
+        else {
+          presentation.append(StringUtil.trimLog(changeList.getName(), 50));
+        }
       }
-
-      String text = value != null ? value.getName() : AnalysisScopeLocalize.scopeOptionUncommittedFilesAllChangelistsChoice().get();
-      if (label.getFontMetrics(label.getFont()).stringWidth(text) >= availableWidth) {
-        text = StringUtil.trimLog(text, 50);
-      }
-
-      label.setText(text);
-    }));
-
-    comboBox.setModel(comboBoxModel);
-    comboBox.setEnabled(button.getValue());
+    });
+    comboBox.addValueListener(e -> {
+      ChangeListChoice choice = comboBox.getValue();
+      model.setSelectedChangeList(choice == null ? null : choice.changeList());
+    });
+    comboBox.selectFirst();
+    comboBox.setEnabled(button.getValueOrError());
     button.addValueListener(e -> comboBox.setEnabled(button.getValueOrError()));
 
-    return TargetAWT.wrap(comboBox);
+    return comboBox;
   }
 
   @Override

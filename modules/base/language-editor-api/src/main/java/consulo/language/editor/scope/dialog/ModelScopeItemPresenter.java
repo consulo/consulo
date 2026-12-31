@@ -1,10 +1,11 @@
 /*
  * Copyright 2000-2017 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  */
-package consulo.language.editor.internal;
+package consulo.language.editor.scope.dialog;
 
 import consulo.localize.LocalizeValue;
 import consulo.ui.RadioGroup;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ExtensionAPI;
 import consulo.component.extension.ExtensionPointName;
@@ -42,6 +43,10 @@ public interface ModelScopeItemPresenter {
 
   boolean isApplicable(ModelScopeItem model);
 
+  /**
+   * Runs in background, everything of the PSI which the option shows is read here.
+   */
+  @RequiredReadAction
   default @Nullable ModelScopeItem tryCreate(Project project,
                                    AnalysisScope scope,
                                    @Nullable Module module,

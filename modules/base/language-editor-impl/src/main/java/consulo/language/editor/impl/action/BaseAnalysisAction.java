@@ -16,22 +16,23 @@
 package consulo.language.editor.impl.action;
 
 import consulo.annotation.access.RequiredReadAction;
-import consulo.application.HelpManager;
+import consulo.application.ReadAction;
 import consulo.dataContext.DataContext;
+import consulo.dataContext.DataManager;
+import consulo.disposer.Disposable;
 import consulo.document.FileDocumentManager;
 import consulo.language.editor.LangDataKeys;
 import consulo.language.editor.PlatformDataKeys;
 import consulo.language.editor.scope.AnalysisScope;
+import consulo.language.editor.scope.dialog.ModelScopeItem;
 import consulo.language.editor.scope.localize.AnalysisScopeLocalize;
-import consulo.language.editor.ui.awt.scope.BaseAnalysisActionDialog;
 import consulo.language.editor.ui.scope.AnalysisUIOptions;
+import consulo.language.editor.ui.scope.BaseAnalysisActionDialog;
 import consulo.language.psi.PsiDirectory;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiManager;
-import consulo.language.util.ModuleUtilCore;
 import consulo.localize.LocalizeValue;
-import consulo.logging.Logger;
 import consulo.module.Module;
 import consulo.module.content.ProjectFileIndex;
 import consulo.module.content.ProjectRootManager;
@@ -50,14 +51,16 @@ import consulo.virtualFileSystem.archive.ArchiveFileType;
 import consulo.virtualFileSystem.archive.ArchiveVfsUtil;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 public abstract class BaseAnalysisAction extends AnAction implements AnActionWithAsyncUpdate {
+    private record DialogData(AnalysisScope scope, List<ModelScopeItem> items) {
+    }
+
     private final LocalizeValue myTitle;
     private final LocalizeValue myAnalysisNoon;
-    private static final Logger LOG = Logger.getInstance(BaseAnalysisAction.class);
 
     protected BaseAnalysisAction(
         LocalizeValue text,
@@ -85,64 +88,82 @@ public abstract class BaseAnalysisAction extends AnAction implements AnActionWit
     @Override
     @RequiredUIAccess
     public void actionPerformed(AnActionEvent e) {
-        DataContext dataContext = e.getDataContext();
-        final Project project = e.getRequiredData(Project.KEY);
-        final Module module = e.getData(Module.KEY);
-        AnalysisScope scope = getInspectionScope(dataContext);
-        LOG.assertTrue(scope != null);
-        final boolean rememberScope = e.getPlace().equals(ActionPlaces.MAIN_MENU);
-        AnalysisUIOptions uiOptions = AnalysisUIOptions.getInstance(project);
-        PsiElement element = dataContext.getData(PsiElement.KEY);
-        BaseAnalysisActionDialog dlg = new BaseAnalysisActionDialog(
-            AnalysisScopeLocalize.specifyAnalysisScope(myTitle).get(),
-            AnalysisScopeLocalize.analysisScopeTitle(myAnalysisNoon).get(),
+        Project project = e.getRequiredData(Project.KEY);
+        DataContext dataContext = DataManager.getInstance().createAsyncDataContext(e.getDataContext());
+        boolean rememberScope = ActionPlaces.isMainMenuOrActionSearch(e.getPlace());
+
+        ReadAction.nonBlocking(() -> {
+                AnalysisScope scope = getInspectionScope(dataContext);
+                if (scope == null) {
+                    return null;
+                }
+                Module module = dataContext.getData(Module.KEY);
+                PsiElement element = dataContext.getData(PsiElement.KEY);
+                return new DialogData(scope, BaseAnalysisActionDialog.standardItems(project, scope, module, element));
+            })
+            .expireWith(project)
+            .submitDefault()
+            .onSuccess(data -> {
+                if (data != null) {
+                    project.getUIAccess().give(() -> showDialog(project, data, rememberScope));
+                }
+            });
+    }
+
+    @RequiredUIAccess
+    private void showDialog(Project project, DialogData data, boolean rememberScope) {
+        BaseAnalysisActionDialog dialog = getAnalysisDialog(
             project,
-            scope,
-            module != null ? ModuleUtilCore.getModuleNameInReadAction(module) : null,
+            getDialogTitle(),
+            AnalysisScopeLocalize.analysisScopeTitle(myAnalysisNoon),
             rememberScope,
             AnalysisUIOptions.getInstance(project),
-            element
-        ) {
+            data.items()
+        );
+
+        dialog.showAsync(data.scope(), scope -> {
+            AnalysisUIOptions.getInstance(project).ANALYZE_TEST_SOURCES = dialog.isInspectTestSources();
+
+            FileDocumentManager.getInstance().saveAllDocuments();
+            analyze(project, scope);
+        }, this::canceled);
+    }
+
+    public BaseAnalysisActionDialog getAnalysisDialog(
+        Project project,
+        LocalizeValue title,
+        LocalizeValue scopeTitle,
+        boolean rememberScope,
+        AnalysisUIOptions uiOptions,
+        List<? extends ModelScopeItem> items
+    ) {
+        return new BaseAnalysisActionDialog(title, scopeTitle, project, items, uiOptions, rememberScope) {
             @Override
             @RequiredUIAccess
-            protected void extendMainLayout(VerticalLayout layout, Project project) {
-                BaseAnalysisAction.this.extendMainLayout(this, layout, project);
+            protected void extendMainLayout(VerticalLayout layout, Project project, Disposable uiDisposable) {
+                BaseAnalysisAction.this.extendMainLayout(this, layout, project, uiDisposable);
             }
 
             @Override
-            @RequiredUIAccess
-            protected void doHelpAction() {
-                HelpManager.getInstance().invokeHelp(getHelpTopic());
-            }
-
-            @Override
-            protected Action[] createActions() {
-                return new Action[]{getOKAction(), getCancelAction(), getHelpAction()};
+            public String getHelpId() {
+                return getHelpTopic();
             }
         };
-        dlg.show();
-        if (!dlg.isOK()) {
-            canceled();
-            return;
-        }
-        int oldScopeType = uiOptions.SCOPE_TYPE;
-        scope = dlg.getScope(scope);
-        if (!rememberScope) {
-            uiOptions.SCOPE_TYPE = oldScopeType;
-        }
-        uiOptions.ANALYZE_TEST_SOURCES = dlg.isInspectTestSources();
-        FileDocumentManager.getInstance().saveAllDocuments();
+    }
 
-        analyze(project, scope);
+    protected LocalizeValue getDialogTitle() {
+        return AnalysisScopeLocalize.specifyAnalysisScope(myTitle);
     }
 
     protected String getHelpTopic() {
         return "reference.dialogs.analyzeDependencies.scope";
     }
 
+    @RequiredUIAccess
     protected void canceled() {
     }
 
+    @RequiredUIAccess
     protected abstract void analyze(Project project, AnalysisScope scope);
 
     @RequiredReadAction
@@ -220,6 +241,6 @@ public abstract class BaseAnalysisAction extends AnAction implements AnActionWit
     }
 
     @RequiredUIAccess
-    protected void extendMainLayout(BaseAnalysisActionDialog dialog, VerticalLayout layout, Project project) {
+    protected void extendMainLayout(BaseAnalysisActionDialog dialog, VerticalLayout layout, Project project, Disposable uiDisposable) {
     }
 }

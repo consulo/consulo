@@ -28,19 +28,13 @@ import consulo.language.editor.intention.IntentionAction;
 import consulo.language.editor.intention.SyntheticIntentionAction;
 import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.editor.scope.AnalysisScope;
-import consulo.language.editor.scope.localize.AnalysisScopeLocalize;
-import consulo.language.editor.ui.awt.scope.BaseAnalysisActionDialog;
-import consulo.language.editor.ui.scope.AnalysisUIOptions;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.util.IncorrectOperationException;
-import consulo.language.util.ModuleUtilCore;
 import consulo.localize.LocalizeValue;
-import consulo.module.Module;
 import consulo.project.Project;
 import consulo.util.xml.serializer.InvalidDataException;
 import consulo.util.xml.serializer.WriteExternalException;
-import consulo.virtualFileSystem.VirtualFile;
 import org.jdom.Element;
 
 import java.util.LinkedHashSet;
@@ -73,30 +67,12 @@ public class RunInspectionIntention implements IntentionAction, HighPriorityActi
 
   @Override
   public void invoke(Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
-    Module module = ModuleUtilCore.findModuleForPsiElement(file);
-    AnalysisScope analysisScope = new AnalysisScope(file);
-    VirtualFile virtualFile = file.getVirtualFile();
-    if (file.isPhysical() || virtualFile == null || !virtualFile.isInLocalFileSystem()) analysisScope = new AnalysisScope(project);
-    BaseAnalysisActionDialog dlg = new BaseAnalysisActionDialog(
-      AnalysisScopeLocalize.specifyAnalysisScope(InspectionLocalize.inspectionActionTitle()).get(),
-      AnalysisScopeLocalize.analysisScopeTitle(InspectionLocalize.inspectionActionNoun()).get(),
-      project,
-      analysisScope,
-      module != null ? module.getName() : null,
-      true,
-      AnalysisUIOptions.getInstance(project),
-      file
-    );
-    dlg.show();
-    if (!dlg.isOK()) return;
-    AnalysisUIOptions uiOptions = AnalysisUIOptions.getInstance(project);
-    analysisScope = dlg.getScope(uiOptions, analysisScope, project, module);
-    rerunInspection(
+    InspectionScopeChooser.chooseScope(project, file, scope -> rerunInspection(
       LocalInspectionToolWrapper.findTool2RunInBatch(project, file, myShortName),
       project,
-      analysisScope,
+      scope,
       file
-    );
+    ));
   }
 
   public static void rerunInspection(
