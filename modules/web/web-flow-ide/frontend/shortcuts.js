@@ -269,6 +269,8 @@
                 element.$consuloShortcutSource = {
                     combo: comboOf(event),
                     target: event.composedPath ? event.composedPath()[0] : event.target,
+                    // asked here, because a row of a grid is in a shadow tree which closest does not look out of
+                    dialog: event.composedPath ? event.composedPath().find(node => node.localName === 'vaadin-dialog') : null,
                     init: {
                         key: event.key,
                         code: event.code,
@@ -357,6 +359,9 @@
      * The keymap took a stroke typed into a one-line editor, and no action of it was enabled. The editor has no use
      * for the key either, so it goes on to the component holding the editor - the way a desktop widget passes an
      * unconsumed key to its parent, which is how enter in the name field of a dialog presses its default button.
+     *
+     * Escape goes on to the dialog it was typed into as well, which closes by it when it may. The keymap is asked first,
+     * so a completion list or a selection in an editor of the dialog takes the key before the dialog does.
      */
     const passUnconsumed = (element, combo) => {
         const source = element.$consuloShortcutSource;
@@ -366,7 +371,10 @@
         }
 
         const editor = source.target.closest('.arquill-editor-one-line');
-        const parent = editor ? editor.parentElement : null;
+        // a movable popup is a dialog too
+        const parent = editor
+            ? editor.parentElement
+            : source.init.key === 'Escape' ? source.dialog : null;
         if (!parent) {
             return;
         }
