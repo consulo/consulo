@@ -816,3 +816,22 @@ vaadin-checkbox:not([theme~="toggle-button"]) > input[slot="input"]
   margin-bottom: 0;
   height: 100%;
 }
+
+/* a toolbar at a side which is taller than its place scrolls alone, not together with the content beside it */
+.consulo-dock-side > .web-vertical-layout:has(> .consulo-toolbar-button)
+{
+	overflow-x: hidden;
+	overflow-y: auto;
+	scrollbar-width: none;
+}
+
+.consulo-dock-side > .web-vertical-layout > .consulo-toolbar-button
+{
+	flex-shrink: 0;
+}
+
+/* the actions beside the tabs round up a pixel wider than their place, enough for scrollbars over them */
+.web-tabbed-layout > .web-dock-layout > .web-dock-layout-center
+{
+	overflow: visible;
+}
