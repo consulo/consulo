@@ -64,6 +64,7 @@ import io.qt.widgets.QWidget;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.List;
 
 /**
  * A frameless surface which floats over the frame.
@@ -405,6 +406,11 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
     private class DismissWatcher extends QObject {
         @Override
         public boolean eventFilter(QObject watched, QEvent event) {
+            // the dialog in front of the popup has the mouse and the keys for itself
+            if (mySteppedAside) {
+                return super.eventFilter(watched, event);
+            }
+
             QEvent.Type type = event.type();
 
             // a press reaches the QWindow of the frame before it reaches the widget it lands on, and a window
@@ -457,6 +463,10 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
     private final QVBoxLayout myLayout;
 
     private final DismissWatcher myDismissWatcher = new DismissWatcher();
+
+    /** hidden behind a modal dialog, see {@link #stepAside} */
+    private boolean mySteppedAside;
+
     private final TargetWatcher myTargetWatcher = new TargetWatcher();
     private @Nullable QWidget myPointedWidget;
     /** the watched widget is a popup this one stands beside, rather than something its arrow points at */
@@ -1126,7 +1136,7 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
         }
 
         myFocusConnection = QGuiApplication.instance().focusWindowChanged.connect(window -> {
-            if (window == null && isVisible()) {
+            if (window == null && !mySteppedAside && isVisible()) {
                 close();
             }
         });
@@ -1294,7 +1304,35 @@ public abstract class DesktopQtPopupImpl extends QtComponentDelegate<QWidget> im
 
     @Override
     public boolean isVisible() {
-        return !myDisposed && myComponent != null && myComponent.isVisible();
+        return !myDisposed && myComponent != null && (mySteppedAside || myComponent.isVisible());
+    }
+
+    /**
+     * A popup stands over every window, so it would cover a modal dialog which is opened from it. It is hidden while
+     * the dialog is up, and is still open for whoever has shown it.
+     *
+     * @return the popups which are to {@link #comeBack} once the dialog is closed
+     */
+    static List<DesktopQtPopupImpl> stepAside() {
+        List<DesktopQtPopupImpl> popups = new ArrayList<>();
+        for (QWidget widget : QApplication.topLevelWidgets()) {
+            if (widget.isVisible() && TargetQt.from(widget) instanceof DesktopQtPopupImpl popup && !popup.mySteppedAside) {
+                popups.add(popup);
+            }
+        }
+        for (DesktopQtPopupImpl popup : popups) {
+            popup.mySteppedAside = true;
+            popup.myComponent.hide();
+        }
+        return popups;
+    }
+
+    void comeBack() {
+        mySteppedAside = false;
+        if (!myDisposed) {
+            myComponent.show();
+            myComponent.raise();
+        }
     }
 
     @Override

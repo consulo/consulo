@@ -49,6 +49,7 @@ import io.qt.widgets.QVBoxLayout;
 import io.qt.widgets.QWidget;
 import org.jspecify.annotations.Nullable;
 
+import java.util.List;
 import java.util.function.Consumer;
 
 /**
@@ -112,6 +113,8 @@ public class DesktopQtWindowImpl extends QtComponentDelegate<QMainWindow> implem
 
     private final boolean myResizable;
 
+    private final boolean myModal;
+
     private final @Nullable String myApplicationIdSuffix;
 
     private final @Nullable String myDimensionKey;
@@ -120,6 +123,7 @@ public class DesktopQtWindowImpl extends QtComponentDelegate<QMainWindow> implem
     private boolean myClosingByApi;
     private @Nullable Consumer<Window> myCloseHandler;
     private boolean myMainFrame;
+    private List<DesktopQtPopupImpl> mySteppedAsidePopups = List.of();
 
     /**
      * Set once the window draws its own decoration, and null while the display server draws it.
@@ -138,6 +142,7 @@ public class DesktopQtWindowImpl extends QtComponentDelegate<QMainWindow> implem
         myResizable = options.isResizable();
         myApplicationIdSuffix = options.getApplicationIdSuffix();
         myDimensionKey = options.getDimensionKey();
+        myModal = options.isModal();
 
         myComponent = new QtWindow(parent);
         myComponent.setWindowTitle(title);
@@ -418,6 +423,10 @@ public class DesktopQtWindowImpl extends QtComponentDelegate<QMainWindow> implem
             if (!myBoundsApplied) {
                 centerOnScreen();
             }
+
+            if (myComponent.windowModality() != Qt.WindowModality.NonModal) {
+                mySteppedAsidePopups = DesktopQtPopupImpl.stepAside();
+            }
         }
 
         showNative();
@@ -459,15 +468,22 @@ public class DesktopQtWindowImpl extends QtComponentDelegate<QMainWindow> implem
         QWidget owner = activeWindowWidget();
         if (owner != null) {
             myComponent.setParent(owner, myComponent.windowFlags());
+
+            if (myModal) {
+                myComponent.setWindowModality(Qt.WindowModality.ApplicationModal);
+            }
         }
     }
 
     /**
      * The window the user is working in, and only that - a popup is a top level widget of its own and would be
-     * gone by the time whatever it raised is closed.
+     * gone by the time whatever it raised is closed, so the window it hangs under is taken instead.
      */
     private static @Nullable QWidget activeWindowWidget() {
         QWidget active = QApplication.activeWindow();
+        while (TargetQt.from(active) instanceof DesktopQtPopupImpl popup) {
+            active = popup.ownerWindow();
+        }
         return TargetQt.from(active) instanceof Window ? active : null;
     }
 
@@ -615,6 +631,9 @@ public class DesktopQtWindowImpl extends QtComponentDelegate<QMainWindow> implem
         myDisposed = true;
 
         rememberSize();
+
+        mySteppedAsidePopups.forEach(DesktopQtPopupImpl::comeBack);
+        mySteppedAsidePopups = List.of();
 
         getListenerDispatcher(WindowCloseEvent.class).onEvent(new WindowCloseEvent(this, DesktopQtCurrentInput.current(myComponent)));
 
