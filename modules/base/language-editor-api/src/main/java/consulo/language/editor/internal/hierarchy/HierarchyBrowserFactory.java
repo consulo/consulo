@@ -49,11 +49,4 @@ public interface HierarchyBrowserFactory {
     @RequiredUIAccess
     @Nullable
     HierarchyBrowser createBrowser(Project project, HierarchyModel<? extends PsiElement> model);
-
-    /**
-     * Whether this frontend can show a hierarchy at all.
-     */
-    default boolean isSupported() {
-        return true;
-    }
 }

@@ -126,6 +126,8 @@ hierarchy.type.next.occurence.name:
     text: Go to next type
 hierarchy.type.prev.occurence.name:
     text: Go to previous type
+hierarchy.scope.configure:
+    text: Configure…
 label.scope:
     text: 'Scope:'
 node.hierarchy.invalid:

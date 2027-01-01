@@ -20,5 +20,6 @@ module consulo.find.api {
 
     exports consulo.find.internal to
         consulo.ide.impl,
+        consulo.language.editor.impl,
         consulo.version.control.system.impl;
 }

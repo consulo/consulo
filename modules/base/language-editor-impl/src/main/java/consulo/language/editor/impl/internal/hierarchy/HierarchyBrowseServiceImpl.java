@@ -77,7 +77,7 @@ public class HierarchyBrowseServiceImpl implements HierarchyBrowseService {
 
     @Override
     public boolean isSupported(HierarchyKind kind) {
-        return HierarchyBrowserFactory.getInstance().isSupported() && myProject
+        return myProject
             .getApplication()
             .getExtensionPoint(HierarchyProvider.class)
             .anyMatchSafe(provider -> kind.equals(provider.getKind()));
@@ -86,9 +86,6 @@ public class HierarchyBrowseServiceImpl implements HierarchyBrowseService {
     @Override
     @RequiredReadAction
     public boolean isAvailable(HierarchyKind kind, DataContext dataContext) {
-        if (!HierarchyBrowserFactory.getInstance().isSupported()) {
-            return false;
-        }
         HierarchyProvider<?> provider = findProvider(kind, dataContext);
         if (LOG.isDebugEnabled()) {
             LOG.debug("Using provider " + provider);

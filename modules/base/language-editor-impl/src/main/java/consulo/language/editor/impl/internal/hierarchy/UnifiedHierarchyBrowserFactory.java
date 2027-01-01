@@ -24,7 +24,6 @@ import consulo.language.psi.PsiElement;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import jakarta.inject.Singleton;
-import org.jspecify.annotations.Nullable;
 
 /**
  * @author VISTALL
@@ -35,12 +34,7 @@ import org.jspecify.annotations.Nullable;
 public class UnifiedHierarchyBrowserFactory implements HierarchyBrowserFactory {
     @Override
     @RequiredUIAccess
-    public @Nullable HierarchyBrowser createBrowser(Project project, HierarchyModel<? extends PsiElement> model) {
-        return null;
-    }
-
-    @Override
-    public boolean isSupported() {
-        return false;
+    public HierarchyBrowser createBrowser(Project project, HierarchyModel<? extends PsiElement> model) {
+        return new UnifiedHierarchyBrowser(project, model);
     }
 }
