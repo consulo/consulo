@@ -27,6 +27,7 @@ import consulo.disposer.Disposable;
 import consulo.fileEditor.FileEditorManager;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
+import consulo.platform.Platform;
 import consulo.project.Project;
 import consulo.ui.Component;
 import consulo.ui.InputBoxBuilder;
@@ -376,7 +377,7 @@ public class AIAgentInstructionsConfigurable implements ProjectConfigurable {
             return projectDirectory.relativize(path).toString();
         }
         Path home = home();
-        if (home != null && path.startsWith(home)) {
+        if (path.startsWith(home)) {
             return "~/" + home.relativize(path);
         }
         return path.toString();
@@ -391,8 +392,7 @@ public class AIAgentInstructionsConfigurable implements ProjectConfigurable {
         return basePath == null ? null : Path.of(basePath);
     }
 
-    private static @Nullable Path home() {
-        String home = System.getProperty("user.home");
-        return home == null ? null : Path.of(home);
+    private static Path home() {
+        return Platform.current().user().homePath();
     }
 }
