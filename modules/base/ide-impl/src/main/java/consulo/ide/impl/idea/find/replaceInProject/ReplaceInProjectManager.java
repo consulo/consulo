@@ -10,7 +10,6 @@ import consulo.application.WriteAction;
 import consulo.application.progress.ProgressBuilderFactory;
 import consulo.application.progress.ProgressIndicator;
 import consulo.application.progress.ProgressManager;
-import consulo.application.ui.wm.IdeFocusManager;
 import consulo.dataContext.DataContext;
 import consulo.dataContext.DataManager;
 import consulo.document.Document;
@@ -29,10 +28,14 @@ import consulo.ide.impl.idea.util.AdapterProcessor;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
-import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
 import consulo.project.ui.notification.NotificationGroup;
 import consulo.project.ui.notification.NotificationService;
+import consulo.ui.Component;
+import consulo.ui.HasFocus;
+import consulo.ui.MessageBoxBuilder;
+import consulo.ui.MessageBoxes;
+import consulo.ui.MessageButtonRole;
 import consulo.ui.UIAccess;
 import consulo.ui.UIAction;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -40,9 +43,6 @@ import consulo.ui.event.details.KeyCode;
 import consulo.ui.event.details.KeyStroke;
 import consulo.ui.event.details.ModifiedInputDetails.Modifier;
 import consulo.ui.ex.action.*;
-import consulo.ui.ex.awt.MessageDialogBuilder;
-import consulo.ui.ex.awt.Messages;
-import consulo.ui.ex.awt.UIUtil;
 import consulo.ui.ex.content.Content;
 import consulo.undoRedo.CommandProcessor;
 import consulo.usage.*;
@@ -58,7 +58,6 @@ import org.jspecify.annotations.Nullable;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 
-import javax.swing.*;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -216,7 +215,7 @@ public class ReplaceInProjectManager {
         @RequiredUIAccess
         public void showSettings() {
             Content selectedContent = UsageViewContentManager.getInstance(myProject).getSelectedContent(true);
-            JComponent component = selectedContent == null ? null : selectedContent.getComponent();
+            Component component = selectedContent == null ? null : selectedContent.getUIComponent();
             ReplaceInProjectManager findInProjectManager = getInstance(myProject);
             findInProjectManager.replaceInProject(DataManager.getInstance().getDataContext(component), myFindModel);
         }
@@ -262,25 +261,33 @@ public class ReplaceInProjectManager {
         );
     }
 
-    public boolean showReplaceAllConfirmDialog(
+    /**
+     * @param parent component which asks the question, its window stays below the message box
+     * @return true if all occurrences have to be replaced
+     */
+    @RequiredUIAccess
+    public CompletableFuture<Boolean> showReplaceAllConfirmDialog(
+        Component parent,
         String usagesCount,
         String stringToFind,
         String filesCount,
         String stringToReplace
     ) {
-        return Messages.YES == MessageDialogBuilder.yesNo(
-                FindLocalize.findReplaceAllConfirmationTitle().get(),
-                FindLocalize.findReplaceAllConfirmation(
-                    usagesCount,
-                    XmlStringUtil.escapeText(stringToFind),
-                    filesCount,
-                    XmlStringUtil.escapeText(stringToReplace)
-                ).get()
-            )
-            .yesText(FindLocalize.findReplaceCommand().get())
-            .project(myProject)
-            .noText(CommonLocalize.buttonCancel().get())
-            .show();
+        return MessageBoxBuilder.<Boolean>create()
+            .asQuestion()
+            .title(FindLocalize.findReplaceAllConfirmationTitle())
+            .text(FindLocalize.findReplaceAllConfirmation(
+                usagesCount,
+                XmlStringUtil.escapeText(stringToFind),
+                filesCount,
+                XmlStringUtil.escapeText(stringToReplace)
+            ))
+            .richText()
+            .button(MessageButtonRole.YES, FindLocalize.findReplaceCommand(), true)
+            .asDefaultButton()
+            .button(MessageButtonRole.CANCEL, false)
+            .asExitButton()
+            .showAsync(parent);
     }
 
     private static Set<VirtualFile> getFiles(ReplaceContext replaceContext, boolean selectedOnly) {
@@ -323,15 +330,24 @@ public class ReplaceInProjectManager {
                     return;
                 }
                 Set<VirtualFile> files = getFiles(replaceContext, false);
-                if (files.size() < 2
-                    || showReplaceAllConfirmDialog(
+                if (files.size() < 2) {
+                    replaceUsagesUnderCommand(replaceContext, usages);
+                    return;
+                }
+                showReplaceAllConfirmDialog(
+                    replaceContext.getUsageView().getUIComponent(),
                     String.valueOf(usages.size()),
                     replaceContext.getFindModel().getStringToFind(),
                     String.valueOf(files.size()),
                     replaceContext.getFindModel().getStringToReplace()
-                )) {
-                    replaceUsagesUnderCommand(replaceContext, usages);
-                }
+                ).thenAcceptAsync(
+                    confirmed -> {
+                        if (Boolean.TRUE.equals(confirmed)) {
+                            replaceUsagesUnderCommand(replaceContext, usages);
+                        }
+                    },
+                    UIAccess.current()
+                );
             }
 
             @Override
@@ -556,11 +572,19 @@ public class ReplaceInProjectManager {
         List<Usage> usages = new ArrayList<>(usagesSet);
         Collections.sort(usages, UsageViewImpl.USAGE_COMPARATOR);
 
-        if (!ensureUsagesWritable(replaceContext, usages)) {
-            return;
-        }
-
         UIAccess uiAccess = UIAccess.current();
+        ensureUsagesWritable(replaceContext, usages).thenAcceptAsync(
+            writable -> {
+                if (Boolean.TRUE.equals(writable)) {
+                    replaceUsages(replaceContext, usages, uiAccess);
+                }
+            },
+            uiAccess
+        );
+    }
+
+    @RequiredUIAccess
+    private void replaceUsages(ReplaceContext replaceContext, List<Usage> usages, UIAccess uiAccess) {
         ChunkedReplacement replacement = new ChunkedReplacement(replaceContext, usages);
         replacement.start(uiAccess).whenComplete((result, error) -> uiAccess.give(() -> {
             UsageView usageView = replaceContext.getUsageView();
@@ -572,14 +596,14 @@ public class ReplaceInProjectManager {
             if (closeUsageViewIfEmpty(usageView, error == null && replacement.isSuccess())) {
                 return;
             }
-            IdeFocusManager.getGlobalInstance().doWhenFocusSettlesDown(
-                () -> IdeFocusManager.getGlobalInstance().requestFocus(usageView.getPreferredFocusableComponent(), true)
-            );
+            if (usageView.getUIPreferredFocusableComponent() instanceof HasFocus component) {
+                component.focus();
+            }
         }));
     }
 
     @RequiredUIAccess
-    private boolean ensureUsagesWritable(ReplaceContext replaceContext, Collection<? extends Usage> selectedUsages) {
+    private CompletableFuture<Boolean> ensureUsagesWritable(ReplaceContext replaceContext, Collection<? extends Usage> selectedUsages) {
         Set<VirtualFile> readOnlyFiles = null;
         for (Usage usage : selectedUsages) {
             VirtualFile file = ((UsageInFile)usage).getFile();
@@ -597,17 +621,13 @@ public class ReplaceInProjectManager {
         }
 
         if (hasReadOnlyUsages(selectedUsages)) {
-            int result = Messages.showOkCancelDialog(
-                replaceContext.getUsageView().getComponent(),
-                FindLocalize.findReplaceOccurrencesInReadOnlyFilesPrompt().get(),
-                FindLocalize.findReplaceOccurrencesInReadOnlyFilesTitle().get(),
-                UIUtil.getWarningIcon()
-            );
-            if (result != Messages.OK) {
-                return false;
-            }
+            return MessageBoxes.okCancel()
+                .asWarning()
+                .title(FindLocalize.findReplaceOccurrencesInReadOnlyFilesTitle())
+                .text(FindLocalize.findReplaceOccurrencesInReadOnlyFilesPrompt())
+                .showAsync(replaceContext.getUsageView().getUIComponent());
         }
-        return true;
+        return CompletableFuture.completedFuture(true);
     }
 
     private boolean closeUsageViewIfEmpty(UsageView usageView, boolean success) {

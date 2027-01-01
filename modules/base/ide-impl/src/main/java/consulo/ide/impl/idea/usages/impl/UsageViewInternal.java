@@ -15,7 +15,6 @@
  */
 package consulo.ide.impl.idea.usages.impl;
 
-import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.content.Content;
 import consulo.usage.UsageViewPresentation;
@@ -33,9 +32,6 @@ public interface UsageViewInternal extends UsageViewEx {
      */
     @RequiredUIAccess
     Content addContent(UsageViewPresentation presentation);
-
-    @RequiredUIAccess
-    Component getUIComponent();
 
     @RequiredUIAccess
     void expandRoot();

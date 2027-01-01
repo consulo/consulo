@@ -1,5 +1,5 @@
 /*
- * Copyright 2013-2026 consulo.io
+ * Copyright 2013-2022 consulo.io
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,28 +13,26 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.usage;
+package consulo.usage.impl.internal;
 
-import consulo.disposer.Disposable;
-import consulo.ui.Component;
+import consulo.annotation.component.ServiceImpl;
+import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
-import org.jspecify.annotations.Nullable;
-
-import java.util.List;
+import consulo.usage.UsagePreviewPanel;
+import consulo.usage.UsagePreviewPanelFactory;
+import consulo.usage.UsageViewPresentation;
+import jakarta.inject.Singleton;
 
 /**
- * The code around a usage, for the views which list them.
- *
  * @author VISTALL
- * @since 2026-12-31
- * @see UsagePreviewPanelFactory#createPreview
+ * @since 20-Apr-22
  */
-public interface UsagePreview extends Disposable {
-    Component getUIComponent();
-
-    /**
-     * @param infos null means there are no usages to show
-     */
+@Singleton
+@ServiceImpl
+public class UsagePreviewPanelFactoryImpl implements UsagePreviewPanelFactory {
+    @Override
     @RequiredUIAccess
-    void updateLayout(@Nullable List<? extends UsageInfo> infos);
+    public UsagePreviewPanel createPreviewPanel(Project project, UsageViewPresentation presentation, boolean isEditor) {
+        return new UsagePreviewPanelImpl(project, presentation, isEditor);
+    }
 }

@@ -38,4 +38,9 @@ public class UnifiedHierarchyBrowserFactory implements HierarchyBrowserFactory {
     public @Nullable HierarchyBrowser createBrowser(Project project, HierarchyModel<? extends PsiElement> model) {
         return null;
     }
+
+    @Override
+    public boolean isSupported() {
+        return false;
+    }
 }

@@ -128,6 +128,7 @@ module consulo.language.editor.api {
         consulo.test.impl,
         consulo.language.editor.impl,
         consulo.lsp.ide.impl,
+        consulo.usage.impl,
         consulo.web.ide;
 
     exports consulo.language.editor.internal.inlay to

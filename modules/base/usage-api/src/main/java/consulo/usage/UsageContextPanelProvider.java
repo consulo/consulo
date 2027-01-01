@@ -15,22 +15,22 @@
  */
 package consulo.usage;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ExtensionAPI;
-import consulo.component.extension.ExtensionPointName;
+import consulo.localize.LocalizeValue;
+import consulo.ui.annotation.RequiredUIAccess;
 
 @ExtensionAPI(ComponentScope.PROJECT)
 public interface UsageContextPanelProvider {
-    ExtensionPointName<UsageContextPanelProvider> EP_NAME = ExtensionPointName.create(UsageContextPanelProvider.class);
-
-    
+    @RequiredUIAccess
     UsageContextPanel create(UsageView usageView);
 
     /**
      * E.g. Call hierarchy is not available for variable usages
      */
+    @RequiredReadAction
     boolean isAvailableFor(UsageView usageView);
 
-    
-    String getTabTitle();
+    LocalizeValue getTabTitle();
 }

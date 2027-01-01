@@ -19,21 +19,16 @@ import consulo.application.progress.ProgressIndicator;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.List;
 import java.util.function.Supplier;
 
 /**
  * @author max
  */
 public class FindUsagesProcessPresentation {
-    public static final String NAME_WITH_MNEMONIC_KEY = "NameWithMnemonic";
     private final UsageViewPresentation myUsageViewPresentation;
 
-    private List<Action> myNotFoundActions;
     private boolean myShowPanelIfOnlyOneUsage;
     private boolean myShowNotFoundMessage;
     private Supplier<ProgressIndicator> myProgressIndicatorFactory;
@@ -44,18 +39,6 @@ public class FindUsagesProcessPresentation {
 
     public FindUsagesProcessPresentation(UsageViewPresentation presentation) {
         myUsageViewPresentation = presentation;
-    }
-
-    public void addNotFoundAction(Action action) {
-        if (myNotFoundActions == null) {
-            myNotFoundActions = new ArrayList<>();
-        }
-        myNotFoundActions.add(action);
-    }
-
-    
-    public List<Action> getNotFoundActions() {
-        return myNotFoundActions == null ? Collections.<Action>emptyList() : myNotFoundActions;
     }
 
     public boolean isShowNotFoundMessage() {

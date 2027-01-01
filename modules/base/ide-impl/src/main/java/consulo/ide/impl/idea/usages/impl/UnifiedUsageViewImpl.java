@@ -83,6 +83,7 @@ import consulo.usage.UsageViewContentManager;
 import consulo.usage.UsageViewManager;
 import consulo.usage.UsageViewPresentation;
 import consulo.usage.UsageViewSettings;
+import consulo.usage.impl.internal.UsageContextPanels;
 import consulo.usage.internal.UsageDataUtil;
 import consulo.usage.internal.UsageViewElementsListener;
 import consulo.usage.localize.UsageLocalize;
@@ -95,7 +96,6 @@ import consulo.virtualFileSystem.ReadonlyStatusHandler;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -152,7 +152,9 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
     private @Nullable Tree<Object> myTree;
     private @Nullable DockLayout myRootLayout;
     private @Nullable TwoComponentSplitLayout mySplitLayout;
-    private @Nullable UnifiedUsagePreviewPanel myPreviewPanel;
+    private @Nullable UsageContextPanels myContextPanels;
+    private @Nullable Component myAdditionalComponent;
+    private @Nullable DockLayout myLowerPane;
 
     public UnifiedUsageViewImpl(
         Project project,
@@ -222,7 +224,7 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
     @Override
     @RequiredUIAccess
     public Content addContent(UsageViewPresentation presentation) {
-        Content content = UsageViewContentManager.getInstance(myProject).addUIContent(
+        Content content = UsageViewContentManager.getInstance(myProject).addContent(
             presentation.getTabText(),
             presentation.getTabName(),
             presentation.getToolwindowTitle(),
@@ -346,17 +348,34 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
     @RequiredUIAccess
     private void rebuildLowerPane() {
         DockLayout rootLayout = myRootLayout;
-        if (rootLayout == null || myLowerPaneActions.isEmpty()) {
+        if (rootLayout == null) {
             return;
         }
-        ActionToolbar toolbar = ActionToolbarFactory.getInstance().createActionToolbar(
-            "UsageViewLowerPane",
-            ActionGroup.newImmutableBuilder().addAll(myLowerPaneActions).build(),
-            ActionToolbar.Style.BUTTON
-        );
-        toolbar.setTargetUIComponent(rootLayout);
-        toolbar.updateActionsAsync();
-        rootLayout.bottom(toolbar.getUIComponent());
+        DockLayout oldLowerPane = myLowerPane;
+        if (oldLowerPane != null) {
+            rootLayout.remove(oldLowerPane);
+            myLowerPane = null;
+        }
+        if (myLowerPaneActions.isEmpty() && myAdditionalComponent == null) {
+            return;
+        }
+
+        DockLayout lowerPane = DockLayout.create();
+        if (myAdditionalComponent != null) {
+            lowerPane.center(myAdditionalComponent);
+        }
+        if (!myLowerPaneActions.isEmpty()) {
+            ActionToolbar toolbar = ActionToolbarFactory.getInstance().createActionToolbar(
+                "UsageViewLowerPane",
+                ActionGroup.newImmutableBuilder().addAll(myLowerPaneActions).build(),
+                ActionToolbar.Style.BUTTON
+            );
+            toolbar.setTargetUIComponent(rootLayout);
+            toolbar.updateActionsAsync();
+            lowerPane.bottom(toolbar.getUIComponent());
+        }
+        myLowerPane = lowerPane;
+        rootLayout.bottom(lowerPane);
     }
 
     @RequiredUIAccess
@@ -478,30 +497,29 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
             return;
         }
 
-        UnifiedUsagePreviewPanel previewPanel = myPreviewPanel;
-        boolean show = PreviewUsageAction.isPreviewUsages(myPresentation);
-        if (show == (previewPanel != null)) {
-            return;
-        }
-        if (previewPanel != null) {
-            myPreviewPanel = null;
-            splitLayout.setSecondComponent(null);
-            Disposer.dispose(previewPanel);
-            return;
+        UsageContextPanels contextPanels = myContextPanels;
+        if (contextPanels == null) {
+            contextPanels = new UsageContextPanels(this);
+            Disposer.register(this, contextPanels);
+            myContextPanels = contextPanels;
         }
 
-        previewPanel = new UnifiedUsagePreviewPanel(myProject);
-        Disposer.register(this, previewPanel);
-        myPreviewPanel = previewPanel;
-        splitLayout.setSecondComponent(previewPanel.getUIComponent());
-        splitLayout.setProportion(Math.round(UsageViewSettings.getInstance().getPreviewUsagesSplitterProportion() * 100));
-        updatePreview();
+        boolean show = PreviewUsageAction.isPreviewUsages(myPresentation);
+        if (show == contextPanels.isShown()) {
+            return;
+        }
+        contextPanels.setShown(show);
+        splitLayout.setSecondComponent(show ? contextPanels.getUIComponent() : null);
+        if (show) {
+            splitLayout.setProportion(Math.round(UsageViewSettings.getInstance().getPreviewUsagesSplitterProportion() * 100));
+            updatePreview();
+        }
     }
 
     @RequiredUIAccess
     private void updatePreview() {
-        UnifiedUsagePreviewPanel previewPanel = myPreviewPanel;
-        if (previewPanel == null) {
+        UsageContextPanels contextPanels = myContextPanels;
+        if (contextPanels == null || !contextPanels.isShown()) {
             return;
         }
         List<UsageInfo> infos = new ArrayList<>();
@@ -510,7 +528,12 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
                 Collections.addAll(infos, adapter.getMergedInfos());
             }
         }
-        previewPanel.updateLayout(infos.isEmpty() ? null : infos);
+        contextPanels.updateLayout(infos.isEmpty() ? null : infos);
+    }
+
+    @Override
+    public UsageTarget[] getTargets() {
+        return myTargets;
     }
 
     @Override
@@ -915,7 +938,10 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
     }
 
     @Override
-    public void setAdditionalComponent(@Nullable JComponent component) {
+    @RequiredUIAccess
+    public void setAdditionalComponent(@Nullable Component component) {
+        myAdditionalComponent = component;
+        rebuildLowerPane();
     }
 
     @Override
@@ -1035,8 +1061,9 @@ public class UnifiedUsageViewImpl implements UsageViewInternal {
     }
 
     @Override
-    public JComponent getComponent() {
-        throw new UnsupportedOperationException("The unified usage view has no Swing component, use getUIComponent()");
+    @RequiredUIAccess
+    public Component getUIPreferredFocusableComponent() {
+        return myTree != null ? myTree : getUIComponent();
     }
 
     @Override

@@ -40,7 +40,6 @@ import consulo.ui.ValueComponent;
 import consulo.ui.WidthAndHeight;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnAction;
-import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.ui.ex.dialog.DialogDescriptor;
 import consulo.ui.ex.dialog.DialogService;
 import consulo.ui.ex.dialog.DialogValue;
@@ -213,29 +212,19 @@ public class AutomaticRenamingDialog extends DialogDescriptor {
         Label usageFileLabel = Label.create(LocalizeValue.empty());
         myUsageFileLabel = usageFileLabel;
 
-        Component content;
-        if (myProject.getApplication().isUnifiedApplication()) {
-            DockLayout layout = DockLayout.create(Space.SMALL);
-            layout.center(tablePanel);
-            layout.bottom(usageFileLabel);
-            content = layout;
-        }
-        else {
-            UsagePreviewPanel previewPanel = UsagePreviewPanelFactory.getInstance().createPreviewPanel(myProject, new UsageViewPresentation());
-            Disposer.register(uiDisposable, previewPanel);
-            previewPanel.updateLayout(null);
-            myUsagePreviewPanel = previewPanel;
+        UsagePreviewPanel previewPanel = UsagePreviewPanelFactory.getInstance().createPreviewPanel(myProject, new UsageViewPresentation());
+        Disposer.register(uiDisposable, previewPanel);
+        previewPanel.updateLayout(null);
+        myUsagePreviewPanel = previewPanel;
 
-            DockLayout previewLayout = DockLayout.create();
-            previewLayout.top(usageFileLabel);
-            previewLayout.center(TargetAWT.wrap(previewPanel.createComponent()));
+        DockLayout previewLayout = DockLayout.create();
+        previewLayout.top(usageFileLabel);
+        previewLayout.center(previewPanel.getUIComponent());
 
-            TwoComponentSplitLayout splitLayout = TwoComponentSplitLayout.create(SplitLayoutPosition.VERTICAL);
-            splitLayout.setFirstComponent(tablePanel);
-            splitLayout.setSecondComponent(previewLayout);
-            splitLayout.setProportion(50);
-            content = splitLayout;
-        }
+        TwoComponentSplitLayout splitLayout = TwoComponentSplitLayout.create(SplitLayoutPosition.VERTICAL);
+        splitLayout.setFirstComponent(tablePanel);
+        splitLayout.setSecondComponent(previewLayout);
+        splitLayout.setProportion(50);
 
         Toast errorToast = Toast.create();
         errorToast.addStyle(ToastStyle.ERROR);
@@ -244,7 +233,7 @@ public class AutomaticRenamingDialog extends DialogDescriptor {
 
         DockLayout root = DockLayout.create(Space.SMALL);
         root.top(Label.create(LocalizeValue.of(myRenamer.getDialogDescription())));
-        root.center(content);
+        root.center(splitLayout);
         root.bottom(errorToast);
 
         if (!myRows.isEmpty()) {

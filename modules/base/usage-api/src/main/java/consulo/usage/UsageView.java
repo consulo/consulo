@@ -7,6 +7,7 @@ import consulo.content.scope.SearchScope;
 import consulo.disposer.Disposable;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
+import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.action.AnActionEvent;
@@ -14,7 +15,6 @@ import consulo.ui.ex.action.DumbAwareAction;
 import consulo.util.dataholder.Key;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
@@ -86,7 +86,11 @@ public interface UsageView extends Disposable {
     default void setRerunAction(@RequiredUIAccess Runnable rerunAction, BooleanSupplier enabled) {
     }
 
-    void setAdditionalComponent(@Nullable JComponent component);
+    /**
+     * @param component shown under the usages, null removes it
+     */
+    @RequiredUIAccess
+    void setAdditionalComponent(@Nullable Component component);
 
     default void addPerformOperationAction(
         @RequiredUIAccess Runnable processRunnable,
@@ -110,6 +114,13 @@ public interface UsageView extends Disposable {
 
     UsageViewPresentation getPresentation();
 
+    /**
+     * What these usages are usages of
+     */
+    default UsageTarget[] getTargets() {
+        return UsageTarget.EMPTY_ARRAY;
+    }
+
     Set<Usage> getExcludedUsages();
 
     Set<Usage> getSelectedUsages();
@@ -118,10 +129,12 @@ public interface UsageView extends Disposable {
 
     List<Usage> getSortedUsages();
 
-    JComponent getComponent();
+    @RequiredUIAccess
+    Component getUIComponent();
 
-    default JComponent getPreferredFocusableComponent() {
-        return getComponent();
+    @RequiredUIAccess
+    default Component getUIPreferredFocusableComponent() {
+        return getUIComponent();
     }
 
     int getUsagesCount();

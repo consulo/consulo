@@ -25,7 +25,6 @@ import consulo.document.Document;
 import consulo.document.util.TextRange;
 import consulo.fileEditor.FileEditor;
 import consulo.fileEditor.FileEditorProvider;
-import consulo.fileEditor.FileEditorProviderManager;
 import consulo.fileEditor.impl.internal.OpenFileDescriptorImpl;
 import consulo.fileEditor.internal.FileEditorManagerEx;
 import consulo.fileEditor.text.TextEditorProvider;
@@ -54,7 +53,6 @@ import consulo.ui.ex.popup.JBPopup;
 import consulo.ui.image.Image;
 import consulo.undoRedo.CommandProcessor;
 import consulo.usage.UsageView;
-import consulo.usage.internal.ImplementationViewComponent;
 import consulo.util.lang.Comparing;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.status.FileStatusManager;
@@ -70,7 +68,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.BiFunction;
 
-public class ImplementationViewComponentImpl extends JPanel implements ImplementationViewComponent {
+public class ImplementationViewComponentImpl extends JPanel {
     private static final String TEXT_PAGE_KEY = "Text";
     private static final String BINARY_PAGE_KEY = "Binary";
 
@@ -92,7 +90,6 @@ public class ImplementationViewComponentImpl extends JPanel implements Implement
     private final ActionToolbar myToolbar;
     private JLabel myLabel;
 
-    @Override
     public void setHint(JBPopup hint, LocalizeValue title) {
         myHint = hint;
         myTitle = title.get();
@@ -290,7 +287,6 @@ public class ImplementationViewComponentImpl extends JPanel implements Implement
         });
     }
 
-    @Override
     public JComponent getComponent() {
         return this;
     }
@@ -400,7 +396,6 @@ public class ImplementationViewComponentImpl extends JPanel implements Implement
         return TargetAWT.to(IconDescriptorUpdaters.getIcon(psiFile.getNavigationElement(), 0));
     }
 
-    @Override
     public JComponent getPreferredFocusableComponent() {
         return myElements.length > 1 ? myFileChooser : myEditor.getContentComponent();
     }
@@ -572,7 +567,6 @@ public class ImplementationViewComponentImpl extends JPanel implements Implement
         return myElements;
     }
 
-    @Override
     @RequiredReadAction
     public UsageView showInUsageView() {
         return FindUtil.showInUsageView(null, collectNonBinaryElements(), myTitle, myEditor.getProject());

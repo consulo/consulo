@@ -49,20 +49,15 @@ import consulo.ui.UIAccess;
 import consulo.ui.event.ComponentEventListener;
 import consulo.ui.event.HyperlinkEvent;
 import consulo.ui.ex.action.KeyboardShortcut;
-import consulo.ui.ex.awt.Messages;
-import consulo.ui.ex.awt.UIUtil;
 import consulo.ui.ex.awt.util.Alarm;
 import consulo.ui.ex.keymap.util.KeymapUtil;
 import consulo.usage.*;
 import consulo.usage.localize.UsageLocalize;
-import consulo.util.collection.ArrayUtil;
 import consulo.util.lang.StringUtil;
 import consulo.util.lang.xml.XmlStringUtil;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
-import java.awt.event.ActionEvent;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -406,53 +401,25 @@ class SearchForUsagesRunnable implements Runnable {
                             return;
                         }
 
-                        List<Action> notFoundActions = myProcessPresentation.getNotFoundActions();
                         LocalizeValue message = UsageLocalize.dialogNoUsagesFoundIn(
                             StringUtil.decapitalize(myPresentation.getUsagesString()),
                             myPresentation.getScopeText()
                         );
 
-                        if (notFoundActions.isEmpty()) {
-                            List<String> lines = new ArrayList<>();
-                            lines.add(message.map((Function<String, String>) XmlStringUtil::escapeText).get());
-                            if (myOutOfScopeUsages.get() != 0) {
-                                lines.add(UsageViewManagerImpl.outOfScopeMessage(
-                                    myOutOfScopeUsages.get(),
-                                    mySearchScopeToWarnOfFallingOutOf
-                                ));
-                            }
-                            if (myProcessPresentation.isShowFindOptionsPrompt()) {
-                                lines.add(createOptionsHtml(mySearchFor));
-                            }
-                            NotificationType type = myOutOfScopeUsages.get() == 0 ? NotificationType.INFORMATION : NotificationType.WARNING;
-                            notifyByFindBalloon(createGotToOptionsListener(mySearchFor), type, myProcessPresentation, myProject, lines);
-                            findStartedBalloonShown.set(false);
+                        List<String> lines = new ArrayList<>();
+                        lines.add(message.map((Function<String, String>) XmlStringUtil::escapeText).get());
+                        if (myOutOfScopeUsages.get() != 0) {
+                            lines.add(UsageViewManagerImpl.outOfScopeMessage(
+                                myOutOfScopeUsages.get(),
+                                mySearchScopeToWarnOfFallingOutOf
+                            ));
                         }
-                        else {
-                            List<String> titles = new ArrayList<>(notFoundActions.size() + 1);
-                            titles.add(UsageLocalize.dialogButtonOk().get());
-                            for (Action action : notFoundActions) {
-                                Object value = action.getValue(FindUsagesProcessPresentation.NAME_WITH_MNEMONIC_KEY);
-                                if (value == null) {
-                                    value = action.getValue(Action.NAME);
-                                }
-
-                                titles.add((String) value);
-                            }
-
-                            int option = Messages.showDialog(
-                                myProject,
-                                message.get(),
-                                UsageLocalize.dialogTitleInformation().get(),
-                                ArrayUtil.toStringArray(titles),
-                                0,
-                                UIUtil.getInformationIcon()
-                            );
-
-                            if (option > 0) {
-                                notFoundActions.get(option - 1).actionPerformed(new ActionEvent(this, 0, titles.get(option)));
-                            }
+                        if (myProcessPresentation.isShowFindOptionsPrompt()) {
+                            lines.add(createOptionsHtml(mySearchFor));
                         }
+                        NotificationType type = myOutOfScopeUsages.get() == 0 ? NotificationType.INFORMATION : NotificationType.WARNING;
+                        notifyByFindBalloon(createGotToOptionsListener(mySearchFor), type, myProcessPresentation, myProject, lines);
+                        findStartedBalloonShown.set(false);
                     }
                 },
                 application.getNoneModalityState(),

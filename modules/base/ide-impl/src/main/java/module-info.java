@@ -77,6 +77,7 @@ open module consulo.ide.impl {
     requires consulo.file.template.api;
     requires consulo.file.template.impl;
     requires consulo.usage.api;
+    requires consulo.usage.impl;
     requires consulo.virtual.file.status.api;
     requires consulo.virtual.file.status.impl;
     requires consulo.application.content.impl;

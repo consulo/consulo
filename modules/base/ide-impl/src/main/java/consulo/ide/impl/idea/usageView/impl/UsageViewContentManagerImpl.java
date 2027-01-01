@@ -41,7 +41,6 @@ import jakarta.inject.Singleton;
 
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
 import java.util.Arrays;
 import java.util.List;
 
@@ -130,31 +129,6 @@ public class UsageViewContentManagerImpl extends UsageViewContentManager {
 
     @Override
     public Content addContent(
-        String contentName,
-        boolean reusable,
-        JComponent component,
-        boolean toOpenInNewTab,
-        boolean isLockable
-    ) {
-        return addContent(contentName, null, null, reusable, component, toOpenInNewTab, isLockable);
-    }
-
-    @Override
-    public Content addContent(
-        String contentName,
-        String tabName,
-        String toolwindowTitle,
-        boolean reusable,
-        JComponent component,
-        boolean toOpenInNewTab,
-        boolean isLockable
-    ) {
-        Content content = ContentFactory.getInstance().createContent(component, contentName, isLockable);
-        return addContent(content, tabName, toolwindowTitle, reusable, toOpenInNewTab);
-    }
-
-    @Override
-    public Content addUIContent(
         String contentName,
         @Nullable String tabName,
         @Nullable String toolwindowTitle,

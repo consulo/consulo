@@ -55,6 +55,7 @@ import consulo.ui.ex.awt.util.Alarm;
 import consulo.ui.ex.content.Content;
 import consulo.undoRedo.CommandProcessor;
 import consulo.usage.*;
+import consulo.usage.impl.internal.UsageContextPanels;
 import consulo.usage.internal.NullUsage;
 import consulo.usage.internal.UsageDataUtil;
 import consulo.usage.internal.UsageViewElementsListener;
@@ -148,9 +149,7 @@ public class UsageViewImpl implements UsageViewInternal {
         return o1.toString().compareTo(o2.toString());
     };
     public static final String HELP_ID = "ideaInterface.find";
-    private UsageContextPanel myCurrentUsageContextPanel;
-    private List<UsageContextPanelProvider> myUsageContextPanelProviders;
-    private UsageContextPanelProvider myCurrentUsageContextProvider;
+    private @Nullable UsageContextPanels myContextPanels; // accessed in EDT only
 
     private JPanel myCentralPanel; // accessed in EDT only
 
@@ -573,73 +572,26 @@ public class UsageViewImpl implements UsageViewInternal {
     @RequiredUIAccess
     private void updateUsagesContextPanels() {
         UIAccess.assertIsUIThread();
-        disposeUsageContextPanels();
-        if (isPreviewUsages()) {
-            myPreviewSplitter.setProportion(getUsageViewSettings().getPreviewUsagesSplitterProportion());
-            JBTabbedPane tabbedPane = new JBTabbedPane(SwingConstants.BOTTOM);
-            tabbedPane.setTabComponentInsets(null);
+        UsageContextPanels contextPanels = myContextPanels;
+        if (contextPanels == null) {
+            contextPanels = new UsageContextPanels(this);
+            Disposer.register(this, contextPanels);
+            myContextPanels = contextPanels;
+        }
 
-            List<UsageContextPanelProvider> extensions = UsageContextPanelProvider.EP_NAME.getExtensionList(myProject);
-            myUsageContextPanelProviders = ContainerUtil.filter(extensions, provider -> provider.isAvailableFor(this));
-            Map<String, JComponent> components = new LinkedHashMap<>();
-            for (UsageContextPanelProvider provider : myUsageContextPanelProviders) {
-                JComponent component;
-                if (myCurrentUsageContextProvider == null || myCurrentUsageContextProvider == provider) {
-                    myCurrentUsageContextProvider = provider;
-                    myCurrentUsageContextPanel = provider.create(this);
-                    component = myCurrentUsageContextPanel.createComponent();
-                }
-                else {
-                    component = new JLabel();
-                }
-                components.put(provider.getTabTitle(), component);
-            }
-            JBPanelWithEmptyText panel = new JBPanelWithEmptyText(new BorderLayout());
-            if (components.size() == 1) {
-                panel.add(components.values().iterator().next(), BorderLayout.CENTER);
-            }
-            else {
-                for (Map.Entry<String, JComponent> entry : components.entrySet()) {
-                    tabbedPane.addTab(entry.getKey(), entry.getValue());
-                }
-                int index = myUsageContextPanelProviders.indexOf(myCurrentUsageContextProvider);
-                tabbedPane.setSelectedIndex(index);
-                tabbedPane.addChangeListener(e -> {
-                    int currentIndex = tabbedPane.getSelectedIndex();
-                    UsageContextPanelProvider selectedProvider = myUsageContextPanelProviders.get(currentIndex);
-                    if (selectedProvider != myCurrentUsageContextProvider) {
-                        tabSelected(selectedProvider);
-                    }
-                });
-                panel.add(tabbedPane, BorderLayout.CENTER);
-            }
-            myPreviewSplitter.setSecondComponent(panel);
+        boolean show = isPreviewUsages();
+        if (show == contextPanels.isShown()) {
+            return;
         }
-        else {
-            myPreviewSplitter.setSecondComponent(null);
-            myPreviewSplitter.setProportion(1);
+        if (!show) {
+            saveSplitterProportions();
         }
+        contextPanels.setShown(show);
+        myPreviewSplitter.setSecondComponent(show ? (JComponent) TargetAWT.to(contextPanels.getUIComponent()) : null);
+        myPreviewSplitter.setProportion(show ? getUsageViewSettings().getPreviewUsagesSplitterProportion() : 1);
 
         myRootPanel.revalidate();
         myRootPanel.repaint();
-    }
-
-    @RequiredUIAccess
-    private void tabSelected(UsageContextPanelProvider provider) {
-        UIAccess.assertIsUIThread();
-        myCurrentUsageContextProvider = provider;
-        updateUsagesContextPanels();
-        updateOnSelectionChanged();
-    }
-
-    @RequiredUIAccess
-    private void disposeUsageContextPanels() {
-        UIAccess.assertIsUIThread();
-        if (myCurrentUsageContextPanel != null) {
-            saveSplitterProportions();
-            Disposer.dispose(myCurrentUsageContextPanel);
-            myCurrentUsageContextPanel = null;
-        }
     }
 
     public boolean isPreviewUsages() {
@@ -1228,9 +1180,9 @@ public class UsageViewImpl implements UsageViewInternal {
 
     @Override
     @RequiredUIAccess
-    public JComponent getPreferredFocusableComponent() {
+    public consulo.ui.Component getUIPreferredFocusableComponent() {
         UIAccess.assertIsUIThread();
-        return myTree != null ? myTree : getComponent();
+        return TargetAWT.wrap(myTree != null ? myTree : getComponent());
     }
 
     @Override
@@ -1239,9 +1191,8 @@ public class UsageViewImpl implements UsageViewInternal {
         return TargetAWT.wrap(getComponent());
     }
 
-    @Override
     @RequiredUIAccess
-    public JComponent getComponent() {
+    private JComponent getComponent() {
         UIAccess.assertIsUIThread();
         return myRootPanel == null ? new JLabel() : myRootPanel;
     }
@@ -1265,7 +1216,7 @@ public class UsageViewImpl implements UsageViewInternal {
             presentation.getTabName(),
             presentation.getToolwindowTitle(),
             true,
-            getComponent(),
+            getUIComponent(),
             presentation.isOpenInNewTab(),
             true
         );
@@ -1371,12 +1322,8 @@ public class UsageViewImpl implements UsageViewInternal {
     @RequiredUIAccess
     private void updateOnSelectionChanged() {
         UIAccess.assertIsUIThread();
-        if (myCurrentUsageContextPanel != null) {
-            try {
-                myCurrentUsageContextPanel.updateLayout(getSelectedUsageInfos());
-            }
-            catch (IndexNotReadyException ignore) {
-            }
+        if (myContextPanels != null && myContextPanels.isShown()) {
+            myContextPanels.updateLayout(getSelectedUsageInfos());
         }
     }
 
@@ -1444,7 +1391,9 @@ public class UsageViewImpl implements UsageViewInternal {
     @RequiredUIAccess
     public void dispose() {
         UIAccess.assertIsUIThread();
-        disposeUsageContextPanels();
+        if (myContextPanels != null && myContextPanels.isShown()) {
+            saveSplitterProportions();
+        }
         synchronized (lock) {
             isDisposed = true;
             cancelCurrentSearch();
@@ -1539,7 +1488,9 @@ public class UsageViewImpl implements UsageViewInternal {
     }
 
     @Override
-    public void setAdditionalComponent(@Nullable JComponent comp) {
+    @RequiredUIAccess
+    public void setAdditionalComponent(consulo.ui.@Nullable Component component) {
+        Component comp = TargetAWT.to(component);
         BorderLayout layout = (BorderLayout) myAdditionalComponent.getLayout();
         Component prev = layout.getLayoutComponent(myAdditionalComponent, BorderLayout.CENTER);
         if (prev == comp) {
@@ -2119,6 +2070,7 @@ public class UsageViewImpl implements UsageViewInternal {
         return myBuilder != null && myBuilder.isVisible(usage);
     }
 
+    @Override
     public UsageTarget[] getTargets() {
         return myTargets;
     }

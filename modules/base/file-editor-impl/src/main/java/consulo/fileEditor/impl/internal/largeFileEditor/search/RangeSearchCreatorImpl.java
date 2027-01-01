@@ -19,7 +19,7 @@ public final class RangeSearchCreatorImpl implements RangeSearchCreator {
                                               String titleName) {
         RangeSearchCallback rangeSearchCallback = new RangeSearchCallbackImpl();
         RangeSearch rangeSearch = new RangeSearch(virtualFile, project, rangeSearchCallback);
-        Content content = UsageViewContentManager.getInstance(project).addUIContent(
+        Content content = UsageViewContentManager.getInstance(project).addContent(
             titleName, null, null, true, new RangeSearchPanel(rangeSearch).getComponent(), false, true);
         rangeSearch.setContent(content);
 

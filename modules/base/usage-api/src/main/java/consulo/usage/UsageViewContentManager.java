@@ -13,7 +13,6 @@ import consulo.ui.ex.content.Content;
 import consulo.ui.image.Image;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
 
 /**
  * @author yole
@@ -24,31 +23,17 @@ public abstract class UsageViewContentManager {
         return project.getInstance(UsageViewContentManager.class);
     }
 
-    
-    public abstract Content addContent(
+    public Content addContent(
         String contentName,
         boolean reusable,
-        JComponent component,
+        Component component,
         boolean toOpenInNewTab,
         boolean isLockable
-    );
+    ) {
+        return addContent(contentName, null, null, reusable, component, toOpenInNewTab, isLockable);
+    }
 
-    
     public abstract Content addContent(
-        String contentName,
-        String tabName,
-        String toolwindowTitle,
-        boolean reusable,
-        JComponent component,
-        boolean toOpenInNewTab,
-        boolean isLockable
-    );
-
-    /**
-     * Same as {@link #addContent(String, String, String, boolean, JComponent, boolean, boolean)} for a view built from
-     * unified components.
-     */
-    public abstract Content addUIContent(
         String contentName,
         @Nullable String tabName,
         @Nullable String toolwindowTitle,

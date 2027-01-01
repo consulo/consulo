@@ -17,6 +17,7 @@ package consulo.usage;
 
 import consulo.navigation.NavigateOptions;
 import consulo.navigation.Navigatable;
+import consulo.util.lang.IntPair;
 import consulo.util.concurrent.coroutine.Coroutine;
 import consulo.navigation.NavigationRequest;
 import consulo.navigation.NavigationResult;
@@ -63,7 +64,6 @@ import consulo.util.lang.ref.SoftReference;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
 
-import java.awt.*;
 import java.lang.ref.Reference;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -94,7 +94,7 @@ public class UsageInfo2UsageAdapter implements UsageInModule, UsageInfoAdapter, 
         myUsageInfo = usageInfo;
         myMergedUsageInfos = usageInfo;
 
-        Point data = ReadAction.compute(() -> {
+        IntPair data = ReadAction.compute(() -> {
             PsiElement element = getElement();
             PsiFile psiFile = usageInfo.getFile();
             Document document = psiFile == null ? null : PsiDocumentManager.getInstance(getProject()).getDocument(psiFile);
@@ -117,10 +117,10 @@ public class UsageInfo2UsageAdapter implements UsageInModule, UsageInfoAdapter, 
                     lineNumber = getLineNumber(document, startOffset);
                 }
             }
-            return new Point(offset, lineNumber);
+            return new IntPair(offset, lineNumber);
         });
-        myOffset = data.x;
-        myLineNumber = data.y;
+        myOffset = data.first;
+        myLineNumber = data.second;
         myModificationStamp = getCurrentModificationStamp();
     }
 

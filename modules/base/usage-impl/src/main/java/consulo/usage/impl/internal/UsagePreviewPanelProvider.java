@@ -13,33 +13,33 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.ide.impl.idea.usages.impl;
+package consulo.usage.impl.internal;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
+import consulo.localize.LocalizeValue;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.usage.UsageContextPanel;
 import consulo.usage.UsageContextPanelProvider;
 import consulo.usage.UsageView;
+import consulo.usage.localize.UsageLocalize;
 
-@ExtensionImpl
-/**
-* @author VISTALL
-* @since 28-Jun-22
-*/
+@ExtensionImpl(id = "preview", order = "first")
 public class UsagePreviewPanelProvider implements UsageContextPanelProvider {
-  
-  @Override
-  public UsageContextPanel create(UsageView usageView) {
-    return new UsagePreviewPanel(((UsageViewImpl)usageView).getProject(), usageView.getPresentation(), true);
-  }
+    @Override
+    @RequiredUIAccess
+    public UsageContextPanel create(UsageView usageView) {
+        return new UsagePreviewPanelImpl(usageView.getProject(), usageView.getPresentation(), true);
+    }
 
-  @Override
-  public boolean isAvailableFor(UsageView usageView) {
-    return true;
-  }
+    @Override
+    @RequiredReadAction
+    public boolean isAvailableFor(UsageView usageView) {
+        return true;
+    }
 
-  
-  @Override
-  public String getTabTitle() {
-    return "Preview";
-  }
+    @Override
+    public LocalizeValue getTabTitle() {
+        return UsageLocalize.tabTitlePreview();
+    }
 }

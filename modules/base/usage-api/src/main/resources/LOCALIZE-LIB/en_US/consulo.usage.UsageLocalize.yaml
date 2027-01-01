@@ -138,6 +138,10 @@ show.usages.only.usage:
     text: It''s the only usage in {0}
 sort.alphabetically.action.text:
     text: Sort Members Alphabetically
+tab.title.call.hierarchy:
+    text: Call Hierarchy
+tab.title.preview:
+    text: Preview
 usage.element.without.name:
     text: <anonymous>
 usage.excluded:

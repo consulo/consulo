@@ -31,17 +31,14 @@ public interface UsagePreviewPanelFactory {
         return Application.get().getInstance(UsagePreviewPanelFactory.class);
     }
 
-    
+    @RequiredUIAccess
     default UsagePreviewPanel createPreviewPanel(Project project, UsageViewPresentation presentation) {
         return createPreviewPanel(project, presentation, false);
     }
 
-    
-    UsagePreviewPanel createPreviewPanel(Project project, UsageViewPresentation presentation, boolean isEditor);
-
+    /**
+     * @param isEditor whether the code may be changed there
+     */
     @RequiredUIAccess
-    UsagePreview createPreview(Project project);
-
-    
-    UsageViewPresentation createEmpUsageViewPresentation();
+    UsagePreviewPanel createPreviewPanel(Project project, UsageViewPresentation presentation, boolean isEditor);
 }

@@ -15,9 +15,19 @@
  */
 package consulo.usage;
 
+import consulo.localize.LocalizeValue;
+import org.jspecify.annotations.Nullable;
+
+import java.util.List;
+
 /**
- * @author VISTALL
- * @since 2022-04-20
+ * Shows the code around the selected usages.
+ *
+ * @see UsagePreviewPanelFactory
  */
 public interface UsagePreviewPanel extends UsageContextPanel {
+    /**
+     * @return why these usages cannot be shown, empty if they can
+     */
+    LocalizeValue getCannotPreviewMessage(@Nullable List<? extends UsageInfo> infos);
 }

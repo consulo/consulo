@@ -39,7 +39,6 @@ import consulo.find.localize.FindLocalize;
 import consulo.ide.impl.idea.find.actions.ShowUsagesAction;
 import consulo.ide.impl.idea.find.replaceInProject.ReplaceInProjectManager;
 import consulo.ide.impl.idea.openapi.keymap.KeymapUtil;
-import consulo.ide.impl.idea.usages.impl.UnifiedUsagePreviewPanel;
 import consulo.ide.localize.IdeLocalize;
 import consulo.language.psi.scope.GlobalSearchScope;
 import consulo.language.psi.scope.GlobalSearchScopeUtil;
@@ -150,7 +149,7 @@ public class UnifiedFindPopupPanel implements FindUI {
     private MutableFlatDataModel<UsageInfoAdapter> myResultsModel;
     private ListBox<UsageInfoAdapter> myResultsList;
     private Label myPreviewTitle;
-    private UnifiedUsagePreviewPanel myUsagePreviewPanel;
+    private UsagePreviewPanel myUsagePreviewPanel;
     private Label myOKHintLabel;
     private Label myNavigationHintLabel;
     private Button myOKButton;
@@ -452,7 +451,8 @@ public class UnifiedFindPopupPanel implements FindUI {
         myResultsList.addDoubleClickListener(event -> navigateToSelectedUsage(null));
 
         myPreviewTitle = Label.create(LocalizeValue.empty());
-        myUsagePreviewPanel = new UnifiedUsagePreviewPanel(myProject);
+        myUsagePreviewPanel = UsagePreviewPanelFactory.getInstance()
+            .createPreviewPanel(myProject, myUsageViewPresentation, Registry.is("ide.find.as.popup.editable.code"));
         Disposer.register(myDisposable, myUsagePreviewPanel);
 
         CheckBox openOnNewTabBox = CheckBox.create(FindLocalize.findOpenInNewTabAction());
@@ -750,7 +750,7 @@ public class UnifiedFindPopupPanel implements FindUI {
         myUsagePreviewPanel.updateLayout(selection);
 
         LocalizeValue title = LocalizeValue.empty();
-        if (file != null && UnifiedUsagePreviewPanel.cannotPreviewMessage(selection).isEmpty()) {
+        if (file != null && myUsagePreviewPanel.getCannotPreviewMessage(selection).isEmpty()) {
             title = LocalizeValue.of(PathUtil.getFileName(file));
         }
         myPreviewTitle.setText(title);
@@ -773,12 +773,33 @@ public class UnifiedFindPopupPanel implements FindUI {
 
         if (validateModel.isReplaceState()
             && !openInFindWindow
-            && myResultsModel.getSize() > 1
-            && !ReplaceInProjectManager.getInstance(myProject)
-            .showReplaceAllConfirmDialog(myUsagesCount, getStringToFind(), myFilesCount, getStringToReplace())) {
+            && myResultsModel.getSize() > 1) {
+            // the question takes the focus, the popup must not close behind it
+            myCanClose.set(false);
+            ReplaceInProjectManager.getInstance(myProject)
+                .showReplaceAllConfirmDialog(
+                    getUIComponent(),
+                    myUsagesCount,
+                    getStringToFind(),
+                    myFilesCount,
+                    getStringToReplace()
+                )
+                .whenCompleteAsync(
+                    (confirmed, error) -> {
+                        myCanClose.set(true);
+                        if (Boolean.TRUE.equals(confirmed)) {
+                            doOK(validateModel, false);
+                        }
+                    },
+                    UIAccess.current()
+                );
             return;
         }
+        doOK(validateModel, openInFindWindow);
+    }
 
+    @RequiredUIAccess
+    private void doOK(FindModel validateModel, boolean openInFindWindow) {
         myHelper.getModel().copyFrom(validateModel);
         myHelper.getModel().setPromptOnReplace(openInFindWindow);
         myHelper.doOKAction();

@@ -15,17 +15,17 @@
  */
 package consulo.usage;
 
-import consulo.component.extension.ExtensionPointName;
 import consulo.disposer.Disposable;
-
+import consulo.ui.Component;
+import consulo.ui.annotation.RequiredUIAccess;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.*;
 import java.util.List;
 
 /**
- * Component showing additional information for the selected usage in the Usage View.
- * Examples: Preview, Data flow, Call hierarchy
+ * A view of the selected usages beside the list of usages - the code around them, who calls it, and the like.
+ *
+ * @see UsageContextPanelProvider
  */
 public interface UsageContextPanel extends Disposable {
     /**
@@ -33,8 +33,8 @@ public interface UsageContextPanel extends Disposable {
      *
      * @param infos null means there are no usages to show
      */
+    @RequiredUIAccess
     void updateLayout(@Nullable List<? extends UsageInfo> infos);
 
-    
-    JComponent createComponent();
+    Component getUIComponent();
 }

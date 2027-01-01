@@ -60,8 +60,9 @@ import consulo.ui.layout.ScrollableLayout;
 import consulo.ui.layout.SplitLayoutPosition;
 import consulo.ui.layout.TwoComponentSplitLayout;
 import consulo.usage.UsageInfo;
-import consulo.usage.UsagePreview;
+import consulo.usage.UsagePreviewPanel;
 import consulo.usage.UsagePreviewPanelFactory;
+import consulo.usage.UsageViewPresentation;
 import consulo.util.dataholder.Key;
 import consulo.virtualFileSystem.VirtualFile;
 import org.jspecify.annotations.Nullable;
@@ -116,7 +117,7 @@ public class TodoPanel implements UiDataProvider, Disposable {
     private final LoadingLayout<DockLayout> myLoadingLayout;
     private final DockLayout myRootLayout;
 
-    private @Nullable UsagePreview myPreview;
+    private @Nullable UsagePreviewPanel myPreview;
     private Occurrences myOccurrences = Occurrences.NONE;
     // the element below the root which was opened because it is new
     private @Nullable AbstractTreeNode myOpenedNode;
@@ -572,7 +573,7 @@ public class TodoPanel implements UiDataProvider, Disposable {
 
     @RequiredUIAccess
     private void updatePreviewPanel() {
-        UsagePreview preview = myPreview;
+        UsagePreviewPanel preview = myPreview;
         if (mySettings.showPreview == (preview != null)) {
             return;
         }
@@ -582,7 +583,7 @@ public class TodoPanel implements UiDataProvider, Disposable {
             Disposer.dispose(preview);
             return;
         }
-        preview = UsagePreviewPanelFactory.getInstance().createPreview(myProject);
+        preview = UsagePreviewPanelFactory.getInstance().createPreviewPanel(myProject, new UsageViewPresentation(), true);
         Disposer.register(this, preview);
         myPreview = preview;
         mySplitLayout.setSecondComponent(preview.getUIComponent());
@@ -597,7 +598,7 @@ public class TodoPanel implements UiDataProvider, Disposable {
         int request = ++myPreviewRequest;
         List<AbstractTreeNode> path = getSelectedPath();
         myExecutor.execute(myTree, () -> createUsages(findItem(path))).whenCompleteAsync((usages, error) -> {
-            UsagePreview preview = myPreview;
+            UsagePreviewPanel preview = myPreview;
             if (request == myPreviewRequest && preview != null && !myDisposed) {
                 preview.updateLayout(usages == null || usages.isEmpty() ? null : usages);
             }

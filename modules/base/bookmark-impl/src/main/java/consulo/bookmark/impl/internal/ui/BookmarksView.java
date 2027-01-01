@@ -80,8 +80,9 @@ import consulo.ui.layout.ScrollableLayout;
 import consulo.ui.layout.SplitLayoutPosition;
 import consulo.ui.layout.TwoComponentSplitLayout;
 import consulo.usage.UsageInfo;
-import consulo.usage.UsagePreview;
+import consulo.usage.UsagePreviewPanel;
 import consulo.usage.UsagePreviewPanelFactory;
+import consulo.usage.UsageViewPresentation;
 import consulo.util.dataholder.Key;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.event.BulkFileListener;
@@ -119,7 +120,7 @@ public class BookmarksView implements Disposable, UiDataProvider, OccurenceNavig
     private final Set<BookmarkGroup> myOpenedGroups = new HashSet<>();
 
     private boolean myVertical;
-    private @Nullable UsagePreview myPreview;
+    private @Nullable UsagePreviewPanel myPreview;
     private @Nullable Future<?> mySelectionFuture;
     private int myPreviewRequest;
     private volatile boolean myDisposed;
@@ -532,7 +533,7 @@ public class BookmarksView implements Disposable, UiDataProvider, OccurenceNavig
             myRootLayout.center(treeLayout);
             return;
         }
-        UsagePreview preview = UsagePreviewPanelFactory.getInstance().createPreview(myProject);
+        UsagePreviewPanel preview = UsagePreviewPanelFactory.getInstance().createPreviewPanel(myProject, new UsageViewPresentation(), true);
         Disposer.register(this, preview);
         myPreview = preview;
         TwoComponentSplitLayout splitLayout = TwoComponentSplitLayout.create(SplitLayoutPosition.HORIZONTAL);
@@ -548,7 +549,7 @@ public class BookmarksView implements Disposable, UiDataProvider, OccurenceNavig
         int request = ++myPreviewRequest;
         AbstractTreeNode<?> node = getSelectedNode();
         myExecutor.execute(myTree, () -> createUsages(node)).whenCompleteAsync((usages, error) -> {
-            UsagePreview preview = myPreview;
+            UsagePreviewPanel preview = myPreview;
             if (request == myPreviewRequest && preview != null && !myDisposed) {
                 preview.updateLayout(usages == null || usages.isEmpty() ? null : usages);
             }

@@ -36,6 +36,7 @@ open module consulo.desktop.awt.ide.impl {
     requires consulo.execution.impl;
     requires consulo.external.service.impl;
     requires consulo.file.editor.impl;
+    requires consulo.usage.impl;
     requires consulo.ide.impl;
     requires consulo.desktop.awt.editor.impl;
     requires consulo.desktop.awt.ui.impl;

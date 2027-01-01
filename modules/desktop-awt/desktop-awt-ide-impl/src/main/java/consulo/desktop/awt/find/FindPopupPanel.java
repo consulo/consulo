@@ -35,7 +35,6 @@ import consulo.ide.impl.idea.ui.ListFocusTraversalPolicy;
 import consulo.desktop.awt.ui.popup.PopupBorder;
 import consulo.ide.impl.idea.ui.WindowMoveListener;
 import consulo.ide.impl.idea.ui.WindowResizeListener;
-import consulo.ide.impl.idea.usages.impl.UsagePreviewPanel;
 import consulo.ide.localize.IdeLocalize;
 import consulo.language.editor.scratch.ScratchUtil;
 import consulo.language.editor.ui.awt.EditorTextField;
@@ -81,6 +80,7 @@ import consulo.ui.style.ComponentColors;
 import consulo.ui.util.TextWithMnemonic;
 import consulo.undoRedo.CommandProcessor;
 import consulo.usage.*;
+import consulo.usage.impl.internal.UsagePreviewPanelImpl;
 import consulo.usage.localize.UsageLocalize;
 import consulo.util.collection.ArrayUtil;
 import consulo.util.collection.ContainerUtil;
@@ -142,6 +142,8 @@ public class FindPopupPanel extends JBPanel<FindPopupPanel> implements FindUI {
     private final Alarm myPreviewUpdater;
     
     private final FindPopupScopeUI myScopeUI;
+    private static final int PREVIEW_LINES = 15;
+
     private JComponent myCodePreviewComponent;
     private SearchTextArea mySearchTextArea;
     private SearchTextArea myReplaceTextArea;
@@ -175,7 +177,7 @@ public class FindPopupPanel extends JBPanel<FindPopupPanel> implements FindUI {
     private JBTable myResultsPreviewTable;
     private DefaultTableModel myResultsPreviewTableModel;
     private SimpleColoredComponent myUsagePreviewTitle;
-    private UsagePreviewPanel myUsagePreviewPanel;
+    private UsagePreviewPanelImpl myUsagePreviewPanel;
     private DialogWrapper myDialog;
     private LoadingDecorator myLoadingDecorator;
     private int myLoadingHash;
@@ -736,12 +738,8 @@ public class FindPopupPanel extends JBPanel<FindPopupPanel> implements FindUI {
         myUsagePreviewTitle = new SimpleColoredComponent();
         myUsagePreviewTitle.setBorder(JBUI.Borders.empty(3, 8, 4, 8));
         myUsageViewPresentation = new UsageViewPresentation();
-        myUsagePreviewPanel = new UsagePreviewPanel(myProject, myUsageViewPresentation, Registry.is("ide.find.as.popup.editable.code")) {
-            @Override
-            public Dimension getPreferredSize() {
-                return new Dimension(myResultsPreviewTable.getWidth(), Math.max(getHeight(), getLineHeight() * 15));
-            }
-        };
+        myUsagePreviewPanel =
+            new UsagePreviewPanelImpl(myProject, myUsageViewPresentation, Registry.is("ide.find.as.popup.editable.code"));
         Disposer.register(myDisposable, myUsagePreviewPanel);
         final Runnable updatePreviewRunnable = () -> {
             if (Disposer.isDisposed(myDisposable)) {
@@ -840,7 +838,16 @@ public class FindPopupPanel extends JBPanel<FindPopupPanel> implements FindUI {
         rightBottomPanel.add(myReplaceAllButton);
         rightBottomPanel.add(myReplaceSelectedButton);
 
-        myCodePreviewComponent = myUsagePreviewPanel.createComponent();
+        myCodePreviewComponent = new JPanel(new BorderLayout()) {
+            @Override
+            public Dimension getPreferredSize() {
+                return new Dimension(
+                    myResultsPreviewTable.getWidth(),
+                    Math.max(getHeight(), myUsagePreviewPanel.getLineHeight() * PREVIEW_LINES)
+                );
+            }
+        };
+        myCodePreviewComponent.add(TargetAWT.to(myUsagePreviewPanel.getUIComponent()), BorderLayout.CENTER);
         JPanel previewPanel = new JPanel(new BorderLayout());
         Wrapper usagePreviewBorderWrapper = new Wrapper(myUsagePreviewTitle);
         usagePreviewBorderWrapper.setBorder(JBUI.Borders.customLine(0, 0, 1, 0));
@@ -1028,23 +1035,42 @@ public class FindPopupPanel extends JBPanel<FindPopupPanel> implements FindUI {
 
         ValidationInfo validationInfo = getValidationInfo(validateModel);
 
-        if (validationInfo == null) {
-            if (validateModel.isReplaceState() &&
-                !openInFindWindow &&
-                myResultsPreviewTable.getRowCount() > 1 &&
-                !ReplaceInProjectManager.getInstance(myProject)
-                    .showReplaceAllConfirmDialog(myUsagesCount, getStringToFind(), myFilesCount, getStringToReplace())) {
-                return;
-            }
-            myHelper.getModel().copyFrom(validateModel);
-            myHelper.getModel().setPromptOnReplace(openInFindWindow);
-            myHelper.doOKAction();
-        }
-        else {
+        if (validationInfo != null) {
             LocalizeValue message = validationInfo.message;
             Messages.showMessageDialog(this, message.get(), CommonLocalize.titleError().get(), UIUtil.getErrorIcon());
             return;
         }
+
+        if (validateModel.isReplaceState() && !openInFindWindow && myResultsPreviewTable.getRowCount() > 1) {
+            // the question takes the focus, the popup must not close behind it
+            myCanClose.set(false);
+            ReplaceInProjectManager.getInstance(myProject)
+                .showReplaceAllConfirmDialog(
+                    getUIComponent(),
+                    myUsagesCount,
+                    getStringToFind(),
+                    myFilesCount,
+                    getStringToReplace()
+                )
+                .whenCompleteAsync(
+                    (confirmed, error) -> {
+                        myCanClose.set(true);
+                        if (Boolean.TRUE.equals(confirmed)) {
+                            doOK(validateModel, false);
+                        }
+                    },
+                    UIAccess.current()
+                );
+            return;
+        }
+        doOK(validateModel, openInFindWindow);
+    }
+
+    @RequiredUIAccess
+    private void doOK(FindModel validateModel, boolean openInFindWindow) {
+        myHelper.getModel().copyFrom(validateModel);
+        myHelper.getModel().setPromptOnReplace(openInFindWindow);
+        myHelper.doOKAction();
         myIsPinned.set(false);
         myDialog.doCancelAction();
     }

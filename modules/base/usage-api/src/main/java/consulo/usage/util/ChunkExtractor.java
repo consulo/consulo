@@ -36,6 +36,7 @@ import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiFile;
 import consulo.logging.Logger;
 import consulo.project.Project;
+import consulo.ui.font.Font;
 import consulo.usage.*;
 import consulo.util.collection.FactoryMap;
 import consulo.util.lang.CharArrayUtil;
@@ -44,7 +45,6 @@ import consulo.util.lang.ref.SoftReference;
 import consulo.virtualFileSystem.fileType.FileType;
 import org.jspecify.annotations.Nullable;
 
-import java.awt.*;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;

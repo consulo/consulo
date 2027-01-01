@@ -13,49 +13,50 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.ide.impl.idea.usageView.impl;
+package consulo.usage.impl.internal;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
-import consulo.dataContext.DataContext;
-import consulo.ide.impl.idea.openapi.actionSystem.impl.SimpleDataContext;
-import consulo.ide.impl.idea.usages.impl.UsageViewImpl;
 import consulo.language.editor.hierarchy.StandardHierarchyKinds;
 import consulo.language.editor.internal.hierarchy.HierarchyBrowseService;
 import consulo.language.psi.PsiElement;
+import consulo.localize.LocalizeValue;
 import consulo.project.Project;
-import consulo.usage.*;
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.usage.PsiElementUsageTarget;
+import consulo.usage.UsageContextPanel;
+import consulo.usage.UsageContextPanelProvider;
+import consulo.usage.UsageTarget;
+import consulo.usage.UsageView;
+import consulo.usage.localize.UsageLocalize;
 
 @ExtensionImpl
 public class UsageContextCallHierarchyPanelProvider implements UsageContextPanelProvider {
     @Override
+    @RequiredUIAccess
     public UsageContextPanel create(UsageView usageView) {
-        return new UsageContextCallHierarchyPanel(((UsageViewImpl)usageView).getProject(), usageView.getPresentation());
+        return new UsageContextCallHierarchyPanel(usageView.getProject(), usageView.getPresentation());
     }
 
     @Override
     @RequiredReadAction
     public boolean isAvailableFor(UsageView usageView) {
-        UsageTarget[] targets = ((UsageViewImpl)usageView).getTargets();
-        if (targets.length == 0) {
+        UsageTarget[] targets = usageView.getTargets();
+        if (targets.length == 0 || !(targets[0] instanceof PsiElementUsageTarget target)) {
             return false;
         }
-        UsageTarget target = targets[0];
-        if (!(target instanceof PsiElementUsageTarget psiElementUsageTarget)) {
-            return false;
-        }
-        PsiElement element = psiElementUsageTarget.getElement();
+        PsiElement element = target.getElement();
         if (element == null || !element.isValid()) {
             return false;
         }
 
         Project project = element.getProject();
-        DataContext context = SimpleDataContext.getSimpleContext(PsiElement.KEY, element, SimpleDataContext.getProjectContext(project));
-        return HierarchyBrowseService.getInstance(project).isAvailable(StandardHierarchyKinds.CALL, context);
+        return HierarchyBrowseService.getInstance(project)
+            .isAvailable(StandardHierarchyKinds.CALL, UsageContextCallHierarchyPanel.createContext(project, element));
     }
 
     @Override
-    public String getTabTitle() {
-        return "Call Hierarchy";
+    public LocalizeValue getTabTitle() {
+        return UsageLocalize.tabTitleCallHierarchy();
     }
 }
