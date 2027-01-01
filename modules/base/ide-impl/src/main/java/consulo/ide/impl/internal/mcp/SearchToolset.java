@@ -29,6 +29,7 @@ import consulo.mcpServer.internal.SearchMatcher;
 import consulo.module.content.ProjectFileIndex;
 import consulo.project.Project;
 import consulo.util.lang.MathUtil;
+import consulo.util.lang.StringUtil;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.util.VirtualFileUtil;
 import jakarta.inject.Singleton;
@@ -71,14 +72,15 @@ public class SearchToolset implements McpToolset {
             )
             .handler(SearchToolset::searchFile);
 
+        String reportingEachMatch = ", reporting each match as path:line: text, "
+            + "with matched lines cut to " + SearchMatcher.MAX_LINE_LENGTH + " characters. "
+            + "Scans the content of project files directly rather than using an index, "
+            + "skipping excluded and ignored directories, binary files and files over "
+            + StringUtil.formatFileSize(FileSearcher.MAX_FILE_LENGTH) + ". "
+            + "Stops once limit matches are found.";
+
         registrar.tool("search_text")
-            .description(
-                "Finds project files containing the given text, reporting each match as path:line: text, "
-                    + "with matched lines cut to " + SearchMatcher.MAX_LINE_LENGTH + " characters. "
-                    + "Scans the content of project files directly rather than using an index, "
-                    + "skipping excluded and ignored directories, binary files and files over 1 MB. "
-                    + "Stops once limit matches are found."
-            )
+            .description("Finds project files containing the given text" + reportingEachMatch)
             .readOnly()
             .idempotent()
             .requiresProject()
@@ -92,12 +94,8 @@ public class SearchToolset implements McpToolset {
 
         registrar.tool("search_regex")
             .description(
-                "Finds project files whose lines match the given Java regular expression, reporting each match as path:line: text, "
-                    + "with matched lines cut to " + SearchMatcher.MAX_LINE_LENGTH + " characters. "
-                    + "The pattern is matched against one line at a time, so it cannot span lines. "
-                    + "Scans the content of project files directly rather than using an index, "
-                    + "skipping excluded and ignored directories, binary files and files over 1 MB. "
-                    + "Stops once limit matches are found."
+                "Finds project files whose lines match the given Java regular expression" + reportingEachMatch
+                    + " The pattern is matched against one line at a time, so it cannot span lines."
             )
             .readOnly()
             .idempotent()
@@ -137,7 +135,7 @@ public class SearchToolset implements McpToolset {
         boolean caseSensitive = context.getBoolean("caseSensitive");
         int limit = MathUtil.clamp(context.getInt("limit"), 1, MAX_LIMIT);
 
-        String query = regex ? context.getString("pattern") : context.getString("text");
+        String query = context.getString(regex ? "pattern" : "text");
         Pattern pattern = SearchMatcher.compile(query, regex, caseSensitive);
 
         return McpToolActions.readAction(project, () -> {
