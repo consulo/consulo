@@ -75,6 +75,7 @@ module consulo.language.editor.impl {
         consulo.desktop.awt.ui.impl,
         consulo.desktop.qt.ide.impl,
         consulo.ide.impl,
+        consulo.it,
         consulo.web.editor.impl;
     exports consulo.language.editor.impl.internal.intention.preview to
         consulo.desktop.awt.ide.impl,
