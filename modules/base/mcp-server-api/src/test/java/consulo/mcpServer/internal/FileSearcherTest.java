@@ -160,7 +160,7 @@ public class FileSearcherTest {
     public void hugeFilesAreSkippedWithoutBeingRead() throws Exception {
         try (SearcherFixture fixture = new SearcherFixture(null, 10)) {
             VirtualFile file = fixture.file();
-            when(file.getLength()).thenReturn(2 * 1024 * 1024L);
+            when(file.getLength()).thenReturn(20 * 1024 * 1024L);
 
             assertThat(fixture.process(file)).isTrue();
             assertThat(fixture.toResult().getContent()).containsExactly("");

@@ -31,7 +31,7 @@ import java.util.regex.Pattern;
  * @since 2026-12-30
  */
 public class FileSearcher implements Predicate<VirtualFile> {
-    private static final int MAX_FILE_LENGTH = 1024 * 1024;
+    public static final int MAX_FILE_LENGTH = 10 * 1024 * 1024;
     private static final int MAX_RESULT_LENGTH = 90_000;
 
     private final Project myProject;
