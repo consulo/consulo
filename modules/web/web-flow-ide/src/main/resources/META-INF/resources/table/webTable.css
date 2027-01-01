@@ -10,6 +10,11 @@
     background-color: transparent;
 }
 
+/* the rows scroll under the header, so it takes the colour of what the table lies on instead of showing them through */
+.web-table::part(header-cell) {
+    background-color: var(--consulo-tabbed-pane-background, var(--aura-surface-color-solid));
+}
+
 @property --consulo-table-row-selection {
     syntax: '<color>';
     inherits: true;
