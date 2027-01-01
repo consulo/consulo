@@ -208,6 +208,7 @@ public class FileHistorySessionPartner implements VcsAppendableHistorySessionPar
             .createUIContent(panel.getUIComponent(), ContentUtilEx.getFullName(groupName.get(), getTabName()), true);
         content.putUserData(PANEL_KEY, panel);
         content.setDisposer(panel);
+        content.setUIPreferredFocusedComponent(panel::getPreferredFocusedComponent);
         content.setCloseable(true);
         getToolWindow(myVcs.getProject()).getContentManager().addContent(content);
         selectContent(panel);

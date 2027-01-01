@@ -19,6 +19,7 @@ import consulo.dataContext.UiDataProvider;
 import consulo.language.editor.PlatformDataKeys;
 import consulo.project.Project;
 import consulo.ui.Component;
+import consulo.ui.HasFocus;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.awtUnsafe.TargetAWT;
 import consulo.ui.ex.content.Content;
@@ -52,8 +53,17 @@ public class UnifiedContentManager extends ContentManagerBase {
     }
 
     @Override
+    @RequiredUIAccess
     public AsyncResult<Void> requestFocus(@Nullable Content content, boolean forced) {
-        return AsyncResult.resolved();  //TODO [VISTALL]
+        Content toSelect = content == null ? getSelectedContent() : content;
+        if (toSelect == null) {
+            return AsyncResult.rejected();
+        }
+        // a content which names nothing answers with its whole component, which is a layout and takes no focus
+        if (toSelect.getUIPreferredFocusableComponent() instanceof HasFocus component) {
+            component.focus();
+        }
+        return AsyncResult.resolved();
     }
 
     @RequiredUIAccess

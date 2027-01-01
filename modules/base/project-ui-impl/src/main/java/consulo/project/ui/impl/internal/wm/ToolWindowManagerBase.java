@@ -265,7 +265,12 @@ public abstract class ToolWindowManagerBase extends ToolWindowManagerEx implemen
 
     // region Abstract Platform Dependent Staff
     @RequiredUIAccess
-    protected abstract void requestFocusInToolWindow(String id, boolean forced);
+    protected void requestFocusInToolWindow(String id, boolean forced) {
+        ToolWindow toolWindow = getToolWindow(id);
+        if (toolWindow != null) {
+            toolWindow.getContentManager().requestFocus(null, forced);
+        }
+    }
 
     @RequiredUIAccess
     protected abstract void removeWindowedDecorator(WindowInfoImpl info);

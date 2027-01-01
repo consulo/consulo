@@ -53,7 +53,6 @@ import consulo.logging.Logger;
 import consulo.navigation.Navigatable;
 import consulo.navigation.OpenFileDescriptorFactory;
 import consulo.platform.base.icon.PlatformIconGroup;
-import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
 import consulo.ui.Component;
 import consulo.ui.Label;
@@ -139,7 +138,7 @@ public class FileHistoryPanelImpl implements Disposable, UiDataProvider, CopyPro
     private final @Nullable TreeTable<TreeItem<VcsFileRevision>> myTreeTable;
     private List<TreeItem<VcsFileRevision>> myRoots = List.of();
 
-    private final Label myEmptyLabel = Label.create(CommonLocalize.treeNodeLoading());
+    private final Label myEmptyLabel = Label.create(VcsLocalize.historyEmpty());
     private final PlaceholderLayout myViewLayout = PlaceholderLayout.create();
     private final DetailsPanel myDetails;
     private final TwoComponentSplitLayout myDetailsSplitter;
@@ -148,6 +147,7 @@ public class FileHistoryPanelImpl implements Disposable, UiDataProvider, CopyPro
 
     private final MyDiffAction myDiffAction = new MyDiffAction();
     private final ActionGroup myPopupGroup;
+    private final ActionToolbar myToolbar;
     private final ScheduledFuture<?> myRefreshTimer;
 
     private volatile VcsHistorySession myHistorySession;
@@ -197,7 +197,8 @@ public class FileHistoryPanelImpl implements Disposable, UiDataProvider, CopyPro
         myTable = createTable(components.getColumns());
         myTreeTable = session.getHistoryAsTreeProvider() == null ? null : createTreeTable(components.getColumns());
         myViewLayout.setPlaceholder(DockLayout.create().center(myEmptyLabel));
-        myViewLayout.setPlaceholderVisibility(() -> myModel.getSize() == 0);
+        // the list is there while it is loading, else it could not take the focus
+        myViewLayout.setPlaceholderVisibility(() -> !myInRefresh && myModel.getSize() == 0);
 
         myDetails = new DetailsPanel(myProject);
         myDetailsSplitter = VcsSplitters.create(SplitLayoutPosition.HORIZONTAL, DETAILS_SPLITTER_KEY, 0.5f);
@@ -211,21 +212,21 @@ public class FileHistoryPanelImpl implements Disposable, UiDataProvider, CopyPro
 
         myPopupGroup = createActions(true);
         ActionGroup toolbarGroup = createActions(false);
-        ActionToolbar toolbar = ActionToolbarFactory.getInstance().createActionToolbar(
+        myToolbar = ActionToolbarFactory.getInstance().createActionToolbar(
             ActionPlaces.FILEHISTORY_VIEW_TOOLBAR,
             toolbarGroup,
             isStaticEmbedded ? ActionToolbar.Style.HORIZONTAL : ActionToolbar.Style.VERTICAL
         );
-        toolbar.setTargetUIComponent(mySplitter);
+        myToolbar.setTargetUIComponent(mySplitter);
         for (AnAction action : toolbarGroup.getChildren(null)) {
             action.registerCustomShortcutSet(mySplitter, this);
         }
 
         if (isStaticEmbedded) {
-            myRootLayout.top(toolbar.getUIComponent());
+            myRootLayout.top(myToolbar.getUIComponent());
         }
         else {
-            myRootLayout.left(toolbar.getUIComponent());
+            myRootLayout.left(myToolbar.getUIComponent());
         }
         myRootLayout.center(mySplitter);
         myRootLayout.putUserData(UiDataProvider.KEY, this);
@@ -240,6 +241,13 @@ public class FileHistoryPanelImpl implements Disposable, UiDataProvider, CopyPro
 
     public Component getUIComponent() {
         return myRootLayout;
+    }
+
+    /**
+     * The list of revisions, as it is shown now.
+     */
+    public Component getPreferredFocusedComponent() {
+        return isTreeShown() ? Objects.requireNonNull(myTreeTable) : myTable;
     }
 
     // region components
@@ -304,8 +312,7 @@ public class FileHistoryPanelImpl implements Disposable, UiDataProvider, CopyPro
 
     @RequiredUIAccess
     private void chooseView() {
-        Component view = isTreeShown() ? Objects.requireNonNull(myTreeTable) : myTable;
-        myViewLayout.setContent(ScrollableLayout.create(view));
+        myViewLayout.setContent(ScrollableLayout.create(getPreferredFocusedComponent()));
         myViewLayout.testPlaceholder();
     }
 
@@ -436,7 +443,7 @@ public class FileHistoryPanelImpl implements Disposable, UiDataProvider, CopyPro
         if ((virtualFile == null || !virtualFile.isValid()) && !myFilePath.getIOFile().exists()) {
             return VcsLocalize.historyFileNotFound(myFilePath.getName());
         }
-        return myInRefresh ? CommonLocalize.treeNodeLoading() : VcsLocalize.historyEmpty();
+        return VcsLocalize.historyEmpty();
     }
 
     private void refreshIfChanged() {
@@ -529,6 +536,7 @@ public class FileHistoryPanelImpl implements Disposable, UiDataProvider, CopyPro
     private void onSelectionChanged() {
         List<VcsFileRevision> selection = getSelection();
         myDetails.update(selection);
+        myToolbar.updateActionsAsync();
         if (!selection.isEmpty() && myRevisionSelectionListener != null) {
             myRevisionSelectionListener.accept(selection.get(0));
         }

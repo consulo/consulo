@@ -189,11 +189,6 @@ public class WebToolWindowManagerImpl extends ToolWindowManagerBase {
 
     @Override
     @RequiredUIAccess
-    protected void requestFocusInToolWindow(String id, boolean forced) {
-    }
-
-    @Override
-    @RequiredUIAccess
     protected void removeWindowedDecorator(WindowInfoImpl info) {
     }
 

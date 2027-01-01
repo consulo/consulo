@@ -143,6 +143,18 @@ public class FileHistoryTest {
         assertThat(contentManager().getContents()).filteredOn(content -> content.getDisplayName().endsWith("a.txt")).hasSize(1);
     }
 
+    @Test
+    public void listTakesTheFocusBeforeItIsLoaded() throws Exception {
+        BlockingQueue<Integer> revisions = show("a.txt");
+        waitFor("the tab must be opened", () -> isSelected("a.txt"));
+
+        HeadlessUIThread.run(() -> {
+            assertThat(table("a.txt")).isNotNull();
+            assertThat(content("a.txt").getUIPreferredFocusableComponent()).isSameAs(table("a.txt"));
+        });
+        revisions.add(END);
+    }
+
     private BlockingQueue<Integer> show(String name) {
         BlockingQueue<Integer> revisions = new LinkedBlockingQueue<>();
         myProvider.myRevisions.put(name, revisions);
