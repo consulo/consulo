@@ -13,6 +13,9 @@ import consulo.codeEditor.impl.internal.VisualLinesIterator;
 import consulo.codeEditor.internal.FoldingKeys;
 import consulo.codeEditor.markup.*;
 import consulo.colorScheme.internal.FontPreferences;
+import consulo.desktop.awt.editor.impl.internal.caret.model.CaretCursor;
+import consulo.desktop.awt.editor.impl.internal.caret.model.CaretRectangle;
+import consulo.desktop.awt.editor.impl.internal.caret.model.CaretRepaintMetrics;
 import consulo.desktop.awt.editor.impl.internal.LineFramePainter;
 import consulo.desktop.awt.editor.impl.internal.LineMarkerPresentationContextImpl;
 import consulo.desktop.awt.editor.impl.internal.gutter.AwtLineSeparatorBounds;
@@ -65,6 +68,7 @@ import java.util.function.Predicate;
 public final class EditorPainter implements TextDrawingCallback {
     private static final ColorValue CARET_LIGHT = new RGBColor(255, 255, 255);
     private static final ColorValue CARET_DARK = new RGBColor(0, 0, 0);
+    private static final int CARET_REPAINT_RECTANGLE_MARGIN = 1;
     private static final int CARET_DIRECTION_MARK_SIZE = 3;
     private static final char IDEOGRAPHIC_SPACE = '\u3000';
     private static final String WHITESPACE_CHARS = " \t" + IDEOGRAPHIC_SPACE;
@@ -96,21 +100,19 @@ public final class EditorPainter implements TextDrawingCallback {
         new Session(myView, g).paint();
     }
 
-    void repaintCarets() {
-        DesktopEditorImpl editor = myView.getEditor();
-        DesktopEditorImpl.CaretRectangle[] locations = editor.getCaretLocations(false);
-        if (locations == null) {
-            return;
-        }
-        int caretHeight = myView.getCaretHeight();
-        int topOverhang = editor.getSettings().isFullLineHeightCursor() ? 0 : myView.getTopOverhang();
-        for (DesktopEditorImpl.CaretRectangle location : locations) {
-            float x = (float) location.myPoint.getX();
-            int y = (int) location.myPoint.getY() - topOverhang;
-            float width = location.myWidth + CARET_DIRECTION_MARK_SIZE;
+    void repaintCarets(CaretCursor caretCursor) {
+        CaretRepaintMetrics metrics = caretCursor.repaintMetrics();
+        for (CaretRectangle location : caretCursor.locations()) {
+            float x = (float) location.getX();
+            int y = (int) location.getY() - metrics.caretTopOverhang();
+            float width = location.getWidth() + CARET_DIRECTION_MARK_SIZE;
             int xStart = (int) Math.floor(x - width);
             int xEnd = (int) Math.ceil(x + width);
-            editor.getContentComponent().repaint(xStart, y, xEnd - xStart, caretHeight);
+            // Due to how fractional scaling works, the exact rectangle in user space can map to physical pixels with
+            // a plus-minus-one-pixel error, so repainting exactly the tight bounds leaves thin uncovered strips.
+            Rectangle rectangle = new Rectangle(xStart, y, xEnd - xStart, metrics.caretHeight());
+            rectangle.grow(CARET_REPAINT_RECTANGLE_MARGIN, CARET_REPAINT_RECTANGLE_MARGIN);
+            myView.getEditor().getContentComponent().repaint(rectangle);
         }
     }
 
@@ -1647,29 +1649,29 @@ public final class EditorPainter implements TextDrawingCallback {
             if (myEditor.isStickyLinePainting()) {
                 return; // suppress caret painting on sticky lines panel
             }
-            DesktopEditorImpl.CaretRectangle[] locations = myEditor.getCaretLocations(true);
-            if (locations == null) {
+            CaretCursor caretCursor = myEditor.getCaretCursor(true);
+            if (caretCursor == null) {
                 return;
             }
 
             Graphics2D g = myGraphics;
-            int caretHeight = myView.getCaretHeight();
+            int caretHeight = caretCursor.repaintMetrics().caretHeight();
             EditorSettings settings = myEditor.getSettings();
-            int topOverhang = settings.isFullLineHeightCursor() ? 0 : myView.getTopOverhang();
+            int topOverhang = caretCursor.repaintMetrics().caretTopOverhang();
+            float opacity = caretCursor.blinkOpacity();
             ColorValue caretColor = myEditor.getColorsScheme().getColor(EditorColors.CARET_COLOR);
             if (caretColor == null) {
                 caretColor = new LightDarkColorValue(CARET_DARK, CARET_LIGHT);
             }
             int minX = myInsets.left;
-            for (DesktopEditorImpl.CaretRectangle location : locations) {
-                float x = (float) location.myPoint.getX();
-                int y = (int) location.myPoint.getY() - topOverhang + myYShift;
-                Caret caret = location.myCaret;
+            for (CaretRectangle location : caretCursor.locations()) {
+                float x = (float) location.getX();
+                int y = (int) location.getY() - topOverhang + myYShift;
+                Caret caret = location.getCaret();
                 CaretVisualAttributes attr = caret == null ? CaretVisualAttributes.getDefault() : caret.getVisualAttributes();
-                float opacity = myEditor.getCaretBlinkOpacity();
                 g.setColor(withOpacity(TargetAWT.to(attr.getColor() != null ? attr.getColor() : caretColor), opacity));
-                boolean isRtl = location.myIsRtl;
-                float width = location.myWidth;
+                boolean isRtl = location.isRtl();
+                float width = location.getWidth();
                 float startX = Math.max(minX, isRtl ? x - width : x);
 
                 CaretVisualAttributes.Shape shape = attr.getShape();

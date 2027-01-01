@@ -198,14 +198,29 @@ public class IdeRootPane extends JRootPane implements Disposable, UISettingsList
         return myContentPane = new IdePanePanel(new BorderLayout() {
             @Override
             public void layoutContainer(Container target) {
-                super.layoutContainer(target);
-
-                if (IslandsUI.isEnabled() && myStatusBar != null && myStatusBar.isVisible()) {
-                    Component center = getLayoutComponent(BorderLayout.CENTER);
-                    if (center != null) {
-                        center.setSize(center.getWidth(), center.getHeight() + IslandsUI.getIslandGap());
-                    }
+                Component center = getLayoutComponent(BorderLayout.CENTER);
+                if (center == null || !IslandsUI.isEnabled() || myStatusBar == null || !myStatusBar.isVisible()) {
+                    super.layoutContainer(target);
+                    return;
                 }
+
+                // every change of the size repaints the whole frame, so the center must get its final size at once
+                removeLayoutComponent(center);
+                try {
+                    super.layoutContainer(target);
+                }
+                finally {
+                    addLayoutComponent(center, BorderLayout.CENTER);
+                }
+
+                Insets insets = target.getInsets();
+                int top = insets.top;
+                Component north = getLayoutComponent(BorderLayout.NORTH);
+                if (north != null && north.isVisible()) {
+                    top = north.getY() + north.getHeight();
+                }
+                int bottom = myStatusBar.getY() + IslandsUI.getIslandGap();
+                center.setBounds(insets.left, top, target.getWidth() - insets.left - insets.right, Math.max(0, bottom - top));
             }
         });
     }

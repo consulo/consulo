@@ -18,6 +18,8 @@ import consulo.codeEditor.internal.CodeEditorAssertion;
 import consulo.codeEditor.util.EditorUtil;
 import consulo.colorScheme.EditorFontType;
 import consulo.colorScheme.TextAttributes;
+import consulo.desktop.awt.editor.impl.internal.caret.model.CaretCursor;
+import consulo.desktop.awt.editor.impl.internal.caret.model.CaretRepaintMetrics;
 import consulo.desktop.awt.editor.impl.internal.*;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
@@ -275,9 +277,13 @@ public class EditorViewImpl implements RealEditorView, TextDrawingCallback, Disp
         myPainter.paint(g);
     }
 
-    public void repaintCarets() {
+    public CaretRepaintMetrics getCaretRepaintMetrics() {
         assertIsDispatchThread();
-        myPainter.repaintCarets();
+        return new CaretRepaintMetrics(getCaretHeight(), myEditor.getSettings().isFullLineHeightCursor() ? 0 : getTopOverhang());
+    }
+
+    public void repaintCarets(CaretCursor caretCursor) {
+        myPainter.repaintCarets(caretCursor);
     }
 
     public Dimension getPreferredSize() {

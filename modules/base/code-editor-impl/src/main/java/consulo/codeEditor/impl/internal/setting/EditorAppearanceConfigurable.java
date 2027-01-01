@@ -100,8 +100,8 @@ public class EditorAppearanceConfigurable extends SimpleConfigurableByProperties
 
         ComboBox<EditorSettings.CaretEasing> caretEasingBox = ComboBox.create(Arrays.asList(EditorSettings.CaretEasing.values()));
         caretEasingBox.setTextRenderer(value -> switch (value) {
-            case NINJA -> LocalizeValue.localizeTODO("Ninja");
-            case EASE -> LocalizeValue.localizeTODO("Ease");
+            case NINJA -> LocalizeValue.localizeTODO("Snappy");
+            case EASE -> LocalizeValue.localizeTODO("Gliding");
         });
         propertyBuilder.add(caretEasingBox, editorSettings::getCaretEasing, editorSettings::setCaretEasing);
         caretEasingBox.setEnabled(editorSettings.isAnimatedCaret());

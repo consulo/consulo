@@ -148,6 +148,7 @@ class ImmediatePainter {
 
         EditorSettings settings = editor.getSettings();
         boolean isBlockCursor = editor.isInsertMode() == settings.isBlockCursor();
+        boolean isSmoothCaretMovement = settings.isAnimatedCaret();
         int lineHeight = editor.getLineHeight();
         int caretHeight = editor.myView.getCaretHeight();
         int ascent = editor.getAscent();
@@ -188,7 +189,7 @@ class ImmediatePainter {
 
         Caret caret = editor.getCaretModel().getPrimaryCaret();
         //noinspection ConstantConditions
-        float caretWidth = isBlockCursor ? editor.getCaretLocations(false)[0].myWidth
+        float caretWidth = isBlockCursor ? editor.getCaretCursor(false).locations().getFirst().getWidth()
             : JBUIScale.scale(caret.getVisualAttributes().getWidth(settings.getLineCursorWidth()));
         float caretShift = isBlockCursor ? 0 : caretWidth <= 1 ? 0 : 1 / JBUIScale.sysScale(g);
         Rectangle2D caretRectangle = new Rectangle2D.Float(p2x + width2 - caretShift, p2y - topOverhang,
@@ -207,7 +208,9 @@ class ImmediatePainter {
             fillRect(graphics, rectangle2, attributes2.getBackgroundColor());
             drawChar(graphics, c2, p2x, p2y + ascent, font2, attributes2.getForegroundColor());
 
-            fillRect(graphics, caretRectangle, getCaretColor(editor));
+            if (!isSmoothCaretMovement) {
+                fillRect(graphics, caretRectangle, getCaretColor(editor));
+            }
 
             fillRect(graphics, rectangle1, attributes1.getBackgroundColor());
             drawChar(graphics, c1, p2x - width1, p2y + ascent, font1, attributes1.getForegroundColor());

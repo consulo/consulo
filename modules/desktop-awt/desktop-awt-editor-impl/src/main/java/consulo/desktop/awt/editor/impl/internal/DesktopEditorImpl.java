@@ -1,6 +1,9 @@
 // Copyright 2000-2019 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.desktop.awt.editor.impl.internal;
 
+import consulo.desktop.awt.editor.impl.internal.caret.EditorCaretMutator;
+import consulo.desktop.awt.editor.impl.internal.caret.model.CaretCursor;
+import consulo.desktop.awt.editor.impl.internal.caret.model.CaretRepaintMetrics;
 import consulo.desktop.awt.editor.impl.internal.inlay.DesktopEditorContentInlays;
 import consulo.desktop.awt.ui.impl.components.LeftHandScrollbarLayout;
 import consulo.application.Application;
@@ -145,8 +148,6 @@ import java.text.AttributedString;
 import java.text.CharacterIterator;
 import java.util.*;
 import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
@@ -210,7 +211,7 @@ public class DesktopEditorImpl extends CodeEditorBase
 
     private final JScrollBar myVerticalScrollBar;
 
-    protected final CaretCursor myCaretCursor;
+    private final EditorCaretMutator myCaretMutator;
     private final ScrollingTimer myScrollingTimer = new ScrollingTimer();
 
     @SuppressWarnings("RedundantStringConstructorCall")
@@ -232,11 +233,6 @@ public class DesktopEditorImpl extends CodeEditorBase
     private int mySavedSelectionStart = -1;
     private int mySavedSelectionEnd = -1;
 
-    private static final EditorCaretRepaintService ourCaretBlinkingCommand = new EditorCaretRepaintService();
-
-    final Map<Caret, Pair<Point2D, LogicalPosition>> lastPosMap = new ConcurrentHashMap<>();
-    @Nullable ScheduledFuture<?> caretAnimationHandle = null;
-
     @MouseSelectionState
     private int myMouseSelectionState;
     private @Nullable FoldRegion myMouseSelectedRegion;
@@ -256,8 +252,6 @@ public class DesktopEditorImpl extends CodeEditorBase
     @MagicConstant(intValues = {VERTICAL_SCROLLBAR_LEFT, VERTICAL_SCROLLBAR_RIGHT})
     private int myScrollBarOrientation;
     private boolean myKeepSelectionOnMousePress;
-
-    private boolean myUpdateCursor;
 
     private long myMouseSelectionChangeTimestamp;
     private int mySavedCaretOffsetForDNDUndoHack;
@@ -327,8 +321,6 @@ public class DesktopEditorImpl extends CodeEditorBase
     public DesktopEditorImpl(Document document, boolean viewer, @Nullable Project project, EditorKind kind) {
         super(document, viewer, project, kind);
 
-        ourCaretBlinkingCommand.start();
-
         myScrollPane = new MyScrollPane(); // create UI after scheme initialization
 
         getScrollingModel().registerListeners();
@@ -391,7 +383,8 @@ public class DesktopEditorImpl extends CodeEditorBase
             }
         });
 
-        myCaretCursor = new CaretCursor();
+        myCaretMutator = new EditorCaretMutator(this);
+        Disposer.register(myDisposable, myCaretMutator);
 
         myFoldingModel.disableScrollingPositionAdjustment();
         myScrollBarOrientation = VERTICAL_SCROLLBAR_RIGHT;
@@ -812,9 +805,8 @@ public class DesktopEditorImpl extends CodeEditorBase
         mySoftWrapModel.reinitSettings();
         myCaretModel.reinitSettings();
         mySelectionModel.reinitSettings();
-        ourCaretBlinkingCommand.setBlinkCaret(mySettings.isBlinkCaret());
-        ourCaretBlinkingCommand.setBlinkPeriod(mySettings.getCaretBlinkPeriod());
         myView.reinitSettings();
+        myCaretMutator.reinitSettings();
         myFoldingModel.refreshSettings();
         myFoldingModel.rebuild();
         myInlayModel.reinitSettings();
@@ -879,8 +871,8 @@ public class DesktopEditorImpl extends CodeEditorBase
         myMouseMovedEvent = null;
         Disposer.dispose(myCaretModel);
         Disposer.dispose(mySoftWrapModel);
+        Disposer.dispose(myCaretMutator);
         Disposer.dispose(myView);
-        clearCaretThread();
 
         myFocusListeners.clear();
         myMouseListeners.clear();
@@ -895,11 +887,7 @@ public class DesktopEditorImpl extends CodeEditorBase
     }
 
     private void clearCaretThread() {
-        synchronized (ourCaretBlinkingCommand) {
-            if (ourCaretBlinkingCommand.myEditor == this) {
-                ourCaretBlinkingCommand.myEditor = null;
-            }
-        }
+        myCaretMutator.setBlinking(false);
     }
 
     private DesktopEditorLayeredPanel initComponent(@Nullable StickyLinesPanel panel) {
@@ -967,7 +955,7 @@ public class DesktopEditorImpl extends CodeEditorBase
         myEditorComponent.addFocusListener(new FocusAdapter() {
             @Override
             public void focusGained(FocusEvent e) {
-                myCaretCursor.activate();
+                myCaretMutator.setVisible(true);
                 for (Caret caret : myCaretModel.getAllCarets()) {
                     int caretLine = caret.getLogicalPosition().line;
                     repaintLines(caretLine, caretLine);
@@ -1032,7 +1020,7 @@ public class DesktopEditorImpl extends CodeEditorBase
                     return;
                 }
                 updateCaretCursor();
-                myCaretCursor.repaint();
+                repaintCarets(myCaretMutator.caretCursor());
             }
         });
 
@@ -1296,9 +1284,7 @@ public class DesktopEditorImpl extends CodeEditorBase
 
     @TestOnly
     public void setCaretActive() {
-        synchronized (ourCaretBlinkingCommand) {
-            ourCaretBlinkingCommand.myEditor = this;
-        }
+        myCaretMutator.setBlinking(true);
     }
 
     // optimization: do not do column calculations here since we are interested in line number only
@@ -1533,7 +1519,7 @@ public class DesktopEditorImpl extends CodeEditorBase
     @RequiredUIAccess
     public void setInsertMode(boolean mode) {
         super.setInsertMode(mode);
-        myCaretCursor.repaint();
+        repaintCarets(myCaretMutator.caretCursor());
     }
 
     @Override
@@ -1712,13 +1698,10 @@ public class DesktopEditorImpl extends CodeEditorBase
             g.fillRect(clip.x, clip.y, clip.width, clip.height);
             return;
         }
-        if (myUpdateCursor) {
-            setCursorPosition();
-            myUpdateCursor = false;
-        }
         if (myProject != null && myProject.isDisposed()) {
             return;
         }
+        myCaretMutator.caretMoved();
 
         myView.paint(g);
 
@@ -1795,8 +1778,27 @@ public class DesktopEditorImpl extends CodeEditorBase
         myPaintSelection = paintSelection;
     }
 
-    public @Nullable CaretRectangle[] getCaretLocations(boolean onlyIfShown) {
-        return myCaretCursor.getCaretLocations(onlyIfShown);
+    public @Nullable CaretCursor getCaretCursor(boolean onlyIfShown) {
+        CaretCursor caretCursor = myCaretMutator.caretCursor();
+        if (onlyIfShown && !(caretCursor.wantsToBeShown() && isCaretShown())) {
+            return null;
+        }
+        return caretCursor;
+    }
+
+    public boolean isCaretShown() {
+        return !isRendererMode() && IJSwingUtilities.hasFocus(getContentComponent());
+    }
+
+    public CaretRepaintMetrics getCaretRepaintMetrics() {
+        return myView.getCaretRepaintMetrics();
+    }
+
+    public void repaintCarets(CaretCursor caretCursor) {
+        if (isDisposed()) {
+            return;
+        }
+        myView.repaintCarets(caretCursor);
     }
 
     @Override
@@ -2149,6 +2151,7 @@ public class DesktopEditorImpl extends CodeEditorBase
             || (Registry.is("editor.disable.drag.with.right.button") && SwingUtilities.isRightMouseButton(e))) {
             return;
         }
+        myCaretMutator.setMouseIsInDrag(true);
 
         EditorMouseEventArea eventArea = getMouseEventArea(e);
         if (eventArea == EditorMouseEventArea.ANNOTATIONS_AREA) {
@@ -2413,14 +2416,7 @@ public class DesktopEditorImpl extends CodeEditorBase
 
     @Override
     public void updateCaretCursor() {
-        myUpdateCursor = true;
-        if (myCaretCursor.myIsShown) {
-            myCaretCursor.myStartTime = System.currentTimeMillis();
-        }
-        else {
-            myCaretCursor.myIsShown = true;
-            myCaretCursor.repaint();
-        }
+        myCaretMutator.updateCaretCursor();
     }
 
     @Override
@@ -2433,52 +2429,14 @@ public class DesktopEditorImpl extends CodeEditorBase
         return myView.isAtBidiRunBoundary(visualPosition);
     }
 
-    private void setCursorPosition() {
-        if (mySettings.isAnimatedCaret()) {
-            EditorCaretMoveService.getInstance().setCursorPosition(this);
-        }
-        else {
-            EditorCaretMoveService.getInstance().setCursorPositionImmediately(this);
-        }
-    }
-
-    List<CaretUpdate> calculateCaretUpdates() {
-        List<CaretUpdate> updates = new ArrayList<>();
-        for (Caret caret : getCaretModel().getAllCarets()) {
-            boolean isRtl = caret.isAtRtlLocation();
-            VisualPosition caretPosition = caret.getVisualPosition();
-            Point2D pos1 = visualPositionToPoint2D(caretPosition.leanRight(!isRtl));
-            Point2D pos2 = visualPositionToPoint2D(new VisualPosition(
-                caretPosition.line,
-                Math.max(0, caretPosition.column + (isRtl ? -1 : 1)),
-                isRtl
-            ));
-            float width = (float) Math.abs(pos2.getX() - pos1.getX());
-            if (!isRtl && myInlayModel.hasInlineElementAt(caretPosition)) {
-                width = Math.min(width, (float) Math.ceil(myView.getPlainSpaceWidth()));
-            }
-            updates.add(new CaretUpdate(pos1, caret.getLogicalPosition(), width, caret, isRtl));
-        }
-        return updates;
-    }
-
     @Override
     public boolean setCaretVisible(boolean b) {
-        boolean old = myCaretCursor.isActive();
-        if (b) {
-            myCaretCursor.activate();
-        }
-        else {
-            myCaretCursor.passivate();
-        }
-        return old;
+        return myCaretMutator.setVisible(b);
     }
 
     @Override
     public boolean setCaretEnabled(boolean enabled) {
-        boolean old = myCaretCursor.isEnabled();
-        myCaretCursor.setEnabled(enabled);
-        return old;
+        return myCaretMutator.setEnabled(enabled);
     }
 
     @Override
@@ -2495,124 +2453,6 @@ public class DesktopEditorImpl extends CodeEditorBase
         myScrollPane.setFocusable(!b);
         myEditorComponent.setFocusCycleRoot(!b);
         myEditorComponent.setFocusable(b);
-    }
-
-    public static class CaretRectangle {
-        public final Point2D myPoint;
-        public final float myWidth;
-        public final Caret myCaret;
-        public final boolean myIsRtl;
-
-        CaretRectangle(Point2D point, float width, Caret caret, boolean isRtl) {
-            myPoint = point;
-            myWidth = Math.max(width, 2);
-            myCaret = caret;
-            myIsRtl = isRtl;
-        }
-    }
-
-    public float getCaretBlinkOpacity() {
-        return myCaretCursor.getBlinkOpacity();
-    }
-
-    class CaretCursor {
-        private CaretRectangle[] myLocations;
-        private boolean myEnabled;
-
-        @SuppressWarnings("FieldAccessedSynchronizedAndUnsynchronized")
-        protected boolean myIsShown;
-        protected long myStartTime;
-        protected float myBlinkOpacity = 1.0f;
-
-        private CaretCursor() {
-            myLocations = new CaretRectangle[]{new CaretRectangle(new Point(0, 0), 0, null, false)};
-            setEnabled(true);
-        }
-
-        public boolean isEnabled() {
-            return myEnabled;
-        }
-
-        public void setEnabled(boolean enabled) {
-            myEnabled = enabled;
-        }
-
-        private void activate() {
-            boolean blink = mySettings.isBlinkCaret();
-            int blinkPeriod = mySettings.getCaretBlinkPeriod();
-            synchronized (ourCaretBlinkingCommand) {
-                ourCaretBlinkingCommand.myEditor = DesktopEditorImpl.this;
-                ourCaretBlinkingCommand.setBlinkCaret(blink);
-                ourCaretBlinkingCommand.setBlinkPeriod(blinkPeriod);
-                myIsShown = true;
-                myBlinkOpacity = 1.0f;
-            }
-        }
-
-        public boolean isActive() {
-            synchronized (ourCaretBlinkingCommand) {
-                return myIsShown;
-            }
-        }
-
-        void setActive(boolean active) {
-            synchronized (ourCaretBlinkingCommand) {
-                myIsShown = active;
-            }
-        }
-
-        void setFullOpacity() {
-            synchronized (ourCaretBlinkingCommand) {
-                myIsShown = true;
-                myBlinkOpacity = 1.0f;
-            }
-        }
-
-        float getBlinkOpacity() {
-            synchronized (ourCaretBlinkingCommand) {
-                return myBlinkOpacity;
-            }
-        }
-
-        void setBlinkOpacity(float opacity) {
-            synchronized (ourCaretBlinkingCommand) {
-                myBlinkOpacity = opacity;
-            }
-        }
-
-        long getStartTime() {
-            synchronized (ourCaretBlinkingCommand) {
-                return myStartTime;
-            }
-        }
-
-        void setStartTime(long startTime) {
-            synchronized (ourCaretBlinkingCommand) {
-                myStartTime = startTime;
-            }
-        }
-
-        private void passivate() {
-            synchronized (ourCaretBlinkingCommand) {
-                myIsShown = false;
-            }
-        }
-
-        void setPositions(CaretRectangle[] locations) {
-            myStartTime = System.currentTimeMillis();
-            myLocations = locations;
-        }
-
-        protected void repaint() {
-            myView.repaintCarets();
-        }
-
-        @Nullable CaretRectangle[] getCaretLocations(boolean onlyIfShown) {
-            if (onlyIfShown && (!isEnabled() || !myIsShown || isRendererMode() || !IJSwingUtilities.hasFocus(getContentComponent()))) {
-                return null;
-            }
-            return myLocations;
-        }
     }
 
     private class ScrollingTimer {
@@ -3351,6 +3191,7 @@ public class DesktopEditorImpl extends CodeEditorBase
             myCaretStateBeforeLastPress = isToggleCaretEvent(e) ? myCaretModel.getCaretsAndSelections() : Collections.emptyList();
             myCurrentDragIsSubstantial = false;
             myDragStarted = false;
+            myCaretMutator.setMouseIsInDrag(false);
             clearDnDContext();
 
             boolean forceProcessing = false;
@@ -3419,6 +3260,7 @@ public class DesktopEditorImpl extends CodeEditorBase
 
         @RequiredUIAccess
         private void runMouseReleasedCommand(MouseEvent e) {
+            myCaretMutator.setMouseIsInDrag(false);
             myMultiSelectionInProgress = false;
             myDragOnGutterSelectionStartLine = -1;
             myScrollingTimer.stop();
