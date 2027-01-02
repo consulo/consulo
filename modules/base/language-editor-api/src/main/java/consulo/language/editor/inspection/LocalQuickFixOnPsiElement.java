@@ -107,7 +107,7 @@ public abstract class LocalQuickFixOnPsiElement implements LocalQuickFix, Clonea
   public abstract LocalizeValue getText();
 
   @Override
-  public final void applyFix(Project project, ProblemDescriptor descriptor) {
+  public void applyFix(Project project, ProblemDescriptor descriptor) {
     applyFix();
   }
 

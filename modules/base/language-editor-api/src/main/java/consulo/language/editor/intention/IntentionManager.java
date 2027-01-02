@@ -15,14 +15,18 @@
  */
 package consulo.language.editor.intention;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.application.Application;
+import consulo.codeEditor.Editor;
 import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.QuickFix;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
 import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiFile;
+import consulo.ui.ex.action.AnAction;
 import consulo.util.dataholder.Key;
 import consulo.util.dataholder.UserDataHolder;
 
@@ -52,6 +56,12 @@ public abstract class IntentionManager  {
    * (not disabled via Settings|Intentions or Alt-Enter|Disable intention quick fix)
    */
   public abstract List<IntentionTool> getAvailableIntentionTools();
+
+  /**
+   * @return the actions which apply the fixes the intention offers at the caret, for a menu or a popup of its own
+   */
+  @RequiredReadAction
+  public abstract List<AnAction> createActions(IntentionTool tool, Editor editor, PsiFile file);
 
   /**
    * @return actions used as additional options for the given problem.

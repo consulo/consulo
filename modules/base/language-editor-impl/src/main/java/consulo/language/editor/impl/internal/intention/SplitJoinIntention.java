@@ -70,7 +70,7 @@ public abstract class SplitJoinIntention extends IntentionTool {
     @Override
     @RequiredReadAction
     public void buildFixes(IntentionContext context, IntentionHolder holder) {
-        PsiElement element = context.findLeaf();
+        PsiElement element = IntentionContext.canModify(context.file()) ? context.findLeaf() : null;
         if (element == null) {
             return;
         }

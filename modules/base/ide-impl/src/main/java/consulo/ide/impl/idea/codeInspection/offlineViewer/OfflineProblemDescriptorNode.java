@@ -176,7 +176,7 @@ public class OfflineProblemDescriptorNode extends ProblemDescriptionNode {
     }
 
     private void addFix(CommonProblemDescriptor descriptor, List<LocalQuickFix> fixes, String hint) {
-        if (descriptor instanceof ProblemDescriptor && myPresentation.findQuickFix(hint) instanceof LocalQuickFix fix) {
+        if (descriptor instanceof ProblemDescriptor && myPresentation.findQuickFix(descriptor, hint) instanceof LocalQuickFix fix) {
             fixes.add(fix);
         }
     }

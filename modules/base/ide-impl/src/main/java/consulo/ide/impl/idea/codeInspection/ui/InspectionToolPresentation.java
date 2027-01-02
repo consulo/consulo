@@ -83,7 +83,7 @@ public interface InspectionToolPresentation extends InspectionProblemSink {
   
   Collection<RefEntity> getIgnoredRefElements();
 
-  @Nullable QuickFix<?> findQuickFix(String hint);
+  @Nullable QuickFix<?> findQuickFix(CommonProblemDescriptor descriptor, String hint);
 
   
   HTMLComposerBase getComposer();

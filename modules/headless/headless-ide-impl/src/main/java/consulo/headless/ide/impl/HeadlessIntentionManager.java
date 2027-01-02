@@ -16,6 +16,7 @@
 package consulo.headless.ide.impl;
 
 import consulo.application.Application;
+import consulo.codeEditor.Editor;
 import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.QuickFix;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
@@ -23,6 +24,8 @@ import consulo.language.editor.intention.IntentionManager;
 import consulo.language.editor.intention.IntentionTool;
 import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiFile;
+import consulo.ui.ex.action.AnAction;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -54,6 +57,11 @@ public class HeadlessIntentionManager extends IntentionManager {
     @Override
     public @Nullable LocalQuickFix createFixAllIntention(InspectionToolWrapper toolWrapper, QuickFix<?> fix) {
         return null;
+    }
+
+    @Override
+    public List<AnAction> createActions(IntentionTool tool, Editor editor, PsiFile file) {
+        return List.of();
     }
 
     @Override

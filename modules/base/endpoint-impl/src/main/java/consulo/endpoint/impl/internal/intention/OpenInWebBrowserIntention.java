@@ -108,7 +108,7 @@ public class OpenInWebBrowserIntention extends IntentionTool {
     @Override
     @RequiredReadAction
     public void buildFixes(IntentionContext context, IntentionHolder holder) {
-        PsiElement element = context.findLeaf();
+        PsiElement element = IntentionContext.canModify(context.file()) ? context.findLeaf() : null;
         if (element != null && !findUrlPathReferences(element).isEmpty()) {
             holder.registerFix(element, new OpenInWebBrowserFix());
         }

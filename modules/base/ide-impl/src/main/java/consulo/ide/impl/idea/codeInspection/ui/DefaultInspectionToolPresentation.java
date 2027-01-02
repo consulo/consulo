@@ -800,7 +800,7 @@ public class DefaultInspectionToolPresentation implements ProblemDescriptionsPro
 
     @Override
     @RequiredReadAction
-    public @Nullable QuickFix<?> findQuickFix(String hint) {
+    public @Nullable QuickFix<?> findQuickFix(CommonProblemDescriptor descriptor, String hint) {
         return getToolWrapper().getTool() instanceof GlobalInspectionTool globalInspectionTool ? globalInspectionTool.getQuickFix(hint) : null;
     }
 

@@ -15,8 +15,10 @@
  */
 package consulo.ide.impl.idea.codeInsight.intention.impl.config;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ServiceImpl;
 import consulo.application.Application;
+import consulo.codeEditor.Editor;
 import consulo.ide.impl.idea.codeInsight.daemon.impl.CleanupOnScopeIntention;
 import consulo.ide.impl.idea.codeInsight.daemon.impl.EditCleanupProfileIntentionAction;
 import consulo.ide.impl.idea.codeInspection.actions.CleanupAllIntention;
@@ -24,6 +26,7 @@ import consulo.ide.impl.idea.codeInspection.actions.CleanupInspectionIntention;
 import consulo.ide.impl.idea.codeInspection.actions.RunInspectionIntention;
 import consulo.ide.impl.idea.codeInspection.ex.DisableInspectionToolAction;
 import consulo.ide.impl.idea.codeInspection.ex.EditInspectionToolsSettingsAction;
+import consulo.ide.impl.idea.ide.actions.ApplyIntentionAction;
 import consulo.language.editor.inspection.GlobalSimpleInspectionTool;
 import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.QuickFix;
@@ -33,8 +36,11 @@ import consulo.language.editor.inspection.scheme.LocalInspectionToolWrapper;
 import consulo.language.editor.intention.IntentionManager;
 import consulo.language.editor.intention.IntentionTool;
 import consulo.language.editor.internal.intention.IntentionManagerSettings;
+import consulo.language.editor.internal.intention.IntentionToolItem;
 import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiFile;
+import consulo.ui.ex.action.AnAction;
 import org.jspecify.annotations.Nullable;
 import jakarta.inject.Inject;
 import jakarta.inject.Provider;
@@ -89,6 +95,16 @@ public class IntentionManagerImpl extends IntentionManager {
                 result.add(tool);
             }
         });
+        return result;
+    }
+
+    @Override
+    @RequiredReadAction
+    public List<AnAction> createActions(IntentionTool tool, Editor editor, PsiFile file) {
+        List<AnAction> result = new ArrayList<>();
+        for (IntentionToolItem item : IntentionToolItem.collect(tool, file.getProject(), editor, file)) {
+            result.add(new ApplyIntentionAction(item, item.getText(), editor, file));
+        }
         return result;
     }
 

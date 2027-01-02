@@ -13,13 +13,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.ide.impl.idea.codeInsight.intention.impl;
+package consulo.language.editor.inspection;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.language.editor.intention.HighPriorityAction;
 import consulo.language.editor.intention.LowPriorityAction;
-import consulo.language.editor.inspection.LocalQuickFix;
-import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
@@ -46,6 +44,12 @@ public abstract class PriorityLocalQuickFixWrapper implements LocalQuickFix {
   @Override
   public void applyFix(Project project, ProblemDescriptor descriptor) {
     fix.applyFix(project, descriptor);
+  }
+
+  @Override
+  @RequiredReadAction
+  public boolean isAvailable(ProblemDescriptor descriptor) {
+    return fix.isAvailable(descriptor);
   }
 
   @Override
