@@ -17,7 +17,8 @@
 package consulo.language.editor.internal;
 
 import consulo.document.util.TextRange;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.inspection.ProblemDescriptor;
+import consulo.language.editor.inspection.QuickFix;
 import consulo.language.editor.intention.QuickFixAction;
 import consulo.language.editor.intention.QuickFixActionRegistrar;
 import consulo.language.editor.rawHighlight.HighlightDisplayKey;
@@ -33,7 +34,7 @@ public class QuickFixActionRegistrarImpl implements QuickFixActionRegistrar {
   }
 
   @Override
-  public void register(@Nullable TextRange fixRange, IntentionAction action, HighlightDisplayKey key) {
+  public void register(@Nullable TextRange fixRange, QuickFix<? super ProblemDescriptor> action, HighlightDisplayKey key) {
     QuickFixAction.registerQuickFixAction(myInfo, fixRange, action, key);
   }
 }

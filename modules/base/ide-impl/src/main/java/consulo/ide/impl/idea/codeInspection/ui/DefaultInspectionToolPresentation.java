@@ -16,10 +16,8 @@
 package consulo.ide.impl.idea.codeInspection.ui;
 
 import consulo.annotation.access.RequiredReadAction;
-import consulo.codeEditor.Editor;
 import consulo.component.macro.PathMacroManager;
 import consulo.ide.impl.idea.codeInspection.ex.*;
-import consulo.language.editor.impl.inspection.ProblemDescriptorImpl;
 import consulo.language.editor.annotation.HighlightSeverity;
 import consulo.language.editor.impl.inspection.GlobalInspectionContextBase;
 import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
@@ -27,17 +25,12 @@ import consulo.language.editor.inspection.*;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.inspection.reference.*;
 import consulo.language.editor.inspection.scheme.*;
-import consulo.language.editor.intention.IntentionAction;
-import consulo.language.editor.intention.QuickFixWrapper;
 import consulo.language.editor.internal.inspection.ScopeToolState;
-import consulo.language.editor.internal.intention.ActionClassHolder;
 import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.editor.rawHighlight.HighlightDisplayLevel;
 import consulo.language.editor.rawHighlight.HighlightInfoType;
 import consulo.language.editor.rawHighlight.SeverityRegistrar;
 import consulo.language.psi.PsiElement;
-import consulo.language.psi.PsiFile;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.Project;
@@ -627,7 +620,7 @@ public class DefaultInspectionToolPresentation implements ProblemDescriptionsPro
                 if (fix == null) {
                     continue;
                 }
-                Class klass = fix instanceof ActionClassHolder actionClassHolder ? actionClassHolder.getActionClass() : fix.getClass();
+                Class klass = fix.getClass();
                 QuickFixAction quickFixAction = result.get(klass);
                 if (quickFixAction != null) {
                     ((LocalQuickFixWrapper) quickFixAction).setText(InspectionLocalize.inspectionDescriptorProviderApplyFix(""));
@@ -807,45 +800,8 @@ public class DefaultInspectionToolPresentation implements ProblemDescriptionsPro
 
     @Override
     @RequiredReadAction
-    public @Nullable IntentionAction findQuickFixes(final CommonProblemDescriptor commonProblemDescriptor, String hint) {
-        InspectionTool tool = getToolWrapper().getTool();
-        if (!(tool instanceof GlobalInspectionTool globalInspectionTool)) {
-            return null;
-        }
-        final QuickFix fix = globalInspectionTool.getQuickFix(hint);
-        if (fix == null) {
-            return null;
-        }
-        if (commonProblemDescriptor instanceof ProblemDescriptor problemDescriptor) {
-            ProblemDescriptor descriptor = new ProblemDescriptorImpl(
-                problemDescriptor.getStartElement(),
-                problemDescriptor.getEndElement(),
-                commonProblemDescriptor.getDescriptionTemplate(),
-                new LocalQuickFix[]{(LocalQuickFix) fix},
-                ProblemHighlightType.GENERIC_ERROR_OR_WARNING,
-                false,
-                null,
-                false
-            );
-            return QuickFixWrapper.wrap(descriptor, 0);
-        }
-        return new IntentionAction() {
-            @Override
-            
-            public LocalizeValue getText() {
-                return fix.getName();
-            }
-
-            @Override
-            public void invoke(Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
-                fix.applyFix(project, commonProblemDescriptor); //todo check type consistency
-            }
-
-            @Override
-            public boolean startInWriteAction() {
-                return true;
-            }
-        };
+    public @Nullable QuickFix<?> findQuickFix(String hint) {
+        return getToolWrapper().getTool() instanceof GlobalInspectionTool globalInspectionTool ? globalInspectionTool.getQuickFix(hint) : null;
     }
 
     public static void setOutputPath(String output) {

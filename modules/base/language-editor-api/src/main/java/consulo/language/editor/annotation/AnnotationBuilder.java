@@ -12,7 +12,7 @@ import consulo.language.editor.inspection.CommonProblemDescriptor;
 import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.ProblemHighlightType;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.inspection.QuickFix;
 import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.psi.PsiElement;
 import consulo.localize.LocalizeValue;
@@ -124,17 +124,17 @@ public interface AnnotationBuilder {
 
     /**
      * Registers quick fix for this annotation.
-     * If you want to tweak the fix, e.g. modify its range, please use {@link #newFix(IntentionAction)} instead.
+     * If you want to tweak the fix, e.g. modify its range, please use {@link #newFix(QuickFix)} instead.
      * This is an intermediate method in the creating new annotation pipeline.
      */
-    AnnotationBuilder withFix(IntentionAction fix);
+    AnnotationBuilder withFix(QuickFix<? super ProblemDescriptor> fix);
 
     /**
      * Registers quick fix for this annotation if it is not null.
-     * If you want to tweak the fix, e.g. modify its range, please use {@link #newFix(IntentionAction)} instead.
+     * If you want to tweak the fix, e.g. modify its range, please use {@link #newFix(QuickFix)} instead.
      * This is an intermediate method in the creating new annotation pipeline.
      */
-    default AnnotationBuilder withOptionalFix(@Nullable IntentionAction fix) {
+    default AnnotationBuilder withOptionalFix(@Nullable QuickFix<? super ProblemDescriptor> fix) {
         return fix != null ? withFix(fix) : this;
     }
 
@@ -142,9 +142,9 @@ public interface AnnotationBuilder {
      * Begin registration of the new quickfix associated with the annotation.
      * A typical code looks like this: <p>{@code holder.newFix(action).range(fixRange).registerFix()}</p>
      *
-     * @param fix an intention action to be shown for the annotation as a quick fix
+     * @param fix any fix: the same one can be registered by an intention and by an inspection. It gets the annotated element
      */
-    FixBuilder newFix(IntentionAction fix);
+    FixBuilder newFix(QuickFix<? super ProblemDescriptor> fix);
 
     /**
      * Begin registration of the new quickfix associated with the annotation.
@@ -153,7 +153,7 @@ public interface AnnotationBuilder {
      * @param fix               to be shown for the annotation as a quick fix
      * @param problemDescriptor to be passed to {@link LocalQuickFix#applyFix(Project, CommonProblemDescriptor)}
      */
-    FixBuilder newLocalQuickFix(LocalQuickFix fix, ProblemDescriptor problemDescriptor);
+    FixBuilder newLocalQuickFix(QuickFix<? super ProblemDescriptor> fix, ProblemDescriptor problemDescriptor);
 
     interface FixBuilder {
         /**

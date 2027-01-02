@@ -4,19 +4,19 @@ import consulo.annotation.access.RequiredReadAction;
 import consulo.application.util.HtmlChunk;
 import consulo.codeEditor.Editor;
 import consulo.component.util.Iconable;
-import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
-import consulo.language.editor.intention.SyntheticIntentionAction;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.psi.PsiFile;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.image.Image;
 
-public class CustomEditInspectionToolsSettingsAction implements SyntheticIntentionAction, Iconable {
+public class CustomEditInspectionToolsSettingsAction implements LocalQuickFix, Iconable {
   private final EditInspectionToolsSettingsAction myEditInspectionToolsSettingsAction;   // we delegate due to priority
   private final HighlightDisplayKey myDisplayKey;
   private final LocalizeValue myText;
@@ -29,18 +29,18 @@ public class CustomEditInspectionToolsSettingsAction implements SyntheticIntenti
 
   
   @Override
-  public LocalizeValue getText() {
+  public LocalizeValue getName() {
     return myText;
   }
 
   @Override
-  public boolean isAvailable(Project project, Editor editor, PsiFile file) {
-    return myEditInspectionToolsSettingsAction.isAvailable(project, editor, file);
+  public boolean isAvailable(ProblemDescriptor descriptor) {
+    return myEditInspectionToolsSettingsAction.isAvailable(descriptor);
   }
 
   @Override
-  public void invoke(Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
-    myEditInspectionToolsSettingsAction.invoke(project, editor, file);
+  public void applyFix(Project project, ProblemDescriptor descriptor) {
+    myEditInspectionToolsSettingsAction.applyFix(project, descriptor);
   }
 
   @Override
@@ -55,7 +55,7 @@ public class CustomEditInspectionToolsSettingsAction implements SyntheticIntenti
 
   @Override
   @RequiredReadAction
-  public IntentionPreviewInfo generatePreview(Project project, Editor editor, PsiFile psiFile) {
+  public IntentionPreviewInfo generatePreview(Project project, ProblemDescriptor previewDescriptor) {
     InspectionToolWrapper toolWrapper =
       InspectionProjectProfileManager.getInstance(project).getInspectionProfile().getInspectionTool(myDisplayKey.toString(), project);
     if (toolWrapper == null) {

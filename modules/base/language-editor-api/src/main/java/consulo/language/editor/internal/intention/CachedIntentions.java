@@ -6,12 +6,11 @@ import consulo.application.AllIcons;
 import consulo.codeEditor.Editor;
 import consulo.component.util.Iconable;
 import consulo.language.editor.inject.InjectedEditorManager;
+import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.PriorityAction;
+import consulo.language.editor.inspection.QuickFix;
 import consulo.language.editor.inspection.SuppressIntentionActionFromFix;
 import consulo.language.editor.intention.EmptyIntentionAction;
-import consulo.language.editor.intention.IntentionAction;
-import consulo.language.editor.intention.IntentionActionDelegate;
-import consulo.language.editor.intention.QuickFixWrapper;
 import consulo.language.file.FileViewProvider;
 import consulo.language.inject.InjectedLanguageManager;
 import consulo.language.psi.PsiCompiledElement;
@@ -124,8 +123,8 @@ public class CachedIntentions {
             return getActionClass(o1) == getActionClass(o2) && o1.getText().equals(o2.getText());
         }
 
-        private Class<? extends IntentionAction> getActionClass(IntentionActionWithTextCaching o1) {
-            return IntentionActionDelegate.unwrap(o1.getAction()).getClass();
+        private Class<?> getActionClass(IntentionActionWithTextCaching o1) {
+            return o1.getItem().getFix().getClass();
         }
     };
 
@@ -204,8 +203,13 @@ public class CachedIntentions {
         if (shouldCallIsAvailable) {
             for (Iterator<IntentionActionWithTextCaching> iterator = cachedActions.iterator(); iterator.hasNext(); ) {
                 IntentionActionWithTextCaching cachedAction = iterator.next();
-                IntentionAction action = cachedAction.getAction();
-                Pair<PsiFile, Editor> applicableIn = internal.chooseBetweenHostAndInjected(myFile, myEditor, injectedFile, (f, e) -> internal.availableFor(f, e, action));
+                IntentionItem item = cachedAction.getItem();
+                Pair<PsiFile, Editor> applicableIn = internal.chooseBetweenHostAndInjected(
+                    myFile,
+                    myEditor,
+                    injectedFile,
+                    (f, e) -> internal.availableFor(f, e, item)
+                );
                 if (applicableIn == null) {
                     iterator.remove();
                     changed = true;
@@ -215,13 +219,14 @@ public class CachedIntentions {
 
         Set<IntentionActionWithTextCaching> wrappedNew = Sets.newHashSet(newDescriptors.size(), ACTION_TEXT_AND_CLASS_EQUALS);
         for (IntentionActionDescriptor descriptor : newDescriptors) {
-            IntentionAction action = descriptor.getAction();
-            if (element != null && element != hostElement && (!shouldCallIsAvailable || internal.availableFor(injectedFile, injectedEditor, action))) {
+            IntentionItem item = descriptor.getItem();
+            if (element != null && element != hostElement
+                && (!shouldCallIsAvailable || internal.availableFor(injectedFile, injectedEditor, item))) {
                 IntentionActionWithTextCaching cachedAction = wrapAction(descriptor, element, injectedFile, injectedEditor);
                 wrappedNew.add(cachedAction);
                 changed |= cachedActions.add(cachedAction);
             }
-            else if (hostElement != null && (!shouldCallIsAvailable || internal.availableFor(myFile, myEditor, action))) {
+            else if (hostElement != null && (!shouldCallIsAvailable || internal.availableFor(myFile, myEditor, item))) {
                 IntentionActionWithTextCaching cachedAction = wrapAction(descriptor, hostElement, myFile, myEditor);
                 wrappedNew.add(cachedAction);
                 changed |= cachedActions.add(cachedAction);
@@ -243,19 +248,20 @@ public class CachedIntentions {
                                                      PsiElement element,
                                                      PsiFile containingFile,
                                                      @Nullable Editor containingEditor) {
-        IntentionActionWithTextCaching cachedAction = new IntentionActionWithTextCaching(descriptor, (cached, action) -> {
-            if (action instanceof QuickFixWrapper) {
+        IntentionActionWithTextCaching cachedAction = new IntentionActionWithTextCaching(descriptor, (cached, item) -> {
+            if (item instanceof ProblemFixItem) {
                 // remove only inspection fixes after invocation,
                 // since intention actions might be still available
                 removeActionFromCached(cached);
-                markInvoked(action);
+                markInvoked(item);
             }
         });
-        List<IntentionAction> options = descriptor.getOptions(element, containingEditor);
+        List<LocalQuickFix> options = descriptor.getOptions(element, containingEditor);
         if (options == null) {
             return cachedAction;
         }
-        for (IntentionAction option : options) {
+        for (LocalQuickFix option : options) {
+            IntentionItem optionItem = new IntentionFixItem(option);
             Editor editor = ObjectUtil.chooseNotNull(myEditor, containingEditor);
             if (editor == null) {
                 continue;
@@ -263,11 +269,11 @@ public class CachedIntentions {
             ShowIntentionInternal internal = ShowIntentionInternal.getInstance();
             Pair<PsiFile, Editor>
                 availableIn = internal
-                .chooseBetweenHostAndInjected(myFile, editor, containingFile, (f, e) -> internal.availableFor(f, e, option));
+                .chooseBetweenHostAndInjected(myFile, editor, containingFile, (f, e) -> internal.availableFor(f, e, optionItem));
             if (availableIn == null) {
                 continue;
             }
-            IntentionActionWithTextCaching textCaching = new IntentionActionWithTextCaching(option);
+            IntentionActionWithTextCaching textCaching = new IntentionActionWithTextCaching(optionItem);
             boolean isErrorFix = myErrorFixes.contains(textCaching);
             if (isErrorFix) {
                 cachedAction.addErrorFix(option);
@@ -283,9 +289,9 @@ public class CachedIntentions {
         return cachedAction;
     }
 
-    private void markInvoked(IntentionAction action) {
+    private void markInvoked(IntentionItem item) {
         if (myEditor != null) {
-            ShowIntentionInternal.getInstance().markActionInvoked(myFile.getProject(), myEditor, action);
+            ShowIntentionInternal.getInstance().markActionInvoked(myFile.getProject(), myEditor, item);
         }
     }
 
@@ -319,16 +325,13 @@ public class CachedIntentions {
     }
 
     private int getWeight(IntentionActionWithTextCaching action) {
-        IntentionAction a = action.getAction();
+        QuickFix<?> fix = action.getItem().getFix();
         int group = getGroup(action).getPriority();
-        while (a instanceof IntentionActionDelegate) {
-            a = ((IntentionActionDelegate) a).getDelegate();
+        if (fix instanceof PriorityAction priorityAction) {
+            return group + getPriorityWeight(priorityAction.getPriority());
         }
-        if (a instanceof PriorityAction) {
-            return group + getPriorityWeight(((PriorityAction) a).getPriority());
-        }
-        if (a instanceof SuppressIntentionActionFromFix) {
-            if (((SuppressIntentionActionFromFix) a).isShouldBeAppliedToInjectionHost() == ThreeState.NO) {
+        if (fix instanceof SuppressIntentionActionFromFix suppressFix) {
+            if (suppressFix.isShouldBeAppliedToInjectionHost() == ThreeState.NO) {
                 return group - 1;
             }
         }
@@ -362,7 +365,7 @@ public class CachedIntentions {
         if (myGutters.contains(action)) {
             return IntentionGroup.GUTTER;
         }
-        if (action.getAction() instanceof EmptyIntentionAction) {
+        if (action.getItem().getFix() instanceof EmptyIntentionAction) {
             return IntentionGroup.EMPTY_ACTION;
         }
         return IntentionGroup.OTHER;
@@ -374,25 +377,15 @@ public class CachedIntentions {
             return value.getIcon();
         }
 
-        IntentionAction action = value.getAction();
-
-        while (action instanceof IntentionActionDelegate) {
-            action = ((IntentionActionDelegate) action).getDelegate();
-        }
-        Object iconable = action;
         //custom icon
-        if (action instanceof QuickFixWrapper) {
-            iconable = ((QuickFixWrapper) action).getFix();
-        }
-
-        if (iconable instanceof Iconable) {
-            Image icon = ((Iconable) iconable).getIcon(0);
+        if (value.getItem().getFix() instanceof Iconable iconable) {
+            Image icon = iconable.getIcon(0);
             if (icon != null) {
                 return icon;
             }
         }
 
-        if (IntentionManagerSettings.getInstance().isShowLightBulb(action)) {
+        if (IntentionManagerSettings.getInstance().isShowLightBulb(value.getItem())) {
             return myErrorFixes.contains(value) ? AllIcons.Actions.QuickfixBulb : myInspectionFixes.contains(value) ? AllIcons.Actions.IntentionBulb : Image.empty(Image.DEFAULT_ICON_SIZE);
         }
         else {
@@ -404,7 +397,7 @@ public class CachedIntentions {
     }
 
     public boolean showBulb() {
-        return ContainerUtil.exists(getAllActions(), info -> IntentionManagerSettings.getInstance().isShowLightBulb(info.getAction()));
+        return ContainerUtil.exists(getAllActions(), info -> IntentionManagerSettings.getInstance().isShowLightBulb(info.getItem()));
     }
 
     @Override

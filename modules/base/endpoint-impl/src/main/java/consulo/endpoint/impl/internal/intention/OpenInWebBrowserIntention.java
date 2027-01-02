@@ -3,17 +3,18 @@ package consulo.endpoint.impl.internal.intention;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
-import consulo.codeEditor.Editor;
 import consulo.component.util.Iconable;
 import consulo.endpoint.intention.EndpointIntentionPriorityComparableAction;
 import consulo.endpoint.localize.EndpointLocalize;
 import consulo.endpoint.url.UrlConstants;
 import consulo.endpoint.url.UrlResolveRequest;
 import consulo.endpoint.url.reference.UrlPathReference;
-import consulo.language.editor.inspection.FileModifier;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.intention.HighPriorityAction;
-import consulo.language.editor.intention.IntentionMetaData;
-import consulo.language.editor.intention.PsiElementBaseIntentionAction;
+import consulo.language.editor.intention.IntentionContext;
+import consulo.language.editor.intention.IntentionHolder;
+import consulo.language.editor.intention.IntentionTool;
 import consulo.language.impl.psi.path.WebReference;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
@@ -24,71 +25,93 @@ import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.Project;
 import consulo.ui.image.Image;
 import consulo.webBrowser.BrowserUtil;
-import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
 @ExtensionImpl
-@IntentionMetaData(ignoreId = "platform.open.in.web.browser", fileExtensions = "txt", categories = "Microservices")
-public class OpenInWebBrowserIntention extends PsiElementBaseIntentionAction
-    implements Iconable, HighPriorityAction, EndpointIntentionPriorityComparableAction {
+public class OpenInWebBrowserIntention extends IntentionTool {
+    private static final class OpenInWebBrowserFix
+        implements LocalQuickFix, Iconable, HighPriorityAction, EndpointIntentionPriorityComparableAction {
+        @Override
+        public LocalizeValue getName() {
+            return EndpointLocalize.microservicesOpenInWebBrowserIntentionText();
+        }
 
-    @Override
-    public LocalizeValue getText() {
-        return EndpointLocalize.microservicesOpenInWebBrowserIntentionText();
+        @Override
+        public Image getIcon(int flags) {
+            return PlatformIconGroup.runconfigurationsWeb_app();
+        }
+
+        @Override
+        public boolean startInWriteAction() {
+            return false;
+        }
+
+        @Override
+        @RequiredReadAction
+        public void applyFix(Project project, ProblemDescriptor descriptor) {
+            PsiElement element = descriptor.getPsiElement();
+            if (element == null) {
+                return;
+            }
+            UrlPathReference urlPathReference = null;
+            for (UrlPathReference reference : findUrlPathReferences(element)) {
+                if (reference.isAtEnd()) {
+                    urlPathReference = reference;
+                    break;
+                }
+            }
+            if (urlPathReference == null) {
+                return;
+            }
+            Iterator<UrlResolveRequest> requests = urlPathReference.getContext().getResolveRequests().iterator();
+            if (!requests.hasNext()) {
+                return;
+            }
+            UrlResolveRequest request = requests.next();
+
+            String scheme = request.getSchemeHint() != null ? request.getSchemeHint() : UrlConstants.HTTP_SCHEME;
+            String authority = request.getAuthorityHint() != null ? request.getAuthorityHint() : UrlConstants.LOCALHOST;
+            String path = request.getPath().getPresentation();
+
+            BrowserUtil.browse(scheme + authority + path);
+        }
+
+        @Override
+        public int getEndpointActionPriority() {
+            return 0;
+        }
     }
 
-    public LocalizeValue getFamilyName() {
+    @Override
+    public String getId() {
+        return "platform.open.in.web.browser";
+    }
+
+    @Override
+    public LocalizeValue getName() {
         return EndpointLocalize.microservicesOpenInWebBrowserIntentionFamilyName();
     }
 
     @Override
-    public Image getIcon(int flags) {
-        return PlatformIconGroup.runconfigurationsWeb_app();
+    public LocalizeValue getDescription() {
+        return EndpointLocalize.microservicesOpenInWebBrowserIntentionDescription();
+    }
+
+    @Override
+    public LocalizeValue[] getGroupPath() {
+        return new LocalizeValue[]{EndpointLocalize.microservicesIntentionCategory()};
     }
 
     @Override
     @RequiredReadAction
-    public void invoke(Project project, Editor editor, PsiElement element) {
-        UrlPathReference urlPathReference = null;
-        for (UrlPathReference reference : findUrlPathReferences(element)) {
-            if (reference.isAtEnd()) {
-                urlPathReference = reference;
-                break;
-            }
+    public void buildFixes(IntentionContext context, IntentionHolder holder) {
+        PsiElement element = context.findLeaf();
+        if (element != null && !findUrlPathReferences(element).isEmpty()) {
+            holder.registerFix(element, new OpenInWebBrowserFix());
         }
-        if (urlPathReference == null) {
-            return;
-        }
-        Iterator<UrlResolveRequest> requests = urlPathReference.getContext().getResolveRequests().iterator();
-        if (!requests.hasNext()) {
-            return;
-        }
-        UrlResolveRequest request = requests.next();
-
-        String scheme = request.getSchemeHint() != null ? request.getSchemeHint() : UrlConstants.HTTP_SCHEME;
-        String authority = request.getAuthorityHint() != null ? request.getAuthorityHint() : UrlConstants.LOCALHOST;
-        String path = request.getPath().getPresentation();
-
-        BrowserUtil.browse(scheme + authority + path);
-    }
-
-    @Override
-    @RequiredReadAction
-    public boolean isAvailable(Project project, Editor editor, PsiElement element) {
-        return !findUrlPathReferences(element).isEmpty();
-    }
-
-    @Override
-    public @Nullable PsiElement getElementToMakeWritable(PsiFile currentFile) {
-        return null;
-    }
-
-    @Override
-    public @Nullable FileModifier getFileModifierForPreview(PsiFile target) {
-        return null;
     }
 
     @RequiredReadAction
@@ -107,10 +130,5 @@ public class OpenInWebBrowserIntention extends PsiElementBaseIntentionAction
             current = current instanceof PsiFile ? null : current.getParent();
         }
         return result;
-    }
-
-    @Override
-    public int getEndpointActionPriority() {
-        return 0;
     }
 }

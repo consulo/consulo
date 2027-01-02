@@ -3,31 +3,21 @@
 package consulo.language.editor.impl.internal.intention;
 
 import consulo.annotation.access.RequiredReadAction;
-import consulo.application.Application;
 import consulo.application.ReadAction;
-import consulo.application.WriteAction;
-import consulo.application.dumb.IndexNotReadyException;
 import consulo.application.progress.ProgressManager;
-import consulo.application.util.registry.Registry;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.ScrollType;
 import consulo.codeEditor.toolbar.floating.CodeFloatingToolbar;
-import consulo.externalService.statistic.FeatureUsageTracker;
 import consulo.language.editor.impl.internal.daemon.DaemonCodeAnalyzerImpl;
 import consulo.language.editor.impl.internal.daemon.ShowIntentionsPass;
 import consulo.language.editor.DaemonCodeAnalyzer;
-import consulo.language.editor.FileModificationService;
 import consulo.language.editor.action.CodeInsightActionHandler;
 import consulo.language.editor.completion.lookup.LookupEx;
 import consulo.language.editor.completion.lookup.LookupManager;
 import consulo.language.editor.hint.HintManager;
 import consulo.language.editor.inject.EditorWindow;
-import consulo.language.editor.inject.InjectedEditorManager;
-import consulo.language.editor.inspection.SuppressIntentionActionFromFix;
 import consulo.language.editor.localize.CodeInsightLocalize;
-import consulo.language.editor.intention.IntentionAction;
-import consulo.language.editor.intention.IntentionActionDelegate;
-import consulo.language.editor.intention.PsiElementBaseIntentionAction;
+import consulo.language.editor.internal.intention.IntentionItem;
 import consulo.language.editor.impl.internal.intention.IntentionActionInvoker;
 import consulo.language.editor.impl.internal.intention.preview.PreviewHandler;
 import consulo.language.editor.internal.intention.CachedIntentions;
@@ -37,12 +27,9 @@ import consulo.language.editor.internal.intention.IntentionsUI;
 import consulo.language.editor.template.TemplateManager;
 import consulo.language.editor.template.TemplateState;
 import consulo.language.editor.ui.internal.HintManagerEx;
-import consulo.language.impl.internal.psi.stub.StubTextInconsistencyException;
 import consulo.language.inject.InjectedLanguageManager;
 import consulo.language.psi.PsiDocumentManager;
-import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
-import consulo.localize.LocalizeValue;
 import consulo.project.DumbService;
 import consulo.project.Project;
 import consulo.ui.UIAccess;
@@ -55,7 +42,6 @@ import consulo.ui.ex.popup.ListPopup;
 import consulo.undoRedo.CommandProcessor;
 import consulo.component.ProcessCanceledException;
 import consulo.util.lang.Pair;
-import consulo.util.lang.ThreeState;
 import org.jspecify.annotations.Nullable;
 
 import java.util.function.BiPredicate;
@@ -220,7 +206,7 @@ public class ShowIntentionActionsHandler implements CodeInsightActionHandler {
     }
 
     @RequiredReadAction
-    public static boolean availableFor(PsiFile psiFile, Editor editor, IntentionAction action) {
+    public static boolean availableFor(PsiFile psiFile, Editor editor, IntentionItem action) {
         return IntentionActionInvoker.availableFor(psiFile, editor, action);
     }
 
@@ -236,7 +222,7 @@ public class ShowIntentionActionsHandler implements CodeInsightActionHandler {
     public static @Nullable Pair<PsiFile, Editor> chooseFileForAction(
         PsiFile hostFile,
         @Nullable Editor hostEditor,
-        IntentionAction action
+        IntentionItem action
     ) {
         return IntentionActionInvoker.chooseFileForAction(hostFile, hostEditor, action);
     }
@@ -245,7 +231,7 @@ public class ShowIntentionActionsHandler implements CodeInsightActionHandler {
     public static boolean chooseActionAndInvoke(
         PsiFile hostFile,
         Editor hostEditor,
-        IntentionAction action,
+        IntentionItem action,
         String text
     ) {
         return IntentionActionInvoker.chooseActionAndInvoke(hostFile, hostEditor, action, text);
@@ -255,7 +241,7 @@ public class ShowIntentionActionsHandler implements CodeInsightActionHandler {
     static boolean chooseActionAndInvoke(
         PsiFile hostFile,
         @Nullable Editor hostEditor,
-        IntentionAction action,
+        IntentionItem action,
         String text,
         Project project
     ) {

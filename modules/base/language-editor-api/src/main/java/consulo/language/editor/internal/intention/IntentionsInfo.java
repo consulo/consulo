@@ -56,7 +56,7 @@ public class IntentionsInfo {
         for (Iterator<IntentionActionDescriptor> it = descriptors.iterator(); it.hasNext(); ) {
             IntentionActionDescriptor actionDescriptor = it.next();
             for (IntentionActionFilter filter : filters) {
-                if (!filter.accept(actionDescriptor.getAction(), psiFile)) {
+                if (!filter.accept(actionDescriptor.getItem().getFix(), psiFile)) {
                     it.remove();
                     break;
                 }

@@ -23,7 +23,7 @@ import consulo.document.Document;
 import consulo.document.FileDocumentManager;
 import consulo.fileEditor.FileEditorManager;
 import consulo.language.codeStyle.CodeStyleManager;
-import consulo.language.editor.inspection.LocalQuickFixAndIntentionActionOnPsiElement;
+import consulo.language.editor.inspection.LocalQuickFixOnPsiElement;
 import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.localize.CodeInsightLocalize;
@@ -51,7 +51,7 @@ import java.util.function.Function;
 /**
  * @author peter
  */
-public class CreateFileFix extends LocalQuickFixAndIntentionActionOnPsiElement {
+public class CreateFileFix extends LocalQuickFixOnPsiElement {
   private final boolean myIsDirectory;
   private final String myNewFileName;
   private final String myText;
@@ -103,8 +103,8 @@ public class CreateFileFix extends LocalQuickFixAndIntentionActionOnPsiElement {
   }
 
   @Override
-  public void invoke(Project project, PsiFile file, Editor editor, PsiElement startElement, PsiElement endElement) {
-    if (isAvailable(project, null, file)) {
+  public void invoke(Project project, PsiFile file, PsiElement startElement, PsiElement endElement) {
+    if (isAvailable(project, file, startElement, endElement)) {
       invoke(project, (PsiDirectory)startElement);
     }
   }
@@ -125,12 +125,6 @@ public class CreateFileFix extends LocalQuickFixAndIntentionActionOnPsiElement {
     }
 
     return myIsAvailable;
-  }
-
-  @Override
-  @RequiredReadAction
-  public IntentionPreviewInfo generatePreview(Project project, Editor editor, PsiFile psiFile) {
-    return getDescription();
   }
 
   @Override

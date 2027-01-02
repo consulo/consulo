@@ -15,15 +15,15 @@ import consulo.language.editor.annotation.Annotation;
 import consulo.language.editor.annotation.AnnotationBuilder;
 import consulo.language.editor.annotation.HighlightSeverity;
 import consulo.language.editor.annotation.ProblemGroup;
-import consulo.language.editor.inspection.LocalQuickFix;
-import consulo.language.editor.inspection.LocalQuickFixAsIntentionAdapter;
 import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.ProblemHighlightType;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.inspection.QuickFix;
+import consulo.language.editor.internal.intention.ProblemFixItem;
 import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.psi.PsiElement;
 import consulo.localize.LocalizeValue;
 import consulo.util.lang.xml.XmlStringUtil;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -96,14 +96,16 @@ class AnnotationBuilderImpl implements AnnotationBuilder {
 
     private class FixB implements FixBuilder {
         
-        IntentionAction fix;
+        QuickFix<? super ProblemDescriptor> fix;
+        @Nullable ProblemDescriptor problemDescriptor;
         TextRange range;
         HighlightDisplayKey key;
         Boolean batch;
         Boolean universal;
 
-        FixB(IntentionAction fix) {
+        FixB(QuickFix<? super ProblemDescriptor> fix, @Nullable ProblemDescriptor problemDescriptor) {
             this.fix = fix;
+            this.problemDescriptor = problemDescriptor;
         }
 
         
@@ -128,16 +130,8 @@ class AnnotationBuilderImpl implements AnnotationBuilder {
         FixBuilder batch() {
             assertNotSet(this.universal, "universal");
             assertNotSet(this.batch, "batch");
-            assertLQF();
             this.batch = true;
             return this;
-        }
-
-        private void assertLQF() {
-            if (!(fix instanceof LocalQuickFix || fix instanceof LocalQuickFixAsIntentionAdapter)) {
-                markNotAbandoned();
-                throw new IllegalArgumentException("Fix " + fix + " must be instance of LocalQuickFix to be registered as batch");
-            }
         }
 
         
@@ -145,7 +139,6 @@ class AnnotationBuilderImpl implements AnnotationBuilder {
         public FixBuilder universal() {
             assertNotSet(this.universal, "universal");
             assertNotSet(this.batch, "batch");
-            assertLQF();
             this.universal = true;
             return this;
         }
@@ -168,20 +161,20 @@ class AnnotationBuilderImpl implements AnnotationBuilder {
 
     
     @Override
-    public AnnotationBuilder withFix(IntentionAction fix) {
+    public AnnotationBuilder withFix(QuickFix<? super ProblemDescriptor> fix) {
         return newFix(fix).registerFix();
     }
 
     
     @Override
-    public FixBuilder newFix(IntentionAction fix) {
-        return new FixB(fix);
+    public FixBuilder newFix(QuickFix<? super ProblemDescriptor> fix) {
+        return new FixB(fix, null);
     }
 
     
     @Override
-    public FixBuilder newLocalQuickFix(LocalQuickFix fix, ProblemDescriptor problemDescriptor) {
-        return new FixB(new LocalQuickFixAsIntentionAdapter(fix, problemDescriptor));
+    public FixBuilder newLocalQuickFix(QuickFix<? super ProblemDescriptor> fix, ProblemDescriptor problemDescriptor) {
+        return new FixB(fix, problemDescriptor);
     }
 
     
@@ -333,34 +326,32 @@ class AnnotationBuilderImpl implements AnnotationBuilder {
         if (afterEndOfLine != null) {
             annotation.setAfterEndOfLine(afterEndOfLine);
         }
-        if (fixes != null) {
-            for (FixB fb : fixes) {
-                IntentionAction fix = fb.fix;
-                TextRange finalRange = fb.range == null ? this.range : fb.range;
-                if (fb.batch != null && fb.batch) {
-                    registerBatchFix(annotation, fix, finalRange, fb.key);
-                }
-                else if (fb.universal != null && fb.universal) {
-                    registerBatchFix(annotation, fix, finalRange, fb.key);
-                    annotation.registerFix(fix, finalRange, fb.key);
-                }
-                else {
-                    annotation.registerFix(fix, finalRange, fb.key);
-                }
-            }
-        }
+        registerFixes(annotation);
         myHolder.add(annotation);
         myHolder.annotationCreatedFrom(this);
     }
 
-    private static <T extends IntentionAction & LocalQuickFix> void registerBatchFix(
-        Annotation annotation,
-        Object fix,
-        TextRange range,
-        HighlightDisplayKey key
-    ) {
-        //noinspection unchecked
-        annotation.registerBatchFix((T) fix, range, key);
+    @RequiredReadAction
+    private void registerFixes(Annotation annotation) {
+        if (fixes == null) {
+            return;
+        }
+        for (FixB fb : fixes) {
+            TextRange finalRange = fb.range == null ? this.range : fb.range;
+            QuickFix<? super ProblemDescriptor> fix = fb.fix;
+            ProblemDescriptor problemDescriptor = fb.problemDescriptor == null
+                ? ProblemFixItem.createDescriptor(fix, myCurrentElement, myMessage)
+                : fb.problemDescriptor;
+            if (fb.batch != null && fb.batch) {
+                annotation.registerBatchFix(fix, finalRange, fb.key, problemDescriptor);
+            }
+            else if (fb.universal != null && fb.universal) {
+                annotation.registerUniversalFix(fix, finalRange, fb.key, problemDescriptor);
+            }
+            else {
+                annotation.registerFix(fix, finalRange, fb.key, problemDescriptor);
+            }
+        }
     }
 
     void assertAnnotationCreated() {
@@ -438,22 +429,7 @@ class AnnotationBuilderImpl implements AnnotationBuilder {
         if (afterEndOfLine != null) {
             annotation.setAfterEndOfLine(afterEndOfLine);
         }
-        if (fixes != null) {
-            for (FixB fb : fixes) {
-                IntentionAction fix = fb.fix;
-                TextRange finalRange = fb.range == null ? this.range : fb.range;
-                if (fb.batch != null && fb.batch) {
-                    registerBatchFix(annotation, fix, finalRange, fb.key);
-                }
-                else if (fb.universal != null && fb.universal) {
-                    registerBatchFix(annotation, fix, finalRange, fb.key);
-                    annotation.registerFix(fix, finalRange, fb.key);
-                }
-                else {
-                    annotation.registerFix(fix, finalRange, fb.key);
-                }
-            }
-        }
+        registerFixes(annotation);
         myHolder.add(annotation);
         myHolder.annotationCreatedFrom(this);
         return annotation;

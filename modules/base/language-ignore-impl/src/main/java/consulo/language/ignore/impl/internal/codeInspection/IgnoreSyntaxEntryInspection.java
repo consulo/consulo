@@ -84,7 +84,7 @@ public class IgnoreSyntaxEntryInspection extends IgnoreInspection {
 
                 holder.newProblem(LanguageIgnoreLocalize.codeinspectionSyntaxentryMessage())
                     .range(syntax)
-                    .withFixes(new IgnoreSyntaxEntryFix(syntax))
+                    .withFixes(new IgnoreSyntaxEntryFix())
                     .create();
             }
         };

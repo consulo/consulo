@@ -19,7 +19,6 @@ import consulo.annotation.access.RequiredReadAction;
 import consulo.ide.impl.idea.codeInspection.ui.*;
 import consulo.language.editor.inspection.CommonProblemDescriptor;
 import consulo.language.editor.inspection.QuickFix;
-import consulo.language.editor.internal.intention.ActionClassHolder;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.inspection.reference.RefEntity;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
@@ -147,7 +146,7 @@ public abstract class InspectionRVContentProvider {
   }
 
   private static Class<?> getFixClass(QuickFix fix) {
-    return fix instanceof ActionClassHolder holder ? holder.getActionClass() : fix.getClass();
+    return fix.getClass();
   }
 
   public void appendToolNodeContent(GlobalInspectionContextImpl context,

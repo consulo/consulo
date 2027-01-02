@@ -15,19 +15,17 @@
  */
 package consulo.ide.impl.idea.codeInspection.ex;
 
-import consulo.codeEditor.Editor;
 import consulo.component.util.Iconable;
 import consulo.language.editor.DaemonCodeAnalyzer;
-import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.inspection.LocalInspectionTool;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.inspection.scheme.InspectionProfile;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.inspection.scheme.ModifiableModel;
-import consulo.language.editor.intention.IntentionAction;
-import consulo.language.editor.intention.SyntheticIntentionAction;
 import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.psi.PsiFile;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.platform.base.localize.CommonLocalize;
@@ -38,7 +36,7 @@ import consulo.ui.image.Image;
 
 import java.io.IOException;
 
-public class DisableInspectionToolAction implements IntentionAction, SyntheticIntentionAction, Iconable {
+public class DisableInspectionToolAction implements LocalQuickFix, Iconable {
   private final String myToolId;
 
   public DisableInspectionToolAction(LocalInspectionTool tool) {
@@ -51,13 +49,14 @@ public class DisableInspectionToolAction implements IntentionAction, SyntheticIn
 
   
   @Override
-  public LocalizeValue getText() {
+  public LocalizeValue getName() {
     return InspectionLocalize.disableInspectionActionName();
   }
 
   @Override
   @RequiredUIAccess
-  public void invoke(Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
+  public void applyFix(Project project, ProblemDescriptor descriptor) {
+    PsiFile file = descriptor.getFile();
     InspectionProjectProfileManager profileManager = InspectionProjectProfileManager.getInstance(file.getProject());
     InspectionProfile inspectionProfile = profileManager.getInspectionProfile();
     ModifiableModel model = inspectionProfile.getModifiableModel();

@@ -23,9 +23,9 @@ import java.util.List;
  * @author VISTALL
  * @since 2026-10-11
  */
-public record IntentionGroupNode(List<String> path) implements IntentionTreeNode {
+public record IntentionGroupNode(List<LocalizeValue> path) implements IntentionTreeNode {
     @Override
     public LocalizeValue getText() {
-        return LocalizeValue.of(path.get(path.size() - 1));
+        return path.getLast();
     }
 }

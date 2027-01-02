@@ -23,7 +23,7 @@ import consulo.http.HttpStatusException;
 import consulo.language.editor.annotation.Annotation;
 import consulo.language.editor.annotation.AnnotationHolder;
 import consulo.language.editor.annotation.ExternalAnnotator;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.rawHighlight.HighlightDisplayLevel;
 import consulo.language.impl.psi.path.WebReference;
 import consulo.language.psi.PsiAnchor;
@@ -149,7 +149,7 @@ public abstract class WebReferencesAnnotatorBase extends ExternalAnnotator<WebRe
             annotation = holder.createWarningAnnotation(range, message);
           }
 
-          for (IntentionAction action : getQuickFixes()) {
+          for (LocalQuickFix action : getQuickFixes()) {
             annotation.registerFix(action);
           }
         }
@@ -161,8 +161,8 @@ public abstract class WebReferencesAnnotatorBase extends ExternalAnnotator<WebRe
   protected abstract String getErrorMessage(String url);
 
   
-  protected IntentionAction[] getQuickFixes() {
-    return IntentionAction.EMPTY_ARRAY;
+  protected LocalQuickFix[] getQuickFixes() {
+    return new LocalQuickFix[0];
   }
 
   

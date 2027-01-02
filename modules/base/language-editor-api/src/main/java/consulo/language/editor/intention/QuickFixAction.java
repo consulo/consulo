@@ -4,6 +4,9 @@ package consulo.language.editor.intention;
 
 import consulo.annotation.DeprecationInfo;
 import consulo.document.util.TextRange;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
+import consulo.language.editor.inspection.QuickFix;
 import consulo.language.editor.internal.InspectionCache;
 import consulo.language.editor.internal.InspectionCacheService;
 import consulo.language.editor.rawHighlight.HighlightDisplayKey;
@@ -22,11 +25,11 @@ public final class QuickFixAction {
     private QuickFixAction() {
     }
 
-    public static void registerQuickFixAction(@Nullable HighlightInfo info, @Nullable IntentionAction action, @Nullable HighlightDisplayKey key) {
+    public static void registerQuickFixAction(@Nullable HighlightInfo info, @Nullable QuickFix<? super ProblemDescriptor> action, @Nullable HighlightDisplayKey key) {
         registerQuickFixAction(info, null, action, key);
     }
 
-    public static void registerQuickFixAction(@Nullable HighlightInfo info, @Nullable IntentionAction action) {
+    public static void registerQuickFixAction(@Nullable HighlightInfo info, @Nullable QuickFix<? super ProblemDescriptor> action) {
         registerQuickFixAction(info, null, action);
     }
 
@@ -34,14 +37,14 @@ public final class QuickFixAction {
      * @deprecated This is used by TeamCity plugin
      */
     @Deprecated
-    public static void registerQuickFixAction(@Nullable HighlightInfo info, @Nullable IntentionAction action, @Nullable List<IntentionAction> options, LocalizeValue displayName) {
+    public static void registerQuickFixAction(@Nullable HighlightInfo info, @Nullable QuickFix<? super ProblemDescriptor> action, @Nullable List<LocalQuickFix> options, LocalizeValue displayName) {
         if (info == null) {
             return;
         }
         info.registerFix(action, options, displayName, null, null);
     }
 
-    public static void registerQuickFixAction(@Nullable HighlightInfo info, @Nullable TextRange fixRange, @Nullable IntentionAction action, @Nullable HighlightDisplayKey key) {
+    public static void registerQuickFixAction(@Nullable HighlightInfo info, @Nullable TextRange fixRange, @Nullable QuickFix<? super ProblemDescriptor> action, @Nullable HighlightDisplayKey key) {
         if (info == null) {
             return;
         }
@@ -51,15 +54,15 @@ public final class QuickFixAction {
         info.registerFix(action, null, cache.getDisplayNameByKey(key), fixRange, key);
     }
 
-    public static void registerQuickFixAction(@Nullable HighlightInfo info, @Nullable TextRange fixRange, @Nullable IntentionAction action) {
+    public static void registerQuickFixAction(@Nullable HighlightInfo info, @Nullable TextRange fixRange, @Nullable QuickFix<? super ProblemDescriptor> action) {
         if (info == null) {
             return;
         }
         info.registerFix(action, null, LocalizeValue.empty(), fixRange, null);
     }
 
-    public static void registerQuickFixActions(@Nullable HighlightInfo info, @Nullable TextRange fixRange, Iterable<? extends IntentionAction> actions) {
-        for (IntentionAction action : actions) {
+    public static void registerQuickFixActions(@Nullable HighlightInfo info, @Nullable TextRange fixRange, Iterable<? extends QuickFix<? super ProblemDescriptor>> actions) {
+        for (QuickFix<? super ProblemDescriptor> action : actions) {
             registerQuickFixAction(info, fixRange, action);
         }
     }

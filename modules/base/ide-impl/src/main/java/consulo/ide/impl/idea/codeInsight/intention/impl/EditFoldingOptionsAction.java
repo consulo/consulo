@@ -15,44 +15,72 @@
  */
 package consulo.ide.impl.idea.codeInsight.intention.impl;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.localize.ApplicationLocalize;
 import consulo.codeEditor.Editor;
 import consulo.ide.impl.idea.application.options.editor.CodeFoldingConfigurable;
 import consulo.ide.setting.ShowSettingsUtil;
-import consulo.language.editor.intention.IntentionAction;
-import consulo.language.editor.intention.IntentionMetaData;
-import consulo.language.psi.PsiFile;
-import consulo.language.util.IncorrectOperationException;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
+import consulo.language.editor.intention.IntentionContext;
+import consulo.language.editor.intention.IntentionHolder;
+import consulo.language.editor.intention.IntentionTool;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.UIAccess;
+import consulo.ui.annotation.RequiredUIAccess;
 
 /**
  * @author cdr
  */
 @ExtensionImpl
-@IntentionMetaData(ignoreId = "platform.edit.code.folding.settings", fileExtensions = "txt", categories = "Code Folding")
-public class EditFoldingOptionsAction implements IntentionAction {
-  
-  @Override
-  public LocalizeValue getText() {
-    return ApplicationLocalize.editCodeFoldingOptions();
-  }
+public class EditFoldingOptionsAction extends IntentionTool {
+    private static final class EditFoldingOptionsFix implements LocalQuickFix {
+        @Override
+        public LocalizeValue getName() {
+            return ApplicationLocalize.editCodeFoldingOptions();
+        }
 
-  @Override
-  public boolean isAvailable(Project project, Editor editor, PsiFile file) {
-    return editor.getFoldingModel().isOffsetCollapsed(editor.getCaretModel().getOffset());
-  }
+        @Override
+        public boolean startInWriteAction() {
+            return false;
+        }
 
-  @Override
-  public void invoke(Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
-    UIAccess uiAccess = UIAccess.current();
-    uiAccess.give(() -> ShowSettingsUtil.getInstance().showAndSelect(project, CodeFoldingConfigurable.class));
-  }
+        @Override
+        @RequiredUIAccess
+        public void applyFix(Project project, ProblemDescriptor descriptor) {
+            UIAccess uiAccess = UIAccess.current();
+            uiAccess.give(() -> ShowSettingsUtil.getInstance().showAndSelect(project, CodeFoldingConfigurable.class));
+        }
+    }
 
-  @Override
-  public boolean startInWriteAction() {
-    return false;
-  }
+    @Override
+    public String getId() {
+        return "platform.edit.code.folding.settings";
+    }
+
+    @Override
+    public LocalizeValue getName() {
+        return ApplicationLocalize.editCodeFoldingOptions();
+    }
+
+    @Override
+    public LocalizeValue getDescription() {
+        return ApplicationLocalize.editCodeFoldingOptionsDescription();
+    }
+
+    @Override
+    public LocalizeValue[] getGroupPath() {
+        return new LocalizeValue[]{ApplicationLocalize.groupCodeFolding()};
+    }
+
+    @Override
+    @RequiredReadAction
+    public void buildFixes(IntentionContext context, IntentionHolder holder) {
+        Editor editor = context.editor();
+        if (editor != null && editor.getFoldingModel().isOffsetCollapsed(context.offset())) {
+            holder.registerFix(context.file(), new EditFoldingOptionsFix());
+        }
+    }
 }

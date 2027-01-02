@@ -19,7 +19,7 @@ import consulo.codeEditor.Editor;
 import consulo.language.editor.impl.internal.daemon.ShowIntentionsPass;
 import consulo.language.editor.impl.internal.intention.ShowIntentionActionsHandler;
 import consulo.language.editor.impl.internal.hint.TooltipAction;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.internal.intention.IntentionItem;
 import consulo.language.editor.internal.intention.IntentionActionDescriptor;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiFile;
@@ -68,7 +68,7 @@ public class DaemonTooltipAction implements TooltipAction {
         List<IntentionActionDescriptor> intentions = ShowIntentionsPass.getAvailableFixes(editor, psiFile, -1, myActualOffset);
 
         for (IntentionActionDescriptor descriptor : intentions) {
-            IntentionAction action = descriptor.getAction();
+            IntentionItem action = descriptor.getItem();
 
             if (myFixText.equals(action.getText())) {
                 //unfortunately it is very common case when quick fixes/refactorings use caret position

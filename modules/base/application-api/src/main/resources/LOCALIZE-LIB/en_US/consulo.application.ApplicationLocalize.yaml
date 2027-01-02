@@ -676,6 +676,8 @@ don.t.break.if.inline.content:
     text: 'Don''t break if inline content:'
 edit.code.folding.options:
     text: Open code folding options
+edit.code.folding.options.description:
+    text: Opens folding settings.
 editbox.autopopup.in.ms:
     text: 'Autopopup in (ms):'
 editbox.autopopup.javadoc.in.ms:

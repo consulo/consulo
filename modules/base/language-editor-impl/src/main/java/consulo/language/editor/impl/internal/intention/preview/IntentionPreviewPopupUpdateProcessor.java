@@ -26,7 +26,7 @@ import consulo.colorScheme.EditorColorsManager;
 import consulo.colorScheme.EditorColorsScheme;
 import consulo.component.ProcessCanceledException;
 import consulo.disposer.Disposable;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.internal.intention.IntentionItem;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.ui.EditorBox;
 import consulo.language.psi.PsiFile;
@@ -415,7 +415,7 @@ public class IntentionPreviewPopupUpdateProcessor implements Disposable {
 
     @TestOnly
     @RequiredReadAction
-    public static @Nullable String getPreviewText(Project project, IntentionAction action, PsiFile originalFile, Editor originalEditor) {
+    public static @Nullable String getPreviewText(Project project, IntentionItem action, PsiFile originalFile, Editor originalEditor) {
         IntentionPreviewInfo info = getPreviewInfo(project, action, originalFile, originalEditor);
         return info instanceof IntentionPreviewDiffResult diffResult ? diffResult.getNewText() : null;
     }
@@ -427,7 +427,7 @@ public class IntentionPreviewPopupUpdateProcessor implements Disposable {
      */
     @TestOnly
     @RequiredReadAction
-    public static String getPreviewContent(Project project, IntentionAction action, PsiFile originalFile, Editor originalEditor) {
+    public static String getPreviewContent(Project project, IntentionItem action, PsiFile originalFile, Editor originalEditor) {
         IntentionPreviewInfo info = getPreviewInfo(project, action, originalFile, originalEditor);
         if (info instanceof IntentionPreviewDiffResult diffResult) {
             return diffResult.getNewText();
@@ -455,7 +455,7 @@ public class IntentionPreviewPopupUpdateProcessor implements Disposable {
     @RequiredReadAction
     public static IntentionPreviewInfo getPreviewInfo(
         Project project,
-        IntentionAction action,
+        IntentionItem action,
         PsiFile originalFile,
         Editor originalEditor
     ) {
@@ -466,7 +466,7 @@ public class IntentionPreviewPopupUpdateProcessor implements Disposable {
     @RequiredReadAction
     public static IntentionPreviewInfo getPreviewInfo(
         Project project,
-        IntentionAction action,
+        IntentionItem action,
         PsiFile originalFile,
         Editor originalEditor,
         int fixOffset

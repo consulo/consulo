@@ -15,9 +15,9 @@
  */
 package consulo.sandboxPlugin.lang.annotation;
 
-import consulo.codeEditor.Editor;
 import consulo.document.Document;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
@@ -27,19 +27,21 @@ import consulo.sandboxPlugin.lang.psi.SandFile;
 /**
  * @author VISTALL
  */
-public class SandAddClassFix implements IntentionAction {
+public class SandAddClassFix implements LocalQuickFix {
     @Override
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return LocalizeValue.localizeTODO("Add class");
     }
 
     @Override
-    public boolean isAvailable(Project project, Editor editor, PsiFile file) {
+    public boolean isAvailable(ProblemDescriptor descriptor) {
+        PsiFile file = descriptor.getFile();
         return file instanceof SandFile;
     }
 
     @Override
-    public void invoke(Project project, Editor editor, PsiFile file) {
+    public void applyFix(Project project, ProblemDescriptor descriptor) {
+        PsiFile file = descriptor.getFile();
         PsiDocumentManager documentManager = PsiDocumentManager.getInstance(project);
         Document document = documentManager.getDocument(file);
         if (document == null) {

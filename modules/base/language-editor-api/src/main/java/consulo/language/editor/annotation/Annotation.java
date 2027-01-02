@@ -24,11 +24,9 @@ import consulo.colorScheme.TextAttributesKey;
 import consulo.document.util.Segment;
 import consulo.document.util.TextRange;
 import consulo.language.Language;
-import consulo.language.editor.inspection.LocalQuickFix;
-import consulo.language.editor.inspection.LocalQuickFixAsIntentionAdapter;
 import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.ProblemHighlightType;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.inspection.QuickFix;
 import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.localize.LocalizeValue;
 import org.jspecify.annotations.Nullable;
@@ -66,14 +64,25 @@ public final class Annotation implements Segment {
 
     public static class QuickFixInfo {
         
-        public final IntentionAction quickFix;
-        
-        public final TextRange textRange;
-        public final HighlightDisplayKey key;
+        public final QuickFix<? super ProblemDescriptor> quickFix;
 
-        public QuickFixInfo(IntentionAction fix, TextRange range, @Nullable HighlightDisplayKey key) {
+        /**
+         * The problem which the fix gets, null if the annotation has no element for it
+         */
+        public final @Nullable ProblemDescriptor problemDescriptor;
+
+        public final TextRange textRange;
+        public final @Nullable HighlightDisplayKey key;
+
+        public QuickFixInfo(
+            QuickFix<? super ProblemDescriptor> fix,
+            @Nullable ProblemDescriptor problemDescriptor,
+            TextRange range,
+            @Nullable HighlightDisplayKey key
+        ) {
             this.key = key;
             quickFix = fix;
+            this.problemDescriptor = problemDescriptor;
             textRange = range;
         }
 
@@ -116,25 +125,12 @@ public final class Annotation implements Segment {
      *
      * @param fix the quick fix implementation.
      */
-    public void registerFix(IntentionAction fix) {
+    public void registerFix(QuickFix<? super ProblemDescriptor> fix) {
         registerFix(fix, null);
     }
 
-    public void registerFix(IntentionAction fix, TextRange range) {
+    public void registerFix(QuickFix<? super ProblemDescriptor> fix, @Nullable TextRange range) {
         registerFix(fix, range, null);
-    }
-
-    public void registerFix(LocalQuickFix fix,
-                            @Nullable TextRange range,
-                            @Nullable HighlightDisplayKey key,
-                            ProblemDescriptor problemDescriptor) {
-        if (range == null) {
-            range = new TextRange(myStartOffset, myEndOffset);
-        }
-        if (myQuickFixes == null) {
-            myQuickFixes = new ArrayList<>();
-        }
-        myQuickFixes.add(new QuickFixInfo(new LocalQuickFixAsIntentionAdapter(fix, problemDescriptor), range, key));
     }
 
     /**
@@ -144,39 +140,61 @@ public final class Annotation implements Segment {
      * @param fix   the quick fix implementation.
      * @param range the text range (relative to the document) where the quick fix is available.
      */
-    public void registerFix(IntentionAction fix, @Nullable TextRange range, @Nullable HighlightDisplayKey key) {
-        if (range == null) {
-            range = new TextRange(myStartOffset, myEndOffset);
-        }
+    public void registerFix(QuickFix<? super ProblemDescriptor> fix, @Nullable TextRange range, @Nullable HighlightDisplayKey key) {
+        registerFix(fix, range, key, null);
+    }
+
+    /**
+     * @param problemDescriptor the problem which the fix gets, null to take the element at the caret
+     */
+    public void registerFix(
+        QuickFix<? super ProblemDescriptor> fix,
+        @Nullable TextRange range,
+        @Nullable HighlightDisplayKey key,
+        @Nullable ProblemDescriptor problemDescriptor
+    ) {
         if (myQuickFixes == null) {
             myQuickFixes = new ArrayList<>();
         }
-        myQuickFixes.add(new QuickFixInfo(fix, range, key));
+        myQuickFixes.add(createInfo(fix, range, key, problemDescriptor));
     }
 
     /**
      * Registers a quickfix which would be available during batch mode only,
      * in particular during consulo.ide.impl.idea.codeInspection.DefaultHighlightVisitorBasedInspection run
      */
-    public <T extends IntentionAction & LocalQuickFix> void registerBatchFix(T fix, @Nullable TextRange range, @Nullable HighlightDisplayKey key) {
-        if (range == null) {
-            range = new TextRange(myStartOffset, myEndOffset);
-        }
-
+    public void registerBatchFix(
+        QuickFix<? super ProblemDescriptor> fix,
+        @Nullable TextRange range,
+        @Nullable HighlightDisplayKey key,
+        @Nullable ProblemDescriptor problemDescriptor
+    ) {
         if (myBatchFixes == null) {
             myBatchFixes = new ArrayList<>();
         }
-        myBatchFixes.add(new QuickFixInfo(fix, range, key));
+        myBatchFixes.add(createInfo(fix, range, key, problemDescriptor));
     }
 
     /**
-     * Register a quickfix which would be available onTheFly and in the batch mode. Should implement both IntentionAction and LocalQuickFix.
+     * Register a quickfix which would be available onTheFly and in the batch mode.
      */
-    public <T extends IntentionAction & LocalQuickFix> void registerUniversalFix(T fix,
-                                                                                 @Nullable TextRange range,
-                                                                                 @Nullable HighlightDisplayKey key) {
-        registerBatchFix(fix, range, key);
-        registerFix(fix, range, key);
+    public void registerUniversalFix(
+        QuickFix<? super ProblemDescriptor> fix,
+        @Nullable TextRange range,
+        @Nullable HighlightDisplayKey key,
+        @Nullable ProblemDescriptor problemDescriptor
+    ) {
+        registerBatchFix(fix, range, key, problemDescriptor);
+        registerFix(fix, range, key, problemDescriptor);
+    }
+
+    private QuickFixInfo createInfo(
+        QuickFix<? super ProblemDescriptor> fix,
+        @Nullable TextRange range,
+        @Nullable HighlightDisplayKey key,
+        @Nullable ProblemDescriptor problemDescriptor
+    ) {
+        return new QuickFixInfo(fix, problemDescriptor, range == null ? new TextRange(myStartOffset, myEndOffset) : range, key);
     }
 
     /**

@@ -17,6 +17,8 @@
 package consulo.language.editor.intention;
 
 import consulo.document.util.TextRange;
+import consulo.language.editor.inspection.ProblemDescriptor;
+import consulo.language.editor.inspection.QuickFix;
 import consulo.language.editor.internal.InspectionCache;
 import consulo.language.editor.internal.InspectionCacheService;
 import consulo.language.editor.internal.QuickFixActionRegistrarImpl;
@@ -42,9 +44,9 @@ public interface QuickFixActionRegistrar {
         };
     }
 
-    default void register(@Nullable IntentionAction action) {
+    default void register(@Nullable QuickFix<? super ProblemDescriptor> action) {
         register(null, action, null);
     }
 
-    void register(@Nullable TextRange fixRange, IntentionAction action, HighlightDisplayKey key);
+    void register(@Nullable TextRange fixRange, QuickFix<? super ProblemDescriptor> action, HighlightDisplayKey key);
 }

@@ -9,7 +9,6 @@ import consulo.application.util.concurrent.JobLauncher;
 import consulo.codeEditor.Editor;
 import consulo.document.util.TextRange;
 import consulo.language.editor.impl.inspection.InspectionEngine;
-import consulo.language.editor.intention.QuickFixWrapper;
 import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.annotation.HighlightSeverity;
 import consulo.language.editor.highlight.HighlightingLevelManager;
@@ -21,10 +20,10 @@ import consulo.language.editor.inspection.*;
 import consulo.language.editor.inspection.scheme.InspectionManager;
 import consulo.language.editor.inspection.scheme.InspectionProfile;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
-import consulo.language.editor.intention.IntentionAction;
 import consulo.language.editor.internal.intention.IntentionActionDescriptor;
 import consulo.language.editor.internal.intention.IntentionMenuContributor;
 import consulo.language.editor.internal.intention.IntentionsInfo;
+import consulo.language.editor.internal.intention.ProblemFixItem;
 import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.editor.rawHighlight.HighlightDisplayLevel;
 import consulo.language.psi.PsiDirectory;
@@ -151,25 +150,23 @@ public class DoNotShowInspectionIntentionMenuContributor implements IntentionMen
                     TextRange range = problemDescriptor instanceof ProblemDescriptorBase problemDescriptorBase
                         ? problemDescriptorBase.getTextRange()
                         : null;
-                    QuickFix[] fixes = range != null && range.containsOffset(offset) ? problemDescriptor.getFixes() : null;
-                    if (fixes != null) {
-                        for (int k = 0; k < fixes.length; k++) {
-                            IntentionAction intentionAction = QuickFixWrapper.wrap(problemDescriptor, k);
-                            IntentionActionDescriptor actionDescriptor = new IntentionActionDescriptor(
-                                intentionAction,
-                                null,
-                                displayName,
-                                null,
-                                key,
-                                null,
-                                HighlightSeverity.INFORMATION
-                            );
-                            List<IntentionActionDescriptor> intentionActionDescriptors =
-                                problemDescriptor.getHighlightType() == ProblemHighlightType.ERROR
-                                    ? intentions.errorFixesToShow
-                                    : intentions.intentionsToShow;
-                            intentionActionDescriptors.add(actionDescriptor);
-                        }
+                    List<ProblemFixItem> items =
+                        range != null && range.containsOffset(offset) ? ProblemFixItem.collect(problemDescriptor) : List.of();
+                    for (ProblemFixItem item : items) {
+                        IntentionActionDescriptor actionDescriptor = new IntentionActionDescriptor(
+                            item,
+                            null,
+                            displayName,
+                            null,
+                            key,
+                            null,
+                            HighlightSeverity.INFORMATION
+                        );
+                        List<IntentionActionDescriptor> intentionActionDescriptors =
+                            problemDescriptor.getHighlightType() == ProblemHighlightType.ERROR
+                                ? intentions.errorFixesToShow
+                                : intentions.intentionsToShow;
+                        intentionActionDescriptors.add(actionDescriptor);
                     }
                 }
             };

@@ -40,7 +40,7 @@ public abstract class BeforeAfterActionMetaData {
   protected static final TextDescriptor EMPTY_DESCRIPTION = new PlainTextDescriptor("", "");
 
   protected static final String DESCRIPTION_FILE_NAME = "description.html";
-  static final String EXAMPLE_USAGE_URL_SUFFIX = ".template";
+  public static final String EXAMPLE_USAGE_URL_SUFFIX = ".template";
   private static final String BEFORE_TEMPLATE_PREFIX = "before";
   private static final String AFTER_TEMPLATE_PREFIX = "after";
   protected final ClassLoader myLoader;

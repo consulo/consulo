@@ -29,19 +29,11 @@ import consulo.document.Document;
 import consulo.language.codeStyle.CodeStyle;
 import consulo.language.codeStyle.CodeStyleSettings;
 import consulo.language.codeStyle.PostprocessReformattingAspect;
-import consulo.language.editor.impl.internal.daemon.ShowIntentionsPass;
 import consulo.language.editor.impl.internal.intention.ShowIntentionActionsHandler;
-import consulo.language.editor.intention.IntentionAction;
-import consulo.language.editor.intention.IntentionActionDelegate;
-import consulo.language.editor.intention.QuickFixWrapper;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.intention.preview.IntentionPreviewUtils;
-import consulo.language.editor.internal.intention.ActionClassHolder;
-import consulo.language.editor.internal.intention.CachedIntentions;
-import consulo.language.editor.internal.intention.IntentionActionMetaData;
-import consulo.language.editor.internal.intention.IntentionActionWithTextCaching;
-import consulo.language.editor.internal.intention.IntentionManagerSettings;
-import consulo.language.editor.internal.intention.IntentionsInfo;
+import consulo.language.editor.internal.intention.IntentionItem;
+import consulo.language.editor.internal.intention.IntentionToolItem;
 import consulo.language.inject.InjectedLanguageManager;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiElement;
@@ -53,10 +45,7 @@ import consulo.util.lang.LocalTimeCounter;
 import consulo.util.lang.Pair;
 import org.jspecify.annotations.Nullable;
 
-import java.io.IOException;
 import java.lang.ref.Reference;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
@@ -72,14 +61,14 @@ public class IntentionPreviewComputable {
     private static final Pattern HTML_COMMENT_REGEX = Pattern.compile("<!--.+-->");
 
     private final Project myProject;
-    private final IntentionAction myAction;
+    private final IntentionItem myItem;
     private final PsiFile myOriginalFile;
     private final Editor myOriginalEditor;
     private final int myFixOffset;
 
-    public IntentionPreviewComputable(Project project, IntentionAction action, PsiFile originalFile, Editor originalEditor, int fixOffset) {
+    public IntentionPreviewComputable(Project project, IntentionItem item, PsiFile originalFile, Editor originalEditor, int fixOffset) {
         myProject = project;
-        myAction = action;
+        myItem = item;
         myOriginalFile = originalFile;
         myOriginalEditor = originalEditor;
         myFixOffset = fixOffset;
@@ -92,30 +81,12 @@ public class IntentionPreviewComputable {
     }
 
     private IntentionPreviewInfo tryCreateFallbackDescriptionContent() {
-        IntentionAction originalAction = IntentionActionDelegate.unwrap(myAction);
-        IntentionActionMetaData actionMetaData = null;
-        for (IntentionActionMetaData metaData : IntentionManagerSettings.getInstance().getMetaData()) {
-            if (IntentionActionDelegate.unwrap(metaData.getAction()).getClass() == originalAction.getClass()) {
-                if (actionMetaData != null) {
-                    return IntentionPreviewInfo.EMPTY;
-                }
-                actionMetaData = metaData;
-            }
-        }
-        if (actionMetaData == null) {
+        if (!(myItem.getOriginal() instanceof IntentionToolItem toolItem)) {
             return IntentionPreviewInfo.EMPTY;
         }
-        try {
-            String description = HTML_COMMENT_REGEX.matcher(actionMetaData.getDescription().getText()).replaceAll("");
-            if (description.isBlank()) {
-                // an intention registered without a description resource
-                return IntentionPreviewInfo.EMPTY;
-            }
-            return new IntentionPreviewInfo.Html(description);
-        }
-        catch (IOException e) {
-            return IntentionPreviewInfo.EMPTY;
-        }
+        String description = HTML_COMMENT_REGEX.matcher(toolItem.getTool().getDescription().get()).replaceAll("");
+        // an intention may have no description
+        return description.isBlank() ? IntentionPreviewInfo.EMPTY : new IntentionPreviewInfo.Html(description);
     }
 
     @RequiredReadAction
@@ -130,16 +101,16 @@ public class IntentionPreviewComputable {
             RuntimeException wrapper = new RuntimeException(e.getMessage());
             wrapper.setStackTrace(e.getStackTrace());
             LOG.error(
-                "Side effect occurred on invoking the intention '" + myAction.getText().get() + "'" +
-                    " (" + getClassToReport(myAction) + ") on a copy of the file",
+                "Side effect occurred on invoking the intention '" + myItem.getText().get() + "'" +
+                    " (" + myItem.getFix().getClass() + ") on a copy of the file",
                 wrapper
             );
             return null;
         }
         catch (Exception e) {
             LOG.error(
-                "Exceptions occurred on invoking the intention '" + myAction.getText().get() + "'" +
-                    " (" + getClassToReport(myAction) + ") on a copy of the file.",
+                "Exceptions occurred on invoking the intention '" + myItem.getText().get() + "'" +
+                    " (" + myItem.getFix().getClass() + ") on a copy of the file.",
                 e
             );
             return null;
@@ -151,7 +122,7 @@ public class IntentionPreviewComputable {
         if (myProject.isDisposed()) {
             return null;
         }
-        Pair<PsiFile, Editor> origPair = ShowIntentionActionsHandler.chooseFileForAction(myOriginalFile, myOriginalEditor, myAction);
+        Pair<PsiFile, Editor> origPair = ShowIntentionActionsHandler.chooseFileForAction(myOriginalFile, myOriginalEditor, myItem);
         if (origPair == null) {
             return null;
         }
@@ -161,7 +132,7 @@ public class IntentionPreviewComputable {
 
     @RequiredReadAction
     private @Nullable IntentionPreviewInfo invokePreview(PsiFile origFile, Editor origEditor) {
-        PsiElement elementToMakeWritable = myAction.getElementToMakeWritable(origFile);
+        PsiElement elementToMakeWritable = myItem.getElementToMakeWritable(origFile);
         PsiFile writableFile = elementToMakeWritable == null ? null : elementToMakeWritable.getContainingFile();
         PsiFile fileToCopy = writableFile != null ? writableFile : origFile;
         PsiFile psiFileCopy;
@@ -195,15 +166,12 @@ public class IntentionPreviewComputable {
         CodeStyleSettings settings = CodeStyle.getSettings(psiFileCopy);
         IntentionPreviewInfo[] result = {IntentionPreviewInfo.EMPTY};
         Supplier<IntentionPreviewInfo> preview =
-            () -> SideEffectGuard.computeWithoutSideEffects(() -> myAction.generatePreview(myProject, editorCopy, psiFileCopy));
+            () -> SideEffectGuard.computeWithoutSideEffects(() -> myItem.generatePreview(myProject, editorCopy, psiFileCopy));
         IntentionPreviewUtils.previewSession(
             editorCopy,
             () -> result[0] = PostprocessReformattingAspect.getInstance(myProject).postponeFormattingInside(preview)
         );
         IntentionPreviewInfo info = result[0];
-        if (info == IntentionPreviewInfo.FALLBACK_DIFF && fileToCopy == origFile) {
-            info = SideEffectGuard.computeWithoutSideEffects(() -> generateFallbackDiff(editorCopy, psiFileCopy));
-        }
         Reference.reachabilityFence(settings);
         PsiDocumentManager manager = PsiDocumentManager.getInstance(myProject);
         if (!psiFileCopy.getViewProvider().isEventSystemEnabled()) {
@@ -233,36 +201,10 @@ public class IntentionPreviewComputable {
                 anotherFile ? copyFile.getName() : null
             );
         }
-        if (info == IntentionPreviewInfo.EMPTY || info == IntentionPreviewInfo.FALLBACK_DIFF) {
+        if (info == IntentionPreviewInfo.EMPTY) {
             return null;
         }
         return info;
-    }
-
-    @RequiredReadAction
-    private IntentionPreviewInfo generateFallbackDiff(IntentionPreviewEditor editorCopy, PsiFile psiFileCopy) {
-        // Fallback algorithm for intention actions that don't support preview normally
-        // works only for registered intentions (not for compilation or inspection quick-fixes)
-        // The preview editor is a viewer, but the availability check deliberately does not reject viewers: otherwise no intention would
-        // be found for the copy, and every intention with a field which is not safe for preview would lose its diff
-        if (!myAction.startInWriteAction()) {
-            return IntentionPreviewInfo.EMPTY;
-        }
-        PsiElement elementToMakeWritable = myAction.getElementToMakeWritable(myOriginalFile);
-        if (elementToMakeWritable == null || elementToMakeWritable.getContainingFile() != myOriginalFile) {
-            return IntentionPreviewInfo.EMPTY;
-        }
-        IntentionAction action = findCopyIntention(myProject, editorCopy, psiFileCopy, myAction);
-        if (action == null) {
-            return IntentionPreviewInfo.EMPTY;
-        }
-        ProgressManager.checkCanceled();
-        IntentionPreviewUtils.previewSession(
-            editorCopy,
-            () -> PostprocessReformattingAspect.getInstance(myProject)
-                .postponeFormattingInside(() -> action.invoke(myProject, editorCopy, psiFileCopy))
-        );
-        return IntentionPreviewInfo.DIFF;
     }
 
     @RequiredReadAction
@@ -299,48 +241,5 @@ public class IntentionPreviewComputable {
         }
         editorCopy.getCaretModel().moveToOffset(caretOffset);
         editorCopy.getSelectionModel().setSelection(selectionStart, selectionEnd);
-    }
-
-    /**
-     * @return the class to name in a log message: the action a wrapper stands for
-     */
-    private static Class<?> getClassToReport(IntentionAction action) {
-        if (action instanceof ActionClassHolder holder) {
-            return holder.getActionClass();
-        }
-        IntentionAction unwrapped = IntentionActionDelegate.unwrap(action);
-        if (unwrapped instanceof ActionClassHolder holder) {
-            return holder.getActionClass();
-        }
-        if (unwrapped instanceof QuickFixWrapper wrapper) {
-            return wrapper.getFix().getClass();
-        }
-        return unwrapped.getClass();
-    }
-
-    private static List<IntentionActionWithTextCaching> getFixes(CachedIntentions cachedIntentions) {
-        List<IntentionActionWithTextCaching> fixes = new ArrayList<>();
-        fixes.addAll(cachedIntentions.getIntentions());
-        fixes.addAll(cachedIntentions.getInspectionFixes());
-        fixes.addAll(cachedIntentions.getErrorFixes());
-        return fixes;
-    }
-
-    @RequiredReadAction
-    public static @Nullable IntentionAction findCopyIntention(
-        Project project,
-        Editor editorCopy,
-        PsiFile psiFileCopy,
-        IntentionAction originalAction
-    ) {
-        IntentionsInfo actionsToShow = ShowIntentionsPass.getActionsToShow(editorCopy, psiFileCopy);
-        CachedIntentions cachedIntentions = CachedIntentions.createAndUpdateActions(project, psiFileCopy, editorCopy, actionsToShow);
-        String originalText = originalAction.getText().get();
-        for (IntentionActionWithTextCaching fix : getFixes(cachedIntentions)) {
-            if (fix.getText().get().equals(originalText)) {
-                return fix.getAction();
-            }
-        }
-        return null;
     }
 }

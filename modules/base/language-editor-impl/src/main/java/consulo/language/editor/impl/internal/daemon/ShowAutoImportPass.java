@@ -19,9 +19,9 @@ import consulo.language.editor.impl.highlight.VisibleHighlightingPassFactory;
 import consulo.language.editor.impl.internal.rawHighlight.HighlightInfoImpl;
 import consulo.language.editor.inject.EditorWindow;
 import consulo.language.editor.intention.HintAction;
-import consulo.language.editor.intention.IntentionAction;
 import consulo.language.editor.internal.DaemonCodeAnalyzerInternal;
 import consulo.language.editor.internal.intention.IntentionActionDescriptor;
+import consulo.language.editor.internal.intention.IntentionProblemDescriptor;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.project.DumbService;
@@ -136,7 +136,7 @@ public class ShowAutoImportPass extends TextEditorHighlightingPass {
 
         for (HighlightInfoImpl info : infos) {
             for (HintAction action : extractHints(info)) {
-                if (action.isAvailable(myProject, myEditor, myFile) && action.fixSilently(myEditor)) {
+                if (action.isAvailable(new IntentionProblemDescriptor(action, myFile, myEditor)) && action.fixSilently(myEditor)) {
                     break;
                 }
             }
@@ -193,7 +193,7 @@ public class ShowAutoImportPass extends TextEditorHighlightingPass {
         }
 
         for (HintAction action : extractHints(info)) {
-            if (action.isAvailable(myProject, myEditor, myFile) && action.showHint(myEditor)) {
+            if (action.isAvailable(new IntentionProblemDescriptor(action, myFile, myEditor)) && action.showHint(myEditor)) {
                 return true;
             }
         }
@@ -209,8 +209,7 @@ public class ShowAutoImportPass extends TextEditorHighlightingPass {
 
         List<HintAction> hintActions = new SmartList<>();
         for (Pair<IntentionActionDescriptor, TextRange> pair : list) {
-            IntentionAction action = pair.getFirst().getAction();
-            if (action instanceof HintAction hintAction) {
+            if (pair.getFirst().getItem().getFix() instanceof HintAction hintAction) {
                 hintActions.add(hintAction);
             }
         }

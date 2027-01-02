@@ -22,7 +22,9 @@ import consulo.colorScheme.TextAttributes;
 import consulo.colorScheme.TextAttributesKey;
 import consulo.document.util.TextRange;
 import consulo.language.editor.annotation.HighlightSeverity;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
+import consulo.language.editor.inspection.QuickFix;
 import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.editor.rawHighlight.HighlightInfo;
 import consulo.language.editor.rawHighlight.HighlightInfoType;
@@ -140,15 +142,15 @@ final class FakeHighlightInfo implements HighlightInfo {
     }
 
     @Override
-    public FixBuilder newFix(IntentionAction action) {
+    public FixBuilder newFix(QuickFix<? super ProblemDescriptor> action) {
         throw new UnsupportedOperationException();
     }
 
     @Override
     @SuppressWarnings("deprecation")
     public void registerFix(
-        @Nullable IntentionAction action,
-        @Nullable List<IntentionAction> options,
+        @Nullable QuickFix<? super ProblemDescriptor> action,
+        @Nullable List<LocalQuickFix> options,
         LocalizeValue displayName,
         @Nullable TextRange fixRange,
         @Nullable HighlightDisplayKey key
@@ -162,12 +164,12 @@ final class FakeHighlightInfo implements HighlightInfo {
     }
 
     @Override
-    public void unregisterQuickFix(Predicate<? super IntentionAction> condition) {
+    public void unregisterQuickFix(Predicate<? super QuickFix<?>> condition) {
         throw new UnsupportedOperationException();
     }
 
     @Override
-    public void forEachQuickFix(BiConsumer<IntentionAction, TextRange> consumer) {
+    public void forEachQuickFix(BiConsumer<QuickFix<? super ProblemDescriptor>, TextRange> consumer) {
         throw new UnsupportedOperationException();
     }
 }

@@ -17,7 +17,7 @@ package consulo.language.editor.impl.internal.intention.setting;
 
 import consulo.application.Application;
 import consulo.disposer.Disposable;
-import consulo.language.editor.internal.intention.IntentionActionMetaData;
+import consulo.language.editor.intention.IntentionTool;
 import consulo.language.editor.internal.intention.IntentionManagerSettings;
 import consulo.language.editor.localize.CodeInsightLocalize;
 import consulo.language.editor.ui.EditorBoxBuilderFactory;
@@ -62,7 +62,7 @@ public class IntentionSettingsPanel implements Disposable {
     private static final int TREE_PROPORTION = 40;
 
     private final IntentionManagerSettings mySettings;
-    private final Map<IntentionActionMetaData, Boolean> myStates = new HashMap<>();
+    private final Map<IntentionTool, Boolean> myStates = new HashMap<>();
 
     private final IntentionTreeModel myModel = new IntentionTreeModel();
     private final TriStateCheckBoxTree<IntentionTreeNode> myTree;
@@ -123,7 +123,7 @@ public class IntentionSettingsPanel implements Disposable {
     }
 
     public boolean isModified() {
-        for (Map.Entry<IntentionActionMetaData, Boolean> entry : myStates.entrySet()) {
+        for (Map.Entry<IntentionTool, Boolean> entry : myStates.entrySet()) {
             if (mySettings.isEnabled(entry.getKey()) != entry.getValue()) {
                 return true;
             }
@@ -132,7 +132,7 @@ public class IntentionSettingsPanel implements Disposable {
     }
 
     public void apply() {
-        for (Map.Entry<IntentionActionMetaData, Boolean> entry : myStates.entrySet()) {
+        for (Map.Entry<IntentionTool, Boolean> entry : myStates.entrySet()) {
             mySettings.setEnabled(entry.getKey(), entry.getValue());
         }
     }
@@ -143,14 +143,14 @@ public class IntentionSettingsPanel implements Disposable {
     }
 
     @RequiredUIAccess
-    public void selectIntention(LocalizeValue actionText) {
+    public void selectIntention(IntentionTool tool) {
         TreeNode<IntentionTreeNode> root = myTree.getRootNode();
         if (root == null) {
             return;
         }
 
         UIAccess uiAccess = UIAccess.current();
-        root.findChildDeep(value -> value instanceof IntentionLeafNode leaf && leaf.getText().equals(actionText))
+        root.findChildDeep(value -> value instanceof IntentionLeafNode leaf && leaf.tool() == tool)
             .whenCompleteAsync((node, error) -> {
                 if (node != null && !myDisposed) {
                     myTree.select(node);
@@ -158,8 +158,8 @@ public class IntentionSettingsPanel implements Disposable {
             }, uiAccess);
     }
 
-    private boolean isEnabled(IntentionActionMetaData metaData) {
-        return myStates.computeIfAbsent(metaData, mySettings::isEnabled);
+    private boolean isEnabled(IntentionTool tool) {
+        return myStates.computeIfAbsent(tool, mySettings::isEnabled);
     }
 
     @RequiredUIAccess
@@ -210,12 +210,12 @@ public class IntentionSettingsPanel implements Disposable {
         boolean enabled = event.getState() == ThreeState.YES;
         IntentionTreeNode value = event.getValue();
         if (value instanceof IntentionLeafNode leaf) {
-            myStates.put(leaf.metaData(), enabled);
+            myStates.put(leaf.tool(), enabled);
         }
         else if (value instanceof IntentionGroupNode group) {
-            for (IntentionActionMetaData metaData : myModel.getVisible()) {
-                if (IntentionTreeModel.startsWith(metaData.myCategory, group.path())) {
-                    myStates.put(metaData, enabled);
+            for (IntentionTool tool : myModel.getVisible()) {
+                if (IntentionTreeModel.startsWith(IntentionManagerSettings.getFullGroupPath(tool), group.path())) {
+                    myStates.put(tool, enabled);
                 }
             }
         }
@@ -242,13 +242,13 @@ public class IntentionSettingsPanel implements Disposable {
     private void syncChecks() {
         Map<IntentionGroupNode, boolean[]> groups = new LinkedHashMap<>();
 
-        for (IntentionActionMetaData metaData : myModel.getVisible()) {
-            boolean enabled = isEnabled(metaData);
-            myTree.setCheckState(new IntentionLeafNode(metaData), enabled ? ThreeState.YES : ThreeState.NO);
+        for (IntentionTool tool : myModel.getVisible()) {
+            boolean enabled = isEnabled(tool);
+            myTree.setCheckState(new IntentionLeafNode(tool), enabled ? ThreeState.YES : ThreeState.NO);
 
-            String[] category = metaData.myCategory;
-            List<String> path = new ArrayList<>(category.length);
-            for (String part : category) {
+            List<LocalizeValue> category = IntentionManagerSettings.getFullGroupPath(tool);
+            List<LocalizeValue> path = new ArrayList<>(category.size());
+            for (LocalizeValue part : category) {
                 path.add(part);
 
                 boolean[] state = groups.computeIfAbsent(new IntentionGroupNode(List.copyOf(path)), group -> new boolean[2]);
@@ -267,7 +267,7 @@ public class IntentionSettingsPanel implements Disposable {
     private void onSelected(@Nullable TreeNode<IntentionTreeNode> node) {
         IntentionTreeNode value = node == null ? null : node.getValue();
         if (value instanceof IntentionLeafNode leaf) {
-            myDescription.showIntention(leaf.metaData(), myModel.getFilter());
+            myDescription.showIntention(leaf.tool(), myModel.getFilter());
         }
         else if (value instanceof IntentionGroupNode group) {
             myDescription.showCategory(group.getText());

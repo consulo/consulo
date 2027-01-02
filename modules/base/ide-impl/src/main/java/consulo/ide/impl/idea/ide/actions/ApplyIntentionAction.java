@@ -19,7 +19,7 @@ import consulo.application.Application;
 import consulo.codeEditor.Editor;
 import consulo.language.editor.impl.internal.daemon.ShowIntentionsPass;
 import consulo.language.editor.impl.internal.intention.ShowIntentionActionsHandler;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.internal.intention.IntentionItem;
 import consulo.language.editor.internal.intention.IntentionActionDescriptor;
 import consulo.language.editor.internal.intention.IntentionsInfo;
 import consulo.language.psi.PsiFile;
@@ -33,15 +33,15 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class ApplyIntentionAction extends AnAction {
-    private final IntentionAction myAction;
+    private final IntentionItem myAction;
     private final Editor myEditor;
     private final PsiFile myFile;
 
     public ApplyIntentionAction(IntentionActionDescriptor descriptor, LocalizeValue text, Editor editor, PsiFile file) {
-        this(descriptor.getAction(), text, editor, file);
+        this(descriptor.getItem(), text, editor, file);
     }
 
-    public ApplyIntentionAction(IntentionAction action, LocalizeValue text, Editor editor, PsiFile file) {
+    public ApplyIntentionAction(IntentionItem action, LocalizeValue text, Editor editor, PsiFile file) {
         super(text);
         myAction = action;
         myEditor = editor;
@@ -73,7 +73,7 @@ public class ApplyIntentionAction extends AnAction {
         ApplyIntentionAction[] result = new ApplyIntentionAction[actions.size()];
         for (int i = 0; i < result.length; i++) {
             IntentionActionDescriptor descriptor = actions.get(i);
-            LocalizeValue actionText = Application.get().runReadAction(() -> descriptor.getAction().getText());
+            LocalizeValue actionText = Application.get().runReadAction(() -> descriptor.getItem().getText());
             result[i] = new ApplyIntentionAction(descriptor, actionText, editor, file);
         }
         return result;

@@ -16,53 +16,83 @@
 
 package consulo.language.inject.advanced.impl.internal.intention;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.codeEditor.Editor;
 import consulo.configurable.internal.ShowConfigurableService;
 import consulo.fileEditor.util.FileContentUtil;
-import consulo.language.editor.intention.IntentionAction;
-import consulo.language.editor.intention.IntentionMetaData;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
+import consulo.language.editor.intention.IntentionContext;
+import consulo.language.editor.intention.IntentionHolder;
+import consulo.language.editor.intention.IntentionTool;
 import consulo.language.editor.intention.LowPriorityAction;
+import consulo.language.editor.localize.CodeInsightLocalize;
 import consulo.language.inject.InjectedLanguageManager;
 import consulo.language.inject.advanced.LanguageInjectionSupport;
 import consulo.language.inject.advanced.impl.internal.InjectionsConfigurable;
 import consulo.language.inject.advanced.localize.LanguageInjectAdvancedLocalize;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiLanguageInjectionHost;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.virtualFileSystem.VirtualFile;
 
 import java.util.Collections;
+import java.util.Objects;
 
 /**
  * @author Gregory.Shrago
  */
 @ExtensionImpl
-@IntentionMetaData(ignoreId = "platform.inject.language", fileExtensions = "txt", categories = "Language Injection")
-public class EditInjectionSettingsAction implements IntentionAction, LowPriorityAction {
-    
+public class EditInjectionSettingsAction extends IntentionTool {
+    private static final class EditInjectionSettingsFix implements LocalQuickFix, LowPriorityAction {
+        @Override
+        public LocalizeValue getName() {
+            return LanguageInjectAdvancedLocalize.intentionEditInjectionSettingsActionText();
+        }
+
+        @Override
+        public boolean startInWriteAction() {
+            return false;
+        }
+
+        @Override
+        @RequiredUIAccess
+        public void applyFix(Project project, ProblemDescriptor descriptor) {
+            Editor editor = Objects.requireNonNull(descriptor.getEditor());
+            project.getApplication().runReadAction(() -> invokeImpl(project, editor, descriptor.getFile()));
+        }
+    }
+
     @Override
-    public LocalizeValue getText() {
+    public String getId() {
+        return "platform.inject.language";
+    }
+
+    @Override
+    public LocalizeValue getName() {
         return LanguageInjectAdvancedLocalize.intentionEditInjectionSettingsActionText();
     }
 
     @Override
-    public boolean isAvailable(Project project, Editor editor, PsiFile file) {
-        int offset = editor.getCaretModel().getOffset();
-        PsiFile psiFile = InjectedLanguageManager.getInstance(project).findInjectedPsiNoCommit(file, offset);
-        if (psiFile == null) {
-            return false;
-        }
-        LanguageInjectionSupport support = psiFile.getUserData(LanguageInjectionSupport.SETTINGS_EDITOR);
-        return support != null;
+    public LocalizeValue getDescription() {
+        return LanguageInjectAdvancedLocalize.intentionEditInjectionSettingsActionDescription();
     }
 
     @Override
-    public void invoke(Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
-        project.getApplication().runReadAction(() -> invokeImpl(project, editor, file));
+    public LocalizeValue[] getGroupPath() {
+        return new LocalizeValue[]{CodeInsightLocalize.intentionGroupLanguageInjection()};
+    }
+
+    @Override
+    @RequiredReadAction
+    public void buildFixes(IntentionContext context, IntentionHolder holder) {
+        PsiFile psiFile = InjectedLanguageManager.getInstance(context.project()).findInjectedPsiNoCommit(context.file(), context.offset());
+        if (context.editor() != null && psiFile != null && psiFile.getUserData(LanguageInjectionSupport.SETTINGS_EDITOR) != null) {
+            holder.registerFix(context.file(), new EditInjectionSettingsFix());
+        }
     }
 
     @RequiredUIAccess
@@ -88,10 +118,5 @@ public class EditInjectionSettingsAction implements IntentionAction, LowPriority
         finally {
             FileContentUtil.reparseFiles(project, Collections.<VirtualFile>emptyList(), true);
         }
-    }
-
-    @Override
-    public boolean startInWriteAction() {
-        return false;
     }
 }

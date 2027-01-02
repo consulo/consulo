@@ -160,6 +160,8 @@ edit.inspection.options:
     text: Edit ''{0}'' Options
 edit.inspection.options.preview:
     text: Opens a dialog to configure inspection options for ''{0}''.
+edit.options.of.reporter.inspection.description:
+    text: Opens the settings of the inspection whose name is at the caret in a suppression comment or annotation.
 edit.options.of.reporter.inspection.family:
     text: Edit options of reporter inspection
 edit.options.of.reporter.inspection.text:

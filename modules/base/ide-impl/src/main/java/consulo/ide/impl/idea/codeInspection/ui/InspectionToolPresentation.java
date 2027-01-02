@@ -28,7 +28,6 @@ import consulo.language.editor.inspection.QuickFix;
 import consulo.language.editor.inspection.reference.RefElement;
 import consulo.language.editor.inspection.reference.RefEntity;
 import consulo.language.editor.inspection.reference.RefModule;
-import consulo.language.editor.intention.IntentionAction;
 import consulo.ui.Component;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.virtualFileSystem.status.FileStatus;
@@ -84,7 +83,7 @@ public interface InspectionToolPresentation extends InspectionProblemSink {
   
   Collection<RefEntity> getIgnoredRefElements();
 
-  @Nullable IntentionAction findQuickFixes(CommonProblemDescriptor descriptor, String hint);
+  @Nullable QuickFix<?> findQuickFix(String hint);
 
   
   HTMLComposerBase getComposer();

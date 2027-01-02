@@ -29,16 +29,17 @@ import consulo.container.plugin.PluginManager;
 import consulo.dataContext.DataManager;
 import consulo.document.Document;
 import consulo.externalService.plugin.PluginsPage;
-import consulo.project.Project;
-import consulo.language.editor.internal.intention.IntentionActionMetaData;
-import consulo.language.editor.internal.intention.ResourceTextDescriptor;
+import consulo.language.editor.intention.IntentionExample;
+import consulo.language.editor.intention.IntentionTool;
 import consulo.language.editor.internal.intention.TextDescriptor;
 import consulo.language.editor.internal.postfixTemplate.PostfixTemplateMetaData;
 import consulo.language.editor.localize.CodeInsightLocalize;
 import consulo.language.editor.ui.EditorBox;
 import consulo.language.editor.ui.EditorBoxBuilderFactory;
+import consulo.language.plain.PlainTextFileType;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
+import consulo.project.Project;
 import consulo.ui.Component;
 import consulo.ui.HtmlView;
 import consulo.ui.Hyperlink;
@@ -57,7 +58,6 @@ import consulo.virtualFileSystem.fileType.FileTypeRegistry;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
-import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -72,6 +72,9 @@ public class IntentionDescriptionPanel {
 
     private static final String SPOT_OPEN = "<spot>";
     private static final String SPOT_CLOSE = "</spot>";
+
+    private record Example(String text, FileType fileType) {
+    }
 
     private final EditorBoxBuilderFactory myEditorBoxBuilderFactory;
 
@@ -121,39 +124,37 @@ public class IntentionDescriptionPanel {
     }
 
     @RequiredUIAccess
-    public void showIntention(IntentionActionMetaData metaData, @Nullable String filter) {
-        show(
-            metaData.getDescription(),
-            metaData.getExampleUsagesBefore(),
-            metaData.getExampleUsagesAfter(),
-            metaData.getPluginId(),
-            filter
-        );
+    public void showIntention(IntentionTool tool, @Nullable String filter) {
+        List<Example> before = new ArrayList<>();
+        List<Example> after = new ArrayList<>();
+        for (IntentionExample example : tool.getExamples()) {
+            before.add(new Example(example.before().get(), example.fileType()));
+            after.add(new Example(example.after().get(), example.fileType()));
+        }
+        String description = tool.getDescription().orIfEmpty(CodeInsightLocalize.underConstructionString()).get();
+        show(description, before, after, PluginManager.getPluginId(tool.getClass()), filter);
     }
 
     @RequiredUIAccess
     public void showPostfixTemplate(PostfixTemplateMetaData metaData, @Nullable PluginId pluginId) {
-        show(metaData.getDescription(), metaData.getExampleUsagesBefore(), metaData.getExampleUsagesAfter(), pluginId, null);
+        show(
+            loadText(metaData.getDescription(), CodeInsightLocalize.underConstructionString().get()),
+            loadExamples(metaData.getExampleUsagesBefore()),
+            loadExamples(metaData.getExampleUsagesAfter()),
+            pluginId,
+            null
+        );
     }
 
     @RequiredUIAccess
     private void show(
-        @Nullable TextDescriptor description,
-        TextDescriptor[] examplesBefore,
-        TextDescriptor[] examplesAfter,
+        String description,
+        List<Example> examplesBefore,
+        List<Example> examplesAfter,
         @Nullable PluginId pluginId,
         @Nullable String filter
     ) {
-        String html;
-        try {
-            html = description == null
-                ? CodeInsightLocalize.underConstructionString().get()
-                : SearchHighlightUtil.markupHtml(description.getText(), filter, "<b><font color=\"#d14\">", "</font></b>");
-        }
-        catch (IOException e) {
-            LOG.warn(e);
-            html = CodeInsightLocalize.underConstructionString().get();
-        }
+        String html = SearchHighlightUtil.markupHtml(description, filter, "<b><font color=\"#d14\">", "</font></b>");
         myDescription.render(new HtmlView.RenderData(html));
 
         showPoweredBy(pluginId);
@@ -168,14 +169,33 @@ public class IntentionDescriptionPanel {
 
         showPoweredBy(null);
 
-        showExamples(myBefore, myBeforeBoxes, templateExample("before"));
-        showExamples(myAfter, myAfterBoxes, templateExample("after"));
+        showExamples(myBefore, myBeforeBoxes, categoryExample(CodeInsightLocalize.intentionSettingsCategoryExampleBefore()));
+        showExamples(myAfter, myAfterBoxes, categoryExample(CodeInsightLocalize.intentionSettingsCategoryExampleAfter()));
     }
 
-    private TextDescriptor[] templateExample(String kind) {
-        URL url = IntentionDescriptionPanel.class.getClassLoader()
-            .getResource("intentionDescriptions/TemplateGroup/" + kind + ".txt.template");
-        return url == null ? new TextDescriptor[0] : new TextDescriptor[]{new ResourceTextDescriptor(url)};
+    private static List<Example> categoryExample(LocalizeValue text) {
+        return List.of(new Example(text.get(), PlainTextFileType.INSTANCE));
+    }
+
+    private static List<Example> loadExamples(TextDescriptor[] descriptors) {
+        List<Example> result = new ArrayList<>(descriptors.length);
+        for (TextDescriptor descriptor : descriptors) {
+            result.add(new Example(
+                loadText(descriptor, ""),
+                FileTypeRegistry.getInstance().getFileTypeByFileName(descriptor.getFileName())
+            ));
+        }
+        return result;
+    }
+
+    private static String loadText(TextDescriptor descriptor, String defaultText) {
+        try {
+            return descriptor.getText();
+        }
+        catch (IOException e) {
+            LOG.warn(e);
+            return defaultText;
+        }
     }
 
     @RequiredUIAccess
@@ -199,25 +219,25 @@ public class IntentionDescriptionPanel {
     }
 
     @RequiredUIAccess
-    private void showExamples(DockLayout holder, List<EditorBox> boxes, TextDescriptor[] examples) {
-        while (boxes.size() < examples.length) {
+    private void showExamples(DockLayout holder, List<EditorBox> boxes, List<Example> examples) {
+        while (boxes.size() < examples.size()) {
             boxes.add(createExampleBox());
         }
 
-        for (int i = 0; i < examples.length; i++) {
-            showExample(boxes.get(i), examples[i]);
+        for (int i = 0; i < examples.size(); i++) {
+            showExample(boxes.get(i), examples.get(i));
         }
 
         Component content;
-        if (examples.length == 0) {
+        if (examples.isEmpty()) {
             content = null;
         }
-        else if (examples.length == 1) {
+        else if (examples.size() == 1) {
             content = boxes.get(0);
         }
         else {
             VerticalLayout layout = VerticalLayout.create(Space.SMALL);
-            for (int i = 0; i < examples.length; i++) {
+            for (int i = 0; i < examples.size(); i++) {
                 layout.add(boxes.get(i));
             }
             content = ScrollableLayout.create(layout);
@@ -265,15 +285,8 @@ public class IntentionDescriptionPanel {
     }
 
     @RequiredUIAccess
-    private static void showExample(EditorBox box, TextDescriptor example) {
-        String text;
-        try {
-            text = StringUtil.convertLineSeparators(example.getText());
-        }
-        catch (IOException e) {
-            LOG.warn(e);
-            text = "";
-        }
+    private static void showExample(EditorBox box, Example example) {
+        String text = StringUtil.convertLineSeparators(example.text());
 
         List<int[]> spots = new ArrayList<>();
         StringBuilder builder = new StringBuilder(text.length());
@@ -293,9 +306,8 @@ public class IntentionDescriptionPanel {
             index = end + SPOT_CLOSE.length();
         }
 
-        FileType fileType = FileTypeRegistry.getInstance().getFileTypeByFileName(example.getFileName());
         Document document = EditorFactory.getInstance().createDocument(builder.toString());
-        box.setDocument(document, fileType);
+        box.setDocument(document, example.fileType());
 
         Editor editor = box.getEditor();
         if (editor != null) {

@@ -17,20 +17,23 @@
 package consulo.ide.impl.idea.codeInspection.ex;
 
 import consulo.annotation.access.RequiredReadAction;
+import consulo.annotation.component.ExtensionImpl;
 import consulo.application.util.HtmlChunk;
-import consulo.codeEditor.Editor;
 import consulo.document.util.TextRange;
-import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.impl.internal.inspection.scheme.InspectionProfileImpl;
 import consulo.language.editor.inspection.InspectionExtensionsFactory;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
+import consulo.language.editor.inspection.scheme.InspectionProfile;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
-import consulo.language.editor.intention.IntentionAction;
-import consulo.language.editor.intention.IntentionMetaData;
+import consulo.language.editor.intention.IntentionContext;
+import consulo.language.editor.intention.IntentionHolder;
+import consulo.language.editor.intention.IntentionTool;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -42,23 +45,80 @@ import java.util.List;
 /**
  * @author cdr
  */
-@IntentionMetaData(ignoreId = "platform.edit.intention.options", fileExtensions = "txt", categories = "General")
-public class EditInspectionToolsSettingsInSuppressedPlaceIntention implements IntentionAction {
-    private String myId;
-    private LocalizeValue myDisplayName;
+@ExtensionImpl
+public class EditInspectionToolsSettingsInSuppressedPlaceIntention extends IntentionTool {
+    private static final class EditInspectionOptionsFix implements LocalQuickFix {
+        private final String myToolShortName;
+        private final LocalizeValue myToolDisplayName;
+
+        private EditInspectionOptionsFix(InspectionToolWrapper toolWrapper) {
+            myToolShortName = toolWrapper.getShortName();
+            myToolDisplayName = toolWrapper.getDisplayName();
+        }
+
+        @Override
+        public LocalizeValue getName() {
+            return InspectionLocalize.editInspectionOptions(myToolDisplayName);
+        }
+
+        @Override
+        public boolean startInWriteAction() {
+            return false;
+        }
+
+        @Override
+        @RequiredUIAccess
+        public void applyFix(Project project, ProblemDescriptor descriptor) {
+            InspectionProfile profile = InspectionProjectProfileManager.getInstance(project).getInspectionProfile();
+            EditInspectionToolsSettingsAction.editToolSettings(project, profile, false, myToolShortName);
+        }
+
+        @Override
+        @RequiredReadAction
+        public IntentionPreviewInfo generatePreview(Project project, ProblemDescriptor previewDescriptor) {
+            return new IntentionPreviewInfo.Html(HtmlChunk.text(InspectionLocalize.editInspectionOptionsPreview(myToolDisplayName)));
+        }
+    }
 
     @Override
-    
-    public LocalizeValue getText() {
-        return myDisplayName == null
-            ? InspectionLocalize.editOptionsOfReporterInspectionFamily()
-            : InspectionLocalize.editInspectionOptions(myDisplayName);
+    public String getId() {
+        return "platform.edit.intention.options";
+    }
+
+    @Override
+    public LocalizeValue getName() {
+        return InspectionLocalize.editOptionsOfReporterInspectionFamily();
+    }
+
+    @Override
+    public LocalizeValue getDescription() {
+        return InspectionLocalize.editOptionsOfReporterInspectionDescription();
+    }
+
+    @Override
+    public LocalizeValue[] getGroupPath() {
+        return new LocalizeValue[0];
+    }
+
+    @Override
+    @RequiredReadAction
+    public void buildFixes(IntentionContext context, IntentionHolder holder) {
+        String id = getSuppressedId(context);
+        if (id == null) {
+            return;
+        }
+        InspectionProfileImpl profile =
+            (InspectionProfileImpl) InspectionProjectProfileManager.getInstance(context.project()).getInspectionProfile();
+        InspectionToolWrapper toolWrapper = profile.getToolById(id, context.file());
+        if (toolWrapper != null) {
+            holder.registerFix(context.file(), new EditInspectionOptionsFix(toolWrapper));
+        }
     }
 
     @RequiredReadAction
-    private static @Nullable String getSuppressedId(Editor editor, PsiFile file) {
-        int offset = editor.getCaretModel().getOffset();
-        PsiElement element = file.findElementAt(offset);
+    private static @Nullable String getSuppressedId(IntentionContext context) {
+        int offset = context.offset();
+        PsiElement element = context.findLeaf();
         while (element != null && !(element instanceof PsiFile)) {
             for (InspectionExtensionsFactory factory : InspectionExtensionsFactory.EP_NAME.getExtensionList()) {
                 String suppressedIds = factory.getSuppressedInspectionIdsIn(element);
@@ -80,50 +140,5 @@ public class EditInspectionToolsSettingsInSuppressedPlaceIntention implements In
             element = element.getParent();
         }
         return null;
-    }
-
-    @Override
-    @RequiredReadAction
-    public boolean isAvailable(Project project, Editor editor, PsiFile file) {
-        myId = getSuppressedId(editor, file);
-        if (myId != null) {
-            InspectionToolWrapper toolWrapper = getTool(project, file);
-            if (toolWrapper == null) {
-                return false;
-            }
-            myDisplayName = toolWrapper.getDisplayName();
-        }
-        return myId != null;
-    }
-
-    private @Nullable InspectionToolWrapper getTool(Project project, PsiFile file) {
-        InspectionProjectProfileManager projectProfileManager = InspectionProjectProfileManager.getInstance(project);
-        InspectionProfileImpl inspectionProfile = (InspectionProfileImpl)projectProfileManager.getInspectionProfile();
-        return inspectionProfile.getToolById(myId, file);
-    }
-
-    @Override
-    @RequiredUIAccess
-    public void invoke(Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
-        InspectionToolWrapper toolWrapper = getTool(project, file);
-        if (toolWrapper == null) {
-            return;
-        }
-        InspectionProjectProfileManager projectProfileManager = InspectionProjectProfileManager.getInstance(project);
-        InspectionProfileImpl inspectionProfile = (InspectionProfileImpl)projectProfileManager.getInspectionProfile();
-        EditInspectionToolsSettingsAction.editToolSettings(project, inspectionProfile, false, toolWrapper.getShortName());
-    }
-
-    @Override
-    public boolean startInWriteAction() {
-        return false;
-    }
-
-    @Override
-    @RequiredReadAction
-    public IntentionPreviewInfo generatePreview(Project project, Editor editor, PsiFile psiFile) {
-        return myDisplayName == null
-            ? IntentionPreviewInfo.EMPTY
-            : new IntentionPreviewInfo.Html(HtmlChunk.text(InspectionLocalize.editInspectionOptionsPreview(myDisplayName)));
     }
 }

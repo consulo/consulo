@@ -17,17 +17,17 @@
 package consulo.language.editor.intention;
 
 import consulo.codeEditor.Editor;
-import consulo.language.psi.PsiFile;
-import consulo.project.Project;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 
 /**
  * @author Dmitry Avdeev
  */
-public interface HintAction extends IntentionAction {
+public interface HintAction extends LocalQuickFix {
   /**
    * Show a popup or perform an automatic action in the given editor. Invoked for the visible highlighting results (e.g. errors or warnings)
    * on UI thread after the background highlighting is finished, without a write action.
-   * Before the invocation, {@link #isAvailable(Project, Editor, PsiFile)} is checked to be {@code true}.
+   * Before the invocation, {@link #isAvailable(ProblemDescriptor)} is checked to be {@code true}.
    *
    * @return whether anything user-visible happened: a popup was shown or anything has changed in document/PSI/project model
    */
@@ -37,7 +37,7 @@ public interface HintAction extends IntentionAction {
    * Perform this action if it doesn't require any user interaction, doesn't show any popups. Example: insert a new unambiguous import
    * for the reference that this intention or quick fix was created for.
    * This method is invoked on UI thread after the highlighting is finished, without a write action.
-   * Before the invocation, {@link #isAvailable(Project, Editor, PsiFile)} is checked to be {@code true}.
+   * Before the invocation, {@link #isAvailable(ProblemDescriptor)} is checked to be {@code true}.
    *
    * @return whether the action was performed and anything has changed in document/PSI/project model
    */

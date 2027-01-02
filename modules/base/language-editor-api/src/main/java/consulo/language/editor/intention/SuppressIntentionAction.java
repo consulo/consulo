@@ -16,16 +16,16 @@
 package consulo.language.editor.intention;
 
 import consulo.annotation.access.RequiredReadAction;
-import consulo.codeEditor.CaretModel;
 import consulo.codeEditor.Editor;
-import consulo.language.editor.intention.preview.IntentionPreviewInfo;
-import consulo.localize.LocalizeValue;
-import consulo.project.Project;
 import consulo.component.util.Iconable;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
-import consulo.language.psi.PsiManager;
 import consulo.language.util.IncorrectOperationException;
+import consulo.localize.LocalizeValue;
+import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.image.Image;
 
@@ -35,7 +35,7 @@ import org.jspecify.annotations.Nullable;
  * @author anna
  * @since 2007-12-24
  */
-public abstract class SuppressIntentionAction implements Iconable, SyntheticIntentionAction {
+public abstract class SuppressIntentionAction implements LocalQuickFix, Iconable {
   private LocalizeValue myText = LocalizeValue.empty();
   public static SuppressIntentionAction[] EMPTY_ARRAY = new SuppressIntentionAction[0];
 
@@ -46,7 +46,7 @@ public abstract class SuppressIntentionAction implements Iconable, SyntheticInte
 
   
   @Override
-  public LocalizeValue getText() {
+  public LocalizeValue getName() {
     return myText;
   }
 
@@ -61,16 +61,19 @@ public abstract class SuppressIntentionAction implements Iconable, SyntheticInte
 
   @Override
   public String toString() {
-    return myText.get();
+    return getName().get();
   }
 
   @Override
   @RequiredUIAccess
-  public final void invoke(Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
-    if (!file.getManager().isInProject(file)) return;
-    PsiElement element = getElement(editor, file);
+  public final void applyFix(Project project, ProblemDescriptor descriptor) {
+    PsiFile file = descriptor.getFile();
+    if (!file.getManager().isInProject(file)) {
+      return;
+    }
+    PsiElement element = descriptor.getPsiElement();
     if (element != null) {
-      invoke(project, editor, element);
+      invoke(project, descriptor.getEditor(), element);
     }
   }
 
@@ -83,16 +86,17 @@ public abstract class SuppressIntentionAction implements Iconable, SyntheticInte
    * @throws IncorrectOperationException
    *
    */
-  public abstract void invoke(Project project, Editor editor, PsiElement element) throws IncorrectOperationException;
+  public abstract void invoke(Project project, @Nullable Editor editor, PsiElement element) throws IncorrectOperationException;
 
   @Override
   @RequiredReadAction
-  public final boolean isAvailable(Project project, Editor editor, PsiFile file) {
-    if (file == null) return false;
-    PsiManager manager = file.getManager();
-    if (!manager.isInProject(file)) return false;
-    PsiElement element = getElement(editor, file);
-    return element != null && isAvailable(project, editor, element);
+  public final boolean isAvailable(ProblemDescriptor descriptor) {
+    PsiFile file = descriptor.getFile();
+    if (!file.getManager().isInProject(file)) {
+      return false;
+    }
+    PsiElement element = descriptor.getPsiElement();
+    return element != null && isAvailable(descriptor.getProject(), descriptor.getEditor(), element);
   }
 
   /**
@@ -104,17 +108,11 @@ public abstract class SuppressIntentionAction implements Iconable, SyntheticInte
    * @param element the element under caret.
    * @return true if the intention is available, false otherwise.
    */
-  public abstract boolean isAvailable(Project project, Editor editor, PsiElement element);
-
-  @RequiredReadAction
-  private static @Nullable PsiElement getElement(Editor editor, PsiFile file) {
-    CaretModel caretModel = editor.getCaretModel();
-    int position = caretModel.getOffset();
-    return file.findElementAt(position);
-  }
+  public abstract boolean isAvailable(Project project, @Nullable Editor editor, PsiElement element);
 
   @Override
-  public IntentionPreviewInfo generatePreview(Project project, Editor editor, PsiFile psiFile) {
+  @RequiredReadAction
+  public IntentionPreviewInfo generatePreview(Project project, ProblemDescriptor previewDescriptor) {
     // No preview is necessary for suppress action
     return IntentionPreviewInfo.EMPTY;
   }

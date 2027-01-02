@@ -21,6 +21,7 @@ import consulo.application.SideEffectGuard;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.EditorFactory;
 import consulo.document.Document;
+import consulo.document.util.TextRange;
 import consulo.it.CodeInsightTestFixture;
 import consulo.it.HeadlessProjectExtension;
 import consulo.it.HeadlessProjects;
@@ -34,10 +35,14 @@ import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.ProblemHighlightType;
 import consulo.language.editor.inspection.scheme.InspectionManager;
-import consulo.language.editor.intention.BaseIntentionAction;
-import consulo.language.editor.intention.IntentionAction;
-import consulo.language.editor.intention.QuickFixWrapper;
+import consulo.language.editor.intention.IntentionContext;
+import consulo.language.editor.intention.IntentionHolder;
+import consulo.language.editor.intention.IntentionTool;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
+import consulo.language.editor.internal.intention.IntentionFixItem;
+import consulo.language.editor.internal.intention.IntentionItem;
+import consulo.language.editor.internal.intention.IntentionToolItem;
+import consulo.language.editor.internal.intention.ProblemFixItem;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
@@ -45,6 +50,7 @@ import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -67,7 +73,7 @@ public class IntentionPreviewTest {
     public void anIntentionIsPreviewedOnACopy(CodeInsightTestFixture fixture) throws Exception {
         ourRunOnUIThread = false;
 
-        IntentionPreviewInfo info = preview(fixture, 6, (project, file) -> new RenameInDocument());
+        IntentionPreviewInfo info = preview(fixture, 6, (project, file, editor) -> new IntentionFixItem(new RenameInDocument()));
 
         assertThat(info).isInstanceOf(IntentionPreviewDiffResult.class);
         IntentionPreviewDiffResult diff = (IntentionPreviewDiffResult) info;
@@ -90,7 +96,7 @@ public class IntentionPreviewTest {
         Project other = projects.open();
         HeadlessProjects.awaitIdle(other);
 
-        IntentionPreviewInfo info = preview(fixture, 6, (project, file) -> new RenameInDocument());
+        IntentionPreviewInfo info = preview(fixture, 6, (project, file, editor) -> new IntentionFixItem(new RenameInDocument()));
 
         assertThat(info).isInstanceOf(IntentionPreviewDiffResult.class);
         assertFileUntouched(fixture);
@@ -98,14 +104,14 @@ public class IntentionPreviewTest {
 
     @Test
     public void aQuickFixIsPreviewedOnTheElementOfTheCopy(CodeInsightTestFixture fixture) throws Exception {
-        IntentionPreviewInfo info = preview(fixture, 21, (project, file) -> {
+        IntentionPreviewInfo info = preview(fixture, 21, (project, file, editor) -> {
             ProblemDescriptor descriptor = InspectionManager.getInstance(project).newProblemDescriptor(LocalizeValue.of("problem"))
                 .range(file.findElementAt(20))
                 .highlightType(ProblemHighlightType.WARNING)
                 .onTheFly(true)
                 .withFix(new RenameFix())
                 .create();
-            return QuickFixWrapper.wrap(descriptor, 0);
+            return ProblemFixItem.collect(descriptor).getFirst();
         });
 
         assertThat(info).isInstanceOf(IntentionPreviewDiffResult.class);
@@ -114,10 +120,101 @@ public class IntentionPreviewTest {
     }
 
     @Test
+    public void aFixOfAnIntentionIsMadeAgainForTheCopy(CodeInsightTestFixture fixture) throws Exception {
+        IntentionPreviewInfo info = preview(
+            fixture,
+            20,
+            (project, file, editor) -> IntentionToolItem.collect(new RenameTool(), project, editor, file).get(1)
+        );
+
+        assertThat(info).isInstanceOf(IntentionPreviewDiffResult.class);
+        assertThat(((IntentionPreviewDiffResult) info).getNewText()).isEqualTo("class Item {}\nclass Object {}\n");
+        assertFileUntouched(fixture);
+    }
+
+    @Test
+    public void anIntentionOffersAFixOfInspections(CodeInsightTestFixture fixture) throws Exception {
+        IntentionPreviewInfo info = preview(
+            fixture,
+            20,
+            (project, file, editor) -> {
+                IntentionToolItem item = IntentionToolItem.collect(new RenameTool(), project, editor, file).get(3);
+                assertThat(item.getFix()).isInstanceOf(RenameFix.class);
+                assertThat(item.isAvailable(project, editor, file)).isTrue();
+                return item;
+            }
+        );
+
+        assertThat(info).isInstanceOf(IntentionPreviewDiffResult.class);
+        assertThat(((IntentionPreviewDiffResult) info).getNewText()).isEqualTo("class Item {}\nclass Thing {}\n");
+        assertFileUntouched(fixture);
+    }
+
+    /**
+     * The fix is registered by an intention and by an inspection in the other tests.
+     */
+    @Test
+    public void theSameFixIsRegisteredForAHighlighting(CodeInsightTestFixture fixture) throws Exception {
+        IntentionPreviewInfo info = preview(
+            fixture,
+            0,
+            (project, file, editor) -> {
+                PsiElement element = file.findElementAt(20);
+                RenameFix fix = new RenameFix();
+                // the caret is not at the element: the fix gets the element of the highlighting
+                return new ProblemFixItem(fix, ProblemFixItem.createDescriptor(fix, element, LocalizeValue.of("problem")));
+            }
+        );
+
+        assertThat(info).isInstanceOf(IntentionPreviewDiffResult.class);
+        assertThat(((IntentionPreviewDiffResult) info).getNewText()).isEqualTo("class Item {}\nclass Thing {}\n");
+        assertFileUntouched(fixture);
+    }
+
+    /**
+     * In batch mode a fix gets the descriptor of the inspection itself, without an editor.
+     */
+    @Test
+    public void aProblemHasAPlaceWithoutAnEditor(CodeInsightTestFixture fixture) throws Exception {
+        PsiFile file = fixture.configureByText("some.sand", TEXT);
+        HeadlessProjects.awaitIdle(fixture.getProject());
+
+        ReadAction.run(() -> {
+            ProblemDescriptor descriptor = InspectionManager.getInstance(fixture.getProject())
+                .newProblemDescriptor(LocalizeValue.of("problem"))
+                .range(file.findElementAt(20))
+                .highlightType(ProblemHighlightType.WARNING)
+                .withFix(new RenameFix())
+                .create();
+
+            assertThat(descriptor.getProject()).isSameAs(fixture.getProject());
+            assertThat(descriptor.getFile()).isSameAs(file);
+            assertThat(descriptor.getEditor()).isNull();
+            assertThat(descriptor.getOffset()).isEqualTo(20);
+            assertThat(descriptor.getTextRange()).isEqualTo(new TextRange(20, 25));
+        });
+    }
+
+    @Test
+    public void anIntentionWithNoDiffShowsItsDescription(CodeInsightTestFixture fixture) throws Exception {
+        ourSettingsChanges = 0;
+
+        IntentionPreviewInfo info = preview(
+            fixture,
+            20,
+            (project, file, editor) -> IntentionToolItem.collect(new RenameTool(), project, editor, file).get(2)
+        );
+
+        assertThat(info).isInstanceOf(IntentionPreviewInfo.Html.class);
+        assertThat(((IntentionPreviewInfo.Html) info).content().toString()).contains("Renames the element");
+        assertThat(ourSettingsChanges).isZero();
+    }
+
+    @Test
     public void anActionWhichIsNotAWriteIsNotRun(CodeInsightTestFixture fixture) throws Exception {
         ourSettingsChanges = 0;
 
-        IntentionPreviewInfo info = preview(fixture, 6, (project, file) -> new ChangeSettings());
+        IntentionPreviewInfo info = preview(fixture, 6, (project, file, editor) -> new IntentionFixItem(new ChangeSettings()));
 
         assertThat(info).isSameAs(IntentionPreviewInfo.EMPTY);
         assertThat(ourSettingsChanges).isZero();
@@ -133,7 +230,7 @@ public class IntentionPreviewTest {
     }
 
     private interface ActionFactory {
-        IntentionAction create(Project project, PsiFile file);
+        IntentionItem create(Project project, PsiFile file, Editor editor);
     }
 
     private static IntentionPreviewInfo preview(CodeInsightTestFixture fixture, int offset, ActionFactory factory) throws Exception {
@@ -150,7 +247,7 @@ public class IntentionPreviewTest {
         try {
             return ReadAction.compute(() -> new IntentionPreviewComputable(
                 project,
-                factory.create(project, file),
+                factory.create(project, file, editor),
                 file,
                 editor,
                 IntentionPreviewComputable.OFFSET_FROM_EDITOR
@@ -174,19 +271,15 @@ public class IntentionPreviewTest {
         PsiDocumentManager.getInstance(project).commitDocument(document);
     }
 
-    private static final class RenameInDocument extends BaseIntentionAction {
-        private RenameInDocument() {
-            setText(LocalizeValue.of("Rename to Thing"));
+    private static final class RenameInDocument implements LocalQuickFix {
+        @Override
+        public LocalizeValue getName() {
+            return LocalizeValue.of("Rename to Thing");
         }
 
         @Override
-        public boolean isAvailable(Project project, Editor editor, PsiFile file) {
-            return true;
-        }
-
-        @Override
-        public void invoke(Project project, Editor editor, PsiFile file) {
-            rename(project, editor.getDocument(), file.findElementAt(editor.getCaretModel().getOffset()));
+        public void applyFix(Project project, ProblemDescriptor descriptor) {
+            rename(project, descriptor.getEditor().getDocument(), descriptor.getPsiElement());
         }
     }
 
@@ -203,14 +296,10 @@ public class IntentionPreviewTest {
         }
     }
 
-    private static final class ChangeSettings extends BaseIntentionAction {
-        private ChangeSettings() {
-            setText(LocalizeValue.of("Change settings"));
-        }
-
+    private static final class ChangeSettings implements LocalQuickFix {
         @Override
-        public boolean isAvailable(Project project, Editor editor, PsiFile file) {
-            return true;
+        public LocalizeValue getName() {
+            return LocalizeValue.of("Change settings");
         }
 
         @Override
@@ -219,8 +308,66 @@ public class IntentionPreviewTest {
         }
 
         @Override
-        public void invoke(Project project, Editor editor, PsiFile file) {
+        public void applyFix(Project project, ProblemDescriptor descriptor) {
             ourSettingsChanges++;
+        }
+    }
+
+    /**
+     * Keeps the element in the fix: the elements of the file are not from the copy, so the intention must be asked again for the copy.
+     */
+    private static final class RenameTool extends IntentionTool {
+        @Override
+        public String getId() {
+            return "test.rename";
+        }
+
+        @Override
+        public LocalizeValue getName() {
+            return LocalizeValue.of("Rename");
+        }
+
+        @Override
+        public LocalizeValue[] getGroupPath() {
+            return new LocalizeValue[0];
+        }
+
+        @Override
+        public LocalizeValue getDescription() {
+            return LocalizeValue.of("Renames the element");
+        }
+
+        @Override
+        public void buildFixes(IntentionContext context, IntentionHolder holder) {
+            PsiElement element = context.findLeaf();
+            if (element == null) {
+                return;
+            }
+            holder.registerFix(element, new RenameElementFix(element, "Thing"));
+            holder.registerFix(element, new RenameElementFix(element, "Object"));
+            holder.registerFix(element, new ChangeSettings());
+            holder.registerFix(element, new RenameFix());
+        }
+    }
+
+    private static final class RenameElementFix implements LocalQuickFix {
+        private final PsiElement myElement;
+        private final String myNewName;
+
+        private RenameElementFix(PsiElement element, String newName) {
+            myElement = element;
+            myNewName = newName;
+        }
+
+        @Override
+        public LocalizeValue getName() {
+            return LocalizeValue.of("Rename to " + myNewName);
+        }
+
+        @Override
+        public void applyFix(Project project, ProblemDescriptor descriptor) {
+            TextRange range = myElement.getTextRange();
+            myElement.getContainingFile().getFileDocument().replaceString(range.getStartOffset(), range.getEndOffset(), myNewName);
         }
     }
 }

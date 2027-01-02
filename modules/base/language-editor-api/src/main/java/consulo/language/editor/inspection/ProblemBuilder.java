@@ -17,6 +17,7 @@ package consulo.language.editor.inspection;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.document.util.TextRange;
+import consulo.language.editor.inspection.QuickFix;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiReference;
 import org.jspecify.annotations.Nullable;
@@ -74,14 +75,14 @@ public interface ProblemBuilder {
     ProblemBuilder showTooltip(boolean showTooltip);
 
     
-    ProblemBuilder withFix(LocalQuickFix fix);
+    ProblemBuilder withFix(QuickFix<? super ProblemDescriptor> fix);
 
-    default ProblemBuilder withOptionalFix(@Nullable LocalQuickFix fix) {
+    default ProblemBuilder withOptionalFix(@Nullable QuickFix<? super ProblemDescriptor> fix) {
         return fix != null ? withFix(fix) : this;
     }
 
     
-    default ProblemBuilder withFixes(LocalQuickFix... fixes) {
+    default ProblemBuilder withFixes(QuickFix<? super ProblemDescriptor>... fixes) {
         if (fixes == null || fixes.length == 0) {
             return this;
         }
@@ -89,7 +90,7 @@ public interface ProblemBuilder {
     }
 
     
-    ProblemBuilder withFixes(Collection<? extends LocalQuickFix> localQuickFixes);
+    ProblemBuilder withFixes(Collection<? extends QuickFix<? super ProblemDescriptor>> localQuickFixes);
 
     void create();
 }

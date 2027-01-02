@@ -16,40 +16,35 @@
 package consulo.language.editor.impl.internal.daemon;
 
 import consulo.annotation.access.RequiredReadAction;
-import consulo.application.Application;
-import consulo.application.internal.ApplicationEx;
 import consulo.application.progress.ProgressIndicator;
 import consulo.application.progress.ProgressManager;
-import consulo.application.util.concurrent.JobLauncher;
 import consulo.colorScheme.EditorColorsScheme;
 import consulo.colorScheme.TextAttributes;
 import consulo.colorScheme.TextAttributesKey;
-import consulo.component.ProcessCanceledException;
 import consulo.document.Document;
 import consulo.document.DocumentWindow;
-import consulo.document.RangeMarker;
 import consulo.document.util.TextRange;
-import consulo.language.editor.impl.inspection.InspectionEngine;
-import consulo.language.editor.impl.inspection.ProblemDescriptorImpl;
-import consulo.language.Language;
 import consulo.language.editor.Pass;
 import consulo.language.editor.annotation.HighlightSeverity;
 import consulo.language.editor.highlight.HighlightingLevelManager;
 import consulo.language.editor.impl.highlight.HighlightInfoProcessor;
-import consulo.language.editor.impl.internal.highlight.Divider;
+import consulo.language.editor.impl.inspection.LocalDescriptorsUtil;
+import consulo.language.editor.impl.inspection.ProblemDescriptorImpl;
 import consulo.language.editor.impl.internal.highlight.HighlightInfoUpdater;
 import consulo.language.editor.impl.internal.highlight.HighlightInfoUpdaterImpl;
 import consulo.language.editor.impl.internal.highlight.ManagedHighlighterRecycler;
 import consulo.language.editor.impl.internal.highlight.ProgressableTextEditorHighlightingPass;
 import consulo.language.editor.impl.internal.highlight.UpdateHighlightersUtilImpl;
-import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
-import consulo.language.editor.impl.internal.inspection.ProblemsHolderImpl;
 import consulo.language.editor.impl.internal.rawHighlight.HighlightInfoImpl;
 import consulo.language.editor.impl.internal.rawHighlight.SeverityRegistrarImpl;
-import consulo.language.editor.impl.inspection.LocalDescriptorsUtil;
 import consulo.language.editor.inspection.*;
+import consulo.language.editor.inspection.ProblemDescriptor;
+import consulo.language.editor.inspection.QuickFix;
 import consulo.language.editor.inspection.scheme.*;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.intention.*;
+import consulo.language.editor.internal.InspectionCacheService;
+import consulo.language.editor.internal.intention.ProblemFixItem;
 import consulo.language.editor.localize.DaemonLocalize;
 import consulo.language.editor.rawHighlight.*;
 import consulo.language.file.FileViewProvider;
@@ -64,19 +59,14 @@ import consulo.ui.ex.keymap.Keymap;
 import consulo.ui.ex.keymap.KeymapManager;
 import consulo.ui.ex.keymap.util.KeymapUtil;
 import consulo.ui.style.StyleManager;
-import consulo.util.collection.ContainerUtil;
-import consulo.util.collection.Maps;
 import consulo.util.lang.Pair;
 import consulo.util.lang.xml.XmlStringUtil;
 import org.jspecify.annotations.Nullable;
 
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.function.Predicate;
 
 /**
  * @author max
@@ -232,19 +222,11 @@ public class LocalInspectionsPass extends ProgressableTextEditorHighlightingPass
             for (TextRange editable : editables) {
                 TextRange hostRange = documentRange.injectedToHost(editable);
                 QuickFix[] fixes = descriptor.getFixes();
-                LocalQuickFix[] localFixes = null;
-                if (fixes != null) {
-                    localFixes = new LocalQuickFix[fixes.length];
-                    for (int k = 0; k < fixes.length; k++) {
-                        QuickFix fix = fixes[k];
-                        localFixes[k] = (LocalQuickFix) fix;
-                    }
-                }
                 ProblemDescriptor patchedDescriptor = iManager.newProblemDescriptor(descriptor.getDescriptionTemplate())
                     .range(getFile(), hostRange)
                     .highlightType(descriptor.getHighlightType())
                     .onTheFly(true)
-                    .withFixes(localFixes)
+                    .withFixes((QuickFix<? super ProblemDescriptor>[]) fixes)
                     .create();
                 addDescriptors(toolWrapper, patchedDescriptor, context, sinks);
             }
@@ -542,26 +524,21 @@ public class LocalInspectionsPass extends ProgressableTextEditorHighlightingPass
     ) {
         HighlightDisplayKey key = tool.getHighlightDisplayKey();
         boolean needEmptyAction = true;
-        QuickFix[] fixes = descriptor.getFixes();
-        if (fixes != null && fixes.length > 0) {
-            for (int k = 0; k < fixes.length; k++) {
-                if (fixes[k] != null) { // prevent null fixes from var args
-                    QuickFixAction.registerQuickFixAction(highlightInfo, QuickFixWrapper.wrap(descriptor, k), key);
-                    needEmptyAction = false;
-                }
-            }
+        LocalizeValue displayName = InspectionCacheService.getInstance().get().getDisplayNameByKey(key);
+        for (ProblemFixItem item : ProblemFixItem.collect(descriptor)) {
+            highlightInfo.registerItem(item, null, displayName, null, key);
+            needEmptyAction = false;
         }
         HintAction hintAction = descriptor instanceof ProblemDescriptorImpl problemDescriptor ? problemDescriptor.getHintAction() : null;
         if (hintAction != null) {
-            QuickFixAction.registerQuickFixAction(highlightInfo, hintAction, key);
+            highlightInfo.registerFix(hintAction, null, displayName, null, key);
             needEmptyAction = false;
         }
         if (((ProblemDescriptorBase) descriptor).getEnforcedTextAttributes() != null) {
             needEmptyAction = false;
         }
         if (needEmptyAction && emptyActionRegistered.add(Pair.create(highlightInfo.getFixTextRange(), tool.getShortName()))) {
-            IntentionAction emptyIntentionAction = new EmptyIntentionAction(tool.getDisplayName());
-            QuickFixAction.registerQuickFixAction(highlightInfo, emptyIntentionAction, key);
+            highlightInfo.registerFix(new EmptyIntentionAction(tool.getDisplayName()), null, displayName, null, key);
         }
     }
 

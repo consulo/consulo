@@ -7,11 +7,11 @@ import consulo.codeEditor.HighlighterColors;
 import consulo.codeEditor.markup.GutterMark;
 import consulo.codeEditor.markup.RangeHighlighter;
 import consulo.codeEditor.markup.RangeHighlighterEx;
-import consulo.disposer.Disposable;
 import consulo.colorScheme.EditorColorsManager;
 import consulo.colorScheme.EditorColorsScheme;
 import consulo.colorScheme.TextAttributes;
 import consulo.colorScheme.TextAttributesKey;
+import consulo.disposer.Disposable;
 import consulo.document.Document;
 import consulo.document.RangeMarker;
 import consulo.document.util.ProperTextRange;
@@ -21,14 +21,19 @@ import consulo.language.editor.Pass;
 import consulo.language.editor.annotation.Annotation;
 import consulo.language.editor.annotation.HighlightSeverity;
 import consulo.language.editor.annotation.ProblemGroup;
+import consulo.language.editor.impl.internal.highlight.HighlightInfoUpdaterImpl;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.ProblemHighlightType;
 import consulo.language.editor.inspection.ProblemHighlightTypeInspectionRuler;
+import consulo.language.editor.inspection.QuickFix;
 import consulo.language.editor.intention.HintAction;
-import consulo.language.editor.intention.IntentionAction;
 import consulo.language.editor.internal.InspectionCache;
 import consulo.language.editor.internal.InspectionCacheService;
-import consulo.language.editor.impl.internal.highlight.HighlightInfoUpdaterImpl;
 import consulo.language.editor.internal.intention.IntentionActionDescriptor;
+import consulo.language.editor.internal.intention.IntentionFixItem;
+import consulo.language.editor.internal.intention.IntentionItem;
+import consulo.language.editor.internal.intention.ProblemFixItem;
 import consulo.language.editor.rawHighlight.*;
 import consulo.language.editor.util.HighlightTypeUtil;
 import consulo.language.psi.PsiElement;
@@ -53,13 +58,13 @@ import java.util.function.Predicate;
 
 public class HighlightInfoImpl implements HighlightInfo {
     private class MyFixBuilder extends AbstractHighlightInfoFixBuilder<FixBuilder> implements FixBuilder {
-        public MyFixBuilder(IntentionAction action) {
-            super(action);
+        public MyFixBuilder(QuickFix<? super ProblemDescriptor> fix) {
+            super(fix);
         }
 
         @Override
         public void register() {
-            registerFix(myAction, myOptions, myDisplayName, myFixRange, myKey);
+            registerFix(myFix, myOptions, myDisplayName, myFixRange, myKey);
         }
     }
 
@@ -496,7 +501,10 @@ public class HighlightInfoImpl implements HighlightInfo {
                 TextRange range = quickFixInfo.textRange;
                 HighlightDisplayKey k =
                     quickFixInfo.key != null ? quickFixInfo.key : cache.find(ANNOTATOR_INSPECTION_SHORT_NAME);
-                info.registerFix(quickFixInfo.quickFix, null, cache.getDisplayNameByKey(k), range, k);
+                IntentionItem item = quickFixInfo.problemDescriptor == null
+                    ? new IntentionFixItem(quickFixInfo.quickFix)
+                    : new ProblemFixItem(quickFixInfo.quickFix, quickFixInfo.problemDescriptor);
+                info.registerItem(item, null, cache.getDisplayNameByKey(k), range, k);
             }
         }
 
@@ -641,21 +649,30 @@ public class HighlightInfoImpl implements HighlightInfo {
     }
 
     @Override
-    public FixBuilder newFix(IntentionAction action) {
+    public FixBuilder newFix(QuickFix<? super ProblemDescriptor> action) {
         return new MyFixBuilder(action);
     }
 
     @Override
     public void registerFix(
-        @Nullable IntentionAction action,
-        @Nullable List<IntentionAction> options,
+        @Nullable QuickFix<? super ProblemDescriptor> action,
+        @Nullable List<LocalQuickFix> options,
         LocalizeValue displayName,
         @Nullable TextRange fixRange,
         @Nullable HighlightDisplayKey key
     ) {
-        if (action == null) {
-            return;
+        if (action != null) {
+            registerItem(new IntentionFixItem(action), options, displayName, fixRange, key);
         }
+    }
+
+    public void registerItem(
+        IntentionItem item,
+        @Nullable List<LocalQuickFix> options,
+        LocalizeValue displayName,
+        @Nullable TextRange fixRange,
+        @Nullable HighlightDisplayKey key
+    ) {
         if (fixRange == null) {
             fixRange = new TextRange(myStartOffset, myEndOffset);
         }
@@ -663,29 +680,27 @@ public class HighlightInfoImpl implements HighlightInfo {
             myQuickFixActionRanges = Lists.newLockFreeCopyOnWriteList();
         }
         IntentionActionDescriptor desc =
-            new IntentionActionDescriptor(action, options, displayName, null, key, getProblemGroup(), getSeverity());
+            new IntentionActionDescriptor(item, options, displayName, null, key, getProblemGroup(), getSeverity());
         myQuickFixActionRanges.add(Pair.create(desc, fixRange));
         myFixStartOffset = Math.min(myFixStartOffset, fixRange.getStartOffset());
         myFixEndOffset = Math.max(myFixEndOffset, fixRange.getEndOffset());
-        if (action instanceof HintAction) {
+        if (item.getFix() instanceof HintAction) {
             setHint(true);
         }
     }
 
     @Override
-    public void unregisterQuickFix(Predicate<? super IntentionAction> condition) {
+    public void unregisterQuickFix(Predicate<? super QuickFix<?>> condition) {
         if (myQuickFixActionRanges != null) {
-            myQuickFixActionRanges.removeIf(pair -> condition.test(pair.first.getAction()));
+            myQuickFixActionRanges.removeIf(pair -> condition.test(pair.first.getItem().getFix()));
         }
     }
 
     @Override
-    public void forEachQuickFix(BiConsumer<IntentionAction, TextRange> consumer) {
+    public void forEachQuickFix(BiConsumer<QuickFix<? super ProblemDescriptor>, TextRange> consumer) {
         if (myQuickFixActionRanges != null) {
             for (Pair<IntentionActionDescriptor, TextRange> range : myQuickFixActionRanges) {
-                IntentionAction action = range.getFirst().getAction();
-
-                consumer.accept(action, range.getSecond());
+                consumer.accept(range.getFirst().getItem().getFix(), range.getSecond());
             }
         }
     }

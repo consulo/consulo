@@ -17,12 +17,11 @@ package consulo.ide.impl.psi.templateLanguages;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
-import consulo.codeEditor.Editor;
 import consulo.ide.setting.ShowSettingsUtil;
 import consulo.language.Language;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.intention.ErrorQuickFixProvider;
-import consulo.language.editor.intention.IntentionAction;
-import consulo.language.editor.intention.SyntheticIntentionAction;
 import consulo.language.editor.rawHighlight.HighlightInfo;
 import consulo.language.file.FileViewProvider;
 import consulo.language.localize.LanguageLocalize;
@@ -30,7 +29,6 @@ import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiErrorElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.template.TemplateLanguageFileViewProvider;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -51,20 +49,24 @@ public class TemplateLanguageErrorQuickFixProvider implements ErrorQuickFixProvi
         }
     }
 
-    public static IntentionAction createChangeTemplateDataLanguageFix(PsiElement errorElement) {
+    public static LocalQuickFix createChangeTemplateDataLanguageFix(PsiElement errorElement) {
         PsiFile containingFile = errorElement.getContainingFile();
         final VirtualFile virtualFile = containingFile.getVirtualFile();
         final Language language = ((TemplateLanguageFileViewProvider) containingFile.getViewProvider()).getTemplateDataLanguage();
-        return new SyntheticIntentionAction() {
-            
+        return new LocalQuickFix() {
             @Override
-            public LocalizeValue getText() {
+            public LocalizeValue getName() {
                 return LanguageLocalize.quickfixChangeTemplateDataLanguageText(language.getDisplayName());
             }
 
             @Override
+            public boolean startInWriteAction() {
+                return false;
+            }
+
+            @Override
             @RequiredUIAccess
-            public void invoke(Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
+            public void applyFix(Project project, ProblemDescriptor descriptor) {
                 ShowSettingsUtil.getInstance().showAndSelect(
                     project,
                     TemplateDataLanguageConfigurable.class,

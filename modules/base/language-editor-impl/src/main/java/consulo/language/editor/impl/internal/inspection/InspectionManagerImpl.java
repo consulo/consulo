@@ -85,7 +85,7 @@ public class InspectionManagerImpl extends InspectionManager {
     }
 
     @Override
-    public CommonProblemDescriptor createProblemDescriptor(String descriptionTemplate, QuickFix... fixes) {
+    public CommonProblemDescriptor createProblemDescriptor(String descriptionTemplate, QuickFix<? super CommonProblemDescriptor>... fixes) {
         return new CommonProblemDescriptorBase(fixes, LocalizeValue.of(descriptionTemplate));
     }
 
@@ -93,7 +93,7 @@ public class InspectionManagerImpl extends InspectionManager {
     public ModuleProblemDescriptor createProblemDescriptor(
         String descriptionTemplate,
         Module module,
-        QuickFix<?>... fixes
+        QuickFix<? super ModuleProblemDescriptor>... fixes
     ) {
         return new ModuleProblemDescriptorImpl(module, LocalizeValue.of(descriptionTemplate), fixes);
     }

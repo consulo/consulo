@@ -6,14 +6,13 @@ import consulo.codeEditor.Editor;
 import consulo.codeEditor.localize.CodeEditorLocalize;
 import consulo.language.editor.impl.internal.inlay.DeclarativeInlayHintsPassFactory;
 import consulo.language.editor.inlay.DeclarativeInlayHintsSettings;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.intention.LowPriorityAction;
-import consulo.language.editor.intention.SyntheticIntentionAction;
-import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 
-public class DeclarativeHintsTogglingIntention implements IntentionAction, SyntheticIntentionAction, LowPriorityAction, DumbAware {
+public class DeclarativeHintsTogglingIntention implements LocalQuickFix, LowPriorityAction, DumbAware {
     private final String myProviderId;
     private final LocalizeValue myProviderName;
     private final boolean myProviderEnabledNow;
@@ -30,7 +29,7 @@ public class DeclarativeHintsTogglingIntention implements IntentionAction, Synth
     }
 
     @Override
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         if (myProviderEnabledNow) {
             return CodeEditorLocalize.inlayHintsDeclarativeDisableActionText(myProviderName);
         }
@@ -40,12 +39,8 @@ public class DeclarativeHintsTogglingIntention implements IntentionAction, Synth
     }
 
     @Override
-    public boolean isAvailable(Project project, Editor editor, PsiFile file) {
-        return true;
-    }
-
-    @Override
-    public void invoke(Project project, Editor editor, PsiFile file) {
+    public void applyFix(Project project, ProblemDescriptor descriptor) {
+        Editor editor = descriptor.getEditor();
         DeclarativeInlayHintsSettings settings = DeclarativeInlayHintsSettings.getInstance();
         settings.setProviderEnabled(myProviderId, !myProviderEnabledNow);
         DeclarativeInlayHintsPassFactory.scheduleRecompute(editor, project);

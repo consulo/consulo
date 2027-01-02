@@ -25,9 +25,8 @@
 package consulo.language.ignore.impl.internal.codeInspection;
 
 import consulo.annotation.access.RequiredWriteAction;
-import consulo.codeEditor.Editor;
 import consulo.language.ast.ASTNode;
-import consulo.language.editor.inspection.LocalQuickFixAndIntentionActionOnPsiElement;
+import consulo.language.editor.inspection.LocalQuickFixOnPsiElement;
 import consulo.language.ignore.localize.LanguageIgnoreLocalize;
 import consulo.language.ignore.psi.IgnoreEntry;
 import consulo.language.ignore.psi.IgnoreTypes;
@@ -36,13 +35,12 @@ import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
-import org.jspecify.annotations.Nullable;
 
 /**
  * QuickFix action that removes specified entry handled by code inspections like
  * {@link IgnoreFileDuplicateEntryInspection}
  */
-public class IgnoreFileRemoveEntryFix extends LocalQuickFixAndIntentionActionOnPsiElement {
+public class IgnoreFileRemoveEntryFix extends LocalQuickFixOnPsiElement {
     /**
      * Builds a new instance of {@link IgnoreFileRemoveEntryFix}.
      *
@@ -76,7 +74,6 @@ public class IgnoreFileRemoveEntryFix extends LocalQuickFixAndIntentionActionOnP
     public void invoke(
         Project project,
         PsiFile psiFile,
-        @Nullable Editor editor,
         PsiElement startElement,
         PsiElement endElement
     ) {

@@ -19,6 +19,7 @@ package consulo.language.editor.intention;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ExtensionAPI;
 import consulo.component.extension.ExtensionPointName;
+import consulo.language.editor.inspection.QuickFix;
 import consulo.language.psi.PsiFile;
 import org.jspecify.annotations.Nullable;
 
@@ -29,6 +30,6 @@ public interface IntentionActionFilter {
   /**
    * @param file - might (and will be) null. Return true in this case if you'd like to switch this kind of action in ANY file
    */
-  boolean accept(IntentionAction intentionAction, @Nullable PsiFile file);
+  boolean accept(QuickFix<?> fix, @Nullable PsiFile file);
 }
 

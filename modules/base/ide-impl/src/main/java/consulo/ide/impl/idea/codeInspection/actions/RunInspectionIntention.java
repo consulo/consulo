@@ -15,24 +15,23 @@
  */
 package consulo.ide.impl.idea.codeInspection.actions;
 
-import consulo.codeEditor.Editor;
 import consulo.ide.impl.idea.codeInspection.ex.GlobalInspectionContextImpl;
 import consulo.ide.impl.idea.codeInspection.ex.InspectionContextManager;
 import consulo.language.editor.impl.internal.inspection.scheme.InspectionProfileImpl;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.inspection.scheme.InspectionProfileManager;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
 import consulo.language.editor.inspection.scheme.LocalInspectionToolWrapper;
 import consulo.language.editor.intention.HighPriorityAction;
-import consulo.language.editor.intention.IntentionAction;
-import consulo.language.editor.intention.SyntheticIntentionAction;
 import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.editor.scope.AnalysisScope;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.xml.serializer.InvalidDataException;
 import consulo.util.xml.serializer.WriteExternalException;
 import org.jdom.Element;
@@ -43,7 +42,7 @@ import java.util.LinkedHashSet;
  * @author anna
  * @since 2006-02-21
  */
-public class RunInspectionIntention implements IntentionAction, HighPriorityAction, SyntheticIntentionAction {
+public class RunInspectionIntention implements LocalQuickFix, HighPriorityAction {
   private final String myShortName;
 
   public RunInspectionIntention(InspectionToolWrapper toolWrapper) {
@@ -56,17 +55,25 @@ public class RunInspectionIntention implements IntentionAction, HighPriorityActi
 
   
   @Override
-  public LocalizeValue getText() {
+  public LocalizeValue getName() {
     return InspectionLocalize.runInspectionOnFileIntentionText();
   }
 
   @Override
-  public boolean isAvailable(Project project, Editor editor, PsiFile file) {
+  public boolean isAvailable(ProblemDescriptor descriptor) {
+    Project project = descriptor.getProject();
+    PsiFile file = descriptor.getFile();
     return LocalInspectionToolWrapper.findTool2RunInBatch(project, file, myShortName) != null;
   }
 
   @Override
-  public void invoke(Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
+  @RequiredUIAccess
+  public void applyFix(Project project, ProblemDescriptor descriptor) {
+    chooseScopeAndRun(project, descriptor.getFile());
+  }
+
+  @RequiredUIAccess
+  public void chooseScopeAndRun(Project project, PsiFile file) {
     InspectionScopeChooser.chooseScope(project, file, scope -> rerunInspection(
       LocalInspectionToolWrapper.findTool2RunInBatch(project, file, myShortName),
       project,

@@ -19,12 +19,10 @@ import consulo.annotation.access.RequiredReadAction;
 import consulo.component.util.Iconable;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.intention.preview.IntentionPreviewUtils;
-import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.SmartPsiElementPointer;
 import consulo.project.Project;
 import consulo.util.collection.ArrayFactory;
-import consulo.util.lang.ObjectUtil;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -56,6 +54,14 @@ public interface LocalQuickFix extends QuickFix<ProblemDescriptor>, FileModifier
   ArrayFactory<LocalQuickFix> ARRAY_FACTORY = i -> i == 0 ? EMPTY_ARRAY : new LocalQuickFix[i];
 
   /**
+   * Checks whether the fix can still be applied. A fix is shown until the next highlighting, the file may be already changed by then.
+   */
+  @RequiredReadAction
+  default boolean isAvailable(ProblemDescriptor descriptor) {
+    return true;
+  }
+
+  /**
    * Generate preview for this fix. This method is called outside write action,
    * even if {@link #startInWriteAction()} returns true. It's not allowed to modify
    * any physical PSI or spawn any actions in other threads within this method.
@@ -81,14 +87,15 @@ public interface LocalQuickFix extends QuickFix<ProblemDescriptor>, FileModifier
     if (!startInWriteAction()) {
       return IntentionPreviewInfo.EMPTY;
     }
-    PsiElement element = previewDescriptor.getStartElement();
-    if (element == null || !IntentionPreviewUtils.isPreviewElement(element)) {
+    PsiFile file = previewDescriptor.getFile();
+    if (!IntentionPreviewUtils.isPreviewElement(file)) {
       // the fix must never be applied to the original file
       return IntentionPreviewInfo.EMPTY;
     }
-    PsiFile file = element.getContainingFile();
-    LocalQuickFix fix = ObjectUtil.tryCast(getFileModifierForPreview(file), LocalQuickFix.class);
-    if (fix == null || fix.getElementToMakeWritable(file) != file) {
+    if (!(getFileModifierForPreview(file) instanceof LocalQuickFix fix)) {
+      return IntentionPreviewInfo.FALLBACK_DIFF;
+    }
+    if (fix.getElementToMakeWritable(file) != file) {
       return IntentionPreviewInfo.EMPTY;
     }
     fix.applyFix(project, previewDescriptor);

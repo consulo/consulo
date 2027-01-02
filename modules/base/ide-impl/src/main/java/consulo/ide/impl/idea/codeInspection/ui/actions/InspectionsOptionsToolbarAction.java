@@ -112,7 +112,7 @@ public class InspectionsOptionsToolbarAction extends LegacyAnAction {
             public void actionPerformed(AnActionEvent e) {
                 PsiElement psiElement = getPsiElement(tree);
                 assert psiElement != null;
-                new RunInspectionIntention(toolWrapper).invoke(myView.getProject(), null, psiElement.getContainingFile());
+                new RunInspectionIntention(toolWrapper).chooseScopeAndRun(myView.getProject(), psiElement.getContainingFile());
             }
 
             @Override

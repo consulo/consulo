@@ -5,7 +5,7 @@ package consulo.desktop.awt.codeInsight.intention.impl;
 import consulo.codeEditor.markup.GutterMark;
 import consulo.ide.impl.idea.ui.EditorNotificationPanel;
 import consulo.language.editor.impl.internal.daemon.FileLevelHighlightComponentBuilder;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.internal.intention.IntentionItem;
 import consulo.localize.LocalizeValue;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.ui.notification.NotificationType;
@@ -25,7 +25,7 @@ public class FileLevelIntentionComponent extends EditorNotificationPanel impleme
     public FileLevelIntentionComponent(FileLevelHighlightComponentBuilder builder) {
         super(getColor(builder.getNotificationType()));
 
-        for (IntentionAction action : builder.getIntentionActions()) {
+        for (IntentionItem action : builder.getIntentionActions()) {
             LocalizeValue text = action.getText();
             createActionLabel(text.get(), () -> builder.invokeIntention(action, text));
         }

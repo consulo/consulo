@@ -21,10 +21,10 @@ import consulo.language.editor.annotation.ProblemGroup;
 import consulo.language.editor.annotation.SuppressableProblemGroup;
 import consulo.language.editor.inspection.CustomSuppressableInspectionTool;
 import consulo.language.editor.inspection.InspectionTool;
+import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.SuppressIntentionActionFromFix;
 import consulo.language.editor.inspection.SuppressQuickFix;
 import consulo.language.editor.inspection.scheme.*;
-import consulo.language.editor.intention.IntentionAction;
 import consulo.language.editor.intention.IntentionManager;
 import consulo.language.editor.internal.InspectionCache;
 import consulo.language.editor.internal.InspectionCacheService;
@@ -42,8 +42,8 @@ import java.util.Collections;
 import java.util.List;
 
 public class IntentionActionDescriptor {
-    private final IntentionAction myAction;
-    private volatile List<IntentionAction> myOptions;
+    private final IntentionItem myItem;
+    private volatile List<LocalQuickFix> myOptions;
     private volatile HighlightDisplayKey myKey;
     private final ProblemGroup myProblemGroup;
     private final HighlightSeverity mySeverity;
@@ -51,33 +51,33 @@ public class IntentionActionDescriptor {
     private final Image myIcon;
     private Boolean myCanCleanup;
 
-    public IntentionActionDescriptor(IntentionAction action, List<IntentionAction> options, LocalizeValue displayName) {
-        this(action, options, displayName, null);
+    public IntentionActionDescriptor(IntentionItem item, List<LocalQuickFix> options, LocalizeValue displayName) {
+        this(item, options, displayName, null);
     }
 
-    public IntentionActionDescriptor(IntentionAction action, Image icon) {
-        this(action, null, LocalizeValue.empty(), icon);
+    public IntentionActionDescriptor(IntentionItem item, @Nullable Image icon) {
+        this(item, null, LocalizeValue.empty(), icon);
     }
 
     public IntentionActionDescriptor(
-        IntentionAction action,
-        @Nullable List<IntentionAction> options,
+        IntentionItem item,
+        @Nullable List<LocalQuickFix> options,
         LocalizeValue displayName,
         @Nullable Image icon
     ) {
-        this(action, options, displayName, icon, null, null, null);
+        this(item, options, displayName, icon, null, null, null);
     }
 
     public IntentionActionDescriptor(
-        IntentionAction action,
-        @Nullable List<IntentionAction> options,
+        IntentionItem item,
+        @Nullable List<LocalQuickFix> options,
         LocalizeValue displayName,
         @Nullable Image icon,
         @Nullable HighlightDisplayKey key,
         @Nullable ProblemGroup problemGroup,
         @Nullable HighlightSeverity severity
     ) {
-        myAction = action;
+        myItem = item;
         myOptions = options;
         myDisplayName = displayName;
         myIcon = icon;
@@ -86,8 +86,8 @@ public class IntentionActionDescriptor {
         mySeverity = severity;
     }
 
-    public IntentionAction getAction() {
-        return myAction;
+    public IntentionItem getItem() {
+        return myItem;
     }
 
     public boolean isError() {
@@ -113,14 +113,14 @@ public class IntentionActionDescriptor {
         return myCanCleanup;
     }
 
-    public @Nullable List<IntentionAction> getOptions(PsiElement element, @Nullable Editor editor) {
+    public @Nullable List<LocalQuickFix> getOptions(PsiElement element, @Nullable Editor editor) {
         if (editor != null && Boolean.FALSE.equals(editor.getUserData(IntentionManager.SHOW_INTENTION_OPTIONS_KEY))) {
             return null;
         }
 
         InspectionCache cache = InspectionCacheService.getInstance().get();
 
-        List<IntentionAction> options = myOptions;
+        List<LocalQuickFix> options = myOptions;
         HighlightDisplayKey key = myKey;
         if (myProblemGroup != null) {
             String problemName = myProblemGroup.getProblemName();
@@ -134,7 +134,7 @@ public class IntentionActionDescriptor {
             return options;
         }
         IntentionManager intentionManager = IntentionManager.getInstance();
-        List<IntentionAction> newOptions = intentionManager.getStandardIntentionOptions(key, element);
+        List<LocalQuickFix> newOptions = intentionManager.getStandardIntentionOptions(key, element);
         InspectionProfile profile = InspectionProjectProfileManager.getInstance(element.getProject()).getCurrentProfile();
         InspectionToolWrapper toolWrapper = profile.getInspectionTool(key.toString(), element);
         if (!(toolWrapper instanceof LocalInspectionToolWrapper)) {
@@ -147,12 +147,12 @@ public class IntentionActionDescriptor {
         if (toolWrapper != null) {
             myCanCleanup = toolWrapper.isCleanupTool();
 
-            IntentionAction fixAllIntention = intentionManager.createFixAllIntention(toolWrapper, myAction);
+            LocalQuickFix fixAllIntention = intentionManager.createFixAllIntention(toolWrapper, myItem.getFix());
             InspectionTool wrappedTool = toolWrapper instanceof LocalInspectionToolWrapper localInspectionToolWrapper
                 ? localInspectionToolWrapper.getTool()
                 : ((GlobalInspectionToolWrapper) toolWrapper).getTool();
             if (wrappedTool instanceof AnnotatorBasedInspection) {
-                List<IntentionAction> actions = Collections.emptyList();
+                List<LocalQuickFix> actions = Collections.emptyList();
                 if (myProblemGroup instanceof SuppressableProblemGroup suppressableProblemGroup) {
                     actions = Arrays.asList(suppressableProblemGroup.getSuppressActions(element));
                 }
@@ -169,7 +169,7 @@ public class IntentionActionDescriptor {
             }
             ContainerUtil.addIfNotNull(newOptions, fixAllIntention);
             if (wrappedTool instanceof CustomSuppressableInspectionTool customSuppressableInspectionTool) {
-                IntentionAction[] suppressActions = customSuppressableInspectionTool.getSuppressActions(element);
+                LocalQuickFix[] suppressActions = customSuppressableInspectionTool.getSuppressActions(element);
                 if (suppressActions != null) {
                     ContainerUtil.addAll(newOptions, suppressActions);
                 }
@@ -186,7 +186,7 @@ public class IntentionActionDescriptor {
 
         }
         if (myProblemGroup instanceof SuppressableProblemGroup suppressableProblemGroup) {
-            IntentionAction[] suppressActions = suppressableProblemGroup.getSuppressActions(element);
+            LocalQuickFix[] suppressActions = suppressableProblemGroup.getSuppressActions(element);
             ContainerUtil.addAll(newOptions, suppressActions);
         }
 
@@ -208,8 +208,8 @@ public class IntentionActionDescriptor {
 
     @Override
     public String toString() {
-        LocalizeValue text = getAction().getText();
-        return "descriptor: " + (text.isEmpty() ? getAction().getClass() : text);
+        LocalizeValue text = myItem.getText();
+        return "descriptor: " + (text.isEmpty() ? myItem.getFix().getClass() : text);
     }
 
     public @Nullable Image getIcon() {
@@ -219,11 +219,11 @@ public class IntentionActionDescriptor {
     @Override
     public boolean equals(@Nullable Object obj) {
         return obj == this
-            || obj instanceof IntentionActionDescriptor that && myAction.equals(that.myAction);
+            || obj instanceof IntentionActionDescriptor that && myItem.getFix().equals(that.myItem.getFix());
     }
 
     @Override
     public int hashCode() {
-        return myAction.hashCode();
+        return myItem.getFix().hashCode();
     }
 }

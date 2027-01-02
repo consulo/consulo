@@ -70,7 +70,7 @@ class SequentialCleanupTask implements SequentialTask {
         for (HighlightInfo info : infos) {
             for (Pair<IntentionActionDescriptor, TextRange> actionRange : ((HighlightInfoImpl) info).myQuickFixActionRanges) {
                 try {
-                    actionRange.getFirst().getAction().invoke(myProject, null, file);
+                    actionRange.getFirst().getItem().invoke(myProject, null, file);
                 }
                 catch (ProcessCanceledException e) {
                     throw e;

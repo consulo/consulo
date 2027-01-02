@@ -132,7 +132,7 @@ public abstract class AbstractSuppressByNoInspectionCommentFix extends SuppressI
   }
 
   @Override
-  public LocalizeValue getText() {
+  public LocalizeValue getName() {
     return InspectionLocalize.suppressInspectionFamily();
   }
 }

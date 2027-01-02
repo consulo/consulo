@@ -15,14 +15,13 @@
  */
 package consulo.language.editor.intention;
 
-import consulo.annotation.DeprecationInfo;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.application.Application;
-import consulo.component.extension.ExtensionPointName;
-import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.QuickFix;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
+import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.psi.PsiElement;
 import consulo.util.dataholder.Key;
 import consulo.util.dataholder.UserDataHolder;
@@ -33,7 +32,7 @@ import java.util.List;
 /**
  * Manager for intentions. All intentions must be registered here.
  *
- * @see IntentionAction
+ * @see IntentionTool
  */
 @ServiceAPI(ComponentScope.APPLICATION)
 public abstract class IntentionManager  {
@@ -49,56 +48,31 @@ public abstract class IntentionManager  {
   }
 
   /**
-   * Registers an intention action.
-   *
-   * @param action the intention action to register.
-   */
-  @Deprecated(forRemoval = true)
-  @DeprecationInfo("Use @ExtensionImpl for it")
-  public abstract void addAction(IntentionAction action);
-
-  /**
-   * Returns all registered intention actions.
-   *
-   * @return array of registered actions.
-   */
-  public abstract IntentionAction[] getIntentionActions();
-
-  /**
-   * Returns all registered intention actions which are available now
+   * Returns all registered intentions which are available now
    * (not disabled via Settings|Intentions or Alt-Enter|Disable intention quick fix)
-   *
-   * @return array of actions.
    */
-  public abstract IntentionAction[] getAvailableIntentionActions();
+  public abstract List<IntentionTool> getAvailableIntentionTools();
 
   /**
    * @return actions used as additional options for the given problem.
    * E.g. actions for suppress the problem via comment, javadoc or annotation,
    * and edit corresponding inspection settings.
    */
-  public abstract List<IntentionAction> getStandardIntentionOptions(HighlightDisplayKey displayKey, PsiElement context);
+  public abstract List<LocalQuickFix> getStandardIntentionOptions(HighlightDisplayKey displayKey, PsiElement context);
 
   /**
    * @return "Fix all '' inspections problems for a file" intention if toolWrapper is local inspection or simple global one
    */
-  public abstract @Nullable IntentionAction createFixAllIntention(InspectionToolWrapper toolWrapper, IntentionAction action);
-
-  /**
-   * Wraps given action in a LocalQuickFix object.
-   * @param action action to convert.
-   * @return quick fix instance.
-   */
-  public abstract LocalQuickFix convertToFix(IntentionAction action);
+  public abstract @Nullable LocalQuickFix createFixAllIntention(InspectionToolWrapper toolWrapper, QuickFix<?> fix);
 
   /**
    * @return intention to start code cleanup on file
    */
-  public abstract IntentionAction createCleanupAllIntention();
+  public abstract LocalQuickFix createCleanupAllIntention();
 
   /**
    * @return options for cleanup intention {@link #createCleanupAllIntention()}
    * e.g. edit enabled cleanup inspections or starting cleanup on predefined scope
    */
-  public abstract List<IntentionAction> getCleanupIntentionOptions();
+  public abstract List<LocalQuickFix> getCleanupIntentionOptions();
 }

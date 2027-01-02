@@ -27,7 +27,6 @@ import consulo.language.editor.inspection.reference.RefEntity;
 import consulo.language.editor.inspection.reference.RefManager;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
 import consulo.language.editor.intention.BatchQuickFix;
-import consulo.language.editor.intention.IntentionWrapper;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiManager;
 import consulo.language.psi.PsiModificationTracker;
@@ -84,10 +83,6 @@ public class LocalQuickFixWrapper extends QuickFixAction {
     protected @Nullable QuickFix getWorkingQuickFix(QuickFix[] fixes) {
         for (QuickFix fix : fixes) {
             if (!myFix.getClass().isInstance(fix)) {
-                continue;
-            }
-            if (myFix instanceof IntentionWrapper && fix instanceof IntentionWrapper &&
-                !((IntentionWrapper) myFix).getAction().getClass().isInstance(((IntentionWrapper) fix).getAction())) {
                 continue;
             }
             return fix;

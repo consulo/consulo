@@ -6,18 +6,38 @@ import consulo.document.util.TextRange;
 import consulo.language.editor.action.list.JoinOrSplit;
 import consulo.language.editor.action.list.ListSplitJoinContext;
 import consulo.language.editor.action.list.ListWithElements;
-import consulo.language.editor.intention.IntentionMetaData;
+import consulo.language.editor.intention.IntentionExample;
 import consulo.language.editor.localize.CodeInsightLocalize;
+import consulo.language.plain.PlainTextFileType;
 import consulo.localize.LocalizeValue;
 import consulo.util.lang.Pair;
 
 import java.util.List;
 
 @ExtensionImpl
-@IntentionMetaData(ignoreId = "platform.split.line", fileExtensions = "txt", categories = "Other")
 public class SplitLineIntention extends SplitJoinIntention {
-    public SplitLineIntention() {
-        super(CodeInsightLocalize.intentionFamilyNameSplitValues());
+    @Override
+    public String getId() {
+        return "platform.split.line";
+    }
+
+    @Override
+    public LocalizeValue getName() {
+        return CodeInsightLocalize.intentionFamilyNameSplitValues();
+    }
+
+    @Override
+    public LocalizeValue getDescription() {
+        return CodeInsightLocalize.intentionSplitValuesDescription();
+    }
+
+    @Override
+    public List<IntentionExample> getExamples() {
+        return List.of(new IntentionExample(
+            PlainTextFileType.INSTANCE,
+            CodeInsightLocalize.intentionValuesOnOneLineExample(),
+            CodeInsightLocalize.intentionValuesOnMultipleLinesExample()
+        ));
     }
 
     @Override

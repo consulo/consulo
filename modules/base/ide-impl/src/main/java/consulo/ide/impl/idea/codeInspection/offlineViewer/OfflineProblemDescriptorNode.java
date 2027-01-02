@@ -16,7 +16,6 @@
 package consulo.ide.impl.idea.codeInspection.offlineViewer;
 
 import consulo.annotation.access.RequiredReadAction;
-import consulo.language.editor.intention.QuickFixWrapper;
 import consulo.ide.impl.idea.codeInspection.offline.OfflineProblemDescriptor;
 import consulo.ide.impl.idea.codeInspection.ui.InspectionToolPresentation;
 import consulo.ide.impl.idea.codeInspection.ui.ProblemDescriptionNode;
@@ -28,7 +27,6 @@ import consulo.language.editor.inspection.*;
 import consulo.language.editor.inspection.reference.RefElement;
 import consulo.language.editor.inspection.reference.RefEntity;
 import consulo.language.editor.inspection.scheme.InspectionManager;
-import consulo.language.editor.intention.IntentionAction;
 import consulo.language.editor.util.CollectHighlightsUtil;
 import consulo.language.file.FileViewProvider;
 import consulo.language.psi.*;
@@ -178,9 +176,8 @@ public class OfflineProblemDescriptorNode extends ProblemDescriptionNode {
     }
 
     private void addFix(CommonProblemDescriptor descriptor, List<LocalQuickFix> fixes, String hint) {
-        IntentionAction intentionAction = myPresentation.findQuickFixes(descriptor, hint);
-        if (intentionAction instanceof QuickFixWrapper fixWrapper) {
-            fixes.add(fixWrapper.getFix());
+        if (descriptor instanceof ProblemDescriptor && myPresentation.findQuickFix(hint) instanceof LocalQuickFix fix) {
+            fixes.add(fix);
         }
     }
 

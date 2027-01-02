@@ -2,24 +2,23 @@
 package consulo.language.editor.impl.internal.intention;
 
 import consulo.annotation.access.RequiredReadAction;
-import consulo.ui.annotation.RequiredUIAccess;
 import consulo.application.Application;
-import consulo.ui.UIAccess;
-import consulo.application.internal.ApplicationEx;
 import consulo.application.ApplicationManager;
+import consulo.application.internal.ApplicationEx;
 import consulo.codeEditor.Editor;
 import consulo.component.util.Iconable;
 import consulo.language.editor.hint.HintManager;
 import consulo.language.editor.impl.internal.intention.preview.IntentionPreviewComputable;
 import consulo.language.editor.impl.internal.intention.preview.PreviewHandler;
+import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.intention.AbstractEmptyIntentionAction;
-import consulo.language.editor.intention.IntentionAction;
-import consulo.language.editor.intention.IntentionActionDelegate;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.internal.intention.CachedIntentions;
-import consulo.language.editor.internal.intention.IntentionPopupOwner;
 import consulo.language.editor.internal.intention.IntentionActionDescriptor;
 import consulo.language.editor.internal.intention.IntentionActionWithTextCaching;
+import consulo.language.editor.internal.intention.IntentionFixItem;
+import consulo.language.editor.internal.intention.IntentionItem;
+import consulo.language.editor.internal.intention.IntentionPopupOwner;
 import consulo.language.editor.internal.intention.IntentionsInfo;
 import consulo.language.editor.util.PsiUtilBase;
 import consulo.language.psi.PsiDocumentManager;
@@ -29,16 +28,14 @@ import consulo.logging.Logger;
 import consulo.project.DumbService;
 import consulo.project.Project;
 import consulo.ui.Size2D;
+import consulo.ui.UIAccess;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.popup.*;
 import consulo.ui.image.EmptyImage;
 import consulo.ui.image.Image;
 import org.jspecify.annotations.Nullable;
-import org.jetbrains.annotations.TestOnly;
 
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 
 /**
  * @author cdr
@@ -80,9 +77,7 @@ public class IntentionListStep implements ListPopupStep<IntentionActionWithTextC
 
     @Override
     public PopupStep onChosen(IntentionActionWithTextCaching action, boolean finalChoice) {
-        IntentionAction a = IntentionActionDelegate.unwrap(action.getAction());
-
-        if (finalChoice && !(a instanceof AbstractEmptyIntentionAction)) {
+        if (finalChoice && !(action.getItem().getFix() instanceof AbstractEmptyIntentionAction)) {
             applyAction(action);
             return FINAL_CHOICE;
         }
@@ -96,9 +91,7 @@ public class IntentionListStep implements ListPopupStep<IntentionActionWithTextC
 
     @Override
     public boolean isFinal(IntentionActionWithTextCaching value) {
-        IntentionAction a = IntentionActionDelegate.unwrap(value.getAction());
-
-        return !(a instanceof AbstractEmptyIntentionAction) || !hasSubstep(value);
+        return !(value.getItem().getFix() instanceof AbstractEmptyIntentionAction) || !hasSubstep(value);
     }
 
     @Override
@@ -109,7 +102,7 @@ public class IntentionListStep implements ListPopupStep<IntentionActionWithTextC
     private void applyAction(IntentionActionWithTextCaching cachedAction) {
         myFinalRunnable = () -> {
             HintManager.getInstance().hideAllHints();
-            if (cachedAction.getAction().startInWriteAction()) {
+            if (cachedAction.getItem().startInWriteAction()) {
                 ((ApplicationEx) Application.get()).runInput(UIAccess.current(), () -> invoke(cachedAction));
             }
             else {
@@ -139,20 +132,20 @@ public class IntentionListStep implements ListPopupStep<IntentionActionWithTextC
             return;
         }
 
-        IntentionActionInvoker.chooseActionAndInvoke(file, myEditor, cachedAction.getAction(), cachedAction.getText().get(), myProject);
+        IntentionActionInvoker.chooseActionAndInvoke(file, myEditor, cachedAction.getItem(), cachedAction.getText().get(), myProject);
     }
 
     
     public IntentionListStep getSubStep(IntentionActionWithTextCaching action, final LocalizeValue title) {
         IntentionsInfo intentions = new IntentionsInfo();
-        for (IntentionAction optionIntention : action.getOptionIntentions()) {
-            intentions.intentionsToShow.add(new IntentionActionDescriptor(optionIntention, getIcon(optionIntention)));
+        for (LocalQuickFix optionIntention : action.getOptionIntentions()) {
+            intentions.intentionsToShow.add(new IntentionActionDescriptor(new IntentionFixItem(optionIntention), getIcon(optionIntention)));
         }
-        for (IntentionAction optionFix : action.getOptionErrorFixes()) {
-            intentions.errorFixesToShow.add(new IntentionActionDescriptor(optionFix, getIcon(optionFix)));
+        for (LocalQuickFix optionFix : action.getOptionErrorFixes()) {
+            intentions.errorFixesToShow.add(new IntentionActionDescriptor(new IntentionFixItem(optionFix), getIcon(optionFix)));
         }
-        for (IntentionAction optionFix : action.getOptionInspectionFixes()) {
-            intentions.inspectionFixesToShow.add(new IntentionActionDescriptor(optionFix, getIcon(optionFix)));
+        for (LocalQuickFix optionFix : action.getOptionInspectionFixes()) {
+            intentions.inspectionFixesToShow.add(new IntentionActionDescriptor(new IntentionFixItem(optionFix), getIcon(optionFix)));
         }
 
         return new IntentionListStep(myIntentionHintComponent, myEditor, myFile, myProject, CachedIntentions.create(myProject, myFile, myEditor, intentions)) {
@@ -167,7 +160,7 @@ public class IntentionListStep implements ListPopupStep<IntentionActionWithTextC
      * Computes what the action would do. Called from a background thread, inside a read action.
      */
     @RequiredReadAction
-    public IntentionPreviewInfo calculateIntentionPreview(IntentionAction action, int fixOffset) {
+    public IntentionPreviewInfo calculateIntentionPreview(IntentionItem action, int fixOffset) {
         Editor editor = myEditor;
         if (!DumbService.getInstance(myProject).isUsableInCurrentContext(action)) {
             return IntentionPreviewInfo.EMPTY;
@@ -189,29 +182,11 @@ public class IntentionListStep implements ListPopupStep<IntentionActionWithTextC
 
     @RequiredReadAction
     private IntentionPreviewInfo getPreviewInfo(IntentionActionWithTextCaching action) {
-        return calculateIntentionPreview(action.getAction(), IntentionPreviewComputable.OFFSET_FROM_EDITOR);
+        return calculateIntentionPreview(action.getItem(), IntentionPreviewComputable.OFFSET_FROM_EDITOR);
     }
 
-    private static Image getIcon(IntentionAction optionIntention) {
+    private static Image getIcon(LocalQuickFix optionIntention) {
         return optionIntention instanceof Iconable ? ((Iconable) optionIntention).getIcon(0) : null;
-    }
-
-    @TestOnly
-    public Map<IntentionAction, List<IntentionAction>> getActionsWithSubActions() {
-        Map<IntentionAction, List<IntentionAction>> result = new LinkedHashMap<>();
-
-        for (IntentionActionWithTextCaching cached : getValues()) {
-            IntentionAction action = cached.getAction();
-            if (IntentionActionInvoker.chooseFileForAction(myFile, myEditor, action) == null) {
-                continue;
-            }
-
-            List<IntentionActionWithTextCaching> subActions = getSubStep(cached, cached.getToolName()).getValues();
-            List<IntentionAction> options =
-                subActions.stream().map(IntentionActionWithTextCaching::getAction).filter(option -> IntentionActionInvoker.chooseFileForAction(myFile, myEditor, option) != null).collect(Collectors.toList());
-            result.put(action, options);
-        }
-        return result;
     }
 
     @Override
@@ -230,7 +205,7 @@ public class IntentionListStep implements ListPopupStep<IntentionActionWithTextC
     public String getTextFor(IntentionActionWithTextCaching action) {
         String text = action.getText().get();
         if (LOG.isDebugEnabled() && text.startsWith("<html>")) {
-            LOG.info("IntentionAction.getText() returned HTML: action=" + action.getAction().getClass() + " text=" + text);
+            LOG.info("Intention name is HTML: fix=" + action.getItem().getFix().getClass() + " text=" + text);
         }
         return text;
     }
@@ -245,7 +220,6 @@ public class IntentionListStep implements ListPopupStep<IntentionActionWithTextC
     }
 
     public @Nullable Image getOriginalIconFor(IntentionActionWithTextCaching value) {
-        if (!value.isShowIcon()) return null;
 
         return myCachedIntentions.getIcon(value);
     }
@@ -313,9 +287,6 @@ public class IntentionListStep implements ListPopupStep<IntentionActionWithTextC
         int maxWidth = -1;
         int maxHeight = -1;
         for (IntentionActionWithTextCaching action : myCachedIntentions.getAllActions()) {
-            if (!action.isShowIcon()) {
-                continue;
-            }
             Image icon = myCachedIntentions.getIcon(action);
             if (icon instanceof EmptyImage) {
                 continue;

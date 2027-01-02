@@ -256,7 +256,7 @@ public class WebIntentionHintComponent implements Disposable {
     private Image bulbIcon() {
         boolean refactoring = ContainerUtil.exists(
             myCachedIntentions.getInspectionFixes(),
-            fix -> fix.getAction() instanceof BaseRefactoringIntentionAction
+            fix -> fix.getItem().getFix() instanceof BaseRefactoringIntentionAction
         );
 
         if (refactoring) {
@@ -265,7 +265,7 @@ public class WebIntentionHintComponent implements Disposable {
 
         boolean quickFix = ContainerUtil.exists(
             myCachedIntentions.getErrorFixes(),
-            fix -> IntentionManagerSettings.getInstance().isShowLightBulb(fix.getAction())
+            fix -> IntentionManagerSettings.getInstance().isShowLightBulb(fix.getItem())
         );
 
         return quickFix ? PlatformIconGroup.actionsQuickfixbulb() : PlatformIconGroup.actionsIntentionbulb();

@@ -16,16 +16,14 @@
 package consulo.ide.impl.idea.codeInsight.daemon.impl;
 
 import consulo.application.Application;
-import consulo.codeEditor.Editor;
 import consulo.ide.impl.idea.codeInspection.actions.CodeCleanupAction;
-import consulo.language.editor.impl.internal.inspection.setting.ProjectInspectionToolsConfigurable;
 import consulo.ide.setting.ShowSettingsUtil;
-import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
+import consulo.language.editor.impl.internal.inspection.setting.ProjectInspectionToolsConfigurable;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.scheme.InspectionProfileManager;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
-import consulo.language.editor.intention.IntentionAction;
-import consulo.language.psi.PsiFile;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 
@@ -33,7 +31,7 @@ import consulo.project.Project;
  * @author anna
  * @since 2014-05-13
  */
-public class EditCleanupProfileIntentionAction implements IntentionAction {
+public class EditCleanupProfileIntentionAction implements LocalQuickFix {
   public static final EditCleanupProfileIntentionAction INSTANCE = new EditCleanupProfileIntentionAction();
 
   private EditCleanupProfileIntentionAction() {
@@ -41,17 +39,12 @@ public class EditCleanupProfileIntentionAction implements IntentionAction {
 
   @Override
   
-  public LocalizeValue getText() {
+  public LocalizeValue getName() {
     return LocalizeValue.localizeTODO("Edit cleanup profile settings");
   }
 
   @Override
-  public boolean isAvailable(Project project, Editor editor, PsiFile file) {
-    return true;
-  }
-
-  @Override
-  public void invoke(Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
+  public void applyFix(Project project, ProblemDescriptor descriptor) {
     final InspectionProjectProfileManager profileManager = InspectionProjectProfileManager.getInstance(project);
     ProjectInspectionToolsConfigurable configurable = new ProjectInspectionToolsConfigurable(Application.get(), InspectionProfileManager.getInstance(), profileManager) {
       @Override

@@ -28,60 +28,42 @@ import consulo.annotation.access.RequiredReadAction;
 import consulo.codeEditor.Editor;
 import consulo.language.editor.AutoPopupController;
 import consulo.language.editor.completion.CompletionType;
-import consulo.language.editor.inspection.LocalQuickFixAndIntentionActionOnPsiElement;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.ignore.localize.LanguageIgnoreLocalize;
 import consulo.language.ignore.psi.IgnoreSyntax;
 import consulo.language.psi.PsiElement;
-import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
-import org.jspecify.annotations.Nullable;
 
 /**
  * QuickFix action that invokes {@link consulo.language.ignore.impl.internal.codeInsight.SyntaxCompletionContributor}
  * on the given {@link IgnoreSyntax} element.
  */
-public class IgnoreSyntaxEntryFix extends LocalQuickFixAndIntentionActionOnPsiElement {
-    /**
-     * Builds a new instance of {@link IgnoreSyntaxEntryFix}.
-     *
-     * @param syntax an element that will be handled with QuickFix
-     */
-    public IgnoreSyntaxEntryFix(IgnoreSyntax syntax) {
-        super(syntax);
-    }
-
+public class IgnoreSyntaxEntryFix implements LocalQuickFix {
     /**
      * Gets QuickFix name.
      *
      * @return QuickFix action name
      */
     @Override
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return LanguageIgnoreLocalize.quickFixSyntaxEntry();
     }
 
     /**
      * Handles QuickFix action invoked on {@link IgnoreSyntax}.
      *
-     * @param project      the {@link Project} containing the working file
-     * @param file         the {@link PsiFile} containing handled entry
-     * @param editor       is null when called from inspection
-     * @param startElement the {@link IgnoreSyntax} that will be selected and replaced
-     * @param endElement   the {@link PsiElement} which is ignored in invoked action
+     * @param project    the {@link Project} containing the working file
+     * @param descriptor the problem on {@link IgnoreSyntax} that will be selected and replaced
      */
     @Override
     @RequiredUIAccess
     @RequiredReadAction
-    public void invoke(
-        Project project,
-        PsiFile file,
-        @Nullable Editor editor,
-        PsiElement startElement,
-        PsiElement endElement
-    ) {
-        if (startElement instanceof IgnoreSyntax ignoreSyntax && editor != null) {
+    public void applyFix(Project project, ProblemDescriptor descriptor) {
+        Editor editor = descriptor.getEditor();
+        if (descriptor.getPsiElement() instanceof IgnoreSyntax ignoreSyntax && editor != null) {
             PsiElement value = ignoreSyntax.getValue();
             editor.getSelectionModel().setSelection(value.getTextOffset(), value.getTextOffset() + value.getTextLength());
             AutoPopupController.getInstance(project).scheduleAutoPopup(editor, CompletionType.BASIC, null);

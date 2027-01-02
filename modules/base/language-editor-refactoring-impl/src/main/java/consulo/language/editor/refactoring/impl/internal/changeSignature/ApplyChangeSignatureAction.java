@@ -16,7 +16,7 @@
 package consulo.language.editor.refactoring.impl.internal.changeSignature;
 
 import consulo.codeEditor.Editor;
-import consulo.language.editor.intention.SyntheticIntentionAction;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.refactoring.action.BaseRefactoringIntentionAction;
 import consulo.language.editor.refactoring.changeSignature.ChangeInfo;
 import consulo.language.editor.refactoring.changeSignature.inplace.InplaceChangeSignature;
@@ -24,12 +24,14 @@ import consulo.language.editor.refactoring.changeSignature.inplace.LanguageChang
 import consulo.language.editor.refactoring.localize.RefactoringLocalize;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
+import consulo.ui.annotation.RequiredUIAccess;
 import org.jspecify.annotations.Nullable;
 
-public class ApplyChangeSignatureAction extends BaseRefactoringIntentionAction implements SyntheticIntentionAction {
+import java.util.Objects;
+
+public class ApplyChangeSignatureAction extends BaseRefactoringIntentionAction {
   private final String myMethodName;
 
   public ApplyChangeSignatureAction(String methodName) {
@@ -38,12 +40,17 @@ public class ApplyChangeSignatureAction extends BaseRefactoringIntentionAction i
 
   
   @Override
-  public LocalizeValue getText() {
+  public LocalizeValue getName() {
     return RefactoringLocalize.changingSignatureOf0(myMethodName);
   }
 
   @Override
-  public boolean isAvailable(Project project, Editor editor, PsiElement element) {
+  public boolean isAvailable(ProblemDescriptor descriptor) {
+    Editor editor = descriptor.getEditor();
+    PsiElement element = descriptor.getPsiElement();
+    if (editor == null || element == null) {
+      return false;
+    }
     LanguageChangeSignatureDetector<ChangeInfo> detector = LanguageChangeSignatureDetector.forLanguage(element.getLanguage());
     if (detector != null) {
       InplaceChangeSignature changeSignature = InplaceChangeSignature.getCurrentRefactoring(editor);
@@ -56,7 +63,10 @@ public class ApplyChangeSignatureAction extends BaseRefactoringIntentionAction i
   }
 
   @Override
-  public void invoke(Project project, Editor editor, PsiElement element) throws IncorrectOperationException {
+  @RequiredUIAccess
+  public void applyFix(Project project, ProblemDescriptor descriptor) {
+    Editor editor = Objects.requireNonNull(descriptor.getEditor());
+    PsiElement element = Objects.requireNonNull(descriptor.getPsiElement());
     InplaceChangeSignature signatureGestureDetector = InplaceChangeSignature.getCurrentRefactoring(editor);
     String initialSignature = signatureGestureDetector.getInitialSignature();
     ChangeInfo currentInfo = signatureGestureDetector.getCurrentInfo();

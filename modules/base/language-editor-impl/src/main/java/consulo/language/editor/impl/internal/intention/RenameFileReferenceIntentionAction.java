@@ -16,18 +16,15 @@
 package consulo.language.editor.impl.internal.intention;
 
 import consulo.annotation.access.RequiredReadAction;
-import consulo.codeEditor.Editor;
 import consulo.language.editor.inspection.FileModifier;
 import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.ProblemDescriptor;
-import consulo.language.editor.intention.IntentionAction;
 import consulo.language.editor.intention.preview.IntentionPreviewUtils;
 import consulo.language.editor.localize.CodeInsightLocalize;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.path.FileReference;
 import consulo.language.psi.util.PsiTreeUtil;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import org.jspecify.annotations.Nullable;
@@ -38,7 +35,7 @@ import java.util.List;
 /**
  * @author peter
  */
-public class RenameFileReferenceIntentionAction implements IntentionAction, LocalQuickFix {
+public class RenameFileReferenceIntentionAction implements LocalQuickFix {
     private final String myExistingElementName;
     private final FileReference myFileReference;
 
@@ -48,22 +45,13 @@ public class RenameFileReferenceIntentionAction implements IntentionAction, Loca
     }
 
     @Override
-    
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return CodeInsightLocalize.renameFileReferenceText(myExistingElementName);
     }
 
     @Override
-    
-    public LocalizeValue getName() {
-        return getText();
-    }
-
-    @Override
     public void applyFix(Project project, ProblemDescriptor descriptor) {
-        if (isAvailable(project, null, null)) {
-            invoke(project, null, descriptor.getPsiElement().getContainingFile());
-        }
+        myFileReference.handleElementRename(myExistingElementName);
     }
 
     @Override
@@ -80,16 +68,6 @@ public class RenameFileReferenceIntentionAction implements IntentionAction, Loca
             .map(FileReference.class::cast)
             .toList();
         return references.size() == 1 ? new RenameFileReferenceIntentionAction(myExistingElementName, references.getFirst()) : null;
-    }
-
-    @Override
-    public boolean isAvailable(Project project, Editor editor, PsiFile file) {
-        return true;
-    }
-
-    @Override
-    public void invoke(Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
-        myFileReference.handleElementRename(myExistingElementName);
     }
 
     @Override

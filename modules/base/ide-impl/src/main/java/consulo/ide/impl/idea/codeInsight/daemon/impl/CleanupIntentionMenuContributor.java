@@ -5,6 +5,7 @@ import consulo.annotation.component.ExtensionImpl;
 import consulo.language.editor.intention.IntentionManager;
 import consulo.codeEditor.Editor;
 import consulo.language.editor.internal.intention.IntentionActionDescriptor;
+import consulo.language.editor.internal.intention.IntentionFixItem;
 import consulo.language.editor.internal.intention.IntentionMenuContributor;
 import consulo.language.editor.internal.intention.IntentionsInfo;
 import consulo.language.psi.PsiFile;
@@ -26,7 +27,7 @@ public class CleanupIntentionMenuContributor implements IntentionMenuContributor
     for (IntentionActionDescriptor descriptor : actionDescriptors) {
       if (descriptor.canCleanup(file)) {
         IntentionManager manager = IntentionManager.getInstance();
-        actionDescriptors.add(new IntentionActionDescriptor(manager.createCleanupAllIntention(), manager.getCleanupIntentionOptions(), LocalizeValue.localizeTODO("Code Cleanup Options")));
+        actionDescriptors.add(new IntentionActionDescriptor(new IntentionFixItem(manager.createCleanupAllIntention()), manager.getCleanupIntentionOptions(), LocalizeValue.localizeTODO("Code Cleanup Options")));
         return true;
       }
     }

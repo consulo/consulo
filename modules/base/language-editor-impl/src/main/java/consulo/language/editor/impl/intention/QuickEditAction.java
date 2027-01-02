@@ -23,9 +23,13 @@ import consulo.document.DocumentWindow;
 import consulo.document.util.TextRange;
 import consulo.language.Language;
 import consulo.language.editor.impl.internal.intention.QuickEditHandler;
-import consulo.language.editor.intention.IntentionAction;
-import consulo.language.editor.intention.IntentionMetaData;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
+import consulo.language.editor.intention.IntentionContext;
+import consulo.language.editor.intention.IntentionHolder;
+import consulo.language.editor.intention.IntentionTool;
 import consulo.language.editor.intention.LowPriorityAction;
+import consulo.language.editor.localize.CodeInsightLocalize;
 import consulo.language.inject.InjectedLanguageManager;
 import consulo.language.internal.InjectedLanguageManagerInternal;
 import consulo.language.psi.ElementManipulators;
@@ -33,7 +37,6 @@ import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiLanguageInjectionHost;
 import consulo.language.psi.util.PsiTreeUtil;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.ex.popup.Balloon;
@@ -41,12 +44,12 @@ import consulo.util.collection.ContainerUtil;
 import consulo.util.dataholder.Key;
 import consulo.util.lang.ObjectUtil;
 import consulo.util.lang.Pair;
-import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
 
 import javax.swing.*;
 import java.awt.*;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * "Quick Edit Language" intention action that provides an editor which shows an injected language
@@ -58,16 +61,75 @@ import java.util.List;
  * @author Konstantin Bulenkov
  */
 @ExtensionImpl
-@IntentionMetaData(ignoreId = "platform.inject.language", fileExtensions = "txt", categories = "Language Injection")
-public class QuickEditAction implements IntentionAction, LowPriorityAction {
+public class QuickEditAction extends IntentionTool {
+    /**
+     * Opens the editor of the injected fragment. Its name can be changed by {@link #createFix(Language)}.
+     */
+    public class QuickEditFix implements LocalQuickFix, LowPriorityAction {
+        private final LocalizeValue myName;
+
+        public QuickEditFix(LocalizeValue name) {
+            myName = name;
+        }
+
+        @Override
+        public LocalizeValue getName() {
+            return myName;
+        }
+
+        @Override
+        public boolean startInWriteAction() {
+            return false;
+        }
+
+        @Override
+        @RequiredReadAction
+        public void applyFix(Project project, ProblemDescriptor descriptor) {
+            invokeImpl(project, Objects.requireNonNull(descriptor.getEditor()), descriptor.getFile());
+        }
+    }
+
     public static final Key<QuickEditHandler> QUICK_EDIT_HANDLER = Key.create("QUICK_EDIT_HANDLER");
     public static final Key<Boolean> EDIT_ACTION_AVAILABLE = Key.create("EDIT_ACTION_AVAILABLE");
-    private String myLastLanguageName;
+    @Override
+    public String getId() {
+        return "platform.inject.language";
+    }
+
+    @Override
+    public LocalizeValue getName() {
+        return CodeInsightLocalize.intentionQuickEditName();
+    }
+
+    @Override
+    public LocalizeValue getDescription() {
+        return CodeInsightLocalize.intentionQuickEditDescription();
+    }
+
+    @Override
+    public LocalizeValue[] getGroupPath() {
+        return new LocalizeValue[]{CodeInsightLocalize.intentionGroupLanguageInjection()};
+    }
 
     @Override
     @RequiredReadAction
-    public boolean isAvailable(Project project, Editor editor, PsiFile file) {
-        return getRangePair(file, editor) != null;
+    public void buildFixes(IntentionContext context, IntentionHolder holder) {
+        Editor editor = context.editor();
+        Pair<PsiElement, TextRange> pair = editor == null ? null : getRangePair(context.file(), editor);
+        if (pair == null) {
+            return;
+        }
+        LocalQuickFix fix = createFix(pair.first.getContainingFile().getLanguage());
+        if (fix != null) {
+            holder.registerFix(context.file(), fix);
+        }
+    }
+
+    /**
+     * @return null if the fragment of the language is not edited by this intention
+     */
+    protected @Nullable LocalQuickFix createFix(Language injectedLanguage) {
+        return new QuickEditFix(CodeInsightLocalize.intentionQuickEditText(injectedLanguage.getDisplayName()));
     }
 
     @RequiredReadAction
@@ -90,18 +152,12 @@ public class QuickEditAction implements IntentionAction, LowPriorityAction {
                 return null;
             }
 
-            myLastLanguageName = language.getDisplayName().get();
         }
         return rangePair;
     }
 
-    @Override
-    public void invoke(Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
-        invokeImpl(project, editor, file);
-    }
-
     @RequiredReadAction
-    public QuickEditHandler invokeImpl(Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
+    public QuickEditHandler invokeImpl(Project project, Editor editor, PsiFile file) {
         int offset = editor.getCaretModel().getOffset();
         Pair<PsiElement, TextRange> pair = ObjectUtil.assertNotNull(getRangePair(file, editor));
 
@@ -117,11 +173,6 @@ public class QuickEditAction implements IntentionAction, LowPriorityAction {
         }
 
         return handler;
-    }
-
-    @Override
-    public boolean startInWriteAction() {
-        return false;
     }
 
     
@@ -163,15 +214,6 @@ public class QuickEditAction implements IntentionAction, LowPriorityAction {
 
     public @Nullable JComponent createBalloonComponent(PsiFile file) {
         return null;
-    }
-
-    @Override
-    
-    public LocalizeValue getText() {
-        if (myLastLanguageName == null) {
-            return LocalizeValue.localizeTODO("Edit Injected Fragment");
-        }
-        return LocalizeValue.localizeTODO("Edit " + StringUtil.notNullize(myLastLanguageName, "Injected") + " Fragment");
     }
 
     public static Balloon.Position getBalloonPosition(Editor editor) {

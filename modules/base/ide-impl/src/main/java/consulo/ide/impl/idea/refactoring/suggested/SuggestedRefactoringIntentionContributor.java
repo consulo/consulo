@@ -7,9 +7,11 @@ import consulo.application.Application;
 import consulo.codeEditor.Editor;
 import consulo.document.Document;
 import consulo.document.util.TextRange;
+import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.PriorityAction;
-import consulo.language.editor.intention.SyntheticIntentionAction;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.internal.intention.IntentionActionDescriptor;
+import consulo.language.editor.internal.intention.IntentionFixItem;
 import consulo.language.editor.internal.intention.IntentionMenuContributor;
 import consulo.language.editor.internal.intention.IntentionsInfo;
 import consulo.language.editor.refactoring.suggested.SuggestedChangeSignatureData;
@@ -48,7 +50,7 @@ public class SuggestedRefactoringIntentionContributor implements IntentionMenuCo
         // we add it into 'errorFixesToShow' if it's not empty to always be at the top of the list
         // we don't add into it if it's empty to keep the color of the bulb
         intentions.inspectionFixesToShow.add(new IntentionActionDescriptor(
-            intention,
+            new IntentionFixItem(intention),
             null,
             LocalizeValue.empty(),
             PlatformIconGroup.actionsSuggestedrefactoringbulb()
@@ -126,7 +128,7 @@ public class SuggestedRefactoringIntentionContributor implements IntentionMenuCo
         return new MyIntention(text, refactoringData instanceof SuggestedChangeSignatureData);
     }
 
-    private static class MyIntention implements SyntheticIntentionAction, PriorityAction {
+    private static class MyIntention implements LocalQuickFix, PriorityAction {
         private final LocalizeValue myText;
         private final boolean myShowReviewBalloon;
 
@@ -141,13 +143,8 @@ public class SuggestedRefactoringIntentionContributor implements IntentionMenuCo
         }
 
         @Override
-        public LocalizeValue getText() {
+        public LocalizeValue getName() {
             return myText;
-        }
-
-        @Override
-        public boolean isAvailable(Project project, Editor editor, PsiFile psiFile) {
-            return true;
         }
 
         @Override
@@ -157,7 +154,8 @@ public class SuggestedRefactoringIntentionContributor implements IntentionMenuCo
 
         @Override
         @RequiredUIAccess
-        public void invoke(Project project, Editor editor, PsiFile psiFile) {
+        public void applyFix(Project project, ProblemDescriptor descriptor) {
+            Editor editor = descriptor.getEditor();
             PerformSuggestedRefactoring.performSuggestedRefactoring(
                 project,
                 editor,

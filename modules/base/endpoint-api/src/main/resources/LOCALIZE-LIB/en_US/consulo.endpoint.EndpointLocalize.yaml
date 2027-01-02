@@ -264,6 +264,8 @@ microservices.intention.category:
     text: Microservices
 microservices.open.in.browser.action.name:
     text: Open in Browser
+microservices.open.in.web.browser.intention.description:
+    text: Opens full URL in Web browser.
 microservices.open.in.web.browser.intention.family.name:
     text: Open in web browser
 microservices.open.in.web.browser.intention.text:

@@ -46,12 +46,8 @@ public class GlobalInspectionUtil {
                                    InspectionManager manager,
                                    ProblemDescriptionsProcessor problemDescriptionsProcessor,
                                    GlobalInspectionContext globalContext) {
-    List<LocalQuickFix> fixes = new ArrayList<>();
-    info.forEachQuickFix((action, textRange) -> {
-      if (action instanceof LocalQuickFix) {
-        fixes.add((LocalQuickFix)action);
-      }
-    });
+    List<QuickFix<? super ProblemDescriptor>> fixes = new ArrayList<>();
+    info.forEachQuickFix((fix, textRange) -> fixes.add(fix));
 
     ProblemDescriptor descriptor = manager.newProblemDescriptor(info.getDescription().map(GlobalInspectionUtil::createInspectionMessage))
       .range(elt, range)

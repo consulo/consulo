@@ -31,7 +31,7 @@ public class CleanupAllIntention extends CleanupIntention {
 
   
   @Override
-  public LocalizeValue getText() {
+  public LocalizeValue getName() {
     return InspectionLocalize.cleanupInFile();
   }
 

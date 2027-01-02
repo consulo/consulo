@@ -17,12 +17,12 @@ package consulo.headless.ide.impl;
 
 import consulo.application.Application;
 import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.QuickFix;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
-import consulo.language.editor.intention.IntentionAction;
 import consulo.language.editor.intention.IntentionManager;
+import consulo.language.editor.intention.IntentionTool;
 import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.psi.PsiElement;
-import consulo.util.collection.Lists;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -35,49 +35,34 @@ import java.util.List;
  * @author VISTALL
  */
 public class HeadlessIntentionManager extends IntentionManager {
-    private final List<IntentionAction> myActions = Lists.newLockFreeCopyOnWriteList();
+    private final Application myApplication;
 
     public HeadlessIntentionManager(Application application) {
-        application.getExtensionPoint(IntentionAction.class).forEachExtensionSafe(myActions::add);
+        myApplication = application;
     }
 
     @Override
-    public void addAction(IntentionAction action) {
-        myActions.add(action);
+    public List<IntentionTool> getAvailableIntentionTools() {
+        return myApplication.getExtensionList(IntentionTool.class);
     }
 
     @Override
-    public IntentionAction[] getIntentionActions() {
-        return myActions.toArray(IntentionAction.EMPTY_ARRAY);
-    }
-
-    @Override
-    public IntentionAction[] getAvailableIntentionActions() {
-        return getIntentionActions();
-    }
-
-    @Override
-    public List<IntentionAction> getStandardIntentionOptions(HighlightDisplayKey displayKey, PsiElement context) {
+    public List<LocalQuickFix> getStandardIntentionOptions(HighlightDisplayKey displayKey, PsiElement context) {
         return List.of();
     }
 
     @Override
-    public @Nullable IntentionAction createFixAllIntention(InspectionToolWrapper toolWrapper, IntentionAction action) {
+    public @Nullable LocalQuickFix createFixAllIntention(InspectionToolWrapper toolWrapper, QuickFix<?> fix) {
         return null;
     }
 
     @Override
-    public LocalQuickFix convertToFix(IntentionAction action) {
+    public LocalQuickFix createCleanupAllIntention() {
         throw new UnsupportedOperationException();
     }
 
     @Override
-    public IntentionAction createCleanupAllIntention() {
-        throw new UnsupportedOperationException();
-    }
-
-    @Override
-    public List<IntentionAction> getCleanupIntentionOptions() {
+    public List<LocalQuickFix> getCleanupIntentionOptions() {
         return List.of();
     }
 }

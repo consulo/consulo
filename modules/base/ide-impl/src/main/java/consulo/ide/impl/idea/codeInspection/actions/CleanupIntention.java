@@ -15,42 +15,42 @@
  */
 package consulo.ide.impl.idea.codeInspection.actions;
 
-import consulo.codeEditor.Editor;
 import consulo.language.editor.FileModificationService;
 import consulo.language.editor.impl.inspection.GlobalInspectionContextBase;
-import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.inspection.scheme.InspectionManager;
 import consulo.language.editor.inspection.scheme.InspectionProfile;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.intention.LowPriorityAction;
-import consulo.language.editor.intention.SyntheticIntentionAction;
 import consulo.language.editor.scope.AnalysisScope;
 import consulo.language.psi.PsiFile;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
 
 import java.util.function.Consumer;
 
-public abstract class CleanupIntention implements SyntheticIntentionAction, LowPriorityAction {
+public abstract class CleanupIntention implements LocalQuickFix, LowPriorityAction {
   protected CleanupIntention() {}
 
   
   @Override
-  public LocalizeValue getText() {
+  public LocalizeValue getName() {
     return InspectionLocalize.cleanupInScope();
   }
 
   @RequiredUIAccess
   @Override
-  public void invoke(Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
+  public void applyFix(Project project, ProblemDescriptor descriptor) {
+    PsiFile file = descriptor.getFile();
     if (!FileModificationService.getInstance().preparePsiElementForWrite(file)) return;
     InspectionManager managerEx = InspectionManager.getInstance(project);
     GlobalInspectionContextBase globalContext = (GlobalInspectionContextBase)managerEx.createNewGlobalContext();
     chooseScope(project, file, scope -> {
       InspectionProfile profile = InspectionProjectProfileManager.getInstance(project).getInspectionProfile();
-      globalContext.codeCleanup(project, scope, profile, getText().get(), null, false);
+      globalContext.codeCleanup(project, scope, profile, getName().get(), null, false);
     });
   }
 
@@ -59,11 +59,6 @@ public abstract class CleanupIntention implements SyntheticIntentionAction, LowP
    */
   @RequiredUIAccess
   protected abstract void chooseScope(Project project, PsiFile file, @RequiredUIAccess Consumer<AnalysisScope> consumer);
-
-  @Override
-  public boolean isAvailable(Project project, Editor editor, PsiFile file) {
-    return true;
-  }
 
   @Override
   public boolean startInWriteAction() {

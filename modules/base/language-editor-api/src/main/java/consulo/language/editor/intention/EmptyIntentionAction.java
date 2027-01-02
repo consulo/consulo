@@ -15,11 +15,10 @@
  */
 package consulo.language.editor.intention;
 
-import consulo.codeEditor.Editor;
 import consulo.component.util.Iconable;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
-import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.image.Image;
@@ -29,7 +28,7 @@ import org.jspecify.annotations.Nullable;
  * @author anna
  * @since 2005-05-11
  */
-public final class EmptyIntentionAction extends AbstractEmptyIntentionAction implements SyntheticIntentionAction, LowPriorityAction, Iconable {
+public final class EmptyIntentionAction extends AbstractEmptyIntentionAction implements LowPriorityAction, Iconable {
     private final LocalizeValue myName;
 
     public EmptyIntentionAction(LocalizeValue name) {
@@ -37,13 +36,8 @@ public final class EmptyIntentionAction extends AbstractEmptyIntentionAction imp
     }
 
     @Override
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return InspectionLocalize.inspectionOptionsActionText(myName);
-    }
-
-    @Override
-    public boolean isAvailable(Project project, Editor editor, PsiFile file) {
-        return true; //edit inspection settings is always enabled
     }
 
     @Override
@@ -71,7 +65,7 @@ public final class EmptyIntentionAction extends AbstractEmptyIntentionAction imp
     }
 
     @Override
-    public IntentionPreviewInfo generatePreview(Project project, Editor editor, PsiFile psiFile) {
+    public IntentionPreviewInfo generatePreview(Project project, ProblemDescriptor previewDescriptor) {
         return new IntentionPreviewInfo.Html(InspectionLocalize.emptyInspectionActionDescription(myName).get());
     }
 }

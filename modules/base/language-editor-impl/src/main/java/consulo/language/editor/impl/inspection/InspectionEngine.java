@@ -25,16 +25,17 @@ import consulo.document.util.TextRange;
 import consulo.language.Language;
 import consulo.language.editor.highlight.HighlightingLevelManager;
 import consulo.language.editor.impl.inspection.reference.RefManagerImpl;
-import consulo.language.editor.inspection.scheme.GlobalInspectionToolWrapper;
-import consulo.language.editor.inspection.scheme.LocalInspectionToolWrapper;
 import consulo.language.editor.impl.internal.highlight.Divider;
 import consulo.language.editor.impl.internal.inspection.ProblemsHolderImpl;
 import consulo.language.editor.inspection.*;
+import consulo.language.editor.inspection.QuickFix;
 import consulo.language.editor.inspection.reference.RefElement;
 import consulo.language.editor.inspection.reference.RefEntity;
 import consulo.language.editor.inspection.reference.RefVisitor;
+import consulo.language.editor.inspection.scheme.GlobalInspectionToolWrapper;
 import consulo.language.editor.inspection.scheme.InspectionManager;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
+import consulo.language.editor.inspection.scheme.LocalInspectionToolWrapper;
 import consulo.language.editor.scope.AnalysisScope;
 import consulo.language.file.FileViewProvider;
 import consulo.language.inject.InjectedLanguageManager;
@@ -547,7 +548,7 @@ public class InspectionEngine {
                     element,
                     element,
                     common.getDescriptionTemplate(),
-                    (LocalQuickFix[])common.getFixes(),
+                    common.getFixes() == null ? QuickFix.EMPTY_ARRAY : common.getFixes(),
                     ProblemHighlightType.GENERIC_ERROR_OR_WARNING,
                     false,
                     null,

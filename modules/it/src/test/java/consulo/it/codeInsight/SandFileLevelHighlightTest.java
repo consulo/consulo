@@ -18,7 +18,7 @@ package consulo.it.codeInsight;
 import consulo.it.CodeInsightTestFixture;
 import consulo.it.HeadlessProjectExtension;
 import consulo.language.editor.annotation.HighlightSeverity;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.inspection.QuickFix;
 import consulo.language.editor.rawHighlight.HighlightInfo;
 import consulo.sandboxPlugin.lang.annotation.SandAddClassFix;
 import org.junit.jupiter.api.Test;
@@ -45,7 +45,7 @@ public class SandFileLevelHighlightTest {
         assertThat(info.getDescription().get()).isEqualTo("Sand file declares no classes");
         assertThat(info.getSeverity()).isEqualTo(HighlightSeverity.WARNING);
 
-        List<IntentionAction> fixes = new ArrayList<>();
+        List<QuickFix<?>> fixes = new ArrayList<>();
         info.forEachQuickFix((action, range) -> fixes.add(action));
         assertThat(fixes).hasSize(1).first().isInstanceOf(SandAddClassFix.class);
     }

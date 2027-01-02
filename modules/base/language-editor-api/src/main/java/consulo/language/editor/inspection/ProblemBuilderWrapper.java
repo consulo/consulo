@@ -17,6 +17,7 @@ package consulo.language.editor.inspection;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.document.util.TextRange;
+import consulo.language.editor.inspection.QuickFix;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiReference;
 import org.jspecify.annotations.Nullable;
@@ -104,24 +105,24 @@ public class ProblemBuilderWrapper implements ProblemBuilder {
 
     
     @Override
-    public ProblemBuilder withFix(LocalQuickFix fix) {
+    public ProblemBuilder withFix(QuickFix<? super ProblemDescriptor> fix) {
         return rewrap(mySubBuilder.withFix(fix));
     }
 
     @Override
-    public ProblemBuilder withOptionalFix(@Nullable LocalQuickFix fix) {
+    public ProblemBuilder withOptionalFix(@Nullable QuickFix<? super ProblemDescriptor> fix) {
         return rewrap(mySubBuilder.withOptionalFix(fix));
     }
 
     
     @Override
-    public ProblemBuilder withFixes(LocalQuickFix[] fixes) {
+    public ProblemBuilder withFixes(QuickFix<? super ProblemDescriptor>[] fixes) {
         return rewrap(mySubBuilder.withFixes(fixes));
     }
 
     
     @Override
-    public ProblemBuilder withFixes(Collection<? extends LocalQuickFix> localQuickFixes) {
+    public ProblemBuilder withFixes(Collection<? extends QuickFix<? super ProblemDescriptor>> localQuickFixes) {
         return rewrap(mySubBuilder.withFixes(localQuickFixes));
     }
 

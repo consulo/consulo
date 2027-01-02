@@ -16,31 +16,30 @@
 package consulo.ide.impl.idea.ui;
 
 import consulo.annotation.DeprecationInfo;
-import consulo.codeEditor.Editor;
 import consulo.codeEditor.localize.CodeEditorLocalize;
 import consulo.component.util.Iconable;
 import consulo.dataContext.DataManager;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.intention.*;
 import consulo.language.editor.internal.intention.IntentionActionProvider;
-import consulo.language.psi.PsiFile;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.platform.base.icon.PlatformIconGroup;
 import consulo.project.Project;
 import consulo.ui.Button;
 import consulo.ui.ButtonStyle;
+import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.JBColor;
 import consulo.ui.ex.action.ActionManager;
 import consulo.ui.ex.action.ActionPlaces;
-import consulo.ui.ex.impl.internal.action.ActionRunnerAsync;
-import consulo.ui.UIAccess;
 import consulo.ui.ex.action.AnAction;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.awt.HyperlinkAdapter;
 import consulo.ui.ex.awt.HyperlinkLabel;
 import consulo.ui.ex.awt.JBUI;
 import consulo.ui.ex.awtUnsafe.TargetAWT;
+import consulo.ui.ex.impl.internal.action.ActionRunnerAsync;
 import consulo.ui.image.Image;
 import consulo.util.lang.StringUtil;
 import org.jspecify.annotations.Nullable;
@@ -150,8 +149,8 @@ public class EditorNotificationPanel extends JPanel implements IntentionActionPr
         return action.getOptions().isEmpty() ? null : action;
     }
 
-    private class MyIntentionAction extends AbstractEmptyIntentionAction implements IntentionActionWithOptions, Iconable, SyntheticIntentionAction {
-        private final List<IntentionAction> myOptions = new ArrayList<>();
+    private class MyIntentionAction extends AbstractEmptyIntentionAction implements IntentionActionWithOptions, Iconable {
+        private final List<LocalQuickFix> myOptions = new ArrayList<>();
 
         private MyIntentionAction() {
             for (Component component : myLinksPanel.getComponents()) {
@@ -168,23 +167,18 @@ public class EditorNotificationPanel extends JPanel implements IntentionActionPr
 
         
         @Override
-        public List<IntentionAction> getOptions() {
+        public List<LocalQuickFix> getOptions() {
             return myOptions;
         }
 
         
         
         @Override
-        public LocalizeValue getText() {
+        public LocalizeValue getName() {
             String text = myLabel.getText();
             return StringUtil.isEmpty(text)
                 ? CodeEditorLocalize.editorNotificationDefaultActionName()
                 : LocalizeValue.of(StringUtil.shortenTextWithEllipsis(text, 50, 0));
-        }
-
-        @Override
-        public boolean isAvailable(Project project, Editor editor, PsiFile file) {
-            return true;
         }
 
         @Override
@@ -193,7 +187,7 @@ public class EditorNotificationPanel extends JPanel implements IntentionActionPr
         }
     }
 
-    private static class MyLinkOption implements IntentionAction, SyntheticIntentionAction {
+    private static class MyLinkOption implements LocalQuickFix {
         private final HyperlinkLabel myLabel;
 
         private MyLinkOption(HyperlinkLabel label) {
@@ -202,17 +196,12 @@ public class EditorNotificationPanel extends JPanel implements IntentionActionPr
 
         
         @Override
-        public LocalizeValue getText() {
+        public LocalizeValue getName() {
             return LocalizeValue.of(myLabel.getText());
         }
 
         @Override
-        public boolean isAvailable(Project project, Editor editor, PsiFile file) {
-            return true;
-        }
-
-        @Override
-        public void invoke(Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
+        public void applyFix(Project project, ProblemDescriptor descriptor) {
             myLabel.doClick();
         }
 
@@ -222,7 +211,7 @@ public class EditorNotificationPanel extends JPanel implements IntentionActionPr
         }
     }
 
-    private static class MySettingsOption implements IntentionAction, Iconable, LowPriorityAction {
+    private static class MySettingsOption implements LocalQuickFix, Iconable, LowPriorityAction {
         private final Button myButton;
 
         private MySettingsOption(Button button) {
@@ -232,17 +221,12 @@ public class EditorNotificationPanel extends JPanel implements IntentionActionPr
         
         
         @Override
-        public LocalizeValue getText() {
+        public LocalizeValue getName() {
             return CodeEditorLocalize.editorNotificationSettingsOptionName();
         }
 
         @Override
-        public boolean isAvailable(Project project, Editor editor, PsiFile file) {
-            return true;
-        }
-
-        @Override
-        public void invoke(Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
+        public void applyFix(Project project, ProblemDescriptor descriptor) {
             JComponent component = (JComponent) TargetAWT.to(myButton);
 
             component.dispatchEvent(new MouseEvent(component, MouseEvent.MOUSE_PRESSED, System.currentTimeMillis(), 0, 0, 0, 1, false));

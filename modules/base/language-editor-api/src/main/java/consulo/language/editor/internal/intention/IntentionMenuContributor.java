@@ -5,13 +5,13 @@ import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ExtensionAPI;
 import consulo.codeEditor.Editor;
 import consulo.component.extension.ExtensionPointName;
-import consulo.language.editor.intention.IntentionAction;
 import consulo.language.editor.inspection.QuickFix;
+import consulo.language.editor.intention.IntentionTool;
 import consulo.language.psi.PsiFile;
 
 /**
  * Contributes actions to be shown in the Alt-Enter menu. Note that this is a low-level extensibility mechanism not designed to
- * be used by plugins. Plugin developers should implement {@link IntentionAction} or
+ * be used by plugins. Plugin developers should implement {@link IntentionTool} or
  * {@link QuickFix} instead.
  */
 @ExtensionAPI(ComponentScope.APPLICATION)

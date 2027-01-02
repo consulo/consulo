@@ -17,7 +17,8 @@ package consulo.language.editor.impl.internal.intention;
 
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ExtensionAPI;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.intention.IntentionTool;
 
 import java.util.List;
 
@@ -30,5 +31,5 @@ import java.util.List;
  */
 @ExtensionAPI(ComponentScope.APPLICATION)
 public interface IntentionActionOptionProvider {
-    void collectOptions(IntentionAction action, List<IntentionAction> options);
+    void collectOptions(IntentionTool tool, List<LocalQuickFix> options);
 }

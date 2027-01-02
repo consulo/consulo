@@ -26,9 +26,8 @@ import consulo.language.editor.PlatformDataKeys;
 import consulo.language.editor.hint.HintManager;
 import consulo.language.editor.hint.QuestionAction;
 import consulo.language.editor.inject.InjectedEditorManager;
+import consulo.language.editor.inspection.QuickFix;
 import consulo.language.editor.inspection.SuppressIntentionActionFromFix;
-import consulo.language.editor.intention.IntentionAction;
-import consulo.language.editor.intention.IntentionActionDelegate;
 import consulo.language.editor.internal.intention.CachedIntentions;
 import consulo.language.editor.internal.intention.IntentionPopupOwner;
 import consulo.language.editor.internal.intention.IntentionActionWithTextCaching;
@@ -78,7 +77,6 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
 import java.util.Collections;
-import java.util.List;
 
 /**
  * @author max
@@ -241,18 +239,6 @@ public class IntentionHintComponent implements Disposable, ScrollAwareHint, Inte
         recreateMyPopup(step);
     }
 
-    @TestOnly
-    public @Nullable IntentionAction getAction(int index) {
-        if (myPopup == null || myPopup.isDisposed()) {
-            return null;
-        }
-        List<IntentionActionWithTextCaching> values = myCachedIntentions.getAllActions();
-        if (values.size() <= index) {
-            return null;
-        }
-        return values.get(index).getAction();
-    }
-
     @RequiredUIAccess
     private void showIntentionHintImpl(boolean delay) {
         int offset = myEditor.getCaretModel().getOffset();
@@ -369,8 +355,8 @@ public class IntentionHintComponent implements Disposable, ScrollAwareHint, Inte
         myPanel.setLayout(new BorderLayout());
         myPanel.setOpaque(false);
 
-        boolean showRefactoringsBulb = ContainerUtil.exists(cachedIntentions.getInspectionFixes(), descriptor -> descriptor.getAction() instanceof BaseRefactoringIntentionAction);
-        boolean showFix = !showRefactoringsBulb && ContainerUtil.exists(cachedIntentions.getErrorFixes(), descriptor -> IntentionManagerSettings.getInstance().isShowLightBulb(descriptor.getAction()));
+        boolean showRefactoringsBulb = ContainerUtil.exists(cachedIntentions.getInspectionFixes(), descriptor -> descriptor.getItem().getFix() instanceof BaseRefactoringIntentionAction);
+        boolean showFix = !showRefactoringsBulb && ContainerUtil.exists(cachedIntentions.getErrorFixes(), descriptor -> IntentionManagerSettings.getInstance().isShowLightBulb(descriptor.getItem()));
 
         Image smartTagIcon;
         if (showRefactoringsBulb) {
@@ -534,18 +520,18 @@ public class IntentionHintComponent implements Disposable, ScrollAwareHint, Inte
             if (source instanceof DataProvider) {
                 Object selectedItem = ((DataProvider) source).getData(PlatformDataKeys.SELECTED_ITEM);
                 if (selectedItem instanceof IntentionActionWithTextCaching) {
-                    IntentionAction action = IntentionActionDelegate.unwrap(((IntentionActionWithTextCaching) selectedItem).getAction());
-                    if (action instanceof SuppressIntentionActionFromFix) {
-                        if (injectedFile != null && ((SuppressIntentionActionFromFix) action).isShouldBeAppliedToInjectionHost() == ThreeState.NO) {
+                    QuickFix<?> fix = ((IntentionActionWithTextCaching) selectedItem).getItem().getFix();
+                    if (fix instanceof SuppressIntentionActionFromFix suppressFix) {
+                        if (injectedFile != null && suppressFix.isShouldBeAppliedToInjectionHost() == ThreeState.NO) {
                             PsiElement at = injectedFile.findElementAt(injectedEditor.getCaretModel().getOffset());
-                            PsiElement container = ((SuppressIntentionActionFromFix) action).getContainer(at);
+                            PsiElement container = suppressFix.getContainer(at);
                             if (container != null) {
                                 injectionHighlighter.highlight(container, Collections.singletonList(container));
                             }
                         }
                         else {
                             PsiElement at = myFile.findElementAt(myEditor.getCaretModel().getOffset());
-                            PsiElement container = ((SuppressIntentionActionFromFix) action).getContainer(at);
+                            PsiElement container = suppressFix.getContainer(at);
                             if (container != null) {
                                 highlighter.highlight(container, Collections.singletonList(container));
                             }

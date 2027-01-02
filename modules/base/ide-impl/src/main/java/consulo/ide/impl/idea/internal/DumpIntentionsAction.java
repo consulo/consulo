@@ -17,25 +17,21 @@ package consulo.ide.impl.idea.internal;
 
 import consulo.fileChooser.FileChooser;
 import consulo.fileChooser.FileChooserDescriptorFactory;
-import consulo.language.editor.internal.intention.IntentionActionMetaData;
+import consulo.language.editor.intention.IntentionTool;
 import consulo.language.editor.internal.intention.IntentionManagerSettings;
+import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.action.AnActionEvent;
 import consulo.ui.ex.action.LegacyDumbAwareAction;
 import consulo.util.jdom.JDOMUtil;
-import consulo.util.lang.StringUtil;
-import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.util.VirtualFileUtil;
 import org.jdom.Document;
 import org.jdom.Element;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 
 /**
  * @author anna
@@ -52,24 +48,17 @@ public class DumpIntentionsAction extends LegacyDumbAwareAction {
         UIAccess uiAccess = UIAccess.current();
         FileChooser.chooseFile(FileChooserDescriptorFactory.createSingleFolderDescriptor(), e.getData(Project.KEY), null).whenCompleteAsync((file, chooseError) -> {
             if (file != null) {
-                List<IntentionActionMetaData> list = IntentionManagerSettings.getInstance().getMetaData();
                 File root = VirtualFileUtil.virtualToIoFile(file);
                 Element el = new Element("root");
-                Map<String, Element> categoryMap = new HashMap<>();
-                for (IntentionActionMetaData metaData : list) {
-
-                    try {
-                        Element metadataElement = new Element("intention");
-                        metadataElement.setAttribute("text", metaData.getActionText().get());
-                        metadataElement.setAttribute("description", metaData.getDescription().getText());
-
-                        String key = StringUtil.join(metaData.myCategory, ".");
-                        Element element = getCategoryElement(categoryMap, el, metaData, key, metaData.myCategory.length - 1);
-                        element.addContent(metadataElement);
+                for (IntentionTool tool : IntentionManagerSettings.getInstance().getTools()) {
+                    Element category = el;
+                    for (LocalizeValue group : IntentionManagerSettings.getFullGroupPath(tool)) {
+                        category = getOrCreateCategory(category, group.get());
                     }
-                    catch (IOException e1) {
-                        e1.printStackTrace();
-                    }
+                    Element metadataElement = new Element("intention");
+                    metadataElement.setAttribute("text", tool.getName().get());
+                    metadataElement.setAttribute("description", tool.getDescription().get());
+                    category.addContent(metadataElement);
                 }
 
                 try {
@@ -82,33 +71,16 @@ public class DumpIntentionsAction extends LegacyDumbAwareAction {
         }, uiAccess);
     }
 
-    private static Element getCategoryElement(
-        Map<String, Element> categoryMap,
-        Element rootElement,
-        IntentionActionMetaData metaData,
-        String key,
-        int idx
-    ) {
-        Element element = categoryMap.get(key);
-        if (element == null) {
-
-            element = new Element("category");
-            element.setAttribute("name", metaData.myCategory[idx]);
-            categoryMap.put(key, element);
-            if (idx == 0) {
-                rootElement.addContent(element);
-            }
-            else {
-                getCategoryElement(
-                    categoryMap,
-                    rootElement,
-                    metaData,
-                    StringUtil.join(metaData.myCategory, 0, metaData.myCategory.length - 1, "."),
-                    idx - 1
-                ).addContent(element);
+    private static Element getOrCreateCategory(Element parent, String name) {
+        for (Element child : parent.getChildren("category")) {
+            if (name.equals(child.getAttributeValue("name"))) {
+                return child;
             }
         }
-        return element;
+        Element category = new Element("category");
+        category.setAttribute("name", name);
+        parent.addContent(category);
+        return category;
     }
 
     @Override

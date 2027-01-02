@@ -28,7 +28,9 @@ import consulo.document.util.TextRange;
 import consulo.language.ast.ASTNode;
 import consulo.language.editor.annotation.HighlightSeverity;
 import consulo.language.editor.annotation.ProblemGroup;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
+import consulo.language.editor.inspection.QuickFix;
 import consulo.language.editor.internal.HighlightInfoFactory;
 import consulo.language.psi.PsiElement;
 import consulo.localize.LocalizeValue;
@@ -45,7 +47,7 @@ import java.util.function.Predicate;
 public interface HighlightInfo extends Segment {
     public interface FixBuilderBase<THIS extends FixBuilderBase<THIS>> {
         
-        THIS options(List<IntentionAction> options);
+        THIS options(List<LocalQuickFix> options);
 
         
         THIS displayName(LocalizeValue displayName);
@@ -158,10 +160,13 @@ public interface HighlightInfo extends Segment {
         Builder group(int group);
 
         
-        FixBuilder newFix(IntentionAction action);
+        /**
+         * @param fix any fix: the same one can be registered by an intention and by an inspection. It gets the element of this highlight, or
+         *            the one at the caret if the highlight has no element
+         */
+        FixBuilder newFix(QuickFix<? super ProblemDescriptor> fix);
 
-        
-        default Builder registerFix(IntentionAction action) {
+        default Builder registerFix(QuickFix<? super ProblemDescriptor> action) {
             return registerFix(action, null, LocalizeValue.empty(), null, null);
         }
 
@@ -169,8 +174,8 @@ public interface HighlightInfo extends Segment {
         @DeprecationInfo("Use HighlightInfo.Builder.newFix()...register()")
         
         Builder registerFix(
-            IntentionAction action,
-            @Nullable List<IntentionAction> options,
+            QuickFix<? super ProblemDescriptor> action,
+            @Nullable List<LocalQuickFix> options,
             LocalizeValue displayName,
             @Nullable TextRange fixRange,
             @Nullable HighlightDisplayKey key
@@ -264,20 +269,20 @@ public interface HighlightInfo extends Segment {
     @Deprecated
     @DeprecationInfo("Use HighlightInfo.Builder.newFix()...register()")
     
-    FixBuilder newFix(IntentionAction action);
+    FixBuilder newFix(QuickFix<? super ProblemDescriptor> fix);
 
     @Deprecated
     @DeprecationInfo("Use HighlightInfo.Builder.registerFix() or HighlightInfo.Builder.newFix()...register()")
     @SuppressWarnings("deprecation")
-    default void registerFix(@Nullable IntentionAction action) {
+    default void registerFix(@Nullable QuickFix<? super ProblemDescriptor> action) {
         registerFix(action, null, LocalizeValue.empty(), null, null);
     }
 
     @Deprecated
     @DeprecationInfo("Use HighlightInfo.Builder.registerFix() or HighlightInfo.Builder.newFix()...register()")
     void registerFix(
-        @Nullable IntentionAction action,
-        @Nullable List<IntentionAction> options,
+        @Nullable QuickFix<? super ProblemDescriptor> action,
+        @Nullable List<LocalQuickFix> options,
         LocalizeValue displayName,
         @Nullable TextRange fixRange,
         @Nullable HighlightDisplayKey key
@@ -289,7 +294,7 @@ public interface HighlightInfo extends Segment {
         return null;
     }
 
-    void unregisterQuickFix(Predicate<? super IntentionAction> condition);
+    void unregisterQuickFix(Predicate<? super QuickFix<?>> condition);
 
-    void forEachQuickFix(BiConsumer<IntentionAction, TextRange> consumer);
+    void forEachQuickFix(BiConsumer<QuickFix<? super ProblemDescriptor>, TextRange> consumer);
 }

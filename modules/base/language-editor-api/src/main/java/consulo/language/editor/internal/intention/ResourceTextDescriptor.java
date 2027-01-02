@@ -41,6 +41,6 @@ public class ResourceTextDescriptor implements TextDescriptor {
 
   @Override
   public String getFileName() {
-    return StringUtil.trimEnd(new File(myUrl.getFile()).getName(), IntentionActionMetaData.EXAMPLE_USAGE_URL_SUFFIX);
+    return StringUtil.trimEnd(new File(myUrl.getFile()).getName(), BeforeAfterActionMetaData.EXAMPLE_USAGE_URL_SUFFIX);
   }
 }

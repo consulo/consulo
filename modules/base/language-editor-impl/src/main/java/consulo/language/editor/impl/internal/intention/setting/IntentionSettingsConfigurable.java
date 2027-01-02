@@ -23,6 +23,7 @@ import consulo.configurable.SearchableConfigurable;
 import consulo.configurable.StandardConfigurableIds;
 import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
+import consulo.language.editor.intention.IntentionTool;
 import consulo.language.editor.localize.CodeInsightLocalize;
 import consulo.localize.LocalizeValue;
 import consulo.ui.Component;
@@ -117,10 +118,10 @@ public class IntentionSettingsConfigurable implements ApplicationConfigurable, S
     }
 
     @RequiredUIAccess
-    public void selectIntention(LocalizeValue actionText) {
+    public void selectIntention(IntentionTool tool) {
         IntentionSettingsPanel panel = myPanel;
         if (panel != null) {
-            panel.selectIntention(actionText);
+            panel.selectIntention(tool);
         }
     }
 }

@@ -16,6 +16,7 @@
 package consulo.language.editor.inspection;
 
 import consulo.annotation.access.RequiredReadAction;
+import consulo.codeEditor.Editor;
 import consulo.component.ProcessCanceledException;
 import consulo.document.util.TextRange;
 import consulo.colorScheme.TextAttributesKey;
@@ -25,14 +26,37 @@ import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.localize.LocalizeValue;
+import consulo.project.Project;
 
 import org.jspecify.annotations.Nullable;
 
 /**
+ * The place a fix is called for. Inspections, intentions and highlightings give the same descriptor, so the same {@link LocalQuickFix} can be
+ * registered by any of them.
+ * <p>
  * See {@link InspectionManager#createProblemDescriptor(PsiElement, String, LocalQuickFix, ProblemHighlightType, boolean) } for method descriptions.
  */
 public interface ProblemDescriptor extends CommonProblemDescriptor {
   ProblemDescriptor[] EMPTY_ARRAY = new ProblemDescriptor[0];
+
+  Project getProject();
+
+  /**
+   * @return the file of the problem. For a place inside an injection it is the injected file
+   */
+  PsiFile getFile();
+
+  /**
+   * @return the offset in {@link #getFile()} the fix is called for: the caret offset if there is an editor, the start of the problem if not
+   */
+  @RequiredReadAction
+  int getOffset();
+
+  /**
+   * @return the range of the problem in {@link #getFile()}, null if the element does not exist anymore
+   */
+  @RequiredReadAction
+  @Nullable TextRange getTextRange();
 
   @RequiredReadAction
   @Nullable PsiElement getPsiElement();
@@ -46,6 +70,14 @@ public interface ProblemDescriptor extends CommonProblemDescriptor {
   @Nullable TextRange getTextRangeInElement();
 
   int getLineNumber();
+
+  /**
+   * @return the editor the fix is called in, for a place inside an injection it is the injected one. Null if the fix is called without an
+   * editor, in batch mode for example
+   */
+  default @Nullable Editor getEditor() {
+    return null;
+  }
 
   
   ProblemHighlightType getHighlightType();
@@ -109,6 +141,10 @@ public interface ProblemDescriptor extends CommonProblemDescriptor {
     ProblemDescriptor pd = this;
     return new ProblemDescriptor() {
       //@formatter:off
+      @Override public Project getProject() { return target.getProject();}
+      @Override public PsiFile getFile() { return target;}
+      @Override public int getOffset() { return pd.getOffset();}
+      @Override public @Nullable TextRange getTextRange() { return pd.getTextRange();}
       @Override public @Nullable PsiElement getPsiElement() { return psi;}
       @Override public @Nullable PsiElement getStartElement() { return start;}
       @Override public @Nullable PsiElement getEndElement() { return end;}

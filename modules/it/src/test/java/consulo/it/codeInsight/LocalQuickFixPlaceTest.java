@@ -24,12 +24,12 @@ import consulo.it.CodeInsightTestFixture;
 import consulo.it.HeadlessProjectExtension;
 import consulo.it.HeadlessProjects;
 import consulo.it.HeadlessUIThread;
-import consulo.language.editor.impl.internal.intention.IntentionDescriptorImpl;
 import consulo.language.editor.impl.internal.intention.preview.IntentionPreviewEditor;
-import consulo.language.editor.intention.IntentionDescriptor;
-import consulo.language.editor.intention.IntentionFix;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.intention.preview.IntentionPreviewUtils;
+import consulo.language.editor.internal.intention.IntentionProblemDescriptor;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
@@ -40,13 +40,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * A fix takes its place from the descriptor, so the same fix is previewed on the copy of the file when the descriptor is moved there.
+ * A fix takes its place from the descriptor, so the same fix is previewed on the copy of the file with the descriptor of the copy.
  *
  * @author VISTALL
  * @since 2027-01-02
  */
 @ExtendWith(HeadlessProjectExtension.class)
-public class IntentionFixTest {
+public class LocalQuickFixPlaceTest {
     private static final String TEXT = "class Item {}\nclass Other {}\n";
     private static final int OTHER_OFFSET = 20;
 
@@ -57,8 +57,8 @@ public class IntentionFixTest {
         ReadAction.run(() -> {
             PsiElement element = file.findElementAt(OTHER_OFFSET);
             RenameFix fix = new RenameFix();
-            IntentionDescriptor descriptor =
-                new IntentionDescriptorImpl(fix, file, null, OTHER_OFFSET + 1, element, new TextRange(1, 3));
+            ProblemDescriptor descriptor =
+                new IntentionProblemDescriptor(fix, file, null, OTHER_OFFSET + 1, element, new TextRange(1, 3));
 
             assertThat(descriptor.getProject()).isSameAs(fixture.getProject());
             assertThat(descriptor.getFile()).isSameAs(file);
@@ -118,7 +118,7 @@ public class IntentionFixTest {
             PsiElement element = file.findElementAt(OTHER_OFFSET);
             return fix.generatePreview(
                 fixture.getProject(),
-                new IntentionDescriptorImpl(fix, file, null, OTHER_OFFSET, element, null)
+                new IntentionProblemDescriptor(fix, file, null, OTHER_OFFSET, element, null)
             );
         });
 
@@ -135,19 +135,17 @@ public class IntentionFixTest {
         return file;
     }
 
-    private static Preview preview(CodeInsightTestFixture fixture, PsiFile file, IntentionFix fix) throws Exception {
+    private static Preview preview(CodeInsightTestFixture fixture, PsiFile file, LocalQuickFix fix) throws Exception {
         Project project = fixture.getProject();
         Document document = fixture.getDocument();
         Editor editor = HeadlessUIThread.compute(() -> EditorFactory.getInstance().createEditor(document, project));
         try {
             return ReadAction.compute(() -> {
-                IntentionDescriptor descriptor =
-                    new IntentionDescriptorImpl(fix, file, editor, OTHER_OFFSET, file.findElementAt(OTHER_OFFSET), null);
                 PsiFile copy = IntentionPreviewUtils.obtainCopyForPreview(file);
                 IntentionPreviewEditor editorCopy = new IntentionPreviewEditor(copy, editor.getSettings());
                 editorCopy.getCaretModel().moveToOffset(OTHER_OFFSET);
 
-                IntentionDescriptor previewDescriptor = descriptor.getDescriptorForPreview(copy, editorCopy);
+                ProblemDescriptor previewDescriptor = new IntentionProblemDescriptor(fix, copy, editorCopy);
                 assertThat(previewDescriptor.getFile()).isSameAs(copy);
                 assertThat(previewDescriptor.getEditor()).isSameAs(editorCopy);
                 assertThat(previewDescriptor.getOffset()).isEqualTo(OTHER_OFFSET);
@@ -168,20 +166,20 @@ public class IntentionFixTest {
         assertThat(ReadAction.<String, RuntimeException>compute(() -> fixture.getFile().getText())).isEqualTo(TEXT);
     }
 
-    private static class RenameFix implements IntentionFix {
+    private static class RenameFix implements LocalQuickFix {
         @Override
         public LocalizeValue getName() {
             return LocalizeValue.of("Rename to Thing");
         }
 
         @Override
-        public void applyFix(Project project, IntentionDescriptor descriptor) {
+        public void applyFix(Project project, ProblemDescriptor descriptor) {
             TextRange range = descriptor.getTextRange();
             descriptor.getFile().getFileDocument().replaceString(range.getStartOffset(), range.getEndOffset(), "Thing");
         }
     }
 
-    private static final class RenameElementFix implements IntentionFix {
+    private static final class RenameElementFix implements LocalQuickFix {
         private final PsiElement myElement;
 
         private RenameElementFix(PsiElement element) {
@@ -194,7 +192,7 @@ public class IntentionFixTest {
         }
 
         @Override
-        public void applyFix(Project project, IntentionDescriptor descriptor) {
+        public void applyFix(Project project, ProblemDescriptor descriptor) {
             TextRange range = myElement.getTextRange();
             myElement.getContainingFile().getFileDocument().replaceString(range.getStartOffset(), range.getEndOffset(), "Thing");
         }

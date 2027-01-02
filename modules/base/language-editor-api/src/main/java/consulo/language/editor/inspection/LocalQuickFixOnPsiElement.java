@@ -74,8 +74,14 @@ public abstract class LocalQuickFixOnPsiElement implements LocalQuickFix, Clonea
     return true;
   }
 
-  @RequiredUIAccess
-  protected boolean isAvailable() {
+  @Override
+  @RequiredReadAction
+  public boolean isAvailable(ProblemDescriptor descriptor) {
+    return isAvailable();
+  }
+
+  @RequiredReadAction
+  public boolean isAvailable() {
     if (myStartElement == null) return false;
     PsiElement startElement = myStartElement.getElement();
     PsiElement endElement = myEndElement == null ? startElement : myEndElement.getElement();

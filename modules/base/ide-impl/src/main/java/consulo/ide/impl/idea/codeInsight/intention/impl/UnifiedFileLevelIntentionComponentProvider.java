@@ -25,7 +25,7 @@ import consulo.fileEditor.internal.EditorNotificationBuilderEx;
 import consulo.fileEditor.internal.EditorNotificationBuilderFactory;
 import consulo.language.editor.impl.internal.daemon.FileLevelHighlightComponentBuilder;
 import consulo.language.editor.impl.internal.daemon.FileLevelHighlightComponentProvider;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.internal.intention.IntentionItem;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -62,7 +62,7 @@ public class UnifiedFileLevelIntentionComponentProvider implements FileLevelHigh
             notification.withIcon(gutterMark.getIcon());
         }
 
-        for (IntentionAction action : builder.getIntentionActions()) {
+        for (IntentionItem action : builder.getIntentionActions()) {
             LocalizeValue text = action.getText();
             notification.withAction(text, event -> builder.invokeIntention(action, text));
         }

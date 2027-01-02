@@ -26,7 +26,7 @@ import consulo.language.editor.impl.internal.intention.ShowIntentionActionsHandl
 import consulo.language.editor.impl.internal.intention.preview.PreviewHandler;
 import consulo.language.editor.impl.internal.rawHighlight.SeverityRegistrarImpl;
 import consulo.language.editor.intention.EmptyIntentionAction;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.internal.intention.IntentionItem;
 import consulo.language.editor.internal.intention.CachedIntentions;
 import consulo.language.editor.internal.intention.IntentionActionDescriptor;
 import consulo.language.editor.internal.intention.IntentionActionWithTextCaching;
@@ -141,16 +141,16 @@ public class FileLevelHighlightComponentBuilder {
         return NotificationType.INFORMATION;
     }
 
-    public List<IntentionAction> getIntentionActions() {
+    public List<IntentionItem> getIntentionActions() {
         if (myIntentions == null) {
             return List.of();
         }
 
-        List<IntentionAction> actions = new ArrayList<>();
+        List<IntentionItem> actions = new ArrayList<>();
         for (Pair<IntentionActionDescriptor, TextRange> intention : myIntentions) {
-            IntentionAction action = intention.getFirst().getAction();
-            if (!(action instanceof EmptyIntentionAction)) {
-                actions.add(action);
+            IntentionItem item = intention.getFirst().getItem();
+            if (!(item.getFix() instanceof EmptyIntentionAction)) {
+                actions.add(item);
             }
         }
         return actions;
@@ -161,7 +161,7 @@ public class FileLevelHighlightComponentBuilder {
     }
 
     @RequiredUIAccess
-    public void invokeIntention(IntentionAction action, LocalizeValue text) {
+    public void invokeIntention(IntentionItem action, LocalizeValue text) {
         PsiDocumentManager.getInstance(myProject).commitAllDocuments();
         ShowIntentionActionsHandler.chooseActionAndInvoke(myPsiFile, myEditor, action, text.get());
     }

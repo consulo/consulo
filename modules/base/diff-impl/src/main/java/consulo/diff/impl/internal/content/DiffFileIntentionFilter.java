@@ -16,7 +16,7 @@
 package consulo.diff.impl.internal.content;
 
 import consulo.annotation.component.ExtensionImpl;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.inspection.QuickFix;
 import consulo.language.editor.intention.IntentionActionFilter;
 import consulo.language.psi.PsiFile;
 import org.jspecify.annotations.Nullable;
@@ -28,7 +28,7 @@ import org.jspecify.annotations.Nullable;
 @ExtensionImpl
 public class DiffFileIntentionFilter implements IntentionActionFilter {
   @Override
-  public boolean accept(IntentionAction intentionAction, @Nullable PsiFile file) {
+  public boolean accept(QuickFix<?> fix, @Nullable PsiFile file) {
     return !DiffPsiFileSupport.isDiffFile(file);
   }
 }

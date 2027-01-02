@@ -19,7 +19,7 @@ import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ServiceImpl;
 import consulo.codeEditor.Editor;
 import consulo.language.editor.impl.internal.daemon.ShowIntentionsPass;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.internal.intention.IntentionItem;
 import consulo.language.editor.internal.intention.ShowIntentionInternal;
 import consulo.language.psi.PsiFile;
 import consulo.project.Project;
@@ -37,7 +37,7 @@ import java.util.function.BiPredicate;
 @ServiceImpl
 public class ShowIntentionInternalImpl implements ShowIntentionInternal {
     @Override
-    public boolean markActionInvoked(Project project, Editor editor, IntentionAction action) {
+    public boolean markActionInvoked(Project project, Editor editor, IntentionItem action) {
         return ShowIntentionsPass.markActionInvoked(project, editor, action);
     }
 
@@ -51,7 +51,7 @@ public class ShowIntentionInternalImpl implements ShowIntentionInternal {
 
     @RequiredReadAction
     @Override
-    public boolean availableFor(PsiFile psiFile, Editor editor, IntentionAction action) {
+    public boolean availableFor(PsiFile psiFile, Editor editor, IntentionItem action) {
         return ShowIntentionActionsHandler.availableFor(psiFile, editor, action);
     }
 }

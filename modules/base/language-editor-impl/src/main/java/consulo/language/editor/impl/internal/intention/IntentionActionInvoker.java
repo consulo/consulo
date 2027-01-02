@@ -30,9 +30,7 @@ import consulo.language.editor.impl.internal.intention.preview.IntentionPreviewU
 import consulo.language.editor.inject.EditorWindow;
 import consulo.language.editor.inject.InjectedEditorManager;
 import consulo.language.editor.inspection.SuppressIntentionActionFromFix;
-import consulo.language.editor.intention.IntentionAction;
-import consulo.language.editor.intention.IntentionActionDelegate;
-import consulo.language.editor.intention.PsiElementBaseIntentionAction;
+import consulo.language.editor.internal.intention.IntentionItem;
 import consulo.language.impl.internal.psi.stub.StubTextInconsistencyException;
 import consulo.language.inject.InjectedLanguageManager;
 import consulo.language.psi.PsiDocumentManager;
@@ -60,15 +58,14 @@ public final class IntentionActionInvoker {
     }
 
     @RequiredReadAction
-    public static boolean availableFor(PsiFile psiFile, Editor editor, IntentionAction action) {
+    public static boolean availableFor(PsiFile psiFile, Editor editor, IntentionItem action) {
         if (!psiFile.isValid()) {
             return false;
         }
 
         try {
             Project project = psiFile.getProject();
-            action = IntentionActionDelegate.unwrap(action);
-            if (action instanceof SuppressIntentionActionFromFix suppressIntentionActionFromFix) {
+            if (action.getFix() instanceof SuppressIntentionActionFromFix suppressIntentionActionFromFix) {
                 ThreeState shouldBeAppliedToInjectionHost = suppressIntentionActionFromFix.isShouldBeAppliedToInjectionHost();
                 if (editor instanceof EditorWindow && shouldBeAppliedToInjectionHost == ThreeState.YES) {
                     return false;
@@ -78,16 +75,7 @@ public final class IntentionActionInvoker {
                 }
             }
 
-            if (action instanceof PsiElementBaseIntentionAction psiAction) {
-                if (!psiAction.checkFile(psiFile)) {
-                    return false;
-                }
-                PsiElement leaf = psiFile.findElementAt(editor.getCaretModel().getOffset());
-                if (leaf == null || !psiAction.isAvailable(project, editor, leaf)) {
-                    return false;
-                }
-            }
-            else if (!action.isAvailable(project, editor, psiFile)) {
+            if (!action.isAvailable(project, editor, psiFile)) {
                 return false;
             }
         }
@@ -141,7 +129,7 @@ public final class IntentionActionInvoker {
     public static @Nullable Pair<PsiFile, Editor> chooseFileForAction(
         PsiFile hostFile,
         @Nullable Editor hostEditor,
-        IntentionAction action
+        IntentionItem action
     ) {
         if (hostEditor == null) {
             return Pair.create(hostFile, null);
@@ -155,7 +143,7 @@ public final class IntentionActionInvoker {
     public static boolean chooseActionAndInvoke(
         PsiFile hostFile,
         @Nullable Editor hostEditor,
-        IntentionAction action,
+        IntentionItem action,
         String text
     ) {
         return chooseActionAndInvoke(hostFile, hostEditor, action, text, hostFile.getProject());
@@ -165,7 +153,7 @@ public final class IntentionActionInvoker {
     public static boolean chooseActionAndInvoke(
         PsiFile hostFile,
         @Nullable Editor hostEditor,
-        IntentionAction action,
+        IntentionItem action,
         String text,
         Project project
     ) {
@@ -185,7 +173,7 @@ public final class IntentionActionInvoker {
     private static boolean invokeNow(
         PsiFile hostFile,
         @Nullable Editor hostEditor,
-        IntentionAction action,
+        IntentionItem action,
         String text,
         Project project
     ) {
@@ -218,7 +206,7 @@ public final class IntentionActionInvoker {
         }
     }
 
-    private static void invokeIntention(IntentionAction action, @Nullable Editor editor, PsiFile file) {
+    private static void invokeIntention(IntentionItem action, @Nullable Editor editor, PsiFile file) {
         PsiElement elementToMakeWritable = action.getElementToMakeWritable(file);
         if (elementToMakeWritable != null && !FileModificationService.getInstance().preparePsiElementsForWrite(elementToMakeWritable)) {
             return;

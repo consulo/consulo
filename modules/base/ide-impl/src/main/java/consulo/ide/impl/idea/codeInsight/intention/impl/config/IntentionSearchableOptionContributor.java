@@ -19,23 +19,15 @@ import consulo.annotation.component.ExtensionImpl;
 import consulo.application.Application;
 import consulo.configurable.search.SearchableOptionContributor;
 import consulo.configurable.search.SearchableOptionProcessor;
-import consulo.language.editor.intention.IntentionAction;
-import consulo.language.editor.intention.IntentionMetaData;
-import consulo.language.editor.internal.intention.IntentionActionMetaData;
+import consulo.language.editor.intention.IntentionTool;
 import consulo.language.editor.internal.intention.IntentionManagerSettings;
-import consulo.language.editor.internal.intention.TextDescriptor;
 import consulo.language.editor.localize.CodeInsightLocalize;
-import consulo.logging.Logger;
+import consulo.localize.LocalizeValue;
 import jakarta.inject.Inject;
 
-import consulo.localize.LocalizeValue;
-
-import java.io.IOException;
 
 @ExtensionImpl
 public class IntentionSearchableOptionContributor extends SearchableOptionContributor {
-  private static final Logger LOG = Logger.getInstance(IntentionSearchableOptionContributor.class);
-
   private final Application myApplication;
 
   @Inject
@@ -45,29 +37,12 @@ public class IntentionSearchableOptionContributor extends SearchableOptionContri
 
   @Override
   public void processOptions(SearchableOptionProcessor processor) {
-    for (IntentionAction action : myApplication.getExtensionList(IntentionAction.class)) {
-      IntentionMetaData intentionMetaData = action.getClass().getAnnotation(IntentionMetaData.class);
-      if (intentionMetaData == null) {
-        continue;
-      }
+    for (IntentionTool tool : myApplication.getExtensionList(IntentionTool.class)) {
+      LocalizeValue name = tool.getName();
+      processor.addOption(name, name, "editor.code.intentions", CodeInsightLocalize.intentionSettings());
 
-      String[] categories = intentionMetaData.categories();
-
-      String descriptionDirectoryName = IntentionManagerSettings.getDescriptionDirectoryName(action);
-
-      IntentionActionMetaData data = new IntentionActionMetaData(action, categories, descriptionDirectoryName);
-
-      TextDescriptor description = data.getDescription();
-
-      LocalizeValue actionText = data.getActionText();
-      processor.addOption(actionText, actionText, "editor.code.intentions", CodeInsightLocalize.intentionSettings());
-      try {
-        String descriptionText = IntentionManagerSettings.HTML_PATTERN.matcher(description.getText()).replaceAll(" ");
-        processor.addOption(LocalizeValue.of(descriptionText), actionText, "editor.code.intentions", CodeInsightLocalize.intentionSettings());
-      }
-      catch (IOException e) {
-        LOG.error(e);
-      }
+      String description = IntentionManagerSettings.HTML_PATTERN.matcher(tool.getDescription().get()).replaceAll(" ");
+      processor.addOption(LocalizeValue.of(description), name, "editor.code.intentions", CodeInsightLocalize.intentionSettings());
     }
   }
 }

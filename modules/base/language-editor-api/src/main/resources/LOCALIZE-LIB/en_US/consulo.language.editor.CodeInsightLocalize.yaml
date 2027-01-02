@@ -553,6 +553,8 @@ intention.family.name.join.values:
     text: Put elements on one line
 intention.family.name.split.values:
     text: Put elements on multiple lines
+intention.group.language.injection:
+    text: Language Injection
 intention.implement.abstract.class.default.text:
     text: Implement Abstract Class
 intention.implement.abstract.class.family:
@@ -587,6 +589,8 @@ intention.introduce.variable.text:
     text: Introduce local variable
 intention.invert.if.condition:
     text: Invert If Condition
+intention.join.values.description:
+    text: Puts elements on one line.
 intention.make.type.generic.family:
     text: Make Type Generic
 intention.make.type.generic.text:
@@ -609,6 +613,12 @@ intention.preview.loading.preview:
     text: Loading…
 intention.preview.no.available.text:
     text: Some actions have no preview
+intention.quick.edit.description:
+    text: Edit injected fragment in a designated editor without outer language escaping and concatenations.
+intention.quick.edit.name:
+    text: Edit injected fragment
+intention.quick.edit.text:
+    text: Edit {0} Fragment
 intention.remove.literal.underscores:
     text: Remove underscores from literal
 intention.replace.cast.with.var.family:
@@ -625,6 +635,10 @@ intention.settings.after.title:
     text: After
 intention.settings.before.title:
     text: Before
+intention.settings.category.example.after:
+    text: Intention invocation result will be shown here.
+intention.settings.category.example.before:
+    text: "The sample code featuring selected intention will be shown here.\n<spot>Flashing rectangle</spot> shows the place where intention is applicable."
 intention.settings.category.text:
     text: <html><body><font face="verdana" size="-1"><center>You have selected the intention category ''<b>{0}</b>''.</center><center>By clicking the checkbox, you can enable/disable all intentions in this category.</center><center>To enable/disable a particular intention, select the intention inside this category.</center></font></body></html>
 intention.settings.filter.placeholder:
@@ -639,10 +653,16 @@ intention.split.if.family:
     text: Split If
 intention.split.if.text:
     text: Split into 2 if's
+intention.split.values.description:
+    text: Puts elements on multiple lines.
 intention.surround.resource.with.ARM.block:
     text: Surround with try-with-resources block
 intention.underscores.in.literals.family:
     text: Underscores in numeric literals
+intention.values.on.multiple.lines.example:
+    text: "foo(<spot>a,\n    b</spot>)"
+intention.values.on.one.line.example:
+    text: foo(<spot>a, b</spot>)
 intentions.category.ejb:
     text: EJB
 javadoc.action.auto.update:

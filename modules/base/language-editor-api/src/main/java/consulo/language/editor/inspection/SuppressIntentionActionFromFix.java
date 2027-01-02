@@ -24,6 +24,7 @@ import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.lang.ThreeState;
+import org.jspecify.annotations.Nullable;
 
 public class SuppressIntentionActionFromFix extends SuppressIntentionAction {
   private final SuppressQuickFix myFix;
@@ -43,7 +44,7 @@ public class SuppressIntentionActionFromFix extends SuppressIntentionAction {
   }
 
   @Override
-  public void invoke(Project project, Editor editor, PsiElement element) throws IncorrectOperationException {
+  public void invoke(Project project, @Nullable Editor editor, PsiElement element) throws IncorrectOperationException {
     PsiElement container = getContainer(element);
     boolean caretWasBeforeStatement = editor != null && container != null && editor.getCaretModel().getOffset() == container.getTextRange().getStartOffset();
     InspectionManager inspectionManager = InspectionManager.getInstance(project);
@@ -70,13 +71,13 @@ public class SuppressIntentionActionFromFix extends SuppressIntentionAction {
   }
 
   @Override
-  public boolean isAvailable(Project project, Editor editor, PsiElement element) {
+  public boolean isAvailable(Project project, @Nullable Editor editor, PsiElement element) {
     return myFix.isAvailable(project, element);
   }
 
   
   @Override
-  public LocalizeValue getText() {
+  public LocalizeValue getName() {
     return myFix.getName();
   }
 }

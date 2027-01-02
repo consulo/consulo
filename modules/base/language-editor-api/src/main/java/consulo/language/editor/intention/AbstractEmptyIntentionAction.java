@@ -15,14 +15,14 @@
  */
 package consulo.language.editor.intention;
 
-import consulo.codeEditor.Editor;
-import consulo.language.psi.PsiFile;
-import consulo.language.util.IncorrectOperationException;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.project.Project;
 
-public abstract class AbstractEmptyIntentionAction implements IntentionAction {
+public abstract class AbstractEmptyIntentionAction implements LocalQuickFix {
   @Override
-  public final void invoke(Project project, Editor editor, PsiFile file) throws IncorrectOperationException {}
+  public final void applyFix(Project project, ProblemDescriptor descriptor) {
+  }
 
   @Override
   public final boolean startInWriteAction() {

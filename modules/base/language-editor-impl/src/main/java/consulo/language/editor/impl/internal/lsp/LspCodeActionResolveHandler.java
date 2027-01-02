@@ -137,6 +137,6 @@ public class LspCodeActionResolveHandler implements LspMethodHandler<CodeAction>
 
     @RequiredUIAccess
     private static void invoke(CachedIntentions intentions, Editor editor, IntentionActionWithTextCaching action) {
-        ShowIntentionActionsHandler.chooseActionAndInvoke(intentions.getFile(), editor, action.getAction(), action.getText().get());
+        ShowIntentionActionsHandler.chooseActionAndInvoke(intentions.getFile(), editor, action.getItem(), action.getText().get());
     }
 }

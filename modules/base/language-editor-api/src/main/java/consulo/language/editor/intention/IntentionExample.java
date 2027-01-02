@@ -1,5 +1,5 @@
 /*
- * Copyright 2013-2022 consulo.io
+ * Copyright 2013-2027 consulo.io
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,11 +15,15 @@
  */
 package consulo.language.editor.intention;
 
+import consulo.localize.LocalizeValue;
+import consulo.virtualFileSystem.fileType.FileType;
+
 /**
- * Marker for intention action which is not require @{@link IntentionMetaData} annotation, and always enabled for example
+ * An example of what an {@link IntentionTool} does, shown in the settings. The caret or the changed place can be marked with
+ * {@code <spot></spot>}.
  *
  * @author VISTALL
- * @since 16-Jul-22
+ * @since 2027-01-02
  */
-public interface SyntheticIntentionAction extends IntentionAction {
+public record IntentionExample(FileType fileType, LocalizeValue before, LocalizeValue after) {
 }

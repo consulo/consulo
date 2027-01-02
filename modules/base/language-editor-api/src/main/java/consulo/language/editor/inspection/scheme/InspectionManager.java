@@ -22,6 +22,9 @@ import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.document.util.TextRange;
 import consulo.language.editor.inspection.*;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
+import consulo.language.editor.inspection.QuickFix;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
@@ -67,20 +70,20 @@ public abstract class InspectionManager {
 
         ProblemDescriptorBuilder showTooltip(boolean showTooltip);
 
-        ProblemDescriptorBuilder withFix(LocalQuickFix fix);
+        ProblemDescriptorBuilder withFix(QuickFix<? super ProblemDescriptor> fix);
 
-        default ProblemDescriptorBuilder withOptionalFix(@Nullable LocalQuickFix fix) {
+        default ProblemDescriptorBuilder withOptionalFix(@Nullable QuickFix<? super ProblemDescriptor> fix) {
             return fix != null ? withFix(fix) : this;
         }
 
-        default ProblemDescriptorBuilder withFixes(LocalQuickFix... fixes) {
+        default ProblemDescriptorBuilder withFixes(QuickFix<? super ProblemDescriptor>... fixes) {
             if (fixes == null || fixes.length == 0) {
                 return this;
             }
             return fixes.length == 1 ? withFix(fixes[0]) : withFixes(Arrays.asList(fixes));
         }
 
-        ProblemDescriptorBuilder withFixes(Collection<? extends LocalQuickFix> localQuickFixes);
+        ProblemDescriptorBuilder withFixes(Collection<? extends QuickFix<? super ProblemDescriptor>> localQuickFixes);
 
         @RequiredReadAction
         ProblemDescriptor create();
@@ -111,10 +114,10 @@ public abstract class InspectionManager {
     public abstract ModuleProblemDescriptor createProblemDescriptor(
         String descriptionTemplate,
         Module module,
-        QuickFix<?>... fixes
+        QuickFix<? super ModuleProblemDescriptor>... fixes
     );
 
-    public abstract CommonProblemDescriptor createProblemDescriptor(String descriptionTemplate, QuickFix... fixes);
+    public abstract CommonProblemDescriptor createProblemDescriptor(String descriptionTemplate, QuickFix<? super CommonProblemDescriptor>... fixes);
 
     /**
      * Factory method for ProblemDescriptor. Should be called from LocalInspectionTool.checkXXX() methods.

@@ -16,27 +16,26 @@
 package consulo.language.editor.refactoring.rename;
 
 import consulo.annotation.access.RequiredReadAction;
-import consulo.codeEditor.Editor;
 import consulo.language.editor.FileModificationService;
-import consulo.language.editor.inspection.LocalQuickFixAndIntentionActionOnPsiElement;
+import consulo.language.editor.inspection.LocalQuickFixOnPsiElement;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
+import consulo.language.editor.intention.preview.IntentionPreviewUtils;
 import consulo.language.editor.localize.CodeInsightLocalize;
 import consulo.language.editor.refactoring.NamesValidator;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiNamedElement;
-import consulo.language.psi.util.PsiTreeUtil;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.virtualFileSystem.VirtualFile;
 
-import org.jspecify.annotations.Nullable;
 
 /**
  * @author ven
  */
-public class RenameElementFix extends LocalQuickFixAndIntentionActionOnPsiElement {
+public class RenameElementFix extends LocalQuickFixOnPsiElement {
   private static final Logger LOG = Logger.getInstance(RenameElementFix.class);
 
   private final String myNewName;
@@ -65,10 +64,9 @@ public class RenameElementFix extends LocalQuickFixAndIntentionActionOnPsiElemen
   @Override
   public void invoke(Project project,
                      PsiFile file,
-                     @Nullable Editor editor,
                      PsiElement startElement,
                      PsiElement endElement) {
-    if (isAvailable(project, null, file)) {
+    if (isAvailable(project, file, startElement, endElement)) {
       LOG.assertTrue(file == startElement.getContainingFile());
       if (!FileModificationService.getInstance().prepareFileForWrite(file)) return;
       RenameProcessor processor = new RenameProcessor(project, startElement, myNewName, false, false);
@@ -78,8 +76,14 @@ public class RenameElementFix extends LocalQuickFixAndIntentionActionOnPsiElemen
 
   @Override
   @RequiredReadAction
-  public IntentionPreviewInfo generatePreview(Project project, Editor editor, PsiFile psiFile) {
-    PsiElement element = PsiTreeUtil.findSameElementInCopy(getStartElement(), psiFile);
+  public IntentionPreviewInfo generatePreview(Project project, ProblemDescriptor previewDescriptor) {
+    PsiElement start = getStartElement();
+    PsiFile file = previewDescriptor.getFile();
+    // an intention makes the fix for the copy, an inspection for the file
+    PsiElement element = start == null ? null : IntentionPreviewUtils.toPreviewElementIfPreviewFile(file, start);
+    if (element == null || !IntentionPreviewUtils.isPreviewElement(element)) {
+      return IntentionPreviewInfo.EMPTY;
+    }
     if (!(element instanceof PsiNamedElement named)) {
       return IntentionPreviewInfo.EMPTY;
     }

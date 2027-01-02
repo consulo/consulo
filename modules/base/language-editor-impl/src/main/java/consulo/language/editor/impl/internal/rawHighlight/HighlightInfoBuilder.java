@@ -22,7 +22,12 @@ import consulo.colorScheme.TextAttributesKey;
 import consulo.document.util.TextRange;
 import consulo.language.editor.annotation.HighlightSeverity;
 import consulo.language.editor.annotation.ProblemGroup;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
+import consulo.language.editor.inspection.QuickFix;
+import consulo.language.editor.internal.intention.IntentionFixItem;
+import consulo.language.editor.internal.intention.IntentionItem;
+import consulo.language.editor.internal.intention.ProblemFixItem;
 import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.editor.rawHighlight.HighlightInfo;
 import consulo.language.editor.rawHighlight.HighlightInfoType;
@@ -41,22 +46,22 @@ import java.util.List;
  */
 class HighlightInfoBuilder implements HighlightInfo.Builder {
     class MyFixBuilder extends AbstractHighlightInfoFixBuilder<FixBuilder> implements FixBuilder {
-        public MyFixBuilder(IntentionAction action) {
-            super(action);
+        public MyFixBuilder(QuickFix<? super ProblemDescriptor> fix) {
+            super(fix);
         }
 
         
         @Override
         public HighlightInfo.Builder register() {
-            return registerFix(myAction, myOptions, myDisplayName, myFixRange, myKey);
+            return registerFix(myFix, myOptions, myDisplayName, myFixRange, myKey);
         }
     }
 
     private static final Logger LOG = Logger.getInstance(HighlightInfoBuilder.class);
 
     private record FixInfo(
-        IntentionAction action,
-        @Nullable List<IntentionAction> options,
+        QuickFix<? super ProblemDescriptor> fix,
+        @Nullable List<LocalQuickFix> options,
         LocalizeValue displayName,
         @Nullable TextRange fixRange,
         @Nullable HighlightDisplayKey key
@@ -251,8 +256,8 @@ class HighlightInfoBuilder implements HighlightInfo.Builder {
     
     @Override
     public HighlightInfo.Builder registerFix(
-        IntentionAction action,
-        @Nullable List<IntentionAction> options,
+        QuickFix<? super ProblemDescriptor> action,
+        @Nullable List<LocalQuickFix> options,
         LocalizeValue displayName,
         @Nullable TextRange fixRange,
         @Nullable HighlightDisplayKey key
@@ -264,7 +269,7 @@ class HighlightInfoBuilder implements HighlightInfo.Builder {
 
     
     @Override
-    public FixBuilder newFix(IntentionAction action) {
+    public FixBuilder newFix(QuickFix<? super ProblemDescriptor> action) {
         assertNotCreated();
         return new MyFixBuilder(action);
     }
@@ -316,7 +321,9 @@ class HighlightInfoBuilder implements HighlightInfo.Builder {
             myGroup
         );
         for (FixInfo fix : myFixes) {
-            info.registerFix(fix.action(), fix.options(), fix.displayName(), fix.fixRange(), fix.key());
+            ProblemDescriptor descriptor = ProblemFixItem.createDescriptor(fix.fix(), myPsiElement, myEscapedDescription);
+            IntentionItem item = descriptor == null ? new IntentionFixItem(fix.fix()) : new ProblemFixItem(fix.fix(), descriptor);
+            info.registerItem(item, fix.options(), fix.displayName(), fix.fixRange(), fix.key());
         }
         return info;
     }

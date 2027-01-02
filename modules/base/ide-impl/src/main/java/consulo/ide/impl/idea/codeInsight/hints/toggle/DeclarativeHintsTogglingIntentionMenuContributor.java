@@ -18,6 +18,7 @@ import consulo.language.editor.inlay.DeclarativePresentationTreeBuilder;
 import consulo.language.editor.inlay.HintFormat;
 import consulo.language.editor.inlay.InlayProviderInfo;
 import consulo.language.editor.internal.intention.IntentionActionDescriptor;
+import consulo.language.editor.internal.intention.IntentionFixItem;
 import consulo.language.editor.internal.intention.IntentionMenuContributor;
 import consulo.language.editor.internal.intention.IntentionsInfo;
 import consulo.language.psi.PsiElement;
@@ -54,7 +55,7 @@ public class DeclarativeHintsTogglingIntentionMenuContributor implements Intenti
                 providerInfo.providerEnabled()
             );
             IntentionActionDescriptor descriptor =
-                new IntentionActionDescriptor(action, List.of(), LocalizeValue.empty(), null, null, null, HighlightSeverity.INFORMATION);
+                new IntentionActionDescriptor(new IntentionFixItem(action), List.of(), LocalizeValue.empty(), null, null, null, HighlightSeverity.INFORMATION);
             intentions.intentionsToShow.add(descriptor);
         }
         DeclarativeInlayHintsSettings settings = DeclarativeInlayHintsSettings.getInstance();
@@ -98,7 +99,7 @@ public class DeclarativeHintsTogglingIntentionMenuContributor implements Intenti
                 mode
             );
             IntentionActionDescriptor descriptor =
-                new IntentionActionDescriptor(action, List.of(), LocalizeValue.empty(), null, null, null, HighlightSeverity.INFORMATION);
+                new IntentionActionDescriptor(new IntentionFixItem(action), List.of(), LocalizeValue.empty(), null, null, null, HighlightSeverity.INFORMATION);
             intentions.intentionsToShow.add(descriptor);
         }
     }

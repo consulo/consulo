@@ -19,11 +19,12 @@ import consulo.application.progress.EmptyProgressIndicator;
 import consulo.application.progress.ProgressManager;
 import consulo.application.progress.SequentialModalProgressTask;
 import consulo.codeEditor.Editor;
-import consulo.language.editor.impl.inspection.InspectionEngine;
 import consulo.ide.impl.idea.codeInspection.ex.PerformFixesModalTask;
 import consulo.language.editor.FileModificationService;
 import consulo.language.editor.hint.HintManager;
+import consulo.language.editor.impl.inspection.InspectionEngine;
 import consulo.language.editor.inspection.CommonProblemDescriptor;
+import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.QuickFix;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
@@ -34,7 +35,6 @@ import consulo.language.editor.intention.*;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.PsiUtilCore;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.Project;
@@ -50,7 +50,7 @@ import java.util.List;
  * @author anna
  * @since 2006-02-21
  */
-public class CleanupInspectionIntention implements IntentionAction, HighPriorityAction, SyntheticIntentionAction {
+public class CleanupInspectionIntention implements LocalQuickFix, HighPriorityAction {
     private final static Logger LOG = Logger.getInstance(CleanupInspectionIntention.class);
 
     private final InspectionToolWrapper myToolWrapper;
@@ -65,13 +65,15 @@ public class CleanupInspectionIntention implements IntentionAction, HighPriority
 
     @Override
     
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return InspectionLocalize.fixAllInspectionProblemsInFile(myToolWrapper.getDisplayName());
     }
 
     @Override
     @RequiredUIAccess
-    public void invoke(Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
+    public void applyFix(Project project, ProblemDescriptor descriptor) {
+        Editor editor = descriptor.getEditor();
+        PsiFile file = descriptor.getFile();
         List<ProblemDescriptor> descriptions = ProgressManager.getInstance().runProcess(
             () -> {
                 InspectionManager inspectionManager = InspectionManager.getInstance(project);
@@ -144,7 +146,8 @@ public class CleanupInspectionIntention implements IntentionAction, HighPriority
     }
 
     @Override
-    public boolean isAvailable(Project project, Editor editor, PsiFile file) {
+    public boolean isAvailable(ProblemDescriptor descriptor) {
+        Editor editor = descriptor.getEditor();
         return myQuickfixClass != EmptyIntentionAction.class && editor != null
             && !(myToolWrapper instanceof LocalInspectionToolWrapper localInspectionToolWrapper && localInspectionToolWrapper.isUnfair());
     }

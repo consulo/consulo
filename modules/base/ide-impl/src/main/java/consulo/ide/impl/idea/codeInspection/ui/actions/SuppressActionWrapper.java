@@ -183,7 +183,7 @@ public class SuppressActionWrapper extends ActionGroup implements CompactActionG
         private final SuppressIntentionAction mySuppressAction;
 
         public SuppressTreeAction(SuppressIntentionAction suppressAction) {
-            super(suppressAction.getText());
+            super(suppressAction.getName());
             mySuppressAction = suppressAction;
         }
 

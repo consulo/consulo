@@ -51,7 +51,7 @@ public class ProblemDescriptorBase extends CommonProblemDescriptorBase implement
         PsiElement startElement,
         PsiElement endElement,
         LocalizeValue descriptionTemplate,
-        LocalQuickFix[] fixes,
+        QuickFix[] fixes,
         ProblemHighlightType highlightType,
         boolean isAfterEndOfLine,
         @Nullable TextRange rangeInElement,
@@ -194,8 +194,29 @@ public class ProblemDescriptorBase extends CommonProblemDescriptorBase implement
         return InjectedLanguageManager.getInstance(element.getProject()).injectedToHost(element, textRange);
     }
 
-  @RequiredReadAction
-    public TextRange getTextRange() {
+    @Override
+    public Project getProject() {
+        return myStartSmartPointer.getProject();
+    }
+
+    @Override
+    public PsiFile getFile() {
+        return myStartSmartPointer.getContainingFile();
+    }
+
+    /**
+     * @return the start of the problem. A fix called in an editor gets the caret offset instead
+     */
+    @Override
+    @RequiredReadAction
+    public int getOffset() {
+        TextRange range = getTextRange();
+        return range == null ? 0 : range.getStartOffset();
+    }
+
+    @Override
+    @RequiredReadAction
+    public @Nullable TextRange getTextRange() {
         PsiElement startElement = getStartElement();
         PsiElement endElement = myEndSmartPointer == null ? startElement : getEndElement();
         if (startElement == null || endElement == null) {

@@ -16,9 +16,10 @@
 package consulo.language.editor.impl.internal.inspection;
 
 import consulo.document.util.TextRange;
-import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.ProblemBuilder;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.ProblemHighlightType;
+import consulo.language.editor.inspection.QuickFix;
 import consulo.language.psi.PsiElement;
 import consulo.localize.LocalizeValue;
 import consulo.util.collection.SmartList;
@@ -39,7 +40,7 @@ public abstract class AbstractProblemBuilder implements ProblemBuilder {
     protected boolean myIsAfterEndOfLine = false;
     protected boolean myOnTheFly = false;
     protected boolean myShowTooltip = true;
-    protected @Nullable List<LocalQuickFix> myLocalQuickFixes = null;
+    protected @Nullable List<QuickFix<? super ProblemDescriptor>> myLocalQuickFixes = null;
 
     public AbstractProblemBuilder(LocalizeValue descriptionTemplate) {
         myDescriptionTemplate = descriptionTemplate;
@@ -92,19 +93,19 @@ public abstract class AbstractProblemBuilder implements ProblemBuilder {
 
     
     @Override
-    public ProblemBuilder withFix(LocalQuickFix fix) {
+    public ProblemBuilder withFix(QuickFix<? super ProblemDescriptor> fix) {
         nonNullLocalQuickFixes().add(fix);
         return this;
     }
 
     
     @Override
-    public ProblemBuilder withFixes(Collection<? extends LocalQuickFix> localQuickFixes) {
+    public ProblemBuilder withFixes(Collection<? extends QuickFix<? super ProblemDescriptor>> localQuickFixes) {
         nonNullLocalQuickFixes().addAll(localQuickFixes);
         return this;
     }
 
-    protected List<LocalQuickFix> nonNullLocalQuickFixes() {
+    protected List<QuickFix<? super ProblemDescriptor>> nonNullLocalQuickFixes() {
         if (myLocalQuickFixes == null) {
             myLocalQuickFixes = new SmartList<>();
         }

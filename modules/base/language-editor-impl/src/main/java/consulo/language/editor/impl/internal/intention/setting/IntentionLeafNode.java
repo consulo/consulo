@@ -15,16 +15,16 @@
  */
 package consulo.language.editor.impl.internal.intention.setting;
 
-import consulo.language.editor.internal.intention.IntentionActionMetaData;
+import consulo.language.editor.intention.IntentionTool;
 import consulo.localize.LocalizeValue;
 
 /**
  * @author VISTALL
  * @since 2026-10-11
  */
-public record IntentionLeafNode(IntentionActionMetaData metaData) implements IntentionTreeNode {
+public record IntentionLeafNode(IntentionTool tool) implements IntentionTreeNode {
     @Override
     public LocalizeValue getText() {
-        return metaData.getActionText();
+        return tool.getName();
     }
 }

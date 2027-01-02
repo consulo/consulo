@@ -6,15 +6,15 @@ import consulo.codeEditor.Editor;
 import consulo.codeEditor.localize.CodeEditorLocalize;
 import consulo.language.editor.impl.internal.inlay.DeclarativeInlayHintsPassFactory;
 import consulo.language.editor.inlay.DeclarativeInlayHintsSettings;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.intention.LowPriorityAction;
-import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 
 import java.util.function.BiFunction;
 
-public class DeclarativeHintsTogglingOptionIntention implements IntentionAction, LowPriorityAction, DumbAware {
+public class DeclarativeHintsTogglingOptionIntention implements LocalQuickFix, LowPriorityAction, DumbAware {
     private final String myOptionId;
     private final String myProviderId;
     private final LocalizeValue myProviderName;
@@ -41,17 +41,13 @@ public class DeclarativeHintsTogglingOptionIntention implements IntentionAction,
     }
 
     @Override
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return myMode.getText(myOptionName, myProviderName);
     }
 
     @Override
-    public boolean isAvailable(Project project, Editor editor, PsiFile file) {
-        return true;
-    }
-
-    @Override
-    public void invoke(Project project, Editor editor, PsiFile file) {
+    public void applyFix(Project project, ProblemDescriptor descriptor) {
+        Editor editor = descriptor.getEditor();
         DeclarativeInlayHintsSettings settings = DeclarativeInlayHintsSettings.getInstance();
 
         switch (myMode) {

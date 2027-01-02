@@ -19,20 +19,19 @@ import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.annotation.component.ServiceImpl;
 import consulo.application.Application;
-import consulo.component.extension.ExtensionPointCacheKey;
 import consulo.component.persist.PersistentStateComponent;
 import consulo.component.persist.State;
 import consulo.component.persist.Storage;
-import consulo.language.editor.intention.IntentionAction;
-import consulo.language.editor.intention.IntentionActionDelegate;
-import consulo.language.editor.intention.IntentionMetaData;
-import consulo.language.editor.intention.SyntheticIntentionAction;
-import consulo.logging.Logger;
+import consulo.language.Language;
+import consulo.language.editor.inspection.InspectionTool;
+import consulo.language.editor.intention.IntentionTool;
+import consulo.localize.LocalizeValue;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import org.jdom.Element;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentSkipListSet;
@@ -47,13 +46,6 @@ import java.util.regex.Pattern;
 @ServiceAPI(ComponentScope.APPLICATION)
 @ServiceImpl
 public class IntentionManagerSettings implements PersistentStateComponent<Element> {
-    private static final ExtensionPointCacheKey<IntentionAction, List<IntentionActionMetaData>> CACHE_KEY = ExtensionPointCacheKey.create("IntentionActionMetaData", walker -> {
-        List<IntentionActionMetaData> metadata = new ArrayList<>();
-        walker.walk(action -> register(action, metadata));
-        return metadata;
-    });
-
-    private static final Logger LOG = Logger.getInstance(IntentionManagerSettings.class);
     private final Set<String> myIgnoredActions = new ConcurrentSkipListSet<>();
     private final Application myApplication;
 
@@ -65,37 +57,13 @@ public class IntentionManagerSettings implements PersistentStateComponent<Elemen
         return Application.get().getInstance(IntentionManagerSettings.class);
     }
 
-    private static void register(IntentionAction intentionAction, List<IntentionActionMetaData> actionMetaDatas) {
-        IntentionMetaData intentionMetaData = intentionAction.getClass().getAnnotation(IntentionMetaData.class);
-        if (intentionMetaData == null) {
-            LOG.error("@IntentionMetaData missed on intention " + intentionAction.getClass().getName());
-            return;
-        }
-
-        String descriptionDirectoryName = getDescriptionDirectoryName(intentionAction);
-        actionMetaDatas.add(new IntentionActionMetaData(intentionAction, intentionMetaData.categories(), descriptionDirectoryName));
-    }
-
-    
-    public static String getDescriptionDirectoryName(IntentionAction action) {
-        return getDescriptionDirectoryName(action.getClass().getName());
-    }
-
-    private static String getDescriptionDirectoryName(String fqn) {
-        return fqn.substring(fqn.lastIndexOf('.') + 1).replaceAll("\\$", "");
-    }
-
     @Inject
     public IntentionManagerSettings(Application application) {
         myApplication = application;
     }
 
-    public boolean isShowLightBulb(IntentionAction action) {
-        if (isSyntheticIntention(action)) {
-            return true;
-        }
-
-        return isEnabled(action);
+    public boolean isShowLightBulb(IntentionItem item) {
+        return !(item.getOriginal() instanceof IntentionToolItem toolItem) || isEnabled(toolItem.getTool());
     }
 
     @Override
@@ -116,68 +84,31 @@ public class IntentionManagerSettings implements PersistentStateComponent<Elemen
         return element;
     }
 
-    
-    public List<IntentionActionMetaData> getMetaData() {
-        return myApplication.getExtensionPoint(IntentionAction.class).getOrBuildCache(CACHE_KEY);
+    public List<IntentionTool> getTools() {
+        return myApplication.getExtensionList(IntentionTool.class);
     }
 
-    public boolean isEnabled(IntentionActionMetaData metaData) {
-        if (isSyntheticIntention(metaData.getAction())) {
-            return true;
-        }
-
-        return !myIgnoredActions.contains(getIgnoreId(metaData.getAction()));
+    public boolean isEnabled(IntentionTool tool) {
+        return !myIgnoredActions.contains(tool.getId());
     }
 
-    
-    private static String getIgnoreId(IntentionAction action) {
-        while (action instanceof IntentionActionDelegate) {
-            action = ((IntentionActionDelegate) action).getDelegate();
-        }
-
-        IntentionMetaData annotation = action.getClass().getAnnotation(IntentionMetaData.class);
-        if (annotation != null) {
-            return annotation.ignoreId();
-        }
-
-        LOG.error("Missed @IntentionMetaData on " + action.getClass());
-        return action.getClass().getName();
-    }
-
-    private static boolean isSyntheticIntention(IntentionAction action) {
-        if (action instanceof SyntheticIntentionAction) {
-            return true;
-        }
-
-        while (action instanceof IntentionActionDelegate) {
-            action = ((IntentionActionDelegate) action).getDelegate();
-        }
-
-        return action instanceof SyntheticIntentionAction;
-    }
-
-    public void setEnabled(IntentionActionMetaData metaData, boolean enabled) {
+    public void setEnabled(IntentionTool tool, boolean enabled) {
         if (enabled) {
-            myIgnoredActions.remove(getIgnoreId(metaData.getAction()));
+            myIgnoredActions.remove(tool.getId());
         }
         else {
-            myIgnoredActions.add(getIgnoreId(metaData.getAction()));
+            myIgnoredActions.add(tool.getId());
         }
     }
 
-    public boolean isEnabled(IntentionAction action) {
-        if (isSyntheticIntention(action)) {
-            return true;
-        }
-        return !myIgnoredActions.contains(getIgnoreId(action));
-    }
-
-    public void setEnabled(IntentionAction action, boolean enabled) {
-        if (enabled) {
-            myIgnoredActions.remove(getIgnoreId(action));
-        }
-        else {
-            myIgnoredActions.add(getIgnoreId(action));
-        }
+    /**
+     * @return the levels of the tool in the settings: the language, or the general group, and the group path of the tool
+     */
+    public static List<LocalizeValue> getFullGroupPath(IntentionTool tool) {
+        Language language = tool.getLanguage();
+        List<LocalizeValue> result = new ArrayList<>();
+        result.add(language == null ? InspectionTool.getGeneralGroupName() : language.getDisplayName());
+        Collections.addAll(result, tool.getGroupPath());
+        return result;
     }
 }

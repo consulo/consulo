@@ -16,6 +16,8 @@
 
 package consulo.language.editor.intention;
 
+import consulo.language.editor.inspection.QuickFix;
+
 public interface IntentionFilterOwner {
   /**
    * Sets the intention actions filter which is used to determine which intention actions should be available in an editor.
@@ -38,17 +40,17 @@ public interface IntentionFilterOwner {
 
     /**
      * Checks if the intention action should be available in an editor.
-     * @param intentionAction the intention action to analyze
+     * @param fix the fix to analyze
      * @return Returns true if the intention action should be available, false otherwise
      */
-    boolean isAvailable(IntentionAction intentionAction);
+    boolean isAvailable(QuickFix<?> fix);
 
     /**
      * This filter reports all intentions are available.
      */
     IntentionActionsFilter EVERYTHING_AVAILABLE = new IntentionActionsFilter() {
       @Override
-      public boolean isAvailable(IntentionAction intentionAction) {
+      public boolean isAvailable(QuickFix<?> fix) {
         return true;
       }
     };

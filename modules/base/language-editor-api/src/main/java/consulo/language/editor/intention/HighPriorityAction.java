@@ -23,7 +23,7 @@ import consulo.language.editor.inspection.PriorityAction;
  * Marked actions are shown higher in the list of available quick fixes.
  *
  * @author Dmitry Avdeev
- * @see IntentionAction
+ * @see LocalQuickFix
  * @see LocalQuickFix
  */
 public interface HighPriorityAction extends PriorityAction {

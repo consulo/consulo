@@ -12,6 +12,7 @@ import consulo.dataContext.DataContext;
 import consulo.document.Document;
 import consulo.language.editor.internal.intention.GutterIntentionAction;
 import consulo.language.editor.internal.intention.IntentionActionDescriptor;
+import consulo.language.editor.internal.intention.IntentionFixItem;
 import consulo.language.editor.internal.intention.IntentionMenuContributor;
 import consulo.language.editor.internal.intention.IntentionsInfo;
 import consulo.language.psi.PsiFile;
@@ -111,10 +112,10 @@ public class GutterIntentionMenuContributor implements IntentionMenuContributor 
         if (!gutterAction.isAvailable(dataContext)) {
             return;
         }
-        descriptors.add(new IntentionActionDescriptor(gutterAction, Collections.emptyList(), LocalizeValue.empty(), icon) {
+        descriptors.add(new IntentionActionDescriptor(new IntentionFixItem(gutterAction), Collections.emptyList(), LocalizeValue.empty(), icon) {
             @Override
             public LocalizeValue getDisplayName() {
-                return gutterAction.getText();
+                return gutterAction.getName();
             }
         });
     }

@@ -15,7 +15,6 @@
  */
 package consulo.language.editor.inspection;
 
-import consulo.language.editor.intention.IntentionAction;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
@@ -30,7 +29,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 
 /**
- * An interface that {@link IntentionAction} and {@link consulo.ide.impl.idea.codeInspection.LocalQuickFix} share.
+ * An interface that a fix which changes files shares.
  *
  * @author peter
  */

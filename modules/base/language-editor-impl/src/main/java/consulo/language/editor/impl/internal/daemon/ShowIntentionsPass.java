@@ -9,22 +9,30 @@ import consulo.application.progress.ProgressIndicatorProvider;
 import consulo.application.progress.ProgressManager;
 import consulo.application.util.function.CommonProcessors;
 import consulo.codeEditor.Editor;
+import consulo.component.ProcessCanceledException;
 import consulo.document.Document;
 import consulo.document.RangeMarker;
 import consulo.document.util.Segment;
 import consulo.language.editor.DaemonCodeAnalyzer;
 import consulo.language.editor.annotation.HighlightSeverity;
-import consulo.language.editor.localize.CodeInsightLocalize;
 import consulo.language.editor.highlight.TextEditorHighlightingPass;
 import consulo.language.editor.impl.internal.daemon.DaemonCodeAnalyzerImpl;
+import consulo.language.editor.impl.internal.intention.EnableDisableIntentionAction;
+import consulo.language.editor.impl.internal.intention.IntentionActionOptionProvider;
+import consulo.language.editor.impl.internal.intention.ShowIntentionActionsHandler;
+import consulo.language.editor.impl.internal.intention.preview.IntentionPreviewUnsupportedOperationException;
 import consulo.language.editor.impl.internal.rawHighlight.HighlightInfoImpl;
 import consulo.language.editor.impl.internal.template.TemplateManagerImpl;
 import consulo.language.editor.impl.internal.template.TemplateStateImpl;
 import consulo.language.editor.inject.InjectedEditorManager;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.intention.IntentionManager;
+import consulo.language.editor.intention.IntentionTool;
 import consulo.language.editor.internal.intention.*;
+import consulo.language.editor.internal.intention.IntentionItem;
+import consulo.language.editor.internal.intention.IntentionToolItem;
 import consulo.language.editor.internal.intention.SyncIntentionMenuContributor;
+import consulo.language.editor.localize.CodeInsightLocalize;
 import consulo.language.editor.rawHighlight.HighlightInfo;
 import consulo.language.inject.InjectedLanguageManager;
 import consulo.language.psi.PsiElement;
@@ -39,13 +47,9 @@ import consulo.ui.UIAccess;
 import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.lang.ControlFlowException;
 import consulo.util.lang.Pair;
-
 import java.util.ArrayList;
 import java.util.List;
-import consulo.language.editor.impl.internal.intention.EnableDisableIntentionAction;
-import consulo.language.editor.impl.internal.intention.IntentionActionOptionProvider;
-import consulo.language.editor.impl.internal.intention.ShowIntentionActionsHandler;
-import consulo.language.editor.impl.internal.intention.preview.IntentionPreviewUnsupportedOperationException;
+import org.jspecify.annotations.Nullable;
 
 public class ShowIntentionsPass extends TextEditorHighlightingPass {
     private static final Logger LOG = Logger.getInstance(ShowIntentionsPass.class);
@@ -60,8 +64,8 @@ public class ShowIntentionsPass extends TextEditorHighlightingPass {
     private volatile boolean myActionsChanged;
 
     /**
-     * @param queryIntentionActions true if {@link IntentionManager} must be asked for all registered {@link IntentionAction}
-     *                              and {@link IntentionAction#isAvailable(Project, Editor, PsiFile)} must be called on each
+     * @param queryIntentionActions true if {@link IntentionManager} must be asked for all enabled {@link IntentionTool}
+     *                              and {@link IntentionTool#buildFixes} must be called on each
      *                              Usually, this expensive process should be executed only once per highlighting session
      */
     ShowIntentionsPass(PsiFile psiFile, Editor editor, boolean queryIntentionActions) {
@@ -96,7 +100,7 @@ public class ShowIntentionsPass extends TextEditorHighlightingPass {
     }
 
     @RequiredReadAction
-    public static boolean markActionInvoked(Project project, Editor editor, IntentionAction action) {
+    public static boolean markActionInvoked(Project project, Editor editor, IntentionItem item) {
         int offset = editor.getExpectedCaretOffset();
 
         List<HighlightInfo> infos = new ArrayList<>();
@@ -114,7 +118,7 @@ public class ShowIntentionsPass extends TextEditorHighlightingPass {
             if (list != null) {
                 for (Pair<IntentionActionDescriptor, RangeMarker> pair : list) {
                     IntentionActionDescriptor actionInGroup = pair.first;
-                    if (actionInGroup.getAction() == action) {
+                    if (actionInGroup.getItem() == item) {
                         // no CME because the list is concurrent
                         removed |= list.remove(pair);
                     }
@@ -149,7 +153,7 @@ public class ShowIntentionsPass extends TextEditorHighlightingPass {
                 continue;
             }
 
-            if (DumbService.isDumb(file.getProject()) && !DumbService.isDumbAware(actionInGroup.getAction())) {
+            if (DumbService.isDumb(file.getProject()) && !actionInGroup.getItem().isDumbAware()) {
                 continue;
             }
 
@@ -173,7 +177,7 @@ public class ShowIntentionsPass extends TextEditorHighlightingPass {
                 editorToUse = editor;
                 fileToUse = file;
             }
-            if (actionInGroup.getAction().isAvailable(project, editorToUse, fileToUse)) {
+            if (actionInGroup.getItem().isAvailable(project, editorToUse, fileToUse)) {
                 outList.add(actionInGroup);
             }
         }
@@ -288,25 +292,21 @@ public class ShowIntentionsPass extends TextEditorHighlightingPass {
         if (queryIntentionActions) {
             ProgressIndicator indicator = ProgressIndicatorProvider.getGlobalProgressIndicator();
             PsiFile injectedFile = InjectedLanguageManager.getInstance(project).findInjectedPsiNoCommit(hostFile, offset);
-            for (IntentionAction action : IntentionManager.getInstance().getAvailableIntentionActions()) {
+            for (IntentionTool tool : IntentionManager.getInstance().getAvailableIntentionTools()) {
                 ProgressManager.checkCanceled();
                 if (indicator != null) {
-                    indicator.setText(action.getText());
+                    indicator.setText(tool.getName());
                 }
-                Pair<PsiFile, Editor> place = ShowIntentionActionsHandler.chooseBetweenHostAndInjected(
-                    hostFile,
-                    hostEditor,
-                    injectedFile,
-                    (psiFile, editor) -> ShowIntentionActionsHandler.availableFor(psiFile, editor, action)
-                );
-
-                if (place != null) {
-                    List<IntentionAction> options = new ArrayList<>();
-                    options.add(new EnableDisableIntentionAction(action));
-                    project.getApplication().getExtensionPoint(IntentionActionOptionProvider.class)
-                        .forEachExtensionSafe(provider -> provider.collectOptions(action, options));
-                    IntentionActionDescriptor descriptor =
-                        new IntentionActionDescriptor(action, options, LocalizeValue.empty());
+                List<IntentionToolItem> items = collectToolItems(tool, hostFile, hostEditor, injectedFile);
+                if (items.isEmpty()) {
+                    continue;
+                }
+                List<LocalQuickFix> options = new ArrayList<>();
+                options.add(new EnableDisableIntentionAction(tool));
+                project.getApplication().getExtensionPoint(IntentionActionOptionProvider.class)
+                    .forEachExtensionSafe(provider -> provider.collectOptions(tool, options));
+                for (IntentionToolItem item : items) {
+                    IntentionActionDescriptor descriptor = new IntentionActionDescriptor(item, options, LocalizeValue.empty());
                     if (!fixes.contains(descriptor)) {
                         intentions.intentionsToShow.add(descriptor);
                     }
@@ -336,6 +336,47 @@ public class ShowIntentionsPass extends TextEditorHighlightingPass {
         }
 
         intentions.filterActions(hostFile);
+    }
+
+    @RequiredReadAction
+    private static List<IntentionToolItem> collectToolItems(
+        IntentionTool tool,
+        PsiFile hostFile,
+        Editor hostEditor,
+        @Nullable PsiFile injectedFile
+    ) {
+        List<IntentionToolItem> result = new ArrayList<>();
+        ShowIntentionActionsHandler.chooseBetweenHostAndInjected(
+            hostFile,
+            hostEditor,
+            injectedFile,
+            (psiFile, editor) -> {
+                result.addAll(collectToolItems(tool, psiFile, editor));
+                return !result.isEmpty();
+            }
+        );
+        return result;
+    }
+
+    @RequiredReadAction
+    private static List<IntentionToolItem> collectToolItems(IntentionTool tool, PsiFile psiFile, Editor editor) {
+        Project project = psiFile.getProject();
+        if (!psiFile.isValid() || DumbService.isDumb(project) && !DumbService.isDumbAware(tool)) {
+            return List.of();
+        }
+        try {
+            return IntentionToolItem.collect(tool, project, editor, psiFile);
+        }
+        catch (ProcessCanceledException e) {
+            throw e;
+        }
+        catch (IndexNotReadyException | IntentionPreviewUnsupportedOperationException e) {
+            return List.of();
+        }
+        catch (Exception e) {
+            LOG.error("Intention " + tool.getClass().getName() + " failed", e);
+            return List.of();
+        }
     }
 
     public static void fillIntentionsInfoForHighlightInfo(

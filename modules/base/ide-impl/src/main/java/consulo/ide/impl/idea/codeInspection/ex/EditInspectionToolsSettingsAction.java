@@ -16,21 +16,19 @@
 package consulo.ide.impl.idea.codeInspection.ex;
 
 import consulo.application.AllIcons;
-import consulo.codeEditor.Editor;
 import consulo.component.util.Iconable;
-import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
-import consulo.language.editor.impl.internal.inspection.setting.ProjectInspectionToolsConfigurable;
 import consulo.ide.setting.ShowSettingsUtil;
 import consulo.language.editor.impl.internal.inspection.scheme.InspectionProfileImpl;
+import consulo.language.editor.impl.internal.inspection.setting.ProjectInspectionToolsConfigurable;
 import consulo.language.editor.inspection.LocalInspectionTool;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.inspection.scheme.InspectionProfile;
+import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
 import consulo.language.editor.intention.HighPriorityAction;
-import consulo.language.editor.intention.IntentionAction;
-import consulo.language.editor.intention.SyntheticIntentionAction;
 import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.psi.PsiFile;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -42,7 +40,7 @@ import java.util.concurrent.CompletableFuture;
  * @author anna
  * @since 2005-02-07
  */
-public class EditInspectionToolsSettingsAction implements IntentionAction, Iconable, HighPriorityAction, SyntheticIntentionAction {
+public class EditInspectionToolsSettingsAction implements LocalQuickFix, Iconable, HighPriorityAction {
   private final String myShortName;
 
   public EditInspectionToolsSettingsAction(LocalInspectionTool tool) {
@@ -55,18 +53,14 @@ public class EditInspectionToolsSettingsAction implements IntentionAction, Icona
 
   @Override
   
-  public LocalizeValue getText() {
+  public LocalizeValue getName() {
     return InspectionLocalize.editOptionsOfReporterInspectionText();
   }
 
   @Override
-  public boolean isAvailable(Project project, Editor editor, PsiFile file) {
-    return true;
-  }
-
-  @Override
   @RequiredUIAccess
-  public void invoke(Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
+  public void applyFix(Project project, ProblemDescriptor descriptor) {
+    PsiFile file = descriptor.getFile();
     InspectionProjectProfileManager projectProfileManager = InspectionProjectProfileManager.getInstance(file.getProject());
     InspectionProfile inspectionProfile = projectProfileManager.getInspectionProfile();
     editToolSettings(project,

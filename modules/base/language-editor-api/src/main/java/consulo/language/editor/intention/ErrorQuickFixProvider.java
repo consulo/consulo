@@ -19,16 +19,13 @@ package consulo.language.editor.intention;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ExtensionAPI;
-import consulo.document.util.TextRange;
-import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.editor.rawHighlight.HighlightInfo;
 import consulo.language.psi.PsiErrorElement;
 
-import java.util.List;
 
 /**
  * @author yole
- * @see HighlightInfo.Builder#registerFix(IntentionAction, List, String, TextRange, HighlightDisplayKey)
+ * @see HighlightInfo.Builder#newFix(QuickFix)
  */
 @ExtensionAPI(ComponentScope.PROJECT)
 public interface ErrorQuickFixProvider {

@@ -10,6 +10,7 @@ import consulo.fileEditor.impl.internal.FileEditorManagerImpl;
 import consulo.language.editor.intention.IntentionActionWithOptions;
 import consulo.language.editor.internal.intention.IntentionActionDescriptor;
 import consulo.language.editor.internal.intention.IntentionActionProvider;
+import consulo.language.editor.internal.intention.IntentionFixItem;
 import consulo.language.editor.internal.intention.IntentionsInfo;
 import consulo.language.editor.internal.intention.SyncIntentionMenuContributor;
 import consulo.language.psi.PsiFile;
@@ -35,7 +36,7 @@ public class EditorNotificationActions implements SyncIntentionMenuContributor {
       if (component instanceof IntentionActionProvider) {
         IntentionActionWithOptions action = ((IntentionActionProvider)component).getIntentionAction();
         if (action != null) {
-          intentions.notificationActionsToShow.add(new IntentionActionDescriptor(action, action.getOptions(), LocalizeValue.empty()));
+          intentions.notificationActionsToShow.add(new IntentionActionDescriptor(new IntentionFixItem(action), action.getOptions(), LocalizeValue.empty()));
         }
       }
     }

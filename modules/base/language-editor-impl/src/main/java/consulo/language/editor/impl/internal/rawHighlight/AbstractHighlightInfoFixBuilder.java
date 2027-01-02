@@ -16,7 +16,9 @@
 package consulo.language.editor.impl.internal.rawHighlight;
 
 import consulo.document.util.TextRange;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
+import consulo.language.editor.inspection.QuickFix;
 import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.localize.LocalizeValue;
 import org.jspecify.annotations.Nullable;
@@ -31,20 +33,20 @@ import static consulo.language.editor.rawHighlight.HighlightInfo.FixBuilderBase;
  */
 public abstract class AbstractHighlightInfoFixBuilder<THIS extends FixBuilderBase<THIS>> implements FixBuilderBase<THIS> {
     
-    protected final IntentionAction myAction;
-    protected @Nullable List<IntentionAction> myOptions = null;
+    protected final QuickFix<? super ProblemDescriptor> myFix;
+    protected @Nullable List<LocalQuickFix> myOptions = null;
     
     protected LocalizeValue myDisplayName = LocalizeValue.empty();
     protected @Nullable TextRange myFixRange;
     protected @Nullable HighlightDisplayKey myKey;
 
-    public AbstractHighlightInfoFixBuilder(IntentionAction action) {
-        myAction = action;
+    public AbstractHighlightInfoFixBuilder(QuickFix<? super ProblemDescriptor> fix) {
+        myFix = fix;
     }
 
     
     @Override
-    public THIS options(List<IntentionAction> options) {
+    public THIS options(List<LocalQuickFix> options) {
         myOptions = options;
         return self();
     }

@@ -15,12 +15,13 @@
  */
 package consulo.language.editor.intention;
 
+import consulo.language.editor.inspection.LocalQuickFix;
 import java.util.List;
 
 /**
  * Intention action with sub-actions (options)
  */
-public interface IntentionActionWithOptions extends IntentionAction {
+public interface IntentionActionWithOptions extends LocalQuickFix {
   
-  List<IntentionAction> getOptions();
+  List<LocalQuickFix> getOptions();
 }

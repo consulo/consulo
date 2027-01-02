@@ -17,10 +17,9 @@ package consulo.language.editor.impl.inspection;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.document.util.TextRange;
-import consulo.language.editor.inspection.LocalQuickFix;
-import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.ProblemDescriptorBase;
 import consulo.language.editor.inspection.ProblemHighlightType;
+import consulo.language.editor.inspection.QuickFix;
 import consulo.language.editor.intention.HintAction;
 import consulo.language.psi.PsiElement;
 import consulo.localize.LocalizeValue;
@@ -29,7 +28,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * @author max
  */
-public class ProblemDescriptorImpl extends ProblemDescriptorBase implements ProblemDescriptor {
+public class ProblemDescriptorImpl extends ProblemDescriptorBase {
     private final HintAction myHintAction;
 
     @RequiredReadAction
@@ -37,7 +36,7 @@ public class ProblemDescriptorImpl extends ProblemDescriptorBase implements Prob
         PsiElement startElement,
         PsiElement endElement,
         LocalizeValue descriptionTemplate,
-        LocalQuickFix[] fixes,
+        QuickFix[] fixes,
         ProblemHighlightType highlightType,
         boolean isAfterEndOfLine,
         @Nullable TextRange rangeInElement,
@@ -51,7 +50,7 @@ public class ProblemDescriptorImpl extends ProblemDescriptorBase implements Prob
         PsiElement startElement,
         PsiElement endElement,
         LocalizeValue descriptionTemplate,
-        LocalQuickFix[] fixes,
+        QuickFix[] fixes,
         ProblemHighlightType highlightType,
         boolean isAfterEndOfLine,
         @Nullable TextRange rangeInElement,
@@ -77,7 +76,7 @@ public class ProblemDescriptorImpl extends ProblemDescriptorBase implements Prob
         PsiElement startElement,
         PsiElement endElement,
         LocalizeValue descriptionTemplate,
-        LocalQuickFix[] fixes,
+        QuickFix[] fixes,
         ProblemHighlightType highlightType,
         boolean isAfterEndOfLine,
         @Nullable TextRange rangeInElement,

@@ -17,13 +17,10 @@ package consulo.language.editor.impl.intention;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
-import consulo.codeEditor.Editor;
 import consulo.document.Document;
 import consulo.document.FileDocumentManager;
-import consulo.fileEditor.FileEditorManager;
 import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.ProblemDescriptor;
-import consulo.language.editor.intention.SyntheticIntentionAction;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.localize.CodeInsightLocalize;
 import consulo.language.psi.PsiDocumentManager;
@@ -33,7 +30,6 @@ import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.ui.MessageBoxes;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.undoRedo.CommandProcessor;
 import consulo.virtualFileSystem.VirtualFile;
 
 import java.io.IOException;
@@ -41,7 +37,7 @@ import java.io.IOException;
 /**
  * @author ven
  */
-public class RenameFileFix implements SyntheticIntentionAction, LocalQuickFix {
+public class RenameFileFix implements LocalQuickFix {
     private static final Logger LOG = Logger.getInstance(RenameFileFix.class);
 
     private final String myNewFileName;
@@ -54,30 +50,22 @@ public class RenameFileFix implements SyntheticIntentionAction, LocalQuickFix {
     }
 
     @Override
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return CodeInsightLocalize.renameFileFix();
     }
 
     @Override
-    public LocalizeValue getName() {
-        return getText();
-    }
-
-    @Override
     @RequiredUIAccess
+    @RequiredWriteAction
     public void applyFix(Project project, ProblemDescriptor descriptor) {
         PsiFile file = descriptor.getPsiElement().getContainingFile();
-        if (isAvailable(project, null, file)) {
-            CommandProcessor.getInstance().newCommand()
-                .project(project)
-                .inWriteAction()
-                .run(() -> invoke(project, FileEditorManager.getInstance(project).getSelectedTextEditor(), file));
+        if (isAvailable(file)) {
+            rename(project, file);
         }
     }
 
-    @Override
     @RequiredReadAction
-    public final boolean isAvailable(Project project, Editor editor, PsiFile file) {
+    private boolean isAvailable(PsiFile file) {
         if (!file.isValid()) {
             return false;
         }
@@ -93,9 +81,8 @@ public class RenameFileFix implements SyntheticIntentionAction, LocalQuickFix {
         return newVFile == null || newVFile.equals(vFile);
     }
 
-    @Override
     @RequiredWriteAction
-    public void invoke(Project project, Editor editor, PsiFile file) {
+    private void rename(Project project, PsiFile file) {
         VirtualFile vFile = file.getVirtualFile();
         Document document = PsiDocumentManager.getInstance(project).getDocument(file);
         FileDocumentManager.getInstance().saveDocument(document);
@@ -112,12 +99,6 @@ public class RenameFileFix implements SyntheticIntentionAction, LocalQuickFix {
     @RequiredReadAction
     public IntentionPreviewInfo generatePreview(Project project, ProblemDescriptor previewDescriptor) {
         return IntentionPreviewInfo.rename(previewDescriptor.getPsiElement().getContainingFile(), myNewFileName);
-    }
-
-    @Override
-    @RequiredReadAction
-    public IntentionPreviewInfo generatePreview(Project project, Editor editor, PsiFile psiFile) {
-        return IntentionPreviewInfo.rename(psiFile, myNewFileName);
     }
 
     @Override

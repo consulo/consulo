@@ -20,7 +20,7 @@ import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.application.Application;
 import consulo.codeEditor.Editor;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.internal.intention.IntentionItem;
 import consulo.language.psi.PsiFile;
 import consulo.project.Project;
 import consulo.util.lang.Pair;
@@ -38,7 +38,7 @@ public interface ShowIntentionInternal {
         return Application.get().getInstance(ShowIntentionInternal.class);
     }
 
-    boolean markActionInvoked(Project project, Editor editor, IntentionAction action);
+    boolean markActionInvoked(Project project, Editor editor, IntentionItem action);
 
     @Nullable Pair<PsiFile, Editor> chooseBetweenHostAndInjected(
         PsiFile hostFile,
@@ -48,5 +48,5 @@ public interface ShowIntentionInternal {
     );
 
     @RequiredReadAction
-    boolean availableFor(PsiFile psiFile, Editor editor, IntentionAction action);
+    boolean availableFor(PsiFile psiFile, Editor editor, IntentionItem action);
 }
