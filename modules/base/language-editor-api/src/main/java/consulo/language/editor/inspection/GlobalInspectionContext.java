@@ -22,6 +22,7 @@ import consulo.language.editor.inspection.reference.RefManager;
 import consulo.language.editor.inspection.scheme.JobDescriptor;
 import consulo.language.editor.inspection.scheme.StdJobDescriptors;
 import consulo.language.editor.inspection.scheme.Tools;
+import consulo.language.editor.scope.AnalysisScope;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.project.Project;
@@ -98,4 +99,9 @@ public interface GlobalInspectionContext extends UserDataHolder {
   boolean isToCheckFile(PsiFile file, InspectionTool tool);
 
   @Nullable Tools getTools(String shortName);
+
+    /**
+     * Runs the inspections over the scope in the background and shows the results.
+     */
+    void doInspections(AnalysisScope scope);
 }

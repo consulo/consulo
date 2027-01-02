@@ -19,18 +19,22 @@ import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ServiceImpl;
 import consulo.language.editor.inspection.*;
 import consulo.language.editor.inspection.scheme.InspectionManager;
+import consulo.language.editor.inspection.scheme.InspectionProfile;
 import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
+import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
 import consulo.language.editor.internal.LanguageEditorInternalHelper;
 import consulo.language.psi.*;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.module.Module;
 import consulo.project.Project;
+import consulo.ui.annotation.RequiredUIAccess;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 @Singleton
 @ServiceImpl
@@ -116,5 +120,16 @@ public class InspectionManagerImpl extends InspectionManager {
     @Override
     public GlobalInspectionContext createNewGlobalContext() {
         return LanguageEditorInternalHelper.getInstance().createGlobalInspectionContext(myProject);
+    }
+
+    @Override
+    public GlobalInspectionContext createGlobalContext(InspectionToolWrapper tool, @Nullable PsiElement element) {
+        return RunInspectionIntention.createContext(tool, myProject, element);
+    }
+
+    @Override
+    @RequiredUIAccess
+    public CompletableFuture<?> editInspectionSettings(InspectionProfile profile, String toolShortName) {
+        return EditInspectionToolsSettingsAction.editToolSettings(myProject, profile, true, toolShortName);
     }
 }

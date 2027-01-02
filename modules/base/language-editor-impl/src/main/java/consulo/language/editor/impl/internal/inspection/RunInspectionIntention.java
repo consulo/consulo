@@ -35,6 +35,7 @@ import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.xml.serializer.InvalidDataException;
 import consulo.util.xml.serializer.WriteExternalException;
 import org.jdom.Element;
+import org.jspecify.annotations.Nullable;
 
 import java.util.LinkedHashSet;
 
@@ -86,7 +87,7 @@ public class RunInspectionIntention implements LocalQuickFix, HighPriorityAction
     InspectionToolWrapper toolWrapper,
     Project project,
     AnalysisScope scope,
-    PsiElement psiElement
+    @Nullable PsiElement psiElement
   ) {
     GlobalInspectionContextBase inspectionContext = createContext(toolWrapper, project, psiElement);
     inspectionContext.doInspections(scope);
@@ -95,7 +96,7 @@ public class RunInspectionIntention implements LocalQuickFix, HighPriorityAction
   public static GlobalInspectionContextBase createContext(
     InspectionToolWrapper toolWrapper,
     Project project,
-    PsiElement psiElement
+    @Nullable PsiElement psiElement
   ) {
     InspectionProfileImpl rootProfile =
       (InspectionProfileImpl)InspectionProfileManager.getInstance().getRootProfile();

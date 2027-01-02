@@ -25,16 +25,19 @@ import consulo.language.editor.inspection.*;
 import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.QuickFix;
+import consulo.language.editor.scope.AnalysisScope;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
 import consulo.module.Module;
 import consulo.project.Project;
+import consulo.ui.annotation.RequiredUIAccess;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * @author max
@@ -345,6 +348,22 @@ public abstract class InspectionManager {
     }
 
     public abstract GlobalInspectionContext createNewGlobalContext();
+
+    /**
+     * Creates a context which runs the inspection alone, with the settings it has for the element.
+     *
+     * @param element null to take the settings of the project
+     * @see GlobalInspectionContext#doInspections(AnalysisScope)
+     */
+    public abstract GlobalInspectionContext createGlobalContext(InspectionToolWrapper tool, @Nullable PsiElement element);
+
+    /**
+     * Opens the settings of the inspections with the inspection selected.
+     *
+     * @return completes when the settings are closed
+     */
+    @RequiredUIAccess
+    public abstract CompletableFuture<?> editInspectionSettings(InspectionProfile profile, String toolShortName);
 
     public abstract String getCurrentProfile();
 }
