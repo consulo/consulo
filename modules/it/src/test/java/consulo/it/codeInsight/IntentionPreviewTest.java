@@ -39,9 +39,12 @@ import consulo.language.editor.intention.IntentionContext;
 import consulo.language.editor.intention.IntentionHolder;
 import consulo.language.editor.intention.IntentionTool;
 import consulo.language.editor.intention.preview.IntentionPreviewInfo;
+import consulo.language.editor.internal.intention.CachedIntentions;
+import consulo.language.editor.internal.intention.IntentionActionDescriptor;
 import consulo.language.editor.internal.intention.IntentionFixItem;
 import consulo.language.editor.internal.intention.IntentionItem;
 import consulo.language.editor.internal.intention.IntentionToolItem;
+import consulo.language.editor.internal.intention.IntentionsInfo;
 import consulo.language.editor.internal.intention.ProblemFixItem;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiElement;
@@ -169,6 +172,22 @@ public class IntentionPreviewTest {
         assertThat(info).isInstanceOf(IntentionPreviewDiffResult.class);
         assertThat(((IntentionPreviewDiffResult) info).getNewText()).isEqualTo("class Item {}\nclass Thing {}\n");
         assertFileUntouched(fixture);
+    }
+
+    @Test
+    public void theSameFixOfAHighlightingAndOfAnIntentionIsShownOnce(CodeInsightTestFixture fixture) throws Exception {
+        PsiFile file = fixture.configureByText("some.sand", TEXT);
+        HeadlessProjects.awaitIdle(fixture.getProject());
+
+        ReadAction.run(() -> {
+            IntentionsInfo info = new IntentionsInfo();
+            info.errorFixesToShow.add(new IntentionActionDescriptor(new IntentionFixItem(new RenameFix()), null));
+            info.intentionsToShow.add(new IntentionActionDescriptor(new IntentionFixItem(new RenameFix()), null));
+
+            CachedIntentions intentions = CachedIntentions.create(fixture.getProject(), file, null, info);
+
+            assertThat(intentions.getAllActions()).hasSize(1);
+        });
     }
 
     /**

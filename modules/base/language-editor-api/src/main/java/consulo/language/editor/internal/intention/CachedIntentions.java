@@ -312,6 +312,9 @@ public class CachedIntentions {
         result.addAll(myIntentions);
         result.addAll(myGutters);
         result.addAll(myNotifications);
+        // an intention and a highlighting may offer the same fix: the one of the highlighting stays
+        Set<IntentionActionWithTextCaching> unique = Sets.newHashSet(result.size(), ACTION_TEXT_AND_CLASS_EQUALS);
+        result.removeIf(action -> !unique.add(action));
         result = DumbService.getInstance(myProject).filterByDumbAwareness(result);
         result.sort((o1, o2) -> {
             int weight1 = getWeight(o1);
