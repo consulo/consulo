@@ -27,6 +27,7 @@ import consulo.ide.impl.idea.ide.util.gotoByName.ChooseByNameFilter;
 import consulo.ide.impl.idea.ide.util.gotoByName.ChooseByNamePopup;
 import consulo.ide.localize.IdeLocalize;
 import consulo.language.InjectableLanguage;
+import consulo.language.editor.impl.internal.inspection.RunInspectionIntention;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
 import consulo.language.editor.inspection.scheme.InspectionProfile;
 import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;

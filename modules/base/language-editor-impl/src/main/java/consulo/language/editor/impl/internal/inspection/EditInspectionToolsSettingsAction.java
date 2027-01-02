@@ -13,11 +13,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.ide.impl.idea.codeInspection.ex;
+package consulo.language.editor.impl.internal.inspection;
 
 import consulo.application.AllIcons;
 import consulo.component.util.Iconable;
-import consulo.ide.setting.ShowSettingsUtil;
+import consulo.configurable.internal.ShowConfigurableService;
 import consulo.language.editor.impl.internal.inspection.scheme.InspectionProfileImpl;
 import consulo.language.editor.impl.internal.inspection.setting.ProjectInspectionToolsConfigurable;
 import consulo.language.editor.inspection.LocalInspectionTool;
@@ -83,9 +83,7 @@ public class EditInspectionToolsSettingsAction implements LocalQuickFix, Iconabl
                                                    InspectionProfile inspectionProfile,
                                                    boolean canChooseDifferentProfile,
                                                    String selectedToolShortName) {
-    ShowSettingsUtil settingsUtil = ShowSettingsUtil.getInstance();
-
-    return settingsUtil.showAndSelect(project, ProjectInspectionToolsConfigurable.class, errorsConfigurable -> {
+    return project.getApplication().getInstance(ShowConfigurableService.class).showAndSelect(project, ProjectInspectionToolsConfigurable.class, errorsConfigurable -> {
       errorsConfigurable.selectProfile(inspectionProfile);
 
       errorsConfigurable.selectInspectionTool(selectedToolShortName);

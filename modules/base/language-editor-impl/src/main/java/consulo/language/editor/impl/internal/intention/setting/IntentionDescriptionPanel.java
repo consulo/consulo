@@ -98,6 +98,10 @@ public class IntentionDescriptionPanel {
         myEditorBoxBuilderFactory = editorBoxBuilderFactory;
 
         myDescription = HtmlView.create();
+        // the view has no frame of its own
+        DockLayout description = DockLayout.create(Space.NONE);
+        description.center(myDescription);
+        description.borderBuilder().allSet().apply();
 
         myBefore = DockLayout.create(Space.NONE);
         myAfter = DockLayout.create(Space.NONE);
@@ -109,7 +113,7 @@ public class IntentionDescriptionPanel {
         examples.setProportion(EXAMPLES_PROPORTION);
 
         TwoComponentSplitLayout sections = TwoComponentSplitLayout.create(SplitLayoutPosition.VERTICAL);
-        sections.setFirstComponent(LabeledLayout.create(CodeInsightLocalize.dialogIntentionSettingsDescriptionPanelTitle(), myDescription));
+        sections.setFirstComponent(LabeledLayout.create(CodeInsightLocalize.dialogIntentionSettingsDescriptionPanelTitle(), description));
         sections.setSecondComponent(examples);
         sections.setProportion(DESCRIPTION_PROPORTION);
 

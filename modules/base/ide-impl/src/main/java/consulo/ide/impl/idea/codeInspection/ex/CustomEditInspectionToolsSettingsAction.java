@@ -4,6 +4,7 @@ import consulo.annotation.access.RequiredReadAction;
 import consulo.application.util.HtmlChunk;
 import consulo.codeEditor.Editor;
 import consulo.component.util.Iconable;
+import consulo.language.editor.impl.internal.inspection.EditInspectionToolsSettingsAction;
 import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.localize.InspectionLocalize;

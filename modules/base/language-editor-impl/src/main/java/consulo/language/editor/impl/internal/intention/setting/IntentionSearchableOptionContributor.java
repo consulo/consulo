@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.ide.impl.idea.codeInsight.intention.impl.config;
+package consulo.language.editor.impl.internal.intention.setting;
 
 import consulo.annotation.component.ExtensionImpl;
 import consulo.application.Application;

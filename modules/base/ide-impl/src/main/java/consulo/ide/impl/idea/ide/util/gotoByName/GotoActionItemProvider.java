@@ -1,10 +1,6 @@
 // Copyright 2000-2019 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.ide.impl.idea.ide.util.gotoByName;
 
-import consulo.ui.ex.internal.ActionStubBase;
-import consulo.configurable.search.SearchTopHitProvider;
-import consulo.configurable.search.OptionsTopHitProvider;
-import consulo.configurable.search.OptionDescription;
 import consulo.application.AccessRule;
 import consulo.application.progress.ProgressIndicator;
 import consulo.application.util.NotNullLazyValue;
@@ -12,16 +8,20 @@ import consulo.application.util.matcher.Matcher;
 import consulo.application.util.matcher.NameUtil;
 import consulo.application.util.matcher.WordPrefixMatcher;
 import consulo.application.util.registry.Registry;
+import consulo.configurable.search.OptionDescription;
+import consulo.configurable.search.OptionsTopHitProvider;
+import consulo.configurable.search.SearchTopHitProvider;
 import consulo.configurable.search.SearchableOptionsRegistrar;
 import consulo.dataContext.DataContext;
-import consulo.ide.impl.idea.ide.actions.ApplyIntentionAction;
 import consulo.ide.impl.idea.ide.ui.search.ActionFromOptionDescriptorProvider;
-import consulo.ui.ex.action.AbbreviationManager;
 import consulo.ide.impl.idea.util.CollectConsumer;
+import consulo.language.editor.impl.internal.intention.ApplyIntentionAction;
 import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.ui.ex.action.*;
+import consulo.ui.ex.action.AbbreviationManager;
 import consulo.ui.ex.internal.ActionManagerEx;
+import consulo.ui.ex.internal.ActionStubBase;
 import consulo.util.collection.ContainerUtil;
 import consulo.util.collection.JBIterable;
 import consulo.util.lang.StringUtil;

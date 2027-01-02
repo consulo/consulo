@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.ide.impl.idea.codeInspection.ex;
+package consulo.language.editor.impl.internal.inspection;
 
 import consulo.component.util.Iconable;
 import consulo.language.editor.DaemonCodeAnalyzer;
@@ -28,10 +28,9 @@ import consulo.language.editor.rawHighlight.HighlightDisplayKey;
 import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;
 import consulo.platform.base.icon.PlatformIconGroup;
-import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
+import consulo.ui.Alerts;
 import consulo.ui.annotation.RequiredUIAccess;
-import consulo.ui.ex.awt.Messages;
 import consulo.ui.image.Image;
 
 import java.io.IOException;
@@ -65,7 +64,7 @@ public class DisableInspectionToolAction implements LocalQuickFix, Iconable {
       model.commit();
     }
     catch (IOException e) {
-      Messages.showErrorDialog(project, e.getMessage(), CommonLocalize.titleError().get());
+      Alerts.okError(e).showAsync(project);
     }
     DaemonCodeAnalyzer.getInstance(project).restart();
   }

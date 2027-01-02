@@ -1,20 +1,20 @@
 // Copyright 2000-2018 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package consulo.ide.impl.idea.ide.actions.searcheverywhere;
 
-import consulo.configurable.search.OptionDescription;
 import consulo.application.Application;
 import consulo.application.progress.ProgressIndicator;
 import consulo.application.ui.UISettings;
 import consulo.application.util.matcher.MinusculeMatcher;
 import consulo.codeEditor.Editor;
+import consulo.configurable.search.BooleanOptionDescription;
+import consulo.configurable.search.OptionDescription;
 import consulo.dataContext.DataContext;
-import consulo.ide.impl.idea.ide.actions.ApplyIntentionAction;
 import consulo.ide.impl.idea.ide.actions.GotoActionAction;
 import consulo.ide.impl.idea.ide.actions.SetShortcutAction;
-import consulo.configurable.search.BooleanOptionDescription;
 import consulo.ide.impl.idea.ide.util.gotoByName.GotoActionItemProvider;
 import consulo.ide.impl.idea.ide.util.gotoByName.GotoActionModel;
 import consulo.ide.localize.IdeLocalize;
+import consulo.language.editor.impl.internal.intention.ApplyIntentionAction;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.Project;

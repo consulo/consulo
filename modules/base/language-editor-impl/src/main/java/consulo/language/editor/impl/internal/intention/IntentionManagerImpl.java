@@ -13,20 +13,19 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.ide.impl.idea.codeInsight.intention.impl.config;
+package consulo.language.editor.impl.internal.intention;
 
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ServiceImpl;
 import consulo.application.Application;
 import consulo.codeEditor.Editor;
-import consulo.ide.impl.idea.codeInsight.daemon.impl.CleanupOnScopeIntention;
-import consulo.ide.impl.idea.codeInsight.daemon.impl.EditCleanupProfileIntentionAction;
-import consulo.ide.impl.idea.codeInspection.actions.CleanupAllIntention;
-import consulo.ide.impl.idea.codeInspection.actions.CleanupInspectionIntention;
-import consulo.ide.impl.idea.codeInspection.actions.RunInspectionIntention;
-import consulo.ide.impl.idea.codeInspection.ex.DisableInspectionToolAction;
-import consulo.ide.impl.idea.codeInspection.ex.EditInspectionToolsSettingsAction;
-import consulo.ide.impl.idea.ide.actions.ApplyIntentionAction;
+import consulo.language.editor.impl.internal.inspection.CleanupAllIntention;
+import consulo.language.editor.impl.internal.inspection.CleanupInspectionIntention;
+import consulo.language.editor.impl.internal.inspection.CleanupOnScopeIntention;
+import consulo.language.editor.impl.internal.inspection.DisableInspectionToolAction;
+import consulo.language.editor.impl.internal.inspection.EditCleanupProfileIntentionAction;
+import consulo.language.editor.impl.internal.inspection.EditInspectionToolsSettingsAction;
+import consulo.language.editor.impl.internal.inspection.RunInspectionIntention;
 import consulo.language.editor.inspection.GlobalSimpleInspectionTool;
 import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.QuickFix;

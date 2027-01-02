@@ -13,13 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.ide.impl.idea.codeInspection.actions;
+package consulo.language.editor.impl.internal.inspection;
 
 import consulo.application.progress.EmptyProgressIndicator;
 import consulo.application.progress.ProgressManager;
 import consulo.application.progress.SequentialModalProgressTask;
 import consulo.codeEditor.Editor;
-import consulo.ide.impl.idea.codeInspection.ex.PerformFixesModalTask;
 import consulo.language.editor.FileModificationService;
 import consulo.language.editor.hint.HintManager;
 import consulo.language.editor.impl.inspection.InspectionEngine;

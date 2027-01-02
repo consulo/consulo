@@ -13,14 +13,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.ide.impl.idea.codeInspection.actions;
+package consulo.language.editor.impl.internal.inspection;
 
-import consulo.ide.impl.idea.codeInspection.ex.GlobalInspectionContextImpl;
-import consulo.ide.impl.idea.codeInspection.ex.InspectionContextManager;
+import consulo.language.editor.impl.inspection.GlobalInspectionContextBase;
 import consulo.language.editor.impl.internal.inspection.scheme.InspectionProfileImpl;
 import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.localize.InspectionLocalize;
+import consulo.language.editor.inspection.scheme.InspectionManager;
 import consulo.language.editor.inspection.scheme.InspectionProfileManager;
 import consulo.language.editor.inspection.scheme.InspectionToolWrapper;
 import consulo.language.editor.inspection.scheme.LocalInspectionToolWrapper;
@@ -88,11 +88,11 @@ public class RunInspectionIntention implements LocalQuickFix, HighPriorityAction
     AnalysisScope scope,
     PsiElement psiElement
   ) {
-    GlobalInspectionContextImpl inspectionContext = createContext(toolWrapper, project, psiElement);
+    GlobalInspectionContextBase inspectionContext = createContext(toolWrapper, project, psiElement);
     inspectionContext.doInspections(scope);
   }
 
-  public static GlobalInspectionContextImpl createContext(
+  public static GlobalInspectionContextBase createContext(
     InspectionToolWrapper toolWrapper,
     Project project,
     PsiElement psiElement
@@ -118,7 +118,7 @@ public class RunInspectionIntention implements LocalQuickFix, HighPriorityAction
     catch (WriteExternalException | InvalidDataException ignored) {
     }
     model.setEditable(toolWrapper.getDisplayName().get());
-    GlobalInspectionContextImpl inspectionContext = InspectionContextManager.getInstance(project).createContext();
+    GlobalInspectionContextBase inspectionContext = (GlobalInspectionContextBase)InspectionManager.getInstance(project).createNewGlobalContext();
     inspectionContext.setExternalProfile(model);
     return inspectionContext;
   }

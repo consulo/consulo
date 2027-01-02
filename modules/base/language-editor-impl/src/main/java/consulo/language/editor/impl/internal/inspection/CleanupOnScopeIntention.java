@@ -13,10 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.ide.impl.idea.codeInsight.daemon.impl;
+package consulo.language.editor.impl.internal.inspection;
 
-import consulo.ide.impl.idea.codeInspection.actions.CleanupIntention;
-import consulo.ide.impl.idea.codeInspection.actions.InspectionScopeChooser;
 import consulo.language.editor.scope.AnalysisScope;
 import consulo.language.psi.PsiFile;
 import consulo.project.Project;

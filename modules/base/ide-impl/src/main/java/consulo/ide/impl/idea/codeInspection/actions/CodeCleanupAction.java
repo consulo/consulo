@@ -25,11 +25,10 @@ import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.language.editor.inspection.scheme.InspectionProfileManager;
 import consulo.language.editor.inspection.scheme.InspectionProjectProfileManager;
+import consulo.language.editor.impl.internal.inspection.EditCleanupProfileIntentionAction;
 import consulo.language.editor.impl.internal.inspection.setting.IDEInspectionToolsConfigurable;
 
 public class CodeCleanupAction extends CodeInspectionAction {
-    public static final LocalizeValue CODE_CLEANUP_INSPECTIONS_DISPLAY_NAME = LocalizeValue.localizeTODO("Code Cleanup Inspections");
-
     public CodeCleanupAction() {
         super(
             LocalizeValue.localizeTODO("Code Cleanup"),
@@ -62,7 +61,7 @@ public class CodeCleanupAction extends CodeInspectionAction {
             
             @Override
             public LocalizeValue getDisplayName() {
-                return CODE_CLEANUP_INSPECTIONS_DISPLAY_NAME;
+                return EditCleanupProfileIntentionAction.CODE_CLEANUP_INSPECTIONS_DISPLAY_NAME;
             }
         };
     }

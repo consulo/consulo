@@ -13,14 +13,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.ide.impl.idea.ide.actions;
+package consulo.language.editor.impl.internal.intention;
 
 import consulo.application.Application;
 import consulo.codeEditor.Editor;
 import consulo.language.editor.impl.internal.daemon.ShowIntentionsPass;
-import consulo.language.editor.impl.internal.intention.ShowIntentionActionsHandler;
-import consulo.language.editor.internal.intention.IntentionItem;
 import consulo.language.editor.internal.intention.IntentionActionDescriptor;
+import consulo.language.editor.internal.intention.IntentionItem;
 import consulo.language.editor.internal.intention.IntentionsInfo;
 import consulo.language.psi.PsiFile;
 import consulo.localize.LocalizeValue;

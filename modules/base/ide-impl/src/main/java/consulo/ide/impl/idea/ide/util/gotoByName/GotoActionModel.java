@@ -22,7 +22,7 @@ import consulo.configurable.SearchableConfigurable;
 import consulo.dataContext.DataContext;
 import consulo.dataContext.DataManager;
 import consulo.ide.impl.base.BaseShowSettingsUtil;
-import consulo.ide.impl.idea.ide.actions.ApplyIntentionAction;
+import consulo.language.editor.impl.internal.intention.ApplyIntentionAction;
 import consulo.ide.localize.IdeLocalize;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiFile;

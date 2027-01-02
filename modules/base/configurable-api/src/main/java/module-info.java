@@ -25,6 +25,7 @@ module consulo.configurable.api {
         consulo.language.editor.api,
         consulo.language.code.style.ui.api,
         consulo.ide.api,
+        consulo.language.editor.impl,
         consulo.task.impl,
         consulo.continuous.integration.impl,
         consulo.desktop.awt.editor.impl,

@@ -13,11 +13,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.ide.impl.idea.codeInsight.daemon.impl;
+package consulo.language.editor.impl.internal.inspection;
 
 import consulo.application.Application;
-import consulo.ide.impl.idea.codeInspection.actions.CodeCleanupAction;
-import consulo.ide.setting.ShowSettingsUtil;
+import consulo.configurable.internal.ShowConfigurableService;
 import consulo.language.editor.impl.internal.inspection.setting.ProjectInspectionToolsConfigurable;
 import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.ProblemDescriptor;
@@ -32,6 +31,8 @@ import consulo.project.Project;
  * @since 2014-05-13
  */
 public class EditCleanupProfileIntentionAction implements LocalQuickFix {
+  public static final LocalizeValue CODE_CLEANUP_INSPECTIONS_DISPLAY_NAME = LocalizeValue.localizeTODO("Code Cleanup Inspections");
+
   public static final EditCleanupProfileIntentionAction INSTANCE = new EditCleanupProfileIntentionAction();
 
   private EditCleanupProfileIntentionAction() {
@@ -51,8 +52,13 @@ public class EditCleanupProfileIntentionAction implements LocalQuickFix {
       protected boolean acceptTool(InspectionToolWrapper entry) {
         return super.acceptTool(entry) && entry.isCleanupTool();
       }
+
+      @Override
+      public LocalizeValue getDisplayName() {
+        return CODE_CLEANUP_INSPECTIONS_DISPLAY_NAME;
+      }
     };
-    ShowSettingsUtil.getInstance().editConfigurable(CodeCleanupAction.CODE_CLEANUP_INSPECTIONS_DISPLAY_NAME.get(), project, configurable);
+    project.getApplication().getInstance(ShowConfigurableService.class).editConfigurable(project, configurable);
   }
 
   @Override

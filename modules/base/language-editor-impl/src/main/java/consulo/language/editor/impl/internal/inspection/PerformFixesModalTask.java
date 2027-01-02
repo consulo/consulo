@@ -13,19 +13,19 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package consulo.ide.impl.idea.codeInspection.ex;
+package consulo.language.editor.impl.internal.inspection;
 
 import consulo.application.Application;
+import consulo.application.progress.ProgressIndicator;
+import consulo.application.progress.SequentialModalProgressTask;
+import consulo.application.progress.SequentialTask;
 import consulo.language.editor.inspection.CommonProblemDescriptor;
 import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.QuickFix;
-import consulo.application.progress.ProgressIndicator;
-import consulo.project.Project;
 import consulo.language.psi.PsiDocumentManager;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.util.SymbolPresentationUtil;
-import consulo.application.progress.SequentialModalProgressTask;
-import consulo.application.progress.SequentialTask;
+import consulo.project.Project;
 
 public abstract class PerformFixesModalTask implements SequentialTask {
   

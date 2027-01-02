@@ -259,6 +259,10 @@ public class InspectionProfilePanel implements Disposable {
 
         HtmlView description = HtmlView.create();
         myDescription = description;
+        // the view has no frame of its own
+        DockLayout descriptionHolder = DockLayout.create(Space.NONE);
+        descriptionHolder.center(description);
+        descriptionHolder.borderBuilder().allSet().apply();
 
         InspectionToolDetailsPanel details = new InspectionToolDetailsPanel(
             myProject,
@@ -271,7 +275,7 @@ public class InspectionProfilePanel implements Disposable {
         myDetails = details;
 
         TwoComponentSplitLayout right = TwoComponentSplitLayout.create(SplitLayoutPosition.VERTICAL);
-        right.setFirstComponent(LabeledLayout.create(InspectionLocalize.inspectionDescriptionTitle(), description));
+        right.setFirstComponent(LabeledLayout.create(InspectionLocalize.inspectionDescriptionTitle(), descriptionHolder));
         right.setSecondComponent(details.getComponent());
         right.setProportion(DESCRIPTION_PROPORTION);
 
