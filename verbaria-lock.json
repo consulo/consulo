@@ -3,7 +3,7 @@
   "project" : "consulo",
   "projectVersion" : "master",
   "sourceLocale" : "en-US",
-  "generatedAt" : "2026-12-31T22:33:13.430520087Z",
+  "generatedAt" : "2027-01-02T02:54:09.010578074Z",
   "documents" : {
     "consulo.accountManagement.AccountManagementLocalize" : {
       "source" : {
@@ -27,7 +27,7 @@
     },
     "consulo.application.ApplicationLocalize" : {
       "source" : {
-        "sig" : "0c9b03e7a3a4104560537445eac0f2ca"
+        "sig" : "dba7d906f48f711c8417ee84fe61c5ea"
       }
     },
     "consulo.bookmark.BookmarkLocalize" : {
@@ -87,7 +87,7 @@
     },
     "consulo.endpoint.EndpointLocalize" : {
       "source" : {
-        "sig" : "b6c3729787fb58ec9e145a432c09768b"
+        "sig" : "0ecf6c96d1b1bde59d24564443520c05"
       }
     },
     "consulo.execution.ExecutionLocalize" : {
@@ -197,7 +197,7 @@
     },
     "consulo.language.editor.CodeInsightLocalize" : {
       "source" : {
-        "sig" : "29ee2ea107741af674d84b9f18ff296d"
+        "sig" : "3023243077a77bf7a3781a50d3a6dc4d"
       }
     },
     "consulo.language.editor.CommonQuickFixLocalize" : {
@@ -212,12 +212,12 @@
     },
     "consulo.language.editor.LanguageEditorLocalize" : {
       "source" : {
-        "sig" : "1d0c6ea7d2005ba59880255f9585033a"
+        "sig" : "a9ca22d192670253353b940b4bc46f57"
       }
     },
     "consulo.language.editor.inspection.InspectionLocalize" : {
       "source" : {
-        "sig" : "8499e8c66d40c180e1749b635259098b"
+        "sig" : "f87821cd0b5fa5ceb9b31bc14e1f5e20"
       }
     },
     "consulo.language.editor.refactoring.RefactoringLocalize" : {
@@ -252,7 +252,7 @@
     },
     "consulo.language.inject.advanced.LanguageInjectAdvancedLocalize" : {
       "source" : {
-        "sig" : "9bc5e1f1eb4184a6747105b3583dcd1e"
+        "sig" : "34bff166c00a0317a495c30a4a825358"
       }
     },
     "consulo.language.spellchecker.editor.SpellCheckerLocalize" : {
@@ -382,7 +382,7 @@
     },
     "consulo.usage.UsageLocalize" : {
       "source" : {
-        "sig" : "adcba24f93d2f1460d82a296f93df453"
+        "sig" : "f51b0184d44111977dcc877a15441687"
       }
     },
     "consulo.versionControlSystem.VcsLocalize" : {
